@@ -27,7 +27,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
   log.info('web-api starting', { port })
   const sql = createDatabase(parsed.RUMAQ_DATABASE_URL)
   const app = buildWebApiApp({ log, ready: () => databaseReady(sql) })
-  const server = serveHttp(app, { port: Number(port), log })
+  const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve

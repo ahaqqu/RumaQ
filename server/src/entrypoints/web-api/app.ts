@@ -12,7 +12,7 @@ export function buildWebApiApp({
   ready: () => Promise<boolean>
 }): Hono {
   const app = createBaseApp({ log })
-  app.route('/', publicRoutes({ log, ready }))
+  app.route('/', publicRoutes({ ready }))
   return app
 }
 

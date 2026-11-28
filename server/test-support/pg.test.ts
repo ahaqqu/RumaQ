@@ -80,6 +80,16 @@ describePg('pg test-support', () => {
     await db.migrator`drop table app.pg_probe`
   })
 
+  it('rumaq_readonly cannot read a table in private (42501)', async () => {
+    const db = pgDb()
+    await db.migrator`create table private.pg_probe_private(id int)`
+    await db.migrator`insert into private.pg_probe_private values (1)`
+    expect(await sqlstate(() => db.readonly`select count(*) from private.pg_probe_private`)).toBe(
+      '42501'
+    )
+    await db.migrator`drop table private.pg_probe_private`
+  })
+
   it('app and readonly cannot create tables, app cannot create schemas (42501)', async () => {
     const db = pgDb()
     expect(await sqlstate(() => db.app`create table app.pg_probe(id int)`)).toBe('42501')

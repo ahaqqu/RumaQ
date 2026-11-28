@@ -1,9 +1,7 @@
 import { Hono } from 'hono'
 import { describeRoute, resolver } from 'hono-openapi'
 import * as v from 'valibot'
-import type { Logger } from '../../platform/log'
-
-export function publicRoutes({ ready }: { log: Logger; ready: () => Promise<boolean> }): Hono {
+export function publicRoutes({ ready }: { ready: () => Promise<boolean> }): Hono {
   const app = new Hono()
   app.get(
     '/healthz',

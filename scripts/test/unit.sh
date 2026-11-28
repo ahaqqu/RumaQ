@@ -39,11 +39,12 @@ run_server() {
   local started_pg=false status=0 count
   if [ -z "${RUMAQ_TEST_PG_ADMIN_URL:-}" ]; then
     export RUMAQ_TEST_PG_PROJECT="rumaq-test-pg-$$"
+    # Teardown on every exit — a failing suite, an interrupt, a Ctrl-C, and a
+    # failed `up` itself: the compose project must not outlive the run.
+    trap 'bash "$ROOT_DIR/scripts/test/server-pg.sh" down' EXIT
     RUMAQ_TEST_PG_ADMIN_URL=$(bash "$ROOT_DIR/scripts/test/server-pg.sh" up)
     export RUMAQ_TEST_PG_ADMIN_URL
     started_pg=true
-    # Teardown on every exit: a failing suite, an interrupt, a Ctrl-C.
-    trap 'bash "$ROOT_DIR/scripts/test/server-pg.sh" down' EXIT
   fi
   if $interactive; then
     # Watch mode on the same database. No `exec`: the shell must stay alive

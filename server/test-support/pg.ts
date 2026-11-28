@@ -42,7 +42,8 @@ create schema app authorization rumaq_migrator;
 create schema private authorization rumaq_migrator;
 create extension vector schema app;
 create extension pg_trgm schema app;
-grant usage on schema app, private to rumaq_app, rumaq_readonly;
+grant usage on schema app, private to rumaq_app;
+grant usage on schema app to rumaq_readonly;
 `
 const SETUP_STAMP = createHash('sha256').update(SETUP_SQL).digest('hex')
 
