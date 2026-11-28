@@ -275,6 +275,64 @@
           }
         }
       }
+    },
+    "/account/signin": {
+      "get": {
+        "operationId": "getAccountSignin",
+        "description": "Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce) and redirects to the provider's authorization endpoint. No session required.",
+        "responses": {
+          "302": {
+            "description": "The redirect to the provider authorization endpoint."
+          }
+        }
+      }
+    },
+    "/account/callback": {
+      "get": {
+        "operationId": "getAccountCallback",
+        "description": "Completes the authorization-code flow: echo-checks the state against the transaction cookie, exchanges the code through the provider port, creates the session and redirects to /account/me. No session required.",
+        "responses": {
+          "303": {
+            "description": "The session is set; the redirect to /account/me."
+          },
+          "400": {
+            "description": "The provider response carried no code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The state does not match the transaction cookie, or the cookie is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

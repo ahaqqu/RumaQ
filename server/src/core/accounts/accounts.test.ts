@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import {
   createSessionForIdentity,
@@ -6,9 +6,23 @@ import {
   terminateAllSessionsForUser,
   terminateSession,
 } from './index'
-import { SESSION_COOKIE, clearedSessionCookie, sessionCookie } from '../../modules/account'
+import {
+  OIDC_TX_COOKIE,
+  SESSION_COOKIE,
+  clearedSessionCookie,
+  sessionCookie,
+} from '../../modules/account'
+import { createOidcProvider } from '../../platform/auth/oidc'
 import { createLogger } from '../../platform/log'
+import { serveHttp } from '../../platform/http'
 import type { ReadinessReport } from '../../platform/db/migrate'
+import {
+  FAKE_ISSUER_CLIENT_ID,
+  FAKE_ISSUER_EMAIL,
+  FAKE_ISSUER_SUBJECT,
+  startFakeOidcIssuer,
+  type FakeOidcIssuer,
+} from '../../../test-support/fake-oidc-issuer'
 import { describePg, pgDb } from '../../../test-support/pg'
 
 // The session matrix, lived (the R4b proof style): real sign-ins through
@@ -78,13 +92,24 @@ function readyReport(): ReadinessReport {
 describePg('the session spine, lived as rumaq_app', () => {
   const db = () => pgDb()
   let app: ReturnType<typeof buildWebApiApp>
+  let issuer: FakeOidcIssuer
 
   beforeAll(async () => {
+    // The route tests drive the real openid-client adapter against the
+    // loopback fake issuer (the graduated spike): the full sign-in flow,
+    // PKCE S256 and the nonce included, through the built app.
+    issuer = await startFakeOidcIssuer()
     app = buildWebApiApp({
       log: createLogger({ level: 'error', service: 'accounts-test' }),
       ready: async () => readyReport(),
       sql: db().app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: 'http://rumaq.test/account/callback',
     })
+  })
+
+  afterAll(() => {
+    issuer.stop()
   })
 
   test('the new tables are exempt from RLS, migrator-owned, and closed to the readonly role', async () => {
@@ -282,6 +307,7 @@ describePg('the session spine, lived as rumaq_app', () => {
       headers: { cookie: `${SESSION_COOKIE}=${signed.token}` },
     })
     expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.json()).toEqual({ user_id: signed.userId, email: i1.email, roles: [] })
   })
 
@@ -296,10 +322,116 @@ describePg('the session spine, lived as rumaq_app', () => {
       headers: { origin: 'http://rumaq.test', cookie: `${SESSION_COOKIE}=${signed.token}` },
     })
     expect(logout.status).toBe(204)
+    expect(logout.headers.get('cache-control')).toBe('no-store')
     expect(logout.headers.get('set-cookie')).toBe(clearedSessionCookie())
     const replay = await app.request('http://rumaq.test/account/me', {
       headers: { cookie: `${SESSION_COOKIE}=${signed.token}` },
     })
     expect(replay.status).toBe(401)
+  })
+
+  test('the routes: signin plants the tx cookie and redirects to the issuer', async () => {
+    const response = await app.request('http://rumaq.test/account/signin')
+    expect(response.status).toBe(302)
+    const txCookie = response.headers.get('set-cookie') ?? ''
+    expect(txCookie.startsWith(`${OIDC_TX_COOKIE}=`)).toBe(true)
+    expect(txCookie.endsWith('; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600')).toBe(true)
+    const location = new URL(response.headers.get('location') ?? '')
+    expect(location.origin + location.pathname).toBe(`${issuer.url}/authorize`)
+    expect(location.searchParams.get('client_id')).toBe(FAKE_ISSUER_CLIENT_ID)
+    expect(location.searchParams.get('response_type')).toBe('code')
+    expect(location.searchParams.get('scope')).toBe('openid')
+    expect(location.searchParams.get('redirect_uri')).toBe('http://rumaq.test/account/callback')
+    expect(location.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(location.searchParams.get('code_challenge') ?? '').not.toBe('')
+    expect(location.searchParams.get('state') ?? '').not.toBe('')
+    expect(location.searchParams.get('nonce') ?? '').not.toBe('')
+  })
+
+  test('the routes: a state mismatch — or a missing tx cookie — is 403', async () => {
+    const signin = await app.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const mismatch = await app.request(
+      'http://rumaq.test/account/callback?code=the-code&state=other-state',
+      { headers: { cookie: txCookie } }
+    )
+    expect(mismatch.status).toBe(403)
+    expect(await mismatch.json()).toEqual({ error: 'state_mismatch' })
+    const noCookie = await app.request(
+      'http://rumaq.test/account/callback?code=the-code&state=anything'
+    )
+    expect(noCookie.status).toBe(403)
+    expect(await noCookie.json()).toEqual({ error: 'state_mismatch' })
+  })
+
+  test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {
+    const d = db()
+    const signin = await app.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    // The fake issuer answers the authorization request with the 302 a
+    // browser would receive; its code is single-use and PKCE-bound.
+    const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+    const callbackUrl = new URL(browserHop.headers.get('location') as string)
+    expect(callbackUrl.searchParams.get('state')).toBe(authorize.searchParams.get('state'))
+    const callback = await app.request(`http://rumaq.test/account/callback${callbackUrl.search}`, {
+      headers: { cookie: txCookie },
+    })
+    expect(callback.status).toBe(303)
+    expect(callback.headers.get('location')).toBe('/account/me')
+    const setCookie = callback.headers.get('set-cookie') ?? ''
+    // Exactly the session cookie: the 43-char base64url token and the
+    // exact attribute tail — nothing else rides along.
+    expect(setCookie).toMatch(
+      /^__Host-rumaq_v2_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax$/
+    )
+    const token = setCookie.slice(SESSION_COOKIE.length + 1, setCookie.indexOf(';'))
+    const me = await app.request('http://rumaq.test/account/me', {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    })
+    expect(me.status).toBe(200)
+    expect(await me.json()).toEqual({
+      user_id: expect.any(String),
+      email: FAKE_ISSUER_EMAIL,
+      roles: [],
+    })
+    // The identity is the (issuer, subject) pair of the fake issuer,
+    // scoped to its subject — the suite shares one database and earlier
+    // tests signed in other identities.
+    const rows = await d.migrator`
+      select i.issuer, i.subject, u.email from private.auth_identities i
+      join private.users u on u.id = i.user_id
+      where i.subject = ${FAKE_ISSUER_SUBJECT}
+    `
+    expect(rows.length).toBe(1)
+    expect(rows[0].issuer).toBe(issuer.url)
+    expect(rows[0].email).toBe(FAKE_ISSUER_EMAIL)
+  })
+
+  test('created_ip is the live server request IP and user_agent rides along', async () => {
+    const d = db()
+    const server = serveHttp(app, { port: 0 })
+    try {
+      // redirect: 'manual' on every hop — Bun's fetch would otherwise
+      // follow the 302s into the configured redirect URI's host.
+      const signin = await fetch(`${server.url}/account/signin`, { redirect: 'manual' })
+      const txCookie = signin.headers.get('set-cookie') ?? ''
+      const authorize = new URL(signin.headers.get('location') ?? '')
+      const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+      const callbackUrl = new URL(browserHop.headers.get('location') as string)
+      const callback = await fetch(`${server.url}/account/callback${callbackUrl.search}`, {
+        redirect: 'manual',
+        headers: { cookie: txCookie, 'user-agent': 'r5-live-server-test' },
+      })
+      expect(callback.status).toBe(303)
+      const rows = await d.migrator`
+        select created_ip, user_agent from private.sessions
+        where user_agent = 'r5-live-server-test'
+      `
+      expect(rows.length).toBe(1)
+      expect(rows[0].created_ip).toBe('127.0.0.1')
+    } finally {
+      await server.stop()
+    }
   })
 })
