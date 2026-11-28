@@ -8,7 +8,7 @@ import { adminUrl, describePg } from '../../../test-support/pg'
 import { RunnerError, listMigrations, runMigrations } from './migrate'
 
 // Scratch databases: the template clone (mirroring createTestDatabase's
-// drop/create pair) carries the two applied migrations and the grants, so
+// drop/create pair) carries the artifact's applied migrations and the grants, so
 // the probe files are dated above the artifact head (20261201...) and sort
 // after it. Tests 9 and 10 need a bare database instead — the host paths the
 // plan rehearses — and do their own admin setup.
@@ -92,9 +92,9 @@ describePg('the migration runner against a real PostgreSQL', () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const ledger = client(db.migratorUrl)
     try {
-      // The template clone arrives with the two applied migrations.
+      // The template clone arrives with the artifact's migrations applied.
       const [before] = await ledger`select count(*)::int as n from app.migrations`
-      expect(before.n).toBe(2)
+      expect(before.n).toBe(listMigrations(REAL_MIGRATIONS_DIR).length)
     } finally {
       await ledger.end({ timeout: 5 })
     }
@@ -281,12 +281,13 @@ describePg('the migration runner against a real PostgreSQL', () => {
     } finally {
       await admin.end({ timeout: 5 })
     }
+    const files = listMigrations(REAL_MIGRATIONS_DIR)
     const result = await runMigrations(db.migratorUrl, { dir: REAL_MIGRATIONS_DIR })
-    expect(result.applied).toEqual(listMigrations(REAL_MIGRATIONS_DIR).map((file) => file.name))
+    expect(result.applied).toEqual(files.map((file) => file.name))
     const sql = client(db.migratorUrl)
     try {
       const [rows] = await sql`select count(*)::int as n from app.migrations`
-      expect(rows.n).toBe(2)
+      expect(rows.n).toBe(files.length)
       const [states] = await sql`select count(*)::int as n from app.state_transitions`
       expect(states.n).toBe(37)
     } finally {

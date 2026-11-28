@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { describePg, pgDb } from '../../../test-support/pg'
+import { listMigrations } from '../../platform/db/migrate'
 import { start } from './main'
+
+// The artifact's real migrations directory, read at an absolute path (the
+// entrypoint default resolves 'migrations' against the cwd), so the
+// expectations hold at any migration count.
+const REAL_MIGRATIONS_DIR = join(import.meta.dir, '..', '..', '..', 'migrations')
+const ARTIFACT = listMigrations(REAL_MIGRATIONS_DIR)
 
 describe('migrate start env and command parsing', () => {
   test('RUMAQ_DATABASE_URL is rejected and named', async () => {
@@ -21,12 +29,12 @@ describePg('migrate start against a real database at head', () => {
     expect(result.applied).toEqual([])
     expect(result.pending).toEqual([])
     expect(result.warnings).toEqual([])
-    expect(result.head).toBe('20261129000002_state_transitions.sql')
+    expect(result.head).toBe(ARTIFACT.at(-1)?.name ?? null)
   })
 
   test('verify is green at head', async () => {
     const db = pgDb()
     const result = await start({ RUMAQ_MIGRATOR_DATABASE_URL: db.urls.migrator }, 'verify')
-    expect(result.applied.length).toBe(2)
+    expect(result.applied.length).toBe(ARTIFACT.length)
   })
 })
