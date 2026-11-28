@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { describeRoute, resolver } from 'hono-openapi'
 import * as v from 'valibot'
-export function publicRoutes({ ready }: { ready: () => Promise<boolean> }): Hono {
+import type { ReadinessReport } from '../../platform/db/migrate'
+
+export function publicRoutes({ ready }: { ready: () => Promise<ReadinessReport> }): Hono {
   const app = new Hono()
   app.get(
     '/healthz',
@@ -24,13 +26,28 @@ export function publicRoutes({ ready }: { ready: () => Promise<boolean> }): Hono
   app.get(
     '/readyz',
     describeRoute({
-      description: 'Readiness probe. Answers with the outcome of the injected readiness check.',
+      description:
+        "Readiness probe. Reports the database, the app role's privilege shape, and the migration heads; a database ahead of the artifact is healthy (a rollback), a database behind it is not.",
       responses: {
         200: {
           description: 'Every dependency the process needs is available.',
           content: {
             'application/json': {
-              schema: resolver(v.object({ status: v.literal('ready') })),
+              schema: resolver(
+                v.object({
+                  status: v.literal('ready'),
+                  checks: v.object({
+                    database: v.boolean(),
+                    privileges: v.boolean(),
+                    migrations: v.object({
+                      artifactHead: v.nullable(v.string()),
+                      databaseHead: v.nullable(v.string()),
+                      ahead: v.boolean(),
+                      behind: v.boolean(),
+                    }),
+                  }),
+                })
+              ),
             },
           },
         },
@@ -38,20 +55,43 @@ export function publicRoutes({ ready }: { ready: () => Promise<boolean> }): Hono
           description: 'At least one dependency is unavailable.',
           content: {
             'application/json': {
-              schema: resolver(v.object({ status: v.literal('unavailable') })),
+              schema: resolver(
+                v.object({
+                  status: v.literal('unavailable'),
+                  checks: v.object({
+                    database: v.boolean(),
+                    privileges: v.boolean(),
+                    migrations: v.object({
+                      artifactHead: v.nullable(v.string()),
+                      databaseHead: v.nullable(v.string()),
+                      ahead: v.boolean(),
+                      behind: v.boolean(),
+                    }),
+                  }),
+                })
+              ),
             },
           },
         },
       },
     }),
     async (c) => {
-      let isReady = false
+      let report
       try {
-        isReady = await ready()
+        report = await ready()
       } catch {
-        isReady = false
+        report = {
+          ok: false,
+          checks: {
+            database: false,
+            privileges: false,
+            migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+          },
+        }
       }
-      return isReady ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
+      return report.ok
+        ? c.json({ status: 'ready', checks: report.checks })
+        : c.json({ status: 'unavailable', checks: report.checks }, 503)
     }
   )
   return app

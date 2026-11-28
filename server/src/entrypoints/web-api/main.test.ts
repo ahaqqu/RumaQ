@@ -42,8 +42,18 @@ describePg('web-api start with a real database', () => {
     expect(healthz.status).toBe(200)
     expect(await healthz.text()).toBe('{"status":"ok"}')
     const readyz = await fetch(`${handle.url}/readyz`)
+    const body = (await readyz.json()) as {
+      status: string
+      checks: {
+        migrations: { artifactHead: string; databaseHead: string; ahead: boolean; behind: boolean }
+      }
+    }
     expect(readyz.status).toBe(200)
-    expect(await readyz.text()).toBe('{"status":"ready"}')
+    expect(body.status).toBe('ready')
+    expect(body.checks.migrations.artifactHead).toBe('20261129000002_state_transitions.sql')
+    expect(body.checks.migrations.databaseHead).toBe('20261129000002_state_transitions.sql')
+    expect(body.checks.migrations.ahead).toBe(false)
+    expect(body.checks.migrations.behind).toBe(false)
 
     let timer: ReturnType<typeof setTimeout> | undefined
     const doneWithin5s = Promise.race([

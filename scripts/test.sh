@@ -26,6 +26,13 @@ case "$SUITE" in
     # mixed change set and an unknown previous head deploy.
     exec "$ROOT_DIR/scripts/test/needs-deploy.sh" "$@"
     ;;
+  migrations)
+    # Offline guard for the append-only migration rule (#763: R4a): a
+    # changed path under server/migrations/ must be an added file; a
+    # modified, deleted or renamed migration and an unknown change set
+    # fail. The ledger checksums are the second net, on the host.
+    exec "$ROOT_DIR/scripts/test/migrations.sh" "$@"
+    ;;
   freshness)
     # Offline guard for the price-freshness probe (ahaqqu/RumaQ#536): the
     # consecutive-failed-run branch must fire with zero observations, and the
@@ -85,6 +92,7 @@ case "$SUITE" in
   all)
     "$ROOT_DIR/scripts/test/deploy-secrets.sh" "$@"
     "$ROOT_DIR/scripts/test/needs-deploy.sh" "$@"
+    "$ROOT_DIR/scripts/test/migrations.sh" "$@"
     "$ROOT_DIR/scripts/test/changed-paths.sh" "$@"
     "$ROOT_DIR/scripts/test/reaches.sh" "$@"
     "$ROOT_DIR/scripts/test/worker-smoke-scope.sh" "$@"
@@ -99,7 +107,7 @@ case "$SUITE" in
     "$ROOT_DIR/scripts/test/automation-live.sh" "$@"
     ;;
   *)
-    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-scope|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|changed-paths|reaches|all]"
+    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-scope|migrations|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|changed-paths|reaches|all]"
     exit 1
     ;;
 esac

@@ -8,9 +8,22 @@ export async function generateOpenApiDocuments(): Promise<Record<'web-api' | 'in
     readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
   ) as { version: string }
   const [webApi, internal] = await Promise.all([
-    generateSpecs(buildWebApiApp({ log: noopLogger, ready: async () => false }), {
-      documentation: { info: { title: 'RumaQ web API', version } },
-    }),
+    generateSpecs(
+      buildWebApiApp({
+        log: noopLogger,
+        ready: async () => ({
+          ok: false,
+          checks: {
+            database: false,
+            privileges: false,
+            migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+          },
+        }),
+      }),
+      {
+        documentation: { info: { title: 'RumaQ web API', version } },
+      }
+    ),
     generateSpecs(buildInternalApp({ log: noopLogger }), {
       documentation: {
         info: { title: 'RumaQ internal API', version },

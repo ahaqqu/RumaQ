@@ -51,6 +51,9 @@ echo "=== CI: deploy scope guard (#763) ==="
 # relies on (audit S2).
 "$ROOT_DIR/scripts/test.sh" deploy-scope
 
+echo "=== CI: append-only migrations guard (#763: R4a) ==="
+"$ROOT_DIR/scripts/test.sh" migrations
+
 echo "=== CI: price-freshness probe guard (#536) ==="
 # Offline: runs the real probe script against canned responses. The
 # consecutive-failed-run branch must fire with zero observations (a dead

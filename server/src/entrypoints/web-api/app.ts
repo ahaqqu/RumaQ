@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { internalRoutes } from '../../modules/internal'
 import { publicRoutes } from '../../modules/public'
+import type { ReadinessReport } from '../../platform/db/migrate'
 import { createBaseApp } from '../../platform/http'
 import type { Logger } from '../../platform/log'
 
@@ -9,7 +10,7 @@ export function buildWebApiApp({
   ready,
 }: {
   log: Logger
-  ready: () => Promise<boolean>
+  ready: () => Promise<ReadinessReport>
 }): Hono {
   const app = createBaseApp({ log })
   app.route('/', publicRoutes({ ready }))
