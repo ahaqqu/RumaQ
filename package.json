@@ -24,6 +24,7 @@
     "style": "vp check --fix",
     "style:check": "vp check",
     "prepare": "husky",
+    "postinstall": "[ ! -f server/package.json ] || bun install --frozen-lockfile --cwd server",
     "deploy": "./scripts/deploy.sh",
     "deploy:frontend": "./scripts/deploy.sh frontend",
     "deploy:dry-run": "./scripts/deploy.sh dry-run"
