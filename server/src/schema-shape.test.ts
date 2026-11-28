@@ -35,7 +35,10 @@ type Catalog = {
 type KernelVocabularies = Record<string, { options: readonly string[] }>
 
 // The design's three exemptions (§5.4 item 6): their lookup precedes any
-// tenant context. sessions and user_roles do not exist yet — the list is
+// tenant context, and all three are private-schema tables, so the match
+// is qualified to `table.schema === 'private'` — a same-named table in
+// another schema (a future app.sessions carrying user_id, say) stays
+// governed. sessions and user_roles do not exist yet — the list is
 // intersected with existence by matching against catalog rows.
 const EXEMPT_TABLES = ['auth_identities', 'sessions', 'user_roles']
 
@@ -160,7 +163,7 @@ function hasTenantColumn(catalog: Catalog, schema: string, table: string): boole
 function tenantTablesInScope(catalog: Catalog): string[] {
   const inScope: string[] = []
   for (const table of catalog.tables) {
-    if (EXEMPT_TABLES.includes(table.name)) continue
+    if (table.schema === 'private' && EXEMPT_TABLES.includes(table.name)) continue
     if (table.schema === 'private' || hasTenantColumn(catalog, table.schema, table.name)) {
       inScope.push(`${table.schema}.${table.name}`)
     }
@@ -253,11 +256,14 @@ describePg('the schema-shape catalog lint', () => {
 
   test('every non-exempt personal table has RLS enabled and a policy for rumaq_app', async () => {
     const catalog = await readCatalog(db())
-    expect(tenantTablesInScope(catalog)).toEqual([
-      'private.household_members',
-      'private.households',
-      'private.users',
-    ])
+    // Pinned as a containment, not an exact list: a future compliant
+    // tenant table must not fail this test until someone hand-edits the
+    // list — findRlsViolations still governs every table that lands in
+    // scope (design §5.4 item 9: over the catalogs, not a hand-written
+    // list).
+    expect(tenantTablesInScope(catalog)).toEqual(
+      expect.arrayContaining(['private.household_members', 'private.households', 'private.users'])
+    )
     expect(findRlsViolations(catalog)).toEqual([])
   })
 

@@ -38,13 +38,13 @@ export async function closeDatabase(sql: Sql): Promise<void> {
 // it in; the GUCs are set first, inside that transaction, before the
 // operation's SQL runs. An operation on a tenant-scoped table without an
 // actor fails here, before any of it executes. A missing setting on the
-// database side yields an empty session view: deny by default. The
-// transaction is accepted as either connection kind: sql.begin hands its
-// callback a TransactionSql, and the helper is generic over whichever the
-// caller holds, so fn sees the same object it was handed.
+// database side yields an empty session view: deny by default. The helper
+// takes the transaction sql.begin hands its callback — a TransactionSql,
+// and the helper is generic over it, so fn sees the same object it was
+// handed.
 export type TenantActor = { userId: string; role?: string; requestId?: string }
 
-export async function withTenant<T, TX extends Sql | TransactionSql>(
+export async function withTenant<T, TX extends TransactionSql>(
   tx: TX,
   actor: TenantActor,
   fn: (tx: TX) => Promise<T>
