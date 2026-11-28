@@ -89,6 +89,9 @@ export default defineConfig({
       },
       {
         files: ['server/**/*.ts'],
+        // server/ runs on Bun; its global is not one of oxlint's environments,
+        // and naming it here keeps `no-undef` exact for the v1 trees.
+        globals: { Bun: 'readonly' },
         rules: { 'import/no-cycle': 'error' },
       },
       {
