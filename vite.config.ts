@@ -88,6 +88,10 @@ export default defineConfig({
         },
       },
       {
+        files: ['server/**/*.ts'],
+        rules: { 'import/no-cycle': 'error' },
+      },
+      {
         files: ['**/*.config.{js,ts,mjs,cjs}', 'automation/**/*.mjs', 'automation/**/*.js'],
         rules: {
           'import/no-default-export': 'off',
