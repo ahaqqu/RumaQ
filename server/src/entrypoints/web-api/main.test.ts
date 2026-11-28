@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { describePg, pgDb } from '../../../test-support/pg'
+import { listMigrations } from '../../platform/db/migrate'
 import { start } from './main'
+
+// The artifact's real migrations directory, read at an absolute path (the
+// entrypoint default resolves 'migrations' against the cwd), so the
+// readiness expectations hold at any migration count.
+const REAL_MIGRATIONS_DIR = join(import.meta.dir, '..', '..', '..', 'migrations')
+const ARTIFACT_HEAD = listMigrations(REAL_MIGRATIONS_DIR).at(-1)?.name ?? null
 
 describe('web-api start env parsing', () => {
   test('an unexpected RUMAQ_* key is named in the rejection', async () => {
@@ -42,8 +50,23 @@ describePg('web-api start with a real database', () => {
     expect(healthz.status).toBe(200)
     expect(await healthz.text()).toBe('{"status":"ok"}')
     const readyz = await fetch(`${handle.url}/readyz`)
+    const body = (await readyz.json()) as {
+      status: string
+      checks: {
+        migrations: {
+          artifactHead: string | null
+          databaseHead: string | null
+          ahead: boolean
+          behind: boolean
+        }
+      }
+    }
     expect(readyz.status).toBe(200)
-    expect(await readyz.text()).toBe('{"status":"ready"}')
+    expect(body.status).toBe('ready')
+    expect(body.checks.migrations.artifactHead).toBe(ARTIFACT_HEAD)
+    expect(body.checks.migrations.databaseHead).toBe(ARTIFACT_HEAD)
+    expect(body.checks.migrations.ahead).toBe(false)
+    expect(body.checks.migrations.behind).toBe(false)
 
     let timer: ReturnType<typeof setTimeout> | undefined
     const doneWithin5s = Promise.race([

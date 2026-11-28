@@ -36,7 +36,7 @@
     "/readyz": {
       "get": {
         "operationId": "getReadyz",
-        "description": "Readiness probe. Answers with the outcome of the injected readiness check.",
+        "description": "Readiness probe. Reports the database, the app role's privilege shape, and the migration heads; a database ahead of the artifact is healthy (a rollback), a database behind it is not.",
         "responses": {
           "200": {
             "description": "Every dependency the process needs is available.",
@@ -47,10 +47,64 @@
                   "properties": {
                     "status": {
                       "const": "ready"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "boolean"
+                        },
+                        "privileges": {
+                          "type": "boolean"
+                        },
+                        "migrations": {
+                          "type": "object",
+                          "properties": {
+                            "artifactHead": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "databaseHead": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ahead": {
+                              "type": "boolean"
+                            },
+                            "behind": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "artifactHead",
+                            "databaseHead",
+                            "ahead",
+                            "behind"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "database",
+                        "privileges",
+                        "migrations"
+                      ]
                     }
                   },
                   "required": [
-                    "status"
+                    "status",
+                    "checks"
                   ]
                 }
               }
@@ -65,10 +119,64 @@
                   "properties": {
                     "status": {
                       "const": "unavailable"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "boolean"
+                        },
+                        "privileges": {
+                          "type": "boolean"
+                        },
+                        "migrations": {
+                          "type": "object",
+                          "properties": {
+                            "artifactHead": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "databaseHead": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ahead": {
+                              "type": "boolean"
+                            },
+                            "behind": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "artifactHead",
+                            "databaseHead",
+                            "ahead",
+                            "behind"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "database",
+                        "privileges",
+                        "migrations"
+                      ]
                     }
                   },
                   "required": [
-                    "status"
+                    "status",
+                    "checks"
                   ]
                 }
               }

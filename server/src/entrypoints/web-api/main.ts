@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
-import { closeDatabase, createDatabase, databaseReady } from '../../platform/db'
+import { readinessReport } from '../../platform/db/migrate'
+import { closeDatabase, createDatabase } from '../../platform/db'
 import { serveHttp } from '../../platform/http'
 import { createLogger, type Logger } from '../../platform/log'
 import { buildWebApiApp } from './app'
@@ -9,6 +10,7 @@ export const webApiEnv = v.strictObject({
   RUMAQ_DATABASE_URL: v.pipe(v.string(), v.url()),
   RUMAQ_PORT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '8095'),
   RUMAQ_LOG_LEVEL: v.optional(v.picklist(['debug', 'info', 'warn', 'error']), 'info'),
+  RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
 })
 
 export type WebApiEnvInput = Record<string, string | undefined>
@@ -26,7 +28,10 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
   const port = parsed.RUMAQ_PORT
   log.info('web-api starting', { port })
   const sql = createDatabase(parsed.RUMAQ_DATABASE_URL)
-  const app = buildWebApiApp({ log, ready: () => databaseReady(sql) })
+  const app = buildWebApiApp({
+    log,
+    ready: () => readinessReport(sql, parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'),
+  })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void
   const done = new Promise<void>((resolve) => {

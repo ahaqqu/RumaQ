@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { join } from 'node:path'
 import postgres, { type Sql } from 'postgres'
+import { listMigrations, runMigrations } from '../src/platform/db/migrate'
 
 export type TestDatabase = {
   name: string
@@ -35,8 +37,12 @@ function roleUrl(admin: string, user: string, password: string, database: string
 // role can create it. On the host the vps bootstrap pre-creates both. Never
 // "fix" a failure here by granting superuser to the migrator.
 //
-// R4a replaces this setup with the real runner, run as `rumaq_migrator` against
-// `rumaq_base`, and keeps the template copy.
+// The bootstrap's shape exactly (design §6), as the superuser: schemas, both
+// extensions, and the two schema-usage grants. Everything else — the enums,
+// the state table, the ledger — is the real runner's, applied as
+// `rumaq_migrator` against `rumaq_base` below, exactly as the oneshot unit
+// will on the host. The stamp folds in every migration's name and checksum,
+// so a migration change rebuilds the template.
 const SETUP_SQL = `
 create schema app authorization rumaq_migrator;
 create schema private authorization rumaq_migrator;
@@ -45,7 +51,11 @@ create extension pg_trgm schema app;
 grant usage on schema app, private to rumaq_app;
 grant usage on schema app to rumaq_readonly;
 `
-const SETUP_STAMP = createHash('sha256').update(SETUP_SQL).digest('hex')
+const MIGRATIONS_DIR = join(import.meta.dir, '..', 'migrations')
+const migrationStamp = listMigrations(MIGRATIONS_DIR)
+  .map((file) => `${file.name}:${file.checksum}`)
+  .join('\n')
+const SETUP_STAMP = createHash('sha256').update(SETUP_SQL).update(migrationStamp).digest('hex')
 
 const ROLES = [
   { name: 'rumaq_migrator', password: 'test_migrator' },
@@ -97,6 +107,11 @@ async function buildCluster(): Promise<void> {
       await base.unsafe(SETUP_SQL)
     } finally {
       await base.end({ timeout: 5 })
+    }
+    const migratorUrl = roleUrl(adminUrl(), 'rumaq_migrator', 'test_migrator', 'rumaq_base')
+    const result = await runMigrations(migratorUrl, { dir: MIGRATIONS_DIR, command: 'up' })
+    if (result.applied.length !== listMigrations(MIGRATIONS_DIR).length) {
+      throw new Error('the template build did not apply every migration')
     }
     await admin.unsafe('create database template_rumaq template rumaq_base')
     await admin.unsafe(`comment on database template_rumaq is 'rumaq-test-template:${SETUP_STAMP}'`)
