@@ -8,9 +8,11 @@
     "openapi": "bun src/entrypoints/openapi.ts",
     "migrate": "bun src/entrypoints/migrate/main.ts",
     "dev:web-api": "bun --watch src/entrypoints/web-api/main.ts",
-    "dev:worker": "bun --watch src/entrypoints/worker/main.ts"
+    "dev:worker": "bun --watch src/entrypoints/worker/main.ts",
+    "live-r2-check": "bun src/entrypoints/live-r2-check/main.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1179.0",
     "@hono/standard-validator": "0.4.1",
     "hono": "4.13.22",
     "hono-openapi": "1.6.0",

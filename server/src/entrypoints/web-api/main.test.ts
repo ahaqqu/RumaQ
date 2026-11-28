@@ -26,6 +26,25 @@ describe('web-api start env parsing', () => {
     expect(start({ RUMAQ_PORT: '0' })).rejects.toThrow('RUMAQ_DATABASE_URL')
   })
 
+  // The delete-capable variables never reach the Internet-facing unit: the
+  // strict schema rejects every RUMAQ_R2_* and RUMAQ_RETENTION_* key.
+  test('RUMAQ_R2_ENDPOINT is rejected and named: the storage variables are not web-api env', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_R2_ENDPOINT: 'https://example.invalid',
+      })
+    ).rejects.toThrow('RUMAQ_R2_ENDPOINT: not allowed for this unit')
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_RETENTION_ENABLED: 'true',
+      })
+    ).rejects.toThrow('RUMAQ_RETENTION_ENABLED: not allowed for this unit')
+  })
+
   test('/readyz is 503 and /healthz is 200 with an unreachable database', async () => {
     const handle = await start({
       RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/postgres',
