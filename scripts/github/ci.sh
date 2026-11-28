@@ -44,6 +44,12 @@ echo "=== CI: deploy secret guard (#456) ==="
 # every internal endpoint (ahaqqu/RumaQ#456).
 "$ROOT_DIR/scripts/test.sh" deploy
 
+echo "=== CI: vps deploy guard (#763: R10) ==="
+# Offline: pins the v2 VPS target — the server vps grammar, the refusal
+# without the deploy key, the dry-run plan, the dispatch-only workflow
+# gate and the three v2 secrets by name (ahaqqu/RumaQ#791).
+"$ROOT_DIR/scripts/test.sh" deploy-vps
+
 echo "=== CI: deploy scope guard (#763) ==="
 # Offline: pins the production-deploy scope rule needs-deploy.sh applies — a
 # server/**-only merge never deploys the v1 Worker; anything else, a mixed

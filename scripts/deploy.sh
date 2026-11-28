@@ -13,25 +13,60 @@ set -euo pipefail
 #   ./scripts/deploy.sh cloudflare --dry-run  # validate without deploying
 #   ./scripts/deploy.sh --dry-run             # alias for dry-run validation
 #   ./scripts/deploy.sh frontend              # deploy only the frontend
+#   ./scripts/deploy.sh server vps            # deploy the v2 server to the VPS (manual-only)
+#   ./scripts/deploy.sh server vps --dry-run  # print the v2 deploy plan; uploads nothing
+#   ./scripts/deploy.sh server vps --rollback # roll the v2 server back (vps-deploy --rollback)
 # ============================================================
 
 DRY_RUN=false
+ROLLBACK=false
 MODE=""
+
+# The v2 target is two words: `server vps` (#763: R10). Parsed before the v1
+# loop so the v1 modes keep their exact grammar and behaviour.
+if [[ "${1:-}" == "server" ]]; then
+  if [[ "${2:-}" != "vps" ]]; then
+    echo "Unknown target: server ${2:-}"
+    echo "Usage: $0 [local|cloudflare|frontend|dry-run|server vps] [--dry-run|--rollback]"
+    exit 1
+  fi
+  MODE="server-vps"
+  shift 2
+  for extra in "$@"; do
+    case "$extra" in
+      local | cloudflare | frontend | dry-run)
+        # A v1 mode word here would otherwise overwrite MODE in the loop below.
+        echo "Unknown combination: server vps ${extra}"
+        exit 1
+        ;;
+    esac
+  done
+fi
+
 for arg in "$@"; do
   case "$arg" in
     --dry-run)
       DRY_RUN=true
+      ;;
+    --rollback)
+      ROLLBACK=true
       ;;
     local | cloudflare | frontend | dry-run)
       MODE="$arg"
       ;;
     *)
       echo "Unknown argument: $arg"
-      echo "Usage: $0 [local|cloudflare|frontend|dry-run] [--dry-run]"
+      echo "Usage: $0 [local|cloudflare|frontend|dry-run|server vps] [--dry-run|--rollback]"
       exit 1
       ;;
   esac
 done
+
+if $ROLLBACK && [[ "$MODE" != "server-vps" ]]; then
+  echo "Error: --rollback is only valid with the server vps target."
+  echo "Usage: $0 server vps [--dry-run|--rollback]"
+  exit 1
+fi
 
 if [[ -z $MODE ]]; then
   if $DRY_RUN; then
@@ -474,6 +509,23 @@ do_dry_run() {
 }
 
 # ==================================================================
+# MODE: server vps — the v2 server on the VPS (#763: R10, manual-only)
+# ==================================================================
+do_server_vps() {
+  echo "=== RumaQ: v2 server (VPS) ==="
+  local deploy_script="$ROOT_DIR/scripts/deploy/server-vps.sh"
+  if [[ ! -f $deploy_script ]]; then
+    echo "Error: ${deploy_script} is missing."
+    exit 1
+  fi
+  if [[ ! -x $deploy_script ]]; then
+    echo "Error: ${deploy_script} is not executable (git update-index --chmod=+x)."
+    exit 1
+  fi
+  DRY_RUN="$DRY_RUN" ROLLBACK="$ROLLBACK" bash "$deploy_script"
+}
+
+# ==================================================================
 # Main dispatch
 # ==================================================================
 case "$MODE" in
@@ -492,9 +544,12 @@ case "$MODE" in
       deploy_worker
     fi
     ;;
+  server-vps)
+    do_server_vps
+    ;;
   *)
     echo "Unknown mode: $MODE"
-    echo "Usage: $0 [local|cloudflare|dry-run|frontend] [--dry-run]"
+    echo "Usage: $0 [local|cloudflare|frontend|dry-run|server vps] [--dry-run|--rollback]"
     exit 1
     ;;
 esac

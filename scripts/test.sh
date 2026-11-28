@@ -20,6 +20,12 @@ case "$SUITE" in
     # write the operator-owned HAQITA_INGEST_SECRET Worker secret.
     exec "$ROOT_DIR/scripts/test/deploy-secrets.sh" "$@"
     ;;
+  deploy-vps)
+    # Offline guard for the v2 VPS deploy target (#763: R10): argument
+    # handling, the missing-key refusal, the dry-run plan, the
+    # dispatch-only workflow gate and the secret wiring — no network.
+    exec "$ROOT_DIR/scripts/test/deploy-vps.sh" "$@"
+    ;;
   deploy-scope)
     # Offline guard for the production-deploy scope rule (#763): a change set
     # under server/ (v2) alone never deploys the v1 Worker; anything else, a
@@ -91,6 +97,7 @@ case "$SUITE" in
     ;;
   all)
     "$ROOT_DIR/scripts/test/deploy-secrets.sh" "$@"
+    "$ROOT_DIR/scripts/test/deploy-vps.sh" "$@"
     "$ROOT_DIR/scripts/test/needs-deploy.sh" "$@"
     "$ROOT_DIR/scripts/test/migrations.sh" "$@"
     "$ROOT_DIR/scripts/test/changed-paths.sh" "$@"
@@ -107,7 +114,7 @@ case "$SUITE" in
     "$ROOT_DIR/scripts/test/automation-live.sh" "$@"
     ;;
   *)
-    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-scope|migrations|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|changed-paths|reaches|all]"
+    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-vps|deploy-scope|migrations|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|changed-paths|reaches|all]"
     exit 1
     ;;
 esac
