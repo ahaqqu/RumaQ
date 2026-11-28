@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Offline guard for the v2 VPS deploy target (#763: R10, ahaqqu/RumaQ#791).
+# No network, no ssh, no credentials: it executes only the argument parser
+# and the refusal/dry-run paths of scripts/deploy.sh, and pins the rest.
+#
+#   1. scripts/deploy.sh: the `server vps` grammar and the untouched v1
+#      refusals (server alone, server <bogus>, server vps <v1-mode>, a v1
+#      unknown argument, cloudflare --rollback).
+#   2. scripts/deploy/server-vps.sh refuses to run without the deploy key,
+#      before it builds anything; the rollback path refuses too.
+#   3. The dry run prints the deploy plan (build, pack, upload, the contract
+#      command) and uploads nothing; no key is required.
+#   4. deploy.yml: the deploy-vps job is dispatch-only (the `if:` names
+#      workflow_dispatch and the arming input), needs: ci, and passes
+#      exactly the three v2 secrets — nothing else; no `schedule:` anywhere.
+#   5. No key material and no IPv4 literal in the v2 deploy surface; the
+#      expected /readyz body template is pinned so RumaQ and ahaqqu/vps
+#      cannot drift.
+#   6. The new scripts carry the executable bit and the .gitattributes mode.
+
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+DEPLOY_SH="$ROOT_DIR/scripts/deploy.sh"
+VPS_SH="$ROOT_DIR/scripts/deploy/server-vps.sh"
+DEPLOY_WF="$ROOT_DIR/.github/workflows/deploy.yml"
+
+failures=0
+pass() { printf '  ok    %s\n' "$1"; }
+fail() {
+  printf '  FAIL  %s (ahaqqu/RumaQ#791)\n' "$1" >&2
+  failures=$((failures + 1))
+}
+
+# Every invocation of the deploy surface is hermetic: the caller's
+# RUMAQ_APP_* variables are unset, so a developer with a deploy key exported
+# cannot turn this offline guard into a real build/upload (ahaqqu/RumaQ#791).
+hermetic() {
+  env -u RUMAQ_APP_DEPLOY_KEY -u RUMAQ_APP_DEPLOY_HOST -u RUMAQ_APP_KNOWN_HOSTS "$@"
+}
+
+# expect_refusal <description> <expected-substring> -- <command...>
+expect_refusal() {
+  local desc="$1" expected="$2"
+  shift 2
+  if [[ "${1:-}" == "--" ]]; then shift; fi
+  local out rc=0
+  out="$(hermetic "$@" 2>&1)" || rc=$?
+  if [[ $rc -eq 0 ]]; then
+    fail "${desc}: expected a non-zero exit, got 0"
+  elif grep -qF -- "$expected" <<< "$out"; then
+    pass "${desc}"
+  else
+    fail "${desc}: expected the output to contain '${expected}', got: ${out}"
+  fi
+}
+
+echo "==> scripts/deploy.sh: the server vps grammar"
+
+expect_refusal "'server' alone refuses" "Usage:" \
+  bash "$DEPLOY_SH" server
+expect_refusal "'server <bogus>' refuses" "Usage:" \
+  bash "$DEPLOY_SH" server bogus
+expect_refusal "'server vps cloudflare' refuses" "Unknown combination" \
+  bash "$DEPLOY_SH" server vps cloudflare
+expect_refusal "a v1 unknown argument still refuses" "Unknown argument" \
+  bash "$DEPLOY_SH" totally-bogus
+expect_refusal "'cloudflare --rollback' refuses" "--rollback is only valid" \
+  bash "$DEPLOY_SH" cloudflare --rollback
+
+mapfile -t usage_lines < <(grep -F 'Usage: $0' "$DEPLOY_SH")
+if ((${#usage_lines[@]} >= 2)); then
+  bad_usage=0
+  for line in "${usage_lines[@]}"; do
+    grep -qF 'server vps' <<< "$line" || bad_usage=1
+  done
+  if ((bad_usage)); then fail "a usage string does not mention the server vps target"
+  else pass "every usage string mentions 'server vps'"; fi
+else
+  fail "expected at least two usage strings in scripts/deploy.sh, found ${#usage_lines[@]}"
+fi
+
+echo "==> scripts/deploy/server-vps.sh: refusal and dry run"
+
+# The key refusal runs before any build (the script checks the environment
+# first), so these are safe offline and leave no artifacts behind.
+expect_refusal "server vps without the deploy key refuses" "RUMAQ_APP_DEPLOY_KEY is not set" \
+  bash "$DEPLOY_SH" server vps
+expect_refusal "server vps --rollback without the key refuses" "RUMAQ_APP_DEPLOY_KEY is not set" \
+  bash "$DEPLOY_SH" server vps --rollback
+
+dry_rc=0
+dry_out="$(hermetic bash "$DEPLOY_SH" server vps --dry-run 2>&1)" || dry_rc=$?
+if [[ $dry_rc -ne 0 ]]; then
+  fail "the dry run must exit 0, got ${dry_rc}"
+else
+  for needle in "would build" "would pack" "would upload" "vps-deploy rumaq-app" "no deploy key is required"; do
+    if grep -qF "$needle" <<< "$dry_out"; then
+      pass "dry run prints: ${needle}"
+    else
+      fail "dry run output lacks: ${needle}"
+    fi
+  done
+  if grep -qE 'Uploading|Building the three' <<< "$dry_out"; then
+    fail "the dry run must not build or upload"
+  else
+    pass "the dry run uploads nothing"
+  fi
+fi
+
+echo "==> scripts/deploy/server-vps.sh: content pins"
+
+pin() { # pin <description> <file> <fixed string>
+  # `--`: a needle may begin with a dash (`--target=bun`) and must never read
+  # as an option (ahaqqu/RumaQ#791).
+  if grep -qF -- "$3" "$2"; then pass "$1"; else fail "$1 (missing: $3)"; fi
+}
+pin "the artifact members are exactly dist+node_modules+migrations" "$VPS_SH" \
+  'tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations'
+pin "the remote artifact path" "$VPS_SH" \
+  'readonly ARTIFACT_REMOTE="/srv/vps-incoming/rumaq-app.tar.gz"'
+pin "the stale artifact is removed before the upload" "$VPS_SH" \
+  'rm -f ${ARTIFACT_REMOTE}'
+pin "the deploy contract command" "$VPS_SH" \
+  'sudo -n ${VPS_DEPLOY} ${APP}'
+pin "the rollback command" "$VPS_SH" \
+  'sudo -n ${VPS_DEPLOY} ${APP} --rollback'
+pin "strict host key checking" "$VPS_SH" 'StrictHostKeyChecking yes'
+pin "the key file is created 0600" "$VPS_SH" 'chmod 600'
+pin "the temp files are trapped" "$VPS_SH" "trap 'rm -rf \"\$WORK\"' EXIT"
+pin "the production install" "$VPS_SH" 'bun install --frozen-lockfile --production'
+pin "the bundle target is bun" "$VPS_SH" '--target=bun'
+pin "the devDep leak check" "$VPS_SH" 'node_modules/@types/bun'
+pin "the expected /readyz body template" "$VPS_SH" \
+  '{"status":"ready","checks":{"database":true,"privileges":true,"migrations":{"artifactHead":"%s","databaseHead":"%s","ahead":false,"behind":false}}}'
+
+echo "==> .github/workflows/deploy.yml: the dispatch-only gate"
+
+job_block="$(awk '
+  /^  deploy-vps:/ { in_job = 1 }
+  in_job && /^  [a-zA-Z-]+:/ && !/^  deploy-vps:/ { exit }
+  in_job { print }
+' "$DEPLOY_WF")"
+if [[ -z "$job_block" ]]; then
+  fail "no deploy-vps job found"
+else
+  pass "the deploy-vps job exists"
+  if grep -qF "if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'rumaq-app'" <<< "$job_block"; then
+    pass "the job runs only on an armed workflow_dispatch"
+  else
+    fail "the job's if: must be github.event_name == 'workflow_dispatch' && inputs.confirm == 'rumaq-app'"
+  fi
+  if grep -qE '^    needs: ci$' <<< "$job_block"; then
+    pass "the job needs: ci"
+  else
+    fail "the job must declare needs: ci"
+  fi
+  actual_secrets="$(grep -oE 'secrets\.[A-Z_]+' <<< "$job_block" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  expected_secrets="secrets.RUMAQ_APP_DEPLOY_HOST secrets.RUMAQ_APP_DEPLOY_KEY secrets.RUMAQ_APP_KNOWN_HOSTS"
+  if [[ "$actual_secrets" == "$expected_secrets" ]]; then
+    pass "the job passes exactly the three v2 secrets"
+  else
+    fail "the job's secrets must be exactly [${expected_secrets}], got [${actual_secrets}]"
+  fi
+fi
+
+# A YAML key only: an explanatory comment may name `schedule:` in prose
+# (the deploy-vps job's comment does) without gaining the trigger.
+if grep -qE '^[[:space:]]*schedule:' "$DEPLOY_WF"; then
+  fail "deploy.yml must never gain a schedule trigger"
+else
+  pass "no schedule: in deploy.yml"
+fi
+
+echo "==> tracked files: no key material, no host address"
+
+if git -C "$ROOT_DIR" grep -I -l -E 'BEGIN (OPENSSH|RSA|EC|DSA) PRIVATE KEY' >/dev/null 2>&1; then
+  fail "a tracked file contains a private-key block"
+else
+  pass "no private-key block in any tracked file"
+fi
+
+if grep -qE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' "$VPS_SH"; then
+  fail "scripts/deploy/server-vps.sh contains an IPv4 literal (the host lives in a secret)"
+else
+  pass "no IPv4 literal in the v2 deploy script"
+fi
+
+echo "==> executable bits and .gitattributes"
+
+for f in "$VPS_SH" "$0"; do
+  if [[ -x "$f" ]]; then pass "${f#"$ROOT_DIR"/} is executable"
+  else fail "${f#"$ROOT_DIR"/} must be executable (git update-index --chmod=+x)"; fi
+  mode_line="$(git -C "$ROOT_DIR" check-attr mode -- "${f#"$ROOT_DIR"/}")"
+  if [[ "$mode_line" == *'mode: 755'* ]]; then pass "${f#"$ROOT_DIR"/} is .gitattributes mode=755"
+  else fail "${f#"$ROOT_DIR"/} must be covered by .gitattributes mode=755"; fi
+done
+
+echo ""
+if ((failures > 0)); then
+  echo "deploy-vps: FAILED — ${failures} assertion(s) violated (ahaqqu/RumaQ#791)." >&2
+  exit 1
+fi
+echo "deploy-vps: OK — the v2 deploy target is manual-only, key-gated and secret-clean."

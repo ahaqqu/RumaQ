@@ -13,6 +13,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'v2 VPS deploy arming word: type rumaq-app to arm the deploy-vps job; leave empty for the v1 redeploy only'
+        required: false
+        default: ''
+        type: string
+      mode:
+        description: 'What deploy-vps runs: deploy (build, upload, vps-deploy) or rollback (vps-deploy --rollback)'
+        required: false
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - rollback
 
 concurrency:
   # Sequential, not cancel-in-progress: a deploy cancelled mid-flight could
@@ -115,3 +129,46 @@ jobs:
           # rotated out-of-band on the Worker (operator-owned), and CI
           # re-asserting a stale copy 401'd every internal endpoint
           # (ahaqqu/RumaQ#456).
+
+  deploy-vps:
+    # The v2 server deploy — manual-only in Phase 2 (#763: R10, ahaqqu/RumaQ#791).
+    # The `if:` is the whole gate: pushes and v1 manual dispatches (confirm
+    # empty) evaluate to false and the job skips; there is no other trigger and
+    # this file has no `schedule:`. The environment scopes the three v2 secrets
+    # to this job alone — the v1 deploy job cannot read them.
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'rumaq-app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: rumaq-vps
+    concurrency:
+      # One writer for the v2 tree: a second dispatch queues, never overlaps.
+      group: rumaq-vps-deploy
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      # server-vps.sh owns the install (a --production tree in server/);
+      # no root `bun install` runs in this job.
+      - name: Deploy the v2 server to the VPS
+        if: inputs.mode != 'rollback'
+        run: bash ./scripts/deploy.sh server vps
+        env:
+          RUMAQ_APP_DEPLOY_KEY: ${{ secrets.RUMAQ_APP_DEPLOY_KEY }}
+          RUMAQ_APP_DEPLOY_HOST: ${{ secrets.RUMAQ_APP_DEPLOY_HOST }}
+          RUMAQ_APP_KNOWN_HOSTS: ${{ secrets.RUMAQ_APP_KNOWN_HOSTS }}
+
+      - name: Roll the v2 server back
+        if: inputs.mode == 'rollback'
+        run: bash ./scripts/deploy.sh server vps --rollback
+        env:
+          RUMAQ_APP_DEPLOY_KEY: ${{ secrets.RUMAQ_APP_DEPLOY_KEY }}
+          RUMAQ_APP_DEPLOY_HOST: ${{ secrets.RUMAQ_APP_DEPLOY_HOST }}
+          RUMAQ_APP_KNOWN_HOSTS: ${{ secrets.RUMAQ_APP_KNOWN_HOSTS }}
