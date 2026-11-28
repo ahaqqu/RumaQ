@@ -39,22 +39,23 @@ Default seed data (locations + stores) is created with the first household on si
 ## 4. Verify your setup
 
 ```bash
-./scripts/test.sh unit backend    # or: unit frontend, unit
+./scripts/test.sh unit backend    # or: unit frontend, unit server, unit
 ./scripts/style.sh --check        # format + lint + typecheck
 ```
 
 ## 5. Where things live
 
-| Path                           | What                                                                                   |
-| ------------------------------ | -------------------------------------------------------------------------------------- |
-| `frontend/src/`                | React SPA (routes, pages, queries, i18n)                                               |
-| `backend/src/`                 | Hono Worker (apps per domain in `apps/`, logic in `lib/`)                              |
-| `backend/migrations/`          | D1 migrations, applied by deploy / setup-db                                            |
-| `automation/`                  | Docker-based API/E2E test harness                                                      |
-| `scripts/`                     | `deploy.sh`, `test.sh`, `docs.sh`, `style.sh` entrypoints                              |
-| `tools/codegen/`               | hey-api typed API client codegen, pinned to the TS 5 compiler API                      |
-| `frontend/src/lib/api-client/` | generated typed client — never hand-edit; change `src/lib/api.ts` or the backend route |
-| `docs/plan/`                   | Implementation plans; GitHub Issues + Delivery Kanban for status                       |
+| Path                           | What                                                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/src/`                | React SPA (routes, pages, queries, i18n)                                                                                                                                                             |
+| `backend/src/`                 | Hono Worker (apps per domain in `apps/`, logic in `lib/`)                                                                                                                                            |
+| `backend/migrations/`          | D1 migrations, applied by deploy / setup-db                                                                                                                                                          |
+| `server/`                      | v2 backend (Phase 2): a standalone Bun package with its own `bun.lock`; the root `bun install` installs it through `postinstall`; `./scripts/test.sh unit server` needs Docker for its test database |
+| `automation/`                  | Docker-based API/E2E test harness                                                                                                                                                                    |
+| `scripts/`                     | `deploy.sh`, `test.sh`, `docs.sh`, `style.sh` entrypoints                                                                                                                                            |
+| `tools/codegen/`               | hey-api typed API client codegen, pinned to the TS 5 compiler API                                                                                                                                    |
+| `frontend/src/lib/api-client/` | generated typed client — never hand-edit; change `src/lib/api.ts` or the backend route                                                                                                               |
+| `docs/plan/`                   | Implementation plans; GitHub Issues + Delivery Kanban for status                                                                                                                                     |
 
 ## Common issues
 

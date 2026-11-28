@@ -5,10 +5,11 @@ The test and check scripts print failures only. The full output is written to
 
 ## Unit test
 
-| Location                          | Runner | Environment                                                                          | Coverage                                                    |
-| --------------------------------- | ------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `frontend/src/**/*.test.{js,jsx}` | Vitest | jsdom — two projects: `frontend` (vmThreads) and `frontend-dom` (forks, api.test.js) | 50/50/50/50                                                 |
-| `backend/src/**/*.test.ts`        | Vitest | Node                                                                                 | 50/50/50/50 (real SQLite (node:sqlite), migrations applied) |
+| Location                          | Runner   | Environment                                                                                         | Coverage                                                    |
+| --------------------------------- | -------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `frontend/src/**/*.test.{js,jsx}` | Vitest   | jsdom — two projects: `frontend` (vmThreads) and `frontend-dom` (forks, api.test.js)                | 50/50/50/50                                                 |
+| `backend/src/**/*.test.ts`        | Vitest   | Node                                                                                                | 50/50/50/50 (real SQLite (node:sqlite), migrations applied) |
+| `server/**/*.test.ts`             | bun:test | Bun — on a real PostgreSQL 17 with pgvector 0.8.0 and pg_trgm 1.6 (`./scripts/test.sh unit server`) | — (not measured)                                            |
 
 ```
 ./scripts/test.sh unit
@@ -24,6 +25,17 @@ the frontend suite. `scripts/github/unit-test-scope.sh` decides from the
 change set, the decision is covered offline by
 `./scripts/test.sh unit-test-scope`, and an unavailable diff runs both suites
 — a wasted minute, never a regression that merges green.
+
+The v2 suite (`./scripts/test.sh unit server`: `bun test` from `server/`) follows
+the same rule with its own rows — `server/`, the shared test plumbing under
+`scripts/`, root manifests and anything unknown run it; the v1 workspaces and
+docs skip. Its database is real: PostgreSQL 17 with pgvector 0.8.0 and pg_trgm,
+started from `server/compose.yaml` when `RUMAQ_TEST_PG_ADMIN_URL` is unset (Docker
+required). It fails rather than skips — without a reachable database the suite
+exits non-zero, and it prints `pg-backed tests ran: N`, refusing a run in which
+no PostgreSQL-backed test started. `./scripts/test.sh deploy-scope` covers the
+deploy gate's rule offline; `./scripts/test.sh reaches` covers the reach rules,
+including the v2 `api-server` and `deps-server` targets.
 
 The change set itself comes from `scripts/github/changed-paths.sh`: a
 three-dot diff against the base branch's current tip, so a branch that is

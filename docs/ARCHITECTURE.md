@@ -118,6 +118,21 @@ rumaq/
 │   │   └── generate-test-report.js # HTML report from vitest JSON
 │   ├── docker-compose.yml  # Per-invocation stack: read-only source mounts + digest tags
 │   └── playwright.config.js
+├── server/                # v2 (Phase 2): a standalone Bun package with its own lockfile
+│   ├── package.json
+│   ├── bun.lock
+│   ├── tsconfig.json
+│   ├── compose.yaml       # The test PostgreSQL for `./scripts/test.sh unit server`
+│   ├── openapi/           # Generated OpenAPI documents (committed, drift-checked)
+│   ├── src/
+│   │   ├── contract/      # The vocabulary kernel: pure TypeScript + Valibot
+│   │   ├── domain/        # Domain types
+│   │   ├── platform/      # log, config, db, http
+│   │   ├── core/          # One directory per feature
+│   │   ├── modules/       # Route modules (public, internal)
+│   │   ├── entrypoints/   # web-api, worker, migrate — each exports start(env)
+│   │   └── architecture.test.ts  # The layer rules, R0–R12
+│   └── test-support/      # The PostgreSQL test harness
 ├── .github/
 │   ├── dependabot.yml                # Daily dependency version bumps
 │   └── workflows/
@@ -137,6 +152,15 @@ rumaq/
     ├── TEST_STRATEGY.md    # Testing approach and acceptance criteria
     └── plan/               # Implementation and design plans
 ```
+
+**v2 (`server/`, Phase 2).** `server/` is a standalone Bun package with its own
+`bun.lock` — not a root workspace member — living beside the frozen v1
+(`backend/`, `frontend/`, `contract/`) until Phase 10. Its dependencies point
+one way only, `entrypoints → modules → core → platform → domain → contract`, enforced
+by `server/src/architecture.test.ts`, and `import/no-cycle` is a lint error for
+`server/**/*.ts`. The root `bun install` installs the package through the root
+`postinstall`. `./scripts/test.sh unit server` runs its suite on a real PostgreSQL
+17 with pgvector and pg_trgm.
 
 ## 4. Request flow
 
