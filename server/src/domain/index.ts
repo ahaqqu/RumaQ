@@ -1,0 +1,2 @@
+// Pure; no IO.
+export {}
