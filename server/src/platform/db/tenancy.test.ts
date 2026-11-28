@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import type { Sql } from 'postgres'
 import { describePg, pgDb, type TestDatabase } from '../../../test-support/pg'
 import { withTenant, type TenantActor } from './index'
@@ -287,5 +287,148 @@ describePg('the tenancy contract, lived as rumaq_app', () => {
     expect(owners.length).toBe(1)
     expect(String(owners[0].role)).toBe('owner')
     expect(String(owners[0].user_id)).toBe(u2)
+  })
+
+  // R5 closes the R4b review's C1 obligation (#786, comment 7244666394):
+  // a role change is an owner/admin operation, enforced in the policies
+  // (20261129000202) and proven here behaviourally. The fixture re-uses
+  // household A (u1 its owner): the earlier delete test removed u2's
+  // membership, so it is re-inserted as a plain member, and u3 joins as
+  // a bare user. The suite shares one database, so each test leaves the
+  // role state the next test's premise needs.
+  describe('role changes are an owner/admin operation (R5, C1)', () => {
+    const u3 = '33333333-3333-4333-8333-333333333333'
+
+    beforeAll(async () => {
+      await seedUser(db(), u3)
+      await d_appSeedMember()
+    })
+
+    async function d_appSeedMember(): Promise<void> {
+      await db().app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u1),
+          (t) =>
+            t`insert into private.household_members (household_id, user_id, role) values (${A}, ${u2}, 'member')`
+        )
+      )
+    }
+
+    test('a plain member cannot promote themselves through members_update', async () => {
+      const d = db()
+      const promoted = await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u2),
+          (t) =>
+            t`update private.household_members set role = 'owner' where household_id = ${A} and user_id = ${u2} returning user_id`
+        )
+      )
+      expect(promoted.length).toBe(0)
+      const after = await d.migrator`
+        select role from private.household_members where household_id = ${A} and user_id = ${u2}
+      `
+      expect(String(after[0].role)).toBe('member')
+    })
+
+    test('an owner can promote a member through members_update', async () => {
+      const d = db()
+      const promoted = await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u1),
+          (t) =>
+            t`update private.household_members set role = 'owner' where household_id = ${A} and user_id = ${u2} returning version`
+        )
+      )
+      expect(promoted.length).toBe(1)
+      expect(Number(promoted[0].version)).toBe(2)
+      const after = await d.migrator`
+        select role from private.household_members where household_id = ${A} and user_id = ${u2}
+      `
+      expect(String(after[0].role)).toBe('owner')
+    })
+
+    test('an admin can change roles through members_update', async () => {
+      const d = db()
+      // u1 (owner) grants u3 the admin role: an insert that carries a
+      // role is a role change and stays an owner/admin act.
+      await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u1),
+          (t) =>
+            t`insert into private.household_members (household_id, user_id, role) values (${A}, ${u3}, 'admin')`
+        )
+      )
+      const promoted = await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u3),
+          (t) =>
+            t`update private.household_members set role = 'admin' where household_id = ${A} and user_id = ${u2} returning user_id`
+        )
+      )
+      expect(promoted.length).toBe(1)
+      // Test 5 invites u3 as a plain member; the (A, u3) row must be gone
+      // for that insert to find no existing key.
+      await d.migrator`delete from private.household_members where household_id = ${A} and user_id = ${u3}`
+    })
+
+    test('a plain member cannot grant owner or admin through members_insert', async () => {
+      const d = db()
+      // u2 is 'admin' after test 3's promotion; back to plain member for
+      // this test's premise (the migrator owns the tables).
+      await d.migrator`update private.household_members set role = 'member' where household_id = ${A} and user_id = ${u2}`
+      const code = await pgErrorCode(() =>
+        d.app.begin(async (tx) =>
+          withTenant(
+            tx,
+            actor(u2),
+            (t) =>
+              t`insert into private.household_members (household_id, user_id, role) values (${A}, ${u3}, 'owner')`
+          )
+        )
+      )
+      expect(code).toBe('42501')
+    })
+
+    test('a plain member can still invite a plain member through members_insert', async () => {
+      const d = db()
+      const code = await pgErrorCode(() =>
+        d.app.begin(async (tx) =>
+          withTenant(
+            tx,
+            actor(u2),
+            (t) =>
+              t`insert into private.household_members (household_id, user_id, role) values (${A}, ${u3}, 'member')`
+          )
+        )
+      )
+      expect(code).toBe('ok')
+    })
+
+    test('the household root is updatable only by owners and admins', async () => {
+      const d = db()
+      const asMember = await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u2),
+          (t) => t`update private.households set version = version where id = ${A} returning id`
+        )
+      )
+      expect(asMember.length).toBe(0)
+      const asOwner = await d.app.begin(async (tx) =>
+        withTenant(
+          tx,
+          actor(u1),
+          (t) =>
+            t`update private.households set version = version where id = ${A} returning id, version`
+        )
+      )
+      expect(asOwner.length).toBe(1)
+      expect(Number(asOwner[0].version)).toBe(2)
+    })
   })
 })

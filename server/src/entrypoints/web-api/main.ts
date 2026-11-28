@@ -31,6 +31,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
   const app = buildWebApiApp({
     log,
     ready: () => readinessReport(sql, parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'),
+    sql,
   })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void

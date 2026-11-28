@@ -38,8 +38,8 @@ type KernelVocabularies = Record<string, { options: readonly string[] }>
 // tenant context, and all three are private-schema tables, so the match
 // is qualified to `table.schema === 'private'` — a same-named table in
 // another schema (a future app.sessions carrying user_id, say) stays
-// governed. sessions and user_roles do not exist yet — the list is
-// intersected with existence by matching against catalog rows.
+// governed. sessions and user_roles exist since R5 — created RLS-free
+// in `20261129000201`, and the list keeps them exempt.
 const EXEMPT_TABLES = ['auth_identities', 'sessions', 'user_roles']
 
 async function readCatalog(db: TestDatabase): Promise<Catalog> {

@@ -19,6 +19,8 @@ export async function generateOpenApiDocuments(): Promise<Record<'web-api' | 'in
             migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
           },
         }),
+        // no-op wiring: handlers never execute during generation (design §3.5)
+        sql: undefined as unknown as Parameters<typeof buildWebApiApp>[0]['sql'],
       }),
       {
         documentation: { info: { title: 'RumaQ web API', version } },

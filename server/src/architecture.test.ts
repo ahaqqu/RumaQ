@@ -24,6 +24,20 @@ const LEGACY_NAME_RE = new RegExp('\\bD' + '1\\b')
 const RECEIPTS_TOKEN = 'ru' + 'maq-receipts'
 const BROCHURES_TOKEN = 'ru' + 'maq-brochures'
 
+const EXEMPT_TABLE_TOKENS = [
+  'private.auth_' + 'identities',
+  'private.sess' + 'ions',
+  'private.user_' + 'roles',
+]
+const EXEMPT_TABLE_RE = new RegExp(
+  EXEMPT_TABLE_TOKENS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+)
+const EXEMPT_TABLE_HOMES = new Set([
+  'src/core/accounts/repository.ts',
+  'src/core/accounts/accounts.test.ts',
+  'src/schema-shape.test.ts',
+])
+
 const ENV_RE =
   /\bBun\s*\.\s*env\b|\bBun\s*\[\s*(['"])env\1\s*\]|\bprocess\s*\.\s*env\b|\bprocess\s*\[\s*(['"])env\2\s*\]/
 
@@ -286,6 +300,18 @@ export function findArchitectureViolations(
     // R7
     if (isSource && !file.startsWith('src/platform/config/') && ENV_RE.test(text)) {
       violations.push(`${file} reads the environment outside platform/config (R7 environment)`)
+    }
+
+    // R13 — the three exempt tables are reachable only through the
+    // accounts repository (design §5.4 item 6): their lookup precedes
+    // any tenant context, so RLS cannot protect them and this pin is
+    // what keeps every other module from naming them. Tests colocated
+    // with the repository and the catalog lint's own list are the
+    // homes (plan-R5, decided reading 16).
+    if (EXEMPT_TABLE_RE.test(text) && !EXEMPT_TABLE_HOMES.has(file)) {
+      violations.push(
+        `${file} names an exempt table outside core/accounts/repository.ts (R13 exempt tables)`
+      )
     }
 
     // R8
@@ -623,5 +649,24 @@ describe('server architecture rules', () => {
       'R12 no import cycle',
       ['src/core/d/x.ts', 'src/core/d/y.ts']
     )
+  })
+
+  it('R13 fires on a rogue namer and stays silent in its three homes', () => {
+    const rogue = 'src/modules/rogue/rogue.ts'
+    const files = [rogue, ...EXEMPT_TABLE_HOMES]
+    const token = 'private.sess' + 'ions'
+    const read = (file: string) =>
+      file === rogue
+        ? 'export const q = 1 /* ' + token + ' */'
+        : 'export const q = 2 /* ' + token + ' */'
+    const violations = findArchitectureViolations(files, read)
+    expect(violations).toContain(
+      `${rogue} names an exempt table outside core/accounts/repository.ts (R13 exempt tables)`
+    )
+    for (const home of EXEMPT_TABLE_HOMES) {
+      expect(violations).not.toContain(
+        `${home} names an exempt table outside core/accounts/repository.ts (R13 exempt tables)`
+      )
+    }
   })
 })
