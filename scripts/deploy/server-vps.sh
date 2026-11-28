@@ -19,6 +19,10 @@ set -euo pipefail
 # rumaq-app-selfcheck.service (loopback GET /readyz). This script
 # performs no host work itself: no units, no env files, no nginx.
 #
+# Scope note: a real run installs the production dependency tree in
+# server/ (devDependencies pruned) — that is CI's path. A local run
+# prunes the checkout the same way: re-run `bun install` afterwards.
+#
 # Logging rule: never print the key, the key file path, or the host
 # address. ssh/scp stderr is redacted through redact_err so a
 # connection failure cannot leak the host into the log.
@@ -40,6 +44,9 @@ readonly EXTERNALS=(valibot hono postgres hono-openapi @hono/standard-validator)
 
 DRY_RUN="${DRY_RUN:-false}"
 ROLLBACK="${ROLLBACK:-false}"
+# The transient deploy key file, set by setup_ssh; redact_err keeps its
+# path out of the log (the logging rule above).
+KEY_PATH=""
 
 # Two levels up: this script lives in scripts/deploy/, so `..` would
 # resolve to scripts/ and every build/install/pack step would fail.
@@ -60,10 +67,15 @@ require_cmd() {
 }
 
 redact_err() {
-  # ssh/scp failure messages name the host; the log must not.
+  # ssh/scp failure messages name the host and can name the transient key
+  # file (OpenSSH's `Load key '<path>'`); the log must not carry either.
   local line
   while IFS= read -r line; do
-    printf '%s\n' "${line//"${!HOST_VAR}"/<rumaq-vps-host>}"
+    line="${line//"${!HOST_VAR}"/<rumaq-vps-host>}"
+    if [[ -n "$KEY_PATH" ]]; then
+      line="${line//"$KEY_PATH"/<rumaq-deploy-key>}"
+    fi
+    printf '%s\n' "$line"
   done
 }
 
@@ -93,6 +105,7 @@ check_deploy_env() {
 setup_ssh() {
   check_deploy_env
   local ssh_dir="$WORK/ssh"
+  KEY_PATH="$ssh_dir/deploy_key"
   mkdir -m 0700 "$ssh_dir"
   printf '%s\n' "${!KEY_VAR}" > "$ssh_dir/deploy_key"
   chmod 600 "$ssh_dir/deploy_key"

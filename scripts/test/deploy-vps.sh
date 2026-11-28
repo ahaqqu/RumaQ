@@ -57,9 +57,11 @@ expect_refusal() {
 
 echo "==> scripts/deploy.sh: the server vps grammar"
 
-expect_refusal "'server' alone refuses" "Usage:" \
+# The specific `Unknown target:` text, not the generic `Usage:` line the v1
+# path prints too: a refusal must be attributed to the v2 grammar check.
+expect_refusal "'server' alone refuses" "Unknown target: server" \
   bash "$DEPLOY_SH" server
-expect_refusal "'server <bogus>' refuses" "Usage:" \
+expect_refusal "'server <bogus>' refuses" "Unknown target: server bogus" \
   bash "$DEPLOY_SH" server bogus
 expect_refusal "'server vps cloudflare' refuses" "Unknown combination" \
   bash "$DEPLOY_SH" server vps cloudflare
@@ -115,21 +117,39 @@ pin() { # pin <description> <file> <fixed string>
   # as an option (ahaqqu/RumaQ#791).
   if grep -qF -- "$3" "$2"; then pass "$1"; else fail "$1 (missing: $3)"; fi
 }
+# pin_re <description> <file> <anchored ERE>
+# A fixed-string needle is also satisfied by the prose quoting it (a comment
+# or a print_plan line), so deleting the operative line would leave the guard
+# green. The pins below anchor to the operative line's leading shape instead:
+# a `#` comment's first non-space char is `#` and a plan line starts with
+# `echo`, so neither can match `^[[:space:]]*<code-token>...`.
+pin_re() {
+  if grep -qE -- "$3" "$2"; then pass "$1"; else fail "$1 (missing: $3)"; fi
+}
 pin "the artifact members are exactly dist+node_modules+migrations" "$VPS_SH" \
   'tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations'
 pin "the remote artifact path" "$VPS_SH" \
   'readonly ARTIFACT_REMOTE="/srv/vps-incoming/rumaq-app.tar.gz"'
 pin "the stale artifact is removed before the upload" "$VPS_SH" \
   'rm -f ${ARTIFACT_REMOTE}'
-pin "the deploy contract command" "$VPS_SH" \
-  'sudo -n ${VPS_DEPLOY} ${APP}'
-pin "the rollback command" "$VPS_SH" \
-  'sudo -n ${VPS_DEPLOY} ${APP} --rollback'
-pin "strict host key checking" "$VPS_SH" 'StrictHostKeyChecking yes'
+pin_re "the deploy contract command (the ssh invocation)" "$VPS_SH" \
+  '^[[:space:]]*if ! ssh .*rumaq-vps "sudo -n \$\{VPS_DEPLOY\} \$\{APP\}"'
+pin_re "the rollback command (the ssh invocation)" "$VPS_SH" \
+  '^[[:space:]]*if ! ssh .*rumaq-vps "sudo -n \$\{VPS_DEPLOY\} \$\{APP\} --rollback"'
+pin_re "strict host key checking (the config printf)" "$VPS_SH" \
+  "^[[:space:]]*printf '  StrictHostKeyChecking yes"
+pin_re "IdentitiesOnly yes (the config printf)" "$VPS_SH" \
+  "^[[:space:]]*printf '  IdentitiesOnly yes"
+pin_re "UserKnownHostsFile (the config printf)" "$VPS_SH" \
+  "^[[:space:]]*printf '  UserKnownHostsFile"
+pin_re "BatchMode=yes (the SSH_OPTS assignment)" "$VPS_SH" \
+  '^[[:space:]]*SSH_OPTS=.*-o BatchMode=yes'
 pin "the key file is created 0600" "$VPS_SH" 'chmod 600'
 pin "the temp files are trapped" "$VPS_SH" "trap 'rm -rf \"\$WORK\"' EXIT"
-pin "the production install" "$VPS_SH" 'bun install --frozen-lockfile --production'
-pin "the bundle target is bun" "$VPS_SH" '--target=bun'
+pin_re "the production install (the subshell invocation)" "$VPS_SH" \
+  '^[[:space:]]*\(cd "\$SERVER_DIR" && bun install --frozen-lockfile --production'
+pin_re "the bundle target is bun (the bun build invocation)" "$VPS_SH" \
+  '^[[:space:]]*bun build --target=bun'
 pin "the devDep leak check" "$VPS_SH" 'node_modules/@types/bun'
 pin "the expected /readyz body template" "$VPS_SH" \
   '{"status":"ready","checks":{"database":true,"privileges":true,"migrations":{"artifactHead":"%s","databaseHead":"%s","ahead":false,"behind":false}}}'
