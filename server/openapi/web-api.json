@@ -17,27 +17,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "kind": "schema",
                   "type": "object",
-                  "expects": "Object",
-                  "async": false,
-                  "entries": {
+                  "properties": {
                     "status": {
-                      "kind": "schema",
-                      "type": "literal",
-                      "expects": "\"ok\"",
-                      "async": false,
-                      "literal": "ok",
-                      "~standard": {
-                        "version": 1,
-                        "vendor": "valibot"
-                      }
+                      "const": "ok"
                     }
                   },
-                  "~standard": {
-                    "version": 1,
-                    "vendor": "valibot"
-                  }
+                  "required": [
+                    "status"
+                  ]
                 }
               }
             }
@@ -55,27 +43,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "kind": "schema",
                   "type": "object",
-                  "expects": "Object",
-                  "async": false,
-                  "entries": {
+                  "properties": {
                     "status": {
-                      "kind": "schema",
-                      "type": "literal",
-                      "expects": "\"ready\"",
-                      "async": false,
-                      "literal": "ready",
-                      "~standard": {
-                        "version": 1,
-                        "vendor": "valibot"
-                      }
+                      "const": "ready"
                     }
                   },
-                  "~standard": {
-                    "version": 1,
-                    "vendor": "valibot"
-                  }
+                  "required": [
+                    "status"
+                  ]
                 }
               }
             }
@@ -85,27 +61,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "kind": "schema",
                   "type": "object",
-                  "expects": "Object",
-                  "async": false,
-                  "entries": {
+                  "properties": {
                     "status": {
-                      "kind": "schema",
-                      "type": "literal",
-                      "expects": "\"unavailable\"",
-                      "async": false,
-                      "literal": "unavailable",
-                      "~standard": {
-                        "version": 1,
-                        "vendor": "valibot"
-                      }
+                      "const": "unavailable"
                     }
                   },
-                  "~standard": {
-                    "version": 1,
-                    "vendor": "valibot"
-                  }
+                  "required": [
+                    "status"
+                  ]
                 }
               }
             }

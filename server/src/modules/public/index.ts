@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { describeRoute } from 'hono-openapi'
+import { describeRoute, resolver } from 'hono-openapi'
 import * as v from 'valibot'
 import type { Logger } from '../../platform/log'
 
@@ -14,7 +14,7 @@ export function publicRoutes({ ready }: { log: Logger; ready: () => Promise<bool
           description: 'The process is alive.',
           content: {
             'application/json': {
-              schema: v.object({ status: v.literal('ok') }),
+              schema: resolver(v.object({ status: v.literal('ok') })),
             },
           },
         },
@@ -32,7 +32,7 @@ export function publicRoutes({ ready }: { log: Logger; ready: () => Promise<bool
           description: 'Every dependency the process needs is available.',
           content: {
             'application/json': {
-              schema: v.object({ status: v.literal('ready') }),
+              schema: resolver(v.object({ status: v.literal('ready') })),
             },
           },
         },
@@ -40,7 +40,7 @@ export function publicRoutes({ ready }: { log: Logger; ready: () => Promise<bool
           description: 'At least one dependency is unavailable.',
           content: {
             'application/json': {
-              schema: v.object({ status: v.literal('unavailable') }),
+              schema: resolver(v.object({ status: v.literal('unavailable') })),
             },
           },
         },
