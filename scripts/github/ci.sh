@@ -44,6 +44,13 @@ echo "=== CI: deploy secret guard (#456) ==="
 # every internal endpoint (ahaqqu/RumaQ#456).
 "$ROOT_DIR/scripts/test.sh" deploy
 
+echo "=== CI: deploy scope guard (#763) ==="
+# Offline: pins the production-deploy scope rule needs-deploy.sh applies — a
+# server/**-only merge never deploys the v1 Worker; anything else, a mixed
+# change set and an unknown previous head do. CI executes the policy it
+# relies on (audit S2).
+"$ROOT_DIR/scripts/test.sh" deploy-scope
+
 echo "=== CI: price-freshness probe guard (#536) ==="
 # Offline: runs the real probe script against canned responses. The
 # consecutive-failed-run branch must fire with zero observations (a dead
@@ -83,6 +90,18 @@ echo "=== CI: lighthouse scope guard ==="
 # build decision below and ci.yml's Lighthouse step (audit S3).
 "$ROOT_DIR/scripts/test.sh" lighthouse-scope
 
+echo "=== CI: artifact reach guard ==="
+# Offline: pins the reach rules ci.sh itself consumes below — docs/API.md and
+# the typed client (api), the v2 OpenAPI documents (api-server), both
+# dependency trees (deps, deps-server).
+"$ROOT_DIR/scripts/test.sh" reaches
+
+echo "=== CI: install server/ ==="
+# server/ is a standalone package with its own lockfile, not a root
+# workspace. The root install's postinstall already ran it; this line keeps
+# ci.sh correct on its own and fails fast on a stale server/bun.lock.
+bun install --frozen-lockfile --cwd server
+
 echo "=== CI: style check ==="
 bash "$ROOT_DIR/scripts/style.sh" --check
 
@@ -96,6 +115,19 @@ case $docs_verdict in
     git diff --exit-code docs/API.md
     ;;
   skip) echo "  skip  docs check for this change set" ;;
+esac
+
+echo "=== CI: server OpenAPI drift ==="
+# The v2 documents are generated from server/ and scripts/docs.sh; a change
+# set outside them cannot alter the output. The package script, not
+# scripts/docs.sh: this gate must not depend on the v1 generator.
+server_docs_verdict=$(scope_gate reaches.sh api-server) || exit 1
+case $server_docs_verdict in
+  run)
+    bun run --cwd server openapi
+    git diff --exit-code server/openapi
+    ;;
+  skip) echo "  skip  server OpenAPI drift check for this change set" ;;
 esac
 
 echo "=== CI: API client codegen check ==="
@@ -131,12 +163,29 @@ case $backend_verdict in
   skip) echo "  skip  backend tests for this change set" ;;
 esac
 
+echo "=== CI: server tests ==="
+# The v2 suite on a real PostgreSQL 17 + pgvector + pg_trgm (G1): it fails
+# rather than skips without a database (scripts/test/unit.sh, server case).
+server_verdict=$(scope_gate unit-test-scope.sh server) || exit 1
+case $server_verdict in
+  run) "$ROOT_DIR/scripts/test.sh" unit server ;;
+  skip) echo "  skip  server tests for this change set" ;;
+esac
+
 echo "=== CI: audit ==="
 # Only a manifest or lockfile change can alter the installed tree.
 audit_verdict=$(scope_gate reaches.sh deps) || exit 1
 case $audit_verdict in
   run) bun audit --audit-level=critical ;;
   skip) echo "  skip  dependency audit for this change set" ;;
+esac
+
+echo "=== CI: server audit ==="
+# server/ has its own lockfile: its tree is audited on its own inputs.
+server_audit_verdict=$(scope_gate reaches.sh deps-server) || exit 1
+case $server_audit_verdict in
+  run) bun audit --cwd server --audit-level=critical ;;
+  skip) echo "  skip  server dependency audit for this change set" ;;
 esac
 
 echo "=== CI: build ==="
