@@ -10,7 +10,10 @@ set -euo pipefail
 # (#695). The base-branch path must report only the PR's own paths, also when
 # the base moves again after the merge commit was built.
 #
-# Offline only: a throwaway origin with one merge commit, no network.
+# A file the pull request moves is listed as both its old and its new path:
+# a gate has to see the source it stops testing.
+#
+# Offline only: a throwaway origin with two merge commits, no network.
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT_DIR/scripts/github/changed-paths.sh"
@@ -107,6 +110,25 @@ if [ ! -s "$tmp/got3" ]; then
   pass 'unreachable base ref prints nothing (callers run)'
 else
   fail "unreachable base ref printed $(tr '\n' ' ' <"$tmp/got3")"
+fi
+
+# 4. A move: the PR's own commit moves a file into server/. Both its old and
+# its new path must be listed, or every v1 gate skips the v1 deletion.
+git -C "$tmp/work" checkout -q pr
+mkdir -p "$tmp/work/server/src/lib"
+git -C "$tmp/work" mv base.txt server/src/lib/base.txt
+git -C "$tmp/work" commit -qm move
+git -C "$tmp/work" push -q origin pr
+git -C "$tmp/work" checkout -q main
+git -C "$tmp/work" merge -q --no-ff pr -m "Merge pr with the move into main"
+git -C "$tmp/work" push -q origin HEAD:refs/pull/2/merge
+git -C "$tmp/check" fetch -q --depth=1 origin refs/pull/2/merge
+git -C "$tmp/check" checkout -q FETCH_HEAD
+resolve "$tmp/got4" GITHUB_BASE_REF=main GITHUB_REF=refs/pull/2/merge
+if [ "$(tr '\n' ' ' <"$tmp/got4")" = "base.txt docs/report.md server/src/lib/base.txt " ]; then
+  pass 'moved file is listed as its old and its new path'
+else
+  fail "moved file reports $(tr '\n' ' ' <"$tmp/got4")"
 fi
 
 if [ "$failures" -eq 0 ]; then

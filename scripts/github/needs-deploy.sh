@@ -10,8 +10,10 @@ set -euo pipefail
 # Usage:
 #   needs-deploy.sh <base_ref> <head_ref>
 #
-# Anything outside NO_DEPLOY_PATHSPECS (docs, workflows, ...) deploys the
-# Worker. The scraper box is deployed by the private RumaQ-pipeline repo.
+# Anything outside NO_DEPLOY_PATHSPECS (docs, workflows, server/, ...) deploys
+# the Worker. server/ is the v2 package: a server/**-only push never deploys
+# v1; a mixed push (server/ beside anything else) still does.
+# The scraper box is deployed by the private RumaQ-pipeline repo.
 #
 # Prints "true" or "false".
 # ============================================================
@@ -34,8 +36,13 @@ NO_DEPLOY_PATHSPECS=(
   ':!LICENSE'
   ':!.gitignore'
   ':!.gitattributes'
+  ':!server'
 )
-changed=$(git diff --name-only "$BASE" "$HEAD" -- . "${NO_DEPLOY_PATHSPECS[@]}")
+# --no-renames: a moved file counts as both its old and its new path. A move
+# out of a deploying path deploys either way — the ':!server' pathspec above
+# excludes the destination and breaks the rename pair — but the flag keeps
+# both paths visible to this gate.
+changed=$(git diff --no-renames --name-only "$BASE" "$HEAD" -- . "${NO_DEPLOY_PATHSPECS[@]}")
 
 if [[ -n $changed ]]; then
   echo "true"
