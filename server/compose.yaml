@@ -1,0 +1,34 @@
+# The test PostgreSQL for `./scripts/test.sh unit server` — and nothing else.
+# Started and stopped by scripts/test/server-pg.sh; never a service of
+# automation/docker-compose.yml (the v1 harness is untouched).
+#
+# pgvector/pgvector:0.8.0-pg17-trixie matches the production host: PostgreSQL
+# 17 on Debian 13, pgvector 0.8.0 from apt (manager decision, 2026-11-28). The
+# tag floats the PostgreSQL 17 minor like the host's apt line, so it is
+# tag-pinned, not digest-pinned. Manifest digest when chosen:
+# sha256:0f5e199db9a7e94ee03a6e00365a7c670e54a3e5516fc6a56ac3952e26a3b9c1
+#
+# pgvector's control file is not trusted: `CREATE EXTENSION vector` needs the
+# superuser on RUMAQ_TEST_PG_ADMIN_URL (server/test-support/pg.ts).
+services:
+  pg:
+    image: pgvector/pgvector:0.8.0-pg17-trixie
+    environment:
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+        tmpfs:
+          size: 512m
+    ports:
+      # An ephemeral loopback port, read with `docker compose port`.
+      - '127.0.0.1::5432'
+    cpus: 1.0
+    mem_limit: 512m
+    shm_size: 256m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d postgres']
+      interval: 2s
+      timeout: 3s
+      retries: 30
