@@ -116,6 +116,7 @@ expect 'deps-server: nested manifest runs'   deps-server run  server/foo/package
 expect 'deps-server: npmrc runs'              deps-server run  server/.npmrc
 expect 'deps-server: binary lockfile runs'   deps-server run  server/bun.lockb
 expect 'deps-server: patch runs'             deps-server run  server/patches/x.patch
+expect 'deps-server: bunfig runs'            deps-server run  server/bunfig.toml
 expect 'deps-server: server source skips'    deps-server skip server/src/index.ts
 expect 'deps-server: root lockfile skips'    deps-server skip bun.lock
 expect 'deps-server: root manifest skips'    deps-server skip package.json

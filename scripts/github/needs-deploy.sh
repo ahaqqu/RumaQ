@@ -38,8 +38,10 @@ NO_DEPLOY_PATHSPECS=(
   ':!.gitattributes'
   ':!server'
 )
-# --no-renames: a moved file counts as both its old and its new path, so a
-# move out of a deploying path still deploys (fail safe).
+# --no-renames: a moved file counts as both its old and its new path. A move
+# out of a deploying path deploys either way — the ':!server' pathspec above
+# excludes the destination and breaks the rename pair — but the flag keeps
+# both paths visible to this gate.
 changed=$(git diff --no-renames --name-only "$BASE" "$HEAD" -- . "${NO_DEPLOY_PATHSPECS[@]}")
 
 if [[ -n $changed ]]; then

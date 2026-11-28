@@ -11,7 +11,8 @@
 # change set always runs (fail safe — a wasted second, never a missed drift).
 # The v1 targets (api, deps) also run for a path outside their known
 # workspaces: an unknown workspace can feed v1, so api runs for anything
-# outside its skip set and deps for a dependency input wherever it lives. The
+# outside its skip set, and deps for a dependency input at the root or any
+# package.json wherever it lives. The
 # v2 targets (api-server, deps-server) are allow-lists — server/ is a
 # standalone package and the only thing they read — so for them nothing else
 # does. --from-stdin reads the path list from stdin, which the offline guard
@@ -70,9 +71,9 @@ case "$target" in
     ;;
   deps-server)
     # The v2 audit reads server/'s dependency inputs at any depth: a manifest,
-    # a lockfile (bun.lock or bun.lockb), a .npmrc, or a patch. Nothing else
-    # under server/ can change it.
-    inputs='^server/([^/]+/)*(package\.json|bun\.lockb?|\.npmrc)$|^server/([^/]+/)*patches/'
+    # a lockfile (bun.lock or bun.lockb), a .npmrc, a bunfig.toml, or a patch.
+    # Nothing else under server/ can change it.
+    inputs='^server/([^/]+/)*(package\.json|bun\.lockb?|\.npmrc|bunfig\.toml)$|^server/([^/]+/)*patches/'
     skippable=''
     label='the v2 dependency tree'
     ;;
