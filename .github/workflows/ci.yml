@@ -4,7 +4,12 @@ name: CI
 # .github/workflows/deploy.yml instead, so PRs never show a deploy job.
 on:
   pull_request:
-    branches: [main]
+    # main, and the v2 slice stack: slice N+1 targets slice N's branch
+    # (v2-phase2/**), so each pull request shows only its own diff and still
+    # gets this gate. deploy.yml is unchanged: nothing deploys from a pull request.
+    branches:
+      - main
+      - "v2-phase2/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,6 +18,22 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # The v2 test database for `./scripts/test.sh unit server` (Phase 2, #763):
+    # a real PostgreSQL 17 with pgvector 0.8.0 and pg_trgm on the same Debian
+    # line as production. `unit server` fails rather than skips without it, so
+    # the service is on the job itself.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg17-trixie
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
@@ -26,6 +47,8 @@ jobs:
         env:
           # Exact base tree for the worker-smoke scope diff (worker-smoke-scope.sh).
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The v2 test database published by the `postgres` service above.
+          RUMAQ_TEST_PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_DATABASE_ID: ${{ secrets.CLOUDFLARE_DATABASE_ID }}
