@@ -1,0 +1,78 @@
+import { describe, expect, test } from 'bun:test'
+import { describePg, pgDb } from '../../../test-support/pg'
+import { start } from './main'
+
+describe('web-api start env parsing', () => {
+  test('an unexpected RUMAQ_* key is named in the rejection', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_LOG_LEVEL: 'error',
+        RUMAQ_UNEXPECTED: 'x',
+      })
+    ).rejects.toThrow('RUMAQ_UNEXPECTED')
+  })
+
+  test('a missing RUMAQ_DATABASE_URL is named in the rejection', async () => {
+    expect(start({ RUMAQ_PORT: '0' })).rejects.toThrow('RUMAQ_DATABASE_URL')
+  })
+
+  test('/readyz is 503 and /healthz is 200 with an unreachable database', async () => {
+    const handle = await start({
+      RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/postgres',
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+    })
+    expect((await fetch(`${handle.url}/readyz`)).status).toBe(503)
+    expect((await fetch(`${handle.url}/healthz`)).status).toBe(200)
+    await handle.stop()
+  })
+})
+
+describePg('web-api start with a real database', () => {
+  test('/healthz and /readyz answer and SIGTERM shuts the unit down', async () => {
+    const db = pgDb()
+    const handle = await start({
+      RUMAQ_DATABASE_URL: db.urls.app,
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+    })
+    const healthz = await fetch(`${handle.url}/healthz`)
+    expect(healthz.status).toBe(200)
+    expect(await healthz.text()).toBe('{"status":"ok"}')
+    const readyz = await fetch(`${handle.url}/readyz`)
+    expect(readyz.status).toBe(200)
+    expect(await readyz.text()).toBe('{"status":"ready"}')
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const doneWithin5s = Promise.race([
+      handle.done,
+      new Promise<void>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('done did not resolve within 5s')), 5000)
+      }),
+    ])
+    process.emit('SIGTERM')
+    try {
+      await doneWithin5s
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
+    }
+
+    let refused = false
+    try {
+      await fetch(`${handle.url}/healthz`)
+    } catch {
+      refused = true
+    }
+    expect(refused).toBe(true)
+
+    await handle.stop()
+
+    const rows = await db.app`select 1 as one`
+    expect(rows.length).toBe(1)
+    expect(rows[0].one).toBe(1)
+  })
+})

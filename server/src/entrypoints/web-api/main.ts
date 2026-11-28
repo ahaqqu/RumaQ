@@ -1,0 +1,71 @@
+import * as v from 'valibot'
+import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
+import { closeDatabase, createDatabase, databaseReady } from '../../platform/db'
+import { serveHttp } from '../../platform/http'
+import { createLogger, type Logger } from '../../platform/log'
+import { buildWebApiApp } from './app'
+
+export const webApiEnv = v.strictObject({
+  RUMAQ_DATABASE_URL: v.pipe(v.string(), v.url()),
+  RUMAQ_PORT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '8095'),
+  RUMAQ_LOG_LEVEL: v.optional(v.picklist(['debug', 'info', 'warn', 'error']), 'info'),
+})
+
+export type WebApiEnvInput = Record<string, string | undefined>
+
+export interface WebApiHandle {
+  port: number
+  url: string
+  stop(): Promise<void>
+  done: Promise<void>
+}
+
+export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
+  const parsed = parseEnv(webApiEnv, env)
+  const log: Logger = createLogger({ level: parsed.RUMAQ_LOG_LEVEL, service: 'web-api' })
+  const port = parsed.RUMAQ_PORT
+  log.info('web-api starting', { port })
+  const sql = createDatabase(parsed.RUMAQ_DATABASE_URL)
+  const app = buildWebApiApp({ log, ready: () => databaseReady(sql) })
+  const server = serveHttp(app, { port: Number(port) })
+  let resolveDone!: () => void
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve
+  })
+  let stopPromise: Promise<void> | undefined
+  const stop = async (): Promise<void> => {
+    stopPromise ??= (async () => {
+      process.removeListener('SIGTERM', onSigterm)
+      await server.stop()
+      await closeDatabase(sql)
+      log.info('web-api stopped')
+      resolveDone()
+    })()
+    return stopPromise
+  }
+  const onSigterm = (): void => {
+    void stop()
+  }
+  process.on('SIGTERM', onSigterm)
+  log.info('web-api listening', { port: server.port })
+  return { port: server.port, url: server.url, stop, done }
+}
+
+if (import.meta.main) {
+  try {
+    const handle = await start(readUnitEnv())
+    await handle.done
+    process.exit(0)
+  } catch (error) {
+    console.log(
+      JSON.stringify({
+        level: 'error',
+        time: new Date().toISOString(),
+        service: 'web-api',
+        msg: 'boot failed',
+        problems: error instanceof EnvError ? error.problems : [String(error)],
+      })
+    )
+    process.exit(1)
+  }
+}

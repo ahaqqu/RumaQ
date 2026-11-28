@@ -1,0 +1,24 @@
+{
+  "name": "@rumaq/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "openapi": "bun src/entrypoints/openapi.ts",
+    "dev:web-api": "bun --watch src/entrypoints/web-api/main.ts",
+    "dev:worker": "bun --watch src/entrypoints/worker/main.ts"
+  },
+  "dependencies": {
+    "@hono/standard-validator": "0.4.1",
+    "hono": "4.13.19",
+    "hono-openapi": "1.6.0",
+    "postgres": "3.4.9",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@babel/parser": "8.1.2",
+    "@types/bun": "1.4.5",
+    "@valibot/to-json-schema": "1.8.0"
+  }
+}
