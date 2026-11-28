@@ -38,7 +38,9 @@ NO_DEPLOY_PATHSPECS=(
   ':!.gitattributes'
   ':!server'
 )
-changed=$(git diff --name-only "$BASE" "$HEAD" -- . "${NO_DEPLOY_PATHSPECS[@]}")
+# --no-renames: a moved file counts as both its old and its new path, so a
+# move out of a deploying path still deploys (fail safe).
+changed=$(git diff --no-renames --name-only "$BASE" "$HEAD" -- . "${NO_DEPLOY_PATHSPECS[@]}")
 
 if [[ -n $changed ]]; then
   echo "true"

@@ -13,7 +13,8 @@
 #
 # Uncommitted work counts too, so a local run reflects the tree it audits.
 # Prints nothing when no change set is available; callers treat that as
-# "unknown" and fail safe.
+# "unknown" and fail safe. A renamed or moved file is reported as both its old
+# and its new path, so a gate sees the source it would otherwise stop testing.
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -58,20 +59,22 @@ if [ -n "$base" ]; then
     git fetch --quiet --no-tags "${depth[@]}" origin "$ref" 2>/dev/null || true
   done
   if git rev-parse -q --verify "refs/remotes/origin/$base" >/dev/null 2>&1; then
-    git diff --name-only "origin/$base...HEAD" 2>/dev/null
+    git diff --no-renames --name-only "origin/$base...HEAD" 2>/dev/null
   fi
 elif [ -n "$base_sha" ]; then
   # Fallback when the base ref is unavailable: the exact base object. Two-dot
   # is correct only while that object is the merge base — best effort.
   if git fetch --quiet --no-tags --depth=1 origin "$base_sha" 2>/dev/null; then
-    git diff --name-only FETCH_HEAD HEAD
+    git diff --no-renames --name-only FETCH_HEAD HEAD
   fi
 elif [ "$branch" != "main" ] && git rev-parse --verify -q origin/main >/dev/null 2>&1; then
-  git diff --name-only origin/main...HEAD 2>/dev/null
+  git diff --no-renames --name-only origin/main...HEAD 2>/dev/null
 else
   # Main push: squash merges leave the merged files on HEAD's own commit.
-  git show --pretty=format: --name-only HEAD 2>/dev/null
+  git show --no-renames --pretty=format: --name-only HEAD 2>/dev/null
 fi
 
 # Uncommitted work counts too, so a local run reflects the tree it audits.
-git status --porcelain 2>/dev/null | cut -c4-
+# --no-renames: a staged move is a "D old" entry and an "A new" entry, never
+# one "old -> new" line.
+git status --porcelain --no-renames 2>/dev/null | cut -c4-

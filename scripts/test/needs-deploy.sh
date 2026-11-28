@@ -13,7 +13,12 @@ set -euo pipefail
 # Offline only: each case builds a throwaway repository under mktemp with one
 # base commit and one head commit touching exactly the named paths, then asks
 # the REAL gate for its verdict word — the git pathspec logic deploy.yml runs.
-# No network; the working repository is never touched.
+# No network. Every git call, the gate's included, goes through scrub(): the
+# inherited git environment is dropped (an exported GIT_DIR would send the
+# commits into another repository) and no configuration is loaded but the
+# throwaway repository's own (a global excludes file could ignore a path a
+# case creates; a global hooks path or signing key could break its commits).
+# So the working repository is never touched.
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 NEEDS_DEPLOY="$ROOT_DIR/scripts/github/needs-deploy.sh"
@@ -32,32 +37,46 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# scrub <command> [argument]... — run it with no inherited git environment and
+# no global or system git configuration (GIT_CONFIG_GLOBAL needs Git 2.32).
+scrub() {
+  env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_OBJECT_DIRECTORY \
+    -u GIT_NAMESPACE -u GIT_COMMON_DIR -u GIT_PREFIX -u GIT_CONFIG \
+    -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS \
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$@"
+}
+
+# tgit [git argument]... — git through scrub(); pass -C <dir> for a repository.
+tgit() { scrub git "$@"; }
+
 # make_repo <dir> <path>... — a base commit, then a head commit that adds
-# exactly <path>... (a file holding "x" each). Hooks and signing are off so a
-# developer's global git config cannot interfere.
+# exactly <path>... (a file holding "x" each).
 make_repo() {
   local dir=$1 path
   shift
-  git -C "$dir" init -q -b main
-  git -C "$dir" -c user.name=offline -c user.email=offline@example.invalid \
-    -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-    commit -q --allow-empty -m base
+  tgit -C "$dir" init -q -b main
+  # Nothing is inherited, so the identity is set here; signing and hooks are
+  # switched off explicitly instead of being left to git's defaults.
+  tgit -C "$dir" config user.name offline
+  tgit -C "$dir" config user.email offline@example.invalid
+  tgit -C "$dir" config commit.gpgsign false
+  tgit -C "$dir" config core.hooksPath /dev/null
+  tgit -C "$dir" commit -q --allow-empty -m base
   for path in "$@"; do
     mkdir -p "$dir/$(dirname "$path")"
     printf 'x\n' >"$dir/$path"
-    git -C "$dir" add -- "$path"
+    tgit -C "$dir" add -- "$path"
   done
-  git -C "$dir" -c user.name=offline -c user.email=offline@example.invalid \
-    -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-    commit -q --allow-empty -m head
+  tgit -C "$dir" commit -q --allow-empty -m head
 }
 
-# verdict <dir> <base> — the gate's verdict WORD, run from the repository root
-# the way deploy.yml runs it. A gate error shows up as "error", never as a
+# verdict <dir> <base> — the gate's verdict WORD, from the repository root the
+# way deploy.yml runs it and under the same scrubbed environment, because the
+# gate itself runs git diff. A gate error shows up as "error", never as a
 # verdict.
 verdict() {
   local dir=$1 base=$2 out
-  out=$(cd "$dir" && bash "$NEEDS_DEPLOY" "$base" HEAD) || out=error
+  out=$(cd "$dir" && scrub bash "$NEEDS_DEPLOY" "$base" HEAD) || out=error
   printf '%s\n' "${out%%[[:space:]]*}"
 }
 
@@ -68,7 +87,7 @@ expect() {
   dir=$(mktemp -d)
   tmp_roots+=("$dir")
   make_repo "$dir" "$@"
-  base=$(git -C "$dir" rev-parse HEAD~1)
+  base=$(tgit -C "$dir" rev-parse HEAD~1)
   got=$(verdict "$dir" "$base")
   if [ "$got" = "$want" ]; then
     pass "$name"
@@ -104,7 +123,7 @@ expect 'server beside docs does not deploy'    false server/src/index.ts docs/AP
 # --- no change at all does not deploy ---
 expect 'no change set does not deploy'         false
 
-# --- an unknown previous head deploys, even for a docs-only push (24-27) ---
+# --- an unknown previous head deploys, even for a docs-only push ---
 dir=$(mktemp -d)
 tmp_roots+=("$dir")
 make_repo "$dir" docs/API.md README.md
@@ -118,7 +137,7 @@ fi
 # --- the gate itself: missing arguments are an error, not a verdict ---
 out=''
 code=0
-out=$(bash "$NEEDS_DEPLOY" 2>/dev/null </dev/null) || code=$?
+out=$(scrub bash "$NEEDS_DEPLOY" 2>/dev/null </dev/null) || code=$?
 if [ "$code" -ne 0 ] && [ -z "$out" ]; then
   pass 'missing refs error'
 else
