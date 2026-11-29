@@ -1,5 +1,5 @@
 // The evidence feature's only importable surface (architecture rule R11):
 // everything reaches the evidence tables and storage through this barrel.
 export { registerVerifiedAsset, getVerifiedAsset, verifyRegisteredAsset, pinAsset } from './service'
-export { listRetentionCandidates, isPinned } from './repository'
+export { listRetentionCandidates, isPinned, listPinnedAssets } from './repository'
 export type { EvidenceAsset, EvidenceSql } from './repository'

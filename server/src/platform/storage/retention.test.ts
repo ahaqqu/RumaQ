@@ -53,6 +53,8 @@ describe('the retention race: the isPinned re-check spares an object pinned afte
     const deps: RetentionDeps = {
       listCandidates: async () => [pinnedCandidate, unpinnedCandidate],
       isPinned: async (sha256HexValue) => sha256HexValue === pinnedCandidate.sha256Hex,
+      objectExists: async (candidate) =>
+        store.has(`evidence-private-test/private/${candidate.sha256Hex}`),
     }
     const report = await runRetention(createR2Client(config), config, deps, {
       before: new Date(),
@@ -60,6 +62,7 @@ describe('the retention race: the isPinned re-check spares an object pinned afte
     })
     expect(report.considered).toBe(2)
     expect(report.skippedPinned).toBe(1)
+    expect(report.skippedMissing).toBe(0)
     expect(report.deleted).toBe(1)
     expect(report.failures).toEqual([])
     expect(store.has(`evidence-private-test/private/${pinnedCandidate.sha256Hex}`)).toBe(true)
@@ -135,9 +138,17 @@ describePg('the retention selection rule against real PostgreSQL', () => {
     const deps: RetentionDeps = {
       listCandidates: (options) => listRetentionCandidates(db.app, options),
       isPinned: (hex) => isPinned(db.app, hex),
+      objectExists: (candidate) =>
+        storage.exists({ visibility: candidate.visibility, sha256Hex: candidate.sha256Hex }),
     }
     const report = await runRetention(createR2Client(config), config, deps, { before, limit: 100 })
-    expect(report).toEqual({ considered: 1, skippedPinned: 0, deleted: 1, failures: [] })
+    expect(report).toEqual({
+      considered: 1,
+      skippedPinned: 0,
+      skippedMissing: 0,
+      deleted: 1,
+      failures: [],
+    })
 
     expect(fake.store.has(`evidence-private-test/private/${sha256Hex(OLD_UNPINNED_BYTES)}`)).toBe(
       false
@@ -154,24 +165,73 @@ describePg('the retention selection rule against real PostgreSQL', () => {
     // The pin is removed; the next pass selects and deletes the now-unpinned
     // object. The pin row is deleted as the migrator (the app role has no
     // delete grant — rows are permanent). The second pass sees TWO
-    // candidates: the now-unpinned asset and the permanent row of the
-    // already-deleted old-unpinned asset (rows outlive objects — Decided
-    // reading 1); its phantom delete fails closed into the report.
+    // candidates: the now-unpinned asset (object present) and the permanent
+    // row of the already-deleted old-unpinned asset (rows outlive objects —
+    // the R6 plan's Decided reading 1). Under the HEAD-skip semantics the
+    // phantom is skipped missing with NO delete call: the report stays
+    // truthful (deleted counts objects this pass actually removed) and no
+    // failure entry appears.
     await db.migrator`delete from app.evidence_pins where sha256 = ${Buffer.from(sha256Hex(OLD_PINNED_BYTES), 'hex')}::bytea`
     const secondReport = await runRetention(createR2Client(config), config, deps, {
       before,
       limit: 100,
     })
-    expect(secondReport.considered).toBe(2)
-    expect(secondReport.skippedPinned).toBe(0)
-    expect(secondReport.deleted).toBe(1)
-    expect(secondReport.failures.length).toBe(1)
-    expect(secondReport.failures[0]?.sha256Hex).toBe(sha256Hex(OLD_UNPINNED_BYTES))
-    expect(secondReport.failures[0]?.error).toContain('object retention failed for private/')
+    expect(secondReport).toEqual({
+      considered: 2,
+      skippedPinned: 0,
+      skippedMissing: 1,
+      deleted: 1,
+      failures: [],
+    })
     expect(fake.store.has(`evidence-private-test/private/${sha256Hex(OLD_PINNED_BYTES)}`)).toBe(
       false
     )
     const rowsAfter = await db.app`select count(*) as n from app.evidence_assets`
     expect(Number(rowsAfter[0].n)).toBe(4)
+  })
+})
+
+describePg('the retention HEAD-skip on a phantom row', () => {
+  test('a candidate row whose object never existed is HEAD-skipped with no delete call', async () => {
+    const db = pgDb()
+    const storage = createR2Storage(createR2Client(config), config)
+    // A phantom from birth: the row is seeded without ever writing an
+    // object (the migrator would seed it; here the app role inserts
+    // directly with a fixed synthetic hash).
+    const PHANTOM_HEX = 'ab'.repeat(32)
+    const now = Date.now()
+    await db.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, first_seen_at, verified_at)
+      values (
+        ${Buffer.from(PHANTOM_HEX, 'hex')}::bytea,
+        10::bigint,
+        'image/webp',
+        'brochure-page',
+        'private',
+        null,
+        ${new Date(now - 100 * 86_400_000)}::timestamptz,
+        ${new Date(now - 100 * 86_400_000)}::timestamptz
+      )
+      on conflict (sha256) do nothing`
+    const deps: RetentionDeps = {
+      listCandidates: (options) => listRetentionCandidates(db.app, options),
+      isPinned: (hex) => isPinned(db.app, hex),
+      objectExists: (candidate) =>
+        storage.exists({ visibility: candidate.visibility, sha256Hex: candidate.sha256Hex }),
+    }
+    const storeSizeBefore = fake.store.size
+    const report = await runRetention(createR2Client(config), config, deps, {
+      before: new Date(now),
+      limit: 100,
+    })
+    expect(report).toEqual({
+      considered: 1,
+      skippedPinned: 0,
+      skippedMissing: 1,
+      deleted: 0,
+      failures: [],
+    })
+    expect(fake.store.size).toBe(storeSizeBefore) // no delete call touched the store
   })
 })

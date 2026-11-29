@@ -1,0 +1,228 @@
+import type { RunState } from '../../contract'
+import { newId } from '../../domain'
+import { sha256Hex } from '../../platform/crypto'
+import { EvidenceCorruptionError, type StoragePort } from '../../platform/storage/port'
+import { registerVerifiedAsset } from '../evidence'
+import {
+  appendRunEvent,
+  findRun,
+  hasQuarantine,
+  insertRun,
+  lockRun,
+  updateRunStatus,
+  type CommandKind,
+  type RunsSql,
+  type RunsTx,
+} from './repository'
+
+export class RunNotFoundError extends Error {
+  readonly name = 'RunNotFoundError'
+
+  constructor(runId: string) {
+    super(`run ${runId} does not exist`)
+  }
+}
+
+// The state route answers 422 illegal_transition (the trigger's 23514,
+// mapped here so every caller sees the typed error).
+export class IllegalTransitionError extends Error {
+  readonly name = 'IllegalTransitionError'
+
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export class RunNotCapturingError extends Error {
+  readonly name = 'RunNotCapturingError'
+
+  constructor(runId: string, status: string) {
+    super(`run ${runId} is ${status}: an artifact is accepted only while capturing`)
+  }
+}
+
+// No retirement path exists in Phase 2 (issues/R7.md:41): once this event
+// exists, every advanceRun is refused — the resolution path is a future
+// slice's design.
+export class RunQuarantinedError extends Error {
+  readonly name = 'RunQuarantinedError'
+
+  constructor(runId: string) {
+    super(`run ${runId} is quarantined by an artifact.corrupted event and cannot advance`)
+  }
+}
+
+export class ArtifactCorruptionError extends Error {
+  readonly name = 'ArtifactCorruptionError'
+
+  readonly declaredSha256Hex: string
+
+  readonly computedSha256Hex: string // '' on the read-back branch
+
+  readonly reason: 'declared_hash_mismatch' | 'readback_mismatch'
+
+  constructor(
+    reason: 'declared_hash_mismatch' | 'readback_mismatch',
+    declaredSha256Hex: string,
+    computedSha256Hex: string
+  ) {
+    super(
+      reason === 'declared_hash_mismatch'
+        ? `the declared sha256 ${declaredSha256Hex} does not match the computed ${computedSha256Hex}`
+        : `the stored object addressed ${declaredSha256Hex} failed its read-back verification`
+    )
+    this.reason = reason
+    this.declaredSha256Hex = declaredSha256Hex
+    this.computedSha256Hex = computedSha256Hex
+  }
+}
+
+// Called inside the ingest transaction: the run row and its first event
+// commit together with the ingest receipt (the folded receipt, Decided
+// reading 1). The seq trigger assigns seq 1 to run.created.
+export async function createRun(
+  tx: RunsTx,
+  {
+    commandKind,
+    pipelineReleaseRef,
+    config,
+  }: {
+    commandKind: CommandKind
+    pipelineReleaseRef: string
+    config: Record<string, unknown>
+  }
+): Promise<{ runId: string }> {
+  const runId = newId()
+  await insertRun(tx, { id: runId, commandKind, pipelineReleaseRef, config })
+  await appendRunEvent(tx, {
+    runId,
+    eventType: 'run.created',
+    payload: { commandKind, pipelineReleaseRef },
+  })
+  return { runId }
+}
+
+// One transaction: lock, quarantine check, the transition (the state
+// trigger validates legality — 23514 is mapped to IllegalTransitionError
+// here so the repository stays cycle-free), the event. Every target state
+// is refused while an artifact.corrupted event exists (Decided reading 17).
+export async function advanceRun(
+  sql: RunsSql,
+  { runId, to }: { runId: string; to: RunState }
+): Promise<{ runId: string; status: RunState }> {
+  return sql.begin(async (tx) => {
+    const run = await lockRun(tx, runId)
+    if (run === null) {
+      throw new RunNotFoundError(runId)
+    }
+    if (await hasQuarantine(tx, runId)) {
+      throw new RunQuarantinedError(runId)
+    }
+    try {
+      await updateRunStatus(tx, { runId, to })
+    } catch (error) {
+      if ((error as { code?: string }).code === '23514') {
+        throw new IllegalTransitionError(
+          error instanceof Error ? error.message : `illegal run transition to ${to}`
+        )
+      }
+      throw error
+    }
+    await appendRunEvent(tx, {
+      runId,
+      eventType: 'run.state_changed',
+      payload: { from: run.status, to },
+    })
+    return { runId, status: to }
+  })
+}
+
+// The artifact gate (Decided reading 17): a hash mismatch — declared-vs-
+// computed on submit, or EvidenceCorruptionError from the storage read-back
+// — appends a typed artifact.corrupted run event with a committed
+// transaction of its own (the quarantine must survive the refused request)
+// and refuses the request; the run stays at capturing. A later valid
+// artifact appends artifact.accepted and does not unblock the run. The
+// register precedes the accepted event (R6's verify-then-transact order); a
+// crash between heals on retry (the register is idempotent per address; a
+// duplicate accepted line in the append-only log is harmless).
+export async function acceptArtifact(
+  sql: RunsSql,
+  storage: StoragePort,
+  {
+    runId,
+    pageRef,
+    declaredSha256Hex,
+    bytes,
+    mimeType,
+  }: {
+    runId: string
+    pageRef: string
+    declaredSha256Hex: string
+    bytes: Uint8Array
+    mimeType: string
+  },
+  now: Date = new Date()
+): Promise<{ sha256Hex: string; sizeBytes: number }> {
+  const run = await findRun(sql, runId)
+  if (run === null) {
+    throw new RunNotFoundError(runId)
+  }
+  if (run.status !== 'capturing') {
+    throw new RunNotCapturingError(runId, run.status)
+  }
+  const computed = sha256Hex(bytes)
+  if (computed !== declaredSha256Hex) {
+    await appendRunEvent(sql, {
+      runId,
+      eventType: 'artifact.corrupted',
+      payload: {
+        kind: 'declared_hash_mismatch',
+        pageRef,
+        declaredSha256Hex,
+        computedSha256Hex: computed,
+      },
+    })
+    throw new ArtifactCorruptionError('declared_hash_mismatch', declaredSha256Hex, computed)
+  }
+  try {
+    const asset = await registerVerifiedAsset(
+      sql,
+      storage,
+      {
+        bytes,
+        mimeType,
+        kind: 'spool',
+        visibility: 'private',
+        sourceUrl: null,
+        attribution: null,
+      },
+      now
+    )
+    await appendRunEvent(sql, {
+      runId,
+      eventType: 'artifact.accepted',
+      payload: { pageRef, sha256Hex: asset.sha256Hex, sizeBytes: asset.sizeBytes },
+    })
+    return { sha256Hex: asset.sha256Hex, sizeBytes: asset.sizeBytes }
+  } catch (error) {
+    if (error instanceof EvidenceCorruptionError) {
+      await appendRunEvent(sql, {
+        runId,
+        eventType: 'artifact.corrupted',
+        payload: {
+          kind: 'readback_mismatch',
+          pageRef,
+          declaredSha256Hex,
+          computedSha256Hex: '',
+        },
+      })
+      throw new ArtifactCorruptionError('readback_mismatch', declaredSha256Hex, '')
+    }
+    throw error
+  }
+}
+
+// Re-exported so one barrel serves the feature's importers; the repository
+// file itself imports nothing from this file (R12).
+export type { RunsSql, RunsSqlOrTx, RunsTx, RunRow } from './repository'

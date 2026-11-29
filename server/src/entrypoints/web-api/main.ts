@@ -18,6 +18,11 @@ export const webApiEnv = v.strictObject({
   RUMAQ_OIDC_ISSUER: v.pipe(v.string(), v.url()),
   RUMAQ_OIDC_CLIENT_ID: v.pipe(v.string(), v.minLength(1)),
   RUMAQ_OIDC_REDIRECT_URI: v.pipe(v.string(), v.url()),
+  // The internal API's mount switch (plan-R7 Decided reading 13): the env
+  // holds a lowercase sha256 hex of the bearer token, never the token.
+  // Presence mounts internalRoutes; absence leaves /internal/* at the app's
+  // 404. No other key pairs with it.
+  RUMAQ_INGEST_TOKEN_HASH: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
 })
 
 export type WebApiEnvInput = Record<string, string | undefined>
@@ -47,6 +52,10 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
     sql,
     provider,
     redirectUri: parsed.RUMAQ_OIDC_REDIRECT_URI,
+    internal:
+      parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
+        ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH }
+        : undefined,
   })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void

@@ -108,6 +108,11 @@ export interface RetentionDeps {
   // The pre-delete re-check: a pin added after the selection still spares
   // the object. The only two layers between a pin and a deleted object.
   isPinned(sha256Hex: string): Promise<boolean>
+  // The HEAD-skip (plan-R7 Decided reading 19, the R6 obligation): a
+  // phantom candidate (a surviving row whose object was already swept) is
+  // skipped without a delete call, keeping the report truthful. The
+  // caller wires it to the storage port's exists.
+  objectExists(candidate: RetentionCandidate): Promise<boolean>
 }
 
 export interface RetentionFailure {
@@ -118,6 +123,7 @@ export interface RetentionFailure {
 export interface RetentionReport {
   considered: number
   skippedPinned: number
+  skippedMissing: number
   deleted: number
   failures: RetentionFailure[]
 }

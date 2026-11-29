@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import {
   FAKE_ISSUER_CLIENT_ID,
@@ -7,6 +8,7 @@ import {
 } from '../../../test-support/fake-oidc-issuer'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { listMigrations } from '../../platform/db/migrate'
+import { sha256Hex } from '../../platform/crypto'
 import { start } from './main'
 
 // The artifact's real migrations directory, read at an absolute path (the
@@ -90,6 +92,79 @@ describe('web-api start env parsing', () => {
     } finally {
       issuer.stop()
     }
+  })
+})
+
+describePg('web-api start with the internal API mounted', () => {
+  test('RUMAQ_INGEST_TOKEN_HASH accepts a 64-hex value and mounts the internal routes', async () => {
+    const db = pgDb()
+    // The token is random per run; only its hash reaches the env (no token
+    // value is committed anywhere).
+    const token = randomBytes(32).toString('hex')
+    // Discovery happens at boot, so the unit points at the loopback fake
+    // issuer (the helper from R5 PR-2); the internal API itself is
+    // bearer-token and never touches the session spine.
+    const [handlePromise, issuer] = await startWithIssuer({
+      RUMAQ_DATABASE_URL: db.urls.app,
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+      RUMAQ_INGEST_TOKEN_HASH: sha256Hex(token),
+    })
+    try {
+      const handle = await handlePromise
+      // A real loopback fetch: serveHttp supplies the socket peer
+      // (127.0.0.1), so the loopback middleware passes and the ingest gate
+      // runs end-to-end through the running unit.
+      const response = await fetch(`${handle.url}/internal/v1/runs`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'e2e-internal-mount',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          commandKind: 'discover',
+          pipelineReleaseRef: 'pipeline-test@1',
+          config: {},
+        }),
+      })
+      expect(response.status).toBe(201)
+      const body = (await response.json()) as { runId: string; status: string }
+      expect(body.status).toBe('queued')
+      const rows =
+        await db.app`select count(*) as n from app.ingest_requests where idempotency_key = 'e2e-internal-mount'`
+      expect(Number(rows[0].n)).toBe(1)
+
+      // The refusals hold through the mounted surface too: a wrong bearer
+      // is 401 (the loopback peer passes, the token does not).
+      const unauthorized = await fetch(`${handle.url}/internal/v1/runs`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'e2e-internal-mount',
+          authorization: `Bearer ${randomBytes(32).toString('hex')}`,
+        },
+        body: JSON.stringify({
+          commandKind: 'discover',
+          pipelineReleaseRef: 'pipeline-test@1',
+          config: {},
+        }),
+      })
+      expect(unauthorized.status).toBe(401)
+      await handle.stop()
+    } finally {
+      issuer.stop()
+    }
+  })
+
+  test('a non-hex RUMAQ_INGEST_TOKEN_HASH is named in the boot rejection', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_INGEST_TOKEN_HASH: 'not-a-hash',
+      })
+    ).rejects.toThrow('RUMAQ_INGEST_TOKEN_HASH')
   })
 })
 
