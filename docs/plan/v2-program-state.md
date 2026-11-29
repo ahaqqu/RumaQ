@@ -1,15 +1,15 @@
 # RumaQ v2 — program state
 
 > Resume point for the v2 program ([#758](https://github.com/ahaqqu/RumaQ/issues/758)). Read this file first, in any session, with any harness or model.
-> Program source: `main` · Planning PR: [#759](https://github.com/ahaqqu/RumaQ/pull/759) (merged) · Phase 2 design: [v2-phase2-design-addendum.md](v2-phase2-design-addendum.md) (owner-confirmed) · Last updated: 2026-11-28
+> Program source: `main` `417dfee` · Planning PR: [#759](https://github.com/ahaqqu/RumaQ/pull/759) (merged) · Phase 2 design: [v2-phase2-design-addendum.md](v2-phase2-design-addendum.md) (owner-confirmed) · Last updated: 2026-11-29
 
 ## Resume protocol
 
 1. Work in a dedicated worktree for each implementation slice; never commit directly to `main`. In Phase 2 the slices stack (addendum §8): the first slice of a stack branches from `main`, slice N+1 branches from slice N and targets N's branch while the earlier pull request is held, and the stack is rebased whenever `main` moves.
 2. Read this file, then the [Phase 2 design addendum](v2-phase2-design-addendum.md), [v2-ground-up-plan.md](v2-ground-up-plan.md), and the [design](v2-design.md) before any implementation. The addendum governs Phase 2 wherever it differs from the plan.
-3. `gh pr view 759 --comments` and `gh issue view 758 --comments` hold the planning record; `gh issue view 763 --comments` holds the Phase 2 design record (design review, addendum, owner confirmations); each slice issue holds its own implementation decisions.
+3. `gh issue view 763 --comments` holds the Phase 2 design record and the slice/verify evidence; each slice issue holds its own implementation decisions. The manager session's operational state file (`~/.agents/manager/RumaQ/session-df38eacd-e8eb-463c-942e-1757e8f832f4/state.md`) holds the chronological dispatch record and is the cited source for any fact below that is not in git or GitHub.
 4. Execute only the **Next action** below. C0 is signed, so Phase 2 is open and its design is confirmed; C1 and later gates are **not** signed, so do not start Phase 3 design work, any paid model call, publication, scheduling, or household module early.
-5. Before stopping: commit, push, and update **Current gate**, **Next action**, and **Log** in this file.
+5. Before stopping: commit, push, and update **Current gate**, **Where the program is**, and **Log** in this file.
 
 Working state lives in git and GitHub. Harness-local state (`~/.agents/manager/...`, chat history, local inboxes) does not travel between harnesses, models, or machines.
 
@@ -31,53 +31,95 @@ Working state lives in git and GitHub. Harness-local state (`~/.agents/manager/.
 | C5   | Next-store certification (repeat the whole program per store)         | After C4                      |
 | C6   | Each optional household module, approved one at a time                | After C3                      |
 
-## Next action
+## Where the program is
 
-Phase 0 (safety) and Phase 1 (Actions spend stop) are complete and closed. Phase 2 is the only active work: [#763](https://github.com/ahaqqu/RumaQ/issues/763) (fresh platform core), now at entry step **Plan**. Its design is settled: the owner confirmed the [Phase 2 design addendum](v2-phase2-design-addendum.md) on 2026-11-28. Read the addendum before any Phase 2 work — it governs wherever it differs from the plan.
+Phase 2, Waves A–D: **landed, merged and deployed.** `main` is `417dfee` carrying the full stack: the R3 vocabulary kernel, the R4a/R4b migrations and tenancy core, R5 identity/sessions plus the AutQ OIDC adapter, R6 evidence storage, R7 durable runs/idempotent ingest/outbox, R8 the source registry and publication state, R9 the one public read. An artifact built from that tree is live on the host (see **The host reality**). What Phase 2 deliberately did **not** build: no v2 routes beyond health/sign-in/internal, no caching, no screens — that is the Phase 3 shell.
 
-**Resume here: Wave A is in progress.** The plans for R1 ([#781](https://github.com/ahaqqu/RumaQ/issues/781) — the scope rule) and R2 ([#782](https://github.com/ahaqqu/RumaQ/issues/782) — `server/` and the real-PostgreSQL gate) are written. They are working documents in the manager's session state, not in this repository: the durable record of each slice is its pull request. R1 is being implemented on branch `v2-phase2/r1-scope-rule`, then reviewed and **held**, together with R2, for the owner's approval: the pair is approved as one and merged back to back, R1 first. **No Phase 2 code PR is merged yet.** Phase 2 code PRs may be opened; each one stays unmerged, and nothing deploys, until the owner approves it.
+| Wave | Slice (issue → PR) | Squash on `main` | Board |
+| ---- | ------------------ | ---------------- | ----- |
+| A | R1 scope rule ([#781](https://github.com/ahaqqu/RumaQ/issues/781) → [#794](https://github.com/ahaqqu/RumaQ/pull/794)) | `1b966bb` (2026-11-28) | Done |
+| A | R2 `server/` + PG gate ([#782](https://github.com/ahaqqu/RumaQ/issues/782) → [#797](https://github.com/ahaqqu/RumaQ/pull/797)) | `e0bd6db` | Done |
+| B | R3 vocabulary kernel ([#783](https://github.com/ahaqqu/RumaQ/issues/783) → [#801](https://github.com/ahaqqu/RumaQ/pull/801)) | `139fcb2` | Done |
+| B | R4a migration runner ([#784](https://github.com/ahaqqu/RumaQ/issues/784) → [#802](https://github.com/ahaqqu/RumaQ/pull/802)) | `73eb0e4` | Done |
+| B | R4b tenancy core ([#785](https://github.com/ahaqqu/RumaQ/issues/785) → [#803](https://github.com/ahaqqu/RumaQ/pull/803)) | `e16a8be` | Done |
+| B | R10 v2 deploy entrypoint ([#791](https://github.com/ahaqqu/RumaQ/issues/791) → [#804](https://github.com/ahaqqu/RumaQ/pull/804), fix [#808](https://github.com/ahaqqu/RumaQ/pull/808)) | `8de547a`, fix `4899ae9` | Done |
+| B | vps V1 database bootstrap (#53 → PR #58) | `52d17f0` (vps) | Done |
+| B | vps V2 units installed inert (#54 → PR #60) | `0b3f0f2` (vps) | Done |
+| B | vps V4 contract + proof, PR 1 of 2 (#56 → PR #62) | `ae44a17` (vps) | Done |
+| C | R5 identity/sessions ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#805](https://github.com/ahaqqu/RumaQ/pull/805), adapter [#807](https://github.com/ahaqqu/RumaQ/pull/807)) | `02f985a`, adapter `a64bc16` | Done (closed) |
+| C | R6 evidence storage ([#787](https://github.com/ahaqqu/RumaQ/issues/787) → [#806](https://github.com/ahaqqu/RumaQ/pull/806)) | `68bd5b2` | Done (closed) |
+| C | R5 `iss` interop fix ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#810](https://github.com/ahaqqu/RumaQ/pull/810)) | `84d5f0b` | Done |
+| D | R7 runs/ingest/outbox ([#788](https://github.com/ahaqqu/RumaQ/issues/788) → [#809](https://github.com/ahaqqu/RumaQ/pull/809)) | `1b20f97` | Done |
+| D | R8 source registry/publication ([#789](https://github.com/ahaqqu/RumaQ/issues/789) → [#811](https://github.com/ahaqqu/RumaQ/pull/811)) | `8a9b3d2` | Done |
+| D | R9 public reads ([#790](https://github.com/ahaqqu/RumaQ/issues/790) → [#812](https://github.com/ahaqqu/RumaQ/pull/812)) | `417dfee` | Done (closed) |
+| D | vps V4 activation, PR 2 of 2 (#56 → PR #63) | `1adb9756` (vps) | Done |
 
-Two docs PRs are open and wait for the owner's merge: [#779](https://github.com/ahaqqu/RumaQ/pull/779) (the Phase 2 design review, which carries this state file) and the addendum PR stacked on it, [#793](https://github.com/ahaqqu/RumaQ/pull/793). Merge #779 first; GitHub retargets the stacked PR to `main` when that branch is deleted.
+Board state (Delivery Kanban, checked 2026-11-29): every RumaQ slice item #781–#791 is **Done**; vps #53/#54/#56 Done, #55 (V3) and #57 (V5) still Plan.
 
-**Waves after A** — the full slice table is addendum §12:
+**Still open inside Phase 2:**
 
-- **B** — R3 [#783](https://github.com/ahaqqu/RumaQ/issues/783), R4a [#784](https://github.com/ahaqqu/RumaQ/issues/784), R4b [#785](https://github.com/ahaqqu/RumaQ/issues/785). The `ahaqqu/vps` slice V1 starts when R2 is merged; V2 follows, then V4 with R10, so the deploy path is proven early with a health-only artifact.
-- **C** — R5 [#786](https://github.com/ahaqqu/RumaQ/issues/786), R6 [#787](https://github.com/ahaqqu/RumaQ/issues/787).
-- **D** — R7 [#788](https://github.com/ahaqqu/RumaQ/issues/788), R8 [#789](https://github.com/ahaqqu/RumaQ/issues/789), R9 [#790](https://github.com/ahaqqu/RumaQ/issues/790). `ahaqqu/vps` V3 lands once V4 is applied and the v2 hostname and certificate exist.
-- **E** — the exit evidence: the rollback rehearsal is repeated with real migrations, then `ahaqqu/vps` V5.
+- **Wire-contract cut** — gets its issue at Phase 2 exit; cut once, after R9 (done) and before Phase 4.
+- **Wave E** — the exit evidence: the rollback rehearsal N → N+1 → N repeated with real migrations, then vps V5 (backups).
+- **vps V3** — the nginx site, once a v2 hostname and certificate exist (owner touchpoints: the DNS record and the certificate).
 
-The wire-contract cut gets its issue at Phase 2 exit.
+## The verification record
 
-**Decisions — final (owner, 2026-11-28; addendum §1, §9 and §11):**
+- **AA3 — R5's live sign-in passed end to end** (2026-11-29). Browser-driven sign-in against the AutQ staging issuer on the merged tree: authorize → callback with `code`, `state` and `iss` → the state echo-check, the `iss` carried through and library-validated → a conformant token exchange → `/account/me` 200, session survives a reload. Evidence: [#issuecomment-7250304822](https://github.com/ahaqqu/RumaQ/issues/786#issuecomment-7250304822). #786 closed.
+- **AB3 — R6's live R2 check passed** (2026-11-29). `live-r2-check` against the real v2 buckets: `firstPut: written`, `readBackVerified: true`, `secondPut: present` — this proves design decision 22 (`IfNoneMatch` on `PutObjectCommand` is honoured by R2) and the verify-then-record path end to end. Evidence on [#787](https://github.com/ahaqqu/RumaQ/issues/787) (`#issuecomment-7249591993`). #787 closed.
+- **The AutQ interop fixes** (2026-11-29). Two defects surfaced by the live round, both fixed: RumaQ [#810](https://github.com/ahaqqu/RumaQ/pull/810) (`84d5f0b`) carries the RFC 9207 `iss` parameter through the sign-in callback; AutQ PR #50 (`9c349a9`, cited by number) fixes the token response's missing `access_token`/`token_type` and was deployed to AutQ staging on merge, which unblocked AA3.
 
-- **Vocabulary first, not the contract major.** The first contract work is the domain vocabulary kernel (R3); the pipeline-facing wire contract is cut once, after R9 and before Phase 4.
-- **`server/` is v2's home** — a new top-level directory, a standalone Bun package with its own `bun.lock`. The root `workspaces` list does not change; the earlier word "workspace" is superseded. R2 is the gate: if the type-checker cannot handle the nested package after one bounded attempt, `server/` becomes a root workspace member instead. `web/` arrives in Phase 3; legacy `backend/` and `frontend/` stay frozen until Phase 10.
-- **Contract location C.** Legacy `contract/` is untouched. The kernel starts as a pure TypeScript + Valibot subtree of `server/`, behind a purity test, and is promoted to a package at the wire-contract cut.
-- **PostgreSQL gate: `./scripts/test.sh unit server`** — a real PostgreSQL 17 with pgvector and pg_trgm, connected as the real `rumaq_app` and `rumaq_migrator` roles. It fails rather than skips without a database and runs inside the required `ci` check. The suite exists from R2; its AGENTS.md line lands with it.
-- **Capacity gate.** A bounded synthetic-load baseline on the host in Phase 2; the combined stress test moves to Phases 6–7.
-- **Backup scope (vps V5).** A nightly encrypted dump and an isolated restore drill in Phase 2; WAL archiving is a separate decision before Phase 6, when scheduled operation gives it a real recovery-point objective. No cluster-wide PostgreSQL change in Phase 2.
-- **Database bootstrap (vps V1).** A one-time runbook step — a reviewed, idempotent SQL file in `ahaqqu/vps`, a runbook section and a CI test on a throwaway database — run once by the owner. No applier feature; a confirmed deviation from "host config in a manifest row".
-- **v2 API hostname for Phase 2 (vps V3).** A new DNS-only name (working name `rumaq-v2.ahaqqu.com`; the owner may still rename it before V3's plan). Neither existing RumaQ hostname changes in Phase 2. Not Cloudflare-proxied in Phase 2, so the real-client-IP rule is not deployed by V3; it is rehearsed before the main-host cutover, which the plan places in Phase 6.
-- **Dependabot during the freeze.** Auto-merge covers patch-level and security updates only; minor and major bumps of the frozen v1 wait for the owner's approval. Its own small workflow PR, [#792](https://github.com/ahaqqu/RumaQ/pull/792) (open): `.github/` and `docs/` only, both in the deploy skip set, so merging it does not deploy the v1 Worker. The security half needs the repository secret `DEPENDABOT_ALERT_LOOKUP_TOKEN`; until the owner creates it, the workflow is patch-only (fail-safe).
-- **Data model.** `source_tiles` is a table. `published_current` is a pointer table whose primary key is `offer_id`. `offers` are keyed by source lineage `(source_tile_id, source_line)` — the same product at the same store in two overlapping campaigns is two offers and two cards, and the product page shows both.
-- **Migrations.** A migration runner inside the server artifact (not a library), run by a third one-shot unit, `rumaq-migrate`, with its own OS user and env file.
-- **Test database (the manager's refinement, not an owner decision).** `pgvector/pgvector:0.8.0-pg17-trixie`, tag-pinned: the host's pgvector minor and Debian line, so CI tests what production runs.
-- **Action T is closed.** The prepared `rumaq-v2` D1 is unused; deleting that empty database is a separate, later decision (Phase 10).
-- **Session autonomy:** work; hold every merge and deploy for approval.
+## The host reality
 
-**v1 safety in short (addendum §7):** `backend/**`, `frontend/**` and legacy `contract/**` are off-limits for the whole phase. As planned, only R1, R2 and R10 redeploy the v1 Worker, each once and boringly; any later change to `scripts/**` or root files redeploys it too, and a `server/**`-only merge does not. Dependabot auto-merges patch-level and security updates into the frozen v1 — minor and major bumps wait for the owner. After every v1 deploy, check both health URLs, run the smoke workflow and post the links on #763. A bad deploy is reverted through a pull request, by dispatching the deploy workflow on the recorded ref, or through the Worker's own rollback (Cloudflare dashboard, or `wrangler rollback`; code only, and lossless because no Phase 2 merge adds a D1 migration).
+All manager-run under the owner's explicit delegation (2026-11-29); the standing rule holds — no direct host edits, host config only in `ahaqqu/vps`.
 
-**Open owner decisions (do not act unilaterally):**
+- **Z1–Z4 — the v2 deploy path is proven.** The deploy identity exists on the box with exactly its six sudo grants; the `rumaq-vps` GitHub environment carries the three deploy secrets (`RUMAQ_APP_DEPLOY_KEY`, `RUMAQ_APP_DEPLOY_HOST`, `RUMAQ_APP_KNOWN_HOSTS`); the health-only rehearsal N → N+1 → rollback passed on the empty tree (after [#808](https://github.com/ahaqqu/RumaQ/pull/808) fixed install-before-build, the first N's failure). Evidence: [#issuecomment-7248843447](https://github.com/ahaqqu/RumaQ/issues/763#issuecomment-7248843447).
+- **The V4 activation** (vps #63 `1adb9756`): both v2 app units enabled + active; the self-check unit compares `/readyz` against the artifact. Evidence on vps #63 (`#issuecomment-7251462500`).
+- **AD1–AD2 — env provisioning** done by the manager under delegation: the three OIDC keys into the web-api env file and the app database URL into the worker env file (root-only files; values never printed or stored).
+- **The first real v2 deploy** (2026-11-29): run `46233676553` (`confirm=rumaq-app`, off `main` `417dfee` — R7+R8+R9). Swap at 07:31 CET; migrate-before-restart applied R7's and R8's migrations in order; `/readyz` reports `artifactHead == databaseHead == 20261129000506_audit.sql`; the previous artifact is kept beside the current one (`.previous`), rollback-ready through the proven path. Evidence: [#issuecomment-7251916476](https://github.com/ahaqqu/RumaQ/issues/763#issuecomment-7251916476).
+- Standing box facts: the Phase 0 scrape pause holds; the doctor's two reds are pre-existing and unrelated (see the backlog).
 
-- BayiQ is archived but its deployed app is still live — `bayiq.ahaqqu.com` answers 200 with Worker, D1 and R2 in place. Retirement of the code did not retire the service. Teardown needs an explicit go, and the D1/R2 data question must be answered before anything destructive.
-- `agentic-project-template` is archived with 7 open issues frozen inside it. Closing them requires unarchive → close → re-archive.
-- **v2 buckets and scoped token** — needed before R6's live check.
+## Plans of record
 
-Owner actions ahead (not decisions): the AutQ staging client — one owner step on the host, before R5's real-provider run (AutQ needs no change for R5; addendum §11) · the v2 deploy key and its Actions secret, before R10 with `ahaqqu/vps` V4 · approving R1 and R2 as a pair · the optional `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret ([#792](https://github.com/ahaqqu/RumaQ/pull/792)), without which Dependabot is patch-only.
+- The durable record of each slice is its pull request; the design record is [#763](https://github.com/ahaqqu/RumaQ/issues/763)'s comment thread and the [addendum](v2-phase2-design-addendum.md).
+- The dispatch-grade plan files live only in the manager session dir `~/.agents/manager/RumaQ/session-df38eacd-e8eb-463c-942e-1757e8f832f4/`: `plan-R1.md` … `plan-R9.md` (incl. `plan-R8.md`, 1310 lines; `plan-R9.md`, 424 lines), `plan-V1.md`, `plan-V2.md`, `plan-V4.md` (amendments A1–A3). They are working documents, not in this repository.
+- The Wave D split is the architecture's stored/read separation: R8 ([#789](https://github.com/ahaqqu/RumaQ/issues/789)) owns the stored state — source registry, campaigns, offers, publication pointers, audit; R9 ([#790](https://github.com/ahaqqu/RumaQ/issues/790)) owns the one read — `listCurrentOffers` in `core/publication`, the single primitive the Phase 3 shell consumes. No routes, no caching, no screens in either.
 
-**Retired repositories:** BayiQ (application) and `agentic-project-template` (the source template) are archived **and** have Actions disabled. Both had their scheduled triggers removed first, so neither generates runs, red checks or dependency PRs by itself; archive keeps history intact and is reversible.
+## Owner inbox and backlog
 
-**Visibility constraint:** the public switch is temporary. AutQ, DokumenQ, RumaQ-pipeline and vps return to private, so their spend matters again. Measured after Phase 1: ≈1,125 billed min/month against the 2,000 ceiling (vps ~490 at 4.4 min/run, AutQ ~340, DokumenQ ~215, pipeline ~80), and none of the four has a sub-daily scheduled workflow. RumaQ and KajianQ stay public and do not bill.
+`docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so every open owner action must also be named on [#758](https://github.com/ahaqqu/RumaQ/issues/758). The inbox as of 2026-11-29:
+
+- **AC2 — urgent:** the box sudo password crossed chat twice on 2026-11-29 (the AD provisioning round); rotate it now, or move the administrative account to key-only sudo.
+- **X1** — the optional `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret; until it exists, security updates above patch level wait for the owner (fail-safe patch-only).
+- **V1** — the Actions ceiling tripped 2026-11-25; no payment per the owner; quota resets Dec 1 → rerun and merge pipeline #222/#223 plus the trims wave (DokumenQ #60, AutQ #48, vps #50).
+- **A1–A3** — the Apify Actor decisions (budget envelope, deploy path, credential provisioning).
+- **E** — OQ3, the parent/children naming shape, on pipeline [#214](https://github.com/ahaqqu/RumaQ-pipeline/issues/214).
+- **I, R, U2** — the older pipeline inbox items (AI-prompt review; the QA household's AI provider after the P3 deploy; the review auto-mode switch).
+- Old pending: B (the dedicated-Actor build awaits A1–A3), the #752 judgement, the #198 retire one-liner, the #185 batch.
+
+Backlog (recorded, not scheduled):
+
+- vps #61 — the doctor/legacy mismatch: the on-box `rumaq-scraper-agent.service` is static with no `[Install]` section, so the pause check can never read `disabled`; `certbot.service` failed (renewal, unrelated). Both pre-existing; a later fix PR.
+- R8 review A1 — the cross-batch pointer race between the withdraw assertion and the pointer write is the deliberate design shape, deferred to the Phase 5 producer slice.
+- Accepted Low follow-ups from the review rounds: R7's B2 (dead ternary in the worker loop), [#810](https://github.com/ahaqqu/RumaQ/pull/810)'s B1 (docs wording), R8's B1–C2, R9's B1–B4 — including the typed input boundary, which lands with the Phase 3 shell.
+
+## Gates and rules that still bind
+
+- **C1–C6 are unsigned.** No Phase 3 design work, no paid model call, no publication, no scheduling, no household module, no live scrape. Legacy scraping is stopped (Phase 0) and stays stopped through Phase 2.
+- **Owner-only decisions:** BayiQ's deployed-app teardown (`bayiq.ahaqqu.com` still answers 200); the template's frozen issues (unarchive → close → re-archive); the prepared `rumaq-v2` D1 (`f1b4a711-f4a2-4dc9-8550-2b12f37ca6d7`) must never be published — local note only.
+- **Public-repo hygiene:** no IP addresses, no host paths, no server account names, no bucket names, no database ids (beyond the must-never-publish D1 above), no secret values, no `.env` contents. Host truth lives in `ahaqqu/vps` (cited by number only).
+- **v1 safety (addendum §7):** `backend/**`, `frontend/**` and legacy `contract/**` are off-limits for the phase. A merge touching paths outside the deploy skip set redeploys the v1 Worker; a `server/**`-only merge does not. After every v1 deploy: check both health URLs, run the smoke workflow, post the links on #763. A bad v1 deploy is reverted through a pull request, by dispatching the deploy workflow on the recorded ref, or through the Worker's own rollback (dashboard, or `wrangler rollback`; code only, lossless because Phase 2 adds no D1 migration).
+- **The v2 deploy grammar:** v2 deploys are manual dispatches of `deploy.yml` with `confirm=rumaq-app` (the arming word — the push-triggered `deploy-vps` job skips); `--rollback` mode restores the previous tree and restarts; the migrate unit runs before the restart, and a failed migrate is the deploy's own rollback trigger. The next v2 deploy's env requirements (worker database URL, web-api OIDC keys) are provisioned (AD1–AD2).
+- **PR/merge rules:** never commit to `main`; every PR lands through review at the required depth with `ci` green and a true body; workflow docs PRs (this file included) are merged by the owner.
+
+## What Phase 3 needs first
+
+Pointers, not design work:
+
+- The Phase 3 shell consumes `listCurrentOffers` (`core/publication`) plus the typed read boundary (R9 review B3 — malformed inputs currently surface as raw driver errors).
+- The Phase 4 producer slice: the pipeline connect and the ingest bearer (`RUMAQ_INGEST_TOKEN_HASH`), where R8's deferred pointer race is settled.
+- vps V3: the nginx site, once a v2 hostname and certificate exist.
+- vps V5: the nightly encrypted dump and isolated restore drill (the backup env file must exist before V5 merges).
+- The public brochure bucket needs a real custom domain before production serving — `r2.dev` endpoints are dev-only.
 
 ## Artifacts
 
@@ -93,9 +135,11 @@ Owner actions ahead (not decisions): the AutQ staging client — one owner step 
 | [#761–#771](https://github.com/ahaqqu/RumaQ/issues/761)                                                                                                                                                   | Phase issues and dependency chain; #763 is active                                                                 |
 | [#763 design review](https://github.com/ahaqqu/RumaQ/issues/763#issuecomment-7237282839)                                                                                                                  | Phase 2 owner decisions (2026-11-28): vocabulary first, `server/` as v2's home, model calls in design pass        |
 | [#763 design addendum](https://github.com/ahaqqu/RumaQ/issues/763#issuecomment-7238118165)                                                                                                                | Phase 2 design addendum and the owner's confirmations (2026-11-28); the file version is above                     |
-| [#781](https://github.com/ahaqqu/RumaQ/issues/781)–[#791](https://github.com/ahaqqu/RumaQ/issues/791)                                                                                                     | Phase 2 slice issues R1–R10, sub-issues of #763; wave A is #781 and #782                                          |
-| `ahaqqu/vps` #53–#57                                                                                                                                                                                      | Phase 2 host slices V1–V5 (cited by number only)                                                                  |
-| [#779](https://github.com/ahaqqu/RumaQ/pull/779)                                                                                                                                                          | Phase 2 design review on docs (open; awaiting the owner's merge)                                                  |
+| [#763 Z4 evidence](https://github.com/ahaqqu/RumaQ/issues/763#issuecomment-7248843447)                                                                                                                    | The v2 deploy path proven (N → N+1 → rollback) and the first real v2 deploy (`#issuecomment-7251916476`)          |
+| [#781](https://github.com/ahaqqu/RumaQ/issues/781)–[#791](https://github.com/ahaqqu/RumaQ/issues/791)                                                                                                     | Phase 2 slice issues R1–R10, sub-issues of #763; all Done (see the slice table)                                   |
+| [#794](https://github.com/ahaqqu/RumaQ/pull/794)–[#812](https://github.com/ahaqqu/RumaQ/pull/812)                                                                                                         | The Phase 2 slice and fix PRs; squash SHAs in the slice table                                                     |
+| `ahaqqu/vps` #53–#57                                                                                                                                                                                      | Phase 2 host slices V1–V5 (cited by number only); PRs #58/#60/#62/#63 merged                                      |
+| `AutQ` #50                                                                                                                                                                                                | The token-response conformance fix (merged; staging deployed; cited by number only)                               |
 | [#772](https://github.com/ahaqqu/RumaQ/pull/772)                                                                                                                                                          | v1 coexistence hostname (merged; host live)                                                                       |
 | [vps #52](https://github.com/ahaqqu/vps/pull/52)                                                                                                                                                          | Declarative `disable_now` scraping pause (merged; applied)                                                        |
 | [template #178](https://github.com/ahaqqu/agentic-project-template/pull/178)                                                                                                                              | Event-driven dependency auto-merge (merged; repo archived)                                                        |
@@ -107,7 +151,7 @@ Owner actions ahead (not decisions): the AutQ staging client — one owner step 
 | Pipeline #219 / PR #223                                                                                                                                                                                   | Reset/pause work to reconcile, not to finish                                                                      |
 | RumaQ #753 / PR #754                                                                                                                                                                                      | Legacy fill-loop reset/wipe (merged; not the v2 loop)                                                             |
 
-Owner inbox note: `docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so every open owner action must also be named on #758.
+Owner inbox note: `docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so every open owner action must also be named on [#758](https://github.com/ahaqqu/RumaQ/issues/758).
 
 ## Log
 
@@ -123,3 +167,7 @@ Owner inbox note: `docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so
 - 2026-11-28 — Handoff consolidation before Phase 2 starts in a separate session. This file now names the current gate position (C0 signed; **C1 is the next unsigned gate**, so Phase 2 only), the exact first PR (contract vocabulary, with the two open design calls listed), the Phase 2 order, and the three owner decisions that must not be taken unilaterally (BayiQ's still-live deployment, the template's frozen issues, MANUAL_ACTIONS T). Retired repositories are stated as archived **and** Actions-disabled.
 - 2026-11-28 — Phase 2 opened with a manager design review against the code, before any PR. Three findings became three owner decisions on #763: contract-first PR 1 was not transcription — §4.2 is a vocabulary and the wire payloads depend on the later PostgreSQL, evidence, ingest and publication PRs — so PR 1 is the domain vocabulary kernel and the wire contract is cut once before Phase 4; v1/v2 coexistence was undesigned — only `backend/` imports `@rumaq/contract` (20 import sites; an earlier count of 22 importing files was a string match and is corrected), any merge to `main` touching a path outside the deploy skip set redeploys the live v1 Worker, and `backend/src/apps/api.ts` is a 291 KB Worker/D1 monolith — so v2 gets a new top-level `server/` workspace; the frozen-copy half for `contract/` was re-opened the same day once the coexistence research priced it (20 import sites, 21 fixture imports, Docker and scope plumbing, a forced v1 deploy) and awaits the owner's re-decision on #763; the open `source_tiles` and `published_current` calls, plus an unlisted third (the key of `offers` under overlapping campaigns), move into the Phase 2 design pass. #763 moved to Design. The platform choice (VPS PostgreSQL 17 + Bun/Hono + R2) was re-checked and not reopened. No code, deploy, paid run, or merge. #778 records that subagent model routing is unavailable until role-agent definitions exist and the client restarts.
 - 2026-11-28 — The owner confirmed the Phase 2 design addendum on #763 and decided its four open items: the three data-model calls (`source_tiles` is a table, `published_current` is a pointer table keyed by `offer_id`, `offers` are keyed by source lineage); a standalone `server/` with its own lockfile, with R2 as the gate and the root-workspace-member fallback; an in-artifact migration runner run by a third one-shot unit `rumaq-migrate`; and Action T closed — the prepared `rumaq-v2` D1 is unused and its deletion is a Phase 10 decision. The host research closed the remaining questions: the v1 Worker rollback path (the dashboard or `wrangler rollback`; code only, and lossless because Phase 2 adds no D1 migration), the test image (`pgvector/pgvector:0.8.0-pg17-trixie`: the host's pgvector minor and Debian line) and AutQ (no change needed for R5). The slice issues exist — R1–R10 as #781–#791 under #763, the `ahaqqu/vps` slices V1–V5 as #53–#57 — in five waves, and the wire-contract cut gets its issue at Phase 2 exit. The addendum is now `docs/plan/v2-phase2-design-addendum.md`, and this file, the plan and the design point at it. Wave A started: the R1 and R2 plans were written, and R1 is held with R2 for the owner's approval as a pair. The owner then decided the four items the host research had left open: the backup scope (a nightly encrypted dump and an isolated restore drill in Phase 2; WAL archiving is a separate decision before Phase 6), the database bootstrap as a one-time runbook step with no applier feature, a new DNS-only v2 API hostname for Phase 2 (working name `rumaq-v2.ahaqqu.com`, not proxied; the real-client-IP rule is rehearsed in Phase 3, before the main-host cutover in Phase 6), and Dependabot auto-merge limited to patch-level and security updates during the freeze. Still open for the owner: the v2 buckets and scoped token, the AutQ staging client, the v2 deploy key and its Actions secret, and the approval of R1 and R2 as a pair. No code PR is merged; no deploy, no paid run.
+- 2026-11-28/29 — Wave A merged: R1 #794 → `1b966bb` (2026-11-28), R2 #797 → `e0bd6db`; each merged with one boring v1 deploy and the post-deploy health/smoke checks. Wave B merged: R3 #801 → `139fcb2`, R4a #802 → `73eb0e4`, R4b #803 → `e16a8be`, R10 #804 → `8de547a` with fix #808 → `4899ae9`; on the host, vps V1 PR #58 → `52d17f0`, V2 PR #60 → `0b3f0f2`, V4 contract PR #62 → `ae44a17`. The owner delegated the box sitting and Z1–Z4 to the manager; the deploy path was proven health-only (N → N+1 → rollback; evidence on #763).
+- 2026-11-29 — Wave C merged: R5 #805 → `02f985a`, the OIDC adapter #807 → `a64bc16`, R6 #806 → `68bd5b2`, the RFC 9207 `iss` fix #810 → `84d5f0b`; AutQ PR #50 → `9c349a9` (staging deployed). The live record closed: AA3 passed end to end (evidence on #786) and AB3 proved decision 22 (evidence on #787); #786 and #787 closed; the owner-action sections AA/AB retired.
+- 2026-11-29 — Wave D merged: R7 #809 → `1b20f97`, R8 #811 → `8a9b3d2`, R9 #812 → `417dfee`; vps V4 activation PR #63 → `1adb9756` and the applier tick enabled and started both v2 units (evidence on vps #63). AD1–AD2 env provisioning ran under delegation; the first real v2 deploy (run `46233676553`, `confirm=rumaq-app`) put R7+R8+R9 live: `/readyz` heads equal at `20261129000506_audit.sql`, the previous artifact kept `.previous` rollback-ready (evidence on #763). AC2 (box sudo-password rotation) marked urgent.
+- 2026-11-29 — This file refreshed for the Phase 2 handoff from the manager session state (docs PR; the owner merges workflow docs).
