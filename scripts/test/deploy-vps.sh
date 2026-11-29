@@ -108,6 +108,17 @@ else
   else
     pass "the dry run uploads nothing"
   fi
+  # The dry-run plan pins its own order (ahaqqu/RumaQ#791): 'would install:'
+  # must precede 'would build:' in the printed plan, mirroring the main()
+  # call-order pin. Pipefail-safe like that pin: a zero-match grep reaches
+  # the designed fail(), not set -e.
+  plan_install_line="$(grep -nF 'would install:' <<< "$dry_out" | cut -d: -f1 | tail -1 || true)"
+  plan_build_line="$(grep -nF 'would build:' <<< "$dry_out" | cut -d: -f1 | tail -1 || true)"
+  if [[ -n "$plan_install_line" && -n "$plan_build_line" && "$plan_install_line" -lt "$plan_build_line" ]]; then
+    pass "the dry-run plan installs (line ${plan_install_line}) before building (line ${plan_build_line})"
+  else
+    fail "the dry-run plan must list 'would install:' (line ${plan_install_line:-none}) before 'would build:' (line ${plan_build_line:-none})"
+  fi
 fi
 
 echo "==> scripts/deploy/server-vps.sh: content pins"
@@ -157,13 +168,18 @@ pin "the expected /readyz body template" "$VPS_SH" \
 # The order pin (ahaqqu/RumaQ#791): inside main() the production install must
 # precede the bundle build — the bundles resolve dependencies from
 # server/node_modules (e.g. the bundled @aws-sdk/client-s3), which only the
-# install creates on a fresh CI checkout. The bare call lines are compared,
-# not the function definitions: the `$` anchor matches the call
-# (`  install_production_deps`) and excludes `install_production_deps() {`.
-install_line="$(grep -nE '^[[:space:]]*install_production_deps$' "$VPS_SH" | cut -d: -f1 | tail -1)"
-build_line="$(grep -nE '^[[:space:]]*build_bundles$' "$VPS_SH" | cut -d: -f1 | tail -1)"
+# install creates on a fresh CI checkout. main()'s body is extracted once and
+# only that is grepped, so a bare call in a helper after main() cannot
+# satisfy the pin. The bare call lines are compared, not the function
+# definitions: the `$` anchor matches the call (`  install_production_deps`)
+# and excludes `install_production_deps() {`. Both pipelines end in
+# `|| true`: under `set -euo pipefail` a zero-match grep would abort the
+# guard before the designed fail() diagnostic.
+main_body="$(awk '/^main\(\) \{/{inside=1} inside{print} inside&&/^\}/{exit}' "$VPS_SH")"
+install_line="$(grep -nE '^[[:space:]]*install_production_deps$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
+build_line="$(grep -nE '^[[:space:]]*build_bundles$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
 if [[ -n "$install_line" && -n "$build_line" && "$install_line" -lt "$build_line" ]]; then
-  pass "main() installs the production tree (line ${install_line}) before building the bundles (line ${build_line})"
+  pass "main() installs the production tree (line ${install_line} of main()) before building the bundles (line ${build_line} of main())"
 else
   fail "main() must call install_production_deps (line ${install_line:-none}) before build_bundles (line ${build_line:-none})"
 fi
