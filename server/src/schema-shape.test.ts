@@ -43,8 +43,12 @@ type KernelVocabularies = Record<string, { options: readonly string[] }>
 // is qualified to `table.schema === 'private'` — a same-named table in
 // another schema (a future app.sessions carrying user_id, say) stays
 // governed. sessions and user_roles exist since R5 — created RLS-free
-// in `20261129000201`, and the list keeps them exempt.
-const EXEMPT_TABLES = ['auth_identities', 'sessions', 'user_roles']
+// in `20261129000201`, and the list keeps them exempt. The fourth
+// exemption (R8, plan Decided reading 13): audit_events is system-driven
+// access with no tenant key (actor_user_id is not user_id), protected by
+// grants + the deny trigger + the actor trigger — the auth_identities
+// precedent.
+const EXEMPT_TABLES = ['auth_identities', 'sessions', 'user_roles', 'audit_events']
 
 async function readCatalog(db: TestDatabase): Promise<Catalog> {
   const [
@@ -299,45 +303,50 @@ function findEnumViolations(catalog: Catalog, kernel: KernelVocabularies): strin
   return violations
 }
 
-// The §5.4 item 8 ledger lint (R7): every table on this list that exists in
-// the catalog carries a BEFORE UPDATE OR DELETE deny trigger reading the
-// rumaq.allow_mutation escape, and rumaq_app holds neither UPDATE nor
-// DELETE on it. R8's tables are listed today and linted the day they land
-// (a table absent from the catalog is skipped).
+// The §5.4 item 8 ledger lint (R7, widened by R8): every table on this
+// list that exists in the catalog carries a BEFORE UPDATE OR DELETE deny
+// trigger reading the rumaq.allow_mutation escape, and rumaq_app holds
+// neither UPDATE nor DELETE on it. Entries are schema-qualified since R8:
+// audit_events lives in private (the readonly role fails closed on
+// private, decision 20), the rest in app. A table absent from the catalog
+// is skipped.
 const LEDGER_TABLES = [
-  'ingest_requests',
-  'run_events',
-  'outbox_deliveries', // R7
-  'source_state_events',
-  'store_certifications',
-  'review_decisions', // R8
-  'publication_items',
-  'publication_events',
-  'audit_events',
-  'campaign_pages',
+  'app.ingest_requests',
+  'app.run_events',
+  'app.outbox_deliveries', // R7
+  'app.source_state_events',
+  'app.store_certifications',
+  'app.review_decisions', // R8
+  'app.publication_items',
+  'app.publication_events',
+  'app.campaign_pages',
+  'private.audit_events',
 ]
 
 function findLedgerViolations(catalog: Catalog, tables: string[] = LEDGER_TABLES): string[] {
   const violations: string[] = []
-  for (const name of tables) {
-    const table = catalog.tables.find((t) => t.schema === 'app' && t.name === name)
+  for (const qualified of tables) {
+    const dot = qualified.indexOf('.')
+    const schema = qualified.slice(0, dot)
+    const name = qualified.slice(dot + 1)
+    const table = catalog.tables.find((t) => t.schema === schema && t.name === name)
     if (table === undefined) {
       continue
     }
     const deny = catalog.triggers.some(
-      (t) => t.schema === 'app' && t.table === name && t.denyTriggers > 0
+      (t) => t.schema === schema && t.table === name && t.denyTriggers > 0
     )
     if (!deny) {
       violations.push(
-        `app.${name}: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation`
+        `${qualified}: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation`
       )
     }
-    const privilege = catalog.privileges.find((p) => p.schema === 'app' && p.table === name)
+    const privilege = catalog.privileges.find((p) => p.schema === schema && p.table === name)
     if (privilege?.canUpdate) {
-      violations.push(`app.${name}: rumaq_app holds UPDATE on a ledger`)
+      violations.push(`${qualified}: rumaq_app holds UPDATE on a ledger`)
     }
     if (privilege?.canDelete) {
-      violations.push(`app.${name}: rumaq_app holds DELETE on a ledger`)
+      violations.push(`${qualified}: rumaq_app holds DELETE on a ledger`)
     }
   }
   return violations
@@ -374,7 +383,7 @@ describePg('the schema-shape catalog lint', () => {
     expect(findEnumViolations(catalog, vocabularies)).toEqual([])
   })
 
-  test('every R7 ledger denies mutation: the deny trigger exists, the behavioural probe raises 42501, and rumaq_app holds no UPDATE or DELETE', async () => {
+  test('every R7 and R8 ledger denies mutation: the deny trigger exists, the behavioural probe raises 42501, and rumaq_app holds no UPDATE or DELETE', async () => {
     const d = pgDb()
     const catalog = await readCatalog(d)
     expect(findLedgerViolations(catalog)).toEqual([])
@@ -385,9 +394,23 @@ describePg('the schema-shape catalog lint', () => {
       'update app.ingest_requests set response_status = response_status',
       'update app.run_events set event_type = event_type',
       'update app.outbox_deliveries set attempt_no = attempt_no',
+      'update app.source_state_events set old_value = old_value',
+      'update app.store_certifications set scope = scope',
+      'update app.review_decisions set decision = decision',
+      'update app.publication_items set action = action',
+      'update app.publication_events set event_type = event_type',
+      'update app.campaign_pages set page_no = page_no',
+      'update private.audit_events set action = action',
       'delete from app.ingest_requests',
       'delete from app.run_events',
       'delete from app.outbox_deliveries',
+      'delete from app.source_state_events',
+      'delete from app.store_certifications',
+      'delete from app.review_decisions',
+      'delete from app.publication_items',
+      'delete from app.publication_events',
+      'delete from app.campaign_pages',
+      'delete from private.audit_events',
     ] as const
     for (const probe of probes) {
       const error = await d.app.unsafe(probe).catch((e) => e)
@@ -403,13 +426,13 @@ describePg('the schema-shape catalog lint', () => {
     await d.migrator.unsafe('grant update on app.shape_probe_ledger to rumaq_app')
     try {
       const catalog = await readCatalog(d)
-      const violations = findLedgerViolations(catalog, ['shape_probe_ledger'])
+      const violations = findLedgerViolations(catalog, ['app.shape_probe_ledger'])
       expect(violations).toContain(
         'app.shape_probe_ledger: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation'
       )
       expect(violations).toContain('app.shape_probe_ledger: rumaq_app holds UPDATE on a ledger')
       // The catalogue's real ledgers stay silent under the same list.
-      expect(findLedgerViolations(catalog, ['shape_probe_ledger', 'run_events'])).toEqual([
+      expect(findLedgerViolations(catalog, ['app.shape_probe_ledger', 'app.run_events'])).toEqual([
         'app.shape_probe_ledger: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation',
         'app.shape_probe_ledger: rumaq_app holds UPDATE on a ledger',
       ])

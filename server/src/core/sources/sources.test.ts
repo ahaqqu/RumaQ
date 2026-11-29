@@ -1,0 +1,162 @@
+import { expect, test } from 'bun:test'
+import { describePg, pgDb } from '../../../test-support/pg'
+import { makeSource, syntheticActor } from '../../../test-support/fixtures/registry'
+import { newId } from '../../domain'
+import { withTenant } from '../../platform/db'
+import {
+  ConcurrentSourceChangeError,
+  getStoreSource,
+  listSourceStateEvents,
+  setRunMode,
+  setSourceVisibility,
+} from './index'
+
+describePg('the source registry', () => {
+  test('the visibility kill switch writes source_state_events with the session actor and an audit row in one transaction', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const actor = syntheticActor()
+    await setSourceVisibility(db.app, {
+      storeSourceId,
+      to: 'hidden',
+      expectedVersion: 1,
+      actor,
+    })
+    const events = await db.app`
+      select seq, changed_column, old_value, new_value, actor_user_id, actor_role
+      from app.source_state_events
+      where store_source_id = ${storeSourceId}::uuid`
+    expect(events.length).toBe(1)
+    const event = events[0] as {
+      seq: number
+      changed_column: string
+      old_value: string
+      new_value: string
+      actor_user_id: string
+      actor_role: string
+    }
+    expect(event.changed_column).toBe('public_visibility')
+    expect(event.old_value).toBe('public')
+    expect(event.new_value).toBe('hidden')
+    expect(event.actor_user_id).toBe(actor.userId)
+    expect(event.actor_role).toBe('admin')
+    const audits = await db.app`
+      select actor_user_id, actor_role, before, after
+      from private.audit_events
+      where action = 'source.visibility_changed' and subject_id = ${storeSourceId}::uuid`
+    expect(audits.length).toBe(1)
+    const audit = audits[0] as {
+      actor_user_id: string
+      actor_role: string
+      before: { publicVisibility: string }
+      after: { publicVisibility: string }
+    }
+    // The actor is filled by the trigger, never supplied by the writer.
+    expect(audit.actor_user_id).toBe(actor.userId)
+    expect(audit.actor_role).toBe('admin')
+    expect(audit.before).toEqual({ publicVisibility: 'public' })
+    expect(audit.after).toEqual({ publicVisibility: 'hidden' })
+    const source = await getStoreSource(db.app, storeSourceId)
+    expect(source?.version).toBe(2)
+    // The committed pair — the trigger-written ledger row and the explicit
+    // audit row — are the two halves of the same commit (the
+    // all-or-nothing proof is publication's fault test).
+    const listed = await listSourceStateEvents(db.app, storeSourceId)
+    expect(listed.length).toBe(1)
+  })
+
+  test('a state change without an actor is refused (the trigger raises 42501)', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const error = await db.app`
+      update app.store_sources set public_visibility = 'hidden'
+      where id = ${storeSourceId}::uuid`.catch((e) => e)
+    expect((error as { code?: string }).code).toBe('42501')
+    const events = await listSourceStateEvents(db.app, storeSourceId)
+    expect(events.length).toBe(0)
+  })
+
+  test('an audit row without an actor is refused (the audit trigger raises 42501)', async () => {
+    const db = pgDb()
+    const error = await db.app`
+      insert into private.audit_events (id, actor_kind, action, subject_type)
+      values (${newId()}::uuid, 'user', 'probe.action', 'store_source')`.catch((e) => e)
+    expect((error as { code?: string }).code).toBe('42501')
+    // Inside a tenant session the trigger fills the actor over any
+    // supplied value.
+    const actor = syntheticActor('000000000002')
+    const decoy = '00000000-0000-4000-8000-00000000dead'
+    await db.app.begin(async (tx) =>
+      withTenant(
+        tx,
+        actor,
+        (tx2) =>
+          tx2`
+          insert into private.audit_events (id, actor_kind, action, subject_type, actor_user_id, actor_role)
+          values (${newId()}::uuid, 'user', 'probe.action', 'store_source', ${decoy}::uuid, 'decoy')`
+      )
+    )
+    const rows = await db.app`
+      select actor_user_id, actor_role
+      from private.audit_events
+      where action = 'probe.action'`
+    expect(rows.length).toBe(1)
+    const row = rows[0] as { actor_user_id: string; actor_role: string }
+    expect(row.actor_user_id).toBe(actor.userId)
+    expect(row.actor_role).toBe('admin')
+  })
+
+  test('a visibility change with a stale expected version matches zero rows and is refused', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const error = await setSourceVisibility(db.app, {
+      storeSourceId,
+      to: 'hidden',
+      expectedVersion: 7,
+      actor: syntheticActor(),
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(ConcurrentSourceChangeError)
+    const events = await listSourceStateEvents(db.app, storeSourceId)
+    expect(events.length).toBe(0)
+    const audits = await db.app`
+      select 1 from private.audit_events where subject_id = ${storeSourceId}::uuid`
+    expect(audits.length).toBe(0)
+  })
+
+  test('a run_mode change writes a source_state_events row and no audit row', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    await setRunMode(db.app, {
+      storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 1,
+      actor: syntheticActor(),
+    })
+    const events = await listSourceStateEvents(db.app, storeSourceId)
+    expect(events.length).toBe(1)
+    expect(events[0]?.changedColumn).toBe('run_mode')
+    expect(events[0]?.oldValue).toBe('manual_only')
+    expect(events[0]?.newValue).toBe('scheduled')
+    const audits = await db.app`
+      select 1 from private.audit_events where subject_id = ${storeSourceId}::uuid`
+    expect(audits.length).toBe(0)
+  })
+
+  test('source_state_events and store_certifications deny mutation as rumaq_app (42501)', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    await db.app`
+      insert into app.store_certifications (id, store_source_id, certified_by, scope)
+      values (${newId()}::uuid, ${storeSourceId}::uuid, ${syntheticActor().userId}::uuid, 'fixture-scope')`
+    const probes = [
+      'update app.source_state_events set old_value = old_value',
+      'delete from app.source_state_events',
+      'update app.store_certifications set scope = scope',
+      'delete from app.store_certifications',
+    ] as const
+    for (const probe of probes) {
+      const error = await db.app.unsafe(probe).catch((e) => e)
+      expect((error as { code?: string }).code).toBe('42501')
+    }
+  })
+})
