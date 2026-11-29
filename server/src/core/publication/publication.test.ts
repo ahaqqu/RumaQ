@@ -391,6 +391,7 @@ describePg('the publication commit, the withdrawal and the kill switch', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -583,5 +584,24 @@ describePg('the publication commit, the withdrawal and the kill switch', () => {
     expect((oldState[0] as { state: string }).state).toBe('superseded')
     // The pointer read for the source is live again.
     expect((await listVisiblePointersForSource(db.app, storeSourceId)).length).toBe(1)
+  })
+
+  test('a batch cannot reach approved without a named approver (CHECK 23514, #814 W9)', async () => {
+    const db = pgDb()
+    const batchId = newId()
+    await insertPublicationBatch(db.app, { id: batchId, manifest: [] })
+    // The legal machine edge with no approver: awaiting_approval → approved.
+    const first = await db.app`
+      update app.publication_batches set state = 'awaiting_approval'::app.publication_state
+      where id = ${batchId}::uuid returning id`
+    expect(first.length).toBe(1)
+    const error = await db.app`
+      update app.publication_batches set state = 'approved'::app.publication_state
+      where id = ${batchId}::uuid`.catch((e) => e)
+    expect((error as { code?: string }).code).toBe('23514')
+    expect((error as Error).message).toContain('publication_batches_approver')
+    // The batch stays at awaiting_approval: the CHECK is structural, so no
+    // write path can approve anonymously.
+    expect(await batchState(db, batchId)).toBe('awaiting_approval')
   })
 })

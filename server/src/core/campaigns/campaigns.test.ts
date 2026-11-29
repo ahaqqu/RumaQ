@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import {
+  makeCompleteCampaign,
   makeSource,
   syntheticActor,
   syntheticEvidenceBytes,
@@ -50,6 +51,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 2, product: 'fixture-product' },
       discoveredPages: 2,
+      discoveredTiles: 0,
     })
     await capturePage(db.app, storage, {
       revisionId,
@@ -90,6 +92,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -118,6 +121,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -152,6 +156,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -177,6 +182,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { sha256Hex } = await capturePage(db.app, storage, {
       revisionId,
@@ -203,6 +209,7 @@ describePg('the campaign manifest and coverage', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -230,5 +237,140 @@ describePg('the campaign manifest and coverage', () => {
     const state = await db.app`
       select coverage_state from app.campaign_revisions where id = ${revisionId}::uuid`
     expect((state[0] as { coverage_state: string }).coverage_state).toBe('discovered')
+  })
+
+  test('completion requires a declared discovered_tiles (23514, #814 W6)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000010')
+    const { storeSourceId } = await makeSource(db)
+    const { revisionId } = await registerCampaign(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `fixture-campaign-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: null,
+    })
+    const { pageId } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    const error = await completeCampaignRevision(db.app, {
+      revisionId,
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(CoverageIncompleteError)
+    expect((error as Error).message).toContain('discovered_tiles must be declared')
+  })
+
+  test('completion requires the captured tiles to equal discovered_tiles (23514, #814 W6)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000011')
+    const { storeSourceId } = await makeSource(db)
+    const { revisionId } = await registerCampaign(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `fixture-campaign-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: 2,
+    })
+    const { pageId } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(8),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    const error = await completeCampaignRevision(db.app, {
+      revisionId,
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(CoverageIncompleteError)
+    expect((error as Error).message).toContain('do not equal discovered_tiles')
+  })
+
+  test('a completed revision refuses new pages and tiles (42501, #814 W5)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000012')
+    const { storeSourceId } = await makeSource(db)
+    const { revisionId } = await registerCampaign(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `fixture-campaign-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const { pageId } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    await completeCampaignRevision(db.app, { revisionId, expectedVersion: 1, actor })
+    const pageError = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 2,
+      bytes: syntheticEvidenceBytes(10),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    }).catch((e) => e)
+    expect((pageError as { code?: string }).code).toBe('42501')
+    const tileError = await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId,
+      pageId,
+      tileNo: 99,
+      disposition: 'accepted',
+    }).catch((e) => e)
+    expect((tileError as { code?: string }).code).toBe('42501')
+    const pages = await db.app`
+      select count(*)::int as count from app.campaign_pages
+      where campaign_revision_id = ${revisionId}::uuid`
+    expect((pages[0] as { count: number }).count).toBe(1)
+  })
+
+  test("a completed revision's tile disposition is frozen (42501, #814 W5)", async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const tileId = campaign.tileIds[0]
+    const error = await setTileDisposition(db.app, {
+      tileId,
+      disposition: 'quarantined',
+    }).catch((e) => e)
+    expect((error as { code?: string }).code).toBe('42501')
+    const tiles = await db.app`
+      select disposition from app.source_tiles where id = ${tileId}::uuid`
+    expect((tiles[0] as { disposition: string }).disposition).toBe('accepted')
   })
 })

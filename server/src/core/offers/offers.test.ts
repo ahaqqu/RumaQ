@@ -316,4 +316,107 @@ describePg('the offers and their reviewed versions', () => {
     )
     expect(new Set(windowKeys).size).toBe(2)
   })
+
+  test('the children of an accepted version are immutable (42501, #814 W4)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const offer = await makeAcceptedOfferVersion(db, storage, {
+      campaignFixture: campaign,
+      regionId,
+    })
+    const priceError = await insertOfferVersionPrice(db.app, {
+      offerVersionId: offer.offerVersionId,
+      basis: 'member',
+      amount: 1,
+    }).catch((e) => e)
+    expect((priceError as { code?: string }).code).toBe('42501')
+    const other = await makeSource(db)
+    const regionError = await insertOfferVersionRegion(db.app, {
+      offerVersionId: offer.offerVersionId,
+      retailerRegionId: other.regionId,
+    }).catch((e) => e)
+    expect((regionError as { code?: string }).code).toBe('42501')
+    const asset = await registerVerifiedAsset(db.app, storage, {
+      bytes: new TextEncoder().encode(`rumaq-late-evidence-${offer.offerVersionId}\n`),
+      mimeType: 'image/webp',
+      kind: 'offer_version',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    const evidenceError = await insertOfferVersionEvidence(db.app, {
+      offerVersionId: offer.offerVersionId,
+      sha256: asset.sha256Hex,
+    }).catch((e) => e)
+    expect((evidenceError as { code?: string }).code).toBe('42501')
+    // The public read still serves exactly the reviewed price.
+    const prices = await db.app`
+      select basis from app.offer_version_prices
+      where offer_version_id = ${offer.offerVersionId}::uuid`
+    expect(prices.length).toBe(1)
+  })
+
+  test('children stay insertable while a draft or pending review, and freeze at acceptance', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: campaign.tileIds[0] })
+    const offerVersionId = newId()
+    await insertOfferVersion(db.app, {
+      id: offerVersionId,
+      offerId,
+      offerSeq: 1,
+      campaignRevisionId: campaign.revisionId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    // A draft takes children: the acceptance trigger requires them to exist.
+    await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 15000 })
+    await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: regionId })
+    await submitOfferVersionForReview(db.app, { offerVersionId, expectedVersion: 1 })
+    // Pending review still takes children (a reviewer attaches evidence).
+    const asset = await registerVerifiedAsset(db.app, storage, {
+      bytes: new TextEncoder().encode(`rumaq-pending-evidence-${offerVersionId}\n`),
+      mimeType: 'image/webp',
+      kind: 'offer_version',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: asset.sha256Hex })
+    // The accept freezes them.
+    const acceptError = await acceptAsActor(db, offerVersionId)
+    expect(acceptError).toBeUndefined()
+    const latePrice = await insertOfferVersionPrice(db.app, {
+      offerVersionId,
+      basis: 'member',
+      amount: 1,
+    }).catch((e) => e)
+    expect((latePrice as { code?: string }).code).toBe('42501')
+  })
+
+  test('the decision columns freeze past pending_review (42501, #814 W4)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const offer = await makeAcceptedOfferVersion(db, storage, {
+      campaignFixture: campaign,
+      regionId,
+    })
+    const rewriteError = await db.app`
+      update app.offer_versions set decided_by = null
+      where id = ${offer.offerVersionId}::uuid`.catch((e) => e)
+    expect((rewriteError as { code?: string }).code).toBe('42501')
+    const stampError = await db.app`
+      update app.offer_versions set decided_at = now()
+      where id = ${offer.offerVersionId}::uuid`.catch((e) => e)
+    expect((stampError as { code?: string }).code).toBe('42501')
+    // The machine's one exit may still stamp the decision.
+    const supersede = await db.app`
+      update app.offer_versions
+      set state = 'superseded'::app.offer_version_state, decided_at = now()
+      where id = ${offer.offerVersionId}::uuid returning id`
+    expect(supersede.length).toBe(1)
+  })
 })
