@@ -21,6 +21,13 @@ export interface ProviderPort {
     code: string,
     redirectUri: string,
     codeVerifier: string,
-    nonce: string
+    nonce: string,
+    // RFC 9207: an issuer whose discovery advertises
+    // authorization_response_iss_parameter_supported echoes its own
+    // issuer identifier on the callback redirect, and the grant
+    // fail-closes when it is absent or forged — so the route carries it
+    // through. Optional: an issuer that does not advertise the parameter
+    // sends none.
+    iss?: string
   ): Promise<OidcIdentity>
 }

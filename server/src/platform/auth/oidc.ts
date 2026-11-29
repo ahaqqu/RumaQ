@@ -44,16 +44,20 @@ export async function createOidcProvider({
         code_challenge_method: 'S256',
       }).href
     },
-    async exchangeCode(code, redirectUri, codeVerifier, nonce) {
+    async exchangeCode(code, redirectUri, codeVerifier, nonce, iss) {
       // The grant reconstructs the callback URL from the registered
       // redirect and the code: the library derives the token request's
       // redirect_uri from it by clearing the query, so it is exactly the
-      // registered value. expectedState is deliberately absent: the
+      // registered value. The RFC 9207 iss response parameter rides
+      // along when the issuer sent one: the library fail-closes on a
+      // missing iss when the issuer advertises the parameter, and on a
+      // forged one. expectedState is deliberately absent: the
       // reconstructed URL carries no state parameter and the library
       // fail-closes on one, while the callback route's echo-check owns
       // the state (A4's port carries no state into the exchange).
       const callbackUrl = new URL(redirectUri)
       callbackUrl.searchParams.set('code', code)
+      if (iss !== undefined) callbackUrl.searchParams.set('iss', iss)
       const tokens = await client.authorizationCodeGrant(config, callbackUrl, {
         pkceCodeVerifier: codeVerifier,
         expectedNonce: nonce,

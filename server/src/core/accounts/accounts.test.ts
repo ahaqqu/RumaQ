@@ -381,6 +381,39 @@ describePg('the session spine, lived as rumaq_app', () => {
     expect(await rejected.json()).toEqual({ error: 'sign_in_failed' })
   })
 
+  test('the routes: a dropped or forged iss is a documented 400 (RFC 9207)', async () => {
+    const signin = await app.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+    const callbackUrl = new URL(browserHop.headers.get('location') as string)
+    const code = callbackUrl.searchParams.get('code') as string
+    const state = callbackUrl.searchParams.get('state') as string
+    // The issuer advertises the iss response parameter and its redirect
+    // carried it (the happy path asserts that): a callback URL that drops
+    // the parameter fail-closes in the exchange — the AA3 defect's exact
+    // shape — and the route answers the documented sign-in failure.
+    const omitted = await app.request(
+      `http://rumaq.test/account/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`,
+      { headers: { cookie: txCookie } }
+    )
+    expect(omitted.status).toBe(400)
+    expect(await omitted.json()).toEqual({ error: 'sign_in_failed' })
+    // A forged iss mismatches the advertised issuer — the same documented
+    // failure, on a fresh code (the first one was never consumed: the
+    // library fail-closes before any token request).
+    const secondHop = await fetch(authorize.href, { redirect: 'manual' })
+    const freshCode = new URL(secondHop.headers.get('location') as string).searchParams.get(
+      'code'
+    ) as string
+    const forged = await app.request(
+      `http://rumaq.test/account/callback?code=${encodeURIComponent(freshCode)}&state=${encodeURIComponent(state)}&iss=${encodeURIComponent('https://not-the-issuer.test')}`,
+      { headers: { cookie: txCookie } }
+    )
+    expect(forged.status).toBe(400)
+    expect(await forged.json()).toEqual({ error: 'sign_in_failed' })
+  })
+
   test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {
     const d = db()
     const signin = await app.request('http://rumaq.test/account/signin')
@@ -391,6 +424,11 @@ describePg('the session spine, lived as rumaq_app', () => {
     const browserHop = await fetch(authorize.href, { redirect: 'manual' })
     const callbackUrl = new URL(browserHop.headers.get('location') as string)
     expect(callbackUrl.searchParams.get('state')).toBe(authorize.searchParams.get('state'))
+    // RFC 9207 end to end (the AA3 live-pass defect): the issuer's
+    // redirect carries iss and the callback passes it into the exchange —
+    // without the pass-through this flow fails closed before any token
+    // request and the sign-in 400s.
+    expect(callbackUrl.searchParams.get('iss')).toBe(issuer.url)
     const callback = await app.request(`http://rumaq.test/account/callback${callbackUrl.search}`, {
       headers: { cookie: txCookie },
     })

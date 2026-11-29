@@ -271,7 +271,15 @@ export function accountRoutes({
       // generic 500 — the sign-in attempt simply failed.
       let identity
       try {
-        identity = await provider.exchangeCode(code, redirectUri, tx.verifier, tx.nonce)
+        identity = await provider.exchangeCode(
+          code,
+          redirectUri,
+          tx.verifier,
+          tx.nonce,
+          // RFC 9207: an issuer advertising the iss response parameter
+          // echoes it here; an issuer that does not sends none.
+          c.req.query('iss') ?? undefined
+        )
       } catch {
         return c.json({ error: 'sign_in_failed' }, 400)
       }

@@ -34,7 +34,15 @@ async function sha256b64u(input: string): Promise<string> {
   return b64u(digest)
 }
 
-export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
+export async function startFakeOidcIssuer(
+  // RFC 9207: the default fake mirrors AutQ staging — its discovery
+  // document advertises authorization_response_iss_parameter_supported
+  // and its authorize redirect appends iss=<issuer> to the callback URL.
+  // The option off exercises the absent-parameter case: an issuer that
+  // neither advertises the parameter nor sends one.
+  { issParameter }: { issParameter?: boolean } = {}
+): Promise<FakeOidcIssuer> {
+  const sendIss = issParameter ?? true
   // ES256 keys: EC P-256, exported as a JWK (subtle's ECDSA output is
   // JWS's raw r||s signature, so a JWT needs no padding/DER work).
   const { publicKey, privateKey } = (await crypto.subtle.generateKey(
@@ -85,6 +93,9 @@ export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
           token_endpoint_auth_methods_supported: ['none'],
           code_challenge_methods_supported: ['S256'],
           grant_types_supported: ['authorization_code'],
+          // RFC 9207: advertised only when the fake sends the parameter
+          // (an optional discovery field — absent, not false, otherwise).
+          ...(sendIss ? { authorization_response_iss_parameter_supported: true } : {}),
         })
       }
       if (url.pathname === '/jwks') return Response.json(jwks)
@@ -108,10 +119,13 @@ export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
         const state = url.searchParams.get('state') ?? ''
         const code = randomB64u()
         issuedCodes.set(code, { nonce, challenge, clientId, redirectUri: redirect })
+        // RFC 9207: as AutQ does, the redirect echoes the issuer into the
+        // callback URL when the parameter is advertised.
+        const issParam = sendIss ? `&iss=${encodeURIComponent(issuer)}` : ''
         return new Response(null, {
           status: 302,
           headers: {
-            location: `${redirect}?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`,
+            location: `${redirect}?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}${issParam}`,
           },
         })
       }
