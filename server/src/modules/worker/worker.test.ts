@@ -89,6 +89,7 @@ describePg('gate 4 — crash after the external effect', () => {
         sink: faultSink(effects, true),
         leaseSeconds: 30,
         batchLimit: 10,
+        maxAttempts: 5,
         log: noopLogger,
       },
       { pollIntervalMs: 0, now: () => 0 }
@@ -142,7 +143,7 @@ describePg('the lease expiry redelivers with one domain effect', () => {
       },
     }
     const loop = createWorkerLoop(
-      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, log: noopLogger },
+      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, maxAttempts: 5, log: noopLogger },
       { pollIntervalMs: 0, now: () => 0 }
     )
     await loop.tick()
@@ -181,7 +182,7 @@ describePg('the cadence: tick-driven maintenance on an injectable clock', () => 
     }
     const passes = { retention: 0, reverify: 0 }
     const loop = createWorkerLoop(
-      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, log: noopLogger },
+      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, maxAttempts: 5, log: noopLogger },
       {
         pollIntervalMs: 0,
         now: () => clock,
@@ -232,7 +233,7 @@ describePg('the cadence: tick-driven maintenance on an injectable clock', () => 
       },
     }
     loop = createWorkerLoop(
-      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, log: noopLogger },
+      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, maxAttempts: 5, log: noopLogger },
       { pollIntervalMs: 1, now: () => 0 }
     )
     const done = loop.run()
@@ -258,7 +259,14 @@ describePg('the default log sink delivers and logs', () => {
     })
     await seedProbeEvent(db, '00000000-0000-4000-8000-000000004004', 'probe.log-sink')
     const loop = createWorkerLoop(
-      { sql: db.app, sink: logSink(logger), leaseSeconds: 30, batchLimit: 10, log: logger },
+      {
+        sql: db.app,
+        sink: logSink(logger),
+        leaseSeconds: 30,
+        batchLimit: 10,
+        maxAttempts: 5,
+        log: logger,
+      },
       { pollIntervalMs: 0, now: () => 0 }
     )
     await loop.tick()
@@ -266,6 +274,74 @@ describePg('the default log sink delivers and logs', () => {
     expect(delivery).toBeDefined()
     expect(delivery).toContain('00000000-0000-4000-8000-000000004004')
     expect(delivery).toContain('probe.log-sink')
+  })
+})
+
+describePg('the poison cap (W2): the queue drains past a permanently-failing event', () => {
+  test('a sink that always throws for one event stops receiving it after the ceiling; the good event delivers; the dead-letter is logged as an error', async () => {
+    const db = pgDb()
+    const poisonId = '00000000-0000-4000-8000-000000004021'
+    const goodId = '00000000-0000-4000-8000-000000004022'
+    await seedProbeEvent(db, poisonId, 'probe.poison')
+    await seedProbeEvent(db, goodId, 'probe.good')
+    const lines: string[] = []
+    const logger: Logger = createLogger({
+      level: 'error',
+      service: 'worker-test',
+      write: (line) => lines.push(line),
+    })
+    const effects: string[] = []
+    const sink: OutboxSink = {
+      async deliver(delivery) {
+        if (delivery.eventId === poisonId) {
+          throw new Error('poison: the consumer rejects this event forever')
+        }
+        if (!effects.includes(delivery.eventId)) {
+          effects.push(delivery.eventId)
+        }
+      },
+    }
+    const loop = createWorkerLoop(
+      { sql: db.app, sink, leaseSeconds: 30, batchLimit: 10, maxAttempts: 3, log: logger },
+      { pollIntervalMs: 0, now: () => 0 }
+    )
+    // Ticks 1-3: each claims the poison (its lease expired by hand between
+    // ticks — the lease is the retry clock) and the sink throws; the warn
+    // is caught per event, the good event completes on the first tick.
+    for (let round = 0; round < 3; round++) {
+      if (round > 0) {
+        await db.migrator`
+          update app.outbox_events set lease_until = now() - interval '1 second'
+          where id = ${poisonId}::uuid`
+      }
+      await loop.tick()
+    }
+    expect(effects).toEqual([goodId])
+    let row =
+      await db.app`select attempts, dead_lettered_at, delivered_at from app.outbox_events where id = ${poisonId}::uuid`
+    expect(Number(row[0].attempts)).toBe(3)
+    expect(row[0].dead_lettered_at).toBeNull()
+    // Tick 4: the sweep dead-letters the poison before the claim and the
+    // error log names it; the row is terminal, never delivered.
+    await db.migrator`
+      update app.outbox_events set lease_until = now() - interval '1 second'
+      where id = ${poisonId}::uuid`
+    await loop.tick()
+    row =
+      await db.app`select attempts, dead_lettered_at, delivered_at from app.outbox_events where id = ${poisonId}::uuid`
+    expect(Number(row[0].attempts)).toBe(3)
+    expect(row[0].dead_lettered_at).not.toBeNull()
+    expect(row[0].delivered_at).toBeNull()
+    expect(lines.some((line) => line.includes('dead-lettered') && line.includes(poisonId))).toBe(
+      true
+    )
+    // Tick 5: silence — the poison is never claimed again.
+    await loop.tick()
+    row = await db.app`select attempts from app.outbox_events where id = ${poisonId}::uuid`
+    expect(Number(row[0].attempts)).toBe(3)
+    const deliveries =
+      await db.app`select count(*) as n from app.outbox_deliveries where event_id = ${poisonId}::uuid`
+    expect(Number(deliveries[0].n)).toBe(0)
   })
 })
 

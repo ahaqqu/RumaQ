@@ -16,6 +16,10 @@ export const workerEnv = v.strictObject({
   RUMAQ_OUTBOX_POLL_INTERVAL_MS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,7}$/)), '2000'),
   RUMAQ_OUTBOX_LEASE_SECONDS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '30'),
   RUMAQ_OUTBOX_BATCH_LIMIT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '20'),
+  // The poison cap (W2): how many leased delivery attempts an event gets
+  // before the sweep dead-letters it. Zero is unrepresentable — a zero
+  // ceiling would dead-letter every event on the first sweep.
+  RUMAQ_OUTBOX_MAX_ATTEMPTS: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,2}$/)), '5'),
   RUMAQ_RETENTION_ENABLED: v.optional(v.picklist(['true', 'false']), 'false'),
   RUMAQ_RETENTION_GRACE_DAYS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '90'),
   RUMAQ_RETENTION_BATCH_LIMIT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '100'),
@@ -202,6 +206,7 @@ export async function start(env: Record<string, string | undefined>): Promise<Wo
       sink: logSink(log),
       leaseSeconds: Number(parsed.RUMAQ_OUTBOX_LEASE_SECONDS),
       batchLimit: Number(parsed.RUMAQ_OUTBOX_BATCH_LIMIT),
+      maxAttempts: Number(parsed.RUMAQ_OUTBOX_MAX_ATTEMPTS),
       log,
     },
     {

@@ -2,8 +2,18 @@
 // the idempotency ledger, the transactional outbox, and the sink port.
 // R8's publication transaction writes its outbox events through
 // appendOutboxEvent from this barrel.
-export { claimOutboxBatch, completeOutboxDelivery, appendOutboxEvent } from './repository'
-export { LostLeaseError, type ClaimedOutboxEvent, type IngestRequestRow } from './repository'
+export {
+  claimOutboxBatch,
+  completeOutboxDelivery,
+  appendOutboxEvent,
+  deadLetterPoisonedEvents,
+} from './repository'
+export {
+  LostLeaseError,
+  type ClaimedOutboxEvent,
+  type DeadLetteredEvent,
+  type IngestRequestRow,
+} from './repository'
 export {
   insertIngestRequest,
   findIngestRequest,

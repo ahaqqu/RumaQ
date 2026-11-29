@@ -40,6 +40,15 @@ describe('worker start env parsing', () => {
     ).rejects.toThrow('RUMAQ_OUTBOX_LEASE_SECONDS')
   })
 
+  test('RUMAQ_OUTBOX_MAX_ATTEMPTS zero is refused: a zero ceiling would dead-letter every event', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_OUTBOX_MAX_ATTEMPTS: '0',
+      })
+    ).rejects.toThrow('RUMAQ_OUTBOX_MAX_ATTEMPTS')
+  })
+
   test('SIGTERM resolves done (the loop survives an unreachable database)', async () => {
     const handle = await start({
       RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
