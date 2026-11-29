@@ -8,8 +8,8 @@ set -euo pipefail
 # in Phase 2: the dispatch-only deploy-vps job in
 # .github/workflows/deploy.yml is the only caller with the key.
 #
-# Builds the three entrypoint bundles, installs the production
-# dependency tree, packs one artifact (dist/ + node_modules/ +
+# Installs the production dependency tree, builds the three
+# entrypoint bundles, packs one artifact (dist/ + node_modules/ +
 # migrations/), uploads it as rumaq-app-deploy and runs the deploy
 # contract owned by ahaqqu/vps:
 #     sudo -n /usr/local/sbin/vps-deploy rumaq-app
@@ -189,8 +189,8 @@ run_rollback() {
 
 print_plan() {
   log "v2 server VPS deploy — dry run (nothing is built, packed or uploaded)"
-  echo "  would build:   dist/{web-api,worker,migrate}.js (bun build --target=bun, dependency packages external)"
   echo "  would install: the production dependency tree (server/node_modules, bun install --frozen-lockfile --production)"
+  echo "  would build:   dist/{web-api,worker,migrate}.js (bun build --target=bun, dependency packages external)"
   echo "  would pack:    dist + node_modules + migrations -> rumaq-app.tar.gz (cap ${MAX_ARTIFACT_BYTES} bytes)"
   echo "  would upload:  ${ARTIFACT_REMOTE} as rumaq-app-deploy (scp, StrictHostKeyChecking yes)"
   echo "  would run:     sudo -n ${VPS_DEPLOY} ${APP} (tree swap to ${TARGET_DIR}, rumaq-migrate.service before the restart, self-check rumaq-app-selfcheck.service)"
@@ -226,8 +226,8 @@ main() {
   if [[ ! -d "$SERVER_DIR/src/entrypoints" ]]; then
     die "server/src/entrypoints is missing — run from a full checkout"
   fi
-  build_bundles
   install_production_deps
+  build_bundles
   pack_artifact
   upload_artifact
   run_deploy_contract
