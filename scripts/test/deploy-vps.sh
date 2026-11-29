@@ -154,6 +154,20 @@ pin "the devDep leak check" "$VPS_SH" 'node_modules/@types/bun'
 pin "the expected /readyz body template" "$VPS_SH" \
   '{"status":"ready","checks":{"database":true,"privileges":true,"migrations":{"artifactHead":"%s","databaseHead":"%s","ahead":false,"behind":false}}}'
 
+# The order pin (ahaqqu/RumaQ#791): inside main() the production install must
+# precede the bundle build — the bundles resolve dependencies from
+# server/node_modules (e.g. the bundled @aws-sdk/client-s3), which only the
+# install creates on a fresh CI checkout. The bare call lines are compared,
+# not the function definitions: the `$` anchor matches the call
+# (`  install_production_deps`) and excludes `install_production_deps() {`.
+install_line="$(grep -nE '^[[:space:]]*install_production_deps$' "$VPS_SH" | cut -d: -f1 | tail -1)"
+build_line="$(grep -nE '^[[:space:]]*build_bundles$' "$VPS_SH" | cut -d: -f1 | tail -1)"
+if [[ -n "$install_line" && -n "$build_line" && "$install_line" -lt "$build_line" ]]; then
+  pass "main() installs the production tree (line ${install_line}) before building the bundles (line ${build_line})"
+else
+  fail "main() must call install_production_deps (line ${install_line:-none}) before build_bundles (line ${build_line:-none})"
+fi
+
 echo "==> .github/workflows/deploy.yml: the dispatch-only gate"
 
 job_block="$(awk '
