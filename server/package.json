@@ -14,7 +14,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1179.0",
     "@hono/standard-validator": "0.4.1",
-    "hono": "4.13.22",
+    "hono": "4.13.23",
     "hono-openapi": "1.6.0",
     "openid-client": "6.9.1",
     "postgres": "3.4.9",
