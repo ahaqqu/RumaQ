@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { createOidcProvider } from '../../platform/auth/oidc'
 import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
 import { readinessReport } from '../../platform/db/migrate'
 import { closeDatabase, createDatabase } from '../../platform/db'
@@ -11,6 +12,12 @@ export const webApiEnv = v.strictObject({
   RUMAQ_PORT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '8095'),
   RUMAQ_LOG_LEVEL: v.optional(v.picklist(['debug', 'info', 'warn', 'error']), 'info'),
   RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
+  // The OIDC client is public: AutQ registers RumaQ without a secret —
+  // PKCE, the exact redirect and the nonce are the protection (plan-R5
+  // PR-2; research-host-identity-prereqs). There is no client secret.
+  RUMAQ_OIDC_ISSUER: v.pipe(v.string(), v.url()),
+  RUMAQ_OIDC_CLIENT_ID: v.pipe(v.string(), v.minLength(1)),
+  RUMAQ_OIDC_REDIRECT_URI: v.pipe(v.string(), v.url()),
 })
 
 export type WebApiEnvInput = Record<string, string | undefined>
@@ -28,10 +35,18 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
   const port = parsed.RUMAQ_PORT
   log.info('web-api starting', { port })
   const sql = createDatabase(parsed.RUMAQ_DATABASE_URL)
+  // Discovery happens once, at boot: a wrong or unreachable issuer
+  // fails the unit before it listens (plan-R5 PR-2).
+  const provider = await createOidcProvider({
+    issuer: parsed.RUMAQ_OIDC_ISSUER,
+    clientId: parsed.RUMAQ_OIDC_CLIENT_ID,
+  })
   const app = buildWebApiApp({
     log,
     ready: () => readinessReport(sql, parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'),
     sql,
+    provider,
+    redirectUri: parsed.RUMAQ_OIDC_REDIRECT_URI,
   })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void

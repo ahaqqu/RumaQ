@@ -314,6 +314,22 @@ export function findArchitectureViolations(
       )
     }
 
+    // R14 — the OIDC client library is importable only under
+    // platform/auth (design decision 23): every other layer reaches the
+    // provider through the ProviderPort (plan-R5 PR-2; the R4 pattern).
+    if (isSource && !file.startsWith('src/platform/auth/')) {
+      for (const edge of facts.edges) {
+        if (
+          !edge.specifier.startsWith('.') &&
+          (edge.specifier === 'openid-client' || edge.specifier.startsWith('openid-client/'))
+        ) {
+          violations.push(
+            `${file} imports ${edge.specifier} — the OIDC client lives in platform/auth only (R14 OIDC client)`
+          )
+        }
+      }
+    }
+
     // R8
     if (RANDOM_ID_RE.test(text) || GEN_UUID_RE.test(text)) {
       violations.push(`${file} generates a random identifier (R8 no identifiers in Wave A)`)
@@ -668,5 +684,19 @@ describe('server architecture rules', () => {
         `${home} names an exempt table outside core/accounts/repository.ts (R13 exempt tables)`
       )
     }
+  })
+
+  it('R14 — the OIDC client lives in platform/auth only', () => {
+    proveRule(
+      {
+        'src/modules/rogue.ts':
+          "import * as oidc from 'openid-client'\nexport const rogue = oidc\n",
+        'src/platform/auth/oidc.ts':
+          "import * as oidc from 'openid-client'\nexport const adapter = oidc\n",
+      },
+      'src/modules/rogue.ts',
+      'R14 OIDC client',
+      ['src/platform/auth/oidc.ts']
+    )
   })
 })
