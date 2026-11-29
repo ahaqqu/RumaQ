@@ -116,11 +116,26 @@ describe('the openid-client adapter', () => {
       const code = callbackUrl.searchParams.get('code') as string
       // The token endpoint accepts the PKCE exchange, but the id_token's
       // nonce claim does not match the expected one.
-      expect(
+      await expect(
         provider.exchangeCode(code, REDIRECT_URI, verifier, 'a-different-nonce')
       ).rejects.toThrow()
       // The issuer answers invalid_grant for a code it never issued.
-      expect(provider.exchangeCode('no-such-code', REDIRECT_URI, verifier, nonce)).rejects.toThrow()
+      await expect(
+        provider.exchangeCode('no-such-code', REDIRECT_URI, verifier, nonce)
+      ).rejects.toThrow()
+      // RFC 6749 §4.1.3: the token exchange must carry the authorize
+      // request's redirect_uri verbatim — on a fresh code, since the
+      // first exchange consumed this one at the PKCE check.
+      const secondHop = await fetch(
+        provider.authorizationUrl(REDIRECT_URI, 'state-9', nonce, await pkceS256(verifier)),
+        { redirect: 'manual' }
+      )
+      const freshCode = new URL(secondHop.headers.get('location') as string).searchParams.get(
+        'code'
+      ) as string
+      await expect(
+        provider.exchangeCode(freshCode, `${REDIRECT_URI}-tampered`, verifier, nonce)
+      ).rejects.toThrow()
     } finally {
       issuer.stop()
     }

@@ -296,7 +296,7 @@
             "description": "The session is set; the redirect to /account/me."
           },
           "400": {
-            "description": "The provider response carried no code.",
+            "description": "The provider response carried no code, or the provider rejected the code exchange (a replayed, unknown or tampered code).",
             "content": {
               "application/json": {
                 "schema": {

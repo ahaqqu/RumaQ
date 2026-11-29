@@ -39,7 +39,7 @@ describe('the fake provider port', () => {
         'nonce-7'
       )
     ).toEqual(identity)
-    expect(
+    await expect(
       provider.exchangeCode(
         'the-one-code',
         'http://rumaq.test/account/callback',
@@ -47,7 +47,7 @@ describe('the fake provider port', () => {
         'other'
       )
     ).rejects.toThrow('fake provider: nonce mismatch')
-    expect(
+    await expect(
       provider.exchangeCode(
         'wrong-code',
         'http://rumaq.test/account/callback',

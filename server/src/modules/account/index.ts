@@ -82,6 +82,10 @@ export function oidcTxCookie(tx: OidcTx): string {
   return `${OIDC_TX_COOKIE}=${encodeOidcTx(tx)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`
 }
 
+export function clearedOidcTxCookie(): string {
+  return `${OIDC_TX_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+}
+
 function cookieValueFrom(request: Request, name: string): string | null {
   const header = request.headers.get('cookie')
   if (header === null) return null
@@ -240,7 +244,8 @@ export function accountRoutes({
       responses: {
         303: { description: 'The session is set; the redirect to /account/me.' },
         400: {
-          description: 'The provider response carried no code.',
+          description:
+            'The provider response carried no code, or the provider rejected the code exchange (a replayed, unknown or tampered code).',
           content: { 'application/json': { schema: resolver(v.object({ error: v.string() })) } },
         },
         403: {
@@ -261,7 +266,15 @@ export function accountRoutes({
       if (code === null) {
         return c.json({ error: 'invalid_request' }, 400)
       }
-      const identity = await provider.exchangeCode(code, redirectUri, tx.verifier, tx.nonce)
+      // The provider can reject the exchange (unknown, replayed or
+      // tampered code; PKCE or nonce mismatch): a documented 400, not a
+      // generic 500 — the sign-in attempt simply failed.
+      let identity
+      try {
+        identity = await provider.exchangeCode(code, redirectUri, tx.verifier, tx.nonce)
+      } catch {
+        return c.json({ error: 'sign_in_failed' }, 400)
+      }
       const { token } = await createSessionForIdentity(sql, identity, {
         // The binding exists only when the request came through
         // serveHttp; app.request() (tests, generation) has none.
@@ -269,6 +282,7 @@ export function accountRoutes({
         userAgent: c.req.header('user-agent') ?? null,
       })
       c.header('set-cookie', sessionCookie(token))
+      c.header('set-cookie', clearedOidcTxCookie(), { append: true })
       return c.redirect('/account/me', 303)
     }
   )

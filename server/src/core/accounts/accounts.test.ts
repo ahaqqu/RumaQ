@@ -9,6 +9,7 @@ import {
 import {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
+  clearedOidcTxCookie,
   clearedSessionCookie,
   sessionCookie,
 } from '../../modules/account'
@@ -364,6 +365,22 @@ describePg('the session spine, lived as rumaq_app', () => {
     expect(await noCookie.json()).toEqual({ error: 'state_mismatch' })
   })
 
+  test('the routes: a code the issuer rejects is a documented 400, not a 500', async () => {
+    const signin = await app.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    const state = authorize.searchParams.get('state') ?? ''
+    // The state check passes, but the fake issuer answers invalid_grant
+    // for a code it never issued — the route answers the documented
+    // sign-in failure, not a generic 500.
+    const rejected = await app.request(
+      `http://rumaq.test/account/callback?code=issuer-rejects-this-code&state=${state}`,
+      { headers: { cookie: txCookie } }
+    )
+    expect(rejected.status).toBe(400)
+    expect(await rejected.json()).toEqual({ error: 'sign_in_failed' })
+  })
+
   test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {
     const d = db()
     const signin = await app.request('http://rumaq.test/account/signin')
@@ -379,13 +396,18 @@ describePg('the session spine, lived as rumaq_app', () => {
     })
     expect(callback.status).toBe(303)
     expect(callback.headers.get('location')).toBe('/account/me')
-    const setCookie = callback.headers.get('set-cookie') ?? ''
-    // Exactly the session cookie: the 43-char base64url token and the
-    // exact attribute tail — nothing else rides along.
-    expect(setCookie).toMatch(
+    const setCookies = (callback.headers.get('set-cookie') ?? '').split(', ')
+    // Exactly two cookies: the session cookie — the 43-char base64url
+    // token and the exact attribute tail — and the tx cookie cleared
+    // (Max-Age=0); nothing else rides along.
+    expect(setCookies.length).toBe(2)
+    const session = setCookies.find((value) => value.startsWith(`${SESSION_COOKIE}=`)) ?? ''
+    expect(session).toMatch(
       /^__Host-rumaq_v2_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax$/
     )
-    const token = setCookie.slice(SESSION_COOKIE.length + 1, setCookie.indexOf(';'))
+    const tx = setCookies.find((value) => value.startsWith(`${OIDC_TX_COOKIE}=`)) ?? ''
+    expect(tx).toBe(clearedOidcTxCookie())
+    const token = session.slice(SESSION_COOKIE.length + 1, session.indexOf(';'))
     const me = await app.request('http://rumaq.test/account/me', {
       headers: { cookie: `${SESSION_COOKIE}=${token}` },
     })

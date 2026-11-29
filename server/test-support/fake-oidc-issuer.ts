@@ -57,7 +57,10 @@ export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
     return `${input}.${b64u(sig)}`
   }
 
-  const issuedCodes = new Map<string, { nonce: string; challenge: string; clientId: string }>()
+  const issuedCodes = new Map<
+    string,
+    { nonce: string; challenge: string; clientId: string; redirectUri: string }
+  >()
 
   const server = Bun.serve({
     port: 0,
@@ -104,7 +107,7 @@ export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
         const nonce = url.searchParams.get('nonce') ?? ''
         const state = url.searchParams.get('state') ?? ''
         const code = randomB64u()
-        issuedCodes.set(code, { nonce, challenge, clientId })
+        issuedCodes.set(code, { nonce, challenge, clientId, redirectUri: redirect })
         return new Response(null, {
           status: 302,
           headers: {
@@ -118,11 +121,19 @@ export async function startFakeOidcIssuer(): Promise<FakeOidcIssuer> {
         const code = body.get('code')
         const clientId = body.get('client_id')
         const verifier = body.get('code_verifier')
+        const redirectUri = body.get('redirect_uri')
         if (body.get('grant_type') !== 'authorization_code') {
           return Response.json({ error: 'unsupported_grant_type' }, { status: 400 })
         }
+        // RFC 6749 §4.1.3: the token request's redirect_uri must match
+        // the one the authorization request carried.
         const entry = typeof code === 'string' ? issuedCodes.get(code) : undefined
-        if (entry === undefined || clientId !== entry.clientId || verifier === null) {
+        if (
+          entry === undefined ||
+          clientId !== entry.clientId ||
+          verifier === null ||
+          redirectUri !== entry.redirectUri
+        ) {
           return Response.json({ error: 'invalid_grant' }, { status: 400 })
         }
         if ((await sha256b64u(verifier)) !== entry.challenge) {
