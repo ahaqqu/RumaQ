@@ -245,7 +245,7 @@ export function accountRoutes({
         303: { description: 'The session is set; the redirect to /account/me.' },
         400: {
           description:
-            'The provider response carried no code, or the provider rejected the code exchange (a replayed, unknown or tampered code).',
+            'The provider response carried no code, or the provider rejected the code exchange (a replayed, unknown or tampered code), or the provider could not be reached.',
           content: { 'application/json': { schema: resolver(v.object({ error: v.string() })) } },
         },
         403: {
