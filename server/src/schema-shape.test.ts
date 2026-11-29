@@ -22,6 +22,8 @@ type CatalogForeignKey = {
 type CatalogPrimaryKey = { schema: string; table: string; column: string }
 type CatalogDefault = { schema: string; table: string; column: string }
 type CatalogEnum = { name: string; labels: string[] }
+type CatalogTrigger = { schema: string; table: string; denyTriggers: number }
+type CatalogPrivilege = { schema: string; table: string; canUpdate: boolean; canDelete: boolean }
 type Catalog = {
   tables: CatalogTable[]
   columns: CatalogColumn[]
@@ -30,6 +32,8 @@ type Catalog = {
   primaryKeys: CatalogPrimaryKey[]
   defaults: CatalogDefault[]
   enums: CatalogEnum[]
+  triggers: CatalogTrigger[]
+  privileges: CatalogPrivilege[]
 }
 
 type KernelVocabularies = Record<string, { options: readonly string[] }>
@@ -43,7 +47,17 @@ type KernelVocabularies = Record<string, { options: readonly string[] }>
 const EXEMPT_TABLES = ['auth_identities', 'sessions', 'user_roles']
 
 async function readCatalog(db: TestDatabase): Promise<Catalog> {
-  const [tables, columns, policies, foreignKeys, primaryKeys, defaults, enums] = await Promise.all([
+  const [
+    tables,
+    columns,
+    policies,
+    foreignKeys,
+    primaryKeys,
+    defaults,
+    enums,
+    triggers,
+    privileges,
+  ] = await Promise.all([
     db.migrator`
       select n.nspname as schema, c.relname as name, c.relrowsecurity as rls
       from pg_class c
@@ -107,6 +121,29 @@ async function readCatalog(db: TestDatabase): Promise<Catalog> {
       group by t.typname
       order by t.typname
     `,
+    // The §5.4 item 8 ledger shape: a BEFORE UPDATE OR DELETE deny trigger
+    // whose function reads the rumaq.allow_mutation repair escape. Counted
+    // per table (name-agnostic — the behavioural probe is the assertion).
+    db.migrator`
+      select n.nspname as schema, c.relname as table_name, count(*) as deny_triggers
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_proc p on p.oid = t.tgfoid
+      where t.tgisinternal = false
+        and (t.tgtype & 2) <> 0 and (t.tgtype & 8) <> 0 and (t.tgtype & 16) <> 0
+        and p.prosrc like '%rumaq.allow_mutation%'
+        and n.nspname <> 'information_schema' and n.nspname not like 'pg%'
+      group by 1, 2
+    `,
+    db.migrator`
+      select n.nspname as schema, c.relname as table_name,
+             has_table_privilege('rumaq_app', c.oid, 'UPDATE') as can_update,
+             has_table_privilege('rumaq_app', c.oid, 'DELETE') as can_delete
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r' and n.nspname <> 'information_schema' and n.nspname not like 'pg%'
+    `,
   ])
   return {
     tables: tables.map((row) => ({
@@ -143,6 +180,17 @@ async function readCatalog(db: TestDatabase): Promise<Catalog> {
     enums: enums.map((row) => ({
       name: String(row.name),
       labels: (row.labels as string[]) ?? [],
+    })),
+    triggers: triggers.map((row) => ({
+      schema: String(row.schema),
+      table: String(row.table_name),
+      denyTriggers: Number(row.deny_triggers),
+    })),
+    privileges: privileges.map((row) => ({
+      schema: String(row.schema),
+      table: String(row.table_name),
+      canUpdate: Boolean(row.can_update),
+      canDelete: Boolean(row.can_delete),
     })),
   }
 }
@@ -251,6 +299,50 @@ function findEnumViolations(catalog: Catalog, kernel: KernelVocabularies): strin
   return violations
 }
 
+// The §5.4 item 8 ledger lint (R7): every table on this list that exists in
+// the catalog carries a BEFORE UPDATE OR DELETE deny trigger reading the
+// rumaq.allow_mutation escape, and rumaq_app holds neither UPDATE nor
+// DELETE on it. R8's tables are listed today and linted the day they land
+// (a table absent from the catalog is skipped).
+const LEDGER_TABLES = [
+  'ingest_requests',
+  'run_events',
+  'outbox_deliveries', // R7
+  'source_state_events',
+  'store_certifications',
+  'review_decisions', // R8
+  'publication_items',
+  'publication_events',
+  'audit_events',
+  'campaign_pages',
+]
+
+function findLedgerViolations(catalog: Catalog, tables: string[] = LEDGER_TABLES): string[] {
+  const violations: string[] = []
+  for (const name of tables) {
+    const table = catalog.tables.find((t) => t.schema === 'app' && t.name === name)
+    if (table === undefined) {
+      continue
+    }
+    const deny = catalog.triggers.some(
+      (t) => t.schema === 'app' && t.table === name && t.denyTriggers > 0
+    )
+    if (!deny) {
+      violations.push(
+        `app.${name}: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation`
+      )
+    }
+    const privilege = catalog.privileges.find((p) => p.schema === 'app' && p.table === name)
+    if (privilege?.canUpdate) {
+      violations.push(`app.${name}: rumaq_app holds UPDATE on a ledger`)
+    }
+    if (privilege?.canDelete) {
+      violations.push(`app.${name}: rumaq_app holds DELETE on a ledger`)
+    }
+  }
+  return violations
+}
+
 describePg('the schema-shape catalog lint', () => {
   const db = () => pgDb()
 
@@ -280,6 +372,52 @@ describePg('the schema-shape catalog lint', () => {
   test('every enum in app equals a kernel schema', async () => {
     const catalog = await readCatalog(db())
     expect(findEnumViolations(catalog, vocabularies)).toEqual([])
+  })
+
+  test('every R7 ledger denies mutation: the deny trigger exists, the behavioural probe raises 42501, and rumaq_app holds no UPDATE or DELETE', async () => {
+    const d = pgDb()
+    const catalog = await readCatalog(d)
+    expect(findLedgerViolations(catalog)).toEqual([])
+    // The behavioural half: an UPDATE (which also covers the trigger — the
+    // app role holds no UPDATE grant on a ledger, so the refusal precedes
+    // it) and a DELETE as the app role both raise SQLSTATE 42501.
+    const probes = [
+      'update app.ingest_requests set response_status = response_status',
+      'update app.run_events set event_type = event_type',
+      'update app.outbox_deliveries set attempt_no = attempt_no',
+      'delete from app.ingest_requests',
+      'delete from app.run_events',
+      'delete from app.outbox_deliveries',
+    ] as const
+    for (const probe of probes) {
+      const error = await d.app.unsafe(probe).catch((e) => e)
+      expect((error as { code?: string }).code).toBe('42501')
+    }
+  })
+
+  test('the ledger lint fires on a synthetic bad pair', async () => {
+    const d = db()
+    // A migrator-created table in the ledger-list shape: no deny trigger,
+    // and an UPDATE grant rumaq_app must never hold.
+    await d.migrator.unsafe('create table app.shape_probe_ledger (id int primary key)')
+    await d.migrator.unsafe('grant update on app.shape_probe_ledger to rumaq_app')
+    try {
+      const catalog = await readCatalog(d)
+      const violations = findLedgerViolations(catalog, ['shape_probe_ledger'])
+      expect(violations).toContain(
+        'app.shape_probe_ledger: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation'
+      )
+      expect(violations).toContain('app.shape_probe_ledger: rumaq_app holds UPDATE on a ledger')
+      // The catalogue's real ledgers stay silent under the same list.
+      expect(findLedgerViolations(catalog, ['shape_probe_ledger', 'run_events'])).toEqual([
+        'app.shape_probe_ledger: no BEFORE UPDATE OR DELETE deny trigger reading rumaq.allow_mutation',
+        'app.shape_probe_ledger: rumaq_app holds UPDATE on a ledger',
+      ])
+    } finally {
+      // Dropped inline (the harness's afterAll runs first — the probe pair
+      // comment above); the cloned database is discarded regardless.
+      await d.migrator.unsafe('drop table if exists app.shape_probe_ledger cascade')
+    }
   })
 
   test('the lint fires on a synthetic bad pair', async () => {

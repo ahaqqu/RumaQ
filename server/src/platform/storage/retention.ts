@@ -37,6 +37,7 @@ export async function runRetention(
   const report: RetentionReport = {
     considered: candidates.length,
     skippedPinned: 0,
+    skippedMissing: 0,
     deleted: 0,
     failures: [],
   }
@@ -47,6 +48,15 @@ export async function runRetention(
       // the object.
       if (await deps.isPinned(candidate.sha256Hex)) {
         report.skippedPinned += 1
+        continue
+      }
+      // The HEAD-skip (plan-R7 Decided reading 19): rows are permanent (the
+      // R6 plan's Decided reading 1), so a swept row is re-selected on every
+      // pass. The HEAD keeps the report truthful — deleted counts objects
+      // this pass actually removed — and makes no delete call for a
+      // phantom candidate whose object is already gone.
+      if (!(await deps.objectExists(candidate))) {
+        report.skippedMissing += 1
         continue
       }
       await deleteObject(client, config, candidate)

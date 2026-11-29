@@ -8,20 +8,36 @@ import { createBaseApp, sameOriginMutations } from '../../platform/http'
 import type { Logger } from '../../platform/log'
 import type { Sql } from '../../core/accounts'
 
+export interface WebApiInternal {
+  readonly tokenHash: string
+}
+
 export function buildWebApiApp({
   log,
   ready,
   sql,
   provider,
   redirectUri,
+  internal,
 }: {
   log: Logger
   ready: () => Promise<ReadinessReport>
   sql: Sql
   provider: ProviderPort
   redirectUri: string
+  internal?: WebApiInternal
 }): Hono {
   const app = createBaseApp({ log })
+  // R7 (Decided reading 11): the internal API mounts when its bearer hash
+  // is present in the web-api env; absent → not mounted → the app's 404.
+  // The mount precedes the Origin guard, which skips /internal/ paths
+  // anyway (platform/http): bearer-token, loopback-only, no ambient
+  // credential, so CSRF does not apply. The /internal/v1 prefix lives in
+  // the module. The public/account mounts are untouched; the internal API
+  // is bearer-token, never the session cookie (arch :287).
+  if (internal !== undefined) {
+    app.route('/', internalRoutes({ sql, tokenHash: internal.tokenHash }))
+  }
   // R5's Origin rule sits in front of every route, whatever the
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
@@ -31,8 +47,14 @@ export function buildWebApiApp({
   return app
 }
 
-export function buildInternalApp({ log }: { log: Logger }): Hono {
+export function buildInternalApp({
+  log,
+  deps,
+}: {
+  log: Logger
+  deps?: Parameters<typeof internalRoutes>[0]
+}): Hono {
   const app = createBaseApp({ log })
-  app.route('/', internalRoutes())
+  app.route('/', internalRoutes(deps))
   return app
 }

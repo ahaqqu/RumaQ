@@ -93,9 +93,10 @@ export async function startFakeS3(): Promise<FakeS3> {
       }
 
       if (request.method === 'DELETE') {
-        if (!store.delete(storeKey)) {
-          return jsonResponse(404, xmlError('NoSuchKey', 'The specified key does not exist.'))
-        }
+        // Real R2/S3's DeleteObject is idempotent: 204 whether or not the
+        // key existed (plan-R7 obligation 1, the fake half) — the delete
+        // path matches real R2 regardless of existence.
+        store.delete(storeKey)
         return new Response(null, { status: 204 })
       }
 

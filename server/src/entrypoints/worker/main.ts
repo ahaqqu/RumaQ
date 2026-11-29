@@ -1,17 +1,27 @@
 import * as v from 'valibot'
-import { listRetentionCandidates, isPinned } from '../../core/evidence'
+import { isPinned, listRetentionCandidates } from '../../core/evidence'
+import { reverifyPinnedAssets, createWorkerLoop, logSink } from '../../modules/worker'
+import type { MaintenanceSpec } from '../../modules/worker'
 import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
 import { closeDatabase, createDatabase } from '../../platform/db'
 import { createLogger } from '../../platform/log'
-import { createR2Client } from '../../platform/storage/r2'
+import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import { runRetention } from '../../platform/storage/retention'
 
 export const workerEnv = v.strictObject({
   RUMAQ_LOG_LEVEL: v.optional(v.picklist(['debug', 'info', 'warn', 'error']), 'info'),
+  // The outbox loop's primary duty (plan-R7, A1 amendment): the database is
+  // always required — an R7 worker cannot even start without it.
+  RUMAQ_DATABASE_URL: v.pipe(v.string(), v.url()),
+  RUMAQ_OUTBOX_POLL_INTERVAL_MS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,7}$/)), '2000'),
+  RUMAQ_OUTBOX_LEASE_SECONDS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '30'),
+  RUMAQ_OUTBOX_BATCH_LIMIT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '20'),
   RUMAQ_RETENTION_ENABLED: v.optional(v.picklist(['true', 'false']), 'false'),
   RUMAQ_RETENTION_GRACE_DAYS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '90'),
   RUMAQ_RETENTION_BATCH_LIMIT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '100'),
-  RUMAQ_DATABASE_URL: v.optional(v.pipe(v.string(), v.url())),
+  RUMAQ_RETENTION_INTERVAL_MS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,8}$/)), '86400000'),
+  RUMAQ_REVERIFY_INTERVAL_MS: v.optional(v.pipe(v.string(), v.regex(/^\d{1,8}$/)), '86400000'),
+  RUMAQ_REVERIFY_BATCH_LIMIT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/)), '100'),
   RUMAQ_R2_ENDPOINT: v.optional(v.pipe(v.string(), v.url())),
   RUMAQ_R2_PUBLIC_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
   RUMAQ_R2_PRIVATE_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
@@ -19,12 +29,13 @@ export const workerEnv = v.strictObject({
   RUMAQ_R2_SECRET_ACCESS_KEY: v.optional(v.pipe(v.string(), v.minLength(1))),
 })
 
-// The retention env contract, checked after the schema parse (a strictObject
-// already rejects anything not listed above; this narrows the optional
-// fields into the typed config the retention block uses — mutual
-// exclusivity: enabled requires all six, disabled allows none of them).
-interface RetentionEnv {
-  databaseUrl: string
+// The storage-maintenance env contract, checked after the schema parse (a
+// strictObject already rejects anything not listed above; this narrows the
+// optional fields into the typed config the maintenance block uses —
+// mutual exclusivity: enabled requires the five R2 keys, disabled allows
+// none of them; RUMAQ_DATABASE_URL is base-required and outside this
+// contract since plan-R7).
+interface StorageMaintenanceEnv {
   r2Endpoint: string
   r2PublicBucket: string
   r2PrivateBucket: string
@@ -32,8 +43,7 @@ interface RetentionEnv {
   r2SecretAccessKey: string
 }
 
-const RETENTION_REQUIRED_KEYS = [
-  'RUMAQ_DATABASE_URL',
+const MAINTENANCE_REQUIRED_KEYS = [
   'RUMAQ_R2_ENDPOINT',
   'RUMAQ_R2_PUBLIC_BUCKET',
   'RUMAQ_R2_PRIVATE_BUCKET',
@@ -41,14 +51,17 @@ const RETENTION_REQUIRED_KEYS = [
   'RUMAQ_R2_SECRET_ACCESS_KEY',
 ] as const
 
-const RETENTION_DISABLED_KEYS = [
-  ...RETENTION_REQUIRED_KEYS,
+const MAINTENANCE_DISABLED_KEYS = [
+  ...MAINTENANCE_REQUIRED_KEYS,
   'RUMAQ_RETENTION_GRACE_DAYS',
   'RUMAQ_RETENTION_BATCH_LIMIT',
+  'RUMAQ_RETENTION_INTERVAL_MS',
+  'RUMAQ_REVERIFY_INTERVAL_MS',
+  'RUMAQ_REVERIFY_BATCH_LIMIT',
 ] as const
 
-function requiredRetentionValue(
-  key: (typeof RETENTION_REQUIRED_KEYS)[number],
+function requiredMaintenanceValue(
+  key: (typeof MAINTENANCE_REQUIRED_KEYS)[number],
   value: string | undefined,
   problems: string[]
 ): string {
@@ -59,17 +72,18 @@ function requiredRetentionValue(
   return value
 }
 
-// Returns null when retention is disabled (after refusing every retention
-// variable); throws EnvError with named problems on any violation; returns
-// the fully typed config when enabled. Presence is read from the raw env
-// record, not the parsed output: the grace/batch keys have schema defaults,
-// so `parsed` cannot distinguish "handed to the unit" from "defaulted".
-function checkRetentionEnv(
+// Returns null when the storage-maintenance block is disabled (after
+// refusing every storage/reverify variable); throws EnvError with named
+// problems on any violation; returns the fully typed config when enabled.
+// Presence is read from the raw env record, not the parsed output: the
+// knob keys have schema defaults, so `parsed` cannot distinguish "handed
+// to the unit" from "defaulted" (the R6 A1(2) pattern).
+function checkStorageMaintenanceEnv(
   parsed: v.InferInput<typeof workerEnv>,
   rawEnv: Record<string, string | undefined>
-): RetentionEnv | null {
+): StorageMaintenanceEnv | null {
   if (parsed.RUMAQ_RETENTION_ENABLED !== 'true') {
-    const problems = RETENTION_DISABLED_KEYS.filter((key) => rawEnv[key] !== undefined).map(
+    const problems = MAINTENANCE_DISABLED_KEYS.filter((key) => rawEnv[key] !== undefined).map(
       (key) => `${key}: not allowed for this unit (RUMAQ_RETENTION_ENABLED is not true)`
     )
     if (problems.length > 0) {
@@ -78,28 +92,27 @@ function checkRetentionEnv(
     return null
   }
   const problems: string[] = []
-  const databaseUrl = requiredRetentionValue(
-    'RUMAQ_DATABASE_URL',
-    rawEnv.RUMAQ_DATABASE_URL,
+  const r2Endpoint = requiredMaintenanceValue(
+    'RUMAQ_R2_ENDPOINT',
+    rawEnv.RUMAQ_R2_ENDPOINT,
     problems
   )
-  const r2Endpoint = requiredRetentionValue('RUMAQ_R2_ENDPOINT', rawEnv.RUMAQ_R2_ENDPOINT, problems)
-  const r2PublicBucket = requiredRetentionValue(
+  const r2PublicBucket = requiredMaintenanceValue(
     'RUMAQ_R2_PUBLIC_BUCKET',
     rawEnv.RUMAQ_R2_PUBLIC_BUCKET,
     problems
   )
-  const r2PrivateBucket = requiredRetentionValue(
+  const r2PrivateBucket = requiredMaintenanceValue(
     'RUMAQ_R2_PRIVATE_BUCKET',
     rawEnv.RUMAQ_R2_PRIVATE_BUCKET,
     problems
   )
-  const r2AccessKeyId = requiredRetentionValue(
+  const r2AccessKeyId = requiredMaintenanceValue(
     'RUMAQ_R2_ACCESS_KEY_ID',
     rawEnv.RUMAQ_R2_ACCESS_KEY_ID,
     problems
   )
-  const r2SecretAccessKey = requiredRetentionValue(
+  const r2SecretAccessKey = requiredMaintenanceValue(
     'RUMAQ_R2_SECRET_ACCESS_KEY',
     rawEnv.RUMAQ_R2_SECRET_ACCESS_KEY,
     problems
@@ -116,12 +129,51 @@ function checkRetentionEnv(
     throw new EnvError(problems)
   }
   return {
-    databaseUrl,
     r2Endpoint,
     r2PublicBucket,
     r2PrivateBucket,
     r2AccessKeyId,
     r2SecretAccessKey,
+  }
+}
+
+// The entrypoint builds the maintenance closures (wiring only): the
+// retention pass gains the HEAD-skip dep (objectExists, wired to the
+// storage port's exists), and the re-verify pass is the pinned-asset
+// sweep. Both close over the one pool sql and the one R2 client.
+function buildMaintenanceSpec(
+  maintenanceEnv: StorageMaintenanceEnv,
+  parsed: v.InferInput<typeof workerEnv>,
+  sql: ReturnType<typeof createDatabase>
+): MaintenanceSpec {
+  const r2Config = {
+    endpoint: maintenanceEnv.r2Endpoint,
+    publicBucket: maintenanceEnv.r2PublicBucket,
+    privateBucket: maintenanceEnv.r2PrivateBucket,
+    accessKeyId: maintenanceEnv.r2AccessKeyId,
+    secretAccessKey: maintenanceEnv.r2SecretAccessKey,
+  }
+  const client = createR2Client(r2Config)
+  const storage = createR2Storage(client, r2Config)
+  return {
+    retentionIntervalMs: Number(parsed.RUMAQ_RETENTION_INTERVAL_MS),
+    reverifyIntervalMs: Number(parsed.RUMAQ_REVERIFY_INTERVAL_MS),
+    runRetentionPass: async () => {
+      const before = new Date(Date.now() - Number(parsed.RUMAQ_RETENTION_GRACE_DAYS) * 86_400_000)
+      return runRetention(
+        client,
+        r2Config,
+        {
+          listCandidates: (options) => listRetentionCandidates(sql, options),
+          isPinned: (sha256Hex) => isPinned(sql, sha256Hex),
+          objectExists: (candidate) =>
+            storage.exists({ visibility: candidate.visibility, sha256Hex: candidate.sha256Hex }),
+        },
+        { before, limit: Number(parsed.RUMAQ_RETENTION_BATCH_LIMIT) }
+      )
+    },
+    runReverifyPass: async () =>
+      reverifyPinnedAssets(sql, storage, { limit: Number(parsed.RUMAQ_REVERIFY_BATCH_LIMIT) }),
   }
 }
 
@@ -132,44 +184,33 @@ export interface WorkerHandle {
 
 export async function start(env: Record<string, string | undefined>): Promise<WorkerHandle> {
   const parsed = parseEnv(workerEnv, env)
-  const retentionEnv = checkRetentionEnv(parsed, env)
+  const maintenanceEnv = checkStorageMaintenanceEnv(parsed, env)
   const log = createLogger({ level: parsed.RUMAQ_LOG_LEVEL, service: 'worker' })
   log.info('worker started')
-  if (retentionEnv !== null) {
-    // One retention pass at boot (no scheduler in Phase 2 — the cadence and
-    // the pinned-asset re-verify sweep are the R7 worker slice). A failed
-    // pass rejects start(): the process exits 1 and systemd restarts the
-    // unit — fail closed, never a silent no-op.
-    const r2Config = {
-      endpoint: retentionEnv.r2Endpoint,
-      publicBucket: retentionEnv.r2PublicBucket,
-      privateBucket: retentionEnv.r2PrivateBucket,
-      accessKeyId: retentionEnv.r2AccessKeyId,
-      secretAccessKey: retentionEnv.r2SecretAccessKey,
+  const sql = createDatabase(parsed.RUMAQ_DATABASE_URL)
+  // The while-alive loop is the Phase 2 cadence (arch :257): one poll loop,
+  // maintenance sweeps stamped against the injectable clock. The boot pass
+  // rides the loop's first tick; a failed maintenance pass is caught per
+  // tick inside the loop and retried after its interval — the boot no
+  // longer hard-fails on maintenance, because delivery (the loop's primary
+  // duty) must survive a transient R2 error.
+  const maintenance =
+    maintenanceEnv === null ? undefined : buildMaintenanceSpec(maintenanceEnv, parsed, sql)
+  const loop = createWorkerLoop(
+    {
+      sql,
+      sink: logSink(log),
+      leaseSeconds: Number(parsed.RUMAQ_OUTBOX_LEASE_SECONDS),
+      batchLimit: Number(parsed.RUMAQ_OUTBOX_BATCH_LIMIT),
+      log,
+    },
+    {
+      pollIntervalMs: Number(parsed.RUMAQ_OUTBOX_POLL_INTERVAL_MS),
+      now: () => Date.now(),
+      maintenance,
     }
-    const sql = createDatabase(retentionEnv.databaseUrl)
-    try {
-      const client = createR2Client(r2Config)
-      const before = new Date(Date.now() - Number(parsed.RUMAQ_RETENTION_GRACE_DAYS) * 86_400_000)
-      const report = await runRetention(
-        client,
-        r2Config,
-        {
-          listCandidates: (options) => listRetentionCandidates(sql, options),
-          isPinned: (sha256Hex) => isPinned(sql, sha256Hex),
-        },
-        { before, limit: Number(parsed.RUMAQ_RETENTION_BATCH_LIMIT) }
-      )
-      log.info('retention pass complete', {
-        considered: report.considered,
-        skippedPinned: report.skippedPinned,
-        deleted: report.deleted,
-        failures: report.failures.length,
-      })
-    } finally {
-      await closeDatabase(sql)
-    }
-  }
+  )
+  const runPromise = loop.run()
   let resolveDone!: () => void
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve
@@ -178,6 +219,9 @@ export async function start(env: Record<string, string | undefined>): Promise<Wo
   const stop = async (): Promise<void> => {
     stopPromise ??= (async () => {
       process.removeListener('SIGTERM', onSigterm)
+      loop.stop()
+      await runPromise
+      await closeDatabase(sql)
       log.info('worker stopped')
       resolveDone()
     })()

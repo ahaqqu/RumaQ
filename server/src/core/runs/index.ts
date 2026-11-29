@@ -1,0 +1,19 @@
+// The runs feature's only importable surface (architecture rule R11):
+// everything reaches the runs tables and services through this barrel.
+export { acceptArtifact, advanceRun, createRun } from './service'
+export {
+  ArtifactCorruptionError,
+  IllegalTransitionError,
+  RunNotCapturingError,
+  RunNotFoundError,
+  RunQuarantinedError,
+} from './service'
+export {
+  appendRunEvent,
+  findRun,
+  hasQuarantine,
+  insertRun,
+  lockRun,
+  updateRunStatus,
+} from './repository'
+export type { RunRow, RunsSql, RunsSqlOrTx, RunsTx } from './repository'

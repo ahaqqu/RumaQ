@@ -8,8 +8,11 @@ import type { Logger } from '../log'
 // session's created_ip (bun-types serve.d.ts requestIP).
 export type BunServer = ReturnType<typeof Bun.serve>
 
-// The bindings serveHttp puts in hono's env.
-export type ServeBindings = { server?: BunServer }
+// The bindings serveHttp puts in hono's env. `server` is the R5 binding
+// (the session's created_ip resolves the peer through the live server);
+// `peerIp` is R7's: the socket peer address the internal API's loopback
+// check reads (plan-R7 Decided reading 14).
+export type ServeBindings = { server?: BunServer; peerIp?: string | null }
 
 // A3 (plan-R5): every authenticated response carries no-store — account
 // data and session semantics must not sit in any cache. Mount it on each
@@ -33,8 +36,15 @@ const SAFE_METHOD_RE = /^(GET|HEAD|OPTIONS)$/
 // Sec-Fetch-Site: same-origin, or an Origin header equal to the
 // request's own origin. A mutation with no origin evidence is
 // rejected: fail closed.
+//
+// The internal API (R7) is skipped: /internal/ paths are bearer-token,
+// loopback-only, and carry no ambient credential — CSRF does not apply
+// (plan-R7 Decided reading 12). A pipeline client sends no Origin and no
+// Sec-Fetch-Site and must not be 403'd for it; the internal module's own
+// middlewares refuse instead (socket-peer loopback, timing-safe bearer).
 export function sameOriginMutations(): MiddlewareHandler {
   return async (c, next) => {
+    if (c.req.path.startsWith('/internal/')) return next()
     if (SAFE_METHOD_RE.test(c.req.method)) return next()
     const origin = c.req.header('origin')
     if (origin === undefined && c.req.header('sec-fetch-site') === 'same-origin') return next()
@@ -61,9 +71,16 @@ export function serveHttp(
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port,
-    // Bun hands the live Server to the fetch handler; it rides into
-    // hono's env as a binding (created_ip, plan-R5 PR-2).
-    fetch: (request, serverInstance) => app.fetch(request, { server: serverInstance }),
+    // Bun hands the live Server to the fetch handler; it rides into hono's
+    // env as a binding (created_ip, plan-R5 PR-2), alongside the socket
+    // peer the internal API's loopback check reads (c.env.peerIp, plan-R7
+    // Decided reading 14) — the connection, never a header. null when
+    // requestIP has nothing: the check fails closed on an absent peer.
+    fetch: (request, serverInstance) =>
+      app.fetch(request, {
+        server: serverInstance,
+        peerIp: serverInstance.requestIP(request)?.address ?? null,
+      }),
   })
   const boundPort = server.port ?? 0
   return {

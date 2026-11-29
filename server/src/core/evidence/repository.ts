@@ -100,6 +100,24 @@ export async function listRetentionCandidates(
   })
 }
 
+// The re-verify sweep's selection (R7's worker slice): every pinned asset,
+// either visibility — pins, not visibility, spare an object from retention.
+// distinct: one asset may carry many pins.
+export async function listPinnedAssets(
+  sql: EvidenceSql,
+  { limit }: { limit: number }
+): Promise<RetentionCandidate[]> {
+  const rows = await sql`
+    select distinct encode(a.sha256, 'hex') as sha256_hex, a.visibility
+    from app.evidence_assets a
+    where exists (select 1 from app.evidence_pins p where p.sha256 = a.sha256)
+    limit ${limit}::int`
+  return rows.map((row) => {
+    const candidate = row as { sha256_hex: string; visibility: 'public' | 'private' }
+    return { sha256Hex: candidate.sha256_hex, visibility: candidate.visibility }
+  })
+}
+
 type AssetRow = {
   sha256: Uint8Array
   size_bytes: string | number

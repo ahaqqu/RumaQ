@@ -4,13 +4,16 @@ import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import {
   EvidenceCorruptionError,
   type R2StorageConfig,
+  type RetentionDeps,
   type StoragePort,
 } from '../../platform/storage/port'
 import { createR2Client, createR2Storage, sha256Hex } from '../../platform/storage/r2'
+import { runRetention } from '../../platform/storage/retention'
 import {
   getVerifiedAsset,
   pinAsset,
   isPinned,
+  listRetentionCandidates,
   registerVerifiedAsset,
   verifyRegisteredAsset,
 } from './index'
@@ -214,5 +217,45 @@ describePg('the evidence feature, lived against real PostgreSQL and the fake', (
     const read = await getVerifiedAsset(db.app, storage, { visibility: 'private', sha256Hex: hex })
     expect(read?.asset.sha256Hex).toBe(hex)
     expect(read?.bytes).toEqual(PRIVATE_BYTES)
+  })
+
+  test('a deleted object behind a surviving row reads as null (the phantom read, unpinned)', async () => {
+    // R6 obligation 2 (#788 #issuecomment-7247390967): the object is swept
+    // through the production path (one retention pass), the row survives
+    // (rows are permanent — deletion exists only for objects), and the
+    // read fails closed to null instead of surfacing the phantom.
+    const db = pgDb()
+    const phantomBytes = new TextEncoder().encode('rumaq-r6-phantom-read\n')
+    const hex = sha256Hex(phantomBytes)
+    await registerVerifiedAsset(db.app, storage, {
+      bytes: phantomBytes,
+      mimeType: 'image/webp',
+      kind: 'brochure-page',
+      visibility: 'private',
+    })
+    expect(await storage.exists({ visibility: 'private', sha256Hex: hex })).toBe(true)
+
+    const deps: RetentionDeps = {
+      listCandidates: (options) => listRetentionCandidates(db.app, options),
+      isPinned: (h) => isPinned(db.app, h),
+      objectExists: (candidate) =>
+        storage.exists({ visibility: candidate.visibility, sha256Hex: candidate.sha256Hex }),
+    }
+    const report = await runRetention(createR2Client(config), config, deps, {
+      before: new Date(Date.now() + 1000),
+      limit: 100,
+    })
+    // The suite database holds earlier suites' unpinned private assets too,
+    // so the pass may sweep more than one object — the phantom's own object
+    // must be among the swept.
+    expect(report.deleted).toBeGreaterThanOrEqual(1)
+    expect(await storage.exists({ visibility: 'private', sha256Hex: hex })).toBe(false)
+
+    const rows =
+      await db.app`select count(*) as n from app.evidence_assets where sha256 = ${Buffer.from(hex, 'hex')}::bytea`
+    expect(Number(rows[0].n)).toBe(1) // the row survives
+    expect(
+      await getVerifiedAsset(db.app, storage, { visibility: 'private', sha256Hex: hex })
+    ).toBeNull()
   })
 })
