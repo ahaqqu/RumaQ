@@ -1,0 +1,99 @@
+import { newId } from '../../domain'
+import { withTenant } from '../../platform/db'
+import {
+  closeReviewTask,
+  findReviewTaskById,
+  insertReviewDecision,
+  insertReviewTask,
+  type ReviewSql,
+  type ReviewTaskRow,
+  type ReviewTx,
+} from './repository'
+
+export class DuplicateOpenTaskError extends Error {
+  readonly name = 'DuplicateOpenTaskError'
+
+  constructor(queue: string, subjectType: string, subjectId: string) {
+    super(
+      `queue ${queue} already holds an open task for ${subjectType} ${subjectId} (one open task per subject)`
+    )
+  }
+}
+
+export class TaskVersionConflictError extends Error {
+  readonly name = 'TaskVersionConflictError'
+
+  constructor(taskId: string, expectedVersion: number) {
+    super(
+      `review task ${taskId} moved concurrently: the expected version ${expectedVersion} did not match`
+    )
+  }
+}
+
+export interface ReviewActor {
+  userId: string
+  role?: string
+  requestId?: string
+}
+
+export async function openReviewTask(
+  sql: ReviewSql,
+  input: { queue: string; subjectType: string; subjectId: string; createdBy?: string }
+): Promise<{ taskId: string }> {
+  const taskId = newId()
+  try {
+    await insertReviewTask(sql, { id: taskId, ...input })
+  } catch (error) {
+    // 23505 from the partial index review_tasks_one_open: one open task
+    // per (queue, subject_type, subject_id).
+    if ((error as { code?: string }).code === '23505') {
+      throw new DuplicateOpenTaskError(input.queue, input.subjectType, input.subjectId)
+    }
+    throw error
+  }
+  return { taskId }
+}
+
+// One transaction: the task, the decision and the effect commit together
+// or not at all. The actor and the expected version are recorded on the
+// decision row (the §4.2 evidence); the effect is the caller's
+// same-transaction consequence (R8 uses it for tile dispositions and offer
+// acceptance; Phase 5 for everything else).
+export async function decideReviewTask(
+  sql: ReviewSql,
+  input: {
+    taskId: string
+    decision: string
+    expectedVersion: number
+    actor: ReviewActor
+    before?: unknown
+    after?: unknown
+    effect?: (tx: ReviewTx, task: ReviewTaskRow) => Promise<void>
+  }
+): Promise<void> {
+  await sql.begin(async (tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const task = await findReviewTaskById(tx2, input.taskId)
+      const ok = await closeReviewTask(tx2, {
+        taskId: input.taskId,
+        expectedVersion: input.expectedVersion,
+      })
+      if (!ok) {
+        // Decided already, or the version moved under the caller.
+        throw new TaskVersionConflictError(input.taskId, input.expectedVersion)
+      }
+      await insertReviewDecision(tx2, {
+        id: newId(),
+        taskId: input.taskId,
+        decision: input.decision,
+        actorUserId: input.actor.userId,
+        expectedVersion: input.expectedVersion,
+        before: input.before,
+        after: input.after,
+      })
+      if (task !== null) {
+        await input.effect?.(tx2, task)
+      }
+    })
+  )
+}
