@@ -294,3 +294,152 @@ export async function insertPublicationEvent(
     insert into app.publication_events (id, batch_id, event_type, payload)
     values (${row.id}::uuid, ${row.batchId}::uuid, ${row.eventType}, ${tx.json(row.payload as JSONValue)}::jsonb)`
 }
+
+// R9 (design §4.3, architecture §5.4 item 4): the only current-offer rule.
+// One repository primitive decides what is publicly current; every later
+// consumer inherits it (the architecture test's R15 keeps this file the
+// pointer table's only home, so no second query can exist). The read is
+// one read-only transaction — the account read path's own form
+// (modules/account/index.ts) — so now() is frozen at its start and the
+// as_of default and the next transition are mutually consistent across
+// the two statements. The join carries no store_source_id on the pointer
+// (architecture §5.3; plan-R9 Decided reading 1): the source is reached
+// through the lineage offer_versions → campaign_revisions → campaigns.
+// Dates cross the wire as ::text (postgres.js parses date to a JS Date in
+// the process zone — a midnight-shift footgun); amounts are bigint and
+// postgres.js returns them as strings (IDR precision kept).
+export interface CurrentOfferRead {
+  offerId: string
+  offerVersionId: string
+  publishedByBatchId: string
+  campaignRevisionId: string
+  storeSourceId: string
+  validFrom: string // retailer-local date 'YYYY-MM-DD', inclusive
+  validUntil: string // retailer-local date 'YYYY-MM-DD', exclusive ([) bound)
+  memberRequired: boolean
+  multiBuyQuantity: number | null
+  multiBuyTotal: boolean | null
+  quantityLimit: number | null
+  referenceBasis: string | null
+  referenceAmount: string | null // IDR bigint as string
+  priceBasis: string // 'member' | 'shelf', one row per basis
+  priceAmount: string // IDR bigint as string
+  regionIds: string[] // the version's full region scope
+  evidenceSha256Hex: string[] // the version's verified evidence assets
+}
+
+export interface CurrentOfferSet {
+  rows: CurrentOfferRead[]
+  nextTransitionAt: string // ISO instant of the next Asia/Jakarta midnight
+}
+
+export interface ListCurrentOffersInput {
+  asOf?: string // retailer-local date 'YYYY-MM-DD'; absent → the Jakarta-local date of `now`
+  now?: Date // injectable clock; absent → the database clock now()
+  retailerRegionId?: string // restricts, never widens (design §9.2)
+}
+
+export async function listCurrentOffers(
+  sql: PublicationSql,
+  { asOf, now, retailerRegionId }: ListCurrentOffersInput = {}
+): Promise<CurrentOfferSet> {
+  const asOfDate = asOf ?? null
+  const nowInstant = now ? now.toISOString() : null
+  return sql.begin('read only', async (tx) => {
+    const rows = await tx`
+      select
+        pc.offer_id                     as offer_id,
+        pc.offer_version_id             as offer_version_id,
+        pc.published_by_batch_id        as published_by_batch_id,
+        ov.campaign_revision_id         as campaign_revision_id,
+        c.store_source_id               as store_source_id,
+        lower(ov.valid_during)::text    as valid_from,
+        upper(ov.valid_during)::text    as valid_until,
+        ov.member_required              as member_required,
+        ov.multi_buy_quantity           as multi_buy_quantity,
+        ov.multi_buy_total              as multi_buy_total,
+        ov.quantity_limit               as quantity_limit,
+        ov.reference_basis::text        as reference_basis,
+        ov.reference_amount             as reference_amount,
+        p.basis::text                   as price_basis,
+        p.amount                        as price_amount,
+        coalesce(array_agg(distinct r.retailer_region_id)
+                 filter (where r.retailer_region_id is not null), '{}') as region_ids,
+        coalesce(array_agg(distinct encode(e.sha256, 'hex'))
+                 filter (where e.sha256 is not null), '{}') as evidence_sha256_hex
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id
+      join app.offer_version_prices p on p.offer_version_id = ov.id
+      left join app.offer_version_regions r on r.offer_version_id = ov.id
+      left join app.offer_version_evidence e on e.offer_version_id = ov.id
+      where pc.withdrawn_at is null
+        and ov.state = 'accepted'
+        and ov.valid_during @> coalesce(
+              ${asOfDate}::date,
+              (coalesce(${nowInstant}::timestamptz, now())
+                 at time zone 'Asia/Jakarta')::date)
+        and cr.coverage_state = 'complete'
+        and ss.public_visibility = 'public'
+        and (${retailerRegionId ?? null}::uuid is null or exists (
+              select 1 from app.offer_version_regions r2
+              where r2.offer_version_id = ov.id
+                and r2.retailer_region_id = ${retailerRegionId ?? null}::uuid))
+      group by pc.offer_id, pc.offer_version_id, pc.published_by_batch_id,
+               ov.campaign_revision_id, c.store_source_id, ov.valid_during,
+               ov.member_required, ov.multi_buy_quantity, ov.multi_buy_total,
+               ov.quantity_limit, ov.reference_basis, ov.reference_amount,
+               p.basis, p.amount
+      order by pc.offer_id, p.basis`
+    const [transition] = await tx`
+      select ((date_trunc('day', coalesce(${nowInstant}::timestamptz, now())
+                          at time zone 'Asia/Jakarta') + interval '1 day')
+               at time zone 'Asia/Jakarta') as next_transition`
+    const t = transition as { next_transition: Date }
+    return {
+      rows: rows.map((raw) => {
+        const row = raw as {
+          offer_id: string
+          offer_version_id: string
+          published_by_batch_id: string
+          campaign_revision_id: string
+          store_source_id: string
+          valid_from: string
+          valid_until: string
+          member_required: boolean
+          multi_buy_quantity: number | null
+          multi_buy_total: boolean | null
+          quantity_limit: number | null
+          reference_basis: string | null
+          reference_amount: string | null
+          price_basis: string
+          price_amount: string
+          region_ids: string[]
+          evidence_sha256_hex: string[]
+        }
+        return {
+          offerId: row.offer_id,
+          offerVersionId: row.offer_version_id,
+          publishedByBatchId: row.published_by_batch_id,
+          campaignRevisionId: row.campaign_revision_id,
+          storeSourceId: row.store_source_id,
+          validFrom: row.valid_from,
+          validUntil: row.valid_until,
+          memberRequired: row.member_required,
+          multiBuyQuantity: row.multi_buy_quantity,
+          multiBuyTotal: row.multi_buy_total,
+          quantityLimit: row.quantity_limit,
+          referenceBasis: row.reference_basis,
+          referenceAmount: row.reference_amount,
+          priceBasis: row.price_basis,
+          priceAmount: row.price_amount,
+          regionIds: row.region_ids,
+          evidenceSha256Hex: row.evidence_sha256_hex,
+        }
+      }),
+      nextTransitionAt: t.next_transition.toISOString(),
+    }
+  })
+}

@@ -19,7 +19,11 @@ import {
   insertOfferVersionRegion,
   submitOfferVersionForReview,
 } from '../../src/core/offers'
-import { approvePublicationBatch, insertPublicationBatch } from '../../src/core/publication'
+import {
+  approvePublicationBatch,
+  commitPublicationBatch,
+  insertPublicationBatch,
+} from '../../src/core/publication'
 import type { TestDatabase } from '../pg'
 
 // Synthetic fixtures for the R8 registry suites (scope:64 — no real
@@ -295,4 +299,59 @@ export async function makeApprovedBatch(
     throw new Error('the fixture batch could not be approved at the expected version')
   }
   return { batchId, manifestHashHex }
+}
+
+export interface PublishedOfferFixture {
+  storeSourceId: string
+  campaignRevisionId: string
+  regionId: string
+  offerId: string
+  offerVersionId: string
+  batchId: string
+}
+
+// R9: the current-offer read's fixture — an offer that is accepted, published
+// and therefore visible. Composes the production repositories only (the
+// R8 builders); the validity window is the caller's (Jakarta-local dates).
+export async function makePublishedOffer(
+  db: TestDatabase,
+  storage: StoragePort,
+  opts: {
+    storeSourceId?: string
+    regionId?: string
+    validDuring?: { lower: string; upper: string }
+    actor?: ReturnType<typeof syntheticActor>
+    offerSeed?: number
+  } = {}
+): Promise<PublishedOfferFixture> {
+  if (opts.storeSourceId !== undefined && opts.regionId === undefined) {
+    throw new Error('makePublishedOffer: reusing a storeSourceId requires its regionId')
+  }
+  const source =
+    opts.storeSourceId !== undefined
+      ? { retailerId: '', regionId: opts.regionId as string, storeSourceId: opts.storeSourceId }
+      : await makeSource(db, {})
+  const campaign = await makeCompleteCampaign(db, storage, {
+    storeSourceId: source.storeSourceId,
+  })
+  const offer = await makeAcceptedOfferVersion(db, storage, {
+    campaignFixture: campaign,
+    regionId: source.regionId,
+    actor: opts.actor,
+    validDuring: opts.validDuring,
+    offerSeed: opts.offerSeed,
+  })
+  const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
+    items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
+    actor: opts.actor,
+  })
+  await commitPublicationBatch(db.app, { batchId, expectedManifestHashHex: manifestHashHex })
+  return {
+    storeSourceId: source.storeSourceId,
+    campaignRevisionId: campaign.revisionId,
+    regionId: source.regionId,
+    offerId: offer.offerId,
+    offerVersionId: offer.offerVersionId,
+    batchId,
+  }
 }

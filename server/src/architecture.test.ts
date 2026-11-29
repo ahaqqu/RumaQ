@@ -38,6 +38,12 @@ const EXEMPT_TABLE_HOMES = new Set([
   'src/schema-shape.test.ts',
 ])
 
+// R15 and the later rules scan every walked file, this test included, so
+// the token is built from pieces — the file's own text cannot match.
+const POINTER_TOKEN = 'published_' + 'current'
+const POINTER_RE = new RegExp('\\b' + POINTER_TOKEN + '\\b')
+const POINTER_HOMES = new Set(['src/core/publication/repository.ts'])
+
 const ENV_RE =
   /\bBun\s*\.\s*env\b|\bBun\s*\[\s*(['"])env\1\s*\]|\bprocess\s*\.\s*env\b|\bprocess\s*\[\s*(['"])env\2\s*\]/
 
@@ -311,6 +317,17 @@ export function findArchitectureViolations(
     if (EXEMPT_TABLE_RE.test(text) && !EXEMPT_TABLE_HOMES.has(file)) {
       violations.push(
         `${file} names an exempt table outside core/accounts/repository.ts (R13 exempt tables)`
+      )
+    }
+
+    // R15 — the current-offer rule is one primitive (design §4.3): the
+    // pointer table is the liveness truth, and naming it anywhere outside
+    // its one SQL home would build a second current-offer query. isSource
+    // scope: tests probe raw tables everywhere and are exempt; the
+    // migrations are .sql and never walked.
+    if (isSource && POINTER_RE.test(text) && !POINTER_HOMES.has(file)) {
+      violations.push(
+        `${file} names the current-offer pointer outside core/publication/repository.ts (R15 current-offer primitive)`
       )
     }
 
@@ -698,5 +715,24 @@ describe('server architecture rules', () => {
       'R14 OIDC client',
       ['src/platform/auth/oidc.ts']
     )
+  })
+
+  it('R15 — the current-offer pointer is named in its one SQL home only', () => {
+    const rogue = 'src/core/offers/rogue.ts'
+    const files = [rogue, ...POINTER_HOMES]
+    const token = 'published_' + 'current'
+    const read = (file: string) =>
+      file === rogue
+        ? 'export const q = 1 /* ' + token + ' */'
+        : 'export const q = 2 /* ' + token + ' */'
+    const violations = findArchitectureViolations(files, read)
+    expect(violations).toContain(
+      `${rogue} names the current-offer pointer outside core/publication/repository.ts (R15 current-offer primitive)`
+    )
+    for (const home of POINTER_HOMES) {
+      expect(violations).not.toContain(
+        `${home} names the current-offer pointer outside core/publication/repository.ts (R15 current-offer primitive)`
+      )
+    }
   })
 })
