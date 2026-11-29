@@ -16,4 +16,4 @@ export {
   lockRun,
   updateRunStatus,
 } from './repository'
-export type { RunRow, RunsSql, RunsSqlOrTx, RunsTx } from './repository'
+export type { CommandKind, RunRow, RunsSql, RunsSqlOrTx, RunsTx } from './repository'

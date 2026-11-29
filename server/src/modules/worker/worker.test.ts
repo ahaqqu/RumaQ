@@ -3,11 +3,17 @@ import { describePg, pgDb } from '../../../test-support/pg'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import { createLogger, noopLogger, type Logger } from '../../platform/log'
 import { createR2Client, createR2Storage, sha256Hex } from '../../platform/storage/r2'
-import type { R2StorageConfig } from '../../platform/storage/port'
+import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { appendOutboxEvent, ingestRunRequest } from '../../core/ingest'
 import type { OutboxSink } from '../../core/ingest'
 import { pinAsset, registerVerifiedAsset } from '../../core/evidence'
-import { createWorkerLoop, logSink, reverifyPinnedAssets, type WorkerLoop } from './index'
+import {
+  createWorkerLoop,
+  logSink,
+  reverifyPinnedAssets,
+  type ReverifyReport,
+  type WorkerLoop,
+} from './index'
 
 let fake: FakeS3
 let config: R2StorageConfig
@@ -296,5 +302,40 @@ describePg('the re-verify sweep contains corruption per asset', () => {
     expect(report.corrupted[0].sha256Hex).toBe(sha256Hex(corrupt))
     // Restore the object so the fake stays clean for sibling suites.
     fake.corrupt('evidence-private-test', `private/${sha256Hex(corrupt)}`, corrupt)
+  })
+
+  test('a transient storage error rejects the pass — no corrupted entry is fabricated', async () => {
+    const db = pgDb()
+    const storage = createR2Storage(createR2Client(config), config)
+    const bytes = new TextEncoder().encode('rumaq-r7-reverify-transient\n')
+    await registerVerifiedAsset(db.app, storage, {
+      bytes,
+      mimeType: 'image/webp',
+      kind: 'brochure-page',
+      visibility: 'private',
+    })
+    await pinAsset(db.app, {
+      sha256Hex: sha256Hex(bytes),
+      ownerType: 'campaign_page',
+      ownerId: '00000000-0000-4000-8000-000000000006',
+    })
+    // An outage is not corruption: the generic error must propagate out of
+    // the pass (the caller's failed-pass catch logs it and retries after
+    // the interval), never be filed under `corrupted`.
+    const flaky: StoragePort = {
+      ...storage,
+      verifyAsset: async () => {
+        throw new Error('transient storage outage')
+      },
+    }
+    let report: ReverifyReport | undefined
+    let thrown: unknown
+    try {
+      report = await reverifyPinnedAssets(db.app, flaky, { limit: 100 })
+    } catch (error) {
+      thrown = error
+    }
+    expect((thrown as Error | undefined)?.message).toBe('transient storage outage')
+    expect(report).toBeUndefined()
   })
 })

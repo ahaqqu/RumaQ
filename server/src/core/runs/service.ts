@@ -10,6 +10,7 @@ import {
   insertRun,
   lockRun,
   updateRunStatus,
+  type CommandKind,
   type RunsSql,
   type RunsTx,
 } from './repository'
@@ -86,7 +87,7 @@ export async function createRun(
     pipelineReleaseRef,
     config,
   }: {
-    commandKind: string
+    commandKind: CommandKind
     pipelineReleaseRef: string
     config: Record<string, unknown>
   }

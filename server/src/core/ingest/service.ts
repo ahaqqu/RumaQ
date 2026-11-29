@@ -1,6 +1,6 @@
 import { newId } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
-import { createRun } from '../runs'
+import { createRun, type CommandKind } from '../runs'
 import {
   appendOutboxEvent,
   findIngestRequest,
@@ -25,7 +25,7 @@ export interface IngestRunInput {
   readonly idempotencyKey: string
   readonly route: string
   readonly body: {
-    readonly commandKind: 'discover' | 'extract' | 'reprocess' | 'review' | 'publish'
+    readonly commandKind: CommandKind
     readonly pipelineReleaseRef: string
     readonly config: Record<string, unknown>
   }

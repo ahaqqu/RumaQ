@@ -173,6 +173,22 @@ describePg('the internal API — the ingest gates over HTTP', () => {
     expect(noKey.status).toBe(400)
     expect(await noKey.json()).toEqual({ error: 'bad_request' })
 
+    const oversized = await fetchWithPeer(
+      internalApp(),
+      new Request('http://127.0.0.1/internal/v1/runs', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'k'.repeat(201),
+          ...bearer,
+        },
+        body: JSON.stringify(INGEST_BODY),
+      }),
+      '127.0.0.1'
+    )
+    expect(oversized.status).toBe(400)
+    expect(await oversized.json()).toEqual({ error: 'bad_request' })
+
     const badKind = await postIngest({
       key: 'http-bad-kind',
       body: { ...INGEST_BODY, commandKind: 'crawl' },

@@ -3,7 +3,11 @@ import { claimOutboxBatch, completeOutboxDelivery } from '../../core/ingest'
 import type { IngestSql, OutboxSink } from '../../core/ingest'
 import { listPinnedAssets, verifyRegisteredAsset } from '../../core/evidence'
 import type { Logger } from '../../platform/log'
-import type { RetentionReport, StoragePort } from '../../platform/storage/port'
+import {
+  EvidenceCorruptionError,
+  type RetentionReport,
+  type StoragePort,
+} from '../../platform/storage/port'
 
 // The worker audience's composition (plan-R7 Step 6): the leased delivery
 // loop and the maintenance sweeps. No tables, no SQL — the loops' SQL lives
@@ -175,8 +179,9 @@ export function createWorkerLoop(
 // The re-verify sweep's core, one asset at a time (Decided reading 20):
 // verifyRegisteredAsset raises EvidenceCorruptionError on a mismatch and
 // the sweep contains it per asset, so one corrupt object cannot stop the
-// other checks. Missing objects are false; neither crashes the pass. The
-// caller logs the report loudly.
+// other checks. Missing objects are false; neither crashes the pass. A
+// transient storage or database error is not corruption: it propagates so
+// the caller's failed-pass catch logs it and retries after the interval.
 export async function reverifyPinnedAssets(
   sql: IngestSql,
   storage: StoragePort,
@@ -197,6 +202,7 @@ export async function reverifyPinnedAssets(
         report.missing += 1
       }
     } catch (error) {
+      if (!(error instanceof EvidenceCorruptionError)) throw error
       report.corrupted.push({
         sha256Hex: asset.sha256Hex,
         error: error instanceof Error ? error.message : String(error),

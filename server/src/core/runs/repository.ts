@@ -9,6 +9,11 @@ export type RunsTx = TransactionSql
 export type RunsSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
 
+// The five-command vocabulary (the route picklist and the migration's
+// CHECK enforce it on their sides; this type is the code-side face).
+// Storage stays text — this only narrows what the code may write.
+export type CommandKind = 'discover' | 'extract' | 'reprocess' | 'review' | 'publish'
+
 export interface RunRow {
   id: string
   commandKind: string
@@ -22,7 +27,7 @@ export async function insertRun(
   sql: RunsSqlOrTx,
   run: {
     id: string
-    commandKind: string
+    commandKind: CommandKind
     pipelineReleaseRef: string
     config: Record<string, unknown>
   }
