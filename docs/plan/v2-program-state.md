@@ -35,24 +35,24 @@ Working state lives in git and GitHub. Harness-local state (`~/.agents/manager/.
 
 Phase 2, Waves A–D: **landed, merged and deployed.** `main` is `417dfee` carrying the full stack: the R3 vocabulary kernel, the R4a/R4b migrations and tenancy core, R5 identity/sessions plus the AutQ OIDC adapter, R6 evidence storage, R7 durable runs/idempotent ingest/outbox, R8 the source registry and publication state, R9 the one public read. An artifact built from that tree is live on the host (see **The host reality**). What Phase 2 deliberately did **not** build: no v2 routes beyond health/sign-in/internal, no caching, no screens — that is the Phase 3 shell.
 
-| Wave | Slice (issue → PR) | Squash on `main` | Board |
-| ---- | ------------------ | ---------------- | ----- |
-| A | R1 scope rule ([#781](https://github.com/ahaqqu/RumaQ/issues/781) → [#794](https://github.com/ahaqqu/RumaQ/pull/794)) | `1b966bb` (2026-11-28) | Done |
-| A | R2 `server/` + PG gate ([#782](https://github.com/ahaqqu/RumaQ/issues/782) → [#797](https://github.com/ahaqqu/RumaQ/pull/797)) | `e0bd6db` | Done |
-| B | R3 vocabulary kernel ([#783](https://github.com/ahaqqu/RumaQ/issues/783) → [#801](https://github.com/ahaqqu/RumaQ/pull/801)) | `139fcb2` | Done |
-| B | R4a migration runner ([#784](https://github.com/ahaqqu/RumaQ/issues/784) → [#802](https://github.com/ahaqqu/RumaQ/pull/802)) | `73eb0e4` | Done |
-| B | R4b tenancy core ([#785](https://github.com/ahaqqu/RumaQ/issues/785) → [#803](https://github.com/ahaqqu/RumaQ/pull/803)) | `e16a8be` | Done |
-| B | R10 v2 deploy entrypoint ([#791](https://github.com/ahaqqu/RumaQ/issues/791) → [#804](https://github.com/ahaqqu/RumaQ/pull/804), fix [#808](https://github.com/ahaqqu/RumaQ/pull/808)) | `8de547a`, fix `4899ae9` | Done |
-| B | vps V1 database bootstrap (#53 → PR #58) | `52d17f0` (vps) | Done |
-| B | vps V2 units installed inert (#54 → PR #60) | `0b3f0f2` (vps) | Done |
-| B | vps V4 contract + proof, PR 1 of 2 (#56 → PR #62) | `ae44a17` (vps) | Done |
-| C | R5 identity/sessions ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#805](https://github.com/ahaqqu/RumaQ/pull/805), adapter [#807](https://github.com/ahaqqu/RumaQ/pull/807)) | `02f985a`, adapter `a64bc16` | Done (closed) |
-| C | R6 evidence storage ([#787](https://github.com/ahaqqu/RumaQ/issues/787) → [#806](https://github.com/ahaqqu/RumaQ/pull/806)) | `68bd5b2` | Done (closed) |
-| C | R5 `iss` interop fix ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#810](https://github.com/ahaqqu/RumaQ/pull/810)) | `84d5f0b` | Done |
-| D | R7 runs/ingest/outbox ([#788](https://github.com/ahaqqu/RumaQ/issues/788) → [#809](https://github.com/ahaqqu/RumaQ/pull/809)) | `1b20f97` | Done |
-| D | R8 source registry/publication ([#789](https://github.com/ahaqqu/RumaQ/issues/789) → [#811](https://github.com/ahaqqu/RumaQ/pull/811)) | `8a9b3d2` | Done |
-| D | R9 public reads ([#790](https://github.com/ahaqqu/RumaQ/issues/790) → [#812](https://github.com/ahaqqu/RumaQ/pull/812)) | `417dfee` | Done (closed) |
-| D | vps V4 activation, PR 2 of 2 (#56 → PR #63) | `1adb9756` (vps) | Done |
+| Wave | Slice (issue → PR)                                                                                                                                                                     | Squash on `main`             | Board         |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------- |
+| A    | R1 scope rule ([#781](https://github.com/ahaqqu/RumaQ/issues/781) → [#794](https://github.com/ahaqqu/RumaQ/pull/794))                                                                  | `1b966bb` (2026-11-28)       | Done          |
+| A    | R2 `server/` + PG gate ([#782](https://github.com/ahaqqu/RumaQ/issues/782) → [#797](https://github.com/ahaqqu/RumaQ/pull/797))                                                         | `e0bd6db`                    | Done          |
+| B    | R3 vocabulary kernel ([#783](https://github.com/ahaqqu/RumaQ/issues/783) → [#801](https://github.com/ahaqqu/RumaQ/pull/801))                                                           | `139fcb2`                    | Done          |
+| B    | R4a migration runner ([#784](https://github.com/ahaqqu/RumaQ/issues/784) → [#802](https://github.com/ahaqqu/RumaQ/pull/802))                                                           | `73eb0e4`                    | Done          |
+| B    | R4b tenancy core ([#785](https://github.com/ahaqqu/RumaQ/issues/785) → [#803](https://github.com/ahaqqu/RumaQ/pull/803))                                                               | `e16a8be`                    | Done          |
+| B    | R10 v2 deploy entrypoint ([#791](https://github.com/ahaqqu/RumaQ/issues/791) → [#804](https://github.com/ahaqqu/RumaQ/pull/804), fix [#808](https://github.com/ahaqqu/RumaQ/pull/808)) | `8de547a`, fix `4899ae9`     | Done          |
+| B    | vps V1 database bootstrap (#53 → PR #58)                                                                                                                                               | `52d17f0` (vps)              | Done          |
+| B    | vps V2 units installed inert (#54 → PR #60)                                                                                                                                            | `0b3f0f2` (vps)              | Done          |
+| B    | vps V4 contract + proof, PR 1 of 2 (#56 → PR #62)                                                                                                                                      | `ae44a17` (vps)              | Done          |
+| C    | R5 identity/sessions ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#805](https://github.com/ahaqqu/RumaQ/pull/805), adapter [#807](https://github.com/ahaqqu/RumaQ/pull/807)) | `02f985a`, adapter `a64bc16` | Done (closed) |
+| C    | R6 evidence storage ([#787](https://github.com/ahaqqu/RumaQ/issues/787) → [#806](https://github.com/ahaqqu/RumaQ/pull/806))                                                            | `68bd5b2`                    | Done (closed) |
+| C    | R5 `iss` interop fix ([#786](https://github.com/ahaqqu/RumaQ/issues/786) → [#810](https://github.com/ahaqqu/RumaQ/pull/810))                                                           | `84d5f0b`                    | Done          |
+| D    | R7 runs/ingest/outbox ([#788](https://github.com/ahaqqu/RumaQ/issues/788) → [#809](https://github.com/ahaqqu/RumaQ/pull/809))                                                          | `1b20f97`                    | Done          |
+| D    | R8 source registry/publication ([#789](https://github.com/ahaqqu/RumaQ/issues/789) → [#811](https://github.com/ahaqqu/RumaQ/pull/811))                                                 | `8a9b3d2`                    | Done          |
+| D    | R9 public reads ([#790](https://github.com/ahaqqu/RumaQ/issues/790) → [#812](https://github.com/ahaqqu/RumaQ/pull/812))                                                                | `417dfee`                    | Done (closed) |
+| D    | vps V4 activation, PR 2 of 2 (#56 → PR #63)                                                                                                                                            | `1adb9756` (vps)             | Done          |
 
 Board state (Delivery Kanban, checked 2026-11-29): every RumaQ slice item #781–#791 is **Done**; vps #53/#54/#56 Done, #55 (V3) and #57 (V5) still Plan.
 
