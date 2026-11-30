@@ -36,8 +36,29 @@ export {
   type ReferenceBasis,
   referenceBasisSchema,
 } from './prices'
-export { runStateSchema, runTransitions, type RunState } from './runs'
+export {
+  commandKindSchema,
+  runStateSchema,
+  runTransitions,
+  type CommandKind,
+  type RunState,
+} from './runs'
 export { sourceModeSchema, type SourceMode } from './sources'
+// The frozen internal wire contract (M4; the cut): the /internal/v1
+// request/response bodies the pipeline consumes, with fixtures beside them.
+export {
+  advanceRunRequestSchema,
+  advanceRunResponseSchema,
+  errorBodySchema,
+  idempotencyKeySchema,
+  ingestRunRequestSchema,
+  ingestRunResponseSchema,
+  type AdvanceRunRequest,
+  type AdvanceRunResponse,
+  type ErrorBody,
+  type IngestRunRequest,
+  type IngestRunResponse,
+} from './wire'
 
 // PostgreSQL enum name → kernel vocabulary. R4a asserts set equality with
 // `pg_enum`, both directions, by iterating this record.

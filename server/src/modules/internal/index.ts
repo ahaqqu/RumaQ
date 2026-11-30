@@ -2,17 +2,22 @@ import { Hono } from 'hono'
 import type { MiddlewareHandler } from 'hono'
 import { describeRoute, resolver } from 'hono-openapi'
 import * as v from 'valibot'
-import { runStateSchema } from '../../contract'
+import {
+  advanceRunRequestSchema,
+  advanceRunResponseSchema,
+  errorBodySchema,
+  idempotencyKeySchema,
+  ingestRunRequestSchema,
+  ingestRunResponseSchema,
+} from '../../contract'
 import { advanceRun, RunNotFoundError, RunQuarantinedError } from '../../core/runs'
 import { IllegalTransitionError } from '../../core/runs'
 import { IdempotencyConflictError, ingestRunRequest } from '../../core/ingest'
 import type { IngestSql } from '../../core/ingest'
 import { digestsEqual, sha256Hex } from '../../platform/crypto'
 
-const ERROR_BODY = v.object({ error: v.string() })
-
 function errorResponse(description: string) {
-  return { description, content: { 'application/json': { schema: resolver(ERROR_BODY) } } }
+  return { description, content: { 'application/json': { schema: resolver(errorBodySchema) } } }
 }
 
 export interface InternalDeps {
@@ -60,11 +65,13 @@ function bearerToken(tokenHash: string): MiddlewareHandler {
 const RUN_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // The two internal routes (plan-R7 Decided reading 10), with the /internal/v1
-// prefix built into the paths (arch :242). The kernel is frozen — the
-// boundary schemas are born here, per slice (arch :242). When deps is
-// undefined the routes still register (OpenAPI generation never executes
-// handlers); a runtime call then fails through onError as a 500, and
-// production always passes deps.
+// prefix built into the paths (arch :242). The wire-contract cut (M4): the
+// request/response schemas now live in the kernel (contract/wire.ts) with
+// frozen fixtures, and this module mounts them — the pipeline's vendored
+// copy and the server validate one definition. When deps is undefined the
+// routes still register (OpenAPI generation never executes handlers); a
+// runtime call then fails through onError as a 500, and production always
+// passes deps.
 export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv> {
   const app = new Hono<InternalEnv>()
   const loopback = loopbackOnly()
@@ -83,12 +90,6 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
     return bearer(c, next)
   })
 
-  const ingestBodySchema = v.strictObject({
-    commandKind: v.picklist(['discover', 'extract', 'reprocess', 'review', 'publish']),
-    pipelineReleaseRef: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-    config: v.optional(v.record(v.string(), v.unknown()), {}),
-  })
-
   // The idempotent ingest — all four gates' HTTP face. The Idempotency-Key
   // header is the only client input to the receipt; the request hash is
   // computed server-side over route + '\n' + canonicalJson(body).
@@ -102,9 +103,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
         201: {
           description: 'The run receipt — the first attempt or the replay.',
           content: {
-            'application/json': {
-              schema: resolver(v.object({ runId: v.string(), status: v.picklist(['queued']) })),
-            },
+            'application/json': { schema: resolver(ingestRunResponseSchema) },
           },
         },
         400: errorResponse('A missing Idempotency-Key, or an invalid body.'),
@@ -120,8 +119,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
       const idempotencyKey = c.req.header('idempotency-key')
       if (
         idempotencyKey === undefined ||
-        idempotencyKey.length < 1 ||
-        idempotencyKey.length > 200
+        !v.safeParse(idempotencyKeySchema, idempotencyKey).success
       ) {
         return c.json({ error: 'bad_request' }, 400)
       }
@@ -131,7 +129,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
       } catch {
         return c.json({ error: 'bad_request' }, 400)
       }
-      const parsed = v.safeParse(ingestBodySchema, body)
+      const parsed = v.safeParse(ingestRunRequestSchema, body)
       if (!parsed.success) {
         return c.json({ error: 'bad_request' }, 400)
       }
@@ -165,9 +163,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
         200: {
           description: 'The run advanced; the new status is returned.',
           content: {
-            'application/json': {
-              schema: resolver(v.object({ runId: v.string(), status: runStateSchema })),
-            },
+            'application/json': { schema: resolver(advanceRunResponseSchema) },
           },
         },
         400: errorResponse('The body is not `{ to: RunState }`.'),
@@ -192,7 +188,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
       } catch {
         return c.json({ error: 'bad_request' }, 400)
       }
-      const parsed = v.safeParse(v.strictObject({ to: runStateSchema }), body)
+      const parsed = v.safeParse(advanceRunRequestSchema, body)
       if (!parsed.success) {
         return c.json({ error: 'bad_request' }, 400)
       }

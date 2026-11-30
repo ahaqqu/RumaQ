@@ -115,6 +115,7 @@ describe('the kernel imports valibot only', () => {
       'sources.ts',
       'prices.ts',
       'dispositions.ts',
+      'wire.ts',
       'index.ts',
     ]
     for (const name of planned) {
