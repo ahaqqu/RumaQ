@@ -6,6 +6,7 @@ import {
   appendOutboxEvent,
   claimOutboxBatch,
   completeOutboxDelivery,
+  deadLetterPoisonedEvents,
   LostLeaseError,
 } from './index'
 import type { IngestSqlOrTx } from './index'
@@ -60,6 +61,7 @@ describePg('the outbox claim, lease and fence', () => {
           leaseToken: otherToken,
           leaseSeconds: 30,
           limit: 1, // exactly the oldest event (order by available_at)
+          maxAttempts: 5,
         })
         expect(claimedRows.map((event) => event.eventId)).toEqual([oldest])
         expect(claimedRows[0].attemptNo).toBe(1)
@@ -75,6 +77,7 @@ describePg('the outbox claim, lease and fence', () => {
         leaseToken: ourToken,
         leaseSeconds: 30,
         limit: 2,
+        maxAttempts: 5,
       })
       expect(ours.map((event) => event.eventId).sort()).toEqual([middle, newest].sort())
       for (const event of ours) {
@@ -116,13 +119,23 @@ describePg('the outbox claim, lease and fence', () => {
     const db = pgDb()
     const eventId = await seedEvent(db.app, 'fence')
     const firstToken = newId()
-    await claimOutboxBatch(db.app, { leaseToken: firstToken, leaseSeconds: 30, limit: 10 })
+    await claimOutboxBatch(db.app, {
+      leaseToken: firstToken,
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 5,
+    })
     // Expire the first lease, then re-claim: the fence token is now stale.
     await db.migrator`
       update app.outbox_events set lease_until = now() - interval '1 second'
       where id = ${eventId}::uuid`
     const secondToken = newId()
-    await claimOutboxBatch(db.app, { leaseToken: secondToken, leaseSeconds: 30, limit: 10 })
+    await claimOutboxBatch(db.app, {
+      leaseToken: secondToken,
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 5,
+    })
 
     const stale = await completeOutboxDelivery(db.app, {
       eventId,
@@ -148,7 +161,12 @@ describePg('the outbox claim, lease and fence', () => {
     const db = pgDb()
     const eventId = await seedEvent(db.app, 'complete')
     const token = newId()
-    await claimOutboxBatch(db.app, { leaseToken: token, leaseSeconds: 30, limit: 10 })
+    await claimOutboxBatch(db.app, {
+      leaseToken: token,
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 5,
+    })
 
     await completeOutboxDelivery(db.app, { eventId, attemptNo: 1, leaseToken: token })
     const row =
@@ -173,5 +191,147 @@ describePg('the outbox claim, lease and fence', () => {
         )[0].n
       )
     ).toBe(1)
+  })
+
+  test('a poison event stops claiming at the attempts ceiling and the good event behind it delivers (#814 W2)', async () => {
+    const db = pgDb()
+    const maxAttempts = 2
+    const poisonId = await seedEvent(db.app, 'poison')
+    const goodId = await seedEvent(db.app, 'good')
+    // Round 1: both due rows are claimed; the poison's delivery "fails"
+    // (never completed — the sink threw), the good one completes. The
+    // failed lease is expired by hand: the lease is the retry clock.
+    const first = await claimOutboxBatch(db.app, {
+      leaseToken: newId(),
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts,
+    })
+    expect(first.map((event) => event.eventId).sort()).toEqual([poisonId, goodId].sort())
+    const good = first.find((event) => event.eventId === goodId)
+    expect(good).toBeDefined()
+    await completeOutboxDelivery(db.app, {
+      eventId: goodId,
+      attemptNo: good!.attemptNo,
+      leaseToken: good!.leaseToken,
+    })
+    await db.migrator`
+      update app.outbox_events set lease_until = now() - interval '1 second'
+      where id = ${poisonId}::uuid`
+    // Round 2: the poison is claimed once more — its ceiling attempt.
+    const second = await claimOutboxBatch(db.app, {
+      leaseToken: newId(),
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts,
+    })
+    expect(second.map((event) => event.eventId)).toEqual([poisonId])
+    expect(second[0].attemptNo).toBe(maxAttempts)
+    await db.migrator`
+      update app.outbox_events set lease_until = now() - interval '1 second'
+      where id = ${poisonId}::uuid`
+    // The sweep dead-letters it and names it for the log.
+    const dead = await deadLetterPoisonedEvents(db.app, { maxAttempts })
+    expect(dead.map((event) => event.eventId)).toEqual([poisonId])
+    expect(dead[0].attempts).toBe(maxAttempts)
+    const row =
+      await db.app`select attempts, dead_lettered_at, lease_token from app.outbox_events where id = ${poisonId}::uuid`
+    expect(Number(row[0].attempts)).toBe(maxAttempts)
+    expect(row[0].dead_lettered_at).not.toBeNull()
+    expect(row[0].lease_token).toBeNull()
+    // No starvation: the poison is never claimed again and the good event
+    // is delivered.
+    const after = await claimOutboxBatch(db.app, {
+      leaseToken: newId(),
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts,
+    })
+    expect(after).toEqual([])
+    const delivered =
+      await db.app`select delivered_at from app.outbox_events where id = ${goodId}::uuid`
+    expect(delivered[0].delivered_at).not.toBeNull()
+  })
+
+  test('the claim refuses a row at the attempts ceiling even before the sweep marks it', async () => {
+    const db = pgDb()
+    const eventId = await seedEvent(db.app, 'at-cap')
+    await db.migrator`update app.outbox_events set attempts = 3 where id = ${eventId}::uuid`
+    const claimed = await claimOutboxBatch(db.app, {
+      leaseToken: newId(),
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 3,
+    })
+    expect(claimed).toEqual([])
+    // The sweep is the only writer of the terminal state.
+    const dead = await deadLetterPoisonedEvents(db.app, { maxAttempts: 3 })
+    expect(dead.map((event) => event.eventId)).toEqual([eventId])
+  })
+
+  test('a dead-lettered event is never claimed again, even below the ceiling', async () => {
+    const db = pgDb()
+    const eventId = await seedEvent(db.app, 'dead-below-ceiling')
+    await db.migrator`update app.outbox_events set dead_lettered_at = now() where id = ${eventId}::uuid`
+    const claimed = await claimOutboxBatch(db.app, {
+      leaseToken: newId(),
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 5,
+    })
+    expect(claimed).toEqual([])
+  })
+
+  test('the sweep leaves a row out on a live lease alone; the expired lease re-enters its reach', async () => {
+    const db = pgDb()
+    const eventId = await seedEvent(db.app, 'leased-poison')
+    const token = newId()
+    const claimed = await claimOutboxBatch(db.app, {
+      leaseToken: token,
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 2,
+    })
+    expect(claimed.map((event) => event.eventId)).toEqual([eventId])
+    // The row is now at the ceiling but out on a live lease: the in-flight
+    // attempt may still complete, so the sweep passes it over.
+    await db.migrator`update app.outbox_events set attempts = 2 where id = ${eventId}::uuid`
+    let dead = await deadLetterPoisonedEvents(db.app, { maxAttempts: 2 })
+    expect(dead).toEqual([])
+    const row =
+      await db.app`select dead_lettered_at, lease_token from app.outbox_events where id = ${eventId}::uuid`
+    expect(row[0].dead_lettered_at).toBeNull()
+    expect(row[0].lease_token).not.toBeNull()
+    // The lease expires: the next sweep marks it terminal and clears the
+    // lease pair.
+    await db.migrator`
+      update app.outbox_events set lease_until = now() - interval '1 second'
+      where id = ${eventId}::uuid`
+    dead = await deadLetterPoisonedEvents(db.app, { maxAttempts: 2 })
+    expect(dead.map((event) => event.eventId)).toEqual([eventId])
+    const swept =
+      await db.app`select dead_lettered_at, lease_token, lease_until from app.outbox_events where id = ${eventId}::uuid`
+    expect(swept[0].dead_lettered_at).not.toBeNull()
+    expect(swept[0].lease_token).toBeNull()
+    expect(swept[0].lease_until).toBeNull()
+  })
+
+  test('the terminal constraint: a delivered event refuses dead_lettered_at (23514)', async () => {
+    const db = pgDb()
+    const eventId = await seedEvent(db.app, 'delivered-terminal')
+    const token = newId()
+    await claimOutboxBatch(db.app, {
+      leaseToken: token,
+      leaseSeconds: 30,
+      limit: 10,
+      maxAttempts: 5,
+    })
+    await completeOutboxDelivery(db.app, { eventId, attemptNo: 1, leaseToken: token })
+    const error = await db.app`
+      update app.outbox_events set dead_lettered_at = now() where id = ${eventId}::uuid`.catch(
+      (e) => e
+    )
+    expect((error as { code?: string }).code).toBe('23514')
+    expect((error as Error).message).toContain('outbox_events_terminal')
   })
 })

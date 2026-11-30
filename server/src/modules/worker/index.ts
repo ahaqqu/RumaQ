@@ -1,5 +1,9 @@
 import { newId } from '../../domain'
-import { claimOutboxBatch, completeOutboxDelivery } from '../../core/ingest'
+import {
+  claimOutboxBatch,
+  completeOutboxDelivery,
+  deadLetterPoisonedEvents,
+} from '../../core/ingest'
 import type { IngestSql, OutboxSink } from '../../core/ingest'
 import { listPinnedAssets, verifyRegisteredAsset } from '../../core/evidence'
 import type { Logger } from '../../platform/log'
@@ -44,7 +48,14 @@ export interface WorkerLoop {
 }
 
 export function createWorkerLoop(
-  deps: { sql: IngestSql; sink: OutboxSink; leaseSeconds: number; batchLimit: number; log: Logger },
+  deps: {
+    sql: IngestSql
+    sink: OutboxSink
+    leaseSeconds: number
+    batchLimit: number
+    maxAttempts: number
+    log: Logger
+  },
   options: WorkerLoopOptions
 ): WorkerLoop {
   let stopped = false
@@ -61,15 +72,28 @@ export function createWorkerLoop(
   let lastReverifyAt = Number.NEGATIVE_INFINITY
 
   const tick = async (): Promise<void> => {
+    // The poison sweep runs before the claim (W2): an event that burned its
+    // attempts ceiling is dead-lettered — logged as an error, observable in
+    // the row state, re-drivable by a repair migration — instead of being
+    // claimed again, so the queue drains past it.
+    const poisoned = await deadLetterPoisonedEvents(deps.sql, { maxAttempts: deps.maxAttempts })
+    for (const event of poisoned) {
+      deps.log.error('outbox event dead-lettered after the attempts ceiling', {
+        eventId: event.eventId,
+        eventType: event.eventType,
+        attempts: event.attempts,
+      })
+    }
     // The delivery poll: claim due rows under SKIP LOCKED with a fresh
     // fenced lease, deliver at-least-once, record the delivery under the
     // lease (the fence). A failed or crashed delivery leaves the row
     // leased; expiry redelivers. No backoff in Phase 2 — the lease is the
-    // retry clock.
+    // retry clock (bounded by the poison cap above).
     const events = await claimOutboxBatch(deps.sql, {
       leaseToken: newId(),
       leaseSeconds: deps.leaseSeconds,
       limit: deps.batchLimit,
+      maxAttempts: deps.maxAttempts,
     })
     for (const event of events) {
       try {
