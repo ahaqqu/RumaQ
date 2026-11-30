@@ -58,9 +58,12 @@ Board state (Delivery Kanban, checked 2026-11-29): every RumaQ slice item #781�
 
 **Still open inside Phase 2:**
 
-- **Wire-contract cut** — gets its issue at Phase 2 exit; cut once, after R9 (done) and before Phase 4.
-- **Wave E** — the exit evidence: the rollback rehearsal N → N+1 → N repeated with real migrations, then vps V5 (backups).
-- **vps V3** — the nginx site, once a v2 hostname and certificate exist (owner touchpoints: the DNS record and the certificate).
+- **Truth-contract hardening (active)** — the 2026-11-29 review confirmed eleven defects in the merged platform core, every one reproduced as `rumaq_app` on a throwaway PG17 (plus a live proxy probe). The owner scoped remediation to **end-user functionality only**; NFR items are deferred with their IDs. Plan: [v2-phase2-truth-contract-hardening.md](v2-phase2-truth-contract-hardening.md) · tracking issue: [#814](https://github.com/ahaqqu/RumaQ/issues/814) · slices T1 (schema: W4/W5/W6/W7/W9) → T2 (outbox cap: W2) → T3 (source-mode enforcement: W8) → T4 (proxy-aware mutations: W1) → T5 (wire-contract cut: M4) → H1 (vps V3 nginx + proxy verification: M2). One PR per slice; merges held for the owner.
+- **Wire-contract cut** — now slice T5 of the hardening plan (pulled forward: the pipeline lane needs it before any user data exists).
+- **Wave E** — the exit evidence: the rollback rehearsal N → N+1 → N repeated with real migrations, then vps V5 (backups). Deferred with the NFR scope; **M3 (G2 capacity baseline) is an untracked Phase 2 gate and must resurface at Phase 2 exit** (see the plan §4).
+- **vps V3** — the nginx site, once a v2 hostname and certificate exist (owner touchpoints: the DNS record and the certificate); now slice H1, landing with T4's proxy rule.
+
+**Next action:** slice T1 — `20261129000601_truth_hardening.sql` plus the code/test changes of plan §3.T1, in its own PR off `main`, acceptance per plan §3, merge held for the owner.
 
 ## The verification record
 
@@ -171,3 +174,4 @@ Owner inbox note: `docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so
 - 2026-11-29 — Wave C merged: R5 #805 → `02f985a`, the OIDC adapter #807 → `a64bc16`, R6 #806 → `68bd5b2`, the RFC 9207 `iss` fix #810 → `84d5f0b`; AutQ PR #50 → `9c349a9` (staging deployed). The live record closed: AA3 passed end to end (evidence on #786) and AB3 proved decision 22 (evidence on #787); #786 and #787 closed; the owner-action sections AA/AB retired.
 - 2026-11-29 — Wave D merged: R7 #809 → `1b20f97`, R8 #811 → `8a9b3d2`, R9 #812 → `417dfee`; vps V4 activation PR #63 → `1adb9756` and the applier tick enabled and started both v2 units (evidence on vps #63). AD1–AD2 env provisioning ran under delegation; the first real v2 deploy (run `46233676553`, `confirm=rumaq-app`) put R7+R8+R9 live: `/readyz` heads equal at `20261129000506_audit.sql`, the previous artifact kept `.previous` rollback-ready (evidence on #763). AC2 (box sudo-password rotation) marked urgent.
 - 2026-11-29 — This file refreshed for the Phase 2 handoff from the manager session state (docs PR; the owner merges workflow docs).
+- 2026-11-29 — The Phase 2 platform core was reviewed against the plan, design and addendum (session `d5a25ddc`): the v2 suite green from merged `main` (358 pass / 0 fail on real PG17), v1 byte-frozen verified, the host contract and bootstrap read clean — and eleven findings confirmed by ten adversarial probes as `rumaq_app` plus one live proxy probe (children of accepted versions mutable, completions unfrozen, vacuous tile accounting, private evidence on the public read, unnamed approvers, unenforced §5.1 matrix, outbox starvation, the in-band mutation escape, retention starvation, the proxy 403, the unprotected deploy environment). The owner scoped remediation to end-user functionality; this file's **Still open** section now names the program, the plan doc `v2-phase2-truth-contract-hardening.md` carries the durable evidence and slice plan, and tracking issue #814 holds slice statuses on the Delivery Kanban. Merges held for the owner.
