@@ -9,6 +9,7 @@ import {
   listSourceStateEvents,
   setRunMode,
   setSourceVisibility,
+  SourceNotCertifiedError,
 } from './index'
 
 describePg('the source registry', () => {
@@ -125,7 +126,8 @@ describePg('the source registry', () => {
 
   test('a run_mode change writes a source_state_events row and no audit row', async () => {
     const db = pgDb()
-    const { storeSourceId } = await makeSource(db)
+    // Certified: §5.1 refuses scheduled on any other certification state.
+    const { storeSourceId } = await makeSource(db, { certificationState: 'certified' })
     await setRunMode(db.app, {
       storeSourceId,
       to: 'scheduled',
@@ -140,6 +142,48 @@ describePg('the source registry', () => {
     const audits = await db.app`
       select 1 from private.audit_events where subject_id = ${storeSourceId}::uuid`
     expect(audits.length).toBe(0)
+  })
+
+  test('setRunMode refuses scheduled unless the source is certified (§5.1, #814 W8)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000020')
+    const uncertified = await makeSource(db, { certificationState: 'uncertified' })
+    const error = await setRunMode(db.app, {
+      storeSourceId: uncertified.storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(SourceNotCertifiedError)
+    expect((error as Error).message).toContain('uncertified')
+    // The refusal is total: no state event, no mode change.
+    expect(await listSourceStateEvents(db.app, uncertified.storeSourceId)).toHaveLength(0)
+    expect((await getStoreSource(db.app, uncertified.storeSourceId))?.runMode).toBe('manual_only')
+    // A lapsed certification is not certified either.
+    const lapsed = await makeSource(db, { certificationState: 'recertification_required' })
+    const lapsedError = await setRunMode(db.app, {
+      storeSourceId: lapsed.storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(lapsedError).toBeInstanceOf(SourceNotCertifiedError)
+    expect((lapsedError as Error).message).toContain('recertification_required')
+    // The kill switch stays open: leaving scheduled is never gated.
+    const certified = await makeSource(db, { certificationState: 'certified' })
+    await setRunMode(db.app, {
+      storeSourceId: certified.storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 1,
+      actor,
+    })
+    await setRunMode(db.app, {
+      storeSourceId: certified.storeSourceId,
+      to: 'suspended',
+      expectedVersion: 2,
+      actor,
+    })
+    expect((await getStoreSource(db.app, certified.storeSourceId))?.runMode).toBe('suspended')
   })
 
   test('source_state_events and store_certifications deny mutation as rumaq_app (42501)', async () => {

@@ -28,7 +28,7 @@ import { withTenant } from '../../platform/db'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import { registerVerifiedAsset } from '../evidence'
-import { insertPublicationBatch } from './index'
+import { insertPublicationBatch, listCurrentOffers } from './index'
 import {
   BatchNotApprovedError,
   commitPublicationBatch,
@@ -451,6 +451,45 @@ describePg('the publication commit, the withdrawal and the kill switch', () => {
     expect((error as Error).message).toContain('hidden')
     expect(await countItems(db, batch.batchId)).toBe(0)
     expect(await countPointers(db, offer.offerId)).toBe(0)
+  })
+
+  test('the commit refuses a disabled store source (§5.1: it publishes nothing, #814 W8)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db, { runMode: 'disabled' })
+    const offer = await publishableOffer(db, storeSourceId, regionId)
+    const batch = await makeApprovedBatch(db, {
+      items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
+    })
+    const error = await commitPublicationBatch(db.app, {
+      batchId: batch.batchId,
+      expectedManifestHashHex: batch.manifestHashHex,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(VersionNotAcceptableError)
+    expect((error as Error).message).toContain('disabled')
+    expect(await countItems(db, batch.batchId)).toBe(0)
+    expect(await countPointers(db, offer.offerId)).toBe(0)
+    expect(await batchState(db, batch.batchId)).toBe('approved')
+    // The public read shows nothing for the disabled source's offers.
+    const visible = await listCurrentOffers(db.app, {})
+    expect(visible.rows.some((row) => row.offerId === offer.offerId)).toBe(false)
+  })
+
+  test('the commit refuses a suspended store source (§5.1: no new publish, #814 W8)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db, { runMode: 'suspended' })
+    const offer = await publishableOffer(db, storeSourceId, regionId)
+    const batch = await makeApprovedBatch(db, {
+      items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
+    })
+    const error = await commitPublicationBatch(db.app, {
+      batchId: batch.batchId,
+      expectedManifestHashHex: batch.manifestHashHex,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(VersionNotAcceptableError)
+    expect((error as Error).message).toContain('suspended')
+    expect(await countItems(db, batch.batchId)).toBe(0)
+    expect(await countPointers(db, offer.offerId)).toBe(0)
+    expect(await batchState(db, batch.batchId)).toBe('approved')
   })
 
   test('withdrawal happens only through a compensating publication', async () => {

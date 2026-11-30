@@ -156,7 +156,9 @@ export async function commitPublicationBatch(
     // 5. The stored manifest must be the approved item shape.
     const items = parseStoredManifest(batch.manifest, input.batchId)
     // 6. Per-item assertions (read-only): the version accepted, the
-    // revision complete, the source public; the withdrawal address live.
+    // revision complete, the source's run mode publishable (§5.1: disabled
+    // and suspended publish nothing — the kill switches hold at the only
+    // publish site) and the source public; the withdrawal address live.
     for (const item of items) {
       if (item.action === 'publish') {
         const precondition =
@@ -179,6 +181,12 @@ export async function commitPublicationBatch(
           throw new VersionNotAcceptableError(
             item.offerId,
             `its campaign revision is ${precondition.coverageState}, not complete`
+          )
+        }
+        if (precondition.runMode === 'disabled' || precondition.runMode === 'suspended') {
+          throw new VersionNotAcceptableError(
+            item.offerId,
+            `its store source is ${precondition.runMode}, which publishes nothing (design §5.1)`
           )
         }
         if (precondition.publicVisibility !== 'public') {
