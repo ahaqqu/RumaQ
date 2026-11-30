@@ -230,23 +230,27 @@ export interface PublishPrecondition {
   state: string
   coverageState: string
   publicVisibility: string
+  runMode: string
 }
 
 // The commit's per-item read-only assertion (the lineage join): null when
-// the version does not exist at all.
+// the version does not exist at all. run_mode rides along for the §5.1
+// publish gate — disabled/suspended sources publish nothing; certification
+// is deliberately not read here (it gates entering scheduled at setRunMode,
+// not publication).
 export async function findPublishPrecondition(
   sql: PublicationSqlOrTx,
   offerVersionId: string
 ): Promise<PublishPrecondition | null> {
   const rows = await sql`
-    select ov.state, cr.coverage_state, ss.public_visibility
+    select ov.state, cr.coverage_state, ss.public_visibility, ss.run_mode
     from app.offer_versions ov
     join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
     join app.campaigns c on c.id = cr.campaign_id
     join app.store_sources ss on ss.id = c.store_source_id
     where ov.id = ${offerVersionId}::uuid`
   const row = rows[0] as
-    | { state: string; coverage_state: string; public_visibility: string }
+    | { state: string; coverage_state: string; public_visibility: string; run_mode: string }
     | undefined
   if (row === undefined) {
     return null
@@ -255,6 +259,7 @@ export async function findPublishPrecondition(
     state: row.state,
     coverageState: row.coverage_state,
     publicVisibility: row.public_visibility,
+    runMode: row.run_mode,
   }
 }
 

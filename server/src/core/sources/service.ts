@@ -17,6 +17,19 @@ export class ConcurrentSourceChangeError extends Error {
   }
 }
 
+// §5.1: scheduled collection runs "while certified" — entering scheduled is
+// refused for any certification state other than certified. Switching away
+// from scheduled (a kill switch) is never refused.
+export class SourceNotCertifiedError extends Error {
+  readonly name = 'SourceNotCertifiedError'
+
+  constructor(storeSourceId: string, certificationState: string) {
+    super(
+      `store source ${storeSourceId} cannot go scheduled: certification is ${certificationState}, not certified`
+    )
+  }
+}
+
 export interface SourceActor extends TenantActor {}
 
 // The audited visibility action cannot be forgotten (the state-events
@@ -55,6 +68,11 @@ export async function setSourceVisibility(
 
 // The run-mode change writes its source_state_events row (the trigger) and
 // no audit row — there is no generic audit bus (plan Decided reading 8).
+// The §5.1 certification gate: only a certified source may enter
+// `scheduled` (the certification writer stays Phase 5 — until then no
+// source can go scheduled, which is the honest default). A missing source
+// skips the gate: the versioned update below fails it as a concurrent
+// change, exactly as before.
 export async function setRunMode(
   sql: SourcesSql,
   input: {
@@ -66,6 +84,12 @@ export async function setRunMode(
 ): Promise<void> {
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
+      if (input.to === 'scheduled') {
+        const prior = await getStoreSource(tx2, input.storeSourceId)
+        if (prior !== null && prior.certificationState !== 'certified') {
+          throw new SourceNotCertifiedError(input.storeSourceId, prior.certificationState)
+        }
+      }
       const ok = await updateStoreSourceRunMode(tx2, input)
       if (!ok) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)

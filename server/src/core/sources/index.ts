@@ -3,7 +3,12 @@
 // state flows and the R8 kill-switch write path. The visibility read the
 // publication commit composes lives in core/publication (the pointer is
 // publication's table).
-export { setSourceVisibility, setRunMode, ConcurrentSourceChangeError } from './service'
+export {
+  setSourceVisibility,
+  setRunMode,
+  ConcurrentSourceChangeError,
+  SourceNotCertifiedError,
+} from './service'
 export type { SourceActor } from './service'
 export {
   insertRetailer,
