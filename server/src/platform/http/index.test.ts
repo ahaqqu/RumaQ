@@ -57,3 +57,90 @@ describe('the same-origin guard on mutations', () => {
     expect(response.status).toBe(200)
   })
 })
+
+// W1: behind the TLS proxy the socket URL is http://127.0.0.1:<port> and
+// the browser's Origin is the public origin — the guard must accept the
+// deployment's claim (configured origin or the proxy's forwarded pair)
+// while direct loopback calls keep working.
+describe('the same-origin guard behind the TLS proxy (W1)', () => {
+  const socketUrl = 'http://127.0.0.1:8787'
+
+  function proxiedApp(publicOrigin?: string): ReturnType<typeof createBaseApp> {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const app = createBaseApp({ log })
+    app.use(sameOriginMutations({ publicOrigin }))
+    app.post('/mutate', (c) => c.json({ ok: true }))
+    return app
+  }
+
+  it('a mutation from the public origin passes when the proxy forwards its pair', async () => {
+    const response = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://rumaq.example',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'rumaq.example',
+      },
+    })
+    expect(response.status).toBe(200)
+  })
+
+  it('a configured public origin passes without any forwarded header', async () => {
+    const response = await proxiedApp('https://rumaq.example').request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: { origin: 'https://rumaq.example' },
+    })
+    expect(response.status).toBe(200)
+  })
+
+  it('the forwarded pair never vouches for a different origin', async () => {
+    const response = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://evil.example',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'rumaq.example',
+      },
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('a mismatched forwarded pair is refused: the candidate is the pair, not the origin', async () => {
+    const response = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://rumaq.example',
+        'x-forwarded-proto': 'http',
+        'x-forwarded-host': 'rumaq.example',
+      },
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('a malformed forwarded pair is ignored (multi-hop, bad scheme); a direct loopback call still passes', async () => {
+    const multiHop = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://evil.example',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'rumaq.example, evil.example',
+      },
+    })
+    expect(multiHop.status).toBe(403)
+    const badScheme = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://evil.example',
+        'x-forwarded-proto': 'ftp',
+        'x-forwarded-host': 'rumaq.example',
+      },
+    })
+    expect(badScheme.status).toBe(403)
+    // Direct loopback: the Origin equals the socket origin, no proxy headers.
+    const direct = await proxiedApp().request(`${socketUrl}/mutate`, {
+      method: 'POST',
+      headers: { origin: socketUrl },
+    })
+    expect(direct.status).toBe(200)
+  })
+})

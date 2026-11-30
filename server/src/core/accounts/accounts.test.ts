@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import postgres from 'postgres'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import {
   createSessionForIdentity,
@@ -6,6 +7,7 @@ import {
   terminateAllSessionsForUser,
   terminateSession,
 } from './index'
+import { insertUserWithIdentity } from './repository'
 import {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
@@ -16,7 +18,10 @@ import {
 import { createOidcProvider } from '../../platform/auth/oidc'
 import { createLogger } from '../../platform/log'
 import { serveHttp } from '../../platform/http'
+import { withTenant } from '../../platform/db'
 import type { ReadinessReport } from '../../platform/db/migrate'
+import type { ProviderPort } from '../../platform/auth'
+import { newId } from '../../domain'
 import {
   FAKE_ISSUER_CLIENT_ID,
   FAKE_ISSUER_EMAIL,
@@ -492,6 +497,90 @@ describePg('the session spine, lived as rumaq_app', () => {
       expect(rows[0].created_ip).toBe('127.0.0.1')
     } finally {
       await server.stop()
+    }
+  })
+
+  // I6: the concurrent-first-sign-in race, made deterministic. A winner
+  // transaction holds the same identity's row uncommitted; the callback's
+  // insert blocks on the unique key and, once the winner commits, sees
+  // 23505 — the route's one retry must then find the winner and create the
+  // session instead of surfacing the conflict.
+  test('the first-sign-in race: a concurrent winner surfaces as a retried sign-in, not an error (I6)', async () => {
+    const d = db()
+    const raceIdentity = { issuer: ISSUER, subject: 'race-subject', email: 'race@example.test' }
+    const stubProvider: ProviderPort = {
+      authorizationUrl: (_redirectUri, state) =>
+        `https://issuer.test/authorize?state=${encodeURIComponent(state)}`,
+      exchangeCode: async () => raceIdentity,
+    }
+    const raceApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'accounts-test' }),
+      ready: async () => readyReport(),
+      sql: d.app,
+      provider: stubProvider,
+      redirectUri: 'http://rumaq.test/account/callback',
+    })
+    const other = postgres(d.urls.app, {
+      max: 1,
+      connect_timeout: 5,
+      idle_timeout: 5,
+      onnotice() {},
+    })
+    let releaseWinner!: () => void
+    const winnerHold = new Promise<void>((resolve) => {
+      releaseWinner = () => resolve()
+    })
+    let winnerInserted!: () => void
+    const inserted = new Promise<void>((resolve) => {
+      winnerInserted = () => resolve()
+    })
+    const winnerId = newId()
+    const winnerTx = other.begin(async (tx) => {
+      await withTenant(tx, { userId: winnerId }, async () => {
+        await insertUserWithIdentity(tx, { userId: winnerId, identity: raceIdentity })
+      })
+      winnerInserted()
+      await winnerHold
+    })
+    await inserted
+    try {
+      const signin = await raceApp.request('http://rumaq.test/account/signin')
+      const txCookie = signin.headers.get('set-cookie') ?? ''
+      const authorize = new URL(signin.headers.get('location') ?? '')
+      const state = authorize.searchParams.get('state') as string
+      const callbackPromise = raceApp.request(
+        `http://rumaq.test/account/callback?code=race-code&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: txCookie } }
+      )
+      // The callback's identity insert must be genuinely waiting on the
+      // winner's uncommitted unique-key lock before the release: poll the
+      // lock table (visible to every role) rather than sleep-and-hope.
+      const deadline = Date.now() + 5000
+      let waiting = 0
+      while (Date.now() < deadline) {
+        const locks = await d.migrator`select count(*)::int as n from pg_locks where not granted`
+        waiting = (locks[0] as { n: number }).n
+        if (waiting > 0) break
+        await Bun.sleep(10)
+      }
+      expect(waiting).toBeGreaterThan(0)
+      releaseWinner()
+      const callback = await callbackPromise
+      // The retry found the winner's committed row and created this
+      // browser's session: a 303 with the session cookie, not a 500.
+      expect(callback.status).toBe(303)
+      expect(callback.headers.get('set-cookie') ?? '').toContain(`${SESSION_COOKIE}=`)
+      const identities = await d.migrator`
+        select count(*)::int as n from private.auth_identities
+        where issuer = ${raceIdentity.issuer} and subject = ${raceIdentity.subject}`
+      expect((identities[0] as { n: number }).n).toBe(1)
+      const sessions = await d.migrator`
+        select count(*)::int as n from private.sessions where user_id = ${winnerId}::uuid`
+      expect((sessions[0] as { n: number }).n).toBe(1)
+    } finally {
+      releaseWinner()
+      await winnerTx.catch(() => {})
+      await other.end({ timeout: 5 })
     }
   })
 })
