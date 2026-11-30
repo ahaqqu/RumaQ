@@ -283,12 +283,25 @@ export function accountRoutes({
       } catch {
         return c.json({ error: 'sign_in_failed' }, 400)
       }
-      const { token } = await createSessionForIdentity(sql, identity, {
+      const meta = {
         // The binding exists only when the request came through
         // serveHttp; app.request() (tests, generation) has none.
         createdIp: c.env?.server?.requestIP(c.req.raw)?.address ?? null,
         userAgent: c.req.header('user-agent') ?? null,
-      })
+      }
+      // The first-sign-in race (I6): two concurrent callbacks for the same
+      // identity both find no user and both insert — the loser's identity
+      // insert fails on the unique key (23505). The loser only ever sees
+      // 23505 after the winner committed, so one retry re-reads the winner
+      // and inserts only this browser's session.
+      let session
+      try {
+        session = await createSessionForIdentity(sql, identity, meta)
+      } catch (error) {
+        if ((error as { code?: string }).code !== '23505') throw error
+        session = await createSessionForIdentity(sql, identity, meta)
+      }
+      const { token } = session
       c.header('set-cookie', sessionCookie(token))
       c.header('set-cookie', clearedOidcTxCookie(), { append: true })
       return c.redirect('/account/me', 303)

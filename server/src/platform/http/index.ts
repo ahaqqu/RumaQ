@@ -27,6 +27,31 @@ export function privateNoStore(): MiddlewareHandler {
 
 const SAFE_METHOD_RE = /^(GET|HEAD|OPTIONS)$/
 
+export interface SameOriginOptions {
+  // The deployment's public origin (env-provided per unit: web-api's
+  // RUMAQ_PUBLIC_ORIGIN, e.g. https://rumaq.example). Behind the TLS
+  // proxy the socket URL is http://127.0.0.1:<port> — never the browser's
+  // origin — so the configured value is what an Origin header is compared
+  // against there. Passed in origin form (scheme://host[:port]).
+  publicOrigin?: string
+}
+
+// The proxy's own claim of the public origin (W1): nginx terminates TLS
+// and sets X-Forwarded-Proto/Host from its view of the request. Trusted
+// because the server binds loopback (serveHttp: hostname 127.0.0.1 — the
+// only peers are the co-located proxy and local processes) and because a
+// browser cannot set these headers on a cross-site request, so they never
+// weaken the property the Origin comparison carries. A comma means
+// append-style multi-hop headers from somewhere else: ambiguous, refused.
+function forwardedOrigin(proto: string | undefined, host: string | undefined): string | null {
+  const p = proto?.trim().toLowerCase()
+  const h = host?.trim().toLowerCase()
+  if (p === undefined || h === undefined || p === '' || h === '') return null
+  if (p !== 'http' && p !== 'https') return null
+  if (p.includes(',') || h.includes(',')) return null
+  return `${p}://${h}`
+}
+
 // R5's Origin rule (issue #786). Design §8 item 7 names hono/csrf, but
 // hono 4.13.22's csrf only inspects form/multipart/text content types
 // (dist/middleware/csrf/index.js:98-101) — a JSON mutation with a
@@ -37,18 +62,39 @@ const SAFE_METHOD_RE = /^(GET|HEAD|OPTIONS)$/
 // request's own origin. A mutation with no origin evidence is
 // rejected: fail closed.
 //
+// Behind a TLS proxy the request's own origin is the socket URL
+// (http://127.0.0.1:<port>) while the browser sends the public origin —
+// comparing against the socket URL alone 403s every mutation (W1). The
+// accepted set is therefore: the configured public origin, the proxy's
+// forwarded pair, and the socket origin (direct loopback calls keep
+// working). Loopback-only binding is what makes the forwarded pair
+// trustworthy; the H1 unit writes both headers itself.
+//
 // The internal API (R7) is skipped: /internal/ paths are bearer-token,
 // loopback-only, and carry no ambient credential — CSRF does not apply
 // (plan-R7 Decided reading 12). A pipeline client sends no Origin and no
 // Sec-Fetch-Site and must not be 403'd for it; the internal module's own
 // middlewares refuse instead (socket-peer loopback, timing-safe bearer).
-export function sameOriginMutations(): MiddlewareHandler {
+export function sameOriginMutations(options: SameOriginOptions = {}): MiddlewareHandler {
   return async (c, next) => {
     if (c.req.path.startsWith('/internal/')) return next()
     if (SAFE_METHOD_RE.test(c.req.method)) return next()
     const origin = c.req.header('origin')
-    if (origin === undefined && c.req.header('sec-fetch-site') === 'same-origin') return next()
-    if (origin !== undefined && origin === new URL(c.req.url).origin) return next()
+    if (origin === undefined) {
+      if (c.req.header('sec-fetch-site') === 'same-origin') return next()
+      return c.json({ error: 'cross_origin' }, 403)
+    }
+    const forwarded = forwardedOrigin(
+      c.req.header('x-forwarded-proto'),
+      c.req.header('x-forwarded-host')
+    )
+    if (
+      (options.publicOrigin !== undefined && origin === options.publicOrigin) ||
+      (forwarded !== null && origin === forwarded) ||
+      origin === new URL(c.req.url).origin
+    ) {
+      return next()
+    }
     return c.json({ error: 'cross_origin' }, 403)
   }
 }

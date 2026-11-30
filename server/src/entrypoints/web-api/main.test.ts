@@ -59,6 +59,15 @@ describe('web-api start env parsing', () => {
     ).rejects.toThrow('RUMAQ_OIDC_ISSUER')
   })
 
+  test('a bad RUMAQ_PUBLIC_ORIGIN is named in the rejection (W1 knob)', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PUBLIC_ORIGIN: 'not-a-url',
+      })
+    ).rejects.toThrow('RUMAQ_PUBLIC_ORIGIN')
+  })
+
   // The delete-capable variables never reach the Internet-facing unit: the
   // strict schema rejects every RUMAQ_R2_* and RUMAQ_RETENTION_* key.
   test('RUMAQ_R2_ENDPOINT is rejected and named: the storage variables are not web-api env', async () => {

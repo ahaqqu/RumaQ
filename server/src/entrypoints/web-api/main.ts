@@ -23,6 +23,11 @@ export const webApiEnv = v.strictObject({
   // Presence mounts internalRoutes; absence leaves /internal/* at the app's
   // 404. No other key pairs with it.
   RUMAQ_INGEST_TOKEN_HASH: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
+  // The public origin the Origin guard compares against behind the TLS
+  // proxy (W1): scheme://host[:port], origin form. Optional — a direct
+  // loopback run needs none; the proxy unit sets it. Normalized to its
+  // origin at wiring (a path or query is dropped, never compared).
+  RUMAQ_PUBLIC_ORIGIN: v.optional(v.pipe(v.string(), v.url())),
 })
 
 export type WebApiEnvInput = Record<string, string | undefined>
@@ -52,6 +57,10 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
     sql,
     provider,
     redirectUri: parsed.RUMAQ_OIDC_REDIRECT_URI,
+    publicOrigin:
+      parsed.RUMAQ_PUBLIC_ORIGIN === undefined
+        ? undefined
+        : new URL(parsed.RUMAQ_PUBLIC_ORIGIN).origin,
     internal:
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH }
