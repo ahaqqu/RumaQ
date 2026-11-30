@@ -1,4 +1,5 @@
 import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import type { CommandKind } from '../../contract'
 
 // The runs tables' only SQL home (architecture rule R3). No R7 table carries
 // a tenant key, so no withTenant anywhere (the evidence precedent).
@@ -9,10 +10,11 @@ export type RunsTx = TransactionSql
 export type RunsSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
 
-// The five-command vocabulary (the route picklist and the migration's
-// CHECK enforce it on their sides; this type is the code-side face).
-// Storage stays text — this only narrows what the code may write.
-export type CommandKind = 'discover' | 'extract' | 'reprocess' | 'review' | 'publish'
+// The five-command vocabulary is kernel-first at the wire-contract cut
+// (contract/runs.ts's commandKindSchema — the ingest wire validates it and
+// this type is its code-side face). Storage stays text — this only narrows
+// what the code may write; the migration's CHECK enforces the same set.
+export type { CommandKind }
 
 export interface RunRow {
   id: string

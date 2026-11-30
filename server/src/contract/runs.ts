@@ -35,3 +35,11 @@ export const runTransitions = {
   failed: [],
   cancelled: [],
 } as const satisfies TransitionTable<RunState>
+
+// The command vocabulary the ingest wire carries (design §5.2's commands):
+// the five pipeline verbs. Kernel-first at the wire-contract cut: core/runs
+// derives its CommandKind type from this schema and the frozen wire
+// fixtures name the same values, so the pipeline and the server validate
+// one vocabulary.
+export const commandKindSchema = picklist(['discover', 'extract', 'reprocess', 'review', 'publish'])
+export type CommandKind = InferOutput<typeof commandKindSchema>

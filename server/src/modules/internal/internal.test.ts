@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { noopLogger } from '../../platform/log'
 import { sha256Hex } from '../../platform/crypto'
@@ -370,5 +372,40 @@ describe('the internal routes without deps', () => {
     )
     expect(response.status).toBe(500)
     expect(await response.json()).toEqual({ error: 'internal' })
+  })
+})
+
+describePg('the frozen wire fixtures are the requests the routes accept (M4)', () => {
+  const fixturesDir = join(import.meta.dir, '..', '..', 'contract', 'fixtures', 'internal')
+  const readFixture = (name: string): unknown =>
+    JSON.parse(readFileSync(join(fixturesDir, name), 'utf8'))
+
+  test('the ingest fixture body is accepted by the route, and the response has the frozen shape', async () => {
+    const response = await postIngest({
+      body: readFixture('ingest-run-request.json'),
+      key: `fixture-ingest-${randomBytes(8).toString('hex')}`,
+    })
+    expect(response.status).toBe(201)
+    const body = (await response.json()) as { runId: string; status: string }
+    expect(Object.keys(body).sort()).toEqual(['runId', 'status'])
+    expect(body.status).toBe('queued')
+  })
+
+  test('the advance fixture body is accepted by the state route', async () => {
+    const ingest = await postIngest({ key: `fixture-advance-${randomBytes(8).toString('hex')}` })
+    const { runId } = (await ingest.json()) as { runId: string }
+    const response = await fetchWithPeer(
+      internalApp(),
+      new Request(`http://127.0.0.1/internal/v1/runs/${runId}/state`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...bearer },
+        body: JSON.stringify(readFixture('advance-run-request.json')),
+      }),
+      '127.0.0.1'
+    )
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { runId: string; status: string }
+    expect(body.runId).toBe(runId)
+    expect(body.status).toBe('discovering')
   })
 })
