@@ -37,6 +37,11 @@ export async function registerCampaign(
     sourceCampaignRef: string
     revisionManifest: unknown
     discoveredPages: number
+    // The manifest's tile declaration (#814 W6): the completeness trigger
+    // requires it, so a revision cannot complete without declaring how many
+    // tiles discovery found. Nullable at the column (direct SQL may declare
+    // later), required by the trigger at completion time.
+    discoveredTiles: number | null
   }
 ): Promise<{ campaignId: string; revisionId: string }> {
   const campaignId = newId()
@@ -53,6 +58,7 @@ export async function registerCampaign(
       revisionNo: 1,
       manifest: input.revisionManifest,
       discoveredPages: input.discoveredPages,
+      discoveredTiles: input.discoveredTiles,
     })
   })
   return { campaignId, revisionId }

@@ -128,6 +128,7 @@ export async function makeCompleteCampaign(
       product: opts.manifestProduct ?? 'fixture-product',
     },
     discoveredPages: pages,
+    discoveredTiles: pages * tilesPerPage,
   })
   const pageIds: string[] = []
   for (let page = 1; page <= pages; page++) {

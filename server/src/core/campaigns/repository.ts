@@ -31,24 +31,30 @@ export async function insertCampaignRevision(
     revisionNo,
     manifest,
     discoveredPages,
+    discoveredTiles,
   }: {
     id: string
     campaignId: string
     revisionNo: number
     manifest: unknown
     discoveredPages: number
+    // The manifest's tile declaration (#814 W6): the completeness trigger
+    // refuses a revision that has not declared one, so "every printed priced
+    // tile is accounted" is a constraint against a declared number.
+    discoveredTiles: number | null
   }
 ): Promise<void> {
   await sql`
     insert into app.campaign_revisions
-      (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages)
+      (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages, discovered_tiles)
     values (
       ${id}::uuid,
       ${campaignId}::uuid,
       ${revisionNo}::int,
       ${sql.json(manifest as JSONValue)}::jsonb,
       'discovered'::app.campaign_revision_state,
-      ${discoveredPages}::int
+      ${discoveredPages}::int,
+      ${discoveredTiles ?? null}::int
     )`
 }
 

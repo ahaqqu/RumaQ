@@ -199,6 +199,7 @@ describePg('the current-offer read (design §4.3, R9)', () => {
       sourceCampaignRef: `fixture-campaign-${newId()}`,
       revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
       discoveredPages: 1,
+      discoveredTiles: 1,
     })
     const { pageId } = await capturePage(db.app, storage, {
       revisionId,
@@ -521,5 +522,60 @@ describePg('the current-offer read (design §4.3, R9)', () => {
       now: new Date('2026-11-29T17:00:00.000Z'),
     })
     expect(after.nextTransitionAt).toBe('2026-11-30T17:00:00.000Z')
+  })
+
+  test('private evidence — the public read serves public evidence only (#814 W7)', async () => {
+    const db = pgDb()
+    const source = await makeSource(db)
+    const campaign = await makeCompleteCampaign(db, storage, {
+      storeSourceId: source.storeSourceId,
+    })
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: campaign.tileIds[0] })
+    const offerVersionId = newId()
+    await insertOfferVersion(db.app, {
+      id: offerVersionId,
+      offerId,
+      offerSeq: 1,
+      campaignRevisionId: campaign.revisionId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 12000 })
+    await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: source.regionId })
+    const publicAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(610),
+      mimeType: 'image/webp',
+      kind: 'offer_version',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: publicAsset.sha256Hex })
+    // A private asset (a raw spool artifact) rides the same version — both
+    // rows are inserted pre-acceptance, the only window children allow.
+    const privateAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(611),
+      mimeType: 'application/json',
+      kind: 'spool',
+      visibility: 'private',
+    })
+    await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: privateAsset.sha256Hex })
+    await submitOfferVersionForReview(db.app, { offerVersionId, expectedVersion: 1 })
+    await db.app.begin((tx) =>
+      withTenant(tx, syntheticActor('000000000017'), (tx2) =>
+        acceptOfferVersion(tx2, {
+          offerVersionId,
+          decidedBy: syntheticActor('000000000017').userId,
+        })
+      )
+    )
+    const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
+      items: [{ offerId, offerVersionId, action: 'publish' }],
+    })
+    await commitPublicationBatch(db.app, { batchId, expectedManifestHashHex: manifestHashHex })
+    const set = await listCurrentOffers(db.app, { asOf: '2026-11-29' })
+    const rows = rowsFor(set, offerId)
+    expect(rows.length).toBe(1)
+    expect(rows[0]?.evidenceSha256Hex).toEqual([publicAsset.sha256Hex])
   })
 })

@@ -366,7 +366,7 @@ export async function listCurrentOffers(
         coalesce(array_agg(distinct r.retailer_region_id)
                  filter (where r.retailer_region_id is not null), '{}') as region_ids,
         coalesce(array_agg(distinct encode(e.sha256, 'hex'))
-                 filter (where e.sha256 is not null), '{}') as evidence_sha256_hex
+                 filter (where ea.sha256 is not null), '{}') as evidence_sha256_hex
       from app.published_current pc
       join app.offer_versions ov on ov.id = pc.offer_version_id
       join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
@@ -375,6 +375,10 @@ export async function listCurrentOffers(
       join app.offer_version_prices p on p.offer_version_id = ov.id
       left join app.offer_version_regions r on r.offer_version_id = ov.id
       left join app.offer_version_evidence e on e.offer_version_id = ov.id
+      -- The public read serves public evidence only (#814 W7): a private
+      -- asset (a raw spool artifact) never appears as a published claim's
+      -- evidence, whatever its rows say.
+      left join app.evidence_assets ea on ea.sha256 = e.sha256 and ea.visibility = 'public'
       where pc.withdrawn_at is null
         and ov.state = 'accepted'
         and ov.valid_during @> coalesce(
