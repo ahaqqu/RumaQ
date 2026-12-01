@@ -5,11 +5,11 @@ name: CI
 on:
   pull_request:
     # main, and the v2 slice stack: slice N+1 targets slice N's branch
-    # (v2-phase2/**), so each pull request shows only its own diff and still
+    # (v2-phase*/**), so each pull request shows only its own diff and still
     # gets this gate. deploy.yml is unchanged: nothing deploys from a pull request.
     branches:
       - main
-      - "v2-phase2/**"
+      - "v2-phase*/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

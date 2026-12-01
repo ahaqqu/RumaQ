@@ -76,6 +76,8 @@ expect 'mixed runs'           run  docs/API.md backend/src/lib/scrape.ts
 expect 'markdown beside code' run  backend/src/lib/README.md backend/src/lib/scrape.ts
 expect 'server skips'         skip server/src/index.ts server/bun.lock server/package.json
 expect 'server beside backend runs' run server/src/index.ts backend/src/apps/api.ts
+expect 'web skips'            skip web/src/App.tsx web/bun.lock web/package.json
+expect 'web beside backend runs'    run web/src/App.tsx backend/src/apps/api.ts
 expect 'empty set runs'       run  ''
 
 # --- the verdict protocol itself (audit M1) ---

@@ -14,6 +14,7 @@ backend/.dev.vars
 backend/wrangler.toml
 scripts
 server
+web
 **/.DS_Store
 *.local
 **/__pycache__

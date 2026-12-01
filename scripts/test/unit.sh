@@ -69,6 +69,27 @@ run_server() {
   return "$status"
 }
 
+# run_web — the v2 web suite (Phase 3, #764): `vp test` inside web/.
+# In P3-1 (before P3-2 creates web/package.json), `all` guards this call on
+# web/package.json existing; explicit `unit web` fails cleanly if absent.
+run_web() {
+  if [ ! -f "$ROOT_DIR/web/package.json" ]; then
+    echo "  FAIL  unit web: web/package.json not found" >&2
+    exit 1
+  fi
+  if $interactive; then
+    (cd "$ROOT_DIR/web" && bunx vp test "$@")
+    return $?
+  fi
+  local args=("$@")
+  local have_reporter=false
+  for arg in "${args[@]}"; do
+    case "$arg" in --reporter | --reporter=*) have_reporter=true ;; esac
+  done
+  $have_reporter || args+=(--reporter=dot)
+  (cd "$ROOT_DIR/web" && q_run web "$ROOT_DIR/test-results/unit-web.log" bunx vp test "${args[@]}")
+}
+
 case "$WORKSPACE" in
   frontend)
     # frontend-dom (api.test.js) runs on the default forks pool — see
@@ -82,13 +103,19 @@ case "$WORKSPACE" in
   server)
     run_server "$@"
     ;;
+  web)
+    run_web "$@"
+    ;;
   all)
     run frontend --project frontend --project frontend-dom "$@"
     run backend --project backend "$@"
     run_server "$@"
+    if [ -f "$ROOT_DIR/web/package.json" ]; then
+      run_web "$@"
+    fi
     ;;
   *)
-    echo "Usage: $0 [frontend|backend|server|all] [vitest args...]"
+    echo "Usage: $0 [frontend|backend|server|web|all] [vitest args...]"
     exit 1
     ;;
 esac

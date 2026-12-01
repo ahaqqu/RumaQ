@@ -96,6 +96,10 @@ expect frontend 'server source skips'      skip server/src/entrypoints/web-api/m
 expect frontend 'server beside docs skips' skip docs/API.md server/package.json
 expect frontend 'server beside frontend source runs' \
   run server/src/index.ts frontend/src/App.tsx
+expect frontend 'web source skips'         skip web/src/App.tsx
+expect frontend 'web beside docs skips'    skip docs/API.md web/package.json
+expect frontend 'web beside frontend source runs' \
+  run web/src/App.tsx frontend/src/App.tsx
 expect frontend 'empty set runs'         run  ''
 
 # --- backend suite ---
@@ -114,6 +118,9 @@ expect backend 'test runner runs'       run  scripts/test/unit.sh
 expect backend 'server source skips'       skip server/src/platform/db/sql.ts
 expect backend 'server beside backend source runs' \
   run server/src/index.ts backend/src/apps/api.ts
+expect backend 'web source skips'          skip web/src/App.tsx
+expect backend 'web beside backend source runs' \
+  run web/src/App.tsx backend/src/apps/api.ts
 expect backend 'empty set runs'         run  ''
 
 # --- server suite (v2): server/, scripts/, root manifests and unknown paths
@@ -132,8 +139,35 @@ expect server 'backend source skips'       skip backend/src/apps/api.ts
 expect server 'frontend source skips'      skip frontend/src/App.tsx
 expect server 'contract source skips'      skip contract/src/index.ts
 expect server 'codegen tool skips'         skip tools/codegen/src/main.ts
+expect server 'web source skips'           skip web/src/App.tsx
+expect server 'web beside server runs'     run  web/src/App.tsx server/src/index.ts
 expect server 'docs beside server runs'    run  docs/API.md server/src/index.ts
 expect server 'empty set runs'             run  ''
+
+# --- web suite (v2): web/, server/openapi/web-api.json, scripts/, root
+# manifests and unknown paths run it; docs, v1 workspaces, codegen tools and
+# the rest of server/ cannot reach it ---
+expect web 'web source runs'               run  web/src/App.tsx
+expect web 'web lockfile runs'             run  web/bun.lock
+expect web 'web-api spec runs'             run  server/openapi/web-api.json
+expect web 'test runner runs'              run  scripts/test/unit.sh
+expect web 'workflow runs'                 run  .github/workflows/ci.yml
+expect web 'root manifest runs'            run  package.json
+expect web 'unknown path runs'             run  LICENSE
+expect web 'docs page skips'               skip docs/API.md
+expect web 'skill skips'                   skip .agents/skills/code-audit/SKILL.md
+expect web 'automation skips'              skip automation/docker-compose.yml
+expect web 'root markdown skips'           skip README.md
+expect web 'backend source skips'          skip backend/src/apps/api.ts
+expect web 'frontend source skips'         skip frontend/src/App.tsx
+expect web 'contract source skips'         skip contract/src/index.ts
+expect web 'codegen tool skips'            skip tools/codegen/src/main.ts
+expect web 'server source skips'           skip server/src/index.ts
+expect web 'internal spec skips'           skip server/openapi/internal.json
+expect web 'docs beside web runs'          run  docs/API.md web/src/App.tsx
+expect web 'server beside web-api spec runs' \
+  run server/src/index.ts server/openapi/web-api.json
+expect web 'empty set runs'                run  ''
 
 # --- the verdict protocol itself (audit M1) ---
 expect_error 'bad suite errors' bad-suite
