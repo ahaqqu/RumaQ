@@ -4,8 +4,12 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
-import { listCurrentOffers, type CurrentOfferRead } from '../../core/publication'
-import type { Sql } from '../../core/accounts'
+import { noopLogger, type Logger } from '../../platform/log'
+import {
+  listCurrentOffers,
+  type CurrentOfferRead,
+  type PublicationSql,
+} from '../../core/publication'
 
 export interface PublicSsrHead {
   title: string
@@ -247,8 +251,9 @@ function parsePublicQueryParams(c: Context):
 }
 
 export interface WebRoutesOptions {
-  sql: Sql
+  sql: PublicationSql
   webDistDir: string
+  log?: Logger
   now?: () => Date
   loadCurrentOffers?: (opts: { retailerRegionId?: string; now?: Date }) => Promise<{
     rows: CurrentOfferRead[]
@@ -259,6 +264,7 @@ export interface WebRoutesOptions {
 export function webRoutes({
   sql,
   webDistDir,
+  log = noopLogger,
   now = () => new Date(),
   loadCurrentOffers = ({ retailerRegionId, now: currentNow }) =>
     listCurrentOffers(sql, { retailerRegionId, now: currentNow }),
@@ -377,6 +383,54 @@ export function webRoutes({
     app.get(csrPath, servePrivateCsrShell)
   }
 
+  async function renderSsrResponse(
+    c: Context,
+    renderer: WebRendererBundle,
+    input: Omit<PublicSsrInput, 'status'>,
+    status: 200 | 404,
+    headers: Record<string, string>
+  ): Promise<Response> {
+    try {
+      const rendered = await renderer.renderPublicPage({
+        ...input,
+        status,
+      })
+      return c.html(rendered.html, status, headers)
+    } catch (error) {
+      log.error('public SSR render failed', {
+        path: input.head.canonicalPath,
+        status,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
+    }
+  }
+
+  async function renderInvalidIdNotFound(c: Context, head: PublicSsrHead): Promise<Response> {
+    try {
+      const renderer = await loadWebRenderer(rootDir)
+      return await renderSsrResponse(
+        c,
+        renderer,
+        {
+          url: '/404',
+          locale: 'id',
+          dehydratedState: null,
+          head,
+          manifest: renderer.manifest,
+        },
+        404,
+        { 'cache-control': 'no-store' }
+      )
+    } catch (error) {
+      log.error('public SSR renderer load failed', {
+        path: head.canonicalPath,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
+    }
+  }
+
   // Helper for single-hop public SSR routes (zero cookies read)
   async function handlePublicSsr(
     c: Context,
@@ -399,23 +453,37 @@ export function webRoutes({
     }
 
     const currentNow = now()
-    const [renderer, offerSet] = await Promise.all([
-      loadWebRenderer(rootDir),
-      loadCurrentOffers({ retailerRegionId: params.regionId, now: currentNow }),
-    ])
+    let renderer: WebRendererBundle
+    let offerSet: { rows: CurrentOfferRead[]; nextTransitionAt: string }
+    try {
+      ;[renderer, offerSet] = await Promise.all([
+        loadWebRenderer(rootDir),
+        loadCurrentOffers({ retailerRegionId: params.regionId, now: currentNow }),
+      ])
+    } catch (error) {
+      log.error('public SSR data or renderer load failed', {
+        path: opts.canonicalPath,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
+    }
     const groupedOffers = groupCurrentOffers(offerSet.rows)
     const outcome = opts.load(groupedOffers, offerSet.nextTransitionAt)
 
     if (outcome.status === 404) {
-      const rendered404 = await renderer.renderPublicPage({
-        url: opts.canonicalPath,
-        locale: params.locale,
-        dehydratedState: buildDehydratedQueryState(opts.queryKey, outcome.data),
-        head: opts.head,
-        manifest: renderer.manifest,
-        status: 404,
-      })
-      return c.html(rendered404.html, 404, { 'cache-control': 'no-store' })
+      return renderSsrResponse(
+        c,
+        renderer,
+        {
+          url: opts.canonicalPath,
+          locale: params.locale,
+          dehydratedState: buildDehydratedQueryState(opts.queryKey, outcome.data),
+          head: opts.head,
+          manifest: renderer.manifest,
+        },
+        404,
+        { 'cache-control': 'no-store' }
+      )
     }
 
     const stateHash = sha256Hex(
@@ -438,23 +506,29 @@ export function webRoutes({
       return new Response(null, { status: 304, headers: cacheHeaders })
     }
 
-    const canonicalUrl =
-      params.regionId !== undefined
-        ? `${opts.canonicalPath}?regionId=${params.regionId}&lang=${params.locale}`
-        : opts.canonicalPath
-    try {
-      const rendered = await renderer.renderPublicPage({
+    const search = new URLSearchParams()
+    if (params.regionId !== undefined) {
+      search.set('regionId', params.regionId)
+    }
+    if (params.locale !== 'id') {
+      search.set('lang', params.locale)
+    }
+    const query = search.toString()
+    const canonicalUrl = query ? `${opts.canonicalPath}?${query}` : opts.canonicalPath
+
+    return renderSsrResponse(
+      c,
+      renderer,
+      {
         url: canonicalUrl,
         locale: params.locale,
         dehydratedState: buildDehydratedQueryState(opts.queryKey, outcome.data),
         head: opts.head,
         manifest: renderer.manifest,
-        status: 200,
-      })
-      return c.html(rendered.html, 200, cacheHeaders)
-    } catch {
-      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
-    }
+      },
+      200,
+      cacheHeaders
+    )
   }
 
   app.get('/', (c) =>
@@ -501,20 +575,11 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      const renderer = await loadWebRenderer(rootDir)
-      const rendered404 = await renderer.renderPublicPage({
-        url: `/campaigns/${id}`,
-        locale: 'id',
-        dehydratedState: null,
-        head: {
-          title: 'Kampanye Tidak Ditemukan — RumaQ',
-          description: 'Kampanye tidak ditemukan.',
-          canonicalPath: `/campaigns/${id}`,
-        },
-        manifest: renderer.manifest,
-        status: 404,
+      return renderInvalidIdNotFound(c, {
+        title: 'Kampanye Tidak Ditemukan — RumaQ',
+        description: 'Kampanye tidak ditemukan.',
+        canonicalPath: '/campaigns',
       })
-      return c.html(rendered404.html, 404, { 'cache-control': 'no-store' })
     }
     return handlePublicSsr(c, {
       canonicalPath: `/campaigns/${id}`,
@@ -544,20 +609,11 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      const renderer = await loadWebRenderer(rootDir)
-      const rendered404 = await renderer.renderPublicPage({
-        url: `/products/${id}`,
-        locale: 'id',
-        dehydratedState: null,
-        head: {
-          title: 'Produk Tidak Ditemukan — RumaQ',
-          description: 'Produk tidak ditemukan.',
-          canonicalPath: `/products/${id}`,
-        },
-        manifest: renderer.manifest,
-        status: 404,
+      return renderInvalidIdNotFound(c, {
+        title: 'Produk Tidak Ditemukan — RumaQ',
+        description: 'Produk tidak ditemukan.',
+        canonicalPath: '/products',
       })
-      return c.html(rendered404.html, 404, { 'cache-control': 'no-store' })
     }
     return handlePublicSsr(c, {
       canonicalPath: `/products/${id}`,

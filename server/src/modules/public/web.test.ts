@@ -188,9 +188,17 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(campaignMissing.status).toBe(404)
     expect(campaignMissing.headers.get('cache-control')).toBe('no-store')
 
-    const campaignBadId = await app.request('http://rumaq.test/campaigns/not-a-uuid')
+    const campaignBadId = await app.request('http://rumaq.test/campaigns/not-a-uuid-probe')
     expect(campaignBadId.status).toBe(404)
     expect(campaignBadId.headers.get('cache-control')).toBe('no-store')
+    const badIdHtml = await campaignBadId.text()
+    expect(badIdHtml).toContain('data-url="/404"')
+    expect(badIdHtml).not.toContain('not-a-uuid-probe')
+
+    // Locale query param (?lang=en) preserved in canonicalUrl even without regionId
+    const enHome = await app.request('http://rumaq.test/?lang=en')
+    expect(enHome.status).toBe(200)
+    expect(await enHome.text()).toContain('data-url="/?lang=en"')
 
     // Product detail 200 vs unknown UUID 404 no-store
     const productOk = await app.request(`http://rumaq.test/products/${offerId}`)
@@ -255,6 +263,13 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     })
     // Temporarily write a throwing SSR module in a separate dist dir
     const errDist = createTempWebDist()
+    const errorCalls: Array<{ msg: string; fields?: Record<string, unknown> }> = []
+    const spyLog = {
+      ...noopLogger,
+      error: (msg: string, fields?: Record<string, unknown>) => {
+        errorCalls.push({ msg, fields })
+      },
+    }
     try {
       writeFileSync(
         join(errDist, 'ssr', 'entry-server.js'),
@@ -263,6 +278,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       const errApp = webRoutes({
         sql: dummySql,
         webDistDir: errDist,
+        log: spyLog,
         loadCurrentOffers: async () => ({
           rows: [],
           nextTransitionAt: '2026-12-01T17:00:00.000Z',
@@ -271,6 +287,11 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       const res = await errApp.request('http://rumaq.test/')
       expect(res.status).toBe(500)
       expect(res.headers.get('cache-control')).toBe('no-store')
+
+      const res404Err = await errApp.request('http://rumaq.test/campaigns/not-a-uuid')
+      expect(res404Err.status).toBe(500)
+      expect(res404Err.headers.get('cache-control')).toBe('no-store')
+      expect(errorCalls.length).toBe(2)
     } finally {
       rmSync(errDist, { recursive: true, force: true })
     }

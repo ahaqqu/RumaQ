@@ -53,7 +53,7 @@ export function buildWebApiApp({
   app.route('/', publicRoutes({ ready }))
   app.route('/', accountRoutes({ sql, provider, redirectUri }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
-    app.route('/', webRoutes({ sql, webDistDir }))
+    app.route('/', webRoutes({ sql, webDistDir, log }))
   }
   return app
 }
