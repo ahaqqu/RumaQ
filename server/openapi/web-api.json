@@ -185,6 +185,3054 @@
         }
       }
     },
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "getApiV1Meta",
+        "description": "Public catalog metadata: enabled public retailers, their regions, store sources, and real last-checked timestamps.",
+        "responses": {
+          "200": {
+            "description": "Public retailer, region, and store source directory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asOf": {
+                      "type": "string"
+                    },
+                    "nextTransitionAt": {
+                      "type": "string"
+                    },
+                    "enabledPublicStoreCount": {
+                      "type": "number"
+                    },
+                    "retailers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "regions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "code",
+                                "name"
+                              ]
+                            }
+                          },
+                          "storeSources": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "regionId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "storeCode": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "lastCheckedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "regionId",
+                                "storeCode",
+                                "name",
+                                "lastCheckedAt"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "slug",
+                          "name",
+                          "regions",
+                          "storeSources"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "nextTransitionAt",
+                    "enabledPublicStoreCount",
+                    "retailers"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/home": {
+      "get": {
+        "operationId": "getApiV1Home",
+        "description": "Single-hop home feed for the selected region: verified offer count, ending-soon offers, newly approved offers, and current campaigns.",
+        "responses": {
+          "200": {
+            "description": "Home feed for the requested region and effective Jakarta date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "type": "object",
+                      "properties": {
+                        "regionId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "regionName": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "enabledPublicStoreCount": {
+                          "type": "number"
+                        },
+                        "asOf": {
+                          "type": "string"
+                        },
+                        "nextTransitionAt": {
+                          "type": "string"
+                        },
+                        "lastCheckedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "verifiedOfferCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "regionId",
+                        "regionName",
+                        "enabledPublicStoreCount",
+                        "asOf",
+                        "nextTransitionAt",
+                        "lastCheckedAt",
+                        "verifiedOfferCount"
+                      ]
+                    },
+                    "endingSoon": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "publishedByBatchId": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sizeLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "packLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "categorySlug": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "brand",
+                              "sizeLabel",
+                              "packLabel",
+                              "variant",
+                              "categorySlug"
+                            ]
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
+                          "validUntilInclusive": {
+                            "type": "string"
+                          },
+                          "memberRequired": {
+                            "type": "boolean"
+                          },
+                          "multiBuyQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "multiBuyTotal": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quantityLimit": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "printed_original",
+                                  "dated_prior_approved"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceAmount": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "regionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            }
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "publishedByBatchId",
+                          "campaignId",
+                          "campaignRevisionId",
+                          "campaignTitle",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "product",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "memberRequired",
+                          "multiBuyQuantity",
+                          "multiBuyTotal",
+                          "quantityLimit",
+                          "referenceBasis",
+                          "referenceAmount",
+                          "prices",
+                          "regionIds",
+                          "evidence",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "newlyApproved": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "publishedByBatchId": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sizeLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "packLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "categorySlug": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "brand",
+                              "sizeLabel",
+                              "packLabel",
+                              "variant",
+                              "categorySlug"
+                            ]
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
+                          "validUntilInclusive": {
+                            "type": "string"
+                          },
+                          "memberRequired": {
+                            "type": "boolean"
+                          },
+                          "multiBuyQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "multiBuyTotal": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quantityLimit": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "printed_original",
+                                  "dated_prior_approved"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceAmount": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "regionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            }
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "publishedByBatchId",
+                          "campaignId",
+                          "campaignRevisionId",
+                          "campaignTitle",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "product",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "memberRequired",
+                          "multiBuyQuantity",
+                          "multiBuyTotal",
+                          "quantityLimit",
+                          "referenceBasis",
+                          "referenceAmount",
+                          "prices",
+                          "regionIds",
+                          "evidence",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "campaigns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "sourceCampaignRef": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "validFrom": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "validUntil": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "validUntilInclusive": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "current",
+                              "upcoming",
+                              "ended",
+                              "withdrawn"
+                            ],
+                            "type": "string"
+                          },
+                          "pageCount": {
+                            "type": "number"
+                          },
+                          "verifiedOfferCount": {
+                            "type": "number"
+                          },
+                          "coverEvidence": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "sha256Hex": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "mimeType": {
+                                    "type": "string"
+                                  },
+                                  "sourceUrl": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "attribution": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sha256Hex",
+                                  "url",
+                                  "mimeType",
+                                  "sourceUrl",
+                                  "attribution"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "campaignId",
+                          "campaignRevisionId",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "sourceCampaignRef",
+                          "title",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "status",
+                          "pageCount",
+                          "verifiedOfferCount",
+                          "coverEvidence",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "endingSoon",
+                    "newlyApproved",
+                    "campaigns"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "regionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/offers": {
+      "get": {
+        "operationId": "getApiV1Offers",
+        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence.",
+        "responses": {
+          "200": {
+            "description": "Paginated current offers matching the filter criteria.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "publishedByBatchId": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sizeLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "packLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "categorySlug": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "brand",
+                              "sizeLabel",
+                              "packLabel",
+                              "variant",
+                              "categorySlug"
+                            ]
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
+                          "validUntilInclusive": {
+                            "type": "string"
+                          },
+                          "memberRequired": {
+                            "type": "boolean"
+                          },
+                          "multiBuyQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "multiBuyTotal": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quantityLimit": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "printed_original",
+                                  "dated_prior_approved"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceAmount": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "regionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            }
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "publishedByBatchId",
+                          "campaignId",
+                          "campaignRevisionId",
+                          "campaignTitle",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "product",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "memberRequired",
+                          "multiBuyQuantity",
+                          "multiBuyTotal",
+                          "quantityLimit",
+                          "referenceBasis",
+                          "referenceAmount",
+                          "prices",
+                          "regionIds",
+                          "evidence",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "pageInfo": {
+                      "type": "object",
+                      "properties": {
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "limit": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "hasMore",
+                        "nextCursor",
+                        "limit"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "asOf": {
+                          "type": "string"
+                        },
+                        "nextTransitionAt": {
+                          "type": "string"
+                        },
+                        "totalVerifiedInScope": {
+                          "type": "number"
+                        },
+                        "lastCheckedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "enabledPublicStoreCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "asOf",
+                        "nextTransitionAt",
+                        "totalVerifiedInScope",
+                        "lastCheckedAt",
+                        "enabledPublicStoreCount"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pageInfo",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters or cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "regionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storeSourceId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaignId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "productId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "memberOnly",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "ending_soon",
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9]|[1-4]\\d|50)$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/campaigns": {
+      "get": {
+        "operationId": "getApiV1Campaigns",
+        "description": "Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date.",
+        "responses": {
+          "200": {
+            "description": "Paginated public campaign summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "sourceCampaignRef": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "validFrom": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "validUntil": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "validUntilInclusive": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "current",
+                              "upcoming",
+                              "ended",
+                              "withdrawn"
+                            ],
+                            "type": "string"
+                          },
+                          "pageCount": {
+                            "type": "number"
+                          },
+                          "verifiedOfferCount": {
+                            "type": "number"
+                          },
+                          "coverEvidence": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "sha256Hex": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "mimeType": {
+                                    "type": "string"
+                                  },
+                                  "sourceUrl": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "attribution": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "sha256Hex",
+                                  "url",
+                                  "mimeType",
+                                  "sourceUrl",
+                                  "attribution"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "campaignId",
+                          "campaignRevisionId",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "sourceCampaignRef",
+                          "title",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "status",
+                          "pageCount",
+                          "verifiedOfferCount",
+                          "coverEvidence",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "pageInfo": {
+                      "type": "object",
+                      "properties": {
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "limit": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "hasMore",
+                        "nextCursor",
+                        "limit"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "asOf": {
+                          "type": "string"
+                        },
+                        "nextTransitionAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "asOf",
+                        "nextTransitionAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pageInfo",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters or cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "regionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storeSourceId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "current",
+                "upcoming",
+                "ended",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9]|[1-4]\\d|50)$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}": {
+      "get": {
+        "operationId": "getApiV1CampaignsById",
+        "description": "Public campaign detail with brochure page evidence and current offers (empty when upcoming, ended, or withdrawn). Returns 404 for unknown, incomplete, or hidden sources.",
+        "responses": {
+          "200": {
+            "description": "Campaign detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "current",
+                        "upcoming",
+                        "ended",
+                        "withdrawn"
+                      ],
+                      "type": "string"
+                    },
+                    "campaign": {
+                      "type": "object",
+                      "properties": {
+                        "campaignId": {
+                          "type": "string"
+                        },
+                        "campaignRevisionId": {
+                          "type": "string"
+                        },
+                        "storeSourceId": {
+                          "type": "string"
+                        },
+                        "storeName": {
+                          "type": "string"
+                        },
+                        "retailerId": {
+                          "type": "string"
+                        },
+                        "retailerSlug": {
+                          "type": "string"
+                        },
+                        "retailerName": {
+                          "type": "string"
+                        },
+                        "sourceCampaignRef": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "validFrom": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "validUntil": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "validUntilInclusive": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "current",
+                            "upcoming",
+                            "ended",
+                            "withdrawn"
+                          ],
+                          "type": "string"
+                        },
+                        "pageCount": {
+                          "type": "number"
+                        },
+                        "verifiedOfferCount": {
+                          "type": "number"
+                        },
+                        "coverEvidence": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "campaignId",
+                        "campaignRevisionId",
+                        "storeSourceId",
+                        "storeName",
+                        "retailerId",
+                        "retailerSlug",
+                        "retailerName",
+                        "sourceCampaignRef",
+                        "title",
+                        "validFrom",
+                        "validUntil",
+                        "validUntilInclusive",
+                        "status",
+                        "pageCount",
+                        "verifiedOfferCount",
+                        "coverEvidence",
+                        "createdAt"
+                      ]
+                    },
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pageId": {
+                            "type": "string"
+                          },
+                          "pageNo": {
+                            "type": "number"
+                          },
+                          "sha256Hex": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mimeType": {
+                            "type": "string"
+                          },
+                          "sourceUrl": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attribution": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pageId",
+                          "pageNo",
+                          "sha256Hex",
+                          "url",
+                          "mimeType",
+                          "sourceUrl",
+                          "attribution"
+                        ]
+                      }
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "publishedByBatchId": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sizeLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "packLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "categorySlug": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "brand",
+                              "sizeLabel",
+                              "packLabel",
+                              "variant",
+                              "categorySlug"
+                            ]
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
+                          "validUntilInclusive": {
+                            "type": "string"
+                          },
+                          "memberRequired": {
+                            "type": "boolean"
+                          },
+                          "multiBuyQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "multiBuyTotal": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quantityLimit": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "printed_original",
+                                  "dated_prior_approved"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceAmount": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "regionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            }
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "publishedByBatchId",
+                          "campaignId",
+                          "campaignRevisionId",
+                          "campaignTitle",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "product",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "memberRequired",
+                          "multiBuyQuantity",
+                          "multiBuyTotal",
+                          "quantityLimit",
+                          "referenceBasis",
+                          "referenceAmount",
+                          "prices",
+                          "regionIds",
+                          "evidence",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "pageInfo": {
+                      "type": "object",
+                      "properties": {
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "limit": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "hasMore",
+                        "nextCursor",
+                        "limit"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "asOf": {
+                          "type": "string"
+                        },
+                        "nextTransitionAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "asOf",
+                        "nextTransitionAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "campaign",
+                    "pages",
+                    "offers",
+                    "pageInfo",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campaign not found or not publicly visible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "not_found"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "regionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9]|[1-4]\\d|50)$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/products/{id}": {
+      "get": {
+        "operationId": "getApiV1ProductsById",
+        "description": "Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status.",
+        "responses": {
+          "200": {
+            "description": "Product detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "current",
+                        "expired",
+                        "withdrawn"
+                      ],
+                      "type": "string"
+                    },
+                    "product": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "brand": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "packLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "variant": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "categorySlug": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "brand",
+                        "sizeLabel",
+                        "packLabel",
+                        "variant",
+                        "categorySlug"
+                      ]
+                    },
+                    "currentOffers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "publishedByBatchId": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "campaignRevisionId": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "retailerSlug": {
+                            "type": "string"
+                          },
+                          "retailerName": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sizeLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "packLabel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "categorySlug": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "brand",
+                              "sizeLabel",
+                              "packLabel",
+                              "variant",
+                              "categorySlug"
+                            ]
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
+                          "validUntilInclusive": {
+                            "type": "string"
+                          },
+                          "memberRequired": {
+                            "type": "boolean"
+                          },
+                          "multiBuyQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "multiBuyTotal": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quantityLimit": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "printed_original",
+                                  "dated_prior_approved"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "referenceAmount": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "regionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "sourceUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "sourceUrl",
+                                "attribution"
+                              ]
+                            }
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "publishedByBatchId",
+                          "campaignId",
+                          "campaignRevisionId",
+                          "campaignTitle",
+                          "storeSourceId",
+                          "storeName",
+                          "retailerId",
+                          "retailerSlug",
+                          "retailerName",
+                          "product",
+                          "validFrom",
+                          "validUntil",
+                          "validUntilInclusive",
+                          "memberRequired",
+                          "multiBuyQuantity",
+                          "multiBuyTotal",
+                          "quantityLimit",
+                          "referenceBasis",
+                          "referenceAmount",
+                          "prices",
+                          "regionIds",
+                          "evidence",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "lastKnownValidUntilInclusive": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "asOf": {
+                          "type": "string"
+                        },
+                        "nextTransitionAt": {
+                          "type": "string"
+                        },
+                        "enabledPublicStoreCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "asOf",
+                        "nextTransitionAt",
+                        "enabledPublicStoreCount"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "product",
+                    "currentOffers",
+                    "lastKnownValidUntilInclusive",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found or never published on a public source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "not_found"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "regionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/account/me": {
       "get": {
         "operationId": "getAccountMe",

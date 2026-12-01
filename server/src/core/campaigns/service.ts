@@ -7,6 +7,7 @@ import {
   insertCampaignPage,
   insertCampaignRevision,
   setCoverageState,
+  type CampaignValidDuring,
   type CampaignsSql,
 } from './repository'
 
@@ -42,6 +43,8 @@ export async function registerCampaign(
     // tiles discovery found. Nullable at the column (direct SQL may declare
     // later), required by the trigger at completion time.
     discoveredTiles: number | null
+    title?: string | null
+    validDuring?: CampaignValidDuring | null
   }
 ): Promise<{ campaignId: string; revisionId: string }> {
   const campaignId = newId()
@@ -59,6 +62,8 @@ export async function registerCampaign(
       manifest: input.revisionManifest,
       discoveredPages: input.discoveredPages,
       discoveredTiles: input.discoveredTiles,
+      title: input.title,
+      validDuring: input.validDuring,
     })
   })
   return { campaignId, revisionId }

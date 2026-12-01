@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { createBaseApp, sameOriginMutations } from './index'
+import { createBaseApp, noStoreJson, sameOriginMutations } from './index'
 import { createLogger } from '../log'
 
 // R5's Origin rule, pure: the base app plus the guard, no PG, no cookie
@@ -142,5 +142,29 @@ describe('the same-origin guard behind the TLS proxy (W1)', () => {
       headers: { origin: socketUrl },
     })
     expect(direct.status).toBe(200)
+  })
+})
+
+describe('createBaseApp error cache hygiene', () => {
+  it('sets Cache-Control: no-store on 404, 500, and noStoreJson responses', async () => {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const app = createBaseApp({ log })
+    app.get('/boom', () => {
+      throw new Error('boom')
+    })
+    app.get('/bad', (c) => noStoreJson(c, { error: 'bad_request' }, 400))
+
+    const notFound = await app.request('http://rumaq.test/missing')
+    expect(notFound.status).toBe(404)
+    expect(notFound.headers.get('cache-control')).toBe('no-store')
+
+    const failed = await app.request('http://rumaq.test/boom')
+    expect(failed.status).toBe(500)
+    expect(failed.headers.get('cache-control')).toBe('no-store')
+
+    const bad = await app.request('http://rumaq.test/bad')
+    expect(bad.status).toBe(400)
+    expect(bad.headers.get('cache-control')).toBe('no-store')
+    expect(await bad.json()).toEqual({ error: 'bad_request' })
   })
 })

@@ -23,6 +23,11 @@ export async function insertCampaign(
     values (${id}::uuid, ${storeSourceId}::uuid, ${sourceCampaignRef})`
 }
 
+export interface CampaignValidDuring {
+  lower: string
+  upper: string
+}
+
 export async function insertCampaignRevision(
   sql: CampaignsSqlOrTx,
   {
@@ -32,6 +37,8 @@ export async function insertCampaignRevision(
     manifest,
     discoveredPages,
     discoveredTiles,
+    title,
+    validDuring,
   }: {
     id: string
     campaignId: string
@@ -42,11 +49,17 @@ export async function insertCampaignRevision(
     // refuses a revision that has not declared one, so "every printed priced
     // tile is accounted" is a constraint against a declared number.
     discoveredTiles: number | null
+    title?: string | null
+    validDuring?: CampaignValidDuring | null
   }
 ): Promise<void> {
+  const range =
+    validDuring == null
+      ? null
+      : sql`daterange(${validDuring.lower}::date, ${validDuring.upper}::date, '[)')`
   await sql`
     insert into app.campaign_revisions
-      (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages, discovered_tiles)
+      (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages, discovered_tiles, title, valid_during)
     values (
       ${id}::uuid,
       ${campaignId}::uuid,
@@ -54,7 +67,9 @@ export async function insertCampaignRevision(
       ${sql.json(manifest as JSONValue)}::jsonb,
       'discovered'::app.campaign_revision_state,
       ${discoveredPages}::int,
-      ${discoveredTiles ?? null}::int
+      ${discoveredTiles ?? null}::int,
+      ${title ?? null},
+      ${range}
     )`
 }
 

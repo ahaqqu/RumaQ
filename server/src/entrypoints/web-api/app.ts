@@ -19,6 +19,7 @@ export function buildWebApiApp({
   provider,
   redirectUri,
   publicOrigin,
+  publicEvidenceBaseUrl,
   internal,
 }: {
   log: Logger
@@ -30,6 +31,7 @@ export function buildWebApiApp({
   // against behind the TLS proxy. Absent in local direct runs, where the
   // socket origin and the forwarded pair already answer.
   publicOrigin?: string
+  publicEvidenceBaseUrl?: string
   internal?: WebApiInternal
 }): Hono {
   const app = createBaseApp({ log })
@@ -47,7 +49,7 @@ export function buildWebApiApp({
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
   app.use(sameOriginMutations({ publicOrigin }))
-  app.route('/', publicRoutes({ ready }))
+  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
   app.route('/', accountRoutes({ sql, provider, redirectUri }))
   return app
 }

@@ -38,6 +38,7 @@ export async function insertOfferVersion(
     offerId: string
     offerSeq: number
     campaignRevisionId: string
+    productId?: string | null
     validDuring?: ValidDuring
     memberRequired?: boolean
     multiBuyQuantity?: number
@@ -53,13 +54,14 @@ export async function insertOfferVersion(
       : sql`daterange(${row.validDuring.lower}::date, ${row.validDuring.upper}::date, '[)')`
   await sql`
     insert into app.offer_versions
-      (id, offer_id, offer_seq, campaign_revision_id, state, valid_during, member_required,
+      (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during, member_required,
        multi_buy_quantity, multi_buy_total, quantity_limit, reference_basis, reference_amount)
     values (
       ${row.id}::uuid,
       ${row.offerId}::uuid,
       ${row.offerSeq}::int,
       ${row.campaignRevisionId}::uuid,
+      ${row.productId ?? null}::uuid,
       'draft'::app.offer_version_state,
       ${range},
       ${row.memberRequired ?? false},
