@@ -55,7 +55,7 @@ export function buildWebApiApp({
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
   app.route('/', accountRoutes({ sql, provider, redirectUri, publicEvidenceBaseUrl }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
-    app.route('/', webRoutes({ sql, webDistDir, log }))
+    app.route('/', webRoutes({ sql, webDistDir, log, publicEvidenceBaseUrl }))
   }
   return app
 }

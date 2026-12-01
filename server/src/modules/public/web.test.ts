@@ -10,7 +10,15 @@ import type { ProviderPort } from '../../platform/auth'
 import { noopLogger } from '../../platform/log'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import type { StoragePort } from '../../platform/storage/port'
-import type { CurrentOfferRead } from '../../core/publication'
+import type {
+  PublicCampaignDetailResponse,
+  PublicCampaignSummary,
+  PublicCampaignsResponse,
+  PublicHomeResponse,
+  PublicMetaResponse,
+  PublicOffer,
+  PublicProductDetailResponse,
+} from '../../core/publication'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import {
   computePublicTtlSeconds,
@@ -19,6 +27,7 @@ import {
   publicCacheControl,
   resolveSafeSubpath,
   webRoutes,
+  type WebSsrLoaders,
 } from './web'
 
 const REAL_WEB_DIST = resolve(import.meta.dir, '..', '..', '..', '..', 'web', 'dist')
@@ -41,6 +50,10 @@ function createTempWebDist(): string {
   writeFileSync(join(dir, 'client', 'sw.js'), 'self.addEventListener("install", () => {})')
   writeFileSync(join(dir, 'client', 'registerSW.js'), 'navigator.serviceWorker.register("/sw.js")')
   writeFileSync(join(dir, 'client', 'manifest.webmanifest'), '{"name":"RumaQ"}')
+  writeFileSync(
+    join(dir, 'client', 'logo-rumaq-v3.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  )
   writeFileSync(
     join(dir, 'client', 'privacy', 'index.html'),
     '<!doctype html><html><body>Privacy Static</body></html>'
@@ -82,6 +95,117 @@ function createTempWebDist(): string {
 const dummySql = undefined as unknown as Parameters<typeof webRoutes>[0]['sql']
 const dummyProvider = {} as ProviderPort
 
+function createStubLoaders(opts: {
+  nextTransitionAt: string
+  offers?: PublicOffer[]
+  campaignId?: string
+  productId?: string
+}): WebSsrLoaders {
+  const offers = opts.offers ?? []
+  const campaignId = opts.campaignId ?? newId()
+  const productId = opts.productId ?? newId()
+  const campaignSummary: PublicCampaignSummary = {
+    campaignId,
+    campaignRevisionId: newId(),
+    storeSourceId: newId(),
+    storeName: 'Superindo',
+    retailerId: newId(),
+    retailerSlug: 'superindo',
+    retailerName: 'Superindo',
+    sourceCampaignRef: 'ref-1',
+    title: 'Katalog Mingguan',
+    validFrom: '2026-12-01',
+    validUntil: '2026-12-10',
+    validUntilInclusive: '2026-12-09',
+    status: 'current',
+    pageCount: 1,
+    verifiedOfferCount: offers.length,
+    coverEvidence: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  }
+
+  const metaData: PublicMetaResponse = {
+    asOf: '2026-12-01',
+    nextTransitionAt: opts.nextTransitionAt,
+    enabledPublicStoreCount: 1,
+    retailers: [],
+  }
+
+  const homeData: PublicHomeResponse = {
+    scope: {
+      regionId: null,
+      regionName: null,
+      enabledPublicStoreCount: 1,
+      asOf: '2026-12-01',
+      nextTransitionAt: opts.nextTransitionAt,
+      lastCheckedAt: null,
+      verifiedOfferCount: offers.length,
+    },
+    endingSoon: offers,
+    newlyApproved: offers,
+    campaigns: offers.length > 0 ? [campaignSummary] : [],
+  }
+
+  const campaignsData: PublicCampaignsResponse = {
+    items: offers.length > 0 ? [campaignSummary] : [],
+    pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+    meta: { asOf: '2026-12-01', nextTransitionAt: opts.nextTransitionAt },
+  }
+
+  return {
+    getMeta: async () => ({
+      data: metaData,
+      etag: 'W/"meta-1"',
+      nextTransitionAt: opts.nextTransitionAt,
+    }),
+    getHome: async () => ({
+      data: homeData,
+      etag: 'W/"home-1"',
+      nextTransitionAt: opts.nextTransitionAt,
+    }),
+    queryCampaigns: async () => ({
+      data: campaignsData,
+      etag: 'W/"campaigns-1"',
+      nextTransitionAt: opts.nextTransitionAt,
+    }),
+    getCampaignById: async ({ campaignId: reqId }) => {
+      if (reqId !== campaignId) return null
+      const data: PublicCampaignDetailResponse = {
+        status: 'current',
+        campaign: campaignSummary,
+        pages: [],
+        offers,
+        pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+        meta: { asOf: '2026-12-01', nextTransitionAt: opts.nextTransitionAt },
+      }
+      return { data, etag: 'W/"camp-1"', nextTransitionAt: opts.nextTransitionAt }
+    },
+    getProductById: async ({ productId: reqId }) => {
+      if (reqId !== productId) return null
+      const data: PublicProductDetailResponse = {
+        status: 'current',
+        product: offers[0]?.product ?? {
+          id: productId,
+          name: 'Produk Uji',
+          brand: 'Merk Uji',
+          sizeLabel: '1 L',
+          packLabel: null,
+          variant: null,
+          categorySlug: null,
+        },
+        currentOffers: offers,
+        lastKnownValidUntilInclusive: '2026-12-09',
+        meta: {
+          asOf: '2026-12-01',
+          nextTransitionAt: opts.nextTransitionAt,
+          enabledPublicStoreCount: 1,
+        },
+      }
+      return { data, etag: 'W/"prod-1"', nextTransitionAt: opts.nextTransitionAt }
+    },
+  }
+}
+
 describe('webRoutes SSR, CSR, static assets & cache headers', () => {
   let tempDist: string
 
@@ -94,7 +218,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
   })
 
   test('helper unit checks: WIB TTL clamp, ETag matching, and path traversal guard', () => {
-    const nowMs = Date.parse('2026-12-01T16:59:30.000Z') // 30s before 17:00Z (00:00 WIB)
+    const nowMs = Date.parse('2026-12-01T16:59:30.000Z')
     expect(computePublicTtlSeconds('2026-12-01T17:00:00.000Z', nowMs)).toBe(30)
     expect(computePublicTtlSeconds('2026-12-02T17:00:00.000Z', nowMs)).toBe(60)
     expect(computePublicTtlSeconds('2026-12-01T16:59:00.000Z', nowMs)).toBe(0)
@@ -118,38 +242,54 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
 
   test('serves SSR routes with WIB-clamped Cache-Control, ETag, 304, and zero Cookie reliance', async () => {
     const offerId = newId()
-    const offerVersionId = newId()
-    const campaignRevisionId = newId()
-    const storeSourceId = newId()
-    const regionId = newId()
-    const sampleOffer: CurrentOfferRead = {
+    const campaignId = newId()
+    const productId = newId()
+    const sampleOffer: PublicOffer = {
       offerId,
-      offerVersionId,
+      offerVersionId: newId(),
       publishedByBatchId: newId(),
-      campaignRevisionId,
-      storeSourceId,
+      campaignId,
+      campaignRevisionId: newId(),
+      campaignTitle: 'Katalog Mingguan',
+      storeSourceId: newId(),
+      storeName: 'Superindo',
+      retailerId: newId(),
+      retailerSlug: 'superindo',
+      retailerName: 'Superindo',
+      product: {
+        id: productId,
+        name: 'Minyak Goreng 2L',
+        brand: 'Sania',
+        sizeLabel: '2 L',
+        packLabel: 'Pouch',
+        variant: null,
+        categorySlug: null,
+      },
       validFrom: '2026-12-01',
       validUntil: '2026-12-10',
+      validUntilInclusive: '2026-12-09',
       memberRequired: true,
       multiBuyQuantity: null,
       multiBuyTotal: null,
       quantityLimit: null,
       referenceBasis: null,
       referenceAmount: null,
-      priceBasis: 'member',
-      priceAmount: '12500',
-      regionIds: [regionId],
-      evidenceSha256Hex: ['ab'.repeat(32)],
+      prices: [{ basis: 'member', amount: '12500' }],
+      regionIds: [newId()],
+      evidence: [],
+      decidedAt: null,
     }
 
-    const fixedNow = new Date('2026-12-01T16:59:15.000Z') // 45s before WIB midnight
+    const fixedNow = new Date('2026-12-01T16:59:15.000Z')
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
       now: () => fixedNow,
-      loadCurrentOffers: async () => ({
-        rows: [sampleOffer],
+      loaders: createStubLoaders({
         nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        offers: [sampleOffer],
+        campaignId,
+        productId,
       }),
     })
 
@@ -171,7 +311,6 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(homeHtml).not.toContain('secret-session')
     expect(homeHtml).not.toContain('secret-token')
 
-    // 304 Not Modified on matching If-None-Match
     const notModified = await app.request('http://rumaq.test/', {
       headers: { 'if-none-match': etag as string },
     })
@@ -179,8 +318,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(notModified.headers.get('etag')).toBe(etag)
     expect(notModified.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
 
-    // Campaign detail 200 vs unknown UUID 404 no-store vs malformed ID 404 no-store
-    const campaignOk = await app.request(`http://rumaq.test/campaigns/${campaignRevisionId}`)
+    const campaignOk = await app.request(`http://rumaq.test/campaigns/${campaignId}`)
     expect(campaignOk.status).toBe(200)
     expect(campaignOk.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
 
@@ -195,19 +333,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(badIdHtml).toContain('data-url="/404"')
     expect(badIdHtml).not.toContain('not-a-uuid-probe')
 
-    // Locale query param (?lang=en) preserved in canonicalUrl even without regionId
     const enHome = await app.request('http://rumaq.test/?lang=en')
     expect(enHome.status).toBe(200)
     expect(await enHome.text()).toContain('data-url="/?lang=en"')
 
-    // Product detail 200 vs unknown UUID 404 no-store
-    const productOk = await app.request(`http://rumaq.test/products/${offerId}`)
+    const productOk = await app.request(`http://rumaq.test/products/${productId}`)
     expect(productOk.status).toBe(200)
     const productMissing = await app.request(`http://rumaq.test/products/${newId()}`)
     expect(productMissing.status).toBe(404)
     expect(productMissing.headers.get('cache-control')).toBe('no-store')
 
-    // Invalid query parameter -> 400 no-store
     const badQuery = await app.request('http://rumaq.test/?regionId=invalid')
     expect(badQuery.status).toBe(400)
     expect(badQuery.headers.get('cache-control')).toBe('no-store')
@@ -219,10 +354,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       sql: dummySql,
       webDistDir: tempDist,
       now: () => midnightNow,
-      loadCurrentOffers: async () => ({
-        rows: [],
-        nextTransitionAt: '2026-12-01T17:00:00.000Z',
-      }),
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
     })
 
     const atMidnight = await app.request('http://rumaq.test/campaigns')
@@ -233,35 +365,6 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
   })
 
   test('SSR exception inside renderPublicPage returns 500 with Cache-Control: no-store', async () => {
-    const app = webRoutes({
-      sql: dummySql,
-      webDistDir: tempDist,
-      loadCurrentOffers: async () => ({
-        rows: [
-          {
-            offerId: newId(),
-            offerVersionId: newId(),
-            publishedByBatchId: newId(),
-            campaignRevisionId: newId(),
-            storeSourceId: newId(),
-            validFrom: '2026-12-01',
-            validUntil: '2026-12-10',
-            memberRequired: false,
-            multiBuyQuantity: null,
-            multiBuyTotal: null,
-            quantityLimit: null,
-            referenceBasis: null,
-            referenceAmount: null,
-            priceBasis: 'shelf',
-            priceAmount: '10000',
-            regionIds: [],
-            evidenceSha256Hex: [],
-          },
-        ],
-        nextTransitionAt: '2026-12-01T17:00:00.000Z',
-      }),
-    })
-    // Temporarily write a throwing SSR module in a separate dist dir
     const errDist = createTempWebDist()
     const errorCalls: Array<{ msg: string; fields?: Record<string, unknown> }> = []
     const spyLog = {
@@ -279,10 +382,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         sql: dummySql,
         webDistDir: errDist,
         log: spyLog,
-        loadCurrentOffers: async () => ({
-          rows: [],
-          nextTransitionAt: '2026-12-01T17:00:00.000Z',
-        }),
+        loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
       })
       const res = await errApp.request('http://rumaq.test/')
       expect(res.status).toBe(500)
@@ -295,17 +395,13 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     } finally {
       rmSync(errDist, { recursive: true, force: true })
     }
-    expect(app).toBeDefined()
   })
 
-  test('serves prerendered static pages, strict CSR private routes, /sw.js, and safe /assets/*', async () => {
+  test('serves prerendered static pages, strict CSR private routes, /sw.js, /logo-rumaq-v3.svg, and safe /assets/*', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
-      loadCurrentOffers: async () => ({
-        rows: [],
-        nextTransitionAt: '2026-12-01T17:00:00.000Z',
-      }),
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
     })
 
     for (const staticRoute of ['/privacy', '/credits', '/promos']) {
@@ -320,6 +416,10 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(res304.status).toBe(304)
     }
 
+    const logoRes = await app.request('http://rumaq.test/logo-rumaq-v3.svg')
+    expect(logoRes.status).toBe(200)
+    expect(logoRes.headers.get('content-type')).toContain('image/svg+xml')
+
     for (const csrRoute of [
       '/watchlist',
       '/shopping',
@@ -327,7 +427,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       '/household',
       '/household/pantry',
       '/admin',
-      '/admin/queues',
+      '/admin/review',
     ]) {
       const res = await app.request(`http://rumaq.test${csrRoute}`)
       expect(res.status).toBe(200)
@@ -355,10 +455,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: REAL_WEB_DIST,
-      loadCurrentOffers: async () => ({
-        rows: [],
-        nextTransitionAt: '2026-12-01T17:00:00.000Z',
-      }),
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
     })
     const res = await app.request('http://rumaq.test/')
     expect(res.status).toBe(200)
@@ -437,9 +534,13 @@ describePg('webRoutes + buildWebApiApp single-hop PG SSR integration', () => {
       const homeHtml = await home.text()
       expect(homeHtml).toContain(pub.offerId)
 
-      const campaign = await app.request(`http://rumaq.test/campaigns/${pub.campaignRevisionId}`)
+      const campaign = await app.request(`http://rumaq.test/campaigns/${pub.campaignId}`)
       expect(campaign.status).toBe(200)
       expect(await campaign.text()).toContain(pub.offerId)
+
+      const product = await app.request(`http://rumaq.test/products/${pub.productId}`)
+      expect(product.status).toBe(200)
+      expect(await product.text()).toContain(pub.offerId)
 
       const unknownCampaign = await app.request(`http://rumaq.test/campaigns/${newId()}`)
       expect(unknownCampaign.status).toBe(404)

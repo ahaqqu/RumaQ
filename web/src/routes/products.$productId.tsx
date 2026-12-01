@@ -1,20 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { useAppShell } from '../components/AppShellContext'
 import { publicProductQueryOptions } from '../lib/public-queries'
 
 function ProductDetailProofPage() {
   const { productId } = Route.useParams()
+  const { regionId } = useAppShell()
   const { data } = useQuery({
-    ...publicProductQueryOptions(productId),
+    ...publicProductQueryOptions(productId, { regionId }),
     enabled: false,
   })
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Detail Produk</h1>
-      <p className="text-sm text-[#4a5750]">ID Produk: {productId}</p>
-      <div className="rounded-lg border border-[#d9ded6] bg-white p-4 text-sm">
+      <h1 className="font-display text-2xl font-bold text-ink">Detail Produk</h1>
+      <p className="text-sm text-ink-2">ID Produk: {productId}</p>
+      <div className="rounded-2xl border border-line-2 bg-surface p-4 text-sm text-ink">
         {data && data.status === 'current'
-          ? `${data.offers.length} penawaran aktif ditemukan.`
+          ? `${data.currentOffers.length} penawaran aktif ditemukan.`
           : 'Produk tidak ditemukan atau belum memiliki penawaran aktif.'}
       </div>
     </section>

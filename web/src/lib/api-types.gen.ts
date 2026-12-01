@@ -38,6 +38,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Public catalog metadata: enabled public retailers, their regions, store sources, and real last-checked timestamps. */
+        get: operations["getApiV1Meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Single-hop home feed for the selected region: verified offer count, ending-soon offers, newly approved offers, and current campaigns. */
+        get: operations["getApiV1Home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. */
+        get: operations["getApiV1Offers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. */
+        get: operations["getApiV1Campaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Public campaign detail with brochure page evidence and current offers (empty when upcoming, ended, or withdrawn). Returns 404 for unknown, incomplete, or hidden sources. */
+        get: operations["getApiV1CampaignsById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status. */
+        get: operations["getApiV1ProductsById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/me": {
         parameters: {
             query?: never;
@@ -79,7 +181,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce) and redirects to the provider's authorization endpoint. No session required. */
+        /** @description Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce, and optional sanitized returnTo) and redirects to the provider's authorization endpoint. No session required. */
         get: operations["getAccountSignin"];
         put?: never;
         post?: never;
@@ -96,8 +198,199 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Completes the authorization-code flow: echo-checks the state against the transaction cookie, exchanges the code through the provider port, creates the session and redirects to /account/me. No session required. */
+        /** @description Completes the authorization-code flow: echo-checks the state against the transaction cookie, exchanges the code through the provider port, creates the session and redirects to the validated return_to or /account/me. No session required. */
         get: operations["getAccountCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Reads the authenticated account preferences (locale and preferred retailer region). */
+        get: operations["getAccountSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Upserts or updates user preferences (locale and retailerRegionId) with optional expectedVersion concurrency check. */
+        patch: operations["patchAccountSettings"];
+        trace?: never;
+    };
+    "/account/watchlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns personal watchlists and items hydrated with live canonical product status and current keyword match counts/examples. */
+        get: operations["getAccountWatchlists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/watchlists/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Idempotently adds a product or keyword item to the default (or specified) personal watchlist (max 200 items/watchlist). */
+        post: operations["postAccountWatchlistsItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/watchlists/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes a personal watchlist item owned by the user. */
+        delete: operations["deleteAccountWatchlistsItemsByItemId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns all personal shopping lists and items hydrated with live offer truth status (current/expired/withdrawn/hidden; non-current offers return empty currentPrices) and product status. */
+        get: operations["getAccountLists"];
+        put?: never;
+        /** @description Creates a non-default personal shopping list (max 20 lists per user). */
+        post: operations["postAccountLists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/lists/{listId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes a non-default personal shopping list (400 if targeting default list). */
+        delete: operations["deleteAccountListsByListId"];
+        options?: never;
+        head?: never;
+        /** @description Renames a personal shopping list with optional expectedVersion concurrency check. */
+        patch: operations["patchAccountListsByListId"];
+        trace?: never;
+    };
+    "/account/lists/{listId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds an offer, product, or custom item to a personal shopping list (max 200 items/list). */
+        post: operations["postAccountListsByListIdItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/lists/{listId}/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes an item from a personal shopping list. */
+        delete: operations["deleteAccountListsByListIdItemsByItemId"];
+        options?: never;
+        head?: never;
+        /** @description Updates quantity, unitLabel, checked, note, or customLabel (custom items only) with optional expectedVersion check. */
+        patch: operations["patchAccountListsByListIdItemsByItemId"];
+        trace?: never;
+    };
+    "/account/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only dry run comparing a schemaVersion=1 guest snapshot against the signed-in account (zero DB writes). */
+        post: operations["postAccountImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Atomically imports selected guest state into the signed-in account in one transaction without overwriting existing account rows. */
+        post: operations["postAccountImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Downloads a JSON export of the authenticated account profile, settings, watchlists, and shopping lists. */
+        get: operations["getAccountExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -196,6 +489,671 @@ export interface operations {
             };
         };
     };
+    getApiV1Meta: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public retailer, region, and store source directory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        asOf: string;
+                        nextTransitionAt: string;
+                        enabledPublicStoreCount: number;
+                        retailers: {
+                            id: string;
+                            slug: string;
+                            name: string;
+                            regions: {
+                                id: string;
+                                code: string;
+                                name: string;
+                            }[];
+                            storeSources: {
+                                id: string;
+                                regionId: string | null;
+                                storeCode: string;
+                                name: string;
+                                lastCheckedAt: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiV1Home: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Home feed for the requested region and effective Jakarta date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scope: {
+                            regionId: string | null;
+                            regionName: string | null;
+                            enabledPublicStoreCount: number;
+                            asOf: string;
+                            nextTransitionAt: string;
+                            lastCheckedAt: string | null;
+                            verifiedOfferCount: number;
+                        };
+                        endingSoon: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        newlyApproved: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        campaigns: {
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            sourceCampaignRef: string;
+                            title: string;
+                            validFrom: string | null;
+                            validUntil: string | null;
+                            validUntilInclusive: string | null;
+                            /** @enum {string} */
+                            status: "current" | "upcoming" | "ended" | "withdrawn";
+                            pageCount: number;
+                            verifiedOfferCount: number;
+                            coverEvidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            } | null;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiV1Offers: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                storeSourceId?: string;
+                campaignId?: string;
+                productId?: string;
+                q?: string;
+                memberOnly?: "true" | "false";
+                sort?: "ending_soon" | "newest" | "price_asc" | "price_desc";
+                asOf?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated current offers matching the filter criteria. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        pageInfo: {
+                            hasMore: boolean;
+                            nextCursor: string | null;
+                            limit: number;
+                        };
+                        meta: {
+                            asOf: string;
+                            nextTransitionAt: string;
+                            totalVerifiedInScope: number;
+                            lastCheckedAt: string | null;
+                            enabledPublicStoreCount: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid query parameters or cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiV1Campaigns: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                storeSourceId?: string;
+                status?: "current" | "upcoming" | "ended" | "all";
+                asOf?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated public campaign summaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            sourceCampaignRef: string;
+                            title: string;
+                            validFrom: string | null;
+                            validUntil: string | null;
+                            validUntilInclusive: string | null;
+                            /** @enum {string} */
+                            status: "current" | "upcoming" | "ended" | "withdrawn";
+                            pageCount: number;
+                            verifiedOfferCount: number;
+                            coverEvidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            } | null;
+                            createdAt: string;
+                        }[];
+                        pageInfo: {
+                            hasMore: boolean;
+                            nextCursor: string | null;
+                            limit: number;
+                        };
+                        meta: {
+                            asOf: string;
+                            nextTransitionAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid query parameters or cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiV1CampaignsById: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Campaign detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "current" | "upcoming" | "ended" | "withdrawn";
+                        campaign: {
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            sourceCampaignRef: string;
+                            title: string;
+                            validFrom: string | null;
+                            validUntil: string | null;
+                            validUntilInclusive: string | null;
+                            /** @enum {string} */
+                            status: "current" | "upcoming" | "ended" | "withdrawn";
+                            pageCount: number;
+                            verifiedOfferCount: number;
+                            coverEvidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            } | null;
+                            createdAt: string;
+                        };
+                        pages: {
+                            pageId: string;
+                            pageNo: number;
+                            sha256Hex: string;
+                            url: string | null;
+                            mimeType: string;
+                            sourceUrl: string | null;
+                            attribution: string | null;
+                        }[];
+                        offers: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        pageInfo: {
+                            hasMore: boolean;
+                            nextCursor: string | null;
+                            limit: number;
+                        };
+                        meta: {
+                            asOf: string;
+                            nextTransitionAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid path or query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign not found or not publicly visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "not_found";
+                    };
+                };
+            };
+        };
+    };
+    getApiV1ProductsById: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "current" | "expired" | "withdrawn";
+                        product: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            sizeLabel: string | null;
+                            packLabel: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                        };
+                        currentOffers: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        lastKnownValidUntilInclusive: string | null;
+                        meta: {
+                            asOf: string;
+                            nextTransitionAt: string;
+                            enabledPublicStoreCount: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid path or query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Product not found or never published on a public source. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "not_found";
+                    };
+                };
+            };
+        };
+    };
     getAccountMe: {
         parameters: {
             query?: never;
@@ -262,7 +1220,9 @@ export interface operations {
     };
     getAccountSignin: {
         parameters: {
-            query?: never;
+            query?: {
+                return_to?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -276,6 +1236,20 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
         };
     };
     getAccountCallback: {
@@ -287,7 +1261,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The session is set; the redirect to /account/me. */
+            /** @description The session is set; redirected to validated return_to or /account/me. */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -313,6 +1287,1807 @@ export interface operations {
                 content: {
                     "application/json": {
                         error: string;
+                    };
+                };
+            };
+        };
+    };
+    getAccountSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user settings or defaults when none saved yet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        locale: "id" | "en";
+                        retailerRegionId: string | null;
+                        version: number;
+                        updatedAt: string | null;
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchAccountSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    locale?: "id" | "en";
+                    retailerRegionId?: string | null;
+                    expectedVersion?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated user settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        locale: "id" | "en";
+                        retailerRegionId: string | null;
+                        version: number;
+                        updatedAt: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request body or unknown retailerRegionId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountWatchlists: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal watchlists with hydrated items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        watchlists: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                            items: {
+                                id: string;
+                                watchlistId: string;
+                                /** @enum {string} */
+                                kind: "product" | "keyword";
+                                productId: string | null;
+                                keyword: string | null;
+                                keywordNormalized: string | null;
+                                version: number;
+                                createdAt: string;
+                                updatedAt: string;
+                                productState: {
+                                    exists: boolean;
+                                    /** @enum {string} */
+                                    status: "current" | "expired" | "withdrawn" | "unknown";
+                                    product: {
+                                        id: string;
+                                        name: string;
+                                        brand: string | null;
+                                        sizeLabel: string | null;
+                                        packLabel: string | null;
+                                        variant: string | null;
+                                        categorySlug: string | null;
+                                    } | null;
+                                    currentOfferCount: number;
+                                    currentOffers: {
+                                        offerId: string;
+                                        offerVersionId: string;
+                                        publishedByBatchId: string;
+                                        campaignId: string;
+                                        campaignRevisionId: string;
+                                        campaignTitle: string;
+                                        storeSourceId: string;
+                                        storeName: string;
+                                        retailerId: string;
+                                        retailerSlug: string;
+                                        retailerName: string;
+                                        product: {
+                                            id: string;
+                                            name: string;
+                                            brand: string | null;
+                                            sizeLabel: string | null;
+                                            packLabel: string | null;
+                                            variant: string | null;
+                                            categorySlug: string | null;
+                                        };
+                                        validFrom: string;
+                                        validUntil: string;
+                                        validUntilInclusive: string;
+                                        memberRequired: boolean;
+                                        multiBuyQuantity: number | null;
+                                        multiBuyTotal: boolean | null;
+                                        quantityLimit: number | null;
+                                        referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                                        referenceAmount: string | null;
+                                        prices: {
+                                            /** @enum {string} */
+                                            basis: "shelf" | "member";
+                                            amount: string;
+                                        }[];
+                                        regionIds: string[];
+                                        evidence: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            sourceUrl: string | null;
+                                            attribution: string | null;
+                                        }[];
+                                        decidedAt: string | null;
+                                    }[];
+                                } | null;
+                                keywordMatch: {
+                                    matchCount: number;
+                                    examples: {
+                                        offerId: string;
+                                        offerVersionId: string;
+                                        publishedByBatchId: string;
+                                        campaignId: string;
+                                        campaignRevisionId: string;
+                                        campaignTitle: string;
+                                        storeSourceId: string;
+                                        storeName: string;
+                                        retailerId: string;
+                                        retailerSlug: string;
+                                        retailerName: string;
+                                        product: {
+                                            id: string;
+                                            name: string;
+                                            brand: string | null;
+                                            sizeLabel: string | null;
+                                            packLabel: string | null;
+                                            variant: string | null;
+                                            categorySlug: string | null;
+                                        };
+                                        validFrom: string;
+                                        validUntil: string;
+                                        validUntilInclusive: string;
+                                        memberRequired: boolean;
+                                        multiBuyQuantity: number | null;
+                                        multiBuyTotal: boolean | null;
+                                        quantityLimit: number | null;
+                                        referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                                        referenceAmount: string | null;
+                                        prices: {
+                                            /** @enum {string} */
+                                            basis: "shelf" | "member";
+                                            amount: string;
+                                        }[];
+                                        regionIds: string[];
+                                        evidence: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            sourceUrl: string | null;
+                                            attribution: string | null;
+                                        }[];
+                                        decidedAt: string | null;
+                                    }[];
+                                } | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountWatchlistsItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    kind: "product";
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    watchlistId?: string;
+                } | {
+                    /** @constant */
+                    kind: "keyword";
+                    keyword: string;
+                    /** Format: uuid */
+                    watchlistId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Item already existed in watchlist (idempotent return). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            watchlistId: string;
+                            /** @enum {string} */
+                            kind: "product" | "keyword";
+                            productId: string | null;
+                            keyword: string | null;
+                            keywordNormalized: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        created: boolean;
+                    };
+                };
+            };
+            /** @description Item added to watchlist. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            watchlistId: string;
+                            /** @enum {string} */
+                            kind: "product" | "keyword";
+                            productId: string | null;
+                            keyword: string | null;
+                            keywordNormalized: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        created: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body or unknown productId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Target watchlist not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Watchlist item limit (200) exceeded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    deleteAccountWatchlistsItemsByItemId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Watchlist item deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid itemId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Watchlist item not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountLists: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal shopping lists with hydrated items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lists: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            source: "manual" | "guest_import";
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                            items: {
+                                id: string;
+                                listId: string;
+                                /** @enum {string} */
+                                kind: "offer" | "product" | "custom";
+                                offerId: string | null;
+                                productId: string | null;
+                                customLabel: string | null;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                                version: number;
+                                createdAt: string;
+                                updatedAt: string;
+                                offerStatus: ("current" | "expired" | "withdrawn" | "hidden") | null;
+                                offer: {
+                                    offerId: string;
+                                    offerVersionId: string;
+                                    publishedByBatchId: string;
+                                    campaignId: string;
+                                    campaignRevisionId: string;
+                                    campaignTitle: string;
+                                    storeSourceId: string;
+                                    storeName: string;
+                                    retailerId: string;
+                                    retailerSlug: string;
+                                    retailerName: string;
+                                    product: {
+                                        id: string;
+                                        name: string;
+                                        brand: string | null;
+                                        sizeLabel: string | null;
+                                        packLabel: string | null;
+                                        variant: string | null;
+                                        categorySlug: string | null;
+                                    };
+                                    validFrom: string;
+                                    validUntil: string;
+                                    validUntilInclusive: string;
+                                    memberRequired: boolean;
+                                    multiBuyQuantity: number | null;
+                                    multiBuyTotal: boolean | null;
+                                    quantityLimit: number | null;
+                                    referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                                    referenceAmount: string | null;
+                                    prices: {
+                                        /** @enum {string} */
+                                        basis: "shelf" | "member";
+                                        amount: string;
+                                    }[];
+                                    regionIds: string[];
+                                    evidence: {
+                                        sha256Hex: string;
+                                        url: string | null;
+                                        mimeType: string;
+                                        sourceUrl: string | null;
+                                        attribution: string | null;
+                                    }[];
+                                    decidedAt: string | null;
+                                } | null;
+                                currentPrices: {
+                                    /** @enum {string} */
+                                    basis: "shelf" | "member";
+                                    amount: string;
+                                }[];
+                                productState: {
+                                    exists: boolean;
+                                    /** @enum {string} */
+                                    status: "current" | "expired" | "withdrawn" | "unknown";
+                                    product: {
+                                        id: string;
+                                        name: string;
+                                        brand: string | null;
+                                        sizeLabel: string | null;
+                                        packLabel: string | null;
+                                        variant: string | null;
+                                        categorySlug: string | null;
+                                    } | null;
+                                    currentOfferCount: number;
+                                    currentOffers: {
+                                        offerId: string;
+                                        offerVersionId: string;
+                                        publishedByBatchId: string;
+                                        campaignId: string;
+                                        campaignRevisionId: string;
+                                        campaignTitle: string;
+                                        storeSourceId: string;
+                                        storeName: string;
+                                        retailerId: string;
+                                        retailerSlug: string;
+                                        retailerName: string;
+                                        product: {
+                                            id: string;
+                                            name: string;
+                                            brand: string | null;
+                                            sizeLabel: string | null;
+                                            packLabel: string | null;
+                                            variant: string | null;
+                                            categorySlug: string | null;
+                                        };
+                                        validFrom: string;
+                                        validUntil: string;
+                                        validUntilInclusive: string;
+                                        memberRequired: boolean;
+                                        multiBuyQuantity: number | null;
+                                        multiBuyTotal: boolean | null;
+                                        quantityLimit: number | null;
+                                        referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                                        referenceAmount: string | null;
+                                        prices: {
+                                            /** @enum {string} */
+                                            basis: "shelf" | "member";
+                                            amount: string;
+                                        }[];
+                                        regionIds: string[];
+                                        evidence: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            sourceUrl: string | null;
+                                            attribution: string | null;
+                                        }[];
+                                        decidedAt: string | null;
+                                    }[];
+                                } | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description List created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            source: "manual" | "guest_import";
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description User shopping list limit (20) exceeded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    deleteAccountListsByListId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid listId or cannot delete default list. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchAccountListsByListId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    expectedVersion?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description List updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            source: "manual" | "guest_import";
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid path or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountListsByListIdItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    kind: "offer";
+                    /** Format: uuid */
+                    offerId: string;
+                    productId?: string | null;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    checked?: boolean;
+                    note?: string | null;
+                } | {
+                    /** @constant */
+                    kind: "product";
+                    /** Format: uuid */
+                    productId: string;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    checked?: boolean;
+                    note?: string | null;
+                } | {
+                    /** @constant */
+                    kind: "custom";
+                    customLabel: string;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    checked?: boolean;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Item added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            listId: string;
+                            /** @enum {string} */
+                            kind: "offer" | "product" | "custom";
+                            offerId: string | null;
+                            productId: string | null;
+                            customLabel: string | null;
+                            quantity: number;
+                            unitLabel: string | null;
+                            checked: boolean;
+                            note: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid payload or unknown offerId/productId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Shopping list item limit (200) exceeded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    deleteAccountListsByListIdItemsByItemId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid listId or itemId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List item not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchAccountListsByListIdItemsByItemId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    customLabel?: string;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    checked?: boolean;
+                    note?: string | null;
+                    expectedVersion?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Item updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            listId: string;
+                            /** @enum {string} */
+                            kind: "offer" | "product" | "custom";
+                            offerId: string | null;
+                            productId: string | null;
+                            customLabel: string | null;
+                            quantity: number;
+                            unitLabel: string | null;
+                            checked: boolean;
+                            note: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid params, body, or customLabel update on non-custom item. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List item not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    schemaVersion: 1;
+                    settings?: {
+                        /** @enum {string} */
+                        locale?: "id" | "en";
+                        retailerRegionId?: string | null;
+                    };
+                    watchlist?: ({
+                        /** @constant */
+                        kind: "product";
+                        /** Format: uuid */
+                        productId: string;
+                    } | {
+                        /** @constant */
+                        kind: "keyword";
+                        keyword: string;
+                    })[];
+                    shoppingList?: ({
+                        /** @constant */
+                        kind: "offer";
+                        /** Format: uuid */
+                        offerId: string;
+                        productId?: string | null;
+                        quantity?: number;
+                        unitLabel?: string | null;
+                        checked?: boolean;
+                        note?: string | null;
+                    } | {
+                        /** @constant */
+                        kind: "product";
+                        /** Format: uuid */
+                        productId: string;
+                        quantity?: number;
+                        unitLabel?: string | null;
+                        checked?: boolean;
+                        note?: string | null;
+                    } | {
+                        /** @constant */
+                        kind: "custom";
+                        customLabel: string;
+                        quantity?: number;
+                        unitLabel?: string | null;
+                        checked?: boolean;
+                        note?: string | null;
+                    })[];
+                };
+            };
+        };
+        responses: {
+            /** @description Deduplication diff and material-conflict recommendation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: {
+                            hasExistingSettings: boolean;
+                            wouldApplyLocale: ("id" | "en") | null;
+                            wouldApplyRegionId: string | null;
+                            invalidRetailerRegionId: string | null;
+                        };
+                        watchlist: {
+                            toAdd: ({
+                                /** @constant */
+                                kind: "product";
+                                productId: string;
+                            } | {
+                                /** @constant */
+                                kind: "keyword";
+                                keyword: string;
+                                keywordNormalized: string;
+                            })[];
+                            alreadyPresent: ({
+                                /** @constant */
+                                kind: "product";
+                                productId: string;
+                            } | {
+                                /** @constant */
+                                kind: "keyword";
+                                keyword: string;
+                                keywordNormalized: string;
+                            })[];
+                            invalidProductIds: string[];
+                            existingCount: number;
+                            capacityRemaining: number;
+                        };
+                        shoppingList: {
+                            toAdd: ({
+                                /** @constant */
+                                kind: "offer";
+                                offerId: string;
+                                productId: string | null;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            } | {
+                                /** @constant */
+                                kind: "product";
+                                productId: string;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            } | {
+                                /** @constant */
+                                kind: "custom";
+                                customLabel: string;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            })[];
+                            alreadyPresent: ({
+                                /** @constant */
+                                kind: "offer";
+                                offerId: string;
+                                productId: string | null;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            } | {
+                                /** @constant */
+                                kind: "product";
+                                productId: string;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            } | {
+                                /** @constant */
+                                kind: "custom";
+                                customLabel: string;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                            })[];
+                            invalidOfferIds: string[];
+                            invalidProductIds: string[];
+                            serverDefaultItemCount: number;
+                            guestItemCount: number;
+                            hasMaterialConflict: boolean;
+                            /** @enum {string} */
+                            recommendedStrategy: "create_separate_list" | "merge_append";
+                        };
+                    };
+                };
+            };
+            /** @description Invalid guest snapshot. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    snapshot: {
+                        /** @constant */
+                        schemaVersion: 1;
+                        settings?: {
+                            /** @enum {string} */
+                            locale?: "id" | "en";
+                            retailerRegionId?: string | null;
+                        };
+                        watchlist?: ({
+                            /** @constant */
+                            kind: "product";
+                            /** Format: uuid */
+                            productId: string;
+                        } | {
+                            /** @constant */
+                            kind: "keyword";
+                            keyword: string;
+                        })[];
+                        shoppingList?: ({
+                            /** @constant */
+                            kind: "offer";
+                            /** Format: uuid */
+                            offerId: string;
+                            productId?: string | null;
+                            quantity?: number;
+                            unitLabel?: string | null;
+                            checked?: boolean;
+                            note?: string | null;
+                        } | {
+                            /** @constant */
+                            kind: "product";
+                            /** Format: uuid */
+                            productId: string;
+                            quantity?: number;
+                            unitLabel?: string | null;
+                            checked?: boolean;
+                            note?: string | null;
+                        } | {
+                            /** @constant */
+                            kind: "custom";
+                            customLabel: string;
+                            quantity?: number;
+                            unitLabel?: string | null;
+                            checked?: boolean;
+                            note?: string | null;
+                        })[];
+                    };
+                    applySettings: boolean;
+                    importWatchlist: boolean;
+                    /** @enum {string} */
+                    shoppingStrategy: "none" | "merge_append" | "separate_list";
+                    separateListName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Import receipt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settingsApplied: boolean;
+                        skippedInvalidRetailerRegionId: string | null;
+                        watchlist: {
+                            watchlistId: string | null;
+                            addedCount: number;
+                            skippedAlreadyPresentCount: number;
+                            skippedInvalidProductIds: string[];
+                        };
+                        shopping: {
+                            /** @enum {string} */
+                            strategy: "none" | "merge_append" | "separate_list";
+                            listId: string | null;
+                            addedCount: number;
+                            skippedAlreadyPresentCount: number;
+                            skippedInvalidOfferIds: string[];
+                            skippedInvalidProductIds: string[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid import request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description List or item capacity limit exceeded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloadable JSON export of personal account state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        schemaVersion: 1;
+                        exportedAt: string;
+                        account: {
+                            userId: string;
+                            email: string | null;
+                            roles: string[];
+                        };
+                        settings: {
+                            /** @enum {string} */
+                            locale: "id" | "en";
+                            retailerRegionId: string | null;
+                            version: number;
+                            updatedAt: string | null;
+                        };
+                        watchlists: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                kind: "product" | "keyword";
+                                productId: string | null;
+                                keyword: string | null;
+                                keywordNormalized: string | null;
+                                version: number;
+                                createdAt: string;
+                                updatedAt: string;
+                            }[];
+                        }[];
+                        lists: {
+                            id: string;
+                            name: string;
+                            isDefault: boolean;
+                            /** @enum {string} */
+                            source: "manual" | "guest_import";
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                kind: "offer" | "product" | "custom";
+                                offerId: string | null;
+                                productId: string | null;
+                                customLabel: string | null;
+                                quantity: number;
+                                unitLabel: string | null;
+                                checked: boolean;
+                                note: string | null;
+                                version: number;
+                                createdAt: string;
+                                updatedAt: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
                     };
                 };
             };

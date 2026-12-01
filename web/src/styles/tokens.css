@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light;
+
+  --bg: #faf6f0;
+  --surface: #ffffff;
+  --surface-2: #f3ece2;
+  --dark: #211c19;
+  --dark-2: #332b26;
+
+  --ink: #211c19;
+  --ink-2: #62564d;
+  --ink-3: #73665c;
+  --ink-on-dark: #faf6f0;
+  --ink-muted-dark: #cfc3b8;
+  --placeholder-dark: #b8aca2;
+
+  --line: #ebe2d6;
+  --line-2: #dfd3c3;
+  --line-control: #8d7f73;
+
+  --berry: #c20e56;
+  --berry-hi: #d81661;
+  --berry-deep: #980942;
+  --berry-soft: #fce7f0;
+  --berry-softer: #fff3f7;
+
+  --gold: #f5a617;
+  --gold-soft: #fef3d4;
+  --gold-ink: #7a4e04;
+
+  --emerald: #0d7a54;
+  --emerald-soft: #e7f7f0;
+  --emerald-ink: #0b6344;
+
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --warn-ink: #9a3412;
+  --warn-soft: #fff7ed;
+
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-sans:
+    'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}

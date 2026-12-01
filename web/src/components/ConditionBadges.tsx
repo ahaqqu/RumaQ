@@ -1,0 +1,162 @@
+import { useTranslation } from 'react-i18next'
+import type { AppLocale } from '../i18n'
+import { cn } from '../lib/cn'
+import {
+  computeMultiBuyPricing,
+  computeOfferDiscountPercent,
+  formatIdr,
+} from '../lib/truth-formatters'
+import { PriceDisplay } from './PriceDisplay'
+
+export interface ConditionPriceRow {
+  basis: 'shelf' | 'member'
+  amount: string
+}
+
+export interface ConditionBadgesProps {
+  prices: readonly ConditionPriceRow[]
+  memberRequired: boolean
+  multiBuyQuantity: number | null
+  multiBuyTotal: boolean | null
+  quantityLimit: number | null
+  referenceBasis?: 'printed_original' | 'dated_prior_approved' | null
+  referenceAmount?: string | null
+  muted?: boolean
+  locale?: AppLocale
+  className?: string
+}
+
+/**
+ * Renders separate shelf and member price rows alongside explicit multi-buy, quantity-limit,
+ * and verified discount badges without collapsing distinct pricing conditions.
+ */
+export function ConditionBadges({
+  prices,
+  memberRequired,
+  multiBuyQuantity,
+  multiBuyTotal,
+  quantityLimit,
+  referenceBasis,
+  referenceAmount = null,
+  muted = false,
+  locale,
+  className,
+}: ConditionBadgesProps) {
+  const { i18n, t } = useTranslation()
+  const resolvedLocale: AppLocale = locale ?? (i18n.language === 'en' ? 'en' : 'id')
+
+  const shelfPrice = prices.find((p) => p.basis === 'shelf')
+  const memberPrice = prices.find((p) => p.basis === 'member')
+  const primaryAmount = shelfPrice?.amount ?? memberPrice?.amount ?? null
+
+  const discountPct =
+    primaryAmount !== null && referenceAmount !== null
+      ? computeOfferDiscountPercent(primaryAmount, referenceAmount)
+      : null
+
+  const multiBuyPricing =
+    primaryAmount !== null
+      ? computeMultiBuyPricing(primaryAmount, multiBuyQuantity, multiBuyTotal)
+      : null
+
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <div className="space-y-1">
+        {shelfPrice ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            {memberPrice ? (
+              <span className="text-xs font-semibold text-ink-2">{t('truth.regularPrice')}</span>
+            ) : null}
+            <div className="flex flex-wrap items-baseline gap-2">
+              <PriceDisplay amount={shelfPrice.amount} locale={resolvedLocale} muted={muted} />
+              {discountPct !== null && referenceAmount !== null ? (
+                <>
+                  <PriceDisplay amount={referenceAmount} locale={resolvedLocale} strikethrough />
+                  <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold text-ink">
+                    -{discountPct}%
+                  </span>
+                </>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {memberPrice ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-xs font-semibold text-ink-2">{t('truth.memberPrice')}</span>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <PriceDisplay
+                amount={memberPrice.amount}
+                locale={resolvedLocale}
+                muted={muted}
+                size={shelfPrice ? 'md' : 'lg'}
+              />
+              {!shelfPrice && discountPct !== null && referenceAmount !== null ? (
+                <>
+                  <PriceDisplay amount={referenceAmount} locale={resolvedLocale} strikethrough />
+                  <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold text-ink">
+                    -{discountPct}%
+                  </span>
+                </>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {!shelfPrice && !memberPrice ? (
+          <PriceDisplay amount={null} locale={resolvedLocale} muted={muted} />
+        ) : null}
+      </div>
+
+      {referenceBasis && discountPct !== null ? (
+        <p className="text-xs font-medium text-ink-3">
+          {referenceBasis === 'printed_original'
+            ? t('truth.discountBasisPrinted')
+            : t('truth.discountBasisPrior', { refDate: '' }).trim()}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-1.5">
+        {memberRequired ? (
+          <span className="inline-flex items-center rounded-full bg-berry-soft px-2.5 py-0.5 text-xs font-bold text-berry-deep">
+            {t('truth.memberOnly')}
+          </span>
+        ) : null}
+
+        {multiBuyQuantity !== null && multiBuyQuantity >= 2 ? (
+          multiBuyPricing ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
+              <span>
+                {t('truth.multiBuy', {
+                  qty: multiBuyQuantity,
+                  total: `Rp ${formatIdr(multiBuyPricing.bundleTotalIdr, resolvedLocale)}`,
+                })}
+              </span>
+              <span className="font-semibold">
+                {t('truth.multiBuyUnit', {
+                  unit: `Rp ${formatIdr(multiBuyPricing.perUnitIdr, resolvedLocale)}`,
+                })}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
+              {t('truth.multiBuy', {
+                qty: multiBuyQuantity,
+                total:
+                  primaryAmount !== null
+                    ? `Rp ${formatIdr(primaryAmount, resolvedLocale)}`
+                    : t('common.priceUnavailable'),
+              })}
+            </span>
+          )
+        ) : null}
+
+        {quantityLimit !== null && quantityLimit >= 1 ? (
+          <span className="inline-flex items-center rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
+            {t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  )
+}

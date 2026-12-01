@@ -6,9 +6,18 @@ import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
 import { noopLogger, type Logger } from '../../platform/log'
 import {
-  listCurrentOffers,
-  type CurrentOfferRead,
+  getPublicCampaignById,
+  getPublicHome,
+  getPublicMeta,
+  getPublicProductById,
+  queryPublicCampaigns,
   type PublicationSql,
+  type PublicCampaignDetailResponse,
+  type PublicCampaignsResponse,
+  type PublicHomeResponse,
+  type PublicMetaResponse,
+  type PublicProductDetailResponse,
+  type PublicReadEnvelope,
 } from '../../core/publication'
 
 export interface PublicSsrHead {
@@ -124,73 +133,29 @@ export function matchesIfNoneMatch(headerValue: string | undefined, etag: string
   return headerValue.split(',').some((candidate) => stripWeakPrefix(candidate) === target)
 }
 
-interface GroupedPublicOffer {
-  offerId: string
-  offerVersionId: string
-  campaignRevisionId: string
-  storeSourceId: string
-  validFrom: string
-  validUntil: string
-  memberRequired: boolean
-  multiBuyQuantity: number | null
-  multiBuyTotal: boolean | null
-  quantityLimit: number | null
-  prices: Array<{ basis: 'shelf' | 'member'; amount: string }>
-  regionIds: string[]
-  evidenceSha256Hex: string[]
-}
-
-function groupCurrentOffers(rows: CurrentOfferRead[]): GroupedPublicOffer[] {
-  const grouped = new Map<string, GroupedPublicOffer>()
-  for (const row of rows) {
-    const basis = row.priceBasis === 'member' ? 'member' : 'shelf'
-    const existing = grouped.get(row.offerId)
-    if (existing) {
-      existing.prices.push({ basis, amount: row.priceAmount })
-      continue
-    }
-    grouped.set(row.offerId, {
-      offerId: row.offerId,
-      offerVersionId: row.offerVersionId,
-      campaignRevisionId: row.campaignRevisionId,
-      storeSourceId: row.storeSourceId,
-      validFrom: row.validFrom,
-      validUntil: row.validUntil,
-      memberRequired: row.memberRequired,
-      multiBuyQuantity: row.multiBuyQuantity,
-      multiBuyTotal: row.multiBuyTotal,
-      quantityLimit: row.quantityLimit,
-      prices: [{ basis, amount: row.priceAmount }],
-      regionIds: row.regionIds,
-      evidenceSha256Hex: row.evidenceSha256Hex,
-    })
-  }
-  return Array.from(grouped.values())
-}
-
-function buildDehydratedQueryState(queryKey: readonly unknown[], data: unknown) {
+function buildDehydratedQueryState(
+  entries: ReadonlyArray<{ queryKey: readonly unknown[]; data: unknown }>
+) {
   return {
     mutations: [],
-    queries: [
-      {
-        queryKey,
-        queryHash: JSON.stringify(queryKey),
-        state: {
-          data,
-          dataUpdateCount: 1,
-          dataUpdatedAt: 0,
-          error: null,
-          errorUpdateCount: 0,
-          errorUpdatedAt: 0,
-          fetchFailureCount: 0,
-          fetchFailureReason: null,
-          fetchMeta: null,
-          isInvalidated: false,
-          status: 'success',
-          fetchStatus: 'idle',
-        },
+    queries: entries.map((entry) => ({
+      queryKey: entry.queryKey,
+      queryHash: JSON.stringify(entry.queryKey),
+      state: {
+        data: entry.data,
+        dataUpdateCount: 1,
+        dataUpdatedAt: 0,
+        error: null,
+        errorUpdateCount: 0,
+        errorUpdatedAt: 0,
+        fetchFailureCount: 0,
+        fetchFailureReason: null,
+        fetchMeta: null,
+        isInvalidated: false,
+        status: 'success',
+        fetchStatus: 'idle',
       },
-    ],
+    })),
   }
 }
 
@@ -250,15 +215,35 @@ function parsePublicQueryParams(c: Context):
   return { ok: true, locale: langParsed.output }
 }
 
+export interface WebSsrLoaders {
+  getMeta?: (opts: { now?: Date }) => Promise<PublicReadEnvelope<PublicMetaResponse>>
+  getHome?: (opts: {
+    regionId?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicHomeResponse>>
+  queryCampaigns?: (opts: {
+    regionId?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicCampaignsResponse>>
+  getCampaignById?: (opts: {
+    campaignId: string
+    regionId?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicCampaignDetailResponse> | null>
+  getProductById?: (opts: {
+    productId: string
+    regionId?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicProductDetailResponse> | null>
+}
+
 export interface WebRoutesOptions {
   sql: PublicationSql
   webDistDir: string
   log?: Logger
   now?: () => Date
-  loadCurrentOffers?: (opts: { retailerRegionId?: string; now?: Date }) => Promise<{
-    rows: CurrentOfferRead[]
-    nextTransitionAt: string
-  }>
+  publicEvidenceBaseUrl?: string
+  loaders?: WebSsrLoaders
 }
 
 export function webRoutes({
@@ -266,14 +251,53 @@ export function webRoutes({
   webDistDir,
   log = noopLogger,
   now = () => new Date(),
-  loadCurrentOffers = ({ retailerRegionId, now: currentNow }) =>
-    listCurrentOffers(sql, { retailerRegionId, now: currentNow }),
+  publicEvidenceBaseUrl,
+  loaders,
 }: WebRoutesOptions): Hono {
   const app = new Hono()
   const rootDir = resolve(webDistDir)
   const clientDir = join(rootDir, 'client')
   const assetsDir = join(clientDir, 'assets')
   const csrShellPath = join(clientDir, 'index.html')
+
+  const loadMeta =
+    loaders?.getMeta ??
+    ((opts: { now?: Date }) => getPublicMeta(sql, { now: opts.now, publicEvidenceBaseUrl }))
+  const loadHome =
+    loaders?.getHome ??
+    ((opts: { regionId?: string; now?: Date }) =>
+      getPublicHome(sql, {
+        regionId: opts.regionId,
+        now: opts.now,
+        publicEvidenceBaseUrl,
+      }))
+  const loadCampaigns =
+    loaders?.queryCampaigns ??
+    ((opts: { regionId?: string; now?: Date }) =>
+      queryPublicCampaigns(sql, {
+        regionId: opts.regionId,
+        status: 'all',
+        now: opts.now,
+        publicEvidenceBaseUrl,
+      }))
+  const loadCampaignById =
+    loaders?.getCampaignById ??
+    ((opts: { campaignId: string; regionId?: string; now?: Date }) =>
+      getPublicCampaignById(sql, {
+        campaignId: opts.campaignId,
+        regionId: opts.regionId,
+        now: opts.now,
+        publicEvidenceBaseUrl,
+      }))
+  const loadProductById =
+    loaders?.getProductById ??
+    ((opts: { productId: string; regionId?: string; now?: Date }) =>
+      getPublicProductById(sql, {
+        productId: opts.productId,
+        regionId: opts.regionId,
+        now: opts.now,
+        publicEvidenceBaseUrl,
+      }))
 
   // Static content-hashed assets (/assets/*)
   app.get('/assets/*', (c) => {
@@ -316,10 +340,11 @@ export function webRoutes({
     })
   })
 
-  // Static PWA manifest, icons, robots.txt
+  // Static PWA manifest, icons, brand logo, robots.txt
   const staticRootFiles: Record<string, string> = {
     '/manifest.webmanifest': 'application/manifest+json; charset=utf-8',
     '/robots.txt': 'text/plain; charset=utf-8',
+    '/logo-rumaq-v3.svg': 'image/svg+xml; charset=utf-8',
     '/icon-192x192.png': 'image/png',
     '/icon-512x512.png': 'image/png',
     '/icon-maskable-512x512.png': 'image/png',
@@ -431,20 +456,14 @@ export function webRoutes({
     }
   }
 
-  // Helper for single-hop public SSR routes (zero cookies read)
-  async function handlePublicSsr(
+  // Helper for single-hop public SSR routes aligned to /api/v1/* DTOs (zero cookies read)
+  async function handlePublicSsr<T>(
     c: Context,
     opts: {
       canonicalPath: string
       head: PublicSsrHead
       queryKey: readonly unknown[]
-      load: (
-        offers: GroupedPublicOffer[],
-        nextTransitionAt: string
-      ) => {
-        status: number
-        data: unknown
-      }
+      load: (params: { regionId?: string; now: Date }) => Promise<PublicReadEnvelope<T> | null>
     }
   ): Promise<Response> {
     const params = parsePublicQueryParams(c)
@@ -454,11 +473,13 @@ export function webRoutes({
 
     const currentNow = now()
     let renderer: WebRendererBundle
-    let offerSet: { rows: CurrentOfferRead[]; nextTransitionAt: string }
+    let envelope: PublicReadEnvelope<T> | null
+    let metaEnvelope: PublicReadEnvelope<PublicMetaResponse>
     try {
-      ;[renderer, offerSet] = await Promise.all([
+      ;[renderer, envelope, metaEnvelope] = await Promise.all([
         loadWebRenderer(rootDir),
-        loadCurrentOffers({ retailerRegionId: params.regionId, now: currentNow }),
+        opts.load({ regionId: params.regionId, now: currentNow }),
+        loadMeta({ now: currentNow }),
       ])
     } catch (error) {
       log.error('public SSR data or renderer load failed', {
@@ -467,17 +488,17 @@ export function webRoutes({
       })
       return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
     }
-    const groupedOffers = groupCurrentOffers(offerSet.rows)
-    const outcome = opts.load(groupedOffers, offerSet.nextTransitionAt)
 
-    if (outcome.status === 404) {
+    if (envelope === null) {
       return renderSsrResponse(
         c,
         renderer,
         {
-          url: opts.canonicalPath,
+          url: '/404',
           locale: params.locale,
-          dehydratedState: buildDehydratedQueryState(opts.queryKey, outcome.data),
+          dehydratedState: buildDehydratedQueryState([
+            { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
+          ]),
           head: opts.head,
           manifest: renderer.manifest,
         },
@@ -486,16 +507,10 @@ export function webRoutes({
       )
     }
 
-    const stateHash = sha256Hex(
-      JSON.stringify({
-        locale: params.locale,
-        regionId: params.regionId ?? null,
-        nextTransitionAt: offerSet.nextTransitionAt,
-        data: outcome.data,
-      })
-    ).slice(0, 24)
-    const etag = `W/"${sha256Hex(`ssr|${renderer.manifestHash}|${opts.canonicalPath}|${stateHash}`).slice(0, 24)}"`
-    const ttl = computePublicTtlSeconds(offerSet.nextTransitionAt, currentNow.getTime())
+    const etag = `W/"${sha256Hex(
+      `ssr|${renderer.manifestHash}|${opts.canonicalPath}|${params.locale}|${envelope.etag}|${metaEnvelope.etag}`
+    ).slice(0, 24)}"`
+    const ttl = computePublicTtlSeconds(envelope.nextTransitionAt, currentNow.getTime())
     const cacheHeaders = {
       'cache-control': publicCacheControl(ttl),
       etag,
@@ -522,7 +537,10 @@ export function webRoutes({
       {
         url: canonicalUrl,
         locale: params.locale,
-        dehydratedState: buildDehydratedQueryState(opts.queryKey, outcome.data),
+        dehydratedState: buildDehydratedQueryState([
+          { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
+          { queryKey: opts.queryKey, data: envelope.data },
+        ]),
         head: opts.head,
         manifest: renderer.manifest,
       },
@@ -531,45 +549,37 @@ export function webRoutes({
     )
   }
 
-  app.get('/', (c) =>
-    handlePublicSsr(c, {
+  app.get('/', (c) => {
+    const rawRegionId = c.req.query('regionId') ?? null
+    return handlePublicSsr(c, {
       canonicalPath: '/',
       head: {
         title: 'RumaQ — Promo Terverifikasi',
         description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
         canonicalPath: '/',
       },
-      queryKey: ['public', 'home'],
-      load: (offers, nextTransitionAt) => ({
-        status: 200,
-        data: {
-          nextTransitionAt,
-          verifiedOfferCount: offers.length,
-          offers,
-        },
-      }),
+      queryKey: ['public', 'home', { regionId: rawRegionId, asOf: null }],
+      load: (opts) => loadHome(opts),
     })
-  )
+  })
 
-  app.get('/campaigns', (c) =>
-    handlePublicSsr(c, {
+  app.get('/campaigns', (c) => {
+    const rawRegionId = c.req.query('regionId') ?? null
+    return handlePublicSsr(c, {
       canonicalPath: '/campaigns',
       head: {
         title: 'Katalog & Kampanye — RumaQ',
         description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
         canonicalPath: '/campaigns',
       },
-      queryKey: ['public', 'home'],
-      load: (offers, nextTransitionAt) => ({
-        status: 200,
-        data: {
-          nextTransitionAt,
-          verifiedOfferCount: offers.length,
-          offers,
-        },
-      }),
+      queryKey: [
+        'public',
+        'campaigns',
+        { regionId: rawRegionId, storeSourceId: null, status: 'all', asOf: null },
+      ],
+      load: (opts) => loadCampaigns(opts),
     })
-  )
+  })
 
   app.get('/campaigns/:id', async (c) => {
     const id = c.req.param('id')
@@ -581,6 +591,7 @@ export function webRoutes({
         canonicalPath: '/campaigns',
       })
     }
+    const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {
       canonicalPath: `/campaigns/${id}`,
       head: {
@@ -588,20 +599,8 @@ export function webRoutes({
         description: 'Detail kampanye promo terverifikasi.',
         canonicalPath: `/campaigns/${id}`,
       },
-      queryKey: ['public', 'campaign', id],
-      load: (offers, nextTransitionAt) => {
-        const matching = offers.filter((offer) => offer.campaignRevisionId === id)
-        if (matching.length === 0) {
-          return {
-            status: 404,
-            data: { status: 'not_found', campaignId: id, nextTransitionAt, offers: [] },
-          }
-        }
-        return {
-          status: 200,
-          data: { status: 'current', campaignId: id, nextTransitionAt, offers: matching },
-        }
-      },
+      queryKey: ['public', 'campaign', id, { regionId: rawRegionId, asOf: null }],
+      load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
     })
   })
 
@@ -615,6 +614,7 @@ export function webRoutes({
         canonicalPath: '/products',
       })
     }
+    const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {
       canonicalPath: `/products/${id}`,
       head: {
@@ -622,21 +622,8 @@ export function webRoutes({
         description: 'Detail produk dan penawaran promo terverifikasi.',
         canonicalPath: `/products/${id}`,
       },
-      queryKey: ['public', 'product', id],
-      load: (offers, nextTransitionAt) => {
-        // Until P3-3 lands app.products + product_id, match by offerId for the SSR proof.
-        const matching = offers.filter((offer) => offer.offerId === id)
-        if (matching.length === 0) {
-          return {
-            status: 404,
-            data: { status: 'not_found', productId: id, nextTransitionAt, offers: [] },
-          }
-        }
-        return {
-          status: 200,
-          data: { status: 'current', productId: id, nextTransitionAt, offers: matching },
-        }
-      },
+      queryKey: ['public', 'product', id, { regionId: rawRegionId, asOf: null }],
+      load: (opts) => loadProductById({ productId: id, ...opts }),
     })
   })
 

@@ -1,22 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { publicHomeQueryOptions } from '../lib/public-queries'
+import { useAppShell } from '../components/AppShellContext'
+import { publicCampaignsQueryOptions } from '../lib/public-queries'
 
 function CampaignsIndexPage() {
+  const { regionId } = useAppShell()
   const { data } = useQuery({
-    ...publicHomeQueryOptions(),
+    ...publicCampaignsQueryOptions({ regionId, status: 'all' }),
     enabled: false,
   })
-  const offers = data?.offers ?? []
+  const campaigns = data?.items ?? []
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Katalog &amp; Kampanye</h1>
-      <p className="text-sm text-[#4a5750]">
-        Daftar brosur dan kampanye promo yang sedang berlaku.
-      </p>
-      <div className="rounded-lg border border-[#d9ded6] bg-white p-4 text-sm">
-        {offers.length > 0
-          ? `${offers.length} item promo aktif tersedia.`
+      <h1 className="font-display text-2xl font-bold text-ink">Katalog &amp; Kampanye</h1>
+      <p className="text-sm text-ink-2">Daftar brosur dan kampanye promo yang sedang berlaku.</p>
+      <div className="rounded-2xl border border-line-2 bg-surface p-4 text-sm text-ink">
+        {campaigns.length > 0
+          ? `${campaigns.length} kampanye promo tersedia.`
           : 'Belum ada kampanye aktif yang diterbitkan.'}
       </div>
     </section>
