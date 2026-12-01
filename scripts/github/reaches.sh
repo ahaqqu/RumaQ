@@ -4,19 +4,20 @@
 #
 #   reaches.sh api          # docs/API.md + the typed client (v1)
 #   reaches.sh api-server   # server/openapi/{web-api,internal}.json (v2)
+#   reaches.sh api-web      # web/src/lib/api-types.gen.ts (v2)
 #   reaches.sh deps         # the root dependency tree (bun audit)
 #   reaches.sh deps-server  # the server/ dependency tree (bun audit --cwd server)
+#   reaches.sh deps-web     # the web/ dependency tree (bun audit --cwd web)
 #
 # Skips only when no changed path is an input of that generator; an unavailable
 # change set always runs (fail safe — a wasted second, never a missed drift).
 # The v1 targets (api, deps) also run for a path outside their known
 # workspaces: an unknown workspace can feed v1, so api runs for anything
 # outside its skip set, and deps for a dependency input at the root or any
-# package.json wherever it lives. The
-# v2 targets (api-server, deps-server) are allow-lists — server/ is a
-# standalone package and the only thing they read — so for them nothing else
-# does. --from-stdin reads the path list from stdin, which the offline guard
-# uses.
+# package.json wherever it lives. The v2 targets (api-server, api-web,
+# deps-server, deps-web) are allow-lists — server/ and web/ are standalone
+# packages — so for them nothing outside their inputs runs. --from-stdin reads
+# the path list from stdin, which the offline guard uses.
 #
 # The verdict protocol is lib/scope-verdict.sh: stdout "run|skip <why>",
 # exit 0; an error prints no verdict and exits non-zero (audit M1). The policy
@@ -35,8 +36,9 @@ shift || true
 
 # blind — the paths this target does not see: they are left out of the paths
 # tested against `inputs` (the skip-set test still reads every path). The v1
-# targets are blind to server/, the v2 package: it cannot reach a v1 artifact,
-# and its manifest and lockfile belong to api-server and deps-server.
+# targets are blind to server/ and web/, the v2 packages: they cannot reach a
+# v1 artifact, and their manifests and lockfiles belong to api-server, api-web,
+# deps-server and deps-web.
 blind=''
 
 case "$target" in
@@ -47,10 +49,10 @@ case "$target" in
     inputs='^(backend/|contract/|tools/codegen/|docs/API\.md$|scripts/docs\.sh$|.*package\.json$|bun\.lock$|\.npmrc$)'
     # Workspaces that cannot feed the generator. Anything outside them
     # (backend/, contract/, tools/, a new top-level directory) runs — except
-    # server/, the v2 package: it cannot reach a v1 artifact.
-    skippable='^(frontend/|docs/|automation/|\.agents/|\.github/|scripts/|server/|.*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
+    # server/ and web/, the v2 packages: they cannot reach a v1 artifact.
+    skippable='^(frontend/|docs/|automation/|\.agents/|\.github/|scripts/|server/|web/|.*\.md$|LICENSE$|\.gitignore$|\.gitattributes$)'
     label='the API docs or the typed client'
-    blind='^server/'
+    blind='^(server|web)/'
     ;;
   api-server)
     # The v2 OpenAPI documents are generated inside server/ through
@@ -61,13 +63,21 @@ case "$target" in
     skippable='.'
     label='the v2 OpenAPI documents'
     ;;
+  api-web)
+    # The v2 web API types are generated inside web/ from
+    # server/openapi/web-api.json: nothing else feeds the generator, so
+    # everything that is not an input is skippable and the inputs alone decide.
+    inputs='^(server/openapi/web-api\.json$|web/src/lib/api-types\.gen\.ts$|web/package\.json$|web/bun\.lock$)'
+    skippable='.'
+    label='the v2 web API types'
+    ;;
   deps)
-    # Blind to server/ like `api`: server/bun.lock and server/package.json
-    # belong to deps-server.
+    # Blind to server/ and web/ like `api`: their manifests and lockfiles
+    # belong to deps-server and deps-web.
     inputs='^(bun\.lock$|.*package\.json$|\.npmrc$|patches/)'
     skippable=''
     label='the dependency tree'
-    blind='^server/'
+    blind='^(server|web)/'
     ;;
   deps-server)
     # The v2 audit reads server/'s dependency inputs at any depth: a manifest,
@@ -77,8 +87,16 @@ case "$target" in
     skippable=''
     label='the v2 dependency tree'
     ;;
+  deps-web)
+    # The v2 web audit reads web/'s dependency inputs at any depth: a manifest,
+    # a lockfile (bun.lock or bun.lockb), a .npmrc, a bunfig.toml, or a patch.
+    # Nothing else under web/ can change it.
+    inputs='^web/([^/]+/)*(package\.json|bun\.lockb?|\.npmrc|bunfig\.toml)$|^web/([^/]+/)*patches/'
+    skippable=''
+    label='the v2 web dependency tree'
+    ;;
   *)
-    echo "usage: reaches.sh <api|api-server|deps|deps-server> [--from-stdin]" >&2
+    echo "usage: reaches.sh <api|api-server|api-web|deps|deps-server|deps-web> [--from-stdin]" >&2
     exit 2
     ;;
 esac

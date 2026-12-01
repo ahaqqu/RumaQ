@@ -101,8 +101,8 @@ echo "=== CI: lighthouse scope guard ==="
 
 echo "=== CI: artifact reach guard ==="
 # Offline: pins the reach rules ci.sh itself consumes below — docs/API.md and
-# the typed client (api), the v2 OpenAPI documents (api-server), both
-# dependency trees (deps, deps-server).
+# the typed client (api), the v2 OpenAPI documents (api-server), the v2 web
+# types (api-web), and all dependency trees (deps, deps-server, deps-web).
 "$ROOT_DIR/scripts/test.sh" reaches
 
 echo "=== CI: install server/ ==="
@@ -110,6 +110,14 @@ echo "=== CI: install server/ ==="
 # workspace. The root install's postinstall already ran it; this line keeps
 # ci.sh correct on its own and fails fast on a stale server/bun.lock.
 bun install --frozen-lockfile --cwd server
+
+if [ -f "$ROOT_DIR/web/package.json" ]; then
+  echo "=== CI: install web/ ==="
+  # web/ is a standalone package with its own lockfile, not a root
+  # workspace. The root install's postinstall already ran it; this line keeps
+  # ci.sh correct on its own and fails fast on a stale web/bun.lock.
+  bun install --frozen-lockfile --cwd web
+fi
 
 echo "=== CI: style check ==="
 bash "$ROOT_DIR/scripts/style.sh" --check
@@ -138,6 +146,18 @@ case $server_docs_verdict in
     ;;
   skip) echo "  skip  server OpenAPI drift check for this change set" ;;
 esac
+
+if [ -f "$ROOT_DIR/web/package.json" ]; then
+  echo "=== CI: web API types drift ==="
+  web_docs_verdict=$(scope_gate reaches.sh api-web) || exit 1
+  case $web_docs_verdict in
+    run)
+      bun run --cwd web api:types
+      git diff --exit-code web/src/lib/api-types.gen.ts
+      ;;
+    skip) echo "  skip  web API types drift check for this change set" ;;
+  esac
+fi
 
 echo "=== CI: API client codegen check ==="
 # Regenerate the OpenAPI spec + typed client schema and fail on drift between
@@ -181,6 +201,18 @@ case $server_verdict in
   skip) echo "  skip  server tests for this change set" ;;
 esac
 
+if [ -f "$ROOT_DIR/web/package.json" ]; then
+  echo "=== CI: web tests ==="
+  web_verdict=$(scope_gate unit-test-scope.sh web) || exit 1
+  case $web_verdict in
+    run)
+      "$ROOT_DIR/scripts/test.sh" unit web
+      bun run --cwd web build
+      ;;
+    skip) echo "  skip  web tests for this change set" ;;
+  esac
+fi
+
 echo "=== CI: audit ==="
 # Only a manifest or lockfile change can alter the installed tree.
 audit_verdict=$(scope_gate reaches.sh deps) || exit 1
@@ -196,6 +228,16 @@ case $server_audit_verdict in
   run) bun audit --cwd server --audit-level=critical ;;
   skip) echo "  skip  server dependency audit for this change set" ;;
 esac
+
+if [ -f "$ROOT_DIR/web/package.json" ]; then
+  echo "=== CI: web audit ==="
+  # web/ has its own lockfile: its tree is audited on its own inputs.
+  web_audit_verdict=$(scope_gate reaches.sh deps-web) || exit 1
+  case $web_audit_verdict in
+    run) bun audit --cwd web --audit-level=critical ;;
+    skip) echo "  skip  web dependency audit for this change set" ;;
+  esac
+fi
 
 echo "=== CI: build ==="
 # Build only when something downstream can use the artifact: the Worker boot
