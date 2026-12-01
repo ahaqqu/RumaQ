@@ -7249,7 +7249,7 @@
                       },
                       "quantity": {
                         "type": "number",
-                        "exclusiveMinimum": 0,
+                        "minimum": 0.001,
                         "maximum": 999999
                       },
                       "unitLabel": {
@@ -7296,7 +7296,7 @@
                       },
                       "quantity": {
                         "type": "number",
-                        "exclusiveMinimum": 0,
+                        "minimum": 0.001,
                         "maximum": 999999
                       },
                       "unitLabel": {
@@ -7344,7 +7344,7 @@
                       },
                       "quantity": {
                         "type": "number",
-                        "exclusiveMinimum": 0,
+                        "minimum": 0.001,
                         "maximum": 999999
                       },
                       "unitLabel": {
@@ -7715,7 +7715,7 @@
                   },
                   "quantity": {
                     "type": "number",
-                    "exclusiveMinimum": 0,
+                    "minimum": 0.001,
                     "maximum": 999999
                   },
                   "unitLabel": {
@@ -8646,7 +8646,7 @@
                             },
                             "quantity": {
                               "type": "number",
-                              "exclusiveMinimum": 0,
+                              "minimum": 0.001,
                               "maximum": 999999
                             },
                             "unitLabel": {
@@ -8693,7 +8693,7 @@
                             },
                             "quantity": {
                               "type": "number",
-                              "exclusiveMinimum": 0,
+                              "minimum": 0.001,
                               "maximum": 999999
                             },
                             "unitLabel": {
@@ -8741,7 +8741,7 @@
                             },
                             "quantity": {
                               "type": "number",
-                              "exclusiveMinimum": 0,
+                              "minimum": 0.001,
                               "maximum": 999999
                             },
                             "unitLabel": {
@@ -9150,7 +9150,7 @@
                                 },
                                 "quantity": {
                                   "type": "number",
-                                  "exclusiveMinimum": 0,
+                                  "minimum": 0.001,
                                   "maximum": 999999
                                 },
                                 "unitLabel": {
@@ -9197,7 +9197,7 @@
                                 },
                                 "quantity": {
                                   "type": "number",
-                                  "exclusiveMinimum": 0,
+                                  "minimum": 0.001,
                                   "maximum": 999999
                                 },
                                 "unitLabel": {
@@ -9245,7 +9245,7 @@
                                 },
                                 "quantity": {
                                   "type": "number",
-                                  "exclusiveMinimum": 0,
+                                  "minimum": 0.001,
                                   "maximum": 999999
                                 },
                                 "unitLabel": {

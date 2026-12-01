@@ -265,7 +265,7 @@ export const listMutationResponseSchema = v.object({
 })
 
 const listItemOptionalFields = {
-  quantity: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0), v.maxValue(999999))),
+  quantity: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0.001), v.maxValue(999999))),
   unitLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
   checked: v.optional(v.boolean()),
   note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(300)))),
@@ -292,7 +292,7 @@ export const addListItemBodySchema = v.variant('kind', [
 
 export const patchListItemBodySchema = v.strictObject({
   customLabel: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160))),
-  quantity: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0), v.maxValue(999999))),
+  quantity: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0.001), v.maxValue(999999))),
   unitLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
   checked: v.optional(v.boolean()),
   note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(300)))),

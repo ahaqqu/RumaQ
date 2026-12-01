@@ -75,6 +75,7 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       sql: pgDb().app,
       provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
       redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.invalid',
     })
   })
 
@@ -266,8 +267,15 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       watchlists: Array<{
         items: Array<{
           kind: string
-          productState: { status: string; currentOfferCount: number } | null
-          keywordMatch: { matchCount: number; examples: unknown[] } | null
+          productState: {
+            status: string
+            currentOfferCount: number
+            currentOffers: Array<{ evidence: Array<{ url: string | null }> }>
+          } | null
+          keywordMatch: {
+            matchCount: number
+            examples: Array<{ evidence: Array<{ url: string | null }> }>
+          } | null
         }>
       }>
     }
@@ -276,8 +284,14 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(items.length).toBe(2)
     expect(items[0].productState?.status).toBe('current')
     expect(items[0].productState?.currentOfferCount).toBe(1)
+    expect(items[0].productState?.currentOffers[0]?.evidence[0]?.url).toMatch(
+      /^https:\/\/cdn\.rumaq\.invalid\/public\/[0-9a-f]{64}$/
+    )
     expect(items[1].keywordMatch?.matchCount).toBe(1)
     expect(items[1].keywordMatch?.examples.length).toBe(1)
+    expect(items[1].keywordMatch?.examples[0]?.evidence[0]?.url).toMatch(
+      /^https:\/\/cdn\.rumaq\.invalid\/public\/[0-9a-f]{64}$/
+    )
 
     // User B cannot delete User A's watchlist item
     const crossDel = await app.request(
@@ -439,7 +453,7 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
           kind: string
           offerId: string | null
           offerStatus: string | null
-          offer: unknown | null
+          offer: { evidence: Array<{ url: string | null }> } | null
           currentPrices: Array<{ basis: string; amount: string }>
         }>
       }>
@@ -448,6 +462,9 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     const byOfferId = new Map(defItems.filter((i) => i.offerId).map((i) => [i.offerId!, i]))
 
     expect(byOfferId.get(currentOffer.offerId)?.offerStatus).toBe('current')
+    expect(byOfferId.get(currentOffer.offerId)?.offer?.evidence[0]?.url).toMatch(
+      /^https:\/\/cdn\.rumaq\.invalid\/public\/[0-9a-f]{64}$/
+    )
     expect(byOfferId.get(currentOffer.offerId)?.currentPrices).toEqual([
       { basis: 'shelf', amount: '18500' },
     ])
@@ -610,5 +627,115 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(
       exportBody.lists.some((l) => l.name === 'Dari Perangkat Lama' && l.source === 'guest_import')
     ).toBe(true)
+  })
+
+  test('sub-milligram quantity (< 0.001) returns 400 and invalid-only settings import does not create an empty settings row (A1, A3)', async () => {
+    const db = pgDb()
+    const user = await signInTestUser(db, 'a1-a3-regression-user')
+
+    // A1: quantity < 0.001 fails Valibot validation with 400 instead of rounding to 0.000 -> PG 23514 -> 500
+    const listsRes = await app.request(`${ORIGIN}/account/lists`, {
+      headers: authedHeaders(user.token),
+    })
+    const listId = ((await listsRes.json()) as { lists: Array<{ id: string }> }).lists[0].id
+
+    const subMilliPost = await app.request(`${ORIGIN}/account/lists/${listId}/items`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({ kind: 'custom', customLabel: 'Garam', quantity: 0.0001 }),
+    })
+    expect(subMilliPost.status).toBe(400)
+    expect(((await subMilliPost.json()) as { error: string }).error).toBe('bad_request')
+
+    const validMilliPost = await app.request(`${ORIGIN}/account/lists/${listId}/items`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({ kind: 'custom', customLabel: 'Garam', quantity: 0.001 }),
+    })
+    expect(validMilliPost.status).toBe(201)
+    const createdItem = ((await validMilliPost.json()) as { item: { id: string } }).item
+
+    const subMilliPatch = await app.request(
+      `${ORIGIN}/account/lists/${listId}/items/${createdItem.id}`,
+      {
+        method: 'PATCH',
+        headers: authedHeaders(user.token, true),
+        body: JSON.stringify({ quantity: 0.0001 }),
+      }
+    )
+    expect(subMilliPatch.status).toBe(400)
+    expect(((await subMilliPatch.json()) as { error: string }).error).toBe('bad_request')
+
+    const subMilliImport = await app.request(`${ORIGIN}/account/import`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({
+        snapshot: {
+          schemaVersion: 1,
+          shoppingList: [{ kind: 'custom', customLabel: 'Lada', quantity: 0.0001 }],
+        },
+        applySettings: false,
+        importWatchlist: false,
+        shoppingStrategy: 'merge_append',
+      }),
+    })
+    expect(subMilliImport.status).toBe(400)
+    expect(((await subMilliImport.json()) as { error: string }).error).toBe('bad_request')
+
+    // A3: import with applySettings=true and only an invalid retailerRegionId leaves user_settings empty
+    const unknownRegionId = newId()
+    const invalidSettingsImport = await app.request(`${ORIGIN}/account/import`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({
+        snapshot: {
+          schemaVersion: 1,
+          settings: { retailerRegionId: unknownRegionId },
+        },
+        applySettings: true,
+        importWatchlist: false,
+        shoppingStrategy: 'none',
+      }),
+    })
+    expect(invalidSettingsImport.status).toBe(200)
+    const invalidReceipt = (await invalidSettingsImport.json()) as {
+      settingsApplied: boolean
+      skippedInvalidRetailerRegionId: string | null
+    }
+    expect(invalidReceipt.settingsApplied).toBe(false)
+    expect(invalidReceipt.skippedInvalidRetailerRegionId).toBe(unknownRegionId)
+
+    const settingsAfter = await app.request(`${ORIGIN}/account/settings`, {
+      headers: authedHeaders(user.token),
+    })
+    expect(await settingsAfter.json()).toEqual({
+      locale: 'id',
+      retailerRegionId: null,
+      version: 0,
+      updatedAt: null,
+    })
+
+    // Subsequent valid guest import can still apply locale because no blank settings row was created
+    const validSettingsImport = await app.request(`${ORIGIN}/account/import`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({
+        snapshot: { schemaVersion: 1, settings: { locale: 'en' } },
+        applySettings: true,
+        importWatchlist: false,
+        shoppingStrategy: 'none',
+      }),
+    })
+    expect(validSettingsImport.status).toBe(200)
+    expect(
+      ((await validSettingsImport.json()) as { settingsApplied: boolean }).settingsApplied
+    ).toBe(true)
+    const finalSettings = await app.request(`${ORIGIN}/account/settings`, {
+      headers: authedHeaders(user.token),
+    })
+    expect((await finalSettings.json()) as { locale: string; version: number }).toMatchObject({
+      locale: 'en',
+      version: 1,
+    })
   })
 })
