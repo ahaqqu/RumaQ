@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom/vitest'
-import { beforeEach } from 'vite-plus/test'
+import { cleanup } from '@testing-library/react'
+import { afterEach, beforeEach } from 'vite-plus/test'
 import { defaultI18n } from './i18n'
+
+afterEach(() => {
+  cleanup()
+})
 
 beforeEach(async () => {
   if (defaultI18n.language !== 'id') {

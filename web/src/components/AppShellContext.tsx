@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -23,11 +24,16 @@ export interface ShellSlots {
   importPreviewHost?: ReactNode
 }
 
+export interface ShellPreferenceOptions {
+  persistGuest?: boolean
+}
+
 export interface AppShellContextValue {
   locale: AppLocale
-  setLocale: (next: AppLocale) => void
+  setLocale: (next: AppLocale, opts?: ShellPreferenceOptions) => void
+  setLanguage: (next: AppLocale, opts?: ShellPreferenceOptions) => void
   regionId: string | null
-  setRegionId: (next: string | null) => void
+  setRegionId: (next: string | null, opts?: ShellPreferenceOptions) => void
   uncheckedShoppingCount: number
   setUncheckedShoppingCount: (count: number) => void
   activeFixture: FixtureKey | null
@@ -40,6 +46,7 @@ const noop = () => {}
 const DEFAULT_CONTEXT: AppShellContextValue = {
   locale: 'id',
   setLocale: noop,
+  setLanguage: noop,
   regionId: null,
   setRegionId: noop,
   uncheckedShoppingCount: 0,
@@ -51,7 +58,7 @@ const DEFAULT_CONTEXT: AppShellContextValue = {
 
 const AppShellContext = createContext<AppShellContextValue>(DEFAULT_CONTEXT)
 
-function subscribeGuestCount(onStoreChange: () => void): () => void {
+function subscribeGuestStore(onStoreChange: () => void): () => void {
   if (typeof window === 'undefined') {
     return noop
   }
@@ -78,6 +85,34 @@ function getGuestUncheckedCount(): number {
   }
 }
 
+function getPersistedGuestLocale(): AppLocale | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  try {
+    if (!window.localStorage.getItem(GUEST_STORE_KEY)) {
+      return null
+    }
+    return readGuestStoreSafe().locale
+  } catch {
+    return null
+  }
+}
+
+function getPersistedGuestRegionId(): string | null | undefined {
+  if (typeof window === 'undefined') {
+    return undefined
+  }
+  try {
+    if (!window.localStorage.getItem(GUEST_STORE_KEY)) {
+      return undefined
+    }
+    return readGuestStoreSafe().retailerRegionId
+  } catch {
+    return undefined
+  }
+}
+
 function subscribePopState(onStoreChange: () => void): () => void {
   if (typeof window === 'undefined') {
     return noop
@@ -100,29 +135,50 @@ export function AppShellProvider({
   children,
 }: AppShellProviderProps) {
   const { i18n } = useTranslation()
-  const [locale, setLocaleState] = useState<AppLocale>(() => {
-    if (typeof window === 'undefined') {
-      return initialLocale
-    }
-    const store = readGuestStoreSafe(initialLocale)
-    return store.locale ?? initialLocale
-  })
 
-  const [regionId, setRegionIdState] = useState<string | null>(() => {
-    if (initialRegionId !== null) {
-      return initialRegionId
-    }
-    if (typeof window === 'undefined') {
-      return null
-    }
-    return readGuestStoreSafe(initialLocale).retailerRegionId
-  })
+  // Session-local overrides when a caller opts out of guest localStorage persistence
+  // (e.g. signed-in /profile updates) without causing hydration mismatch.
+  const [ephemeralLocale, setEphemeralLocale] = useState<AppLocale | undefined>(undefined)
+  const [ephemeralRegionId, setEphemeralRegionId] = useState<string | null | undefined>(undefined)
 
   const [overrideCount, setOverrideCount] = useState<number | null>(null)
   const [shellSlots, setShellSlots] = useState<ShellSlots>({})
 
+  // useSyncExternalStore returns initialLocale / initialRegionId during SSR and hydration,
+  // then reads persisted guest preferences post-hydration with zero hydration mismatch.
+  const persistedLocale = useSyncExternalStore(
+    subscribeGuestStore,
+    getPersistedGuestLocale,
+    () => null
+  )
+  const persistedRegionId = useSyncExternalStore(
+    subscribeGuestStore,
+    getPersistedGuestRegionId,
+    () => undefined
+  )
+
+  const locale: AppLocale = ephemeralLocale ?? persistedLocale ?? initialLocale
+  const regionId: string | null =
+    ephemeralRegionId !== undefined
+      ? ephemeralRegionId
+      : initialRegionId !== null
+        ? initialRegionId
+        : persistedRegionId !== undefined
+          ? persistedRegionId
+          : null
+
+  // Sync external i18next & <html lang> side effects whenever resolved locale changes.
+  useEffect(() => {
+    if (i18n.language !== locale) {
+      void i18n.changeLanguage(locale)
+    }
+    if (typeof document !== 'undefined' && document.documentElement.lang !== locale) {
+      document.documentElement.lang = locale
+    }
+  }, [i18n, locale])
+
   const guestUncheckedCount = useSyncExternalStore(
-    subscribeGuestCount,
+    subscribeGuestStore,
     getGuestUncheckedCount,
     () => 0
   )
@@ -130,25 +186,37 @@ export function AppShellProvider({
   const activeFixture = useSyncExternalStore(subscribePopState, readFixtureFromLocation, () => null)
 
   const setLocale = useCallback(
-    (next: AppLocale) => {
-      setLocaleState(next)
-      void i18n.changeLanguage(next)
+    (next: AppLocale, opts?: ShellPreferenceOptions) => {
+      const persistGuest = opts?.persistGuest !== false
+      if (persistGuest) {
+        setEphemeralLocale(undefined)
+        if (typeof window !== 'undefined') {
+          const current = readGuestStoreSafe(next)
+          writeGuestStoreSafe({ ...current, locale: next })
+        }
+      } else {
+        setEphemeralLocale(next)
+      }
+      if (i18n.language !== next) {
+        void i18n.changeLanguage(next)
+      }
       if (typeof document !== 'undefined') {
         document.documentElement.lang = next
-      }
-      if (typeof window !== 'undefined') {
-        const current = readGuestStoreSafe(next)
-        writeGuestStoreSafe({ ...current, locale: next })
       }
     },
     [i18n]
   )
 
-  const setRegionId = useCallback((next: string | null) => {
-    setRegionIdState(next)
-    if (typeof window !== 'undefined') {
-      const current = readGuestStoreSafe()
-      writeGuestStoreSafe({ ...current, retailerRegionId: next })
+  const setRegionId = useCallback((next: string | null, opts?: ShellPreferenceOptions) => {
+    const persistGuest = opts?.persistGuest !== false
+    if (persistGuest) {
+      setEphemeralRegionId(undefined)
+      if (typeof window !== 'undefined') {
+        const current = readGuestStoreSafe()
+        writeGuestStoreSafe({ ...current, retailerRegionId: next })
+      }
+    } else {
+      setEphemeralRegionId(next)
     }
   }, [])
 
@@ -160,6 +228,7 @@ export function AppShellProvider({
     () => ({
       locale,
       setLocale,
+      setLanguage: setLocale,
       regionId,
       setRegionId,
       uncheckedShoppingCount: overrideCount ?? guestUncheckedCount,

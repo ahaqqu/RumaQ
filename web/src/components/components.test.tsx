@@ -14,9 +14,10 @@ import {
   OFFER_SANIA,
 } from '../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../i18n'
+import { GUEST_STORE_KEY } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
 import { createAppRouter } from '../router'
-import { AppShellProvider } from './AppShellContext'
+import { AppShellProvider, useAppShell } from './AppShellContext'
 import { ConditionBadges } from './ConditionBadges'
 import { ModalDialog } from './ModalDialog'
 import { OfferCard } from './OfferCard'
@@ -288,5 +289,104 @@ describe('shared UI primitives', () => {
     expect(screen.getAllByText('Favorit').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Belanja').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Profil').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {
+    const i18n = createI18nInstance('en')
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '34900' }]}
+          memberRequired={false}
+          multiBuyQuantity={null}
+          multiBuyTotal={null}
+          quantityLimit={null}
+          referenceBasis="dated_prior_approved"
+          referenceAmount="48900"
+          locale="en"
+        />
+      </I18nextProvider>
+    )
+    expect(screen.getByText('Prior verified price')).toBeInTheDocument()
+    expect(screen.queryByText(/^Verified price on$/)).not.toBeInTheDocument()
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '34900' }]}
+          memberRequired={false}
+          multiBuyQuantity={null}
+          multiBuyTotal={null}
+          quantityLimit={null}
+          referenceBasis="dated_prior_approved"
+          referenceAmount="48900"
+          referenceDate="2026-11-28"
+          locale="en"
+        />
+      </I18nextProvider>
+    )
+    expect(screen.getByText('Verified price on Saturday, 28 Nov 2026')).toBeInTheDocument()
+  })
+
+  it('AppShellProvider syncs i18n with persisted guest locale post-mount and supports persistGuest: false (A2)', () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: '01930000-0000-7000-8000-000000000102',
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+
+    const i18n = createI18nInstance('id')
+    function ShellHarness() {
+      const { locale, regionId, setLanguage, setRegionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <span data-testid="shell-region">{regionId ?? 'none'}</span>
+          <span data-testid="i18n-lang">{i18n.language}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLanguage('id', { persistGuest: false })
+              setRegionId('01930000-0000-7000-8000-000000000101', { persistGuest: false })
+            }}
+          >
+            Update ephemeral
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" initialRegionId={null}>
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(
+      '01930000-0000-7000-8000-000000000102'
+    )
+    expect(screen.getByTestId('i18n-lang')).toHaveTextContent('en')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update ephemeral' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(
+      '01930000-0000-7000-8000-000000000101'
+    )
+    expect(screen.getByTestId('i18n-lang')).toHaveTextContent('id')
+
+    const stored = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) ?? '{}') as {
+      locale?: string
+      retailerRegionId?: string
+    }
+    expect(stored.locale).toBe('en')
+    expect(stored.retailerRegionId).toBe('01930000-0000-7000-8000-000000000102')
   })
 })

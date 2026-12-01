@@ -108,6 +108,7 @@
     "validRange": "Berlaku {{dateRange}}",
     "discountBasisPrinted": "Harga tertera di brosur",
     "discountBasisPrior": "Harga terverifikasi {{refDate}}",
+    "discountBasisPriorUndated": "Harga terverifikasi sebelumnya",
     "cheapestMultiStore": "Termurah dari {{storeCount}} toko yang tercakup",
     "singleStorePrice": "Harga {{store}}",
     "priceDrop": "Turun Rp {{diff}} dari Rp {{prev}} ({{prevDate}})",

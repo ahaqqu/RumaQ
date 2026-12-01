@@ -23,10 +23,13 @@ async function mount(): Promise<void> {
     hydrate(queryClient, ssrState)
   }
 
+  const isHydrating = rootElement.hasChildNodes()
   const docLocale: AppLocale = document.documentElement.lang === 'en' ? 'en' : 'id'
-  const initialLocale: AppLocale = rootElement.hasChildNodes()
-    ? docLocale
-    : readGuestStoreSafe(docLocale).locale
+  const urlRegionId = new URLSearchParams(window.location.search).get('regionId')
+  const initialLocale: AppLocale = isHydrating ? docLocale : readGuestStoreSafe(docLocale).locale
+  const initialRegionId: string | null = isHydrating
+    ? urlRegionId
+    : (urlRegionId ?? readGuestStoreSafe(docLocale).retailerRegionId)
   const i18n = createI18nInstance(initialLocale)
 
   const router = createAppRouter({ queryClient })
@@ -34,7 +37,7 @@ async function mount(): Promise<void> {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <AppShellProvider initialLocale={initialLocale}>
+          <AppShellProvider initialLocale={initialLocale} initialRegionId={initialRegionId}>
             <RouterProvider router={router} />
           </AppShellProvider>
         </I18nextProvider>
@@ -42,7 +45,7 @@ async function mount(): Promise<void> {
     </StrictMode>
   )
 
-  if (rootElement.hasChildNodes()) {
+  if (isHydrating) {
     await router.load()
     hydrateRoot(rootElement, app)
   } else {

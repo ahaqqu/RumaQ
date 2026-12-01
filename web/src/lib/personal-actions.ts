@@ -1,17 +1,15 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import {
-  accountListsQueryKey,
-  accountMeQueryKey,
-  accountWatchlistsQueryKey,
-  type AccountListsDto,
-  type AccountMeDto,
-  type AccountWatchlistsDto,
+  accountListsQueryOptions,
+  accountMeQueryOptions,
+  accountWatchlistsQueryOptions,
 } from './account-queries'
 import { apiRequest } from './api-client'
 import {
   GUEST_STORE_EVENT,
+  GUEST_STORE_KEY,
   createEmptyGuestStore,
   defaultPersonalStoragePort,
   type GuestShoppingItem,
@@ -28,7 +26,7 @@ function getClientGuestSnapshot(): GuestStoreV1 {
     return SERVER_EMPTY_GUEST_STORE
   }
   try {
-    const raw = window.localStorage.getItem('rumaq:v2:guest:v1')
+    const raw = window.localStorage.getItem(GUEST_STORE_KEY)
     if (raw === cachedRawGuestJson) {
       return cachedGuestSnapshot
     }
@@ -48,7 +46,7 @@ function subscribeGuestSnapshot(onStoreChange: () => void): () => void {
     cachedRawGuestJson = undefined
     onStoreChange()
   }
-  window.addEventListener(GUEST_STORE_EVENT, onStorage)
+  window.addEventListener(GUEST_STORE_EVENT, onStoreChange)
   window.addEventListener('storage', onStorage)
   return () => {
     window.removeEventListener(GUEST_STORE_EVENT, onStorage)
@@ -73,7 +71,8 @@ export interface PersonalActionsResult {
 
 /**
  * Shared personal action adapter so catalog cards/details add to Shopping or Watchlist
- * without importing P3-8 feature modules. Uses localStorage for guests and /account/* when signed in.
+ * without importing P3-8 feature modules. Uses reactive account queries when signed in
+ * (never falling back to guest localStorage) and localStorage only in guest mode.
  */
 export function usePersonalActions(regionId?: string | null): PersonalActionsResult {
   const queryClient = useQueryClient()
@@ -83,22 +82,30 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
     () => SERVER_EMPTY_GUEST_STORE
   )
 
-  const me = queryClient.getQueryData<AccountMeDto | null>(accountMeQueryKey) ?? null
-  const isSignedIn = me !== null
-  const listsData = isSignedIn
-    ? queryClient.getQueryData<AccountListsDto>(accountListsQueryKey(regionId))
-    : undefined
-  const watchlistsData = isSignedIn
-    ? queryClient.getQueryData<AccountWatchlistsDto>(accountWatchlistsQueryKey(regionId))
-    : undefined
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: false,
+  })
+  const isSignedIn = (meQuery.data ?? null) !== null
+
+  const listsQuery = useQuery({
+    ...accountListsQueryOptions(regionId),
+    enabled: isSignedIn,
+  })
+  const watchlistsQuery = useQuery({
+    ...accountWatchlistsQueryOptions(regionId),
+    enabled: isSignedIn,
+  })
 
   const defaultAccountList = useMemo(
-    () => listsData?.lists.find((l) => l.isDefault) ?? listsData?.lists[0],
-    [listsData]
+    () => listsQuery.data?.lists.find((l) => l.isDefault) ?? listsQuery.data?.lists[0],
+    [listsQuery.data]
   )
   const defaultAccountWatchlist = useMemo(
-    () => watchlistsData?.watchlists.find((w) => w.isDefault) ?? watchlistsData?.watchlists[0],
-    [watchlistsData]
+    () =>
+      watchlistsQuery.data?.watchlists.find((w) => w.isDefault) ??
+      watchlistsQuery.data?.watchlists[0],
+    [watchlistsQuery.data]
   )
 
   const addAccountListItem = useMutation({
@@ -161,8 +168,8 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
 
   const isOfferInShopping = useCallback(
     (offerId: string) => {
-      if (isSignedIn && defaultAccountList) {
-        return defaultAccountList.items.some((item) => item.offerId === offerId)
+      if (isSignedIn) {
+        return defaultAccountList?.items.some((item) => item.offerId === offerId) ?? false
       }
       return guestStore.shoppingList.items.some((item) => item.offerId === offerId)
     },
@@ -171,8 +178,12 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
 
   const isProductWatched = useCallback(
     (productId: string) => {
-      if (isSignedIn && defaultAccountWatchlist) {
-        return defaultAccountWatchlist.items.some((item) => item.productId === productId)
+      if (isSignedIn) {
+        return (
+          defaultAccountWatchlist?.items.some(
+            (item) => item.kind === 'product' && item.productId === productId
+          ) ?? false
+        )
       }
       return guestStore.watchlistItems.some(
         (item) => item.kind === 'product' && item.productId === productId
@@ -183,16 +194,24 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
 
   const toggleOfferInShopping = useCallback(
     async (offer: PublicOfferDto) => {
-      if (isSignedIn && defaultAccountList) {
-        const existing = defaultAccountList.items.find((i) => i.offerId === offer.offerId)
+      if (isSignedIn) {
+        let resolvedList = defaultAccountList
+        if (!resolvedList) {
+          const refreshed = await listsQuery.refetch()
+          resolvedList = refreshed.data?.lists.find((l) => l.isDefault) ?? refreshed.data?.lists[0]
+        }
+        if (!resolvedList) {
+          return
+        }
+        const existing = resolvedList.items.find((i) => i.offerId === offer.offerId)
         if (existing) {
           await removeAccountListItem.mutateAsync({
-            listId: defaultAccountList.id,
+            listId: resolvedList.id,
             itemId: existing.id,
           })
           return
         }
-        await addAccountListItem.mutateAsync({ listId: defaultAccountList.id, offer })
+        await addAccountListItem.mutateAsync({ listId: resolvedList.id, offer })
         return
       }
 
@@ -231,13 +250,22 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         },
       })
     },
-    [addAccountListItem, defaultAccountList, isSignedIn, removeAccountListItem]
+    [addAccountListItem, defaultAccountList, isSignedIn, listsQuery, removeAccountListItem]
   )
 
   const toggleProductWatch = useCallback(
     async (offer: PublicOfferDto) => {
-      if (isSignedIn && defaultAccountWatchlist) {
-        const existing = defaultAccountWatchlist.items.find(
+      if (isSignedIn) {
+        let resolvedWatchlist = defaultAccountWatchlist
+        if (!resolvedWatchlist) {
+          const refreshed = await watchlistsQuery.refetch()
+          resolvedWatchlist =
+            refreshed.data?.watchlists.find((w) => w.isDefault) ?? refreshed.data?.watchlists[0]
+        }
+        if (!resolvedWatchlist) {
+          return
+        }
+        const existing = resolvedWatchlist.items.find(
           (i) => i.kind === 'product' && i.productId === offer.product.id
         )
         if (existing) {
@@ -246,7 +274,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         }
         await addAccountWatchItem.mutateAsync({
           productId: offer.product.id,
-          watchlistId: defaultAccountWatchlist.id,
+          watchlistId: resolvedWatchlist.id,
         })
         return
       }
@@ -279,7 +307,13 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         watchlistItems: nextWatch,
       })
     },
-    [addAccountWatchItem, defaultAccountWatchlist, isSignedIn, removeAccountWatchItem]
+    [
+      addAccountWatchItem,
+      defaultAccountWatchlist,
+      isSignedIn,
+      removeAccountWatchItem,
+      watchlistsQuery,
+    ]
   )
 
   return {

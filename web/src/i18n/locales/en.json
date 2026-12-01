@@ -108,6 +108,7 @@
     "validRange": "Valid {{dateRange}}",
     "discountBasisPrinted": "Brochure printed price",
     "discountBasisPrior": "Verified price on {{refDate}}",
+    "discountBasisPriorUndated": "Prior verified price",
     "cheapestMultiStore": "Lowest among {{storeCount}} covered stores",
     "singleStorePrice": "{{store}} price",
     "priceDrop": "Down Rp {{diff}} from Rp {{prev}} ({{prevDate}})",

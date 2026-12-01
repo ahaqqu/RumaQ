@@ -5,6 +5,7 @@ import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
   formatIdr,
+  formatWibDate,
 } from '../lib/truth-formatters'
 import { PriceDisplay } from './PriceDisplay'
 
@@ -21,6 +22,7 @@ export interface ConditionBadgesProps {
   quantityLimit: number | null
   referenceBasis?: 'printed_original' | 'dated_prior_approved' | null
   referenceAmount?: string | null
+  referenceDate?: string | null
   muted?: boolean
   locale?: AppLocale
   className?: string
@@ -38,6 +40,7 @@ export function ConditionBadges({
   quantityLimit,
   referenceBasis,
   referenceAmount = null,
+  referenceDate = null,
   muted = false,
   locale,
   className,
@@ -112,7 +115,11 @@ export function ConditionBadges({
         <p className="text-xs font-medium text-ink-3">
           {referenceBasis === 'printed_original'
             ? t('truth.discountBasisPrinted')
-            : t('truth.discountBasisPrior', { refDate: '' }).trim()}
+            : referenceDate && referenceDate.trim().length > 0
+              ? t('truth.discountBasisPrior', {
+                  refDate: formatWibDate(referenceDate, resolvedLocale),
+                })
+              : t('truth.discountBasisPriorUndated')}
         </p>
       ) : null}
 
