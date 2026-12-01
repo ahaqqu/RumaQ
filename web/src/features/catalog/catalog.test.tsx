@@ -13,6 +13,7 @@ import {
   getCatalogFixture,
 } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance, type AppLocale } from '../../i18n'
+import { accountMeQueryKey } from '../../lib/account-queries'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
@@ -22,6 +23,7 @@ import {
 } from '../../lib/public-queries'
 import { createAppRouter } from '../../router'
 import { BrochureViewer } from './BrochureViewer'
+import { isCheapestComparableOffer } from './catalog-utils'
 
 function renderCatalogRoute(
   url: string,
@@ -431,5 +433,153 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+  })
+
+  it('badges only the lowest comparable shelf offer as Termurah across 2+ stores (A1 regression)', async () => {
+    const cheapOffer = {
+      ...OFFER_SANIA,
+      offerId: 'offer-store-a',
+      storeSourceId: 'store-a',
+      storeName: 'Superindo',
+      memberRequired: false,
+      prices: [{ basis: 'shelf' as const, amount: '30000' }],
+    }
+    const expensiveOffer = {
+      ...OFFER_SANIA,
+      offerId: 'offer-store-b',
+      storeSourceId: 'store-b',
+      storeName: 'Pasar Segar',
+      memberRequired: false,
+      prices: [{ basis: 'shelf' as const, amount: '35000' }],
+    }
+    const memberOnlyOffer = {
+      ...OFFER_SANIA,
+      offerId: 'offer-store-c',
+      storeSourceId: 'store-c',
+      storeName: 'Toko Member',
+      memberRequired: true,
+      prices: [{ basis: 'member' as const, amount: '25000' }],
+    }
+
+    const combined = [cheapOffer, expensiveOffer, memberOnlyOffer]
+    expect(isCheapestComparableOffer(combined, cheapOffer)).toBe(true)
+    expect(isCheapestComparableOffer(combined, expensiveOffer)).toBe(false)
+    expect(isCheapestComparableOffer(combined, memberOnlyOffer)).toBe(false)
+
+    const base = getCatalogFixture('one')
+    const baseOffers = base.offersByRegion[FIXTURE_REGION_JKT_ID]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify({ ...base.meta, enabledPublicStoreCount: 3 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            ...baseOffers,
+            items: combined,
+            meta: { ...baseOffers.meta, totalVerifiedInScope: 3, enabledPublicStoreCount: 3 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      })
+    )
+
+    renderCatalogRoute('/promos')
+    expect(await screen.findAllByText('Termurah dari 3 toko yang tercakup')).toHaveLength(1)
+    expect(screen.getByText('Harga Pasar Segar')).toBeInTheDocument()
+    expect(screen.getByText('Harga Toko Member')).toBeInTheDocument()
+  })
+
+  it('reactively loads signed-in watchlists for Dari Pantauanmu and never falls back to guest localStorage (A2 regression)', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-1',
+          kind: 'product',
+          productId: OFFER_MEMBER_DUAL.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const twoOfferFixture = getCatalogFixture('two-region')
+    const homePayload = twoOfferFixture.homeByRegion[FIXTURE_REGION_JKT_ID]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(twoOfferFixture.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/api/v1/home')) {
+          return new Response(JSON.stringify(homePayload), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/account/watchlists')) {
+          return new Response(
+            JSON.stringify({
+              watchlists: [
+                {
+                  id: 'wl-acc-1',
+                  name: 'Favorit Akun',
+                  isDefault: true,
+                  items: [
+                    {
+                      id: 'wli-1',
+                      kind: 'product',
+                      productId: OFFER_SANIA.product.id,
+                      keyword: null,
+                      keywordNormalized: null,
+                      product: OFFER_SANIA.product,
+                      matchCount: 1,
+                      matchExamples: [],
+                      createdAt: '2026-12-01T00:00:00.000Z',
+                    },
+                  ],
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.includes('/account/lists')) {
+          return new Response(JSON.stringify({ lists: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ error: 'unexpected' }), { status: 404 })
+      })
+    )
+
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(accountMeQueryKey, {
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: 'user@example.com',
+          roles: [],
+        })
+      },
+    })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Dari Pantauanmu' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(watchSection).toHaveTextContent('Sania')
+    expect(watchSection).not.toHaveTextContent('Ultra Milk')
   })
 })

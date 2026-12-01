@@ -15,7 +15,7 @@ import { BrochureViewer } from './BrochureViewer'
 import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
-  hasComparableMultiStoreOffer,
+  isCheapestComparableOffer,
   isNotFoundError,
   resolveEffectiveRegionId,
   resolveRegionName,
@@ -266,7 +266,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                   key={offer.offerId}
                   offer={offer}
                   enabledPublicStoreCount={enabledStoreCount}
-                  isCheapestAcrossStores={hasComparableMultiStoreOffer(offers, offer.product.id)}
+                  isCheapestAcrossStores={isCheapestComparableOffer(offers, offer)}
                   muted={isNonCurrent}
                   inShopping={personal.isOfferInShopping(offer.offerId)}
                   watched={personal.isProductWatched(offer.product.id)}

@@ -24,7 +24,7 @@ import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/t
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
-  hasComparableMultiStoreOffer,
+  isCheapestComparableOffer,
   isNotFoundError,
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
@@ -155,8 +155,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       decidedAt: null,
     } satisfies PublicOfferDto)
 
-  const isMultiStoreComparable = hasComparableMultiStoreOffer(currentOffers, product.id)
-
   return (
     <div className="space-y-6">
       <div>
@@ -272,9 +270,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               const showEvidenceImg =
                 Boolean(evidenceUrl) && (!evidenceUrl || !failedEvidenceUrls.has(evidenceUrl))
               const inShopping = personal.isOfferInShopping(offer.offerId)
+              const isCheapestForOffer = isCheapestComparableOffer(currentOffers, offer)
               const storeClaim = formatPriceClaim(
                 meta.enabledPublicStoreCount,
-                isMultiStoreComparable,
+                isCheapestForOffer,
                 offer.storeName,
                 locale
               )
@@ -292,7 +291,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       <span
                         className={cn(
                           'inline-flex rounded-full px-3 py-1 text-xs font-bold',
-                          meta.enabledPublicStoreCount >= 2 && isMultiStoreComparable
+                          meta.enabledPublicStoreCount >= 2 && isCheapestForOffer
                             ? 'bg-emerald-soft text-emerald-ink'
                             : 'bg-surface-2 text-ink'
                         )}

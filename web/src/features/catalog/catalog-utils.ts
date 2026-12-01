@@ -104,21 +104,55 @@ export function filterCampaignsByRegion(
   })
 }
 
-export function hasComparableMultiStoreOffer(
+function parseComparableShelfAmount(offer: PublicOfferDto): bigint | null {
+  if (offer.memberRequired) {
+    return null
+  }
+  const shelfPrice = offer.prices.find((p) => p.basis === 'shelf')
+  if (!shelfPrice) {
+    return null
+  }
+  const normalized = shelfPrice.amount.trim().replace(/\.0+$/, '')
+  if (!/^\d+$/.test(normalized)) {
+    return null
+  }
+  const value = BigInt(normalized)
+  return value > 0n ? value : null
+}
+
+/**
+ * Returns true only when:
+ * 1) the target offer itself is a non-member offer with a valid shelf price,
+ * 2) >= 2 distinct stores in `offers` carry comparable non-member shelf offers for the same product, and
+ * 3) this offer's shelf price equals the minimum comparable shelf price across those stores.
+ */
+export function isCheapestComparableOffer(
   offers: readonly PublicOfferDto[],
-  productId: string
+  targetOffer: PublicOfferDto
 ): boolean {
-  const matching = offers.filter((offer) => offer.product.id === productId)
-  const storeIds = new Set(matching.map((offer) => offer.storeSourceId))
-  if (storeIds.size < 2) {
+  const targetAmount = parseComparableShelfAmount(targetOffer)
+  if (targetAmount === null) {
     return false
   }
-  const shelfStores = new Set(
-    matching
-      .filter((offer) => !offer.memberRequired && offer.prices.some((p) => p.basis === 'shelf'))
-      .map((offer) => offer.storeSourceId)
-  )
-  return shelfStores.size >= 2
+
+  const comparableStores = new Set<string>()
+  let minAmount: bigint | null = null
+
+  for (const candidate of offers) {
+    if (candidate.product.id !== targetOffer.product.id) {
+      continue
+    }
+    const candidateAmount = parseComparableShelfAmount(candidate)
+    if (candidateAmount === null) {
+      continue
+    }
+    comparableStores.add(candidate.storeSourceId)
+    if (minAmount === null || candidateAmount < minAmount) {
+      minAmount = candidateAmount
+    }
+  }
+
+  return comparableStores.size >= 2 && minAmount !== null && targetAmount === minAmount
 }
 
 export function normalizeWatchSearchText(raw: string): string {

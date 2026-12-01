@@ -22,7 +22,7 @@ import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getPrimaryOfferPriceNumber,
   getRetryAfterSeconds,
-  hasComparableMultiStoreOffer,
+  isCheapestComparableOffer,
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
   resolveRegionList,
@@ -494,10 +494,7 @@ export function PromosPage({ search }: PromosPageProps) {
                 key={offer.offerId}
                 offer={offer}
                 enabledPublicStoreCount={enabledStoreCount}
-                isCheapestAcrossStores={hasComparableMultiStoreOffer(
-                  visibleOffers,
-                  offer.product.id
-                )}
+                isCheapestAcrossStores={isCheapestComparableOffer(visibleOffers, offer)}
                 muted={isStaleFixture}
                 inShopping={personal.isOfferInShopping(offer.offerId)}
                 watched={personal.isProductWatched(offer.product.id)}

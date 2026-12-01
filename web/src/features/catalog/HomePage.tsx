@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   BookOpen,
@@ -15,12 +15,7 @@ import { useAppShell } from '../../components/AppShellContext'
 import { OfferCard } from '../../components/OfferCard'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
-import {
-  accountMeQueryKey,
-  accountWatchlistsQueryKey,
-  type AccountMeDto,
-  type AccountWatchlistsDto,
-} from '../../lib/account-queries'
+import { accountMeQueryOptions, accountWatchlistsQueryOptions } from '../../lib/account-queries'
 import {
   GUEST_STORE_EVENT,
   GUEST_STORE_KEY,
@@ -33,7 +28,7 @@ import { formatWibDateRange, formatWibDateTime } from '../../lib/truth-formatter
 import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
-  hasComparableMultiStoreOffer,
+  isCheapestComparableOffer,
   matchWatchedOffers,
   resolveEffectiveRegionId,
   resolveRegionList,
@@ -87,7 +82,6 @@ export function HomePage() {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const { regionId, setRegionId, activeFixture, uncheckedShoppingCount } = useAppShell()
   const isClient = useIsClient()
 
@@ -103,24 +97,28 @@ export function HomePage() {
   })
 
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
-  const personal = usePersonalActions(effectiveRegionId)
+  const personal = usePersonalActions(regionId)
   const guestWatchlistItems = useSyncExternalStore(
     subscribeGuestWatch,
     getGuestWatchSnapshot,
     () => EMPTY_WATCHLIST
   )
 
-  const me = isClient
-    ? (queryClient.getQueryData<AccountMeDto | null>(accountMeQueryKey) ?? null)
-    : null
-  const accountWatchlists =
-    isClient && me
-      ? queryClient.getQueryData<AccountWatchlistsDto>(accountWatchlistsQueryKey(effectiveRegionId))
-      : undefined
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: false,
+  })
+  const isSignedIn = isClient && (meQuery.data ?? null) !== null
 
-  const activeWatchItems: readonly GuestWatchItem[] = isClient
-    ? me && accountWatchlists
-      ? accountWatchlists.watchlists.flatMap((wl) =>
+  const accountWatchlistsQuery = useQuery({
+    ...accountWatchlistsQueryOptions(null),
+    enabled: isSignedIn,
+  })
+
+  const activeWatchItems: readonly GuestWatchItem[] = !isClient
+    ? EMPTY_WATCHLIST
+    : isSignedIn
+      ? (accountWatchlistsQuery.data?.watchlists.flatMap((wl) =>
           wl.items.map((item) => ({
             localId: item.id,
             kind: item.kind,
@@ -129,9 +127,8 @@ export function HomePage() {
             keywordNormalized: item.keywordNormalized ?? undefined,
             addedAt: item.createdAt,
           }))
-        )
+        ) ?? EMPTY_WATCHLIST)
       : guestWatchlistItems
-    : EMPTY_WATCHLIST
 
   const regions = resolveRegionList(metaQuery.data)
   const regionName = resolveRegionName(
@@ -360,10 +357,7 @@ export function HomePage() {
                     key={offer.offerId}
                     offer={offer}
                     enabledPublicStoreCount={enabledStoreCount}
-                    isCheapestAcrossStores={hasComparableMultiStoreOffer(
-                      allHomeOffers,
-                      offer.product.id
-                    )}
+                    isCheapestAcrossStores={isCheapestComparableOffer(allHomeOffers, offer)}
                     muted={isStaleFixture}
                     inShopping={personal.isOfferInShopping(offer.offerId)}
                     watched={personal.isProductWatched(offer.product.id)}
@@ -399,10 +393,7 @@ export function HomePage() {
                     key={`new-${offer.offerId}`}
                     offer={offer}
                     enabledPublicStoreCount={enabledStoreCount}
-                    isCheapestAcrossStores={hasComparableMultiStoreOffer(
-                      allHomeOffers,
-                      offer.product.id
-                    )}
+                    isCheapestAcrossStores={isCheapestComparableOffer(allHomeOffers, offer)}
                     muted={isStaleFixture}
                     inShopping={personal.isOfferInShopping(offer.offerId)}
                     watched={personal.isProductWatched(offer.product.id)}
@@ -441,10 +432,7 @@ export function HomePage() {
                       key={`watch-${offer.offerId}`}
                       offer={offer}
                       enabledPublicStoreCount={enabledStoreCount}
-                      isCheapestAcrossStores={hasComparableMultiStoreOffer(
-                        allHomeOffers,
-                        offer.product.id
-                      )}
+                      isCheapestAcrossStores={isCheapestComparableOffer(allHomeOffers, offer)}
                       muted={isStaleFixture}
                       inShopping={personal.isOfferInShopping(offer.offerId)}
                       watched={personal.isProductWatched(offer.product.id)}
