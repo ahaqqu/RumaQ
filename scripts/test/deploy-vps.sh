@@ -96,7 +96,7 @@ dry_out="$(hermetic bash "$DEPLOY_SH" server vps --dry-run 2>&1)" || dry_rc=$?
 if [[ $dry_rc -ne 0 ]]; then
   fail "the dry run must exit 0, got ${dry_rc}"
 else
-  for needle in "would build" "would pack" "would upload" "vps-deploy rumaq-app" "no deploy key is required"; do
+  for needle in "would build" "would pack" "web-dist" "would upload" "vps-deploy rumaq-app" "no deploy key is required"; do
     if grep -qF "$needle" <<< "$dry_out"; then
       pass "dry run prints: ${needle}"
     else
@@ -137,8 +137,8 @@ pin() { # pin <description> <file> <fixed string>
 pin_re() {
   if grep -qE -- "$3" "$2"; then pass "$1"; else fail "$1 (missing: $3)"; fi
 }
-pin "the artifact members are exactly dist+node_modules+migrations" "$VPS_SH" \
-  'tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations'
+pin "the artifact members are exactly dist+node_modules+migrations+web-dist" "$VPS_SH" \
+  'tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist'
 pin "the remote artifact path" "$VPS_SH" \
   'readonly ARTIFACT_REMOTE="/srv/vps-incoming/rumaq-app.tar.gz"'
 pin "the stale artifact is removed before the upload" "$VPS_SH" \
@@ -162,6 +162,18 @@ pin_re "the production install (the subshell invocation)" "$VPS_SH" \
 pin_re "the bundle target is bun (the bun build invocation)" "$VPS_SH" \
   '^[[:space:]]*bun build --target=bun'
 pin "the devDep leak check" "$VPS_SH" 'node_modules/@types/bun'
+pin_re "the web install (the subshell invocation)" "$VPS_SH" \
+  '^[[:space:]]*\(cd "\$WEB_DIR" && bun install --frozen-lockfile'
+pin_re "the web build (the subshell invocation)" "$VPS_SH" \
+  '^[[:space:]]*\(cd "\$WEB_DIR" && bun run build'
+pin "the web client output check" "$VPS_SH" 'dist/client/index.html'
+pin "the web SSR output check" "$VPS_SH" 'dist/ssr/entry-server.js'
+pin "the web/dist node_modules leak check" "$VPS_SH" 'dist/node_modules'
+if grep -qE 'tar .*web/node_modules' "$VPS_SH"; then
+  fail "scripts/deploy/server-vps.sh must never pass web/node_modules to tar"
+else
+  pass "web/node_modules is never passed to tar"
+fi
 pin "the expected /readyz body template" "$VPS_SH" \
   '{"status":"ready","checks":{"database":true,"privileges":true,"migrations":{"artifactHead":"%s","databaseHead":"%s","ahead":false,"behind":false}}}'
 
@@ -178,10 +190,12 @@ pin "the expected /readyz body template" "$VPS_SH" \
 main_body="$(awk '/^main\(\) \{/{inside=1} inside{print} inside&&/^\}/{exit}' "$VPS_SH")"
 install_line="$(grep -nE '^[[:space:]]*install_production_deps$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
 build_line="$(grep -nE '^[[:space:]]*build_bundles$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
-if [[ -n "$install_line" && -n "$build_line" && "$install_line" -lt "$build_line" ]]; then
-  pass "main() installs the production tree (line ${install_line} of main()) before building the bundles (line ${build_line} of main())"
+build_web_line="$(grep -nE '^[[:space:]]*build_web$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
+pack_line="$(grep -nE '^[[:space:]]*pack_artifact$' <<< "$main_body" | cut -d: -f1 | tail -1 || true)"
+if [[ -n "$install_line" && -n "$build_line" && -n "$build_web_line" && -n "$pack_line" && "$install_line" -lt "$build_line" && "$build_line" -lt "$build_web_line" && "$build_web_line" -lt "$pack_line" ]]; then
+  pass "main() runs install_production_deps (${install_line}) < build_bundles (${build_line}) < build_web (${build_web_line}) < pack_artifact (${pack_line})"
 else
-  fail "main() must call install_production_deps (line ${install_line:-none}) before build_bundles (line ${build_line:-none})"
+  fail "main() must call install_production_deps (${install_line:-none}) < build_bundles (${build_line:-none}) < build_web (${build_web_line:-none}) < pack_artifact (${pack_line:-none})"
 fi
 
 echo "==> .github/workflows/deploy.yml: the dispatch-only gate"
