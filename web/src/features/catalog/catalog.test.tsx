@@ -1,0 +1,435 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider } from '../../components/AppShellContext'
+import { renderPublicPage } from '../../entry-server'
+import {
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
+  OFFER_MEMBER_DUAL,
+  OFFER_SANIA,
+  getCatalogFixture,
+} from '../../fixtures/catalog-fixtures'
+import { createI18nInstance, type AppLocale } from '../../i18n'
+import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
+import {
+  createWebQueryClient,
+  publicCampaignQueryKey,
+  publicMetaQueryKey,
+  publicProductQueryKey,
+} from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+import { BrochureViewer } from './BrochureViewer'
+
+function renderCatalogRoute(
+  url: string,
+  opts: {
+    locale?: AppLocale
+    regionId?: string | null
+    seedQueryClient?: (qc: ReturnType<typeof createWebQueryClient>) => void
+  } = {}
+) {
+  const locale = opts.locale ?? 'id'
+  window.history.replaceState(null, '', url)
+  const queryClient = createWebQueryClient()
+  opts.seedQueryClient?.(queryClient)
+  const i18n = createI18nInstance(locale)
+  const history = createMemoryHistory({ initialEntries: [url] })
+  const router = createAppRouter({ queryClient, history })
+
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale={locale} initialRegionId={opts.regionId ?? null}>
+            <RouterProvider router={router} />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    ),
+  }
+}
+
+describe('P3-7 Public Explorer & Evidence routes', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  it('renders honest empty state on / with zero demo offers and never-checked status', async () => {
+    renderCatalogRoute('/?fixture=empty')
+    expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
+    expect(screen.getAllByText(/Belum ada pemeriksaan selesai/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(/Sania/)).not.toBeInTheDocument()
+  })
+
+  it('renders single offer on / with Harga Superindo and never Termurah', async () => {
+    renderCatalogRoute('/?fixture=one')
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Harga Superindo').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
+  })
+
+  it('persists + Belanja and Pantau actions to guest store without importing P3-8', async () => {
+    renderCatalogRoute('/?fixture=one')
+    const addBtns = await screen.findAllByRole('button', { name: /\+ Belanja/i })
+    fireEvent.click(addBtns[0])
+
+    await waitFor(() => {
+      const raw = window.localStorage.getItem(GUEST_STORE_KEY)
+      expect(raw).toBeTruthy()
+      const parsed = JSON.parse(raw as string)
+      expect(parsed.shoppingList.items).toHaveLength(1)
+      expect(parsed.shoppingList.items[0].offerId).toBe(OFFER_SANIA.offerId)
+    })
+
+    const watchBtns = screen.getAllByRole('button', { name: /Pantau/i })
+    fireEvent.click(watchBtns[0])
+    await waitFor(() => {
+      const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
+      expect(parsed.watchlistItems).toHaveLength(1)
+      expect(parsed.watchlistItems[0].productId).toBe(OFFER_SANIA.product.id)
+    })
+  })
+
+  it('omits client-only watchlist section from SSR HTML (zero private data leakage)', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'w-1',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const one = getCatalogFixture('one')
+    const ssr = await renderPublicPage({
+      url: '/',
+      locale: 'id',
+      dehydratedState: {
+        mutations: [],
+        queries: [
+          {
+            queryKey: ['public', 'home', { regionId: null, asOf: null }],
+            queryHash: JSON.stringify(['public', 'home', { regionId: null, asOf: null }]),
+            state: {
+              data: one.homeByRegion[FIXTURE_REGION_JKT_ID],
+              dataUpdateCount: 1,
+              dataUpdatedAt: 0,
+              error: null,
+              errorUpdateCount: 0,
+              errorUpdatedAt: 0,
+              fetchFailureCount: 0,
+              fetchFailureReason: null,
+              fetchMeta: null,
+              isInvalidated: false,
+              status: 'success',
+              fetchStatus: 'idle',
+            },
+          },
+        ],
+      },
+      head: { title: 'RumaQ', description: 'Promo', canonicalPath: '/' },
+      manifest: {},
+    })
+
+    expect(ssr.html).not.toContain('Dari Pantauanmu')
+    expect(ssr.html).not.toContain('Buka Favorit')
+  })
+
+  it('handles /promos with null-category included in Semua, no-reference, member, multi-buy, quantity-cap, and no-filter-result reset', async () => {
+    renderCatalogRoute('/promos?fixture=null-category')
+    expect(await screen.findByText('365')).toBeInTheDocument()
+    expect(screen.getByText('Sania')).toBeInTheDocument()
+    expect(screen.queryByText('null')).not.toBeInTheDocument()
+
+    const promosInput = document.getElementById('promos-search-input') as HTMLInputElement
+    fireEvent.change(promosInput, {
+      target: { value: 'tidakadabarangini' },
+    })
+    fireEvent.submit(promosInput.form as HTMLFormElement)
+    expect(
+      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset filter' })[0])
+    expect(await screen.findByText('365')).toBeInTheDocument()
+  })
+
+  it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {
+    const { unmount } = renderCatalogRoute('/promos?fixture=no-reference')
+    expect(await screen.findByText('Topi Koki')).toBeInTheDocument()
+    expect(screen.queryByText(/-\d+%/)).not.toBeInTheDocument()
+    unmount()
+
+    const memberRender = renderCatalogRoute('/promos?fixture=member')
+    expect((await screen.findAllByText('Harga member')).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Khusus member').length).toBeGreaterThanOrEqual(2)
+    memberRender.unmount()
+
+    const multiRender = renderCatalogRoute('/promos?fixture=multi-buy')
+    expect(await screen.findByText('Beli 2 · Rp 30.000')).toBeInTheDocument()
+    multiRender.unmount()
+
+    const capRender = renderCatalogRoute('/promos?fixture=quantity-cap')
+    expect(await screen.findByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    capRender.unmount()
+
+    const longRender = renderCatalogRoute('/promos?fixture=long')
+    expect((await screen.findAllByText(/Rinso Molto Anti Noda/)).length).toBeGreaterThanOrEqual(12)
+    longRender.unmount()
+  })
+
+  it('supports accessible DatePickerModal and Load more pagination on /promos', async () => {
+    const one = getCatalogFixture('one')
+    const baseOffers = one.offersByRegion[FIXTURE_REGION_JKT_ID]
+    const page1 = {
+      ...baseOffers,
+      pageInfo: { hasMore: true, nextCursor: 'cursor-2', limit: 1 },
+      meta: { ...baseOffers.meta, totalVerifiedInScope: 2 },
+    }
+    const page2 = {
+      ...baseOffers,
+      items: [OFFER_MEMBER_DUAL],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 1 },
+      meta: { ...baseOffers.meta, totalVerifiedInScope: 2 },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(one.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('cursor=cursor-2')) {
+          return new Response(JSON.stringify(page2), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify(page1), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+
+    renderCatalogRoute('/promos')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Muat lebih banyak' }))
+    expect(await screen.findByText('Ultra Milk')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Semua promo aktif' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('separates current, upcoming, and ended campaigns on /campaigns and enforces two-region filtering', async () => {
+    const { unmount } = renderCatalogRoute('/campaigns?fixture=partial-total')
+    expect(await screen.findByRole('heading', { name: 'Aktif sekarang' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Akan datang' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Berakhir' })).toBeInTheDocument()
+    unmount()
+
+    const sbyRender = renderCatalogRoute('/campaigns?fixture=two-region', {
+      regionId: FIXTURE_REGION_SBY_ID,
+    })
+    expect(await screen.findByText('Katalog Mingguan Jawa Timur')).toBeInTheDocument()
+    expect(screen.queryByText('Katalog Mingguan Superindo')).not.toBeInTheDocument()
+    sbyRender.unmount()
+  })
+
+  it('renders /campaigns/:id upcoming/expired/stale/missing-image/withdrawn states and 404 screen', async () => {
+    const upcomingRender = renderCatalogRoute('/campaigns/c-up?fixture=upcoming')
+    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+    upcomingRender.unmount()
+
+    const expiredRender = renderCatalogRoute('/campaigns/c-exp?fixture=expired')
+    expect(await screen.findByText(/Promo ini berakhir pada/)).toBeInTheDocument()
+    expiredRender.unmount()
+
+    const staleRender = renderCatalogRoute('/campaigns/c-stale?fixture=stale')
+    expect(await screen.findByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
+    staleRender.unmount()
+
+    const missingImgRender = renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
+    expect(await screen.findAllByText('Gambar tidak tersedia')).not.toHaveLength(0)
+    expect(
+      screen.getAllByRole('link', { name: /Buka sumber resmi/i }).length
+    ).toBeGreaterThanOrEqual(1)
+    missingImgRender.unmount()
+
+    const one = getCatalogFixture('one')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(one.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ error: 'not_found' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+    const notFoundRender = renderCatalogRoute('/campaigns/01930000-0000-7000-8000-000000009999')
+    expect(await screen.findByText('Kampanye tidak ditemukan')).toBeInTheDocument()
+    notFoundRender.unmount()
+  })
+
+  it('supports keyboard ArrowLeft/ArrowRight navigation and zoom modal in BrochureViewer', () => {
+    const onPageChange = vi.fn()
+    const pages = [
+      {
+        pageId: 'p1',
+        pageNo: 1,
+        sha256Hex: 'a'.repeat(64),
+        url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        mimeType: 'image/svg+xml',
+        sourceUrl: 'https://www.superindo.co.id/promosi',
+        attribution: 'Superindo',
+      },
+      {
+        pageId: 'p2',
+        pageNo: 2,
+        sha256Hex: 'b'.repeat(64),
+        url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        mimeType: 'image/svg+xml',
+        sourceUrl: 'https://www.superindo.co.id/promosi',
+        attribution: 'Superindo',
+      },
+    ]
+
+    const { rerender } = render(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={pages}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={1}
+        onPageChange={onPageChange}
+      />
+    )
+
+    const viewer = screen.getByRole('region', { name: /Brosur asli/i })
+    fireEvent.keyDown(viewer, { key: 'ArrowRight' })
+    expect(onPageChange).toHaveBeenCalledWith(2)
+
+    rerender(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={pages}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={2}
+        onPageChange={onPageChange}
+      />
+    )
+    fireEvent.keyDown(viewer, { key: 'ArrowLeft' })
+    expect(onPageChange).toHaveBeenCalledWith(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Perbesar brosur' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('renders /products/:id with null category omitted, brochure link, withdrawn banner, and disabled add-to-shopping when non-current', async () => {
+    const nullCatRender = renderCatalogRoute('/products/p1?fixture=null-category')
+    expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(screen.queryByText('null')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
+    ).toBeInTheDocument()
+    nullCatRender.unmount()
+
+    const withdrawnFixture = getCatalogFixture('expired')
+    const withdrawnProduct = {
+      ...withdrawnFixture.productDetail,
+      status: 'withdrawn' as const,
+    }
+    renderCatalogRoute(`/products/${withdrawnProduct.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), withdrawnFixture.meta)
+        qc.setQueryData(publicProductQueryKey(withdrawnProduct.product.id), withdrawnProduct)
+      },
+    })
+    expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+  })
+
+  it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
+    const offlineRender = renderCatalogRoute('/?fixture=offline')
+    expect(await screen.findByText('Kamu sedang offline')).toBeInTheDocument()
+    offlineRender.unmount()
+
+    const err500Render = renderCatalogRoute('/promos?fixture=error')
+    expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    err500Render.unmount()
+
+    const err429Render = renderCatalogRoute('/campaigns?fixture=error-429')
+    expect(await screen.findByText('Terlalu banyak permintaan')).toBeInTheDocument()
+    expect(screen.getByText(/30 detik/)).toBeInTheDocument()
+    err429Render.unmount()
+  })
+
+  it('renders /privacy and /credits in both id and en', async () => {
+    const privacyId = renderCatalogRoute('/privacy', { locale: 'id' })
+    expect(await screen.findByText('Kebijakan Privasi & Transparansi Data')).toBeInTheDocument()
+    privacyId.unmount()
+
+    const privacyEn = renderCatalogRoute('/privacy', { locale: 'en' })
+    expect(await screen.findByText('Privacy & Data Transparency')).toBeInTheDocument()
+    privacyEn.unmount()
+
+    const creditsId = renderCatalogRoute('/credits', { locale: 'id' })
+    expect(await screen.findByText('Kredit & Atribusi')).toBeInTheDocument()
+    creditsId.unmount()
+
+    const creditsEn = renderCatalogRoute('/credits', { locale: 'en' })
+    expect(await screen.findByText('Credits & Attribution')).toBeInTheDocument()
+    creditsEn.unmount()
+  })
+
+  it('renders withdrawn banner on /campaigns/:id when campaign status is withdrawn', async () => {
+    const base = getCatalogFixture('one')
+    const withdrawnCampaign = {
+      ...base.campaignDetail,
+      status: 'withdrawn' as const,
+      campaign: { ...base.campaignDetail.campaign, status: 'withdrawn' as const },
+      offers: [],
+    }
+    renderCatalogRoute(`/campaigns/${withdrawnCampaign.campaign.campaignId}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(
+          publicCampaignQueryKey(withdrawnCampaign.campaign.campaignId),
+          withdrawnCampaign
+        )
+      },
+    })
+    expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+  })
+})

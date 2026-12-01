@@ -1,28 +1,35 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { useAppShell } from '../components/AppShellContext'
-import { publicCampaignQueryOptions } from '../lib/public-queries'
+import {
+  CampaignDetailPage,
+  type CampaignDetailSearch,
+} from '../features/catalog/CampaignDetailPage'
 
-function CampaignDetailProofPage() {
+function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
+  const view = raw.view === 'brochure' ? 'brochure' : raw.view === 'items' ? 'items' : undefined
+  const parsedPage =
+    typeof raw.page === 'number'
+      ? raw.page
+      : typeof raw.page === 'string' && /^\d+$/.test(raw.page)
+        ? Number(raw.page)
+        : undefined
+  const page =
+    parsedPage !== undefined && Number.isInteger(parsedPage) && parsedPage >= 1
+      ? parsedPage
+      : undefined
+
+  return {
+    ...(view ? { view } : {}),
+    ...(page ? { page } : {}),
+  }
+}
+
+function CampaignDetailRouteComponent() {
   const { campaignId } = Route.useParams()
-  const { regionId } = useAppShell()
-  const { data } = useQuery({
-    ...publicCampaignQueryOptions(campaignId, { regionId }),
-    enabled: false,
-  })
-  return (
-    <section className="space-y-4">
-      <h1 className="font-display text-2xl font-bold text-ink">Detail Kampanye</h1>
-      <p className="text-sm text-ink-2">ID Kampanye: {campaignId}</p>
-      <div className="rounded-2xl border border-line-2 bg-surface p-4 text-sm text-ink">
-        {data && data.status === 'current'
-          ? `${data.offers.length} promo terverifikasi pada kampanye ini.`
-          : 'Kampanye tidak ditemukan atau tidak sedang berlaku.'}
-      </div>
-    </section>
-  )
+  const search = Route.useSearch()
+  return <CampaignDetailPage campaignId={campaignId} search={search} />
 }
 
 export const Route = createFileRoute('/campaigns/$campaignId')({
-  component: CampaignDetailProofPage,
+  validateSearch: validateCampaignDetailSearch,
+  component: CampaignDetailRouteComponent,
 })
