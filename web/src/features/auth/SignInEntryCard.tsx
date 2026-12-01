@@ -3,6 +3,7 @@ import { Check, LogIn } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { cn } from '../../lib/cn'
+import { setSignedInHint } from './guestSnapshotAdapter'
 import { buildAutqSignInUrl } from './returnTo'
 
 export interface SignInEntryCardProps {
@@ -64,14 +65,13 @@ export function SignInEntryCard({
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <a
           href={signInUrl}
-          onClick={
-            onNavigateSignIn
-              ? (event) => {
-                  event.preventDefault()
-                  onNavigateSignIn(signInUrl)
-                }
-              : undefined
-          }
+          onClick={(event) => {
+            setSignedInHint()
+            if (onNavigateSignIn) {
+              event.preventDefault()
+              onNavigateSignIn(signInUrl)
+            }
+          }}
           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
         >
           <LogIn className="h-4 w-4" aria-hidden="true" />

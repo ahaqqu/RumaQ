@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -30,6 +30,25 @@ async function renderAdminReview(initialUrl = '/admin/review') {
   )
 }
 
+async function renderAdminRoute(initialUrl = '/admin') {
+  window.history.replaceState({}, '', initialUrl)
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance('id')
+  const history = createMemoryHistory({ initialEntries: [initialUrl] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <RouterProvider router={router} />
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -37,7 +56,26 @@ afterEach(() => {
 })
 
 describe('AdminReviewPage concept workbench', () => {
-  it('prompts sign-in for unauthenticated guests', async () => {
+  it('enforces role gate on /admin index route as well as /admin/review', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'user@example.com', roles: ['user'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderAdminRoute('/admin')
+    expect(await screen.findByText(/Akses terbatas untuk admin/i)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
+  })
+
+  it('prompts sign-in for unauthenticated guests on /admin and /admin/review', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
@@ -47,6 +85,12 @@ describe('AdminReviewPage concept workbench', () => {
 
     const signInLink = await screen.findByRole('link', { name: /Masuk dengan AutQ/i })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin%2Freview')
+
+    cleanup()
+    await renderAdminRoute('/admin')
+    const adminIndexSignIn = await screen.findByRole('link', { name: /Masuk dengan AutQ/i })
+    expect(adminIndexSignIn).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin')
+    expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
   })
 
   it('renders 403 access denied screen for non-admin accounts', async () => {
@@ -68,7 +112,7 @@ describe('AdminReviewPage concept workbench', () => {
     expect(screen.queryByRole('tablist')).toBeNull()
   })
 
-  it('renders 5 queue tabs, working zoom/rotate controls, and zero bulk-approve on identity tab for admins', async () => {
+  it('renders 5 queue tabs with keyboard roving focus, localized pan labels, zoom/rotate controls, and zero bulk-approve on identity tab', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -85,7 +129,14 @@ describe('AdminReviewPage concept workbench', () => {
     const tabs = await screen.findAllByRole('tab')
     expect(tabs).toHaveLength(5)
 
-    // Zoom & rotate controls
+    // Keyboard roving focus across tabs
+    tabs[0].focus()
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(document.activeElement).toBe(tabs[1])
+
+    // Localized Indonesian pan & zoom controls
+    expect(screen.getByRole('button', { name: /Geser ke kiri/i })).toBeInTheDocument()
     expect(screen.getByTestId('admin-zoom-level')).toHaveTextContent('100%')
     fireEvent.click(screen.getByRole('button', { name: /Perbesar/i }))
     expect(screen.getByTestId('admin-zoom-level')).toHaveTextContent('125%')

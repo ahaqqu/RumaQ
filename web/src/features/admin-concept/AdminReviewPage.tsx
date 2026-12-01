@@ -1,15 +1,10 @@
-import { useState, type KeyboardEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { Info, ShieldAlert } from 'lucide-react'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
-import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import { getAdminFixture, type AdminQueueItem, type AdminQueueTab } from '../../fixtures'
-import { accountMeQueryOptions } from '../../lib/account-queries'
 import { cn } from '../../lib/cn'
-import { isFixturesEnabled } from '../../lib/fixture-mode'
-import { SignInEntryCard } from '../auth/SignInEntryCard'
+import { AdminRoleGate } from './AdminRoleGate'
 import { BrochureEvidencePane } from './BrochureEvidencePane'
 import { PublicationSummaryPanel } from './PublicationSummaryPanel'
 
@@ -68,27 +63,11 @@ function getActionsForQueue(queue: AdminQueueTab): DispositionAction[] {
   }
 }
 
-/**
- * Responsive Admin Review concept workbench (Phase 3 design sign-off).
- * Role-gated to platform admins in runtime; accessible directly in fixture/C1 mode
- * via ?fixture=missing-cost when fixtures are enabled. Zero Phase 5 mutation APIs.
- */
-export function AdminReviewPage() {
+function AdminReviewWorkbench() {
   const { t } = useTranslation()
   const { activeFixture } = useAppShell()
 
-  const isFixtureBypass =
-    isFixturesEnabled() &&
-    activeFixture !== null &&
-    activeFixture !== 'offline' &&
-    activeFixture !== 'error'
-
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    enabled: !isFixtureBypass,
-    retry: false,
-  })
-
+  const tabRefs = useRef<Partial<Record<AdminQueueTab, HTMLButtonElement | null>>>({})
   const [mirroredFixture, setMirroredFixture] = useState(activeFixture)
   const [activeTab, setActiveTab] = useState<AdminQueueTab>(
     activeFixture === 'missing-cost' ? 'publication' : 'coverage'
@@ -104,56 +83,6 @@ export function AdminReviewPage() {
     setActiveTab(activeFixture === 'missing-cost' ? 'publication' : 'coverage')
   }
 
-  if (!isFixtureBypass) {
-    if (meQuery.isPending) {
-      return <StatePanel state="loading" />
-    }
-    if (meQuery.isError) {
-      return (
-        <StatePanel
-          state={classifyApiError(meQuery.error)}
-          onRetry={() => void meQuery.refetch()}
-        />
-      )
-    }
-    if (!meQuery.data) {
-      return (
-        <div className="space-y-4">
-          <section className="rounded-2xl border border-line-2 bg-surface p-5">
-            <h1 className="font-display text-2xl font-bold text-ink">{t('admin.title')}</h1>
-            <p className="mt-1 text-sm text-ink-2">{t('admin.accessDeniedBody')}</p>
-          </section>
-          <SignInEntryCard returnTo="/admin/review" />
-        </div>
-      )
-    }
-    if (!meQuery.data.roles.includes('admin')) {
-      return (
-        <section
-          role="alert"
-          className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-ink"
-        >
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-danger" aria-hidden="true" />
-            <div className="space-y-2">
-              <p className="text-xs font-extrabold uppercase tracking-wide text-danger">403</p>
-              <h1 className="font-display text-xl font-bold text-danger">
-                {t('admin.accessDeniedTitle')}
-              </h1>
-              <p className="text-sm text-ink">{t('admin.accessDeniedBody')}</p>
-              <Link
-                to="/"
-                className="mt-2 inline-flex min-h-[44px] items-center rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
-              >
-                {t('common.backHome')}
-              </Link>
-            </div>
-          </div>
-        </section>
-      )
-    }
-  }
-
   const fixtureData = getAdminFixture(activeFixture)
   const queueItems = fixtureData.items.filter((entry) => entry.queue === activeTab)
   const selectedId = selectedItemByQueue[activeTab]
@@ -167,7 +96,9 @@ export function AdminReviewPage() {
     event.preventDefault()
     const delta = event.key === 'ArrowRight' ? 1 : -1
     const nextIndex = (currentIndex + delta + QUEUE_TABS.length) % QUEUE_TABS.length
-    setActiveTab(QUEUE_TABS[nextIndex].id)
+    const nextTabId = QUEUE_TABS[nextIndex].id
+    setActiveTab(nextTabId)
+    tabRefs.current[nextTabId]?.focus()
   }
 
   const actions = getActionsForQueue(activeTab)
@@ -198,6 +129,9 @@ export function AdminReviewPage() {
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el
+              }}
               id={`admin-tab-${tab.id}`}
               type="button"
               role="tab"
@@ -344,5 +278,18 @@ export function AdminReviewPage() {
         ) : null}
       </div>
     </div>
+  )
+}
+
+/**
+ * Responsive Admin Review concept workbench (Phase 3 design sign-off).
+ * Role-gated to platform admins in runtime; accessible directly in fixture/C1 mode
+ * via ?fixture=missing-cost when fixtures are enabled. Zero Phase 5 mutation APIs.
+ */
+export function AdminReviewPage() {
+  return (
+    <AdminRoleGate returnTo="/admin/review">
+      <AdminReviewWorkbench />
+    </AdminRoleGate>
   )
 }

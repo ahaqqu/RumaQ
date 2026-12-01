@@ -1,4 +1,13 @@
 const DEFAULT_RETURN_TO = '/profile'
+const MAX_RETURN_TO_LENGTH = 512
+const SENTINEL_ORIGIN = 'https://rumaq.invalid'
+
+const DISALLOWED_PREFIXES = [
+  '/account/signin',
+  '/account/callback',
+  '/account/logout',
+  '/internal',
+] as const
 
 function hasUnsafeChars(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -11,21 +20,50 @@ function hasUnsafeChars(value: string): boolean {
 }
 
 /**
- * Normalizes a candidate return_to target into a safe same-origin relative path.
- * Rejects protocol-relative URLs, external origins, and control characters.
+ * Normalizes a candidate return_to target into a safe same-origin relative path + query.
+ * Mirrors server/src/domain/return-to.ts (512-char limit, sentinel URL normalization
+ * stripping origin and #hash, and disallowed /account/* + /internal loop prefixes).
  */
 export function buildSafeReturnTo(rawHref: string | null | undefined): string {
-  if (!rawHref) {
+  if (typeof rawHref !== 'string') {
     return DEFAULT_RETURN_TO
   }
   const trimmed = rawHref.trim()
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+  if (trimmed.length === 0 || trimmed.length > MAX_RETURN_TO_LENGTH) {
     return DEFAULT_RETURN_TO
   }
   if (hasUnsafeChars(trimmed)) {
     return DEFAULT_RETURN_TO
   }
-  return trimmed
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return DEFAULT_RETURN_TO
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed, SENTINEL_ORIGIN)
+  } catch {
+    return DEFAULT_RETURN_TO
+  }
+
+  if (parsed.origin !== SENTINEL_ORIGIN) {
+    return DEFAULT_RETURN_TO
+  }
+  if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) {
+    return DEFAULT_RETURN_TO
+  }
+
+  for (const prefix of DISALLOWED_PREFIXES) {
+    if (parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`)) {
+      return DEFAULT_RETURN_TO
+    }
+  }
+
+  const normalized = `${parsed.pathname}${parsed.search}`
+  if (normalized.length === 0 || normalized.length > MAX_RETURN_TO_LENGTH) {
+    return DEFAULT_RETURN_TO
+  }
+  return normalized
 }
 
 /**

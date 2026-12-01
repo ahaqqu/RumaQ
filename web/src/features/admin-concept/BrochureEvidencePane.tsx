@@ -22,13 +22,31 @@ const MAX_ZOOM = 2.5
 const ZOOM_STEP = 0.25
 const PAN_STEP = 28
 
+const PAN_LABELS = {
+  id: {
+    group: 'Geser gambar',
+    left: 'Geser ke kiri',
+    up: 'Geser ke atas',
+    down: 'Geser ke bawah',
+    right: 'Geser ke kanan',
+  },
+  en: {
+    group: 'Pan image',
+    left: 'Pan left',
+    up: 'Pan up',
+    down: 'Pan down',
+    right: 'Pan right',
+  },
+} as const
+
 /**
  * Interactive brochure evidence viewer for Admin Review concept:
  * supports client-side zoom, pan, 90-degree rotation, tile crop highlight overlay,
  * missing-image fallback, and official source attribution link.
  */
 export function BrochureEvidencePane({ item }: BrochureEvidencePaneProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const panLabels = PAN_LABELS[i18n.language === 'en' ? 'en' : 'id']
   const [mirroredItemId, setMirroredItemId] = useState(item.id)
   const [zoom, setZoom] = useState(1)
   const [rotation, setRotation] = useState(0)
@@ -117,11 +135,11 @@ export function BrochureEvidencePane({ item }: BrochureEvidencePaneProps) {
           <span>{rotation}°</span>
         </button>
 
-        <div className="flex items-center gap-1" role="group" aria-label="Pan">
+        <div className="flex items-center gap-1" role="group" aria-label={panLabels.group}>
           <button
             type="button"
             onClick={() => setPan((p) => ({ ...p, x: p.x + PAN_STEP }))}
-            aria-label="Pan left"
+            aria-label={panLabels.left}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -129,7 +147,7 @@ export function BrochureEvidencePane({ item }: BrochureEvidencePaneProps) {
           <button
             type="button"
             onClick={() => setPan((p) => ({ ...p, y: p.y + PAN_STEP }))}
-            aria-label="Pan up"
+            aria-label={panLabels.up}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
           >
             <ArrowUp className="h-4 w-4" aria-hidden="true" />
@@ -137,7 +155,7 @@ export function BrochureEvidencePane({ item }: BrochureEvidencePaneProps) {
           <button
             type="button"
             onClick={() => setPan((p) => ({ ...p, y: p.y - PAN_STEP }))}
-            aria-label="Pan down"
+            aria-label={panLabels.down}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
           >
             <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -145,7 +163,7 @@ export function BrochureEvidencePane({ item }: BrochureEvidencePaneProps) {
           <button
             type="button"
             onClick={() => setPan((p) => ({ ...p, x: p.x - PAN_STEP }))}
-            aria-label="Pan right"
+            aria-label={panLabels.right}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
           >
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

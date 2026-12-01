@@ -14,7 +14,11 @@ import { SignInEntryCard } from './SignInEntryCard'
 import {
   SESSION_IMPORT_DISMISSED_KEY,
   clearImportDismissedForSession,
+  clearSignedInHint,
   dispatchOpenImportPreview,
+  hasSignedInHint,
+  setSignedInHint,
+  toGuestSnapshotDto,
 } from './guestSnapshotAdapter'
 import { buildAutqSignInUrl, buildSafeReturnTo } from './returnTo'
 
@@ -128,13 +132,20 @@ afterEach(() => {
   window.localStorage.clear()
   window.sessionStorage.clear()
   clearImportDismissedForSession()
+  clearSignedInHint()
 })
 
-describe('SignInEntryCard & return_to sanitization', () => {
-  it('sanitizes return_to and renders honest AutQ sign-in card', async () => {
+describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () => {
+  it('sanitizes return_to mirroring server limits and loop prefixes', async () => {
     expect(buildSafeReturnTo('/shopping?filter=1')).toBe('/shopping?filter=1')
+    expect(buildSafeReturnTo('/promos?q=sania#results')).toBe('/promos?q=sania')
     expect(buildSafeReturnTo('https://evil.example/steal')).toBe('/profile')
     expect(buildSafeReturnTo('//evil.example/steal')).toBe('/profile')
+    expect(buildSafeReturnTo(`/${'a'.repeat(512)}`)).toBe('/profile')
+    expect(buildSafeReturnTo('/account/signin')).toBe('/profile')
+    expect(buildSafeReturnTo('/account/callback?code=1')).toBe('/profile')
+    expect(buildSafeReturnTo('/account/logout')).toBe('/profile')
+    expect(buildSafeReturnTo('/internal/jobs')).toBe('/profile')
     expect(buildAutqSignInUrl('/watchlist')).toBe('/account/signin?return_to=%2Fwatchlist')
 
     const onNavigateSignIn = vi.fn()
@@ -145,15 +156,114 @@ describe('SignInEntryCard & return_to sanitization', () => {
 
     const link = screen.getByRole('link', { name: /Masuk dengan AutQ/i })
     expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
+    expect(hasSignedInHint()).toBe(false)
     fireEvent.click(link)
+    expect(hasSignedInHint()).toBe(true)
     expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
     expect(screen.getByRole('link', { name: /Lanjut tanpa akun/i })).toBeInTheDocument()
+  })
+
+  it('sanitizes malformed UUIDs, oversized arrays (>200), strings, and quantities in toGuestSnapshotDto', () => {
+    const validUuid = '01930000-0000-7000-8000-000000000011'
+    const malformedStore: GuestStoreV1 = {
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: 'not-a-uuid',
+      watchlistItems: [
+        {
+          localId: 'bad-prod',
+          kind: 'product',
+          productId: 'bad-uuid',
+          addedAt: '2026-12-01T00:00:00Z',
+        },
+        ...Array.from({ length: 205 }, (_, i) => ({
+          localId: `kw-${i}`,
+          kind: 'keyword' as const,
+          keyword: `  ${'x'.repeat(100)}  `,
+          addedAt: '2026-12-01T00:00:00Z',
+        })),
+      ],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00Z',
+        items: [
+          {
+            localId: 'bad-offer',
+            kind: 'offer',
+            offerId: 'bad-offer-id',
+            productId: validUuid,
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00Z',
+          },
+          {
+            localId: 'valid-offer-bad-prod',
+            kind: 'offer',
+            offerId: validUuid,
+            productId: 'not-a-uuid',
+            quantity: Number.POSITIVE_INFINITY,
+            unitLabel: `  ${'u'.repeat(60)} `,
+            checked: true,
+            note: 'n'.repeat(350),
+            addedAt: '2026-12-01T00:00:00Z',
+          },
+          ...Array.from({ length: 205 }, (_, i) => ({
+            localId: `c-${i}`,
+            kind: 'custom' as const,
+            customLabel: `  ${'y'.repeat(200)}  `,
+            quantity: i === 0 ? 0 : 2_000_000,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00Z',
+          })),
+        ],
+      },
+    }
+
+    const dto = toGuestSnapshotDto(malformedStore)
+    expect(dto.settings?.retailerRegionId).toBeNull()
+    expect(dto.watchlist).toHaveLength(200)
+    expect(dto.watchlist?.[0]).toEqual({ kind: 'keyword', keyword: 'x'.repeat(80) })
+
+    expect(dto.shoppingList).toHaveLength(200)
+    expect(dto.shoppingList?.[0]).toEqual({
+      kind: 'offer',
+      offerId: validUuid,
+      productId: null,
+      quantity: 1,
+      unitLabel: 'u'.repeat(40),
+      checked: true,
+      note: 'n'.repeat(300),
+    })
+    expect(dto.shoppingList?.[1]).toEqual({
+      kind: 'custom',
+      customLabel: 'y'.repeat(160),
+      quantity: 0.001,
+      unitLabel: null,
+      checked: false,
+      note: null,
+    })
+    expect(dto.shoppingList?.[2]?.quantity).toBe(999999)
   })
 })
 
 describe('ImportPreviewHost Option B flow', () => {
+  it('fires zero /account/me requests for unauthenticated guests without a sign-in hint', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('defaults material conflicts to separate_list and clears local data only after 2xx ack when checked', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
 
     let commitBody: Record<string, unknown> | null = null
     vi.stubGlobal(
@@ -208,6 +318,7 @@ describe('ImportPreviewHost Option B flow', () => {
 
   it('keeps local guest store intact when clear checkbox is unchecked', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
 
     vi.stubGlobal(
       'fetch',
@@ -255,6 +366,7 @@ describe('ImportPreviewHost Option B flow', () => {
 
   it('preserves local guest store 100% intact when POST /account/import fails with 500', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
 
     vi.stubGlobal(
       'fetch',
@@ -297,6 +409,7 @@ describe('ImportPreviewHost Option B flow', () => {
 
   it('Jangan impor leaves both server and local data untouched and can be reopened from /profile', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
 
     let commitCalled = false
     vi.stubGlobal(

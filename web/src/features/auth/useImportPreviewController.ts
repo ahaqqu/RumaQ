@@ -18,9 +18,12 @@ import {
 } from '../../lib/guest-contract'
 import {
   OPEN_IMPORT_PREVIEW_EVENT,
+  clearSignedInHint,
+  hasSignedInHint,
   isImportDismissedForSession,
   markImportDismissedForSession,
   subscribeImportDismissed,
+  subscribeSignedInHint,
   toGuestSnapshotDto,
 } from './guestSnapshotAdapter'
 
@@ -69,8 +72,9 @@ function subscribeGuestStorage(onStoreChange: () => void): () => void {
 
 /**
  * Coordinates Option B explicit guest-to-account import preview and commit.
- * Never deletes local guest data until POST /account/import acknowledges HTTP 2xx
- * and the user confirmed clearing local data.
+ * Never fires GET /account/me for unauthenticated guests without a sign-in hint
+ * or explicit open request, and never deletes local guest data until
+ * POST /account/import acknowledges HTTP 2xx and the user confirmed clearing.
  */
 export function useImportPreviewController(
   options: UseImportPreviewControllerOptions = {}
@@ -81,11 +85,6 @@ export function useImportPreviewController(
   const [manualOpen, setManualOpen] = useState(false)
   const [receipt, setReceipt] = useState<ImportCommitDto | null>(null)
   const [guestRevision, setGuestRevision] = useState(0)
-
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    retry: false,
-  })
 
   const rawGuestVersion = useSyncExternalStore(
     subscribeGuestStorage,
@@ -100,11 +99,33 @@ export function useImportPreviewController(
     return storagePort.read()
   }, [rawGuestVersion, storagePort])
 
+  const hasGuestData = hasGuestStoreData(guestStore)
+
   const dismissedInSession = useSyncExternalStore(
     subscribeImportDismissed,
     isImportDismissedForSession,
     () => false
   )
+
+  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
+
+  const baseMeOptions = accountMeQueryOptions()
+  const meQuery = useQuery({
+    ...baseMeOptions,
+    queryFn: async (ctx) => {
+      const fn = baseMeOptions.queryFn
+      if (!fn) {
+        return null
+      }
+      const result = await fn(ctx)
+      if (!result) {
+        clearSignedInHint()
+      }
+      return result
+    },
+    enabled: hasGuestData && (signedInHint || manualOpen),
+    retry: false,
+  })
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -121,7 +142,6 @@ export function useImportPreviewController(
   }, [])
 
   const isAuthenticated = Boolean(meQuery.data)
-  const hasGuestData = hasGuestStoreData(guestStore)
   const isOpen =
     isAuthenticated && hasGuestData && (manualOpen || (autoTrigger && !dismissedInSession))
 
