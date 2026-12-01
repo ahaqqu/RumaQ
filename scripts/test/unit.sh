@@ -78,7 +78,8 @@ run_web() {
     exit 1
   fi
   if $interactive; then
-    (cd "$ROOT_DIR/web" && exec bunx vp test "$@")
+    (cd "$ROOT_DIR/web" && bunx vp test "$@")
+    return $?
   fi
   local args=("$@")
   local have_reporter=false
