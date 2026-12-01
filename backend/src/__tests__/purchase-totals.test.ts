@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vite-plus/test'
 import { apiApp } from '../apps/api.js'
 import { lineTotalOf, purchaseTotalOf } from '../lib/purchases.js'
+import { householdIsoDate } from '../lib/household-day.js'
 import { createDb } from './support/d1-sqlite.js'
 import { encryptAiKey } from '../lib/crypto.js'
 import type { Env } from '../types.js'
@@ -78,7 +79,7 @@ async function postPurchase(
     '/api/purchases',
     {
       method: 'POST',
-      body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), items, ...body }),
+      body: JSON.stringify({ date: householdIsoDate(new Date()), items, ...body }),
       headers: { 'Content-Type': 'application/json' },
     },
     appEnv(OWNER)
@@ -450,9 +451,9 @@ describe('no backfill — legacy-shaped rows stay as written (#518 Q4)', () => {
     sqlite
       .prepare(
         `INSERT INTO purchases (id, household_id, store_id, date, total, created_at)
-         VALUES ('p-legacy', 'h1', NULL, '2026-11-01', NULL, datetime('now'))`
+         VALUES ('p-legacy', 'h1', NULL, ?, NULL, datetime('now'))`
       )
-      .run()
+      .run(householdIsoDate(new Date()))
     sqlite
       .prepare(`INSERT INTO items (id, household_id, name) VALUES ('i-legacy', 'h1', 'Legacy')`)
       .run()
