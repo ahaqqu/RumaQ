@@ -5,6 +5,7 @@ import { readinessReport } from '../../platform/db/migrate'
 import { closeDatabase, createDatabase } from '../../platform/db'
 import { serveHttp } from '../../platform/http'
 import { createLogger, type Logger } from '../../platform/log'
+import { hasWebDist, preloadWebRenderer } from '../../modules/public/web'
 import { buildWebApiApp } from './app'
 
 export const webApiEnv = v.strictObject({
@@ -12,6 +13,7 @@ export const webApiEnv = v.strictObject({
   RUMAQ_PORT: v.optional(v.pipe(v.string(), v.regex(/^\d{1,5}$/)), '8095'),
   RUMAQ_LOG_LEVEL: v.optional(v.picklist(['debug', 'info', 'warn', 'error']), 'info'),
   RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
+  RUMAQ_WEB_DIST_DIR: v.optional(v.pipe(v.string(), v.minLength(1)), 'web-dist'),
   // The OIDC client is public: AutQ registers RumaQ without a secret —
   // PKCE, the exact redirect and the nonce are the protection (plan-R5
   // PR-2; research-host-identity-prereqs). There is no client secret.
@@ -51,6 +53,10 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
     issuer: parsed.RUMAQ_OIDC_ISSUER,
     clientId: parsed.RUMAQ_OIDC_CLIENT_ID,
   })
+  const webDistDir = parsed.RUMAQ_WEB_DIST_DIR ?? 'web-dist'
+  if (hasWebDist(webDistDir)) {
+    await preloadWebRenderer(webDistDir)
+  }
   const app = buildWebApiApp({
     log,
     ready: () => readinessReport(sql, parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'),
@@ -65,6 +71,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH }
         : undefined,
+    webDistDir,
   })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void
