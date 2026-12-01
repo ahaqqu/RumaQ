@@ -50,7 +50,7 @@ export function buildWebApiApp({
   // is bearer-token and mounts nothing.
   app.use(sameOriginMutations({ publicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
-  app.route('/', accountRoutes({ sql, provider, redirectUri }))
+  app.route('/', accountRoutes({ sql, provider, redirectUri, publicEvidenceBaseUrl }))
   return app
 }
 
