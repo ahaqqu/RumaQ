@@ -133,6 +133,61 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(mismatched.status).toBe(400)
     expect(mismatched.headers.get('cache-control')).toBe('no-store')
     expect(await mismatched.json()).toEqual({ error: 'invalid_cursor' })
+
+    // A1: rollover/out-of-range cursor timestamps and > INT64_MAX price keys return 400 invalid_cursor
+    for (const badTs of ['2026-02-30T00:00:00Z', '0000-01-01T00:00:00Z', '2026-12-01T25:00:00Z']) {
+      const badOfferTsCursor = Buffer.from(
+        JSON.stringify({ s: 'newest', k: badTs, id: newId() })
+      ).toString('base64url')
+      const resOffer = await app.request(
+        `http://rumaq.test/api/v1/offers?sort=newest&cursor=${badOfferTsCursor}`
+      )
+      expect(resOffer.status).toBe(400)
+      expect(resOffer.headers.get('cache-control')).toBe('no-store')
+      expect(await resOffer.json()).toEqual({ error: 'invalid_cursor' })
+
+      const badCampTsCursor = Buffer.from(
+        JSON.stringify({ s: 'current', k: badTs, id: newId() })
+      ).toString('base64url')
+      const resCamp = await app.request(
+        `http://rumaq.test/api/v1/campaigns?status=current&cursor=${badCampTsCursor}`
+      )
+      expect(resCamp.status).toBe(400)
+      expect(resCamp.headers.get('cache-control')).toBe('no-store')
+      expect(await resCamp.json()).toEqual({ error: 'invalid_cursor' })
+    }
+
+    const overflowBigintCursor = Buffer.from(
+      JSON.stringify({ s: 'price_asc', k: '9223372036854775808', id: newId() })
+    ).toString('base64url')
+    const overflowRes = await app.request(
+      `http://rumaq.test/api/v1/offers?sort=price_asc&cursor=${overflowBigintCursor}`
+    )
+    expect(overflowRes.status).toBe(400)
+    expect(overflowRes.headers.get('cache-control')).toBe('no-store')
+    expect(await overflowRes.json()).toEqual({ error: 'invalid_cursor' })
+  })
+
+  test('/readyz returns 503 with Cache-Control: no-store when unavailable (A3)', async () => {
+    const db = pgDb()
+    const unavailableApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'readyz-test' }),
+      ready: async () => ({
+        ok: false,
+        checks: {
+          database: false,
+          privileges: false,
+          migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+        },
+      }),
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+    const res = await unavailableApp.request('http://rumaq.test/readyz')
+    expect(res.status).toBe(503)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(((await res.json()) as { status: string }).status).toBe('unavailable')
   })
 
   test('meta, home, offers (grouped prices, validUntilInclusive, search, pagination), and evidence URLs work end-to-end', async () => {
@@ -500,5 +555,75 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     })
     expect(kwMap.get('indomie')?.matchCount).toBe(1)
     expect(kwMap.get('indomie')?.examples[0]?.offerId).toBe(activeOffer.offerId)
+
+    // A2: upcoming-only and out-of-region direct links never misclassify as expired
+    const upcomingProd = await makeProduct(db, { name: 'Sirup Marjan' })
+    const upcomingOffer = await makePublishedOffer(db, storage, {
+      storeSourceId: activeSrc.storeSourceId,
+      regionId: activeSrc.regionId,
+      productId: upcomingProd.productId,
+      campaignValidDuring: { lower: '2026-12-10', upper: '2026-12-20' },
+      validDuring: { lower: '2026-12-10', upper: '2026-12-20' },
+      offerSeed: 205,
+    })
+    const upcoming404 = await app.request(
+      `http://rumaq.test/api/v1/products/${upcomingProd.productId}?asOf=2026-12-05`
+    )
+    expect(upcoming404.status).toBe(404)
+    expect(upcoming404.headers.get('cache-control')).toBe('no-store')
+
+    const otherRegionId = newId()
+    const outOfRegion404 = await app.request(
+      `http://rumaq.test/api/v1/products/${activeProd.productId}?regionId=${otherRegionId}&asOf=2026-12-05`
+    )
+    expect(outOfRegion404.status).toBe(404)
+    expect(outOfRegion404.headers.get('cache-control')).toBe('no-store')
+
+    // Mixed expired + upcoming on the same product returns expired with the expired end date only
+    const mixedProd = await makeProduct(db, { name: 'Teh Botol' })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: activeSrc.storeSourceId,
+      regionId: activeSrc.regionId,
+      productId: mixedProd.productId,
+      validDuring: { lower: '2026-11-01', upper: '2026-11-10' },
+      offerSeed: 206,
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: activeSrc.storeSourceId,
+      regionId: activeSrc.regionId,
+      productId: mixedProd.productId,
+      validDuring: { lower: '2026-12-10', upper: '2026-12-20' },
+      offerSeed: 207,
+    })
+    const mixedRes = await app.request(
+      `http://rumaq.test/api/v1/products/${mixedProd.productId}?asOf=2026-12-05`
+    )
+    expect(mixedRes.status).toBe(200)
+    const mixedBody = (await mixedRes.json()) as {
+      status: string
+      lastKnownValidUntilInclusive: string | null
+    }
+    expect(mixedBody.status).toBe('expired')
+    expect(mixedBody.lastKnownValidUntilInclusive).toBe('2026-11-09')
+
+    const upcomingOfferResolved = await resolvePublicOffersByIds(db.app, {
+      offerIds: [upcomingOffer.offerId, activeOffer.offerId],
+      retailerRegionId: activeSrc.regionId,
+      asOf: '2026-12-05',
+    })
+    expect(upcomingOfferResolved.get(upcomingOffer.offerId)?.offerStatus).toBe('hidden')
+
+    const outOfRegionOfferResolved = await resolvePublicOffersByIds(db.app, {
+      offerIds: [activeOffer.offerId],
+      retailerRegionId: otherRegionId,
+      asOf: '2026-12-05',
+    })
+    expect(outOfRegionOfferResolved.get(activeOffer.offerId)?.offerStatus).toBe('hidden')
+
+    const upcomingProdResolved = await resolvePublicProductsByIds(db.app, {
+      productIds: [upcomingProd.productId],
+      asOf: '2026-12-05',
+    })
+    expect(upcomingProdResolved.get(upcomingProd.productId)?.status).toBe('unknown')
   })
 })

@@ -26,10 +26,6 @@ export {
   resolvePublicOffersByIds,
   resolvePublicProductsByIds,
   countCurrentKeywordMatches,
-  InvalidCursorError,
-  isStrictIsoDate,
-  decodeOfferCursor,
-  decodeCampaignCursor,
 } from './repository'
 export type {
   PublicationSql,
@@ -42,6 +38,15 @@ export type {
   CurrentOfferRead,
   CurrentOfferSet,
   ListCurrentOffersInput,
+} from './repository'
+export {
+  isStrictIsoDate,
+  isStrictIsoTimestamp,
+  decodeOfferCursor,
+  decodeCampaignCursor,
+} from './public-helpers'
+export { InvalidCursorError } from './public-types'
+export type {
   OfferSort,
   CampaignStatusFilter,
   PublicCampaignStatus,
@@ -66,4 +71,4 @@ export type {
   ResolvedPublicOfferState,
   ResolvedPublicProductState,
   KeywordMatchSummary,
-} from './repository'
+} from './public-types'

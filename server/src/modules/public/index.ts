@@ -184,7 +184,7 @@ export function publicRoutes({
       }
       return report.ok
         ? c.json({ status: 'ready', checks: report.checks })
-        : c.json({ status: 'unavailable', checks: report.checks }, 503)
+        : noStoreJson(c, { status: 'unavailable', checks: report.checks }, 503)
     }
   )
 
