@@ -9,22 +9,7 @@ export {
   LimitExceededError,
   PersonalNotFoundError,
   VersionConflictError,
-  addShoppingListItem,
-  addWatchlistItem,
-  buildPersonalExport,
-  commitGuestImport,
-  createShoppingList,
-  getUserSettings,
-  listUserShoppingListsWithItems,
-  listUserWatchlistsWithItems,
-  patchUserSettings,
-  previewGuestImport,
-  removeShoppingList,
-  removeShoppingListItem,
-  removeWatchlistItem,
-  renameShoppingList,
-  updateShoppingListItem,
-} from './service'
+} from './errors'
 export type {
   ImportCommitInput,
   ImportReceipt,
@@ -32,7 +17,22 @@ export type {
   ShoppingListWithItems,
   UserSettingsDto,
   WatchlistWithItems,
+} from './errors'
+export {
+  addShoppingListItem,
+  addWatchlistItem,
+  createShoppingList,
+  getUserSettings,
+  listUserShoppingListsWithItems,
+  listUserWatchlistsWithItems,
+  patchUserSettings,
+  removeShoppingList,
+  removeShoppingListItem,
+  removeWatchlistItem,
+  renameShoppingList,
+  updateShoppingListItem,
 } from './service'
+export { buildPersonalExport, commitGuestImport, previewGuestImport } from './import-export'
 export type {
   ListSource,
   PersonalSql,
