@@ -241,18 +241,35 @@ function findRlsViolations(catalog: Catalog): string[] {
   return violations
 }
 
-// A foreign key between two household-scoped tables must include
-// household_id: foreign-key checks bypass row security, so a
-// single-column parent key would accept another household's parent.
+function hasColumn(catalog: Catalog, schema: string, table: string, columnName: string): boolean {
+  return catalog.columns.some(
+    (column) => column.schema === schema && column.table === table && column.name === columnName
+  )
+}
+
+// A foreign key between two tenant-scoped tables must include the matching
+// tenant key (household_id or user_id): foreign-key checks bypass row
+// security, so a single-column parent key would accept another tenant's parent.
 function findCompositeFkViolations(catalog: Catalog): string[] {
   const violations: string[] = []
   for (const fk of catalog.foreignKeys) {
-    const constrainedScoped = hasTenantColumn(catalog, fk.schema, fk.table)
-    const referencedScoped = hasTenantColumn(catalog, fk.refSchema, fk.refTable)
-    if (!constrainedScoped || !referencedScoped) continue
-    if (!fk.columns.includes('household_id')) {
+    const bothHousehold =
+      hasColumn(catalog, fk.schema, fk.table, 'household_id') &&
+      hasColumn(catalog, fk.refSchema, fk.refTable, 'household_id')
+    if (bothHousehold) {
+      if (!fk.columns.includes('household_id')) {
+        violations.push(
+          `${fk.schema}.${fk.table} → ${fk.refSchema}.${fk.refTable}: the foreign key omits household_id`
+        )
+      }
+      continue
+    }
+    const bothUser =
+      hasColumn(catalog, fk.schema, fk.table, 'user_id') &&
+      hasColumn(catalog, fk.refSchema, fk.refTable, 'user_id')
+    if (bothUser && !fk.columns.includes('user_id')) {
       violations.push(
-        `${fk.schema}.${fk.table} → ${fk.refSchema}.${fk.refTable}: the foreign key omits household_id`
+        `${fk.schema}.${fk.table} → ${fk.refSchema}.${fk.refTable}: the foreign key omits user_id`
       )
     }
   }
@@ -469,5 +486,24 @@ describePg('the schema-shape catalog lint', () => {
     // test instead, and the cloned database is discarded regardless.
     await d.migrator.unsafe('drop table if exists private.shape_probe_children cascade')
     await d.migrator.unsafe('drop table if exists private.shape_probe_parents cascade')
+  })
+
+  test('the composite-FK lint fires on a synthetic user-scoped bad pair', async () => {
+    const d = db()
+    await d.migrator.unsafe(
+      'create table private.shape_probe_user_parents (user_id uuid not null, id int primary key)'
+    )
+    await d.migrator.unsafe(
+      'create table private.shape_probe_user_children (user_id uuid not null, parent_id int not null references private.shape_probe_user_parents (id))'
+    )
+    try {
+      const catalog = await readCatalog(d)
+      expect(findCompositeFkViolations(catalog)).toContain(
+        'private.shape_probe_user_children → private.shape_probe_user_parents: the foreign key omits user_id'
+      )
+    } finally {
+      await d.migrator.unsafe('drop table if exists private.shape_probe_user_children cascade')
+      await d.migrator.unsafe('drop table if exists private.shape_probe_user_parents cascade')
+    }
   })
 })
