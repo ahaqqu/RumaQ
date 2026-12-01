@@ -392,7 +392,12 @@ export function findArchitectureViolations(
       if (!resolved) continue
       const targetLayer = layerOf(resolved)
       const allowed = ALLOWED[layer]
-      if (isSource && allowed && !allowed.has(targetLayer)) {
+      const sameModule =
+        layer === 'modules' &&
+        targetLayer === 'modules' &&
+        file.split('/')[2] !== undefined &&
+        file.split('/')[2] === resolved.split('/')[2]
+      if (isSource && allowed && !allowed.has(targetLayer) && !sameModule) {
         violations.push(
           `${file} imports ${resolved} — ${layer} may not import ${targetLayer} (R1 layer matrix)`
         )
@@ -520,6 +525,21 @@ describe('server architecture rules', () => {
       'src/domain/rogue.ts',
       'R1 layer matrix',
       ['src/platform/db/index.ts', 'src/domain/rules.ts']
+    )
+  })
+
+  it('R1 — modules may import within their own module directory but never another module', () => {
+    proveRule(
+      {
+        'src/modules/public/rogue.ts':
+          "import { a } from '../account/index.js'\nexport const rogue = a\n",
+        'src/modules/public/index.ts': "import { c } from './cache.js'\nexport const pub = c\n",
+        'src/modules/public/cache.ts': 'export const c = 1\n',
+        'src/modules/account/index.ts': 'export const a = 1\n',
+      },
+      'src/modules/public/rogue.ts',
+      'R1 layer matrix',
+      ['src/modules/public/index.ts', 'src/modules/public/cache.ts', 'src/modules/account/index.ts']
     )
   })
 

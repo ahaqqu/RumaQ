@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Logger } from '../log'
 
 // Bun's live HTTP server (the Bun.serve return type): serveHttp threads
@@ -99,14 +100,23 @@ export function sameOriginMutations(options: SameOriginOptions = {}): Middleware
   }
 }
 
+export function noStoreJson<T>(c: Context, body: T, status: ContentfulStatusCode = 400): Response {
+  c.header('cache-control', 'no-store')
+  return c.json(body, status)
+}
+
 export function createBaseApp({ log }: { log: Logger }): Hono {
   const app = new Hono()
   app.use(secureHeaders())
   app.onError((error, c) => {
     log.error('request failed', { error })
+    c.header('cache-control', 'no-store')
     return c.json({ error: 'internal' }, 500)
   })
-  app.notFound((c) => c.json({ error: 'not_found' }, 404))
+  app.notFound((c) => {
+    c.header('cache-control', 'no-store')
+    return c.json({ error: 'not_found' }, 404)
+  })
   return app
 }
 
