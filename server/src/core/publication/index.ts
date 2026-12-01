@@ -17,6 +17,15 @@ export {
   listVisiblePointersForSource,
   getPublishedPointer,
   listCurrentOffers,
+  getPublicMeta,
+  getPublicHome,
+  queryPublicOffers,
+  queryPublicCampaigns,
+  getPublicCampaignById,
+  getPublicProductById,
+  resolvePublicOffersByIds,
+  resolvePublicProductsByIds,
+  countCurrentKeywordMatches,
 } from './repository'
 export type {
   PublicationSql,
@@ -30,3 +39,36 @@ export type {
   CurrentOfferSet,
   ListCurrentOffersInput,
 } from './repository'
+export {
+  isStrictIsoDate,
+  isStrictIsoTimestamp,
+  decodeOfferCursor,
+  decodeCampaignCursor,
+} from './public-helpers'
+export { InvalidCursorError } from './public-types'
+export type {
+  OfferSort,
+  CampaignStatusFilter,
+  PublicCampaignStatus,
+  PublicProductStatus,
+  HydratedOfferStatus,
+  HydratedProductStatus,
+  PublicProductSummary,
+  PublicPrice,
+  PublicEvidenceRef,
+  PublicOffer,
+  PublicCampaignSummary,
+  CampaignPageEvidence,
+  PageInfo,
+  PublicMetaResponse,
+  PublicHomeResponse,
+  PublicOffersResponse,
+  PublicCampaignsResponse,
+  PublicCampaignDetailResponse,
+  PublicProductDetailResponse,
+  PublicReadEnvelope,
+  QueryPublicOffersInput,
+  ResolvedPublicOfferState,
+  ResolvedPublicProductState,
+  KeywordMatchSummary,
+} from './public-types'

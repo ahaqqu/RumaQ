@@ -6,6 +6,7 @@ import {
   makeAcceptedOfferWithVersionBump,
   makeApprovedBatch,
   makeCompleteCampaign,
+  makeProduct,
   makeSource,
   syntheticActor,
   syntheticEvidenceBytes,
@@ -74,12 +75,14 @@ async function buildPendingVersion(
   if (opts.offerId === undefined) {
     await insertOffer(db.app, { id: offerId, sourceTileId: opts.tileId })
   }
+  const product = await makeProduct(db)
   const offerVersionId = newId()
   await insertOfferVersion(db.app, {
     id: offerVersionId,
     offerId,
     offerSeq: opts.offerSeq ?? 1,
     campaignRevisionId: opts.campaignRevisionId,
+    productId: product.productId,
     validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
   })
   await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 15000 })

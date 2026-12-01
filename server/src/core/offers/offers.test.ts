@@ -6,6 +6,7 @@ import {
   makeAcceptedOfferWithVersionBump,
   makeApprovedBatch,
   makeCompleteCampaign,
+  makeProduct,
   makeSource,
   syntheticActor,
 } from '../../../test-support/fixtures/registry'
@@ -56,6 +57,8 @@ async function buildVersion(
     regionId: string
     offerId?: string
     offerSeq?: number
+    productId?: string
+    product?: boolean
     validDuring?: { lower: string; upper: string | null }
     price?: boolean
     region?: boolean
@@ -67,12 +70,15 @@ async function buildVersion(
   if (opts.offerId === undefined) {
     await insertOffer(db.app, { id: offerId, sourceTileId: opts.tileId })
   }
+  const productId =
+    opts.product === false ? null : (opts.productId ?? (await makeProduct(db)).productId)
   const offerVersionId = newId()
   await insertOfferVersion(db.app, {
     id: offerVersionId,
     offerId,
     offerSeq: opts.offerSeq ?? 1,
     campaignRevisionId: opts.campaignRevisionId,
+    productId,
     validDuring: opts.validDuring ?? { lower: '2026-11-29', upper: '2026-12-31' },
   })
   if (opts.price !== false) {
@@ -112,6 +118,25 @@ async function acceptAsActor(
 }
 
 describePg('the offers and their reviewed versions', () => {
+  test('a version cannot reach accepted without an approved product_id (23514)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const campaignFixture = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const { offerVersionId } = await buildVersion(db, {
+      campaignRevisionId: campaignFixture.revisionId,
+      tileId: campaignFixture.tileIds[0],
+      regionId,
+      product: false,
+    })
+    const error = await acceptAsActor(db, offerVersionId)
+    expect(error).toBeInstanceOf(AcceptanceIncompleteError)
+    expect((error as { sqlstate?: string }).sqlstate).toBe('23514')
+    expect((error as Error).message).toContain('approved product_id')
+    const state = await db.app`
+      select state from app.offer_versions where id = ${offerVersionId}::uuid`
+    expect((state[0] as { state: string }).state).toBe('pending_review')
+  })
+
   test('a version cannot reach accepted without a bounded valid_during (23514)', async () => {
     const db = pgDb()
     const { storeSourceId, regionId } = await makeSource(db)
@@ -235,12 +260,18 @@ describePg('the offers and their reviewed versions', () => {
     const { storeSourceId, regionId } = await makeSource(db)
     const campaignFixture = await makeCompleteCampaign(db, storage, { storeSourceId })
     const offer = await makeAcceptedOfferVersion(db, storage, { campaignFixture, regionId })
-    // The guard trigger: an accepted version's field set is immutable.
+    const otherProduct = await makeProduct(db)
+    // The guard trigger: an accepted version's field set (including product_id) is immutable.
     const updateError = await db.app`
       update app.offer_versions
       set valid_during = daterange('2027-01-01', '2027-02-01', '[)')
       where id = ${offer.offerVersionId}::uuid`.catch((e) => e)
     expect((updateError as { code?: string }).code).toBe('42501')
+    const productUpdateError = await db.app`
+      update app.offer_versions
+      set product_id = ${otherProduct.productId}::uuid
+      where id = ${offer.offerVersionId}::uuid`.catch((e) => e)
+    expect((productUpdateError as { code?: string }).code).toBe('42501')
     // No DELETE grant at all — every delete is refused.
     const deleteError = await db.app`
       delete from app.offer_versions where id = ${offer.offerVersionId}::uuid`.catch((e) => e)
@@ -361,6 +392,7 @@ describePg('the offers and their reviewed versions', () => {
     const db = pgDb()
     const { storeSourceId, regionId } = await makeSource(db)
     const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const product = await makeProduct(db)
     const offerId = newId()
     await insertOffer(db.app, { id: offerId, sourceTileId: campaign.tileIds[0] })
     const offerVersionId = newId()
@@ -369,6 +401,7 @@ describePg('the offers and their reviewed versions', () => {
       offerId,
       offerSeq: 1,
       campaignRevisionId: campaign.revisionId,
+      productId: product.productId,
       validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
     })
     // A draft takes children: the acceptance trigger requires them to exist.

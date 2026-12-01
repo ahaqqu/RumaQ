@@ -16,4 +16,4 @@ export {
   setTileDisposition,
   setCoverageState,
 } from './repository'
-export type { CampaignsSql, CampaignsSqlOrTx, CampaignsTx } from './repository'
+export type { CampaignsSql, CampaignsSqlOrTx, CampaignsTx, CampaignValidDuring } from './repository'

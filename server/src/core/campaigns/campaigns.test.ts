@@ -362,13 +362,25 @@ describePg('the campaign manifest and coverage', () => {
   test("a completed revision's tile disposition is frozen (42501, #814 W5)", async () => {
     const db = pgDb()
     const { storeSourceId } = await makeSource(db)
-    const campaign = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const campaign = await makeCompleteCampaign(db, storage, {
+      storeSourceId,
+      title: 'Promo Akhir Pekan',
+      validDuring: { lower: '2026-12-01', upper: '2026-12-08' },
+    })
     const tileId = campaign.tileIds[0]
     const error = await setTileDisposition(db.app, {
       tileId,
       disposition: 'quarantined',
     }).catch((e) => e)
     expect((error as { code?: string }).code).toBe('42501')
+    const titleError = await db.app`
+      update app.campaign_revisions set title = 'Edited'
+      where id = ${campaign.revisionId}::uuid`.catch((e) => e)
+    expect((titleError as { code?: string }).code).toBe('42501')
+    const windowError = await db.app`
+      update app.campaign_revisions set valid_during = daterange('2026-12-02', '2026-12-09', '[)')
+      where id = ${campaign.revisionId}::uuid`.catch((e) => e)
+    expect((windowError as { code?: string }).code).toBe('42501')
     const tiles = await db.app`
       select disposition from app.source_tiles where id = ${tileId}::uuid`
     expect((tiles[0] as { disposition: string }).disposition).toBe('accepted')

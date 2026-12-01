@@ -7,6 +7,7 @@ import {
   makeAcceptedOfferWithVersionBump,
   makeApprovedBatch,
   makeCompleteCampaign,
+  makeProduct,
   makePublishedOffer,
   makeSource,
   syntheticActor,
@@ -77,12 +78,14 @@ async function buildConditionedVersion(
 ): Promise<{ offerId: string; offerVersionId: string; sha256Hex: string }> {
   const offerId = newId()
   await insertOffer(db.app, { id: offerId, sourceTileId: opts.campaignFixture.tileIds[0] })
+  const product = await makeProduct(db)
   const offerVersionId = newId()
   await insertOfferVersion(db.app, {
     id: offerVersionId,
     offerId,
     offerSeq: 1,
     campaignRevisionId: opts.campaignFixture.revisionId,
+    productId: product.productId,
     validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
     memberRequired: true,
     multiBuyQuantity: 2,
@@ -532,12 +535,14 @@ describePg('the current-offer read (design §4.3, R9)', () => {
     })
     const offerId = newId()
     await insertOffer(db.app, { id: offerId, sourceTileId: campaign.tileIds[0] })
+    const product = await makeProduct(db)
     const offerVersionId = newId()
     await insertOfferVersion(db.app, {
       id: offerVersionId,
       offerId,
       offerSeq: 1,
       campaignRevisionId: campaign.revisionId,
+      productId: product.productId,
       validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
     })
     await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 12000 })

@@ -1,0 +1,300 @@
+export type OfferSort = 'ending_soon' | 'newest' | 'price_asc' | 'price_desc'
+export type CampaignStatusFilter = 'current' | 'upcoming' | 'ended' | 'all'
+export type PublicCampaignStatus = 'current' | 'upcoming' | 'ended' | 'withdrawn'
+export type PublicProductStatus = 'current' | 'expired' | 'withdrawn'
+export type HydratedOfferStatus = 'current' | 'expired' | 'withdrawn' | 'hidden'
+export type HydratedProductStatus = 'current' | 'expired' | 'withdrawn' | 'unknown'
+
+export interface PublicProductSummary {
+  id: string
+  name: string
+  brand: string | null
+  sizeLabel: string | null
+  packLabel: string | null
+  variant: string | null
+  categorySlug: string | null
+}
+
+export interface PublicPrice {
+  basis: 'shelf' | 'member'
+  amount: string
+}
+
+export interface PublicEvidenceRef {
+  sha256Hex: string
+  url: string | null
+  mimeType: string
+  sourceUrl: string | null
+  attribution: string | null
+}
+
+export interface PublicOffer {
+  offerId: string
+  offerVersionId: string
+  publishedByBatchId: string
+  campaignId: string
+  campaignRevisionId: string
+  campaignTitle: string
+  storeSourceId: string
+  storeName: string
+  retailerId: string
+  retailerSlug: string
+  retailerName: string
+  product: PublicProductSummary
+  validFrom: string
+  validUntil: string
+  validUntilInclusive: string
+  memberRequired: boolean
+  multiBuyQuantity: number | null
+  multiBuyTotal: boolean | null
+  quantityLimit: number | null
+  referenceBasis: 'printed_original' | 'dated_prior_approved' | null
+  referenceAmount: string | null
+  prices: PublicPrice[]
+  regionIds: string[]
+  evidence: PublicEvidenceRef[]
+  decidedAt: string | null
+}
+
+export interface PublicCampaignSummary {
+  campaignId: string
+  campaignRevisionId: string
+  storeSourceId: string
+  storeName: string
+  retailerId: string
+  retailerSlug: string
+  retailerName: string
+  sourceCampaignRef: string
+  title: string
+  validFrom: string | null
+  validUntil: string | null
+  validUntilInclusive: string | null
+  status: PublicCampaignStatus
+  pageCount: number
+  verifiedOfferCount: number
+  coverEvidence: PublicEvidenceRef | null
+  createdAt: string
+}
+
+export interface CampaignPageEvidence {
+  pageId: string
+  pageNo: number
+  sha256Hex: string
+  url: string | null
+  mimeType: string
+  sourceUrl: string | null
+  attribution: string | null
+}
+
+export interface PageInfo {
+  hasMore: boolean
+  nextCursor: string | null
+  limit: number
+}
+
+export interface PublicMetaResponse {
+  asOf: string
+  nextTransitionAt: string
+  enabledPublicStoreCount: number
+  retailers: Array<{
+    id: string
+    slug: string
+    name: string
+    regions: Array<{ id: string; code: string; name: string }>
+    storeSources: Array<{
+      id: string
+      regionId: string | null
+      storeCode: string
+      name: string
+      lastCheckedAt: string | null
+    }>
+  }>
+}
+
+export interface PublicHomeResponse {
+  scope: {
+    regionId: string | null
+    regionName: string | null
+    enabledPublicStoreCount: number
+    asOf: string
+    nextTransitionAt: string
+    lastCheckedAt: string | null
+    verifiedOfferCount: number
+  }
+  endingSoon: PublicOffer[]
+  newlyApproved: PublicOffer[]
+  campaigns: PublicCampaignSummary[]
+}
+
+export interface PublicOffersResponse {
+  items: PublicOffer[]
+  pageInfo: PageInfo
+  meta: {
+    asOf: string
+    nextTransitionAt: string
+    totalVerifiedInScope: number
+    lastCheckedAt: string | null
+    enabledPublicStoreCount: number
+  }
+}
+
+export interface PublicCampaignsResponse {
+  items: PublicCampaignSummary[]
+  pageInfo: PageInfo
+  meta: {
+    asOf: string
+    nextTransitionAt: string
+  }
+}
+
+export interface PublicCampaignDetailResponse {
+  status: PublicCampaignStatus
+  campaign: PublicCampaignSummary
+  pages: CampaignPageEvidence[]
+  offers: PublicOffer[]
+  pageInfo: PageInfo
+  meta: {
+    asOf: string
+    nextTransitionAt: string
+  }
+}
+
+export interface PublicProductDetailResponse {
+  status: PublicProductStatus
+  product: PublicProductSummary
+  currentOffers: PublicOffer[]
+  lastKnownValidUntilInclusive: string | null
+  meta: {
+    asOf: string
+    nextTransitionAt: string
+    enabledPublicStoreCount: number
+  }
+}
+
+export interface PublicReadEnvelope<T> {
+  data: T
+  etag: string
+  nextTransitionAt: string
+}
+
+export interface QueryPublicOffersInput {
+  regionId?: string
+  storeSourceId?: string
+  campaignId?: string
+  productId?: string
+  q?: string
+  memberOnly?: boolean
+  sort?: OfferSort
+  asOf?: string
+  limit?: number
+  cursor?: string
+  now?: Date
+  publicEvidenceBaseUrl?: string | null
+}
+
+export interface ResolvedPublicOfferState {
+  offerId: string
+  offerStatus: HydratedOfferStatus
+  offer: PublicOffer | null
+  currentPrices: PublicPrice[]
+}
+
+export interface ResolvedPublicProductState {
+  productId: string
+  exists: boolean
+  status: HydratedProductStatus
+  product: PublicProductSummary | null
+  currentOfferCount: number
+  currentOffers: PublicOffer[]
+}
+
+export interface KeywordMatchSummary {
+  keyword: string
+  matchCount: number
+  examples: PublicOffer[]
+}
+
+export class InvalidCursorError extends Error {
+  readonly name = 'InvalidCursorError'
+
+  constructor(message = 'invalid cursor') {
+    super(message)
+  }
+}
+
+export interface DecodedCursor<S extends string> {
+  s: S
+  k: string
+  id: string
+}
+
+export interface VersionClock {
+  pubVer: string
+  visVer: string
+  jakartaDate: string
+  effectiveAsOf: string
+  nextTransitionAt: string
+}
+
+export type RawHydratedOfferRow = {
+  offer_id: string
+  offer_version_id: string
+  published_by_batch_id: string
+  campaign_id: string
+  campaign_revision_id: string
+  campaign_title: string
+  store_source_id: string
+  store_name: string
+  retailer_id: string
+  retailer_slug: string
+  retailer_name: string
+  product_id: string
+  product_name: string
+  product_brand: string | null
+  product_size_label: string | null
+  product_pack_label: string | null
+  product_variant: string | null
+  product_category_slug: string | null
+  valid_from: string
+  valid_until: string
+  valid_until_inclusive: string
+  member_required: boolean
+  multi_buy_quantity: number | null
+  multi_buy_total: boolean | null
+  quantity_limit: number | null
+  reference_basis: 'printed_original' | 'dated_prior_approved' | null
+  reference_amount: string | null
+  prices: Array<{ basis: 'shelf' | 'member'; amount: string }>
+  region_ids: string[]
+  evidence: Array<{
+    sha256Hex: string
+    mimeType: string
+    sourceUrl: string | null
+    attribution: string | null
+  }>
+  decided_at: Date | null
+}
+
+export type RawCampaignRow = {
+  campaign_id: string
+  campaign_revision_id: string
+  store_source_id: string
+  store_name: string
+  retailer_id: string
+  retailer_slug: string
+  retailer_name: string
+  source_campaign_ref: string
+  title: string
+  valid_from: string | null
+  valid_until: string | null
+  valid_until_inclusive: string | null
+  status: PublicCampaignStatus
+  page_count: number
+  verified_offer_count: number
+  cover_sha256_hex: string | null
+  cover_mime_type: string | null
+  cover_source_url: string | null
+  cover_attribution: string | null
+  created_at: Date
+  created_at_key: string
+}

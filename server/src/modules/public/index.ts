@@ -1,10 +1,102 @@
 import { Hono } from 'hono'
-import { describeRoute, resolver } from 'hono-openapi'
+import type { Context } from 'hono'
+import { describeRoute, resolver, validator } from 'hono-openapi'
 import * as v from 'valibot'
+import {
+  getPublicCampaignById,
+  getPublicHome,
+  getPublicMeta,
+  getPublicProductById,
+  InvalidCursorError,
+  queryPublicCampaigns,
+  queryPublicOffers,
+  type PublicationSql,
+} from '../../core/publication'
 import type { ReadinessReport } from '../../platform/db/migrate'
+import { noStoreJson } from '../../platform/http'
+import { respondCachedJson } from './cache'
+import {
+  badRequestErrorSchema,
+  campaignDetailQuerySchema,
+  campaignsQuerySchema,
+  homeQuerySchema,
+  idPathParamSchema,
+  metaQuerySchema,
+  notFoundErrorSchema,
+  offersQuerySchema,
+  productDetailQuerySchema,
+  publicCampaignDetailResponseSchema,
+  publicCampaignsResponseSchema,
+  publicHomeResponseSchema,
+  publicMetaResponseSchema,
+  publicOffersResponseSchema,
+  publicProductDetailResponseSchema,
+} from './schemas'
 
-export function publicRoutes({ ready }: { ready: () => Promise<ReadinessReport> }): Hono {
+function formatIssuePath(
+  path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined
+): string {
+  if (!path || path.length === 0) return ''
+  return path
+    .map((segment) =>
+      typeof segment === 'object' && segment !== null && 'key' in segment
+        ? String(segment.key)
+        : String(segment)
+    )
+    .filter(Boolean)
+    .join('.')
+}
+
+function validationHook(
+  result: {
+    success: boolean
+    error?: ReadonlyArray<{
+      readonly message: string
+      readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>
+    }>
+  },
+  c: Context
+): Response | undefined {
+  if (result.success) return undefined
+  const issues = (result.error ?? []).map((issue) => ({
+    path: formatIssuePath(issue.path),
+    message: issue.message,
+  }))
+  return noStoreJson(c, { error: 'bad_request', issues }, 400)
+}
+
+function badRequestResponse(description: string) {
+  return {
+    description,
+    content: { 'application/json': { schema: resolver(badRequestErrorSchema) } },
+  }
+}
+
+function notFoundResponse(description: string) {
+  return {
+    description,
+    content: { 'application/json': { schema: resolver(notFoundErrorSchema) } },
+  }
+}
+
+function requireSql(sql: PublicationSql | undefined): PublicationSql {
+  if (sql === undefined) {
+    throw new Error('publicRoutes invoked without database handle')
+  }
+  return sql
+}
+
+export function publicRoutes({
+  ready,
+  sql,
+  publicEvidenceBaseUrl,
+}: {
+  ready: () => Promise<ReadinessReport>
+  sql?: PublicationSql
+  publicEvidenceBaseUrl?: string
+}): Hono {
   const app = new Hono()
+
   app.get(
     '/healthz',
     describeRoute({
@@ -22,6 +114,7 @@ export function publicRoutes({ ready }: { ready: () => Promise<ReadinessReport> 
     }),
     (c) => c.json({ status: 'ok' })
   )
+
   // R4a extends /readyz with the privilege-shape and migration-head assertions (design §4.5).
   app.get(
     '/readyz',
@@ -91,8 +184,207 @@ export function publicRoutes({ ready }: { ready: () => Promise<ReadinessReport> 
       }
       return report.ok
         ? c.json({ status: 'ready', checks: report.checks })
-        : c.json({ status: 'unavailable', checks: report.checks }, 503)
+        : noStoreJson(c, { status: 'unavailable', checks: report.checks }, 503)
     }
   )
+
+  app.get(
+    '/api/v1/meta',
+    describeRoute({
+      description:
+        'Public catalog metadata: enabled public retailers, their regions, store sources, and real last-checked timestamps.',
+      responses: {
+        200: {
+          description: 'Public retailer, region, and store source directory.',
+          content: { 'application/json': { schema: resolver(publicMetaResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid query parameters.'),
+      },
+    }),
+    validator('query', metaQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const envelope = await getPublicMeta(requireSql(sql), {
+        asOf: query.asOf,
+        publicEvidenceBaseUrl,
+      })
+      return respondCachedJson(c, envelope)
+    }
+  )
+
+  app.get(
+    '/api/v1/home',
+    describeRoute({
+      description:
+        'Single-hop home feed for the selected region: verified offer count, ending-soon offers, newly approved offers, and current campaigns.',
+      responses: {
+        200: {
+          description: 'Home feed for the requested region and effective Jakarta date.',
+          content: { 'application/json': { schema: resolver(publicHomeResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid query parameters.'),
+      },
+    }),
+    validator('query', homeQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const envelope = await getPublicHome(requireSql(sql), {
+        regionId: query.regionId,
+        asOf: query.asOf,
+        publicEvidenceBaseUrl,
+      })
+      return respondCachedJson(c, envelope)
+    }
+  )
+
+  app.get(
+    '/api/v1/offers',
+    describeRoute({
+      description:
+        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence.',
+      responses: {
+        200: {
+          description: 'Paginated current offers matching the filter criteria.',
+          content: { 'application/json': { schema: resolver(publicOffersResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid query parameters or cursor.'),
+      },
+    }),
+    validator('query', offersQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      try {
+        const envelope = await queryPublicOffers(requireSql(sql), {
+          regionId: query.regionId,
+          storeSourceId: query.storeSourceId,
+          campaignId: query.campaignId,
+          productId: query.productId,
+          q: query.q,
+          memberOnly: query.memberOnly === 'true',
+          sort: query.sort,
+          asOf: query.asOf,
+          limit: query.limit !== undefined ? Number(query.limit) : undefined,
+          cursor: query.cursor,
+          publicEvidenceBaseUrl,
+        })
+        return respondCachedJson(c, envelope)
+      } catch (error) {
+        if (error instanceof InvalidCursorError) {
+          return noStoreJson(c, { error: 'invalid_cursor' }, 400)
+        }
+        throw error
+      }
+    }
+  )
+
+  app.get(
+    '/api/v1/campaigns',
+    describeRoute({
+      description:
+        'Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date.',
+      responses: {
+        200: {
+          description: 'Paginated public campaign summaries.',
+          content: { 'application/json': { schema: resolver(publicCampaignsResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid query parameters or cursor.'),
+      },
+    }),
+    validator('query', campaignsQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      try {
+        const envelope = await queryPublicCampaigns(requireSql(sql), {
+          regionId: query.regionId,
+          storeSourceId: query.storeSourceId,
+          status: query.status,
+          asOf: query.asOf,
+          limit: query.limit !== undefined ? Number(query.limit) : undefined,
+          cursor: query.cursor,
+          publicEvidenceBaseUrl,
+        })
+        return respondCachedJson(c, envelope)
+      } catch (error) {
+        if (error instanceof InvalidCursorError) {
+          return noStoreJson(c, { error: 'invalid_cursor' }, 400)
+        }
+        throw error
+      }
+    }
+  )
+
+  app.get(
+    '/api/v1/campaigns/:id',
+    describeRoute({
+      description:
+        'Public campaign detail with brochure page evidence and current offers (empty when upcoming, ended, or withdrawn). Returns 404 for unknown, incomplete, or hidden sources.',
+      responses: {
+        200: {
+          description: 'Campaign detail.',
+          content: { 'application/json': { schema: resolver(publicCampaignDetailResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid path or query parameters.'),
+        404: notFoundResponse('Campaign not found or not publicly visible.'),
+      },
+    }),
+    validator('param', idPathParamSchema, validationHook),
+    validator('query', campaignDetailQuerySchema, validationHook),
+    async (c) => {
+      const params = c.req.valid('param')
+      const query = c.req.valid('query')
+      try {
+        const envelope = await getPublicCampaignById(requireSql(sql), {
+          campaignId: params.id,
+          regionId: query.regionId,
+          asOf: query.asOf,
+          limit: query.limit !== undefined ? Number(query.limit) : undefined,
+          cursor: query.cursor,
+          publicEvidenceBaseUrl,
+        })
+        if (envelope === null) {
+          return noStoreJson(c, { error: 'not_found' }, 404)
+        }
+        return respondCachedJson(c, envelope)
+      } catch (error) {
+        if (error instanceof InvalidCursorError) {
+          return noStoreJson(c, { error: 'invalid_cursor' }, 400)
+        }
+        throw error
+      }
+    }
+  )
+
+  app.get(
+    '/api/v1/products/:id',
+    describeRoute({
+      description:
+        'Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status.',
+      responses: {
+        200: {
+          description: 'Product detail.',
+          content: { 'application/json': { schema: resolver(publicProductDetailResponseSchema) } },
+        },
+        400: badRequestResponse('Invalid path or query parameters.'),
+        404: notFoundResponse('Product not found or never published on a public source.'),
+      },
+    }),
+    validator('param', idPathParamSchema, validationHook),
+    validator('query', productDetailQuerySchema, validationHook),
+    async (c) => {
+      const params = c.req.valid('param')
+      const query = c.req.valid('query')
+      const envelope = await getPublicProductById(requireSql(sql), {
+        productId: params.id,
+        regionId: query.regionId,
+        asOf: query.asOf,
+        publicEvidenceBaseUrl,
+      })
+      if (envelope === null) {
+        return noStoreJson(c, { error: 'not_found' }, 404)
+      }
+      return respondCachedJson(c, envelope)
+    }
+  )
+
   return app
 }
