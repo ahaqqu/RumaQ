@@ -3,11 +3,16 @@ import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-rout
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { AppShellProvider } from '../../components/AppShellContext'
-import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../../fixtures/catalog-fixtures'
+import { AppShellProvider, useAppShell } from '../../components/AppShellContext'
+import {
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
+  getCatalogFixture,
+} from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
 import {
   GUEST_IMPORT_TRIGGER_EVENT,
+  GUEST_STORE_KEY,
   addGuestCustomShoppingItem,
   addGuestKeywordWatch,
   readGuestStore,
@@ -15,6 +20,11 @@ import {
 import { createWebQueryClient } from '../../lib/public-queries'
 import { createAppRouter } from '../../router'
 import { ProfilePage } from './ProfilePage'
+
+function ShellStateProbe() {
+  const { locale, regionId } = useAppShell()
+  return <div data-testid="shell-probe" data-locale={locale} data-region={regionId ?? ''} />
+}
 
 async function renderProfile(urlPath = '/profile') {
   const queryClient = createWebQueryClient()
@@ -28,6 +38,7 @@ async function renderProfile(urlPath = '/profile') {
       <I18nextProvider i18n={i18n}>
         <AppShellProvider initialLocale="id">
           <RouterContextProvider router={router}>
+            <ShellStateProbe />
             <ProfilePage />
           </RouterContextProvider>
         </AppShellProvider>
@@ -190,5 +201,72 @@ describe('ProfilePage', () => {
       expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
     })
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).not.toBeInTheDocument()
+  })
+
+  it('syncs signed-in locale and region changes into AppShellContext without writing guest localStorage', async () => {
+    const meta = getCatalogFixture('two-region').meta
+    let currentLocale: 'id' | 'en' = 'id'
+    let currentRegion: string | null = FIXTURE_REGION_JKT_ID
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-user-1',
+          email: 'user@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        if (body.locale) currentLocale = body.locale
+        if (body.retailerRegionId !== undefined) currentRegion = body.retailerRegionId
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: currentRegion,
+          version: 2,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: currentRegion,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
+    })
+
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+    })
+
+    const regionSelect = screen.getByLabelText(/Preferred region|Wilayah pilihan/i)
+    fireEvent.change(regionSelect, { target: { value: FIXTURE_REGION_SBY_ID } })
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute(
+        'data-region',
+        FIXTURE_REGION_SBY_ID
+      )
+    })
+
+    // Guest localStorage must remain completely untouched
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
   })
 })

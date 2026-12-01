@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
+import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
+import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
@@ -191,5 +193,109 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 item tanpa harga terverifikasi (belum termasuk)')
+  })
+
+  it('hydrates guest catalog items with limit <= 50 and does not infer expired when pageInfo.hasMore is true', async () => {
+    const missingOfferId = '01930000-0000-7000-8000-000000009999'
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'shop-live',
+            kind: 'offer',
+            offerId: OFFER_SANIA.offerId,
+            productId: OFFER_SANIA.product.id,
+            displaySnapshot: {
+              brand: OFFER_SANIA.product.brand,
+              name: OFFER_SANIA.product.name,
+              storeName: OFFER_SANIA.storeName,
+              sizeLabel: OFFER_SANIA.product.sizeLabel,
+              lastSeenPrice: '34900',
+            },
+            quantity: 1,
+            unitLabel: 'pcs',
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            localId: 'shop-truncated',
+            kind: 'offer',
+            offerId: missingOfferId,
+            productId: null,
+            displaySnapshot: {
+              brand: 'Tropicana',
+              name: 'Minyak Jagung',
+              storeName: 'Superindo',
+              sizeLabel: '1 L',
+              lastSeenPrice: '45000',
+            },
+            quantity: 1,
+            unitLabel: 'pcs',
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+
+    const requestedLimits: number[] = []
+    let hasMoreValue = true
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/account/me') {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.pathname === '/api/v1/offers') {
+        const limitParam = Number(url.searchParams.get('limit') ?? '0')
+        requestedLimits.push(limitParam)
+        const productIdParam = url.searchParams.get('productId')
+        return jsonResponse({
+          items: productIdParam === OFFER_SANIA.product.id ? [OFFER_SANIA] : [],
+          pageInfo: {
+            hasMore: productIdParam ? false : hasMoreValue,
+            nextCursor: hasMoreValue && !productIdParam ? 'cursor-2' : null,
+            limit: limitParam,
+          },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url.pathname}`)
+    })
+
+    const first = await renderShopping('/shopping')
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText('Rp 34.900').length).toBeGreaterThanOrEqual(1)
+    })
+    expect(requestedLimits.length).toBeGreaterThanOrEqual(1)
+    for (const lim of requestedLimits) {
+      expect(lim).toBeGreaterThanOrEqual(1)
+      expect(lim).toBeLessThanOrEqual(50)
+    }
+
+    // Truncated fallback (hasMore: true) must NOT falsely infer 'expired'
+    expect(screen.queryByText('Promo berakhir — perlu dicek ulang')).not.toBeInTheDocument()
+    first.unmount()
+
+    // When hasMore is false and offer is absent, it DOES infer 'expired'
+    hasMoreValue = false
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).not.toBeNull()
+    await renderShopping('/shopping')
+    await waitFor(() => {
+      expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+    })
   })
 })

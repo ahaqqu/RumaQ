@@ -146,15 +146,12 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
   const handleLanguageChange = async (nextLocale: AppLocale) => {
     setStatusMessage(null)
     if (isSignedIn) {
-      void i18n.changeLanguage(nextLocale)
-      if (typeof document !== 'undefined') {
-        document.documentElement.lang = nextLocale
-      }
       try {
         await patchSettingsMutation.mutateAsync({
           locale: nextLocale,
           expectedVersion: settingsQuery.data?.version,
         })
+        setLocale(nextLocale, { persistGuest: false })
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           await queryClient.invalidateQueries({ queryKey: accountSettingsQueryKey })
@@ -181,6 +178,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
           retailerRegionId: nextRegion,
           expectedVersion: settingsQuery.data?.version,
         })
+        setRegionId(nextRegion, { persistGuest: false })
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           await queryClient.invalidateQueries({ queryKey: accountSettingsQueryKey })
