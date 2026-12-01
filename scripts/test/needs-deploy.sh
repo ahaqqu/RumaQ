@@ -96,11 +96,16 @@ expect() {
   fi
 }
 
-# --- server/** alone never deploys the v1 Worker ---
+# --- server/** and web/** alone never deploy the v1 Worker ---
 expect 'server source alone does not deploy'   false server/src/index.ts
 expect 'server manifest alone does not deploy' false server/package.json
 expect 'server lockfile alone does not deploy' false server/bun.lock
 expect 'server tree alone does not deploy'     false server/src/index.ts server/package.json server/bun.lock server/compose.yaml server/openapi/web-api.json
+expect 'web source alone does not deploy'      false web/src/App.tsx
+expect 'web manifest alone does not deploy'    false web/package.json
+expect 'web lockfile alone does not deploy'    false web/bun.lock
+expect 'web tree alone does not deploy'        false web/src/App.tsx web/package.json web/bun.lock
+expect 'web beside server does not deploy'     false web/src/App.tsx server/src/index.ts
 
 # --- everything else deploys, exactly as before R1 ---
 expect 'docs alone do not deploy'              false docs/API.md README.md
@@ -119,6 +124,9 @@ expect 'server beside backend deploys'         true  server/src/index.ts backend
 expect 'server beside scripts deploys'         true  server/src/index.ts scripts/test/unit.sh
 expect 'server beside root manifest deploys'   true  server/src/index.ts package.json
 expect 'server beside docs does not deploy'    false server/src/index.ts docs/API.md
+expect 'web beside backend deploys'            true  web/src/App.tsx backend/src/apps/api.ts
+expect 'web beside scripts deploys'            true  web/src/App.tsx scripts/test/unit.sh
+expect 'web beside docs does not deploy'       false web/src/App.tsx docs/API.md
 
 # --- no change at all does not deploy ---
 expect 'no change set does not deploy'         false

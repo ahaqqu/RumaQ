@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decides whether a unit-test suite is worth running.
 #
-# Usage: unit-test-scope.sh <frontend|backend|server> [--from-stdin]
+# Usage: unit-test-scope.sh <frontend|backend|server|web> [--from-stdin]
 #
 # The frontend suite (the `frontend` and `frontend-dom` vitest projects) tests
 # frontend/src; the backend suite tests backend/src with contract/. Skip only
@@ -19,9 +19,11 @@
 #     test) nor contract.
 #   - scripts/ runs both suites: the test plumbing (scripts/test.sh,
 #     scripts/test/) lives there.
-#   - The v2 suite (server) runs `bun test` from server/: server/, the shared
-#     test plumbing under scripts/, root manifests and anything unknown run it;
-#     the v1 workspaces and docs cannot reach it.
+#   - The v2 suites (`server`, `web`) run from their standalone directories:
+#     each runs on its own workspace, the shared test plumbing under scripts/,
+#     root manifests and anything unknown; `web` also runs on
+#     server/openapi/web-api.json. The v1 workspaces, docs and unrelated v2
+#     sources skip them.
 #
 # --from-stdin takes the path list from stdin, which the offline guard test
 # uses and a shell can use to check a hypothetical change set. Without it the
@@ -33,9 +35,9 @@ set -uo pipefail
 
 suite=${1:-}
 case "$suite" in
-  frontend | backend | server) ;;
+  frontend | backend | server | web) ;;
   *)
-    echo "unit-test-scope: suite must be 'frontend', 'backend' or 'server'" >&2
+    echo "unit-test-scope: suite must be 'frontend', 'backend', 'server' or 'web'" >&2
     exit 2
     ;;
 esac

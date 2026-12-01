@@ -87,6 +87,10 @@ expect 'frontend beside docs runs' run docs/API.md frontend/src/App.tsx
 expect 'mixed runs'             run  docs/API.md scripts/build.sh
 expect 'server source skips'   skip server/src/entrypoints/web-api/main.ts
 expect 'server beside build script runs' run server/package.json scripts/build.sh
+expect 'web source skips'      skip web/src/App.tsx
+expect 'web manifest skips'    skip web/package.json
+expect 'web beside build script runs' run web/package.json scripts/build.sh
+expect 'web beside frontend runs'     run web/src/App.tsx frontend/src/App.tsx
 expect 'empty set runs'         run  ''
 
 # --- the verdict protocol itself (audit M1) ---

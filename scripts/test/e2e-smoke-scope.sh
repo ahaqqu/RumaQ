@@ -88,6 +88,8 @@ expect 'mixed docs+code runs'   run  docs/API.md backend/src/lib/scrape.ts
 expect 'markdown beside code'   run  backend/src/lib/README.md backend/src/lib/scrape.ts
 expect 'server skips'                skip server/src/index.ts server/compose.yaml
 expect 'server beside test entrypoint runs' run server/src/index.ts scripts/test.sh
+expect 'web skips'                   skip web/src/App.tsx web/package.json
+expect 'web beside test entrypoint runs'    run web/src/App.tsx scripts/test.sh
 expect 'empty set runs'         run  ''
 
 # --- the verdict protocol itself (audit M1) ---
