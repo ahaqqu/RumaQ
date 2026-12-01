@@ -1,0 +1,549 @@
+import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  HardDrive,
+  LogIn,
+  LogOut,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  WifiOff,
+} from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { useAppShell } from '../../components/AppShellContext'
+import { ModalDialog } from '../../components/ModalDialog'
+import { QilaDecoration } from '../../components/QilaDecoration'
+import { classifyApiError } from '../../components/StatePanel'
+import type { AppLocale } from '../../i18n'
+import {
+  accountMeQueryOptions,
+  accountSettingsQueryKey,
+  accountSettingsQueryOptions,
+  type AccountSettingsDto,
+} from '../../lib/account-queries'
+import { ApiError, apiRequest } from '../../lib/api-client'
+import { cn } from '../../lib/cn'
+import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
+import { publicMetaQueryOptions } from '../../lib/public-queries'
+
+export interface ProfilePageProps {
+  signInSlot?: ReactNode
+  onOpenImportPreview?: () => void
+}
+
+function triggerJsonDownload(filename: string, data: unknown): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return
+  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProps) {
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
+  const { regionId, setRegionId, setLocale, activeFixture } = useAppShell()
+  const queryClient = useQueryClient()
+
+  const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
+  const [clearLocalOpen, setClearLocalOpen] = useState(false)
+  const [statusMessage, setStatusMessage] = useState<{
+    kind: 'info' | 'error'
+    text: string
+  } | null>(null)
+  const [exportPending, setExportPending] = useState(false)
+
+  const meQuery = useQuery(accountMeQueryOptions())
+  const me = meQuery.data ?? null
+  const isSignedIn = me !== null
+  const isAdmin = Boolean(me?.roles.includes('admin'))
+
+  const settingsQuery = useQuery({
+    ...accountSettingsQueryOptions(),
+    enabled: isSignedIn,
+  })
+
+  const metaQuery = useQuery({
+    ...publicMetaQueryOptions(),
+    staleTime: 60_000,
+  })
+
+  const regions = metaQuery.data?.retailers.flatMap((r) => r.regions) ?? []
+
+  const isOffline =
+    activeFixture === 'offline' ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+    (meQuery.isError && classifyApiError(meQuery.error) === 'offline')
+
+  const patchSettingsMutation = useMutation({
+    mutationFn: async (input: {
+      locale?: AppLocale
+      retailerRegionId?: string | null
+      expectedVersion?: number
+    }) =>
+      apiRequest({
+        method: 'patch',
+        path: '/account/settings',
+        body: input,
+      }),
+    onSuccess: (updated: AccountSettingsDto) => {
+      queryClient.setQueryData(accountSettingsQueryKey, updated)
+    },
+  })
+
+  const logoutMutation = useMutation({
+    mutationFn: async () =>
+      apiRequest({
+        method: 'post',
+        path: '/account/logout',
+      }),
+    onSuccess: () => {
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem('rumaq:v2:import-dismissed')
+        } catch {
+          // Ignore unavailable sessionStorage
+        }
+      }
+      queryClient.clear()
+      setStatusMessage({
+        kind: 'info',
+        text:
+          locale === 'en'
+            ? 'Signed out. Switched back to local Guest Mode.'
+            : 'Berhasil keluar. Kembali ke Mode Tamu lokal.',
+      })
+    },
+    onError: () => {
+      setStatusMessage({
+        kind: 'error',
+        text:
+          locale === 'en'
+            ? 'Could not sign out right now. Please try again.'
+            : 'Belum dapat keluar saat ini. Coba lagi.',
+      })
+    },
+  })
+
+  const effectiveLocale: AppLocale =
+    isSignedIn && settingsQuery.data ? settingsQuery.data.locale : locale
+  const effectiveRegionId: string =
+    isSignedIn && settingsQuery.data
+      ? (settingsQuery.data.retailerRegionId ?? '')
+      : (regionId ?? '')
+
+  const handleLanguageChange = async (nextLocale: AppLocale) => {
+    setStatusMessage(null)
+    if (isSignedIn) {
+      void i18n.changeLanguage(nextLocale)
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = nextLocale
+      }
+      try {
+        await patchSettingsMutation.mutateAsync({
+          locale: nextLocale,
+          expectedVersion: settingsQuery.data?.version,
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          await queryClient.invalidateQueries({ queryKey: accountSettingsQueryKey })
+        }
+        setStatusMessage({
+          kind: 'error',
+          text:
+            nextLocale === 'en'
+              ? 'Could not save language preference.'
+              : 'Gagal menyimpan pilihan bahasa.',
+        })
+      }
+      return
+    }
+    setLocale(nextLocale)
+  }
+
+  const handleRegionChange = async (nextRegionRaw: string) => {
+    const nextRegion = nextRegionRaw || null
+    setStatusMessage(null)
+    if (isSignedIn) {
+      try {
+        await patchSettingsMutation.mutateAsync({
+          retailerRegionId: nextRegion,
+          expectedVersion: settingsQuery.data?.version,
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          await queryClient.invalidateQueries({ queryKey: accountSettingsQueryKey })
+        }
+        setStatusMessage({
+          kind: 'error',
+          text:
+            locale === 'en'
+              ? 'Could not save region preference.'
+              : 'Gagal menyimpan pilihan wilayah.',
+        })
+      }
+      return
+    }
+    setRegionId(nextRegion)
+  }
+
+  const handleExportAccount = async () => {
+    setStatusMessage(null)
+    setExportPending(true)
+    try {
+      const payload = await apiRequest({
+        method: 'get',
+        path: '/account/export',
+      })
+      triggerJsonDownload('rumaq-account-export.json', payload)
+    } catch {
+      setStatusMessage({
+        kind: 'error',
+        text:
+          locale === 'en'
+            ? 'Failed to export account data. Try again.'
+            : 'Gagal mengekspor data akun. Coba lagi.',
+      })
+    } finally {
+      setExportPending(false)
+    }
+  }
+
+  const handleOpenImport = () => {
+    if (onOpenImportPreview) {
+      onOpenImportPreview()
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(GUEST_IMPORT_TRIGGER_EVENT))
+    }
+  }
+
+  const handleConfirmClearLocal = () => {
+    clearGuestStore()
+    setClearLocalOpen(false)
+    setStatusMessage({
+      kind: 'info',
+      text:
+        locale === 'en'
+          ? 'Local device data has been cleared.'
+          : 'Data lokal perangkat ini telah dihapus.',
+    })
+  }
+
+  const localWatchCount = guestStore.watchlistItems.length
+  const localShoppingCount = guestStore.shoppingList.items.length
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          {t('profile.title')}
+        </h1>
+        <p className="text-sm text-ink-2">{t('profile.subtitle')}</p>
+      </header>
+
+      {isOffline ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+        >
+          <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('states.offline.body')}</span>
+        </div>
+      ) : null}
+
+      {statusMessage ? (
+        <div
+          role={statusMessage.kind === 'error' ? 'alert' : 'status'}
+          className={cn(
+            'rounded-xl border px-4 py-3 text-sm font-semibold',
+            statusMessage.kind === 'error'
+              ? 'border-danger/30 bg-danger-soft text-danger'
+              : 'border-emerald-ink/25 bg-emerald-soft text-emerald-ink'
+          )}
+        >
+          {statusMessage.text}
+        </div>
+      ) : null}
+
+      {isSignedIn && me ? (
+        <>
+          {/* Signed-in identity card */}
+          <section className="rounded-2xl border border-emerald-ink/25 bg-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-3 py-1 text-xs font-bold text-emerald-ink">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('profile.syncedCardTitle')}</span>
+                </span>
+                <p className="pt-1 font-display text-lg font-bold text-ink">
+                  {me.email ?? me.user_id}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={logoutMutation.isPending}
+                onClick={() => {
+                  void logoutMutation.mutateAsync()
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t('profile.signOut')}</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Pending local guest data check */}
+          {hasLocalGuestData ? (
+            <section className="rounded-2xl border border-gold-ink/30 bg-gold-soft p-5 text-ink">
+              <h2 className="font-display text-lg font-bold text-gold-ink">
+                {t('profile.pendingLocalTitle')}
+              </h2>
+              <p className="mt-1 text-sm text-ink">
+                {t('profile.pendingLocalBody', {
+                  watches: localWatchCount,
+                  items: localShoppingCount,
+                })}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenImport}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('profile.importLocalCta')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClearLocalOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('profile.clearLocalCta')}</span>
+                </button>
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {/* Honest Guest Card */}
+          <section className="rounded-2xl border border-line-2 bg-surface p-5">
+            <div className="flex items-start gap-3">
+              <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-bold text-ink">
+                  {t('profile.guestCardTitle')}
+                </h2>
+                <p className="text-sm text-ink-2">{t('profile.guestCardBody')}</p>
+              </div>
+            </div>
+          </section>
+
+          {/* RumaQ -> AutQ Sign-in Entry Card */}
+          {signInSlot ?? (
+            <section className="rounded-2xl border border-line-2 bg-surface p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <QilaDecoration size={68} />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    {t('auth.signInTitle')}
+                  </h2>
+                  <p className="text-sm text-ink-2">{t('auth.signInSubtitle')}</p>
+                  <ul className="space-y-1 text-xs font-medium text-ink-2">
+                    <li>• {t('auth.signInBenefit1')}</li>
+                    <li>• {t('auth.signInBenefit2')}</li>
+                  </ul>
+                  <div className="pt-2">
+                    <a
+                      href="/account/signin?return_to=%2Fprofile"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+                    >
+                      <LogIn className="h-4 w-4" aria-hidden="true" />
+                      <span>{t('auth.signInCta')}</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {/* Preferences (Region & Language) */}
+      <section className="space-y-4 rounded-2xl border border-line-2 bg-surface p-5">
+        <h2 className="font-display text-lg font-bold text-ink">{t('profile.preferencesTitle')}</h2>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="profile-region-select" className="block text-xs font-bold text-ink-2">
+              {t('profile.regionLabel')}
+            </label>
+            <select
+              id="profile-region-select"
+              value={effectiveRegionId}
+              disabled={patchSettingsMutation.isPending}
+              onChange={(e) => {
+                void handleRegionChange(e.target.value)
+              }}
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-sm font-semibold text-ink"
+            >
+              <option value="">{t('nav.allRegions')}</option>
+              {regions.map((region) => (
+                <option key={region.id} value={region.id}>
+                  {region.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-bold text-ink-2">{t('profile.languageLabel')}</span>
+            <div role="group" aria-label={t('profile.languageLabel')} className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={effectiveLocale === 'id'}
+                disabled={patchSettingsMutation.isPending}
+                onClick={() => {
+                  void handleLanguageChange('id')
+                }}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  effectiveLocale === 'id'
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                Bahasa Indonesia
+              </button>
+              <button
+                type="button"
+                aria-pressed={effectiveLocale === 'en'}
+                disabled={patchSettingsMutation.isPending}
+                onClick={() => {
+                  void handleLanguageChange('en')
+                }}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  effectiveLocale === 'en'
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                English
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Account export & Admin entry */}
+      {isSignedIn ? (
+        <section className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={exportPending}
+              onClick={() => {
+                void handleExportAccount()
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>{t('profile.exportAccountCta')}</span>
+            </button>
+
+            {isAdmin ? (
+              <Link
+                to="/admin/review"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{t('profile.adminEntryCta')}</span>
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Transparency & Credits */}
+      <section className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
+        <h2 className="font-display text-lg font-bold text-ink">
+          {t('profile.transparencyTitle')}
+        </h2>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/privacy"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+          >
+            <span>{t('nav.privacy')}</span>
+            <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+          </Link>
+          <Link
+            to="/credits"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+          >
+            <span>{t('nav.credits')}</span>
+            <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
+
+      {/* Shared-device local data hygiene (Guest mode) */}
+      {!isSignedIn ? (
+        <section className="rounded-2xl border border-line-2 bg-surface p-5">
+          <button
+            type="button"
+            onClick={() => setClearLocalOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t('profile.clearLocalCta')}</span>
+          </button>
+        </section>
+      ) : null}
+
+      {/* Clear local data confirmation modal */}
+      <ModalDialog
+        open={clearLocalOpen}
+        onClose={() => setClearLocalOpen(false)}
+        title={t('profile.clearLocalTitle')}
+        description={t('profile.clearLocalBody', {
+          watches: localWatchCount,
+          items: localShoppingCount,
+        })}
+      >
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={() => setClearLocalOpen(false)}
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmClearLocal}
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+          >
+            {t('profile.clearLocalConfirm')}
+          </button>
+        </div>
+      </ModalDialog>
+    </div>
+  )
+}
