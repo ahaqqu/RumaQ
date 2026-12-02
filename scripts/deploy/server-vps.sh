@@ -9,9 +9,9 @@ set -euo pipefail
 # .github/workflows/deploy.yml is the only caller with the key.
 #
 # Installs the production dependency tree, builds the three
-# entrypoint bundles, packs one artifact (dist/ + node_modules/ +
-# migrations/), uploads it as rumaq-app-deploy and runs the deploy
-# contract owned by ahaqqu/vps:
+# entrypoint bundles and the v2 web client + SSR bundle, packs one
+# artifact (dist/ + node_modules/ + migrations/ + web-dist/), uploads
+# it as rumaq-app-deploy and runs the deploy contract owned by ahaqqu/vps:
 #     sudo -n /usr/local/sbin/vps-deploy rumaq-app
 # which swaps the tree to /srv/rumaq-app, runs rumaq-migrate.service
 # before the restart (the app units' Requires=/After=), restarts the
@@ -52,6 +52,7 @@ KEY_PATH=""
 # resolve to scripts/ and every build/install/pack step would fail.
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SERVER_DIR="$ROOT_DIR/server"
+WEB_DIR="$ROOT_DIR/web"
 WORK="$(mktemp -d)"
 ARTIFACT_FILE="$WORK/rumaq-app.tar.gz"
 trap 'rm -rf "$WORK"' EXIT
@@ -149,9 +150,24 @@ install_production_deps() {
   ok "server/node_modules (production only)"
 }
 
+build_web() {
+  log "Building the v2 web client + SSR bundle (web/dist)..."
+  (cd "$WEB_DIR" && bun install --frozen-lockfile > /dev/null)
+  (cd "$WEB_DIR" && bun run build > /dev/null)
+  if [[ ! -f "$WEB_DIR/dist/client/index.html" || ! -f "$WEB_DIR/dist/ssr/entry-server.js" ]]; then
+    die "web build did not produce dist/client/index.html and dist/ssr/entry-server.js"
+  fi
+  if [[ -e "$WEB_DIR/dist/node_modules" ]]; then
+    die "web/dist must not contain node_modules"
+  fi
+  ok "web/dist (client + SSR, zero web/node_modules)"
+}
+
 pack_artifact() {
-  log "Packing the artifact (dist + node_modules + migrations)..."
-  tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations
+  log "Packing the artifact (dist + node_modules + migrations + web-dist)..."
+  mkdir -p "$WORK/stage"
+  cp -R "$WEB_DIR/dist" "$WORK/stage/web-dist"
+  tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist
   local size
   size=$(stat -c '%s' "$ARTIFACT_FILE")
   if (( size > MAX_ARTIFACT_BYTES )); then
@@ -190,8 +206,8 @@ run_rollback() {
 print_plan() {
   log "v2 server VPS deploy — dry run (nothing is built, packed or uploaded)"
   echo "  would install: the production dependency tree (server/node_modules, bun install --frozen-lockfile --production)"
-  echo "  would build:   dist/{web-api,worker,migrate}.js (bun build --target=bun, dependency packages external)"
-  echo "  would pack:    dist + node_modules + migrations -> rumaq-app.tar.gz (cap ${MAX_ARTIFACT_BYTES} bytes)"
+  echo "  would build:   dist/{web-api,worker,migrate}.js + web-dist/{client,ssr} (bun build --target=bun + web build)"
+  echo "  would pack:    dist + node_modules + migrations + web-dist -> rumaq-app.tar.gz (cap ${MAX_ARTIFACT_BYTES} bytes)"
   echo "  would upload:  ${ARTIFACT_REMOTE} as rumaq-app-deploy (scp, StrictHostKeyChecking yes)"
   echo "  would run:     sudo -n ${VPS_DEPLOY} ${APP} (tree swap to ${TARGET_DIR}, rumaq-migrate.service before the restart, self-check rumaq-app-selfcheck.service)"
   echo "  dry run: no deploy key is required and no network is used."
@@ -223,11 +239,12 @@ main() {
     return 0
   fi
   setup_ssh
-  if [[ ! -d "$SERVER_DIR/src/entrypoints" ]]; then
-    die "server/src/entrypoints is missing — run from a full checkout"
+  if [[ ! -d "$SERVER_DIR/src/entrypoints" || ! -d "$WEB_DIR/src" ]]; then
+    die "server/src/entrypoints or web/src is missing — run from a full checkout"
   fi
   install_production_deps
   build_bundles
+  build_web
   pack_artifact
   upload_artifact
   run_deploy_contract
