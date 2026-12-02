@@ -49,7 +49,7 @@ function subscribeGuestSnapshot(onStoreChange: () => void): () => void {
   window.addEventListener(GUEST_STORE_EVENT, onStoreChange)
   window.addEventListener('storage', onStorage)
   return () => {
-    window.removeEventListener(GUEST_STORE_EVENT, onStorage)
+    window.removeEventListener(GUEST_STORE_EVENT, onStoreChange)
     window.removeEventListener('storage', onStorage)
   }
 }

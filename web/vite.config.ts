@@ -30,8 +30,8 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                 name: 'RumaQ',
                 short_name: 'RumaQ',
                 description: 'Cek harga promo terverifikasi, pantauan, dan daftar belanja.',
-                theme_color: '#f7f7f0',
-                background_color: '#f7f7f0',
+                theme_color: '#FAF6F0',
+                background_color: '#FAF6F0',
                 display: 'standalone',
                 start_url: '/',
                 categories: ['shopping', 'productivity', 'utilities'],
@@ -50,8 +50,11 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                 globPatterns: [
                   'assets/**/*.{js,css,woff2,svg,png}',
                   'index.html',
+                  'privacy/index.html',
+                  'credits/index.html',
                   'manifest.webmanifest',
                   'icon-*.png',
+                  'logo-rumaq-v3.svg',
                 ],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [
@@ -97,16 +100,17 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
         conditions: ['workerd', 'edge-light'],
       },
     },
-    resolve: isTest
-      ? {
-          alias: {
-            'virtual:pwa-register/react': path.resolve(
-              __dirname,
-              'src/__mocks__/virtual-pwa-register-react.ts'
-            ),
-          },
-        }
-      : undefined,
+    resolve:
+      isTest || isSsrBuild
+        ? {
+            alias: {
+              'virtual:pwa-register/react': path.resolve(
+                __dirname,
+                'src/__mocks__/virtual-pwa-register-react.ts'
+              ),
+            },
+          }
+        : undefined,
     server: {
       proxy: {
         '/api': { target: 'http://localhost:8095', changeOrigin: true },

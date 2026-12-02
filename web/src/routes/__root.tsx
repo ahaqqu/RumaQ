@@ -1,16 +1,37 @@
+import { useSyncExternalStore } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { AppShell } from '../components/AppShell'
+import { ImportPreviewHost } from '../features/auth'
+import { PwaUpdatePrompt } from '../features/pwa'
 
 export interface RouterContext {
   queryClient: QueryClient
 }
 
+const emptySubscribe = () => () => {}
+
+function useIsClientMounted(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
+}
+
 function RootLayout() {
+  const isMounted = useIsClientMounted()
+
   return (
     <AppShell>
       <Outlet />
+      {isMounted ? (
+        <>
+          <ImportPreviewHost />
+          <PwaUpdatePrompt />
+        </>
+      ) : null}
     </AppShell>
   )
 }

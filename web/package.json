@@ -10,6 +10,7 @@
     "dev": "vp dev",
     "build": "vp build && vp build --ssr src/entry-server.tsx --outDir dist/ssr && bun scripts/prerender.ts",
     "test": "vp test",
+    "e2e": "playwright test --config playwright.config.ts",
     "api:types": "bun run --cwd codegen generate"
   },
   "dependencies": {

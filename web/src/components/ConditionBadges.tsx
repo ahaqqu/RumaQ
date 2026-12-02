@@ -132,7 +132,7 @@ export function ConditionBadges({
 
         {multiBuyQuantity !== null && multiBuyQuantity >= 2 ? (
           multiBuyPricing ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
               <span>
                 {t('truth.multiBuy', {
                   qty: multiBuyQuantity,
@@ -146,7 +146,7 @@ export function ConditionBadges({
               </span>
             </span>
           ) : (
-            <span className="inline-flex items-center rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
+            <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
               {t('truth.multiBuy', {
                 qty: multiBuyQuantity,
                 total:
@@ -159,7 +159,7 @@ export function ConditionBadges({
         ) : null}
 
         {quantityLimit !== null && quantityLimit >= 1 ? (
-          <span className="inline-flex items-center rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
+          <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
             {t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}
           </span>
         ) : null}

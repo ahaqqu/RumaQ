@@ -85,10 +85,7 @@ export function OfferCard({
                 className="h-full w-full object-contain"
               />
             ) : (
-              <div
-                aria-label={t('common.imageUnavailable')}
-                className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3"
-              >
+              <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
                 <Package className="h-7 w-7" aria-hidden="true" />
                 <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
               </div>

@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { VitePluginPWAAPI } from 'vite-plugin-pwa'
+import { resolveConfig } from 'vite-plus'
 import type { SsrRenderInput, SsrRenderOutput, ViteManifest } from '../src/lib/ssr-state'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
@@ -67,6 +69,19 @@ async function main(): Promise<void> {
     mkdirSync(outDir, { recursive: true })
     writeFileSync(join(outDir, 'index.html'), `${result.html}\n`, 'utf8')
   }
+
+  // Re-generate sw.js after prerendering so privacy/index.html and credits/index.html
+  // are included in the Workbox precache manifest alongside index.html and assets.
+  const resolved = await resolveConfig(
+    { root: WEB_ROOT, configFile: join(WEB_ROOT, 'vite.config.ts') },
+    'build'
+  )
+  const pwaPlugin = resolved.plugins.find((plugin) => plugin.name === 'vite-plugin-pwa')
+  const pwaApi = pwaPlugin?.api as VitePluginPWAAPI | undefined
+  if (!pwaApi) {
+    throw new Error('vite-plugin-pwa API not found when regenerating sw.js after prerender')
+  }
+  await pwaApi.generateSW()
 }
 
 await main()

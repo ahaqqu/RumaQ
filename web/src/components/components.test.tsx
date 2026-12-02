@@ -64,7 +64,7 @@ async function createRouterWrapper() {
 describe('shared UI primitives', () => {
   it('PriceDisplay renders formatted IDR and never renders Rp0 for null', () => {
     const { rerender } = render(<PriceDisplay amount="34900" locale="id" />)
-    expect(screen.getByLabelText('Rp 34.900')).toBeInTheDocument()
+    expect(screen.getByText('Rp 34.900')).toBeInTheDocument()
 
     rerender(<PriceDisplay amount={null} locale="id" />)
     expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
