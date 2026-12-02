@@ -46,10 +46,8 @@ export function PriceDisplay({
 
   if (strikethrough) {
     return (
-      <s
-        aria-label={spoken}
-        className={cn('tabular-nums text-xs font-semibold text-ink-3', className)}
-      >
+      <s className={cn('tabular-nums text-xs font-semibold text-ink-3', className)}>
+        <span className="sr-only">{spoken}</span>
         <span aria-hidden="true">Rp {formatted}</span>
       </s>
     )
@@ -57,7 +55,6 @@ export function PriceDisplay({
 
   return (
     <span
-      aria-label={spoken}
       className={cn(
         'inline-flex items-baseline gap-0.5 tabular-nums leading-none tracking-tight',
         SIZE_CLASSES[size],
@@ -65,6 +62,7 @@ export function PriceDisplay({
         className
       )}
     >
+      <span className="sr-only">{spoken}</span>
       <span aria-hidden="true" className="price-rp">
         Rp
       </span>

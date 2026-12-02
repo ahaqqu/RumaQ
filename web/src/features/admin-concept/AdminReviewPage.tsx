@@ -205,7 +205,10 @@ function AdminReviewWorkbench() {
                   {t('admin.rawVsNormalized')}
                 </h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <pre className="overflow-x-auto rounded-xl border border-line bg-dark p-3 text-xs text-ink-on-dark">
+                  <pre
+                    tabIndex={0}
+                    className="overflow-x-auto rounded-xl border border-line bg-dark p-3 text-xs text-ink-on-dark"
+                  >
                     {JSON.stringify(activeItem.rawModelJson, null, 2)}
                   </pre>
 

@@ -52,7 +52,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 
-    expect(screen.getByLabelText('Rp 78.700')).toBeInTheDocument()
+    expect(screen.getByText('Rp 78.700')).toBeInTheDocument()
     expect(
       screen.getByText('+ 2 item tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
@@ -62,17 +62,17 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
   it('enforces quantity-cap overflow, multi-buy bundle math, and member-only notice', async () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
-    expect(screen.getAllByLabelText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/2 pcs melebihi batas promo/).length).toBeGreaterThanOrEqual(1)
     unmount()
 
     const multi = await renderShopping('/shopping?fixture=multi-buy')
-    expect(screen.getAllByLabelText('Rp 30.000').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Rp 30.000').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Beli 2 · Rp 30.000')).toBeInTheDocument()
     multi.unmount()
 
     await renderShopping('/shopping?fixture=member')
-    expect(screen.getAllByLabelText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Termasuk 1 item harga khusus member')).toBeInTheDocument()
   })
 
@@ -278,7 +278,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const first = await renderShopping('/shopping')
 
     await waitFor(() => {
-      expect(screen.getAllByLabelText('Rp 34.900').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText('Rp 34.900').length).toBeGreaterThanOrEqual(1)
     })
     expect(requestedLimits.length).toBeGreaterThanOrEqual(1)
     for (const lim of requestedLimits) {

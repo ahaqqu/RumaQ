@@ -190,8 +190,11 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Desktop / Tablet top utility bar */}
         <header className="sticky top-0 z-30 hidden border-b border-line bg-surface/95 px-6 py-3 backdrop-blur-xs md:block">
-          <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
-            <form onSubmit={handleSearchSubmit} className="flex max-w-md flex-1 items-center gap-2">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex min-w-0 max-w-md flex-1 items-center gap-2"
+            >
               <label htmlFor="desktop-global-search" className="sr-only">
                 {t('nav.searchPlaceholder')}
               </label>

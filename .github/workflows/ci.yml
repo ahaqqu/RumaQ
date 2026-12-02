@@ -103,3 +103,61 @@ jobs:
         uses: treosh/lighthouse-ci-action@v12
         with:
           configPath: .lighthouserc.json
+
+  web-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: web-scope
+        name: Check if web QA is needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh web)" || {
+            echo "web-scope gate errored"
+            exit 1
+          }
+          echo "web-scope: $verdict"
+          verdict_word="${verdict%%[[:space:]]*}"
+          case "$verdict_word" in
+            run)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "web QA: skipped for this change set"
+              ;;
+            *)
+              echo "unknown web-scope verdict: $verdict"
+              exit 1
+              ;;
+          esac
+
+      - if: steps.web-scope.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+
+      - if: steps.web-scope.outputs.run == 'true'
+        env:
+          VITE_ENABLE_FIXTURES: "true"
+        run: bun run --cwd web build
+
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bunx playwright install chromium --with-deps
+
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bun run --cwd web e2e
+
+      - name: Upload C1 screenshots
+        if: always() && steps.web-scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: c1-screenshots
+          path: web/test-results/c1-screenshots/
+          retention-days: 14
+          if-no-files-found: ignore

@@ -44,10 +44,8 @@ export function ShoppingSummaryCard({
 
       <div className="mt-2">
         {formattedSubtotal ? (
-          <p
-            aria-label={`Rp ${formattedSubtotal}`}
-            className="inline-flex items-baseline gap-1 font-display text-3xl font-bold tracking-tight tabular-nums text-ink-on-dark"
-          >
+          <p className="inline-flex items-baseline gap-1 font-display text-3xl font-bold tracking-tight tabular-nums text-ink-on-dark">
+            <span className="sr-only">Rp {formattedSubtotal}</span>
             <span aria-hidden="true" className="price-rp">
               Rp
             </span>
