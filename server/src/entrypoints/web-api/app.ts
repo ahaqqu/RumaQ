@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { internalRoutes } from '../../modules/internal'
 import { publicRoutes } from '../../modules/public'
+import { hasWebDist, webRoutes } from '../../modules/public/web'
 import { accountRoutes } from '../../modules/account'
 import type { ProviderPort } from '../../platform/auth'
 import type { ReadinessReport } from '../../platform/db/migrate'
@@ -21,6 +22,7 @@ export function buildWebApiApp({
   publicOrigin,
   publicEvidenceBaseUrl,
   internal,
+  webDistDir,
 }: {
   log: Logger
   ready: () => Promise<ReadinessReport>
@@ -33,6 +35,7 @@ export function buildWebApiApp({
   publicOrigin?: string
   publicEvidenceBaseUrl?: string
   internal?: WebApiInternal
+  webDistDir?: string
 }): Hono {
   const app = createBaseApp({ log })
   // R7 (Decided reading 11): the internal API mounts when its bearer hash
@@ -51,6 +54,9 @@ export function buildWebApiApp({
   app.use(sameOriginMutations({ publicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
   app.route('/', accountRoutes({ sql, provider, redirectUri, publicEvidenceBaseUrl }))
+  if (webDistDir !== undefined && hasWebDist(webDistDir)) {
+    app.route('/', webRoutes({ sql, webDistDir, log }))
+  }
   return app
 }
 

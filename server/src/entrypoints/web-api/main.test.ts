@@ -68,6 +68,18 @@ describe('web-api start env parsing', () => {
     ).rejects.toThrow('RUMAQ_PUBLIC_ORIGIN')
   })
 
+  test('an empty RUMAQ_WEB_DIST_DIR is named in the rejection', async () => {
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_WEB_DIST_DIR: '',
+      })
+    ).rejects.toThrow('RUMAQ_WEB_DIST_DIR')
+  })
+
   test('a bad RUMAQ_PUBLIC_EVIDENCE_BASE_URL is named in the rejection', async () => {
     expect(
       start({

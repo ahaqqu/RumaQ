@@ -1,0 +1,13 @@
+{
+  "name": "@rumaq/web-codegen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../../server/openapi/web-api.json -o ../src/lib/api-types.gen.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
