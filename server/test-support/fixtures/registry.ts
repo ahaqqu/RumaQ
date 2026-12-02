@@ -19,6 +19,7 @@ import {
   insertOfferVersionRegion,
   submitOfferVersionForReview,
 } from '../../src/core/offers'
+import { insertProduct } from '../../src/core/products'
 import {
   approvePublicationBatch,
   commitPublicationBatch,
@@ -98,6 +99,48 @@ export async function makeSource(
   return { retailerId, regionId, storeSourceId }
 }
 
+export interface ProductFixture {
+  productId: string
+  name: string
+  brand: string | null
+  sizeLabel: string | null
+  packLabel: string | null
+  variant: string | null
+  categorySlug: string | null
+}
+
+export async function makeProduct(
+  db: TestDatabase,
+  opts: {
+    id?: string
+    name?: string
+    brand?: string | null
+    sizeLabel?: string | null
+    packLabel?: string | null
+    variant?: string | null
+    categorySlug?: string | null
+  } = {}
+): Promise<ProductFixture> {
+  fixtureCounter += 1
+  const productId = opts.id ?? newId()
+  const name = opts.name ?? `Fixture Product ${fixtureCounter}`
+  const brand = opts.brand === undefined ? 'Fixture Brand' : opts.brand
+  const sizeLabel = opts.sizeLabel === undefined ? '1L' : opts.sizeLabel
+  const packLabel = opts.packLabel === undefined ? null : opts.packLabel
+  const variant = opts.variant === undefined ? null : opts.variant
+  const categorySlug = opts.categorySlug === undefined ? null : opts.categorySlug
+  await insertProduct(db.app, {
+    id: productId,
+    name,
+    brand,
+    sizeLabel,
+    packLabel,
+    variant,
+    categorySlug,
+  })
+  return { productId, name, brand, sizeLabel, packLabel, variant, categorySlug }
+}
+
 export interface CampaignFixture {
   campaignId: string
   revisionId: string
@@ -114,6 +157,8 @@ export async function makeCompleteCampaign(
     tilesPerPage?: number
     tileDisposition?: 'accepted' | 'rejected' | 'blocker' | 'quarantined'
     manifestProduct?: string
+    title?: string | null
+    validDuring?: { lower: string; upper: string } | null
   }
 ): Promise<CampaignFixture> {
   fixtureCounter += 1
@@ -129,6 +174,8 @@ export async function makeCompleteCampaign(
     },
     discoveredPages: pages,
     discoveredTiles: pages * tilesPerPage,
+    title: opts.title,
+    validDuring: opts.validDuring,
   })
   const pageIds: string[] = []
   for (let page = 1; page <= pages; page++) {
@@ -167,6 +214,7 @@ export async function makeCompleteCampaign(
 export interface OfferFixture {
   offerId: string
   offerVersionId: string
+  productId: string
   sha256Hex: string
 }
 
@@ -179,9 +227,13 @@ export async function makeAcceptedOfferVersion(
   opts: {
     campaignFixture: CampaignFixture
     regionId: string
+    productId?: string
+    tileId?: string
     actor?: { userId: string; role?: string; requestId?: string }
     validDuring?: { lower: string; upper: string | null }
     offerSeed?: number
+    prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
+    memberRequired?: boolean
   }
 ): Promise<OfferFixture> {
   const actor = opts.actor ?? syntheticActor()
@@ -190,11 +242,14 @@ export async function makeAcceptedOfferVersion(
     actor,
     validDuring,
     campaignRevisionId: opts.campaignFixture.revisionId,
-    tileId: opts.campaignFixture.tileIds[0],
+    tileId: opts.tileId ?? opts.campaignFixture.tileIds[0],
     regionId: opts.regionId,
+    productId: opts.productId,
     offerId: null,
     offerSeq: 1,
     seed: opts.offerSeed ?? 0,
+    prices: opts.prices,
+    memberRequired: opts.memberRequired,
   })
 }
 
@@ -208,10 +263,14 @@ export async function makeAcceptedOfferWithVersionBump(
     offerId: string
     campaignFixture: CampaignFixture
     regionId: string
+    productId?: string
+    tileId?: string
     actor?: { userId: string; role?: string; requestId?: string }
     validDuring?: { lower: string; upper: string | null }
     offerSeq?: number
     offerSeed?: number
+    prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
+    memberRequired?: boolean
   }
 ): Promise<OfferFixture> {
   const actor = opts.actor ?? syntheticActor()
@@ -220,11 +279,14 @@ export async function makeAcceptedOfferWithVersionBump(
     actor,
     validDuring,
     campaignRevisionId: opts.campaignFixture.revisionId,
-    tileId: opts.campaignFixture.tileIds[0],
+    tileId: opts.tileId ?? opts.campaignFixture.tileIds[0],
     regionId: opts.regionId,
+    productId: opts.productId,
     offerId: opts.offerId,
     offerSeq: opts.offerSeq ?? 2,
     seed: opts.offerSeed ?? 0,
+    prices: opts.prices,
+    memberRequired: opts.memberRequired,
   })
 }
 
@@ -237,11 +299,15 @@ async function buildAcceptedVersion(
     campaignRevisionId: string
     tileId: string
     regionId: string
+    productId?: string
     offerId: string | null
     offerSeq: number
     seed: number
+    prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
+    memberRequired?: boolean
   }
 ): Promise<OfferFixture> {
+  const productId = opts.productId ?? (await makeProduct(db)).productId
   const offerId = opts.offerId ?? newId()
   if (opts.offerId === null) {
     await insertOffer(db.app, { id: offerId, sourceTileId: opts.tileId })
@@ -252,9 +318,18 @@ async function buildAcceptedVersion(
     offerId,
     offerSeq: opts.offerSeq,
     campaignRevisionId: opts.campaignRevisionId,
+    productId,
     validDuring: opts.validDuring,
+    memberRequired: opts.memberRequired,
   })
-  await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 15000 })
+  const prices = opts.prices ?? [{ basis: 'shelf' as const, amount: 15000 }]
+  for (const price of prices) {
+    await insertOfferVersionPrice(db.app, {
+      offerVersionId,
+      basis: price.basis,
+      amount: price.amount,
+    })
+  }
   await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: opts.regionId })
   const asset = await registerVerifiedAsset(db.app, storage, {
     bytes: syntheticEvidenceBytes(1000 + opts.seed),
@@ -271,7 +346,7 @@ async function buildAcceptedVersion(
       acceptOfferVersion(tx2, { offerVersionId, decidedBy: opts.actor.userId })
     )
   )
-  return { offerId, offerVersionId, sha256Hex: asset.sha256Hex }
+  return { offerId, offerVersionId, productId, sha256Hex: asset.sha256Hex }
 }
 
 // An approved batch over the given items: the manifest is the items array
@@ -304,8 +379,10 @@ export async function makeApprovedBatch(
 
 export interface PublishedOfferFixture {
   storeSourceId: string
+  campaignId: string
   campaignRevisionId: string
   regionId: string
+  productId: string
   offerId: string
   offerVersionId: string
   batchId: string
@@ -320,9 +397,14 @@ export async function makePublishedOffer(
   opts: {
     storeSourceId?: string
     regionId?: string
+    productId?: string
+    campaignTitle?: string | null
+    campaignValidDuring?: { lower: string; upper: string } | null
     validDuring?: { lower: string; upper: string }
     actor?: ReturnType<typeof syntheticActor>
     offerSeed?: number
+    prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
+    memberRequired?: boolean
   } = {}
 ): Promise<PublishedOfferFixture> {
   if (opts.storeSourceId !== undefined && opts.regionId === undefined) {
@@ -334,13 +416,18 @@ export async function makePublishedOffer(
       : await makeSource(db, {})
   const campaign = await makeCompleteCampaign(db, storage, {
     storeSourceId: source.storeSourceId,
+    title: opts.campaignTitle,
+    validDuring: opts.campaignValidDuring,
   })
   const offer = await makeAcceptedOfferVersion(db, storage, {
     campaignFixture: campaign,
     regionId: source.regionId,
+    productId: opts.productId,
     actor: opts.actor,
     validDuring: opts.validDuring,
     offerSeed: opts.offerSeed,
+    prices: opts.prices,
+    memberRequired: opts.memberRequired,
   })
   const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
     items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
@@ -349,8 +436,10 @@ export async function makePublishedOffer(
   await commitPublicationBatch(db.app, { batchId, expectedManifestHashHex: manifestHashHex })
   return {
     storeSourceId: source.storeSourceId,
+    campaignId: campaign.campaignId,
     campaignRevisionId: campaign.revisionId,
     regionId: source.regionId,
+    productId: offer.productId,
     offerId: offer.offerId,
     offerVersionId: offer.offerVersionId,
     batchId,

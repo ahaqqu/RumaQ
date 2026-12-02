@@ -1,5 +1,40 @@
 import type { JSONValue, Sql, TransactionSql } from 'postgres'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
+import {
+  buildEvidenceUrl,
+  computePublicationEtag,
+  decodeCampaignCursor,
+  decodeOfferCursor,
+  encodeCursor,
+  mapCampaignSummary,
+  mapHydratedOffer,
+  tokenizeSearch,
+} from './public-helpers'
+import type {
+  CampaignPageEvidence,
+  CampaignStatusFilter,
+  DecodedCursor,
+  HydratedOfferStatus,
+  HydratedProductStatus,
+  KeywordMatchSummary,
+  OfferSort,
+  PublicCampaignDetailResponse,
+  PublicHomeResponse,
+  PublicMetaResponse,
+  PublicOffer,
+  PublicOffersResponse,
+  PublicProductDetailResponse,
+  PublicProductStatus,
+  PublicProductSummary,
+  PublicReadEnvelope,
+  PublicCampaignsResponse,
+  QueryPublicOffersInput,
+  RawCampaignRow,
+  RawHydratedOfferRow,
+  ResolvedPublicOfferState,
+  ResolvedPublicProductState,
+  VersionClock,
+} from './public-types'
 
 // The publication tables' only SQL home (architecture rule R3).
 // `PublicationSql` is a re-exported `Sql` type so the service needs no
@@ -450,5 +485,1390 @@ export async function listCurrentOffers(
       }),
       nextTransitionAt: t.next_transition.toISOString(),
     }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 Public Read Queries & Option B Hydration Helpers (P3-3, #826)
+// Every query touching published_current lives strictly in this repository
+// (architecture rule R15) and runs inside one read-only transaction so now(),
+// as_of, nextTransitionAt, and ETag version stamps are mutually consistent.
+// ---------------------------------------------------------------------------
+
+async function readVersionClock(
+  tx: PublicationTx,
+  asOf?: string,
+  now?: Date
+): Promise<VersionClock> {
+  const asOfDate = asOf ?? null
+  const nowInstant = now ? now.toISOString() : null
+  const [row] = await tx`
+    select
+      coalesce((select max(published_at)::text || ':' || count(*)::text
+                from app.publication_batches where state = 'published'), '0') as pub_ver,
+      coalesce((select max(recorded_at)::text || ':' || count(*)::text
+                from app.source_state_events where changed_column = 'public_visibility'), '0') as vis_ver,
+      (coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta')::date::text as jakarta_date,
+      coalesce(
+        ${asOfDate}::date,
+        (coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta')::date
+      )::text as effective_as_of,
+      ((date_trunc('day', coalesce(${nowInstant}::timestamptz, now())
+                          at time zone 'Asia/Jakarta') + interval '1 day')
+        at time zone 'Asia/Jakarta') as next_transition`
+  const r = row as {
+    pub_ver: string
+    vis_ver: string
+    jakarta_date: string
+    effective_as_of: string
+    next_transition: Date
+  }
+  return {
+    pubVer: r.pub_ver,
+    visVer: r.vis_ver,
+    jakartaDate: r.jakarta_date,
+    effectiveAsOf: r.effective_as_of,
+    nextTransitionAt: new Date(r.next_transition).toISOString(),
+  }
+}
+
+function lastCheckedAtSql(tx: PublicationTx) {
+  return tx`greatest(
+    (select max(pb.published_at)
+     from app.publication_batches pb
+     join app.publication_items pi on pi.batch_id = pb.id
+     join app.offer_versions ov on ov.id = pi.offer_version_id
+     join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+     join app.campaigns c on c.id = cr.campaign_id
+     where c.store_source_id = ss.id and pb.state = 'published'),
+    (select max(cr.created_at)
+     from app.campaign_revisions cr
+     join app.campaigns c on c.id = cr.campaign_id
+     where c.store_source_id = ss.id and cr.coverage_state = 'complete')
+  )`
+}
+
+function currentOfferFromSql(tx: PublicationTx, includeProducts: boolean) {
+  return includeProducts
+    ? tx`
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.products prod on prod.id = ov.product_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id`
+    : tx`
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id`
+}
+
+function currentOfferWhereSql(
+  tx: PublicationTx,
+  opts: {
+    effectiveAsOf: string
+    regionId: string | null
+    storeSourceId?: string | null
+    campaignId?: string | null
+    campaignRevisionId?: string | null
+    productId?: string | null
+    memberOnly?: boolean
+    searchTokens?: string[]
+  }
+) {
+  const tokens = opts.searchTokens ?? []
+  return tx`
+    pc.withdrawn_at is null
+    and ov.state = 'accepted'
+    and ov.valid_during @> ${opts.effectiveAsOf}::date
+    and cr.coverage_state = 'complete'
+    and ss.public_visibility = 'public'
+    and (${opts.regionId}::uuid is null or exists (
+      select 1 from app.offer_version_regions r2
+      where r2.offer_version_id = ov.id
+        and r2.retailer_region_id = ${opts.regionId}::uuid
+    ))
+    ${opts.storeSourceId ? tx`and c.store_source_id = ${opts.storeSourceId}::uuid` : tx``}
+    ${opts.campaignId ? tx`and c.id = ${opts.campaignId}::uuid` : tx``}
+    ${opts.campaignRevisionId ? tx`and ov.campaign_revision_id = ${opts.campaignRevisionId}::uuid` : tx``}
+    ${opts.productId ? tx`and ov.product_id = ${opts.productId}::uuid` : tx``}
+    ${opts.memberOnly ? tx`and ov.member_required = true` : tx``}
+    ${tokens.reduce(
+      (acc, pat) =>
+        tx`${acc} and (coalesce(prod.brand, '') || ' ' || prod.name || ' ' || coalesce(prod.variant, '') || ' ' || coalesce(prod.size_label, '')) ilike ${pat} escape '\\'`,
+      tx``
+    )}`
+}
+
+async function hydrateOffersByIds(
+  tx: PublicationTx,
+  orderedOfferIds: string[],
+  publicEvidenceBaseUrl?: string | null
+): Promise<PublicOffer[]> {
+  if (orderedOfferIds.length === 0) return []
+  const rows = await tx`
+    select
+      pc.offer_id                              as offer_id,
+      pc.offer_version_id                      as offer_version_id,
+      pc.published_by_batch_id                 as published_by_batch_id,
+      c.id                                     as campaign_id,
+      ov.campaign_revision_id                  as campaign_revision_id,
+      coalesce(cr.title, c.source_campaign_ref) as campaign_title,
+      ss.id                                    as store_source_id,
+      ss.name                                  as store_name,
+      ret.id                                   as retailer_id,
+      ret.slug                                 as retailer_slug,
+      ret.name                                 as retailer_name,
+      prod.id                                  as product_id,
+      prod.name                                as product_name,
+      prod.brand                               as product_brand,
+      prod.size_label                          as product_size_label,
+      prod.pack_label                          as product_pack_label,
+      prod.variant                             as product_variant,
+      prod.category_slug                       as product_category_slug,
+      lower(ov.valid_during)::text             as valid_from,
+      upper(ov.valid_during)::text             as valid_until,
+      (upper(ov.valid_during) - 1)::text       as valid_until_inclusive,
+      ov.member_required                       as member_required,
+      ov.multi_buy_quantity                    as multi_buy_quantity,
+      ov.multi_buy_total                       as multi_buy_total,
+      ov.quantity_limit                        as quantity_limit,
+      ov.reference_basis::text                 as reference_basis,
+      ov.reference_amount                      as reference_amount,
+      coalesce((
+        select jsonb_agg(
+          jsonb_build_object('basis', p.basis::text, 'amount', p.amount::text)
+          order by p.basis asc
+        )
+        from app.offer_version_prices p
+        where p.offer_version_id = ov.id
+      ), '[]'::jsonb) as prices,
+      coalesce((
+        select array_agg(r.retailer_region_id order by r.retailer_region_id)
+        from app.offer_version_regions r
+        where r.offer_version_id = ov.id
+      ), '{}') as region_ids,
+      coalesce((
+        select jsonb_agg(
+          jsonb_build_object(
+            'sha256Hex', encode(ea.sha256, 'hex'),
+            'mimeType', ea.mime_type,
+            'sourceUrl', ea.source_url,
+            'attribution', ea.attribution
+          )
+          order by encode(ea.sha256, 'hex') asc
+        )
+        from app.offer_version_evidence e
+        join app.evidence_assets ea on ea.sha256 = e.sha256 and ea.visibility = 'public'
+        where e.offer_version_id = ov.id
+      ), '[]'::jsonb) as evidence,
+      ov.decided_at                            as decided_at
+    from app.published_current pc
+    join app.offer_versions ov on ov.id = pc.offer_version_id
+    join app.products prod on prod.id = ov.product_id
+    join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+    join app.campaigns c on c.id = cr.campaign_id
+    join app.store_sources ss on ss.id = c.store_source_id
+    join app.retailers ret on ret.id = ss.retailer_id
+    where pc.offer_id = any(${orderedOfferIds}::uuid[])`
+
+  const byId = new Map<string, PublicOffer>()
+  for (const raw of rows) {
+    const mapped = mapHydratedOffer(raw as RawHydratedOfferRow, publicEvidenceBaseUrl)
+    byId.set(mapped.offerId, mapped)
+  }
+  const ordered: PublicOffer[] = []
+  for (const id of orderedOfferIds) {
+    const offer = byId.get(id)
+    if (offer !== undefined) ordered.push(offer)
+  }
+  return ordered
+}
+
+async function readScopeStats(
+  tx: PublicationTx,
+  regionId: string | null
+): Promise<{
+  enabledPublicStoreCount: number
+  lastCheckedAt: string | null
+  regionName: string | null
+}> {
+  const [storeStats] = await tx`
+    select
+      count(*)::int as enabled_count,
+      max(${lastCheckedAtSql(tx)}) as last_checked_at
+    from app.store_sources ss
+    where ss.public_visibility = 'public'
+      and ss.run_mode <> 'disabled'
+      and (
+        ${regionId}::uuid is null
+        or ss.region_id = ${regionId}::uuid
+        or (
+          ss.region_id is null
+          and exists (
+            select 1 from app.retailer_regions rr
+            where rr.id = ${regionId}::uuid and rr.retailer_id = ss.retailer_id
+          )
+        )
+      )`
+  let regionName: string | null = null
+  if (regionId !== null) {
+    const regionRows = await tx`
+      select rr.name
+      from app.retailer_regions rr
+      where rr.id = ${regionId}::uuid
+        and exists (
+          select 1 from app.store_sources ss
+          where ss.retailer_id = rr.retailer_id
+            and ss.public_visibility = 'public'
+            and ss.run_mode <> 'disabled'
+        )`
+    regionName = (regionRows[0] as { name: string } | undefined)?.name ?? null
+  }
+  const s = storeStats as { enabled_count: number; last_checked_at: Date | null }
+  return {
+    enabledPublicStoreCount: Number(s.enabled_count),
+    lastCheckedAt: s.last_checked_at ? new Date(s.last_checked_at).toISOString() : null,
+    regionName,
+  }
+}
+
+export async function getPublicMeta(
+  sql: PublicationSql,
+  input: { asOf?: string; now?: Date; publicEvidenceBaseUrl?: string | null } = {}
+): Promise<PublicReadEnvelope<PublicMetaResponse>> {
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const rows = await tx`
+      select
+        ret.id          as retailer_id,
+        ret.slug        as retailer_slug,
+        ret.name        as retailer_name,
+        coalesce((
+          select jsonb_agg(
+            jsonb_build_object('id', rr.id, 'code', rr.code, 'name', rr.name)
+            order by rr.name asc, rr.id asc
+          )
+          from app.retailer_regions rr
+          where rr.retailer_id = ret.id
+        ), '[]'::jsonb) as regions,
+        coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', ss.id,
+              'regionId', ss.region_id,
+              'storeCode', ss.store_code,
+              'name', ss.name,
+              'lastCheckedAt', to_char(
+                ${lastCheckedAtSql(tx)} at time zone 'UTC',
+                'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
+              )
+            )
+            order by ss.name asc, ss.id asc
+          )
+          from app.store_sources ss
+          where ss.retailer_id = ret.id
+            and ss.public_visibility = 'public'
+            and ss.run_mode <> 'disabled'
+        ), '[]'::jsonb) as store_sources
+      from app.retailers ret
+      where exists (
+        select 1 from app.store_sources ss
+        where ss.retailer_id = ret.id
+          and ss.public_visibility = 'public'
+          and ss.run_mode <> 'disabled'
+      )
+      order by ret.name asc, ret.id asc`
+
+    const retailers = rows.map((raw) => {
+      const r = raw as {
+        retailer_id: string
+        retailer_slug: string
+        retailer_name: string
+        regions: Array<{ id: string; code: string; name: string }>
+        store_sources: Array<{
+          id: string
+          regionId: string | null
+          storeCode: string
+          name: string
+          lastCheckedAt: string | null
+        }>
+      }
+      return {
+        id: r.retailer_id,
+        slug: r.retailer_slug,
+        name: r.retailer_name,
+        regions: r.regions,
+        storeSources: r.store_sources,
+      }
+    })
+    const enabledPublicStoreCount = retailers.reduce((sum, ret) => sum + ret.storeSources.length, 0)
+    const data: PublicMetaResponse = {
+      asOf: clock.effectiveAsOf,
+      nextTransitionAt: clock.nextTransitionAt,
+      enabledPublicStoreCount,
+      retailers,
+    }
+    const etag = computePublicationEtag(
+      clock,
+      'GET:/api/v1/meta',
+      { asOf: input.asOf ?? null },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+export async function getPublicHome(
+  sql: PublicationSql,
+  input: {
+    regionId?: string
+    asOf?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  } = {}
+): Promise<PublicReadEnvelope<PublicHomeResponse>> {
+  const regionId = input.regionId ?? null
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const scopeStats = await readScopeStats(tx, regionId)
+    const predicate = currentOfferWhereSql(tx, { effectiveAsOf: clock.effectiveAsOf, regionId })
+
+    const [countRow] = await tx`
+      select count(distinct pc.offer_id)::int as total
+      ${currentOfferFromSql(tx, false)}
+      where ${predicate}`
+    const verifiedOfferCount = Number((countRow as { total: number }).total)
+
+    const endingRows = await tx`
+      select pc.offer_id
+      ${currentOfferFromSql(tx, false)}
+      where ${predicate}
+      order by upper(ov.valid_during) asc, pc.offer_id asc
+      limit 6`
+
+    const newestRows = await tx`
+      select pc.offer_id
+      ${currentOfferFromSql(tx, false)}
+      where ${predicate}
+      order by coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc
+      limit 6`
+
+    const endingIds = endingRows.map((r) => (r as { offer_id: string }).offer_id)
+    const newestIds = newestRows.map((r) => (r as { offer_id: string }).offer_id)
+    const uniqueIds = [...new Set([...endingIds, ...newestIds])]
+    const hydrated = await hydrateOffersByIds(tx, uniqueIds, input.publicEvidenceBaseUrl)
+    const byId = new Map(hydrated.map((o) => [o.offerId, o]))
+    const endingSoon = endingIds.flatMap((id) => {
+      const o = byId.get(id)
+      return o ? [o] : []
+    })
+    const newlyApproved = newestIds.flatMap((id) => {
+      const o = byId.get(id)
+      return o ? [o] : []
+    })
+
+    const campaignRows = await queryCampaignRows(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId,
+      storeSourceId: null,
+      status: 'current',
+      cursor: null,
+      limit: 6,
+    })
+    const campaigns = campaignRows.map((row) =>
+      mapCampaignSummary(row, input.publicEvidenceBaseUrl)
+    )
+
+    const data: PublicHomeResponse = {
+      scope: {
+        regionId,
+        regionName: scopeStats.regionName,
+        enabledPublicStoreCount: scopeStats.enabledPublicStoreCount,
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+        lastCheckedAt: scopeStats.lastCheckedAt,
+        verifiedOfferCount,
+      },
+      endingSoon,
+      newlyApproved,
+      campaigns,
+    }
+    const etag = computePublicationEtag(
+      clock,
+      'GET:/api/v1/home',
+      { regionId, asOf: input.asOf ?? null },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+export async function queryPublicOffers(
+  sql: PublicationSql,
+  input: QueryPublicOffersInput = {}
+): Promise<PublicReadEnvelope<PublicOffersResponse>> {
+  const sort: OfferSort = input.sort ?? 'ending_soon'
+  const limit = Math.max(1, Math.min(50, input.limit ?? 20))
+  const decodedCursor = decodeOfferCursor(input.cursor, sort)
+  const regionId = input.regionId ?? null
+  const storeSourceId = input.storeSourceId ?? null
+  const campaignId = input.campaignId ?? null
+  const productId = input.productId ?? null
+  const memberOnly = input.memberOnly === true
+  const searchTokens = tokenizeSearch(input.q)
+
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const scopeStats = await readScopeStats(tx, regionId)
+    const baseWhere = currentOfferWhereSql(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId,
+      storeSourceId,
+      campaignId,
+      productId,
+      memberOnly,
+      searchTokens,
+    })
+
+    const [countRow] = await tx`
+      select count(distinct pc.offer_id)::int as total
+      ${currentOfferFromSql(tx, true)}
+      where ${baseWhere}`
+    const totalVerifiedInScope = Number((countRow as { total: number }).total)
+
+    let pageRows: Array<{ offer_id: string; sort_key: string }>
+    if (sort === 'ending_soon') {
+      const cKey = decodedCursor?.k ?? null
+      const cId = decodedCursor?.id ?? null
+      pageRows = (await tx`
+        select pc.offer_id, upper(ov.valid_during)::text as sort_key
+        ${currentOfferFromSql(tx, true)}
+        where ${baseWhere}
+          and (${cKey}::date is null or (upper(ov.valid_during), pc.offer_id) > (${cKey}::date, ${cId}::uuid))
+        order by upper(ov.valid_during) asc, pc.offer_id asc
+        limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+    } else if (sort === 'newest') {
+      const cKey = decodedCursor?.k ?? null
+      const cId = decodedCursor?.id ?? null
+      pageRows = (await tx`
+        select
+          pc.offer_id,
+          to_char(coalesce(ov.decided_at, ov.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as sort_key
+        ${currentOfferFromSql(tx, true)}
+        where ${baseWhere}
+          and (
+            ${cKey}::timestamptz is null
+            or coalesce(ov.decided_at, ov.created_at) < ${cKey}::timestamptz
+            or (coalesce(ov.decided_at, ov.created_at) = ${cKey}::timestamptz and pc.offer_id > ${cId}::uuid)
+          )
+        order by coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc
+        limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+    } else {
+      const cKey = decodedCursor?.k ?? null
+      const cId = decodedCursor?.id ?? null
+      const cmp =
+        sort === 'price_asc'
+          ? tx`sort_price > ${cKey}::bigint or (sort_price = ${cKey}::bigint and offer_id > ${cId}::uuid)`
+          : tx`sort_price < ${cKey}::bigint or (sort_price = ${cKey}::bigint and offer_id > ${cId}::uuid)`
+      const orderDir = sort === 'price_asc' ? tx`sort_price asc` : tx`sort_price desc`
+      pageRows = (await tx`
+        with candidates as (
+          select
+            pc.offer_id,
+            coalesce(
+              (select p1.amount from app.offer_version_prices p1 where p1.offer_version_id = ov.id and p1.basis = 'shelf'),
+              (select p2.amount from app.offer_version_prices p2 where p2.offer_version_id = ov.id and p2.basis = 'member')
+            ) as sort_price
+          ${currentOfferFromSql(tx, true)}
+          where ${baseWhere}
+        )
+        select offer_id, sort_price::text as sort_key
+        from candidates
+        where ${cKey}::bigint is null or (${cmp})
+        order by ${orderDir}, offer_id asc
+        limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+    }
+
+    const hasMore = pageRows.length > limit
+    const slice = hasMore ? pageRows.slice(0, limit) : pageRows
+    const offerIds = slice.map((r) => r.offer_id)
+    const items = await hydrateOffersByIds(tx, offerIds, input.publicEvidenceBaseUrl)
+    const last = slice.at(-1)
+    const nextCursor =
+      hasMore && last !== undefined
+        ? encodeCursor({ s: sort, k: last.sort_key, id: last.offer_id })
+        : null
+
+    const data: PublicOffersResponse = {
+      items,
+      pageInfo: { hasMore, nextCursor, limit },
+      meta: {
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+        totalVerifiedInScope,
+        lastCheckedAt: scopeStats.lastCheckedAt,
+        enabledPublicStoreCount: scopeStats.enabledPublicStoreCount,
+      },
+    }
+    const etag = computePublicationEtag(
+      clock,
+      'GET:/api/v1/offers',
+      {
+        regionId,
+        storeSourceId,
+        campaignId,
+        productId,
+        q: input.q?.trim() || null,
+        memberOnly,
+        sort,
+        asOf: input.asOf ?? null,
+        limit,
+        cursor: input.cursor ?? null,
+      },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+async function queryCampaignRows(
+  tx: PublicationTx,
+  opts: {
+    effectiveAsOf: string
+    regionId: string | null
+    storeSourceId: string | null
+    status: CampaignStatusFilter
+    cursor: DecodedCursor<CampaignStatusFilter> | null
+    limit: number
+    campaignId?: string
+  }
+): Promise<RawCampaignRow[]> {
+  const cKey = opts.cursor?.k ?? null
+  const cId = opts.cursor?.id ?? null
+  const rows = await tx`
+    with latest_complete as (
+      select distinct on (c.id)
+        c.id                   as campaign_id,
+        cr.id                  as campaign_revision_id,
+        ss.id                  as store_source_id,
+        ss.name                as store_name,
+        ss.region_id           as store_region_id,
+        ret.id                 as retailer_id,
+        ret.slug               as retailer_slug,
+        ret.name               as retailer_name,
+        c.source_campaign_ref  as source_campaign_ref,
+        coalesce(cr.title, c.source_campaign_ref) as title,
+        cr.valid_during        as rev_valid_during,
+        cr.discovered_pages    as page_count,
+        cr.created_at          as created_at
+      from app.campaigns c
+      join app.campaign_revisions cr on cr.campaign_id = c.id
+      join app.store_sources ss on ss.id = c.store_source_id
+      join app.retailers ret on ret.id = ss.retailer_id
+      where cr.coverage_state = 'complete'
+        and ss.public_visibility = 'public'
+        and (${opts.campaignId ?? null}::uuid is null or c.id = ${opts.campaignId ?? null}::uuid)
+        and (${opts.storeSourceId}::uuid is null or c.store_source_id = ${opts.storeSourceId}::uuid)
+      order by c.id, cr.revision_no desc
+    ),
+    enriched as (
+      select
+        lc.*,
+        stats.total_pointers,
+        stats.withdrawn_pointers,
+        stats.active_non_withdrawn_pointers,
+        stats.active_current_pointers,
+        stats.verified_offer_count,
+        stats.has_region_offer,
+        coalesce(lower(lc.rev_valid_during), stats.offer_min_lower) as eff_lower,
+        coalesce(upper(lc.rev_valid_during), stats.offer_max_upper) as eff_upper,
+        cover.sha256_hex as cover_sha256_hex,
+        cover.mime_type  as cover_mime_type,
+        cover.source_url as cover_source_url,
+        cover.attribution as cover_attribution
+      from latest_complete lc
+      cross join lateral (
+        select
+          count(*)::int as total_pointers,
+          count(*) filter (where pc.withdrawn_at is not null)::int as withdrawn_pointers,
+          count(*) filter (where pc.withdrawn_at is null)::int as active_non_withdrawn_pointers,
+          count(*) filter (
+            where pc.withdrawn_at is null
+              and ov.valid_during @> ${opts.effectiveAsOf}::date
+          )::int as active_current_pointers,
+          count(*) filter (
+            where pc.withdrawn_at is null
+              and ov.valid_during @> ${opts.effectiveAsOf}::date
+              and (${opts.regionId}::uuid is null or exists (
+                select 1 from app.offer_version_regions r2
+                where r2.offer_version_id = ov.id
+                  and r2.retailer_region_id = ${opts.regionId}::uuid
+              ))
+          )::int as verified_offer_count,
+          count(*) filter (
+            where ${opts.regionId}::uuid is not null and exists (
+              select 1 from app.offer_version_regions r3
+              where r3.offer_version_id = ov.id
+                and r3.retailer_region_id = ${opts.regionId}::uuid
+            )
+          ) > 0 as has_region_offer,
+          min(lower(ov.valid_during)) filter (where pc.withdrawn_at is null) as offer_min_lower,
+          max(upper(ov.valid_during)) filter (where pc.withdrawn_at is null) as offer_max_upper
+        from app.published_current pc
+        join app.offer_versions ov on ov.id = pc.offer_version_id
+        where ov.campaign_revision_id = lc.campaign_revision_id
+          and ov.state = 'accepted'
+      ) stats
+      left join lateral (
+        select
+          encode(ea.sha256, 'hex') as sha256_hex,
+          ea.mime_type as mime_type,
+          ea.source_url as source_url,
+          ea.attribution as attribution
+        from app.campaign_pages cp
+        join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256 and ea.visibility = 'public'
+        where cp.campaign_revision_id = lc.campaign_revision_id
+        order by cp.page_no asc
+        limit 1
+      ) cover on true
+    ),
+    classified as (
+      select
+        e.*,
+        case
+          when e.total_pointers > 0 and e.withdrawn_pointers = e.total_pointers then 'withdrawn'
+          when e.active_current_pointers > 0 then 'current'
+          when e.rev_valid_during is not null
+               and e.rev_valid_during @> ${opts.effectiveAsOf}::date
+               and e.active_non_withdrawn_pointers = 0 then 'current'
+          when e.eff_lower is not null and e.eff_lower > ${opts.effectiveAsOf}::date then 'upcoming'
+          else 'ended'
+        end as status
+      from enriched e
+      where (
+        ${opts.regionId}::uuid is null
+        or (e.total_pointers > 0 and e.has_region_offer)
+        or (e.total_pointers = 0 and e.store_region_id = ${opts.regionId}::uuid)
+      )
+    )
+    select
+      campaign_id,
+      campaign_revision_id,
+      store_source_id,
+      store_name,
+      retailer_id,
+      retailer_slug,
+      retailer_name,
+      source_campaign_ref,
+      title,
+      eff_lower::text as valid_from,
+      eff_upper::text as valid_until,
+      case when eff_upper is not null then (eff_upper - 1)::text else null end as valid_until_inclusive,
+      status,
+      page_count,
+      verified_offer_count,
+      cover_sha256_hex,
+      cover_mime_type,
+      cover_source_url,
+      cover_attribution,
+      created_at,
+      to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at_key
+    from classified
+    where (${opts.status === 'all'} or status = ${opts.status})
+      and (
+        ${cKey}::timestamptz is null
+        or created_at < ${cKey}::timestamptz
+        or (created_at = ${cKey}::timestamptz and campaign_id > ${cId}::uuid)
+      )
+    order by created_at desc, campaign_id asc
+    limit ${opts.limit}`
+  return rows as unknown as RawCampaignRow[]
+}
+
+export async function queryPublicCampaigns(
+  sql: PublicationSql,
+  input: {
+    regionId?: string
+    storeSourceId?: string
+    status?: CampaignStatusFilter
+    asOf?: string
+    limit?: number
+    cursor?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  } = {}
+): Promise<PublicReadEnvelope<PublicCampaignsResponse>> {
+  const status: CampaignStatusFilter = input.status ?? 'current'
+  const limit = Math.max(1, Math.min(50, input.limit ?? 20))
+  const decodedCursor = decodeCampaignCursor(input.cursor, status)
+  const regionId = input.regionId ?? null
+  const storeSourceId = input.storeSourceId ?? null
+
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const rows = await queryCampaignRows(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId,
+      storeSourceId,
+      status,
+      cursor: decodedCursor,
+      limit: limit + 1,
+    })
+    const hasMore = rows.length > limit
+    const slice = hasMore ? rows.slice(0, limit) : rows
+    const items = slice.map((r) => mapCampaignSummary(r, input.publicEvidenceBaseUrl))
+    const last = slice.at(-1)
+    const nextCursor =
+      hasMore && last !== undefined
+        ? encodeCursor({ s: status, k: last.created_at_key, id: last.campaign_id })
+        : null
+
+    const data: PublicCampaignsResponse = {
+      items,
+      pageInfo: { hasMore, nextCursor, limit },
+      meta: {
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+      },
+    }
+    const etag = computePublicationEtag(
+      clock,
+      'GET:/api/v1/campaigns',
+      {
+        regionId,
+        storeSourceId,
+        status,
+        asOf: input.asOf ?? null,
+        limit,
+        cursor: input.cursor ?? null,
+      },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+export async function getPublicCampaignById(
+  sql: PublicationSql,
+  input: {
+    campaignId: string
+    regionId?: string
+    asOf?: string
+    limit?: number
+    cursor?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<PublicReadEnvelope<PublicCampaignDetailResponse> | null> {
+  const limit = Math.max(1, Math.min(50, input.limit ?? 20))
+  const decodedCursor = decodeOfferCursor(input.cursor, 'ending_soon')
+  const regionId = input.regionId ?? null
+
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const campaignRows = await queryCampaignRows(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId: null,
+      storeSourceId: null,
+      status: 'all',
+      cursor: null,
+      limit: 1,
+      campaignId: input.campaignId,
+    })
+    const rawCampaign = campaignRows[0]
+    if (rawCampaign === undefined) {
+      return null
+    }
+    const campaign = mapCampaignSummary(rawCampaign, input.publicEvidenceBaseUrl)
+    const pageRows = await tx`
+      select
+        cp.id as page_id,
+        cp.page_no as page_no,
+        encode(ea.sha256, 'hex') as sha256_hex,
+        ea.mime_type as mime_type,
+        ea.source_url as source_url,
+        ea.attribution as attribution
+      from app.campaign_pages cp
+      join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256 and ea.visibility = 'public'
+      where cp.campaign_revision_id = ${campaign.campaignRevisionId}::uuid
+      order by cp.page_no asc`
+
+    const pages: CampaignPageEvidence[] = pageRows.map((raw) => {
+      const r = raw as {
+        page_id: string
+        page_no: number
+        sha256_hex: string
+        mime_type: string
+        source_url: string | null
+        attribution: string | null
+      }
+      return {
+        pageId: r.page_id,
+        pageNo: Number(r.page_no),
+        sha256Hex: r.sha256_hex,
+        url: buildEvidenceUrl(input.publicEvidenceBaseUrl, r.sha256_hex),
+        mimeType: r.mime_type,
+        sourceUrl: r.source_url,
+        attribution: r.attribution,
+      }
+    })
+
+    let offers: PublicOffer[] = []
+    let hasMore = false
+    let nextCursor: string | null = null
+    const predicate = currentOfferWhereSql(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId,
+      campaignRevisionId: campaign.campaignRevisionId,
+    })
+
+    if (campaign.status === 'current') {
+      const cKey = decodedCursor?.k ?? null
+      const cId = decodedCursor?.id ?? null
+      const offerPageRows = (await tx`
+        select pc.offer_id, upper(ov.valid_during)::text as sort_key
+        ${currentOfferFromSql(tx, false)}
+        where ${predicate}
+          and (${cKey}::date is null or (upper(ov.valid_during), pc.offer_id) > (${cKey}::date, ${cId}::uuid))
+        order by upper(ov.valid_during) asc, pc.offer_id asc
+        limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+
+      hasMore = offerPageRows.length > limit
+      const slice = hasMore ? offerPageRows.slice(0, limit) : offerPageRows
+      offers = await hydrateOffersByIds(
+        tx,
+        slice.map((r) => r.offer_id),
+        input.publicEvidenceBaseUrl
+      )
+      const last = slice.at(-1)
+      nextCursor =
+        hasMore && last !== undefined
+          ? encodeCursor({ s: 'ending_soon', k: last.sort_key, id: last.offer_id })
+          : null
+    }
+
+    if (regionId !== null) {
+      const [regCount] = await tx`
+        select count(distinct pc.offer_id)::int as cnt
+        ${currentOfferFromSql(tx, false)}
+        where ${predicate}`
+      campaign.verifiedOfferCount = Number((regCount as { cnt: number }).cnt)
+    }
+
+    const data: PublicCampaignDetailResponse = {
+      status: campaign.status,
+      campaign,
+      pages,
+      offers,
+      pageInfo: { hasMore, nextCursor, limit },
+      meta: {
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+      },
+    }
+    const etag = computePublicationEtag(
+      clock,
+      `GET:/api/v1/campaigns/${input.campaignId}`,
+      {
+        regionId,
+        asOf: input.asOf ?? null,
+        limit,
+        cursor: input.cursor ?? null,
+      },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+export async function getPublicProductById(
+  sql: PublicationSql,
+  input: {
+    productId: string
+    regionId?: string
+    asOf?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<PublicReadEnvelope<PublicProductDetailResponse> | null> {
+  const regionId = input.regionId ?? null
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const prodRows = await tx`
+      select id, name, brand, size_label, pack_label, variant, category_slug
+      from app.products
+      where id = ${input.productId}::uuid`
+    const prodRow = prodRows[0] as
+      | {
+          id: string
+          name: string
+          brand: string | null
+          size_label: string | null
+          pack_label: string | null
+          variant: string | null
+          category_slug: string | null
+        }
+      | undefined
+    if (prodRow === undefined) {
+      return null
+    }
+
+    const pointerRows = await tx`
+      select
+        pc.offer_id,
+        pc.withdrawn_at,
+        ov.valid_during @> ${clock.effectiveAsOf}::date as in_window,
+        upper(ov.valid_during) <= ${clock.effectiveAsOf}::date as is_expired,
+        (upper(ov.valid_during) - 1)::text as valid_until_inclusive,
+        case when ${regionId}::uuid is null then true else exists (
+          select 1 from app.offer_version_regions r2
+          where r2.offer_version_id = ov.id
+            and r2.retailer_region_id = ${regionId}::uuid
+        ) end as matches_region
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id
+      where ov.product_id = ${input.productId}::uuid
+        and ov.state = 'accepted'
+        and cr.coverage_state = 'complete'
+        and ss.public_visibility = 'public'
+      order by upper(ov.valid_during) asc, pc.offer_id asc`
+
+    const pointers = pointerRows as unknown as Array<{
+      offer_id: string
+      withdrawn_at: Date | null
+      in_window: boolean
+      is_expired: boolean
+      valid_until_inclusive: string
+      matches_region: boolean
+    }>
+    const scoped = regionId !== null ? pointers.filter((p) => p.matches_region) : pointers
+    if (scoped.length === 0) {
+      return null
+    }
+
+    const currentOfferIds = scoped
+      .filter((p) => p.withdrawn_at === null && p.in_window)
+      .map((p) => p.offer_id)
+
+    const currentOffers = await hydrateOffersByIds(tx, currentOfferIds, input.publicEvidenceBaseUrl)
+
+    let status: PublicProductStatus
+    let lastKnownValidUntilInclusive: string | null = null
+
+    if (currentOffers.length > 0) {
+      status = 'current'
+      lastKnownValidUntilInclusive =
+        currentOffers
+          .map((o) => o.validUntilInclusive)
+          .sort()
+          .at(-1) ?? null
+    } else {
+      const expiredPointers = scoped.filter((p) => p.withdrawn_at === null && p.is_expired)
+      const withdrawnPointers = scoped.filter((p) => p.withdrawn_at !== null)
+      if (expiredPointers.length > 0) {
+        status = 'expired'
+        lastKnownValidUntilInclusive =
+          expiredPointers
+            .map((p) => p.valid_until_inclusive)
+            .sort()
+            .at(-1) ?? null
+      } else if (withdrawnPointers.length === scoped.length) {
+        status = 'withdrawn'
+        lastKnownValidUntilInclusive = null
+      } else {
+        // Only upcoming (not-yet-started) pointers exist at effectiveAsOf: fail closed as 404.
+        return null
+      }
+    }
+
+    const scopeStats = await readScopeStats(tx, regionId)
+    const product: PublicProductSummary = {
+      id: prodRow.id,
+      name: prodRow.name,
+      brand: prodRow.brand,
+      sizeLabel: prodRow.size_label,
+      packLabel: prodRow.pack_label,
+      variant: prodRow.variant,
+      categorySlug: prodRow.category_slug,
+    }
+    const data: PublicProductDetailResponse = {
+      status,
+      product,
+      currentOffers,
+      lastKnownValidUntilInclusive,
+      meta: {
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+        enabledPublicStoreCount: scopeStats.enabledPublicStoreCount,
+      },
+    }
+    const etag = computePublicationEtag(
+      clock,
+      `GET:/api/v1/products/${input.productId}`,
+      { regionId, asOf: input.asOf ?? null },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
+export async function resolvePublicOffersByIds(
+  sql: PublicationSql,
+  input: {
+    offerIds: string[]
+    retailerRegionId?: string
+    asOf?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<Map<string, ResolvedPublicOfferState>> {
+  const uniqueIds = [...new Set(input.offerIds)]
+  const result = new Map<string, ResolvedPublicOfferState>()
+  if (uniqueIds.length === 0) return result
+
+  const regionId = input.retailerRegionId ?? null
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const rows = await tx`
+      select
+        pc.offer_id,
+        pc.withdrawn_at,
+        ov.state::text as ov_state,
+        cr.coverage_state::text as coverage_state,
+        ss.public_visibility as public_visibility,
+        ov.valid_during @> ${clock.effectiveAsOf}::date as in_window,
+        upper(ov.valid_during) <= ${clock.effectiveAsOf}::date as is_expired,
+        case when ${regionId}::uuid is null then true else exists (
+          select 1 from app.offer_version_regions r2
+          where r2.offer_version_id = ov.id
+            and r2.retailer_region_id = ${regionId}::uuid
+        ) end as matches_region
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id
+      where pc.offer_id = any(${uniqueIds}::uuid[])`
+
+    const pointerMap = new Map<
+      string,
+      {
+        withdrawnAt: Date | null
+        ovState: string
+        coverageState: string
+        publicVisibility: string
+        inWindow: boolean
+        isExpired: boolean
+        matchesRegion: boolean
+      }
+    >()
+    for (const raw of rows) {
+      const r = raw as {
+        offer_id: string
+        withdrawn_at: Date | null
+        ov_state: string
+        coverage_state: string
+        public_visibility: string
+        in_window: boolean
+        is_expired: boolean
+        matches_region: boolean
+      }
+      pointerMap.set(r.offer_id, {
+        withdrawnAt: r.withdrawn_at,
+        ovState: r.ov_state,
+        coverageState: r.coverage_state,
+        publicVisibility: r.public_visibility,
+        inWindow: r.in_window,
+        isExpired: r.is_expired,
+        matchesRegion: r.matches_region,
+      })
+    }
+
+    const currentIds: string[] = []
+    for (const id of uniqueIds) {
+      const p = pointerMap.get(id)
+      if (
+        p &&
+        p.withdrawnAt === null &&
+        p.ovState === 'accepted' &&
+        p.coverageState === 'complete' &&
+        p.publicVisibility === 'public' &&
+        p.inWindow &&
+        p.matchesRegion
+      ) {
+        currentIds.push(id)
+      }
+    }
+
+    const hydrated = await hydrateOffersByIds(tx, currentIds, input.publicEvidenceBaseUrl)
+    const offerById = new Map(hydrated.map((o) => [o.offerId, o]))
+
+    for (const id of uniqueIds) {
+      const offer = offerById.get(id)
+      if (offer) {
+        result.set(id, {
+          offerId: id,
+          offerStatus: 'current',
+          offer,
+          currentPrices: offer.prices,
+        })
+        continue
+      }
+      const p = pointerMap.get(id)
+      let offerStatus: HydratedOfferStatus = 'hidden'
+      if (
+        p &&
+        p.publicVisibility === 'public' &&
+        p.coverageState === 'complete' &&
+        p.ovState === 'accepted' &&
+        p.matchesRegion
+      ) {
+        if (p.withdrawnAt !== null) {
+          offerStatus = 'withdrawn'
+        } else if (p.isExpired) {
+          offerStatus = 'expired'
+        }
+      }
+      result.set(id, {
+        offerId: id,
+        offerStatus,
+        offer: null,
+        currentPrices: [],
+      })
+    }
+    return result
+  })
+}
+
+export async function resolvePublicProductsByIds(
+  sql: PublicationSql,
+  input: {
+    productIds: string[]
+    retailerRegionId?: string
+    asOf?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<Map<string, ResolvedPublicProductState>> {
+  const uniqueIds = [...new Set(input.productIds)]
+  const result = new Map<string, ResolvedPublicProductState>()
+  if (uniqueIds.length === 0) return result
+
+  const regionId = input.retailerRegionId ?? null
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const prodRows = await tx`
+      select id, name, brand, size_label, pack_label, variant, category_slug
+      from app.products
+      where id = any(${uniqueIds}::uuid[])`
+
+    const prodMap = new Map<string, PublicProductSummary>()
+    for (const raw of prodRows) {
+      const r = raw as {
+        id: string
+        name: string
+        brand: string | null
+        size_label: string | null
+        pack_label: string | null
+        variant: string | null
+        category_slug: string | null
+      }
+      prodMap.set(r.id, {
+        id: r.id,
+        name: r.name,
+        brand: r.brand,
+        sizeLabel: r.size_label,
+        packLabel: r.pack_label,
+        variant: r.variant,
+        categorySlug: r.category_slug,
+      })
+    }
+
+    const pointerRows = await tx`
+      select
+        ov.product_id,
+        pc.offer_id,
+        pc.withdrawn_at,
+        ov.valid_during @> ${clock.effectiveAsOf}::date as in_window,
+        upper(ov.valid_during) <= ${clock.effectiveAsOf}::date as is_expired,
+        case when ${regionId}::uuid is null then true else exists (
+          select 1 from app.offer_version_regions r2
+          where r2.offer_version_id = ov.id
+            and r2.retailer_region_id = ${regionId}::uuid
+        ) end as matches_region
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id
+      where ov.product_id = any(${uniqueIds}::uuid[])
+        and ov.state = 'accepted'
+        and cr.coverage_state = 'complete'
+        and ss.public_visibility = 'public'
+      order by upper(ov.valid_during) asc, pc.offer_id asc`
+
+    const pointersByProduct = new Map<
+      string,
+      Array<{
+        offerId: string
+        withdrawnAt: Date | null
+        inWindow: boolean
+        isExpired: boolean
+        matchesRegion: boolean
+      }>
+    >()
+    const currentOfferIds: string[] = []
+    for (const raw of pointerRows) {
+      const r = raw as {
+        product_id: string
+        offer_id: string
+        withdrawn_at: Date | null
+        in_window: boolean
+        is_expired: boolean
+        matches_region: boolean
+      }
+      const list = pointersByProduct.get(r.product_id) ?? []
+      list.push({
+        offerId: r.offer_id,
+        withdrawnAt: r.withdrawn_at,
+        inWindow: r.in_window,
+        isExpired: r.is_expired,
+        matchesRegion: r.matches_region,
+      })
+      pointersByProduct.set(r.product_id, list)
+      if (r.withdrawn_at === null && r.in_window && r.matches_region) {
+        currentOfferIds.push(r.offer_id)
+      }
+    }
+
+    const hydrated = await hydrateOffersByIds(tx, currentOfferIds, input.publicEvidenceBaseUrl)
+    const offerById = new Map(hydrated.map((o) => [o.offerId, o]))
+
+    for (const id of uniqueIds) {
+      const product = prodMap.get(id) ?? null
+      if (!product) {
+        result.set(id, {
+          productId: id,
+          exists: false,
+          status: 'unknown',
+          product: null,
+          currentOfferCount: 0,
+          currentOffers: [],
+        })
+        continue
+      }
+      const pointers = pointersByProduct.get(id) ?? []
+      const scoped = regionId !== null ? pointers.filter((p) => p.matchesRegion) : pointers
+      const currentOffers = scoped
+        .filter((p) => p.withdrawnAt === null && p.inWindow)
+        .flatMap((p) => {
+          const o = offerById.get(p.offerId)
+          return o ? [o] : []
+        })
+
+      let status: HydratedProductStatus = 'unknown'
+      if (currentOffers.length > 0) {
+        status = 'current'
+      } else if (scoped.some((p) => p.withdrawnAt === null && p.isExpired)) {
+        status = 'expired'
+      } else if (scoped.length > 0 && scoped.every((p) => p.withdrawnAt !== null)) {
+        status = 'withdrawn'
+      }
+      result.set(id, {
+        productId: id,
+        exists: true,
+        status,
+        product,
+        currentOfferCount: currentOffers.length,
+        currentOffers,
+      })
+    }
+    return result
+  })
+}
+
+export async function countCurrentKeywordMatches(
+  sql: PublicationSql,
+  input: {
+    keywords: string[]
+    retailerRegionId?: string
+    asOf?: string
+    now?: Date
+    exampleLimit?: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<Map<string, KeywordMatchSummary>> {
+  const uniqueKeywords = [...new Set(input.keywords.map((k) => k.trim()).filter(Boolean))]
+  const result = new Map<string, KeywordMatchSummary>()
+  if (uniqueKeywords.length === 0) return result
+
+  const regionId = input.retailerRegionId ?? null
+  const exampleLimit = Math.max(0, Math.min(10, input.exampleLimit ?? 3))
+
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const perKeywordOfferIds = new Map<string, { count: number; ids: string[] }>()
+    const allExampleIds = new Set<string>()
+
+    for (const keyword of uniqueKeywords) {
+      const searchTokens = tokenizeSearch(keyword)
+      if (searchTokens.length === 0) {
+        perKeywordOfferIds.set(keyword, { count: 0, ids: [] })
+        continue
+      }
+      const whereClause = currentOfferWhereSql(tx, {
+        effectiveAsOf: clock.effectiveAsOf,
+        regionId,
+        searchTokens,
+      })
+
+      if (exampleLimit === 0) {
+        const [countRow] = await tx`
+          select count(distinct pc.offer_id)::int as total_count
+          ${currentOfferFromSql(tx, true)}
+          where ${whereClause}`
+        perKeywordOfferIds.set(keyword, {
+          count: Number((countRow as { total_count: number }).total_count),
+          ids: [],
+        })
+        continue
+      }
+
+      const rows = (await tx`
+        select
+          pc.offer_id,
+          count(*) over()::int as total_count
+        ${currentOfferFromSql(tx, true)}
+        where ${whereClause}
+        order by upper(ov.valid_during) asc, pc.offer_id asc
+        limit ${exampleLimit}`) as unknown as Array<{ offer_id: string; total_count: number }>
+
+      const count = rows.length > 0 ? Number(rows[0].total_count) : 0
+      const ids = rows.map((r) => r.offer_id)
+      for (const id of ids) allExampleIds.add(id)
+      perKeywordOfferIds.set(keyword, { count, ids })
+    }
+
+    const hydrated = await hydrateOffersByIds(tx, [...allExampleIds], input.publicEvidenceBaseUrl)
+    const offerById = new Map(hydrated.map((o) => [o.offerId, o]))
+
+    for (const keyword of uniqueKeywords) {
+      const entry = perKeywordOfferIds.get(keyword) ?? { count: 0, ids: [] }
+      result.set(keyword, {
+        keyword,
+        matchCount: entry.count,
+        examples: entry.ids.flatMap((id) => {
+          const o = offerById.get(id)
+          return o ? [o] : []
+        }),
+      })
+    }
+    return result
   })
 }

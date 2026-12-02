@@ -9,7 +9,7 @@ import { RunnerError, listMigrations, runMigrations } from './migrate'
 
 // Scratch databases: the template clone (mirroring createTestDatabase's
 // drop/create pair) carries the artifact's applied migrations and the grants, so
-// the probe files are dated above the artifact head (20261201...) and sort
+// the probe files are dated well above the artifact head (20990101...) and sort
 // after it. Tests 9 and 10 need a bare database instead — the host paths the
 // plan rehearses — and do their own admin setup.
 const REAL_MIGRATIONS_DIR = join(import.meta.dir, '..', '..', '..', 'migrations')
@@ -99,17 +99,17 @@ describePg('the migration runner against a real PostgreSQL', () => {
       await ledger.end({ timeout: 5 })
     }
     const dir = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     const result = await runMigrations(db.migratorUrl, { dir })
     expect(result.applied).toEqual([
-      '20261201000001_runner_probe_a.sql',
-      '20261201000002_runner_probe_b.sql',
+      '20990101000001_runner_probe_a.sql',
+      '20990101000002_runner_probe_b.sql',
     ])
     expect(result.pending).toEqual([
-      '20261201000001_runner_probe_a.sql',
-      '20261201000002_runner_probe_b.sql',
+      '20990101000001_runner_probe_a.sql',
+      '20990101000002_runner_probe_b.sql',
     ])
     expect(result.warnings).toEqual([])
     const sql = client(db.migratorUrl)
@@ -123,10 +123,10 @@ describePg('the migration runner against a real PostgreSQL', () => {
       expect(tables[0].b).toBe(true)
       const rows = await sql`
         select name, checksum, applied_by from app.migrations
-        where name like '2026120100000%' order by name
+        where name like '2099010100000%' order by name
       `
       expect(rows.length).toBe(2)
-      expect(rows[0].name).toBe('20261201000001_runner_probe_a.sql')
+      expect(rows[0].name).toBe('20990101000001_runner_probe_a.sql')
       expect(rows[0].applied_by).toBe('rumaq_migrator')
       expect(rows[0].checksum).toBe(
         createHash('sha256').update('create table app.runner_probe_a (id int);\n').digest('hex')
@@ -142,10 +142,10 @@ describePg('the migration runner against a real PostgreSQL', () => {
   test('is a no-op at head and a second run applies nothing', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const dir = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
     })
     const first = await runMigrations(db.migratorUrl, { dir })
-    expect(first.applied).toEqual(['20261201000001_runner_probe_a.sql'])
+    expect(first.applied).toEqual(['20990101000001_runner_probe_a.sql'])
     const second = await runMigrations(db.migratorUrl, { dir })
     expect(second.applied).toEqual([])
     expect(second.warnings).toEqual([])
@@ -155,7 +155,7 @@ describePg('the migration runner against a real PostgreSQL', () => {
   test('concurrent starts serialize on the lock', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const dir = migrationDir({
-      '20261201000001_runner_lock_probe.sql':
+      '20990101000001_runner_lock_probe.sql':
         'create table app.lock_probe (id int);\nselect pg_sleep(1);\n',
     })
     const [first, second] = await Promise.all([
@@ -166,7 +166,7 @@ describePg('the migration runner against a real PostgreSQL', () => {
     const sql = client(db.migratorUrl)
     try {
       const rows = await sql`
-        select name from app.migrations where name = '20261201000001_runner_lock_probe.sql'
+        select name from app.migrations where name = '20990101000001_runner_lock_probe.sql'
       `
       // Without the lock the second run would read an empty probe ledger and
       // fail on the duplicate table; exactly one row proves the serialization.
@@ -179,74 +179,74 @@ describePg('the migration runner against a real PostgreSQL', () => {
   test('warns and succeeds when the database is ahead (the rollback case)', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const two = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     await runMigrations(db.migratorUrl, { dir: two })
     const one = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
     })
     const result = await runMigrations(db.migratorUrl, { dir: one })
     expect(result.applied).toEqual([])
     expect(result.warnings.length).toBe(1)
-    expect(result.warnings[0]).toContain('20261201000002_runner_probe_b.sql')
-    expect(result.ahead).toEqual(['20261201000002_runner_probe_b.sql'])
+    expect(result.warnings[0]).toContain('20990101000002_runner_probe_b.sql')
+    expect(result.ahead).toEqual(['20990101000002_runner_probe_b.sql'])
   })
 
   test('fails when an applied file is missing below the artifact head', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const two = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     await runMigrations(db.migratorUrl, { dir: two })
     const onlySecond = migrationDir({
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     const error = await runMigrations(db.migratorUrl, { dir: onlySecond }).catch((e) => e)
     expect(error).toBeInstanceOf(RunnerError)
-    expect(error.message).toContain('20261201000001_runner_probe_a.sql')
+    expect(error.message).toContain('20990101000001_runner_probe_a.sql')
   })
 
   test('fails on a checksum mismatch', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const original = 'create table app.runner_probe_a (id int);\n'
     const two = migrationDir({
-      '20261201000001_runner_probe_a.sql': original,
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000001_runner_probe_a.sql': original,
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     await runMigrations(db.migratorUrl, { dir: two })
     writeFileSync(
-      join(two, '20261201000001_runner_probe_a.sql'),
+      join(two, '20990101000001_runner_probe_a.sql'),
       'create table app.runner_probe_a (id text);\n'
     )
     const error = await runMigrations(db.migratorUrl, { dir: two }).catch((e) => e)
     expect(error).toBeInstanceOf(RunnerError)
-    expect(error.message).toContain('20261201000001_runner_probe_a.sql')
+    expect(error.message).toContain('20990101000001_runner_probe_a.sql')
     expect(error.message).toContain(createHash('sha256').update(original).digest('hex'))
   })
 
   test('fails on an out-of-order pending file', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const onlySecond = migrationDir({
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     await runMigrations(db.migratorUrl, { dir: onlySecond })
     const both = migrationDir({
-      '20261201000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
-      '20261201000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
+      '20990101000001_runner_probe_a.sql': 'create table app.runner_probe_a (id int);\n',
+      '20990101000002_runner_probe_b.sql': 'create table app.runner_probe_b (id int);\n',
     })
     const error = await runMigrations(db.migratorUrl, { dir: both }).catch((e) => e)
     expect(error).toBeInstanceOf(RunnerError)
-    expect(error.message).toContain('20261201000001_runner_probe_a.sql')
-    expect(error.message).toContain('20261201000002_runner_probe_b.sql')
+    expect(error.message).toContain('20990101000001_runner_probe_a.sql')
+    expect(error.message).toContain('20990101000002_runner_probe_b.sql')
   })
 
   test('a crash inside a file leaves no half-applied file and no ledger row', async () => {
     const db = await freshDatabase(`rumaq_runner_${process.pid}_${++counter}`)
     const dir = migrationDir({
-      '20261201000001_runner_good.sql': 'create table app.order_probe (id int);\n',
-      '20261201000002_runner_bad.sql':
+      '20990101000001_runner_good.sql': 'create table app.order_probe (id int);\n',
+      '20990101000002_runner_bad.sql':
         'create table app.crash_probe (id int);\ninsert into app.crash_probe values (1 / 0);\n',
     })
     const error = await runMigrations(db.migratorUrl, { dir }).catch((e) => e)
@@ -256,9 +256,9 @@ describePg('the migration runner against a real PostgreSQL', () => {
       const [probe] = await sql`select to_regclass('app.crash_probe') as existing`
       expect(probe.existing).toBeNull()
       const rows = await sql`
-        select name from app.migrations where name like '2026120100000%' order by name
+        select name from app.migrations where name like '2099010100000%' order by name
       `
-      expect(rows.map((row) => row.name)).toEqual(['20261201000001_runner_good.sql'])
+      expect(rows.map((row) => row.name)).toEqual(['20990101000001_runner_good.sql'])
     } finally {
       await sql.end({ timeout: 5 })
     }

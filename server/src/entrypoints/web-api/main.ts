@@ -30,6 +30,9 @@ export const webApiEnv = v.strictObject({
   // loopback run needs none; the proxy unit sets it. Normalized to its
   // origin at wiring (a path or query is dropped, never compared).
   RUMAQ_PUBLIC_ORIGIN: v.optional(v.pipe(v.string(), v.url())),
+  // Optional base URL for public brochure/offer evidence assets. When
+  // absent, public DTOs return evidence[].url = null and web-api boots cleanly.
+  RUMAQ_PUBLIC_EVIDENCE_BASE_URL: v.optional(v.pipe(v.string(), v.url())),
 })
 
 export type WebApiEnvInput = Record<string, string | undefined>
@@ -67,6 +70,10 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
       parsed.RUMAQ_PUBLIC_ORIGIN === undefined
         ? undefined
         : new URL(parsed.RUMAQ_PUBLIC_ORIGIN).origin,
+    publicEvidenceBaseUrl:
+      parsed.RUMAQ_PUBLIC_EVIDENCE_BASE_URL === undefined
+        ? undefined
+        : parsed.RUMAQ_PUBLIC_EVIDENCE_BASE_URL.replace(/\/+$/, ''),
     internal:
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH }

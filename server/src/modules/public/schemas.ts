@@ -1,0 +1,250 @@
+import * as v from 'valibot'
+import { isStrictIsoDate } from '../../core/publication'
+
+export const strictDateSchema = v.pipe(
+  v.string(),
+  v.check(isStrictIsoDate, 'must be a valid YYYY-MM-DD calendar date')
+)
+
+export const uuidSchema = v.pipe(v.string(), v.uuid())
+
+const limitQuerySchema = v.optional(
+  v.pipe(v.string(), v.regex(/^(?:[1-9]|[1-4]\d|50)$/, 'limit must be an integer between 1 and 50'))
+)
+
+const cursorQuerySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(512)))
+
+export const idPathParamSchema = v.object({
+  id: uuidSchema,
+})
+
+export const metaQuerySchema = v.object({
+  asOf: v.optional(strictDateSchema),
+})
+
+export const homeQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  asOf: v.optional(strictDateSchema),
+})
+
+export const offersQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  storeSourceId: v.optional(uuidSchema),
+  campaignId: v.optional(uuidSchema),
+  productId: v.optional(uuidSchema),
+  q: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  memberOnly: v.optional(v.picklist(['true', 'false'])),
+  sort: v.optional(v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc'])),
+  asOf: v.optional(strictDateSchema),
+  limit: limitQuerySchema,
+  cursor: cursorQuerySchema,
+})
+
+export const campaignsQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  storeSourceId: v.optional(uuidSchema),
+  status: v.optional(v.picklist(['current', 'upcoming', 'ended', 'all'])),
+  asOf: v.optional(strictDateSchema),
+  limit: limitQuerySchema,
+  cursor: cursorQuerySchema,
+})
+
+export const campaignDetailQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  asOf: v.optional(strictDateSchema),
+  limit: limitQuerySchema,
+  cursor: cursorQuerySchema,
+})
+
+export const productDetailQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  asOf: v.optional(strictDateSchema),
+})
+
+export const badRequestErrorSchema = v.object({
+  error: v.string(),
+  issues: v.optional(
+    v.array(
+      v.object({
+        path: v.optional(v.string()),
+        message: v.string(),
+      })
+    )
+  ),
+})
+
+export const notFoundErrorSchema = v.object({
+  error: v.literal('not_found'),
+})
+
+export const publicProductSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  brand: v.nullable(v.string()),
+  sizeLabel: v.nullable(v.string()),
+  packLabel: v.nullable(v.string()),
+  variant: v.nullable(v.string()),
+  categorySlug: v.nullable(v.string()),
+})
+
+export const publicPriceSchema = v.object({
+  basis: v.picklist(['shelf', 'member']),
+  amount: v.string(),
+})
+
+export const publicEvidenceRefSchema = v.object({
+  sha256Hex: v.string(),
+  url: v.nullable(v.string()),
+  mimeType: v.string(),
+  sourceUrl: v.nullable(v.string()),
+  attribution: v.nullable(v.string()),
+})
+
+export const publicOfferSchema = v.object({
+  offerId: v.string(),
+  offerVersionId: v.string(),
+  publishedByBatchId: v.string(),
+  campaignId: v.string(),
+  campaignRevisionId: v.string(),
+  campaignTitle: v.string(),
+  storeSourceId: v.string(),
+  storeName: v.string(),
+  retailerId: v.string(),
+  retailerSlug: v.string(),
+  retailerName: v.string(),
+  product: publicProductSummarySchema,
+  validFrom: v.string(),
+  validUntil: v.string(),
+  validUntilInclusive: v.string(),
+  memberRequired: v.boolean(),
+  multiBuyQuantity: v.nullable(v.number()),
+  multiBuyTotal: v.nullable(v.boolean()),
+  quantityLimit: v.nullable(v.number()),
+  referenceBasis: v.nullable(v.picklist(['printed_original', 'dated_prior_approved'])),
+  referenceAmount: v.nullable(v.string()),
+  prices: v.array(publicPriceSchema),
+  regionIds: v.array(v.string()),
+  evidence: v.array(publicEvidenceRefSchema),
+  decidedAt: v.nullable(v.string()),
+})
+
+export const publicCampaignStatusSchema = v.picklist(['current', 'upcoming', 'ended', 'withdrawn'])
+
+export const publicCampaignSummarySchema = v.object({
+  campaignId: v.string(),
+  campaignRevisionId: v.string(),
+  storeSourceId: v.string(),
+  storeName: v.string(),
+  retailerId: v.string(),
+  retailerSlug: v.string(),
+  retailerName: v.string(),
+  sourceCampaignRef: v.string(),
+  title: v.string(),
+  validFrom: v.nullable(v.string()),
+  validUntil: v.nullable(v.string()),
+  validUntilInclusive: v.nullable(v.string()),
+  status: publicCampaignStatusSchema,
+  pageCount: v.number(),
+  verifiedOfferCount: v.number(),
+  coverEvidence: v.nullable(publicEvidenceRefSchema),
+  createdAt: v.string(),
+})
+
+export const campaignPageEvidenceSchema = v.object({
+  pageId: v.string(),
+  pageNo: v.number(),
+  sha256Hex: v.string(),
+  url: v.nullable(v.string()),
+  mimeType: v.string(),
+  sourceUrl: v.nullable(v.string()),
+  attribution: v.nullable(v.string()),
+})
+
+export const pageInfoSchema = v.object({
+  hasMore: v.boolean(),
+  nextCursor: v.nullable(v.string()),
+  limit: v.number(),
+})
+
+export const publicMetaResponseSchema = v.object({
+  asOf: v.string(),
+  nextTransitionAt: v.string(),
+  enabledPublicStoreCount: v.number(),
+  retailers: v.array(
+    v.object({
+      id: v.string(),
+      slug: v.string(),
+      name: v.string(),
+      regions: v.array(v.object({ id: v.string(), code: v.string(), name: v.string() })),
+      storeSources: v.array(
+        v.object({
+          id: v.string(),
+          regionId: v.nullable(v.string()),
+          storeCode: v.string(),
+          name: v.string(),
+          lastCheckedAt: v.nullable(v.string()),
+        })
+      ),
+    })
+  ),
+})
+
+export const publicHomeResponseSchema = v.object({
+  scope: v.object({
+    regionId: v.nullable(v.string()),
+    regionName: v.nullable(v.string()),
+    enabledPublicStoreCount: v.number(),
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+    lastCheckedAt: v.nullable(v.string()),
+    verifiedOfferCount: v.number(),
+  }),
+  endingSoon: v.array(publicOfferSchema),
+  newlyApproved: v.array(publicOfferSchema),
+  campaigns: v.array(publicCampaignSummarySchema),
+})
+
+export const publicOffersResponseSchema = v.object({
+  items: v.array(publicOfferSchema),
+  pageInfo: pageInfoSchema,
+  meta: v.object({
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+    totalVerifiedInScope: v.number(),
+    lastCheckedAt: v.nullable(v.string()),
+    enabledPublicStoreCount: v.number(),
+  }),
+})
+
+export const publicCampaignsResponseSchema = v.object({
+  items: v.array(publicCampaignSummarySchema),
+  pageInfo: pageInfoSchema,
+  meta: v.object({
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+  }),
+})
+
+export const publicCampaignDetailResponseSchema = v.object({
+  status: publicCampaignStatusSchema,
+  campaign: publicCampaignSummarySchema,
+  pages: v.array(campaignPageEvidenceSchema),
+  offers: v.array(publicOfferSchema),
+  pageInfo: pageInfoSchema,
+  meta: v.object({
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+  }),
+})
+
+export const publicProductDetailResponseSchema = v.object({
+  status: v.picklist(['current', 'expired', 'withdrawn']),
+  product: publicProductSummarySchema,
+  currentOffers: v.array(publicOfferSchema),
+  lastKnownValidUntilInclusive: v.nullable(v.string()),
+  meta: v.object({
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+    enabledPublicStoreCount: v.number(),
+  }),
+})
