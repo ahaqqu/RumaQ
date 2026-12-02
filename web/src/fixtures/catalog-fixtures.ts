@@ -1,0 +1,453 @@
+import type { ShoppingSummaryInput } from '../lib/truth-formatters'
+import {
+  AS_OF,
+  CAMPAIGN_CURRENT,
+  CAMPAIGN_ENDED,
+  CAMPAIGN_SBY,
+  CAMPAIGN_UPCOMING,
+  DEFAULT_PARTIAL_SHOPPING,
+  FIXTURE_CAMPAIGN_CURRENT_ID,
+  FIXTURE_CAMPAIGN_ENDED_ID,
+  FIXTURE_CAMPAIGN_LONG_ID,
+  FIXTURE_CAMPAIGN_SBY_ID,
+  FIXTURE_CAMPAIGN_UPCOMING_ID,
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
+  FIXTURE_RETAILER_ID,
+  FIXTURE_STORE_JKT_ID,
+  FIXTURE_STORE_SBY_ID,
+  LAST_CHECKED_AT,
+  NEXT_TRANSITION_AT,
+  OFFER_LONG,
+  OFFER_MEMBER_DUAL,
+  OFFER_MEMBER_ONLY,
+  OFFER_MISSING_IMAGE,
+  OFFER_MULTI_BUY,
+  OFFER_NO_REFERENCE,
+  OFFER_NULL_CATEGORY,
+  OFFER_SANIA,
+  OFFER_SURABAYA,
+  STALE_CHECKED_AT,
+  buildHome,
+  buildMeta,
+  buildOffersDto,
+  makeEvidence,
+  makeOffer,
+  type PublicCampaignDetailDto,
+  type PublicCampaignSummaryDto,
+  type PublicCampaignsDto,
+  type PublicHomeDto,
+  type PublicMetaDto,
+  type PublicOfferDto,
+  type PublicOffersDto,
+  type PublicProductDetailDto,
+} from './catalog-fixture-data'
+import type { FixtureKey } from './types'
+
+export {
+  FIXTURE_CAMPAIGN_CURRENT_ID,
+  FIXTURE_CAMPAIGN_ENDED_ID,
+  FIXTURE_CAMPAIGN_LONG_ID,
+  FIXTURE_CAMPAIGN_SBY_ID,
+  FIXTURE_CAMPAIGN_UPCOMING_ID,
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
+  FIXTURE_RETAILER_ID,
+  FIXTURE_STORE_JKT_ID,
+  FIXTURE_STORE_SBY_ID,
+  OFFER_LONG,
+  OFFER_MEMBER_DUAL,
+  OFFER_MEMBER_ONLY,
+  OFFER_MISSING_IMAGE,
+  OFFER_MULTI_BUY,
+  OFFER_NO_REFERENCE,
+  OFFER_NULL_CATEGORY,
+  OFFER_SANIA,
+  OFFER_SURABAYA,
+}
+export type {
+  PublicCampaignDetailDto,
+  PublicCampaignSummaryDto,
+  PublicCampaignsDto,
+  PublicHomeDto,
+  PublicMetaDto,
+  PublicOfferDto,
+  PublicOffersDto,
+  PublicProductDetailDto,
+}
+
+export interface CatalogFixtureSet {
+  meta: PublicMetaDto
+  homeByRegion: Record<string, PublicHomeDto>
+  offersByRegion: Record<string, PublicOffersDto>
+  campaigns: PublicCampaignsDto
+  campaignDetail: PublicCampaignDetailDto
+  productDetail: PublicProductDetailDto
+  isStale: boolean
+  shoppingItems: ShoppingSummaryInput[]
+}
+
+const DEFAULT_PAGE_1 = [
+  {
+    pageId: '01930000-0000-7000-8000-000000009001',
+    pageNo: 1,
+    ...makeEvidence('c1', true),
+  },
+]
+
+function buildStandardSet(opts: {
+  offers: PublicOfferDto[]
+  campaigns: PublicCampaignSummaryDto[]
+  campaignDetail?: PublicCampaignDetailDto
+  productDetail?: PublicProductDetailDto
+  shoppingItems?: ShoppingSummaryInput[]
+  lastCheckedAt?: string | null
+  isStale?: boolean
+}): CatalogFixtureSet {
+  const checked = opts.lastCheckedAt !== undefined ? opts.lastCheckedAt : LAST_CHECKED_AT
+  const primaryOffer = opts.offers[0] ?? OFFER_SANIA
+  const primaryCampaign = opts.campaigns[0] ?? CAMPAIGN_CURRENT
+  return {
+    meta: buildMeta(false, checked),
+    homeByRegion: {
+      [FIXTURE_REGION_JKT_ID]: buildHome(opts.offers, opts.campaigns, { lastCheckedAt: checked }),
+    },
+    offersByRegion: {
+      [FIXTURE_REGION_JKT_ID]: buildOffersDto(opts.offers, checked, 1),
+    },
+    campaigns: {
+      items: opts.campaigns,
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+    },
+    campaignDetail: opts.campaignDetail ?? {
+      status: primaryCampaign.status,
+      campaign: primaryCampaign,
+      pages: DEFAULT_PAGE_1,
+      offers: opts.offers,
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+    },
+    productDetail: opts.productDetail ?? {
+      status: 'current',
+      product: primaryOffer.product,
+      currentOffers: opts.offers.length > 0 ? [primaryOffer] : [],
+      lastKnownValidUntilInclusive: primaryOffer.validUntilInclusive,
+      meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+    },
+    isStale: opts.isStale ?? false,
+    shoppingItems: opts.shoppingItems ?? DEFAULT_PARTIAL_SHOPPING.slice(0, 1),
+  }
+}
+
+export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
+  switch (key) {
+    case 'empty':
+      return buildStandardSet({
+        offers: [],
+        campaigns: [],
+        lastCheckedAt: null,
+        campaignDetail: {
+          status: 'ended',
+          campaign: CAMPAIGN_ENDED,
+          pages: [],
+          offers: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'expired',
+          product: OFFER_SANIA.product,
+          currentOffers: [],
+          lastKnownValidUntilInclusive: '2026-11-28',
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
+        shoppingItems: [],
+      })
+
+    case 'one':
+      return buildStandardSet({
+        offers: [OFFER_SANIA],
+        campaigns: [{ ...CAMPAIGN_CURRENT, verifiedOfferCount: 1 }],
+      })
+
+    case 'long': {
+      const longOffers = Array.from({ length: 12 }, (_, idx) =>
+        idx === 0
+          ? OFFER_LONG
+          : makeOffer({
+              offerId: `01930000-0000-7000-8000-0000000011${String(idx).padStart(2, '0')}`,
+              productId: `01930000-0000-7000-8000-0000000021${String(idx).padStart(2, '0')}`,
+              product: {
+                ...OFFER_LONG.product,
+                id: `01930000-0000-7000-8000-0000000021${String(idx).padStart(2, '0')}`,
+                name: `${OFFER_LONG.product.name} Varian ${idx + 1}`,
+              },
+            })
+      )
+      return buildStandardSet({
+        offers: longOffers,
+        campaigns: [
+          { ...CAMPAIGN_CURRENT, title: OFFER_LONG.campaignTitle, verifiedOfferCount: 12 },
+        ],
+        shoppingItems: longOffers.map((o, idx) => ({
+          id: `long-${idx + 1}`,
+          name: `${o.product.brand ?? ''} ${o.product.name}`.trim(),
+          kind: 'offer',
+          quantity: 1,
+          unitLabel: 'pcs',
+          status: 'current',
+          shelfAmount: o.prices[0]?.amount ?? '38900',
+          memberAmount: null,
+          memberRequired: false,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+          quantityLimit: null,
+        })),
+      })
+    }
+
+    case 'missing-image':
+      return buildStandardSet({
+        offers: [OFFER_MISSING_IMAGE],
+        campaigns: [{ ...CAMPAIGN_CURRENT, coverEvidence: null, verifiedOfferCount: 1 }],
+        campaignDetail: {
+          status: 'current',
+          campaign: { ...CAMPAIGN_CURRENT, coverEvidence: null, verifiedOfferCount: 1 },
+          pages: [
+            {
+              pageId: '01930000-0000-7000-8000-000000009002',
+              pageNo: 1,
+              ...makeEvidence('b7', false),
+            },
+          ],
+          offers: [OFFER_MISSING_IMAGE],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+      })
+
+    case 'null-category':
+      return buildStandardSet({
+        offers: [OFFER_NULL_CATEGORY, OFFER_SANIA],
+        campaigns: [CAMPAIGN_CURRENT],
+        shoppingItems: DEFAULT_PARTIAL_SHOPPING.slice(0, 2),
+      })
+
+    case 'no-reference':
+      return buildStandardSet({
+        offers: [OFFER_NO_REFERENCE],
+        campaigns: [CAMPAIGN_CURRENT],
+      })
+
+    case 'member':
+      return buildStandardSet({
+        offers: [OFFER_MEMBER_DUAL, OFFER_MEMBER_ONLY],
+        campaigns: [CAMPAIGN_CURRENT],
+        shoppingItems: [
+          {
+            id: 'member-1',
+            name: 'Kraft Keju Cheddar Olahan 165 g',
+            kind: 'offer',
+            quantity: 1,
+            unitLabel: 'pcs',
+            status: 'current',
+            shelfAmount: null,
+            memberAmount: '29900',
+            memberRequired: true,
+            multiBuyQuantity: null,
+            multiBuyTotal: null,
+            quantityLimit: null,
+          },
+        ],
+      })
+
+    case 'multi-buy':
+      return buildStandardSet({
+        offers: [OFFER_MULTI_BUY],
+        campaigns: [CAMPAIGN_CURRENT],
+        shoppingItems: [
+          {
+            id: 'multi-1',
+            name: 'Indomie Mi Instan Goreng Special 5×85 g',
+            kind: 'offer',
+            quantity: 2,
+            unitLabel: 'pcs',
+            status: 'current',
+            shelfAmount: '30000',
+            memberAmount: null,
+            memberRequired: false,
+            multiBuyQuantity: 2,
+            multiBuyTotal: true,
+            quantityLimit: null,
+          },
+        ],
+      })
+
+    case 'quantity-cap':
+      return buildStandardSet({
+        offers: [OFFER_SANIA],
+        campaigns: [CAMPAIGN_CURRENT],
+        shoppingItems: [
+          {
+            id: 'cap-1',
+            name: 'Sania Minyak Goreng Pouch 2 L',
+            kind: 'offer',
+            quantity: 4,
+            unitLabel: 'pcs',
+            status: 'current',
+            shelfAmount: '34900',
+            memberAmount: null,
+            memberRequired: false,
+            multiBuyQuantity: null,
+            multiBuyTotal: null,
+            quantityLimit: 2,
+          },
+        ],
+      })
+
+    case 'upcoming':
+      return buildStandardSet({
+        offers: [],
+        campaigns: [CAMPAIGN_UPCOMING],
+        campaignDetail: {
+          status: 'upcoming',
+          campaign: CAMPAIGN_UPCOMING,
+          pages: [
+            {
+              pageId: '01930000-0000-7000-8000-000000009003',
+              pageNo: 1,
+              ...makeEvidence('c2', true),
+            },
+          ],
+          offers: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'expired',
+          product: OFFER_SANIA.product,
+          currentOffers: [],
+          lastKnownValidUntilInclusive: '2026-11-28',
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
+        shoppingItems: [],
+      })
+
+    case 'expired':
+      return buildStandardSet({
+        offers: [],
+        campaigns: [CAMPAIGN_ENDED],
+        campaignDetail: {
+          status: 'ended',
+          campaign: CAMPAIGN_ENDED,
+          pages: [
+            {
+              pageId: '01930000-0000-7000-8000-000000009004',
+              pageNo: 1,
+              ...makeEvidence('c3', true),
+            },
+          ],
+          offers: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'expired',
+          product: OFFER_SANIA.product,
+          currentOffers: [],
+          lastKnownValidUntilInclusive: '2026-11-28',
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
+        shoppingItems: [DEFAULT_PARTIAL_SHOPPING[3]],
+      })
+
+    case 'stale':
+      return buildStandardSet({
+        offers: [],
+        campaigns: [{ ...CAMPAIGN_ENDED, createdAt: STALE_CHECKED_AT }],
+        lastCheckedAt: STALE_CHECKED_AT,
+        isStale: true,
+        campaignDetail: {
+          status: 'ended',
+          campaign: { ...CAMPAIGN_ENDED, createdAt: STALE_CHECKED_AT },
+          pages: [
+            {
+              pageId: '01930000-0000-7000-8000-000000009005',
+              pageNo: 1,
+              ...makeEvidence('c4', true),
+            },
+          ],
+          offers: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'expired',
+          product: OFFER_SANIA.product,
+          currentOffers: [],
+          lastKnownValidUntilInclusive: '2026-11-20',
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
+        shoppingItems: [{ ...DEFAULT_PARTIAL_SHOPPING[3], id: 'stale-1', status: 'stale' }],
+      })
+
+    case 'two-region':
+      return {
+        meta: buildMeta(true, LAST_CHECKED_AT),
+        homeByRegion: {
+          [FIXTURE_REGION_JKT_ID]: buildHome([OFFER_SANIA, OFFER_MEMBER_DUAL], [CAMPAIGN_CURRENT], {
+            regionId: FIXTURE_REGION_JKT_ID,
+            regionName: 'Jabodetabek-Palembang',
+            enabledPublicStoreCount: 2,
+          }),
+          [FIXTURE_REGION_SBY_ID]: buildHome([OFFER_SURABAYA], [CAMPAIGN_SBY], {
+            regionId: FIXTURE_REGION_SBY_ID,
+            regionName: 'Surabaya-Jawa Timur',
+            enabledPublicStoreCount: 2,
+          }),
+        },
+        offersByRegion: {
+          [FIXTURE_REGION_JKT_ID]: buildOffersDto(
+            [OFFER_SANIA, OFFER_MEMBER_DUAL],
+            LAST_CHECKED_AT,
+            2
+          ),
+          [FIXTURE_REGION_SBY_ID]: buildOffersDto([OFFER_SURABAYA], LAST_CHECKED_AT, 2),
+        },
+        campaigns: {
+          items: [CAMPAIGN_CURRENT, CAMPAIGN_SBY],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        campaignDetail: {
+          status: 'current',
+          campaign: CAMPAIGN_CURRENT,
+          pages: DEFAULT_PAGE_1,
+          offers: [OFFER_SANIA, OFFER_MEMBER_DUAL],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'current',
+          product: OFFER_SANIA.product,
+          currentOffers: [OFFER_SANIA],
+          lastKnownValidUntilInclusive: OFFER_SANIA.validUntilInclusive,
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 2 },
+        },
+        isStale: false,
+        shoppingItems: DEFAULT_PARTIAL_SHOPPING,
+      }
+
+    case 'partial-total':
+    case 'offline':
+    case 'error':
+    case 'missing-cost':
+    default:
+      return buildStandardSet({
+        offers: [OFFER_SANIA, OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_NO_REFERENCE],
+        campaigns: [CAMPAIGN_CURRENT, CAMPAIGN_UPCOMING, CAMPAIGN_ENDED],
+        shoppingItems: DEFAULT_PARTIAL_SHOPPING,
+      })
+  }
+}

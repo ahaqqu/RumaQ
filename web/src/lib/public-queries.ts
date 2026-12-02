@@ -1,45 +1,31 @@
-import { QueryClient, queryOptions } from '@tanstack/react-query'
+import { QueryClient, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import {
+  FIXTURE_REGION_JKT_ID,
+  getCatalogFixture,
+  type PublicCampaignDetailDto,
+  type PublicCampaignsDto,
+  type PublicHomeDto,
+  type PublicMetaDto,
+  type PublicOfferDto,
+  type PublicOffersDto,
+  type PublicProductDetailDto,
+} from '../fixtures'
+import { ApiError, apiRequest, type QueryParams } from './api-client'
+import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
 
-export interface PublicOfferPrice {
-  basis: 'shelf' | 'member'
-  amount: string
-}
+export type {
+  PublicCampaignDetailDto,
+  PublicCampaignSummaryDto,
+  PublicCampaignsDto,
+  PublicHomeDto,
+  PublicMetaDto,
+  PublicOfferDto,
+  PublicOffersDto,
+  PublicProductDetailDto,
+} from '../fixtures/catalog-fixtures'
 
-export interface PublicOfferSummary {
-  offerId: string
-  offerVersionId: string
-  campaignRevisionId: string
-  storeSourceId: string
-  validFrom: string
-  validUntil: string
-  memberRequired: boolean
-  multiBuyQuantity: number | null
-  multiBuyTotal: boolean | null
-  quantityLimit: number | null
-  prices: PublicOfferPrice[]
-  regionIds: string[]
-  evidenceSha256Hex: string[]
-}
-
-export interface PublicHomeData {
-  nextTransitionAt: string
-  verifiedOfferCount: number
-  offers: PublicOfferSummary[]
-}
-
-export interface PublicCampaignDetailData {
-  status: 'current' | 'not_found'
-  campaignId: string
-  nextTransitionAt: string
-  offers: PublicOfferSummary[]
-}
-
-export interface PublicProductDetailData {
-  status: 'current' | 'not_found'
-  productId: string
-  nextTransitionAt: string
-  offers: PublicOfferSummary[]
-}
+export type OfferSort = NonNullable<QueryParams<'/api/v1/offers', 'get'>>['sort']
+export type CampaignStatusFilter = NonNullable<QueryParams<'/api/v1/campaigns', 'get'>>['status']
 
 export function createWebQueryClient(): QueryClient {
   return new QueryClient({
@@ -52,39 +38,348 @@ export function createWebQueryClient(): QueryClient {
   })
 }
 
-export const publicHomeQueryKey = ['public', 'home'] as const
+function maybeThrowNetworkFixtureError(): void {
+  const fixture = readFixtureFromLocation()
+  if (fixture === 'offline') {
+    throw new ApiError({
+      message: 'Simulated offline mode',
+      status: 0,
+      code: 'network_offline',
+      isNetworkOffline: true,
+    })
+  }
+  if (fixture === 'error') {
+    const mode = readFixtureErrorSubMode()
+    if (mode === '429') {
+      throw new ApiError({
+        message: 'Simulated rate limit',
+        status: 429,
+        code: 'rate_limited',
+        retryAfterSeconds: 30,
+      })
+    }
+    throw new ApiError({
+      message: 'Simulated server error',
+      status: 500,
+      code: 'internal_error',
+    })
+  }
+}
 
-export function publicHomeQueryOptions() {
-  return queryOptions<PublicHomeData>({
-    queryKey: publicHomeQueryKey,
-    queryFn: async () => ({
-      nextTransitionAt: '',
-      verifiedOfferCount: 0,
-      offers: [],
-    }),
+function resolveFixtureRegion(regionId?: string | null): string {
+  return regionId ?? FIXTURE_REGION_JKT_ID
+}
+
+export function publicMetaQueryKey(asOf?: string) {
+  return ['public', 'meta', { asOf: asOf ?? null }] as const
+}
+
+export function publicMetaQueryOptions(asOf?: string) {
+  return queryOptions<PublicMetaDto>({
+    queryKey: publicMetaQueryKey(asOf),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        return getCatalogFixture(fixture).meta
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/meta',
+        query: asOf ? { asOf } : undefined,
+        signal,
+      })
+    },
   })
 }
 
-export function publicCampaignQueryOptions(campaignId: string) {
-  return queryOptions<PublicCampaignDetailData>({
-    queryKey: ['public', 'campaign', campaignId] as const,
-    queryFn: async () => ({
-      status: 'not_found',
-      campaignId,
-      nextTransitionAt: '',
-      offers: [],
-    }),
+export function publicHomeQueryKey(regionId?: string | null, asOf?: string) {
+  return ['public', 'home', { regionId: regionId ?? null, asOf: asOf ?? null }] as const
+}
+
+export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?: string } = {}) {
+  return queryOptions<PublicHomeDto>({
+    queryKey: publicHomeQueryKey(params.regionId, params.asOf),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const set = getCatalogFixture(fixture)
+        const key = resolveFixtureRegion(params.regionId)
+        return set.homeByRegion[key] ?? Object.values(set.homeByRegion)[0]
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/home',
+        query: {
+          regionId: params.regionId ?? undefined,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
   })
 }
 
-export function publicProductQueryOptions(productId: string) {
-  return queryOptions<PublicProductDetailData>({
-    queryKey: ['public', 'product', productId] as const,
-    queryFn: async () => ({
-      status: 'not_found',
-      productId,
-      nextTransitionAt: '',
-      offers: [],
-    }),
+export interface OffersQueryParams {
+  regionId?: string | null
+  storeSourceId?: string
+  campaignId?: string
+  productId?: string
+  q?: string
+  memberOnly?: boolean
+  sort?: OfferSort
+  asOf?: string
+  limit?: number
+}
+
+export function publicOffersQueryKey(params: OffersQueryParams = {}) {
+  return [
+    'public',
+    'offers',
+    {
+      regionId: params.regionId ?? null,
+      storeSourceId: params.storeSourceId ?? null,
+      campaignId: params.campaignId ?? null,
+      productId: params.productId ?? null,
+      q: params.q ?? null,
+      memberOnly: params.memberOnly ?? false,
+      sort: params.sort ?? 'ending_soon',
+      asOf: params.asOf ?? null,
+    },
+  ] as const
+}
+
+function filterFixtureOffers(items: PublicOfferDto[], params: OffersQueryParams): PublicOfferDto[] {
+  let result = items
+  if (params.storeSourceId) {
+    result = result.filter((o) => o.storeSourceId === params.storeSourceId)
+  }
+  if (params.campaignId) {
+    result = result.filter((o) => o.campaignId === params.campaignId)
+  }
+  if (params.productId) {
+    result = result.filter((o) => o.product.id === params.productId)
+  }
+  if (params.memberOnly) {
+    result = result.filter((o) => o.memberRequired)
+  }
+  if (params.q && params.q.trim().length > 0) {
+    const terms = params.q.trim().toLowerCase().split(/\s+/)
+    result = result.filter((o) => {
+      const hay =
+        `${o.product.brand ?? ''} ${o.product.name} ${o.product.variant ?? ''} ${o.product.sizeLabel ?? ''}`.toLowerCase()
+      return terms.every((t) => hay.includes(t))
+    })
+  }
+  return result
+}
+
+export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {}) {
+  return infiniteQueryOptions<
+    PublicOffersDto,
+    ApiError,
+    { pages: PublicOffersDto[]; pageParams: (string | undefined)[] },
+    ReturnType<typeof publicOffersQueryKey>,
+    string | undefined
+  >({
+    queryKey: publicOffersQueryKey(params),
+    initialPageParam: undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.pageInfo.hasMore ? (lastPage.pageInfo.nextCursor ?? undefined) : undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const set = getCatalogFixture(fixture)
+        const key = resolveFixtureRegion(params.regionId)
+        const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
+        const filtered = filterFixtureOffers(base.items, params)
+        return {
+          ...base,
+          items: filtered,
+        }
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/offers',
+        query: {
+          regionId: params.regionId ?? undefined,
+          storeSourceId: params.storeSourceId,
+          campaignId: params.campaignId,
+          productId: params.productId,
+          q: params.q,
+          memberOnly: params.memberOnly ? 'true' : undefined,
+          sort: params.sort,
+          asOf: params.asOf,
+          limit: params.limit ? String(params.limit) : undefined,
+          cursor: pageParam,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: string } = {}) {
+  return queryOptions<PublicOffersDto>({
+    queryKey: [...publicOffersQueryKey(params), params.cursor ?? null] as const,
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const set = getCatalogFixture(fixture)
+        const key = resolveFixtureRegion(params.regionId)
+        const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
+        return {
+          ...base,
+          items: filterFixtureOffers(base.items, params),
+        }
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/offers',
+        query: {
+          regionId: params.regionId ?? undefined,
+          storeSourceId: params.storeSourceId,
+          campaignId: params.campaignId,
+          productId: params.productId,
+          q: params.q,
+          memberOnly: params.memberOnly ? 'true' : undefined,
+          sort: params.sort,
+          asOf: params.asOf,
+          limit: params.limit ? String(params.limit) : undefined,
+          cursor: params.cursor,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export interface CampaignsQueryParams {
+  regionId?: string | null
+  storeSourceId?: string
+  status?: CampaignStatusFilter
+  asOf?: string
+}
+
+export function publicCampaignsQueryKey(params: CampaignsQueryParams = {}) {
+  return [
+    'public',
+    'campaigns',
+    {
+      regionId: params.regionId ?? null,
+      storeSourceId: params.storeSourceId ?? null,
+      status: params.status ?? 'all',
+      asOf: params.asOf ?? null,
+    },
+  ] as const
+}
+
+export function publicCampaignsQueryOptions(params: CampaignsQueryParams = {}) {
+  return queryOptions<PublicCampaignsDto>({
+    queryKey: publicCampaignsQueryKey(params),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const set = getCatalogFixture(fixture)
+        const status = params.status ?? 'all'
+        const items =
+          status === 'all'
+            ? set.campaigns.items
+            : set.campaigns.items.filter((c) => c.status === status)
+        return {
+          ...set.campaigns,
+          items,
+        }
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/campaigns',
+        query: {
+          regionId: params.regionId ?? undefined,
+          storeSourceId: params.storeSourceId,
+          status: params.status ?? 'all',
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export function publicCampaignQueryKey(
+  campaignId: string,
+  regionId?: string | null,
+  asOf?: string
+) {
+  return [
+    'public',
+    'campaign',
+    campaignId,
+    { regionId: regionId ?? null, asOf: asOf ?? null },
+  ] as const
+}
+
+export function publicCampaignQueryOptions(
+  campaignId: string,
+  params: { regionId?: string | null; asOf?: string } = {}
+) {
+  return queryOptions<PublicCampaignDetailDto>({
+    queryKey: publicCampaignQueryKey(campaignId, params.regionId, params.asOf),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        return getCatalogFixture(fixture).campaignDetail
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/campaigns/{id}',
+        pathParams: { id: campaignId },
+        query: {
+          regionId: params.regionId ?? undefined,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export function publicProductQueryKey(productId: string, regionId?: string | null, asOf?: string) {
+  return [
+    'public',
+    'product',
+    productId,
+    { regionId: regionId ?? null, asOf: asOf ?? null },
+  ] as const
+}
+
+export function publicProductQueryOptions(
+  productId: string,
+  params: { regionId?: string | null; asOf?: string } = {}
+) {
+  return queryOptions<PublicProductDetailDto>({
+    queryKey: publicProductQueryKey(productId, params.regionId, params.asOf),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        return getCatalogFixture(fixture).productDetail
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/products/{id}',
+        pathParams: { id: productId },
+        query: {
+          regionId: params.regionId ?? undefined,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
   })
 }

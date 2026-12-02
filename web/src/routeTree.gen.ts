@@ -10,10 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PromosRouteImport } from './routes/promos'
+import { Route as ShoppingRouteImport } from './routes/shopping'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
+import { Route as AdminReviewRouteImport } from './routes/admin.review'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsCampaignIdRouteImport } from './routes/campaigns.$campaignId'
 import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
@@ -21,6 +25,11 @@ import { Route as ProductsProductIdRouteImport } from './routes/products.$produc
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditsRoute = CreditsRouteImport.update({
@@ -33,15 +42,30 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PromosRoute = PromosRouteImport.update({
   id: '/promos',
   path: '/promos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShoppingRoute = ShoppingRouteImport.update({
+  id: '/shopping',
+  path: '/shopping',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WatchlistRoute = WatchlistRouteImport.update({
   id: '/watchlist',
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminReviewRoute = AdminReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => AdminRoute,
 } as any)
 const CampaignsIndexRoute = CampaignsIndexRouteImport.update({
   id: '/campaigns/',
@@ -61,20 +85,28 @@ const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
+  '/shopping': typeof ShoppingRoute
   '/watchlist': typeof WatchlistRoute
+  '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
+  '/shopping': typeof ShoppingRoute
   '/watchlist': typeof WatchlistRoute
+  '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns': typeof CampaignsIndexRoute
@@ -82,10 +114,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
+  '/shopping': typeof ShoppingRoute
   '/watchlist': typeof WatchlistRoute
+  '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
@@ -94,30 +130,42 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/credits'
     | '/privacy'
+    | '/profile'
     | '/promos'
+    | '/shopping'
     | '/watchlist'
+    | '/admin/review'
     | '/campaigns/$campaignId'
     | '/products/$productId'
     | '/campaigns/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/credits'
     | '/privacy'
+    | '/profile'
     | '/promos'
+    | '/shopping'
     | '/watchlist'
+    | '/admin/review'
     | '/campaigns/$campaignId'
     | '/products/$productId'
     | '/campaigns'
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/credits'
     | '/privacy'
+    | '/profile'
     | '/promos'
+    | '/shopping'
     | '/watchlist'
+    | '/admin/review'
     | '/campaigns/$campaignId'
     | '/products/$productId'
     | '/campaigns/'
@@ -125,9 +173,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   CreditsRoute: typeof CreditsRoute
   PrivacyRoute: typeof PrivacyRoute
+  ProfileRoute: typeof ProfileRoute
   PromosRoute: typeof PromosRoute
+  ShoppingRoute: typeof ShoppingRoute
   WatchlistRoute: typeof WatchlistRoute
   CampaignsCampaignIdRoute: typeof CampaignsCampaignIdRoute
   ProductsProductIdRoute: typeof ProductsProductIdRoute
@@ -141,6 +192,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/credits': {
@@ -157,11 +215,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/promos': {
       id: '/promos'
       path: '/promos'
       fullPath: '/promos'
       preLoaderRoute: typeof PromosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shopping': {
+      id: '/shopping'
+      path: '/shopping'
+      fullPath: '/shopping'
+      preLoaderRoute: typeof ShoppingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/watchlist': {
@@ -170,6 +242,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/watchlist'
       preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/review': {
+      id: '/admin/review'
+      path: '/review'
+      fullPath: '/admin/review'
+      preLoaderRoute: typeof AdminReviewRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/campaigns/': {
       id: '/campaigns/'
@@ -195,11 +274,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteChildren {
+  AdminReviewRoute: typeof AdminReviewRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminReviewRoute: AdminReviewRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   CreditsRoute: CreditsRoute,
   PrivacyRoute: PrivacyRoute,
+  ProfileRoute: ProfileRoute,
   PromosRoute: PromosRoute,
+  ShoppingRoute: ShoppingRoute,
   WatchlistRoute: WatchlistRoute,
   CampaignsCampaignIdRoute: CampaignsCampaignIdRoute,
   ProductsProductIdRoute: ProductsProductIdRoute,

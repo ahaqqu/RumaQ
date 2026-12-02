@@ -1,0 +1,326 @@
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
+import {
+  accountListsQueryOptions,
+  accountMeQueryOptions,
+  accountWatchlistsQueryOptions,
+} from './account-queries'
+import { apiRequest } from './api-client'
+import {
+  GUEST_STORE_EVENT,
+  GUEST_STORE_KEY,
+  createEmptyGuestStore,
+  defaultPersonalStoragePort,
+  type GuestShoppingItem,
+  type GuestStoreV1,
+  type GuestWatchItem,
+} from './guest-contract'
+
+const SERVER_EMPTY_GUEST_STORE: GuestStoreV1 = createEmptyGuestStore('id')
+let cachedRawGuestJson: string | null | undefined
+let cachedGuestSnapshot: GuestStoreV1 = SERVER_EMPTY_GUEST_STORE
+
+function getClientGuestSnapshot(): GuestStoreV1 {
+  if (typeof window === 'undefined') {
+    return SERVER_EMPTY_GUEST_STORE
+  }
+  try {
+    const raw = window.localStorage.getItem(GUEST_STORE_KEY)
+    if (raw === cachedRawGuestJson) {
+      return cachedGuestSnapshot
+    }
+    cachedRawGuestJson = raw
+    cachedGuestSnapshot = defaultPersonalStoragePort.read()
+    return cachedGuestSnapshot
+  } catch {
+    return SERVER_EMPTY_GUEST_STORE
+  }
+}
+
+function subscribeGuestSnapshot(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {}
+  }
+  const onStorage = () => {
+    cachedRawGuestJson = undefined
+    onStoreChange()
+  }
+  window.addEventListener(GUEST_STORE_EVENT, onStoreChange)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(GUEST_STORE_EVENT, onStorage)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+function makeLocalId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export interface PersonalActionsResult {
+  isSignedIn: boolean
+  isOfferInShopping: (offerId: string) => boolean
+  isProductWatched: (productId: string) => boolean
+  toggleOfferInShopping: (offer: PublicOfferDto) => Promise<void>
+  toggleProductWatch: (offer: PublicOfferDto) => Promise<void>
+}
+
+/**
+ * Shared personal action adapter so catalog cards/details add to Shopping or Watchlist
+ * without importing P3-8 feature modules. Uses reactive account queries when signed in
+ * (never falling back to guest localStorage) and localStorage only in guest mode.
+ */
+export function usePersonalActions(regionId?: string | null): PersonalActionsResult {
+  const queryClient = useQueryClient()
+  const guestStore = useSyncExternalStore(
+    subscribeGuestSnapshot,
+    getClientGuestSnapshot,
+    () => SERVER_EMPTY_GUEST_STORE
+  )
+
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: false,
+  })
+  const isSignedIn = (meQuery.data ?? null) !== null
+
+  const listsQuery = useQuery({
+    ...accountListsQueryOptions(regionId),
+    enabled: isSignedIn,
+  })
+  const watchlistsQuery = useQuery({
+    ...accountWatchlistsQueryOptions(regionId),
+    enabled: isSignedIn,
+  })
+
+  const defaultAccountList = useMemo(
+    () => listsQuery.data?.lists.find((l) => l.isDefault) ?? listsQuery.data?.lists[0],
+    [listsQuery.data]
+  )
+  const defaultAccountWatchlist = useMemo(
+    () =>
+      watchlistsQuery.data?.watchlists.find((w) => w.isDefault) ??
+      watchlistsQuery.data?.watchlists[0],
+    [watchlistsQuery.data]
+  )
+
+  const addAccountListItem = useMutation({
+    mutationFn: async (opts: { listId: string; offer: PublicOfferDto }) =>
+      apiRequest({
+        method: 'post',
+        path: '/account/lists/{listId}/items',
+        pathParams: { listId: opts.listId },
+        body: {
+          kind: 'offer',
+          offerId: opts.offer.offerId,
+          productId: opts.offer.product.id,
+          quantity: 1,
+        },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
+    },
+  })
+
+  const removeAccountListItem = useMutation({
+    mutationFn: async (opts: { listId: string; itemId: string }) =>
+      apiRequest({
+        method: 'delete',
+        path: '/account/lists/{listId}/items/{itemId}',
+        pathParams: { listId: opts.listId, itemId: opts.itemId },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
+    },
+  })
+
+  const addAccountWatchItem = useMutation({
+    mutationFn: async (opts: { productId: string; watchlistId?: string }) =>
+      apiRequest({
+        method: 'post',
+        path: '/account/watchlists/items',
+        body: {
+          kind: 'product',
+          productId: opts.productId,
+          watchlistId: opts.watchlistId,
+        },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['account', 'watchlists'] })
+    },
+  })
+
+  const removeAccountWatchItem = useMutation({
+    mutationFn: async (opts: { itemId: string }) =>
+      apiRequest({
+        method: 'delete',
+        path: '/account/watchlists/items/{itemId}',
+        pathParams: { itemId: opts.itemId },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['account', 'watchlists'] })
+    },
+  })
+
+  const isOfferInShopping = useCallback(
+    (offerId: string) => {
+      if (isSignedIn) {
+        return defaultAccountList?.items.some((item) => item.offerId === offerId) ?? false
+      }
+      return guestStore.shoppingList.items.some((item) => item.offerId === offerId)
+    },
+    [defaultAccountList, guestStore.shoppingList.items, isSignedIn]
+  )
+
+  const isProductWatched = useCallback(
+    (productId: string) => {
+      if (isSignedIn) {
+        return (
+          defaultAccountWatchlist?.items.some(
+            (item) => item.kind === 'product' && item.productId === productId
+          ) ?? false
+        )
+      }
+      return guestStore.watchlistItems.some(
+        (item) => item.kind === 'product' && item.productId === productId
+      )
+    },
+    [defaultAccountWatchlist, guestStore.watchlistItems, isSignedIn]
+  )
+
+  const toggleOfferInShopping = useCallback(
+    async (offer: PublicOfferDto) => {
+      if (isSignedIn) {
+        let resolvedList = defaultAccountList
+        if (!resolvedList) {
+          const refreshed = await listsQuery.refetch()
+          resolvedList = refreshed.data?.lists.find((l) => l.isDefault) ?? refreshed.data?.lists[0]
+        }
+        if (!resolvedList) {
+          return
+        }
+        const existing = resolvedList.items.find((i) => i.offerId === offer.offerId)
+        if (existing) {
+          await removeAccountListItem.mutateAsync({
+            listId: resolvedList.id,
+            itemId: existing.id,
+          })
+          return
+        }
+        await addAccountListItem.mutateAsync({ listId: resolvedList.id, offer })
+        return
+      }
+
+      const current = defaultPersonalStoragePort.read()
+      const exists = current.shoppingList.items.some((i) => i.offerId === offer.offerId)
+      const nowIso = new Date().toISOString()
+      const nextItems: GuestShoppingItem[] = exists
+        ? current.shoppingList.items.filter((i) => i.offerId !== offer.offerId)
+        : [
+            ...current.shoppingList.items,
+            {
+              localId: makeLocalId('shop'),
+              kind: 'offer',
+              offerId: offer.offerId,
+              productId: offer.product.id,
+              displaySnapshot: {
+                brand: offer.product.brand,
+                name: offer.product.name,
+                storeName: offer.storeName,
+                sizeLabel: offer.product.sizeLabel,
+                lastSeenPrice: offer.prices[0]?.amount ?? null,
+              },
+              quantity: 1,
+              unitLabel: 'pcs',
+              checked: false,
+              note: null,
+              addedAt: nowIso,
+            },
+          ]
+
+      defaultPersonalStoragePort.write({
+        ...current,
+        shoppingList: {
+          updatedAt: nowIso,
+          items: nextItems,
+        },
+      })
+    },
+    [addAccountListItem, defaultAccountList, isSignedIn, listsQuery, removeAccountListItem]
+  )
+
+  const toggleProductWatch = useCallback(
+    async (offer: PublicOfferDto) => {
+      if (isSignedIn) {
+        let resolvedWatchlist = defaultAccountWatchlist
+        if (!resolvedWatchlist) {
+          const refreshed = await watchlistsQuery.refetch()
+          resolvedWatchlist =
+            refreshed.data?.watchlists.find((w) => w.isDefault) ?? refreshed.data?.watchlists[0]
+        }
+        if (!resolvedWatchlist) {
+          return
+        }
+        const existing = resolvedWatchlist.items.find(
+          (i) => i.kind === 'product' && i.productId === offer.product.id
+        )
+        if (existing) {
+          await removeAccountWatchItem.mutateAsync({ itemId: existing.id })
+          return
+        }
+        await addAccountWatchItem.mutateAsync({
+          productId: offer.product.id,
+          watchlistId: resolvedWatchlist.id,
+        })
+        return
+      }
+
+      const current = defaultPersonalStoragePort.read()
+      const exists = current.watchlistItems.some(
+        (i) => i.kind === 'product' && i.productId === offer.product.id
+      )
+      const nextWatch: GuestWatchItem[] = exists
+        ? current.watchlistItems.filter(
+            (i) => !(i.kind === 'product' && i.productId === offer.product.id)
+          )
+        : [
+            ...current.watchlistItems,
+            {
+              localId: makeLocalId('watch'),
+              kind: 'product',
+              productId: offer.product.id,
+              displaySnapshot: {
+                brand: offer.product.brand,
+                name: offer.product.name,
+                sizeLabel: offer.product.sizeLabel,
+              },
+              addedAt: new Date().toISOString(),
+            },
+          ]
+
+      defaultPersonalStoragePort.write({
+        ...current,
+        watchlistItems: nextWatch,
+      })
+    },
+    [
+      addAccountWatchItem,
+      defaultAccountWatchlist,
+      isSignedIn,
+      removeAccountWatchItem,
+      watchlistsQuery,
+    ]
+  )
+
+  return {
+    isSignedIn,
+    isOfferInShopping,
+    isProductWatched,
+    toggleOfferInShopping,
+    toggleProductWatch,
+  }
+}

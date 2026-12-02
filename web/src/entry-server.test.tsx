@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { dehydrate } from '@tanstack/react-query'
 import { renderPublicPage } from './entry-server'
+import { getCatalogFixture } from './fixtures'
 import { createWebQueryClient, publicHomeQueryKey } from './lib/public-queries'
 
 const TEST_MANIFEST = {
@@ -14,10 +15,14 @@ const TEST_MANIFEST = {
 describe('renderPublicPage SSR', () => {
   it('renders dehydrated home state and escapes head + state JSON', async () => {
     const qc = createWebQueryClient()
-    qc.setQueryData(publicHomeQueryKey, {
-      nextTransitionAt: '2026-12-01T17:00:00.000Z',
-      verifiedOfferCount: 4,
-      offers: [],
+    const oneFixture = getCatalogFixture('one')
+    const home = Object.values(oneFixture.homeByRegion)[0]
+    qc.setQueryData(publicHomeQueryKey(), {
+      ...home,
+      scope: {
+        ...home.scope,
+        verifiedOfferCount: 4,
+      },
     })
 
     const result = await renderPublicPage({
@@ -34,11 +39,13 @@ describe('renderPublicPage SSR', () => {
 
     expect(result.status).toBe(200)
     expect(result.html).toContain('<html lang="id">')
+    expect(result.html).toContain('<meta name="theme-color" content="#FAF6F0" />')
     expect(result.html).toContain('<title>RumaQ &lt;Home&gt;</title>')
     expect(result.html).toContain('4 promo terverifikasi aktif')
     expect(result.html).toContain('/assets/index-abc123.css')
     expect(result.html).toContain('/assets/index-abc123.js')
     expect(result.html).toContain('id="__RUMAQ_SSR_STATE__"')
+    expect(result.html).toContain('href="#main-content"')
   })
 
   it('renders campaign and product proof routes and 404 for unknown route', async () => {

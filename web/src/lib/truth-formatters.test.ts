@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  computeMultiBuyPricing,
+  computeOfferDiscountPercent,
+  computeShoppingSummary,
+  formatIdr,
+  formatPriceClaim,
+  formatWibDate,
+  formatWibDateRange,
+} from './truth-formatters'
+
+describe('truth-formatters', () => {
+  it('formats IDR amounts per locale without decimals', () => {
+    expect(formatIdr('34900', 'id')).toBe('34.900')
+    expect(formatIdr('34900', 'en')).toBe('34,900')
+    expect(formatIdr(125000, 'id')).toBe('125.000')
+  })
+
+  it('formats WIB dates and date ranges including cross-year ranges', () => {
+    expect(formatWibDate('2026-11-28', 'id')).toBe('Sabtu, 28 Nov 2026')
+    expect(formatWibDate('2026-11-28', 'en')).toBe('Saturday, 28 Nov 2026')
+
+    expect(formatWibDateRange('2026-11-28', '2026-12-04', 'id')).toBe('28 Nov – 4 Des 2026')
+    expect(formatWibDateRange('2026-11-28', '2026-12-04', 'en')).toBe('28 Nov – 4 Dec 2026')
+    expect(formatWibDateRange('2026-12-28', '2027-01-03', 'id')).toBe('28 Des 2026 – 3 Jan 2027')
+    expect(formatWibDateRange('2026-12-28', '2027-01-03', 'en')).toBe('28 Dec 2026 – 3 Jan 2027')
+  })
+
+  it('never claims cheapest when fewer than 2 public stores are covered', () => {
+    expect(formatPriceClaim(1, true, 'Superindo', 'id')).toBe('Harga Superindo')
+    expect(formatPriceClaim(1, true, 'Superindo', 'en')).toBe('Superindo price')
+    expect(formatPriceClaim(2, false, 'Superindo', 'id')).toBe('Harga Superindo')
+    expect(formatPriceClaim(2, true, 'Superindo', 'id')).toBe('Termurah dari 2 toko yang tercakup')
+    expect(formatPriceClaim(3, true, 'Superindo', 'en')).toBe('Lowest among 3 covered stores')
+  })
+
+  it('computes discount percentage only when reference is strictly higher', () => {
+    expect(computeOfferDiscountPercent('34900', '48900')).toBe(29)
+    expect(computeOfferDiscountPercent('34900', null)).toBeNull()
+    expect(computeOfferDiscountPercent('34900', '34900')).toBeNull()
+    expect(computeOfferDiscountPercent('34900', '29900')).toBeNull()
+  })
+
+  it('computes multi-buy bundle math for both total-price and per-unit-price bundles', () => {
+    expect(computeMultiBuyPricing('30000', 2, true)).toEqual({
+      bundleTotalIdr: '30000',
+      perUnitIdr: '15000',
+    })
+    expect(computeMultiBuyPricing('15000', 2, false)).toEqual({
+      bundleTotalIdr: '30000',
+      perUnitIdr: '15000',
+    })
+    expect(computeMultiBuyPricing('30000', 2, null)).toBeNull()
+  })
+
+  it('computes shopping summary respecting quantity limits, multi-buy, member prices, and partial totals', () => {
+    const summary = computeShoppingSummary([
+      {
+        id: '1',
+        name: 'Sania 2L',
+        kind: 'offer',
+        quantity: 4,
+        unitLabel: 'pcs',
+        status: 'current',
+        shelfAmount: '34900',
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: 2,
+      },
+      {
+        id: '2',
+        name: 'Indomie Bundle',
+        kind: 'offer',
+        quantity: 3,
+        unitLabel: 'pcs',
+        status: 'current',
+        shelfAmount: '30000',
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: 2,
+        multiBuyTotal: true,
+        quantityLimit: null,
+      },
+      {
+        id: '3',
+        name: 'Member Cheese',
+        kind: 'offer',
+        quantity: 1,
+        unitLabel: 'pcs',
+        status: 'current',
+        shelfAmount: null,
+        memberAmount: '29900',
+        memberRequired: true,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+      {
+        id: '4',
+        name: 'Garam Dapur',
+        kind: 'custom',
+        quantity: 1,
+        unitLabel: null,
+        status: 'current',
+        shelfAmount: null,
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+      {
+        id: '5',
+        name: 'Expired Milk',
+        kind: 'offer',
+        quantity: 1,
+        unitLabel: 'pcs',
+        status: 'expired',
+        shelfAmount: '18000',
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+    ])
+
+    // 2*34900 (69800) + 1*30000 (30000) + 1*29900 (29900) = 129700
+    expect(summary.verifiedSubtotalIdr).toBe('129700')
+    expect(summary.pricedItemCount).toBe(3)
+    // Item 1 overflow (2 pcs), Item 2 remainder (1 pc), Item 4 custom, Item 5 expired = 4
+    expect(summary.unpricedCount).toBe(4)
+    expect(summary.memberItemCount).toBe(1)
+    expect(summary.overflowWarnings).toEqual([
+      { itemId: '1', name: 'Sania 2L', overflowQuantity: 2, unitLabel: 'pcs' },
+    ])
+  })
+
+  it('returns null subtotal when all shopping items lack verified current prices (never Rp0)', () => {
+    const onlyUnpriced = computeShoppingSummary([
+      {
+        id: 'custom-1',
+        name: 'Sabun Cuci',
+        kind: 'custom',
+        quantity: 1,
+        status: 'current',
+        shelfAmount: null,
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+    ])
+
+    expect(onlyUnpriced.verifiedSubtotalIdr).toBeNull()
+    expect(onlyUnpriced.pricedItemCount).toBe(0)
+    expect(onlyUnpriced.unpricedCount).toBe(1)
+  })
+})
