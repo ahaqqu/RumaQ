@@ -1,0 +1,458 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider } from '../../components/AppShellContext'
+import { createI18nInstance } from '../../i18n'
+import type { ImportCommitDto, ImportPreviewDto } from '../../lib/account-queries'
+import { GUEST_STORE_KEY, type GuestStoreV1 } from '../../lib/guest-contract'
+import { createWebQueryClient } from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+import { ImportPreviewHost } from './ImportPreviewHost'
+import { SignInEntryCard } from './SignInEntryCard'
+import {
+  SESSION_IMPORT_DISMISSED_KEY,
+  clearImportDismissedForSession,
+  clearSignedInHint,
+  dispatchOpenImportPreview,
+  hasSignedInHint,
+  setSignedInHint,
+  toGuestSnapshotDto,
+} from './guestSnapshotAdapter'
+import { buildAutqSignInUrl, buildSafeReturnTo } from './returnTo'
+
+const SAMPLE_GUEST_STORE: GuestStoreV1 = {
+  schemaVersion: 1,
+  locale: 'id',
+  retailerRegionId: '01930000-0000-7000-8000-000000000010',
+  watchlistItems: [
+    {
+      localId: 'w-1',
+      kind: 'keyword',
+      keyword: 'minyak goreng',
+      keywordNormalized: 'minyak goreng',
+      addedAt: '2026-12-01T01:00:00.000Z',
+    },
+  ],
+  shoppingList: {
+    updatedAt: '2026-12-01T01:00:00.000Z',
+    items: [
+      {
+        localId: 's-1',
+        kind: 'custom',
+        customLabel: 'Gula pasir 1 kg',
+        quantity: 2,
+        unitLabel: 'pcs',
+        checked: false,
+        note: null,
+        addedAt: '2026-12-01T01:00:00.000Z',
+      },
+    ],
+  },
+}
+
+const PREVIEW_CONFLICT: ImportPreviewDto = {
+  settings: {
+    hasExistingSettings: true,
+    wouldApplyLocale: 'id',
+    wouldApplyRegionId: null,
+    invalidRetailerRegionId: null,
+  },
+  watchlist: {
+    toAdd: [{ kind: 'keyword', keyword: 'minyak goreng', keywordNormalized: 'minyak goreng' }],
+    alreadyPresent: [],
+    invalidProductIds: [],
+    existingCount: 0,
+    capacityRemaining: 200,
+  },
+  shoppingList: {
+    toAdd: [
+      {
+        kind: 'custom',
+        customLabel: 'Gula pasir 1 kg',
+        quantity: 2,
+        unitLabel: 'pcs',
+        checked: false,
+        note: null,
+      },
+    ],
+    alreadyPresent: [],
+    invalidOfferIds: [],
+    invalidProductIds: [],
+    serverDefaultItemCount: 3,
+    guestItemCount: 1,
+    hasMaterialConflict: true,
+    recommendedStrategy: 'create_separate_list',
+  },
+}
+
+const COMMIT_RECEIPT: ImportCommitDto = {
+  settingsApplied: true,
+  skippedInvalidRetailerRegionId: null,
+  watchlist: {
+    watchlistId: 'wl-1',
+    addedCount: 1,
+    skippedAlreadyPresentCount: 0,
+    skippedInvalidProductIds: [],
+  },
+  shopping: {
+    strategy: 'separate_list',
+    listId: 'list-2',
+    addedCount: 1,
+    skippedAlreadyPresentCount: 0,
+    skippedInvalidOfferIds: [],
+    skippedInvalidProductIds: [],
+  },
+}
+
+async function renderAuthTree(ui: React.ReactNode, initialPath = '/profile') {
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance('id')
+  const history = createMemoryHistory({ initialEntries: [initialPath] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <RouterContextProvider router={router}>{ui}</RouterContextProvider>
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+
+  return { ...view, queryClient }
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  clearImportDismissedForSession()
+  clearSignedInHint()
+})
+
+describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () => {
+  it('sanitizes return_to mirroring server limits and loop prefixes', async () => {
+    expect(buildSafeReturnTo('/shopping?filter=1')).toBe('/shopping?filter=1')
+    expect(buildSafeReturnTo('/promos?q=sania#results')).toBe('/promos?q=sania')
+    expect(buildSafeReturnTo('https://evil.example/steal')).toBe('/profile')
+    expect(buildSafeReturnTo('//evil.example/steal')).toBe('/profile')
+    expect(buildSafeReturnTo(`/${'a'.repeat(512)}`)).toBe('/profile')
+    expect(buildSafeReturnTo('/account/signin')).toBe('/profile')
+    expect(buildSafeReturnTo('/account/callback?code=1')).toBe('/profile')
+    expect(buildSafeReturnTo('/account/logout')).toBe('/profile')
+    expect(buildSafeReturnTo('/internal/jobs')).toBe('/profile')
+    expect(buildAutqSignInUrl('/watchlist')).toBe('/account/signin?return_to=%2Fwatchlist')
+
+    const onNavigateSignIn = vi.fn()
+    await renderAuthTree(
+      <SignInEntryCard returnTo="/watchlist" onNavigateSignIn={onNavigateSignIn} />,
+      '/watchlist'
+    )
+
+    const link = screen.getByRole('link', { name: /Masuk dengan AutQ/i })
+    expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
+    expect(hasSignedInHint()).toBe(false)
+    fireEvent.click(link)
+    expect(hasSignedInHint()).toBe(true)
+    expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
+    expect(screen.getByRole('link', { name: /Lanjut tanpa akun/i })).toBeInTheDocument()
+  })
+
+  it('sanitizes malformed UUIDs, oversized arrays (>200), strings, and quantities in toGuestSnapshotDto', () => {
+    const validUuid = '01930000-0000-7000-8000-000000000011'
+    const malformedStore: GuestStoreV1 = {
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: 'not-a-uuid',
+      watchlistItems: [
+        {
+          localId: 'bad-prod',
+          kind: 'product',
+          productId: 'bad-uuid',
+          addedAt: '2026-12-01T00:00:00Z',
+        },
+        ...Array.from({ length: 205 }, (_, i) => ({
+          localId: `kw-${i}`,
+          kind: 'keyword' as const,
+          keyword: `  ${'x'.repeat(100)}  `,
+          addedAt: '2026-12-01T00:00:00Z',
+        })),
+      ],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00Z',
+        items: [
+          {
+            localId: 'bad-offer',
+            kind: 'offer',
+            offerId: 'bad-offer-id',
+            productId: validUuid,
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00Z',
+          },
+          {
+            localId: 'valid-offer-bad-prod',
+            kind: 'offer',
+            offerId: validUuid,
+            productId: 'not-a-uuid',
+            quantity: Number.POSITIVE_INFINITY,
+            unitLabel: `  ${'u'.repeat(60)} `,
+            checked: true,
+            note: 'n'.repeat(350),
+            addedAt: '2026-12-01T00:00:00Z',
+          },
+          ...Array.from({ length: 205 }, (_, i) => ({
+            localId: `c-${i}`,
+            kind: 'custom' as const,
+            customLabel: `  ${'y'.repeat(200)}  `,
+            quantity: i === 0 ? 0 : 2_000_000,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00Z',
+          })),
+        ],
+      },
+    }
+
+    const dto = toGuestSnapshotDto(malformedStore)
+    expect(dto.settings?.retailerRegionId).toBeNull()
+    expect(dto.watchlist).toHaveLength(200)
+    expect(dto.watchlist?.[0]).toEqual({ kind: 'keyword', keyword: 'x'.repeat(80) })
+
+    expect(dto.shoppingList).toHaveLength(200)
+    expect(dto.shoppingList?.[0]).toEqual({
+      kind: 'offer',
+      offerId: validUuid,
+      productId: null,
+      quantity: 1,
+      unitLabel: 'u'.repeat(40),
+      checked: true,
+      note: 'n'.repeat(300),
+    })
+    expect(dto.shoppingList?.[1]).toEqual({
+      kind: 'custom',
+      customLabel: 'y'.repeat(160),
+      quantity: 0.001,
+      unitLabel: null,
+      checked: false,
+      note: null,
+    })
+    expect(dto.shoppingList?.[2]?.quantity).toBe(999999)
+  })
+})
+
+describe('ImportPreviewHost Option B flow', () => {
+  it('fires zero /account/me requests for unauthenticated guests without a sign-in hint', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('defaults material conflicts to separate_list and clears local data only after 2xx ack when checked', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
+
+    let commitBody: Record<string, unknown> | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'user@example.com', roles: ['user'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/account/import/preview') {
+          return new Response(JSON.stringify(PREVIEW_CONFLICT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === '/account/import') {
+          commitBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+          return new Response(JSON.stringify(COMMIT_RECEIPT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    const separateRadio = (await screen.findByRole('radio', {
+      name: /Buat daftar terpisah/i,
+    })) as HTMLInputElement
+    expect(separateRadio.checked).toBe(true)
+
+    const clearCheckbox = screen.getByRole('checkbox', {
+      name: /Hapus data lokal perangkat ini setelah impor berhasil/i,
+    }) as HTMLInputElement
+    expect(clearCheckbox.checked).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: /Tambahkan data perangkat ini/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Data perangkat berhasil ditambahkan ke akunmu/i)).toBeInTheDocument()
+    })
+
+    expect(commitBody).not.toBeNull()
+    expect(commitBody?.['shoppingStrategy']).toBe('separate_list')
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('keeps local guest store intact when clear checkbox is unchecked', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'user@example.com', roles: ['user'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/account/import/preview') {
+          return new Response(JSON.stringify(PREVIEW_CONFLICT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === '/account/import') {
+          return new Response(JSON.stringify(COMMIT_RECEIPT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    const clearCheckbox = (await screen.findByRole('checkbox', {
+      name: /Hapus data lokal perangkat ini setelah impor berhasil/i,
+    })) as HTMLInputElement
+    fireEvent.click(clearCheckbox)
+    expect(clearCheckbox.checked).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: /Tambahkan data perangkat ini/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Data perangkat berhasil ditambahkan ke akunmu/i)).toBeInTheDocument()
+    })
+
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).not.toBeNull()
+    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBe('1')
+  })
+
+  it('preserves local guest store 100% intact when POST /account/import fails with 500', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'user@example.com', roles: ['user'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/account/import/preview') {
+          return new Response(JSON.stringify(PREVIEW_CONFLICT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === '/account/import') {
+          return new Response(JSON.stringify({ error: 'internal_error' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    const submitBtn = await screen.findByRole('button', { name: /Tambahkan data perangkat ini/i })
+    fireEvent.click(submitBtn)
+
+    await waitFor(() => {
+      expect(screen.getByText(/Gagal mengimpor data/i)).toBeInTheDocument()
+    })
+
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBe(JSON.stringify(SAMPLE_GUEST_STORE))
+    expect(screen.getByRole('button', { name: /Coba lagi/i })).toBeInTheDocument()
+  })
+
+  it('Jangan impor leaves both server and local data untouched and can be reopened from /profile', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    setSignedInHint()
+
+    let commitCalled = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'user@example.com', roles: ['user'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/account/import/preview') {
+          return new Response(JSON.stringify(PREVIEW_CONFLICT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === '/account/import') {
+          commitCalled = true
+          return new Response(JSON.stringify(COMMIT_RECEIPT), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderAuthTree(<ImportPreviewHost />)
+
+    const deferBtn = await screen.findByRole('button', { name: /Jangan impor/i })
+    fireEvent.click(deferBtn)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    expect(commitCalled).toBe(false)
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBe(JSON.stringify(SAMPLE_GUEST_STORE))
+    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBe('1')
+
+    dispatchOpenImportPreview()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+})
