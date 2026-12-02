@@ -93,83 +93,116 @@ for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
   })
 }
 
-test('Import Preview modal (id + en) has 0 critical/serious violations', async ({ page }) => {
-  await page.route('**/account/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        user_id: '01930000-0000-7000-8000-000000009901',
-        email: 'keluarga@rumaq.test',
-        roles: ['user'],
-      }),
+for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+  test(`Import Preview modal (${locale}) has 0 critical/serious violations`, async ({ page }) => {
+    await page.route('**/account/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009901',
+          email: 'keluarga@rumaq.test',
+          roles: ['user'],
+        }),
+      })
     })
-  })
-  await page.route('**/account/import/preview', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        settings: {
-          wouldApplyLocale: 'id',
-          wouldApplyRegionId: null,
-        },
-        watchlist: {
-          toAddCount: 1,
-          existingSkippedCount: 0,
-          invalidSkippedCount: 0,
-        },
-        shopping: {
-          toAddCount: 1,
-          hasMaterialConflict: true,
-          suggestedSeparateListName: 'Daftar perangkat ini (1 Des 2026)',
-        },
-      }),
-    })
-  })
-
-  await page.addInitScript(
-    ({ key }) => {
-      window.localStorage.setItem(
-        key,
-        JSON.stringify({
-          schemaVersion: 1,
-          locale: 'id',
-          retailerRegionId: null,
-          watchlistItems: [
-            {
-              localId: 'w-1',
-              kind: 'keyword',
-              keyword: 'Sania',
-              keywordNormalized: 'sania',
-              addedAt: '2026-12-01T00:00:00.000Z',
-            },
-          ],
+    await page.route('**/account/import/preview', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          settings: {
+            hasExistingSettings: true,
+            wouldApplyLocale: locale,
+            wouldApplyRegionId: null,
+            invalidRetailerRegionId: null,
+          },
+          watchlist: {
+            toAdd: [{ kind: 'keyword', keyword: 'Sania', keywordNormalized: 'sania' }],
+            alreadyPresent: [],
+            invalidProductIds: [],
+            existingCount: 0,
+            capacityRemaining: 200,
+          },
           shoppingList: {
-            updatedAt: '2026-12-01T00:00:00.000Z',
-            items: [
+            toAdd: [
               {
-                localId: 's-1',
                 kind: 'custom',
                 customLabel: 'Garam Dapur',
                 quantity: 1,
                 unitLabel: 'pcs',
                 checked: false,
                 note: null,
+              },
+            ],
+            alreadyPresent: [],
+            invalidOfferIds: [],
+            invalidProductIds: [],
+            serverDefaultItemCount: 3,
+            guestItemCount: 1,
+            hasMaterialConflict: true,
+            recommendedStrategy: 'create_separate_list',
+          },
+        }),
+      })
+    })
+
+    await page.addInitScript(
+      ({ key, lang }) => {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 1,
+            locale: lang,
+            retailerRegionId: null,
+            watchlistItems: [
+              {
+                localId: 'w-1',
+                kind: 'keyword',
+                keyword: 'Sania',
+                keywordNormalized: 'sania',
                 addedAt: '2026-12-01T00:00:00.000Z',
               },
             ],
-          },
-        })
-      )
-      window.sessionStorage.setItem('rumaq:v2:signed-in-hint', '1')
-    },
-    { key: GUEST_STORE_KEY }
-  )
+            shoppingList: {
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [
+                {
+                  localId: 's-1',
+                  kind: 'custom',
+                  customLabel: 'Garam Dapur',
+                  quantity: 1,
+                  unitLabel: 'pcs',
+                  checked: false,
+                  note: null,
+                  addedAt: '2026-12-01T00:00:00.000Z',
+                },
+              ],
+            },
+          })
+        )
+        window.sessionStorage.setItem('rumaq:v2:signed-in-hint', '1')
+      },
+      { key: GUEST_STORE_KEY, lang: locale }
+    )
 
-  await page.goto('/?fixture=partial-total', { waitUntil: 'domcontentloaded' })
-  // ImportPreviewHost checks accountMe only when not masked by fixture; reload /privacy without fixture to trigger live-route mock
-  await page.goto('/privacy', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await expectZeroCriticalOrSerious(page, 'import-preview-dialog [id]')
-})
+    await page.goto('/privacy', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0)
+    await expect(
+      dialog.getByRole('radio', {
+        name: locale === 'id' ? /Buat daftar terpisah/i : /Create separate list/i,
+      })
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('button', {
+        name: locale === 'id' ? /Tambahkan data perangkat ini/i : /Add this device's data/i,
+      })
+    ).toBeVisible()
+
+    await expectZeroCriticalOrSerious(page, `import-preview-dialog [${locale}]`)
+  })
+}
