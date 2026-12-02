@@ -1,0 +1,272 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider, useAppShell } from '../../components/AppShellContext'
+import {
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
+  getCatalogFixture,
+} from '../../fixtures/catalog-fixtures'
+import { createI18nInstance } from '../../i18n'
+import {
+  GUEST_IMPORT_TRIGGER_EVENT,
+  GUEST_STORE_KEY,
+  addGuestCustomShoppingItem,
+  addGuestKeywordWatch,
+  readGuestStore,
+} from '../../lib/guest-store'
+import { createWebQueryClient } from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+import { ProfilePage } from './ProfilePage'
+
+function ShellStateProbe() {
+  const { locale, regionId } = useAppShell()
+  return <div data-testid="shell-probe" data-locale={locale} data-region={regionId ?? ''} />
+}
+
+async function renderProfile(urlPath = '/profile') {
+  const queryClient = createWebQueryClient()
+  const history = createMemoryHistory({ initialEntries: [urlPath] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+  const i18n = createI18nInstance('id')
+
+  const rendered = render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <RouterContextProvider router={router}>
+            <ShellStateProbe />
+            <ProfilePage />
+          </RouterContextProvider>
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+  return { ...rendered, queryClient }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+describe('ProfilePage', () => {
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.localStorage.clear()
+  })
+
+  it('renders Guest Mode, AutQ sign-in link, zero household module toggles, and clears local data with counts', async () => {
+    addGuestKeywordWatch('Sania')
+    addGuestCustomShoppingItem({ customLabel: 'Garam' })
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    const signInLink = screen.getByRole('link', { name: /Masuk dengan AutQ/i })
+    expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fprofile')
+
+    // Zero household modules or admin link in guest mode
+    expect(screen.queryByText(/Pantry/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Buka Tinjauan Admin/i)).not.toBeInTheDocument()
+
+    // Clear local data shows exact counts in modal and clears localStorage
+    fireEvent.click(screen.getByRole('button', { name: /Hapus data lokal perangkat ini/i }))
+    expect(
+      screen.getByText(
+        'Tindakan ini akan menghapus 1 item pantauan dan 1 barang daftar belanja yang tersimpan di perangkat ini.'
+      )
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+
+    await waitFor(() => {
+      expect(readGuestStore().watchlistItems).toHaveLength(0)
+      expect(readGuestStore().shoppingList.items).toHaveLength(0)
+    })
+  })
+
+  it('gates admin entry to admin role, supports import trigger, and clears queryClient on logout without wiping guest data', async () => {
+    addGuestKeywordWatch('beras')
+    let loggedOut = false
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        if (loggedOut) {
+          return jsonResponse({ error: 'unauthorized' }, 401)
+        }
+        return jsonResponse({
+          user_id: 'u-admin-1',
+          email: 'admin@rumaq.test',
+          roles: ['user', 'admin'],
+        })
+      }
+      if (url.includes('/account/settings') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: FIXTURE_REGION_JKT_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/logout')) {
+        loggedOut = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const importSpy = vi.fn()
+    window.addEventListener(GUEST_IMPORT_TRIGGER_EVENT, importSpy)
+
+    const { queryClient } = await renderProfile()
+    const clearSpy = vi.spyOn(queryClient, 'clear')
+
+    await waitFor(() => {
+      expect(screen.getByText('admin@rumaq.test')).toBeInTheDocument()
+    })
+
+    // Admin link visible for admin role
+    expect(screen.getByRole('link', { name: /Buka Tinjauan Admin/i })).toHaveAttribute(
+      'href',
+      '/admin/review'
+    )
+
+    // Pending local data banner & import event trigger
+    fireEvent.click(screen.getByRole('button', { name: /Impor data perangkat ini/i }))
+    expect(importSpy).toHaveBeenCalledTimes(1)
+
+    // Logout calls POST /account/logout, clears queryClient, and keeps local guest store intact
+    fireEvent.click(screen.getByRole('button', { name: /Keluar/i }))
+    await waitFor(() => {
+      expect(clearSpy).toHaveBeenCalled()
+    })
+    await waitFor(() => {
+      expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    })
+    expect(readGuestStore().watchlistItems).toHaveLength(1)
+
+    window.removeEventListener(GUEST_IMPORT_TRIGGER_EVENT, importSpy)
+  })
+
+  it('hides admin entry for standard non-admin accounts', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-user-1',
+          email: 'user@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: FIXTURE_REGION_JKT_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).not.toBeInTheDocument()
+  })
+
+  it('syncs signed-in locale and region changes into AppShellContext without writing guest localStorage', async () => {
+    const meta = getCatalogFixture('two-region').meta
+    let currentLocale: 'id' | 'en' = 'id'
+    let currentRegion: string | null = FIXTURE_REGION_JKT_ID
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-user-1',
+          email: 'user@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        if (body.locale) currentLocale = body.locale
+        if (body.retailerRegionId !== undefined) currentRegion = body.retailerRegionId
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: currentRegion,
+          version: 2,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: currentRegion,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
+    })
+
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+    })
+
+    const regionSelect = screen.getByLabelText(/Preferred region|Wilayah pilihan/i)
+    fireEvent.change(regionSelect, { target: { value: FIXTURE_REGION_SBY_ID } })
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute(
+        'data-region',
+        FIXTURE_REGION_SBY_ID
+      )
+    })
+
+    // Guest localStorage must remain completely untouched
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+})

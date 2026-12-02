@@ -1,0 +1,321 @@
+import type { PublicOfferDto, PublicOffersDto } from '../../fixtures/catalog-fixtures'
+import type { AppLocale } from '../../i18n'
+import type { AccountListsDto } from '../../lib/account-queries'
+import type { GuestShoppingItem } from '../../lib/guest-store'
+import type { ShoppingItemStatus, ShoppingSummaryInput } from '../../lib/truth-formatters'
+
+export type AccountList = AccountListsDto['lists'][number]
+export type AccountListItem = AccountList['items'][number]
+
+export interface ShoppingItemView {
+  id: string
+  kind: 'offer' | 'product' | 'custom'
+  offerId: string | null
+  productId: string | null
+  name: string
+  brand: string | null
+  sizeLabel: string | null
+  storeName: string | null
+  quantity: number
+  unitLabel: string | null
+  checked: boolean
+  note: string | null
+  version?: number
+  status: ShoppingItemStatus
+  shelfAmount: string | null
+  memberAmount: string | null
+  memberRequired: boolean
+  multiBuyQuantity: number | null
+  multiBuyTotal: boolean | null
+  quantityLimit: number | null
+  lastSeenPrice: string | null
+}
+
+export interface ShoppingGroupView {
+  key: string
+  storeLabel: string
+  hasUnchecked: boolean
+  items: ShoppingItemView[]
+}
+
+export interface ProductOffersLookupState {
+  isSuccess: boolean
+  data?: PublicOffersDto
+}
+
+export function splitPrices(prices: ReadonlyArray<{ basis: 'shelf' | 'member'; amount: string }>): {
+  shelfAmount: string | null
+  memberAmount: string | null
+} {
+  return {
+    shelfAmount: prices.find((p) => p.basis === 'shelf')?.amount ?? null,
+    memberAmount: prices.find((p) => p.basis === 'member')?.amount ?? null,
+  }
+}
+
+export function mapFixtureShoppingItems(items: ShoppingSummaryInput[]): ShoppingItemView[] {
+  return items.map((item) => ({
+    id: item.id,
+    kind: item.kind,
+    offerId: null,
+    productId: null,
+    name: item.name,
+    brand: null,
+    sizeLabel: null,
+    storeName: item.kind === 'custom' ? null : 'Superindo',
+    quantity: item.quantity,
+    unitLabel: item.unitLabel ?? null,
+    checked: false,
+    note: null,
+    status: item.status,
+    shelfAmount: item.shelfAmount,
+    memberAmount: item.memberAmount,
+    memberRequired: item.memberRequired,
+    multiBuyQuantity: item.multiBuyQuantity,
+    multiBuyTotal: item.multiBuyTotal,
+    quantityLimit: item.quantityLimit,
+    lastSeenPrice: item.shelfAmount ?? item.memberAmount ?? null,
+  }))
+}
+
+export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): ShoppingItemView {
+  if (item.kind === 'custom') {
+    return {
+      id: item.id,
+      kind: 'custom',
+      offerId: null,
+      productId: null,
+      name: item.customLabel ?? (locale === 'en' ? 'Custom item' : 'Barang sendiri'),
+      brand: null,
+      sizeLabel: null,
+      storeName: null,
+      quantity: item.quantity,
+      unitLabel: item.unitLabel,
+      checked: item.checked,
+      note: item.note,
+      version: item.version,
+      status: 'current',
+      shelfAmount: null,
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+      lastSeenPrice: null,
+    }
+  }
+
+  const offer = item.offer
+  const prod = offer?.product ?? item.productState?.product ?? null
+  const displayName = prod
+    ? prod.brand
+      ? `${prod.brand} ${prod.name}`
+      : prod.name
+    : (item.productId ?? item.offerId ?? '')
+  const sizeLabel = prod
+    ? [prod.sizeLabel, prod.packLabel, prod.variant].filter(Boolean).join(' · ') || null
+    : null
+
+  const activePrices = item.currentPrices.length > 0 ? item.currentPrices : (offer?.prices ?? [])
+  const { shelfAmount, memberAmount } = splitPrices(activePrices)
+
+  const status: ShoppingItemStatus =
+    item.kind === 'offer'
+      ? (item.offerStatus ?? 'unknown')
+      : (item.productState?.status ?? 'unknown')
+
+  const firstProductOffer = item.productState?.currentOffers?.[0] ?? null
+  const effectiveOffer = offer ?? firstProductOffer
+
+  return {
+    id: item.id,
+    kind: item.kind,
+    offerId: item.offerId,
+    productId: item.productId ?? prod?.id ?? null,
+    name: displayName,
+    brand: prod?.brand ?? null,
+    sizeLabel,
+    storeName: effectiveOffer?.storeName ?? null,
+    quantity: item.quantity,
+    unitLabel: item.unitLabel,
+    checked: item.checked,
+    note: item.note,
+    version: item.version,
+    status,
+    shelfAmount: status === 'current' ? shelfAmount : null,
+    memberAmount: status === 'current' ? memberAmount : null,
+    memberRequired: effectiveOffer?.memberRequired ?? false,
+    multiBuyQuantity: effectiveOffer?.multiBuyQuantity ?? null,
+    multiBuyTotal: effectiveOffer?.multiBuyTotal ?? null,
+    quantityLimit: effectiveOffer?.quantityLimit ?? null,
+    lastSeenPrice: shelfAmount ?? memberAmount ?? null,
+  }
+}
+
+export function buildGuestShoppingViews(opts: {
+  items: GuestShoppingItem[]
+  locale: AppLocale
+  isOffline: boolean
+  isStaleFixture: boolean
+  offersByProductId: Map<string, ProductOffersLookupState>
+  fallbackOffersState: ProductOffersLookupState | null
+}): ShoppingItemView[] {
+  const { items, locale, isOffline, isStaleFixture, offersByProductId, fallbackOffersState } = opts
+
+  return items.map((item) => {
+    if (item.kind === 'custom') {
+      return {
+        id: item.localId,
+        kind: 'custom',
+        offerId: null,
+        productId: null,
+        name: item.customLabel ?? (locale === 'en' ? 'Custom item' : 'Barang sendiri'),
+        brand: null,
+        sizeLabel: null,
+        storeName: null,
+        quantity: item.quantity,
+        unitLabel: item.unitLabel,
+        checked: item.checked,
+        note: item.note,
+        status: 'current',
+        shelfAmount: null,
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+        lastSeenPrice: null,
+      }
+    }
+
+    const lookupState = item.productId
+      ? (offersByProductId.get(item.productId) ?? null)
+      : fallbackOffersState
+
+    const liveOffers: PublicOfferDto[] = lookupState?.data?.items ?? []
+    const matchedOffer =
+      (item.offerId ? liveOffers.find((o) => o.offerId === item.offerId) : undefined) ??
+      (item.kind === 'product' && item.productId
+        ? liveOffers.find((o) => o.product.id === item.productId)
+        : undefined)
+
+    const snap = item.displaySnapshot
+    const prod = matchedOffer?.product
+    const brand = prod?.brand ?? snap?.brand ?? null
+    const baseName = prod?.name ?? snap?.name ?? item.productId ?? item.offerId ?? ''
+    const displayName = brand ? `${brand} ${baseName}` : baseName
+    const sizeLabel = prod
+      ? [prod.sizeLabel, prod.packLabel, prod.variant].filter(Boolean).join(' · ') || null
+      : (snap?.sizeLabel ?? null)
+
+    if (matchedOffer && !isOffline) {
+      const { shelfAmount, memberAmount } = splitPrices(matchedOffer.prices)
+      const status: ShoppingItemStatus = isStaleFixture ? 'stale' : 'current'
+      return {
+        id: item.localId,
+        kind: item.kind,
+        offerId: matchedOffer.offerId,
+        productId: matchedOffer.product.id,
+        name: displayName,
+        brand,
+        sizeLabel,
+        storeName: matchedOffer.storeName,
+        quantity: item.quantity,
+        unitLabel: item.unitLabel,
+        checked: item.checked,
+        note: item.note,
+        status,
+        shelfAmount: status === 'current' ? shelfAmount : null,
+        memberAmount: status === 'current' ? memberAmount : null,
+        memberRequired: matchedOffer.memberRequired,
+        multiBuyQuantity: matchedOffer.multiBuyQuantity,
+        multiBuyTotal: matchedOffer.multiBuyTotal,
+        quantityLimit: matchedOffer.quantityLimit,
+        lastSeenPrice: shelfAmount ?? memberAmount ?? snap?.lastSeenPrice ?? null,
+      }
+    }
+
+    // Only infer 'expired' when online lookup completed with complete results (hasMore === false)
+    const lookupComplete = Boolean(
+      !isOffline && lookupState?.isSuccess && lookupState.data?.pageInfo.hasMore === false
+    )
+    const inferredStatus: ShoppingItemStatus =
+      lookupComplete && item.kind === 'offer' ? 'expired' : 'unknown'
+
+    return {
+      id: item.localId,
+      kind: item.kind,
+      offerId: item.offerId ?? null,
+      productId: item.productId ?? null,
+      name: displayName,
+      brand,
+      sizeLabel,
+      storeName: snap?.storeName ?? null,
+      quantity: item.quantity,
+      unitLabel: item.unitLabel,
+      checked: item.checked,
+      note: item.note,
+      status: inferredStatus,
+      shelfAmount: null,
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+      lastSeenPrice: snap?.lastSeenPrice ?? null,
+    }
+  })
+}
+
+export function toSummaryInput(item: ShoppingItemView): ShoppingSummaryInput {
+  return {
+    id: item.id,
+    name: item.name,
+    kind: item.kind,
+    quantity: item.quantity,
+    unitLabel: item.unitLabel,
+    status: item.status,
+    shelfAmount: item.shelfAmount,
+    memberAmount: item.memberAmount,
+    memberRequired: item.memberRequired,
+    multiBuyQuantity: item.multiBuyQuantity,
+    multiBuyTotal: item.multiBuyTotal,
+    quantityLimit: item.quantityLimit,
+  }
+}
+
+export function groupShoppingItems(
+  items: ShoppingItemView[],
+  otherLabel: string
+): ShoppingGroupView[] {
+  const grouped = new Map<string, ShoppingItemView[]>()
+  for (const item of items) {
+    const storeKey = item.storeName?.trim() || '__other__'
+    const bucket = grouped.get(storeKey)
+    if (bucket) {
+      bucket.push(item)
+    } else {
+      grouped.set(storeKey, [item])
+    }
+  }
+
+  const groups: ShoppingGroupView[] = []
+  for (const [key, groupItems] of grouped.entries()) {
+    const sortedItems = [...groupItems].sort((a, b) => Number(a.checked) - Number(b.checked))
+    groups.push({
+      key,
+      storeLabel: key === '__other__' ? otherLabel : key,
+      hasUnchecked: sortedItems.some((item) => !item.checked),
+      items: sortedItems,
+    })
+  }
+
+  return groups.sort((a, b) => {
+    if (a.hasUnchecked !== b.hasUnchecked) {
+      return a.hasUnchecked ? -1 : 1
+    }
+    if (a.key === '__other__' && b.key !== '__other__') return 1
+    if (b.key === '__other__' && a.key !== '__other__') return -1
+    return 0
+  })
+}

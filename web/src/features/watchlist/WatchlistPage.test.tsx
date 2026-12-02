@@ -1,0 +1,132 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider } from '../../components/AppShellContext'
+import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { createI18nInstance } from '../../i18n'
+import { addGuestKeywordWatch, addGuestProductWatch } from '../../lib/guest-store'
+import { createWebQueryClient } from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+import { WatchlistPage } from './WatchlistPage'
+
+async function renderWatchlist(urlPath = '/watchlist') {
+  const queryClient = createWebQueryClient()
+  const history = createMemoryHistory({ initialEntries: [urlPath] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+  const i18n = createI18nInstance('id')
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <RouterContextProvider router={router}>
+            <WatchlistPage />
+          </RouterContextProvider>
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+describe('WatchlistPage', () => {
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.localStorage.clear()
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    })
+  })
+
+  it('adds, deduplicates, deletes with undo in guest mode without push-alert toggles', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [OFFER_SANIA],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(screen.getByText('Tersimpan di perangkat ini')).toBeInTheDocument()
+    expect(screen.queryByText(/Saat harga turun/i)).not.toBeInTheDocument()
+
+    const input = screen.getByPlaceholderText(/Tambah kata kunci/i)
+    fireEvent.change(input, { target: { value: '  Sania  ' } })
+    fireEvent.click(screen.getByRole('button', { name: /Tambah pantauan/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Sania')).toBeInTheDocument()
+    })
+
+    // Duplicate keyword does not add a second item
+    fireEvent.change(input, { target: { value: 'sania' } })
+    fireEvent.click(screen.getByRole('button', { name: /Tambah pantauan/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/sudah ada di daftar pantauanmu/i)).toBeInTheDocument()
+    })
+
+    // Delete shows undo toast and Undo restores the keyword
+    fireEvent.click(screen.getByRole('button', { name: /Hapus Sania/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Pantauan dihapus')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Urungkan/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Sania')).toBeInTheDocument()
+    })
+  })
+
+  it('shows honest offline notice for guest matches instead of fake zero counts', async () => {
+    addGuestKeywordWatch('minyak goreng')
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+
+    await renderWatchlist()
+
+    expect(screen.getByText('minyak goreng')).toBeInTheDocument()
+    expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
+    expect(
+      screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
+    ).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('0 promo aktif saat ini')).not.toBeInTheDocument()
+  })
+})
