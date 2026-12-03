@@ -12,7 +12,7 @@
     "live-r2-check": "bun src/entrypoints/live-r2-check/main.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1179.0",
+    "@aws-sdk/client-s3": "3.1180.0",
     "@hono/standard-validator": "0.4.1",
     "hono": "4.13.23",
     "hono-openapi": "1.6.0",
