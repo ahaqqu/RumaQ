@@ -229,7 +229,7 @@ export function HomePage({ search = {} }: HomePageProps) {
             <button
               type="button"
               onClick={() => setRangeModalOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
             >
               <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
               <span>{rangeLabel}</span>
@@ -266,14 +266,14 @@ export function HomePage({ search = {} }: HomePageProps) {
           <div className="mt-3.5 flex flex-wrap gap-2">
             <Link
               to="/promos"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-berry px-3 text-[11.5px] font-extrabold text-white transition-colors hover:bg-berry-hi"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-berry px-3 text-[11.5px] font-extrabold text-white transition-colors hover:bg-berry-hi"
             >
               <Tag className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('home.seeAllPromos')}</span>
             </Link>
             <Link
               to="/campaigns"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gold px-3 text-[11.5px] font-extrabold text-[#2A1A02] transition-colors hover:bg-gold/90"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-gold px-3 text-[11.5px] font-extrabold text-[#2A1A02] transition-colors hover:bg-gold/90"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('home.seeBrochures')}</span>
@@ -281,7 +281,7 @@ export function HomePage({ search = {} }: HomePageProps) {
             {isClient ? (
               <Link
                 to={uncheckedShoppingCount > 0 ? '/shopping' : '/watchlist'}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/[0.12] px-3 text-[11.5px] font-extrabold text-ink-on-dark transition-colors hover:bg-white/20"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.12] px-3 text-[11.5px] font-extrabold text-ink-on-dark transition-colors hover:bg-white/20"
               >
                 {uncheckedShoppingCount > 0 ? (
                   <>

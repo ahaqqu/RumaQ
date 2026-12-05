@@ -85,14 +85,14 @@ export function AppShell({ children }: AppShellProps) {
                     <Link
                       to="/watchlist"
                       aria-label={t('nav.watchlist')}
-                      className="grid h-10 w-10 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
+                      className="grid h-11 w-11 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
                     >
                       <Bookmark className="h-5 w-5" aria-hidden="true" />
                     </Link>
                     <Link
                       to="/profile"
                       aria-label={t('nav.profile')}
-                      className="grid h-10 w-10 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
+                      className="grid h-11 w-11 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
                     >
                       <User className="h-5 w-5" aria-hidden="true" />
                     </Link>

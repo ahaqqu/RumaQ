@@ -42,12 +42,13 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       if (vp.isMobile) {
         const mobileNav = page.getByRole('navigation', { name: 'Navigasi bawah' })
         await expect(mobileNav).toBeVisible()
-        for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Profil']) {
+        for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Brosur']) {
           await expect(mobileNav.getByRole('link', { name: label })).toBeVisible()
         }
 
         const gridCols = await mobileNav.evaluate((el) => {
-          const tpl = window.getComputedStyle(el).gridTemplateColumns
+          const grid = el.firstElementChild ?? el
+          const tpl = window.getComputedStyle(grid).gridTemplateColumns
           return tpl.trim().split(/\s+/).length
         })
         expect(gridCols).toBe(5)
@@ -82,13 +83,18 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       }
 
       if (vp.width >= 1024) {
-        const sidebar = page.locator('aside[aria-label="Navigasi utama"]')
-        await expect(sidebar).toBeVisible()
-        const sidebarBox = await sidebar.boundingBox()
-        expect(sidebarBox?.width ?? 0).toBeGreaterThanOrEqual(220)
+        // One centred 520px column at every breakpoint: no desktop sidebar.
+        await expect(page.locator('aside[aria-label="Navigasi utama"]')).toHaveCount(0)
         const mainBox = await page.locator('main#main-content').boundingBox()
-        expect(mainBox?.width ?? 0).toBeGreaterThan(600)
-        await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toBeHidden()
+        expect(mainBox?.width ?? 0).toBeLessThanOrEqual(521)
+        const centerDelta = await page.evaluate(() => {
+          const el = document.querySelector('main#main-content')
+          if (!el) return Number.POSITIVE_INFINITY
+          const rect = el.getBoundingClientRect()
+          return Math.abs((rect.left + rect.right) / 2 - window.innerWidth / 2)
+        })
+        expect(centerDelta).toBeLessThan(2)
+        await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toBeVisible()
       }
     })
   }

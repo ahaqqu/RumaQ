@@ -106,7 +106,7 @@ export function OfferTile({
           aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
           onClick={() => onToggleShopping(offer)}
           className={cn(
-            'absolute right-2.5 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-[11px] border shadow-[0_3px_10px_rgba(33,28,25,0.12)] transition-colors',
+            'absolute right-2.5 top-2.5 z-10 grid h-11 w-11 place-items-center rounded-[12px] border shadow-[0_3px_10px_rgba(33,28,25,0.12)] transition-colors',
             inShopping
               ? 'border-berry bg-berry text-white'
               : 'border-ink/10 bg-white/95 text-ink hover:bg-surface'
