@@ -3,6 +3,7 @@ import {
   CAMPAIGN_CURRENT_ID,
   CAMPAIGN_ENDED_ID,
   CAMPAIGN_UPCOMING_ID,
+  REGION_SBY_ID,
   gotoWithLocale,
 } from './helpers'
 
@@ -14,12 +15,11 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByRole('button', { name: /\+ Belanja/i })).toHaveCount(0)
   })
 
-  test('2. one: shows 1 verified offer and single-store Harga Superindo claim', async ({
-    page,
-  }) => {
+  test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=one', 'id')
-    await expect(page.getByRole('heading', { name: '1 penawaran terverifikasi' })).toBeVisible()
-    await expect(page.getByText('Harga Superindo').first()).toBeVisible()
+    await expect(page.getByTestId('verified-offer-count')).toHaveText('1')
+    await expect(page.getByText('promo terverifikasi').first()).toBeVisible()
+    await expect(page.getByText('Superindo').first()).toBeVisible()
     await expect(page.getByText(/Termurah dari/i)).toHaveCount(0)
   })
 
@@ -65,14 +65,12 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     expect(mainText).not.toMatch(/-\d+%/)
   })
 
-  test('7. member: renders separate Harga umum and Harga member rows + Khusus member', async ({
-    page,
-  }) => {
+  test('7. member: renders the member price for the active price preference', async ({ page }) => {
     await gotoWithLocale(page, '/promos?fixture=member', 'id')
     await expect(page.getByText('Ultra Milk').first()).toBeVisible()
-    await expect(page.getByText('Harga umum').first()).toBeVisible()
-    await expect(page.getByText('Harga member').first()).toBeVisible()
-    await expect(page.getByText('Khusus member').first()).toBeVisible()
+    await expect(page.getByText('Member', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Harga umum')).toHaveCount(0)
+    await expect(page.getByText('Khusus member')).toHaveCount(0)
   })
 
   test('8. multi-buy: displays bundle quantity and derived unit pricing', async ({ page }) => {
@@ -112,13 +110,10 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByText(/Perlu dicek ulang/i).first()).toBeVisible()
   })
 
-  test('13. two-region: switches between Jabodetabek-Palembang and Surabaya-Jawa Timur', async ({
+  test('13. two-region: scopes to Surabaya-Jawa Timur through the region URL state', async ({
     page,
   }) => {
-    await gotoWithLocale(page, '/promos?fixture=two-region', 'id')
-    const regionSelect = page.locator('#promos-region-select')
-    await expect(regionSelect).toBeVisible()
-    await regionSelect.selectOption({ label: 'Surabaya-Jawa Timur' })
+    await gotoWithLocale(page, `/promos?fixture=two-region&region=${REGION_SBY_ID}`, 'id')
     await expect(page.getByText('Kapal Api').first()).toBeVisible()
     await expect(page.getByText('Superindo Surabaya').first()).toBeVisible()
   })
@@ -127,7 +122,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=partial-total', 'id')
-    await expect(page.getByText(/\+ 2 item tanpa harga terverifikasi/i)).toBeVisible()
+    await expect(page.getByText(/\+ 2 barang tanpa harga terverifikasi/i)).toBeVisible()
   })
 
   test('15. offline: shows honest offline notice', async ({ page }) => {

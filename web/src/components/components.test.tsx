@@ -135,7 +135,6 @@ describe('shared UI primitives', () => {
   it('OfferCard enforces truth claims, missing-image fallback, null-category omission, and action triggers', async () => {
     const Wrapper = await createRouterWrapper()
     const onToggleShopping = vi.fn()
-    const onToggleWatch = vi.fn()
 
     const { rerender } = render(
       <Wrapper>
@@ -144,21 +143,17 @@ describe('shared UI primitives', () => {
           enabledPublicStoreCount={1}
           isCheapestAcrossStores
           onToggleShopping={onToggleShopping}
-          onToggleWatch={onToggleWatch}
         />
       </Wrapper>
     )
 
     expect(screen.getByText('Sania')).toBeInTheDocument()
-    expect(screen.getByText('Harga Superindo')).toBeInTheDocument()
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
     expect(screen.getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /\+ Belanja/i }))
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
-
-    fireEvent.click(screen.getByRole('button', { name: /Pantau/i }))
-    expect(onToggleWatch).toHaveBeenCalledWith(OFFER_SANIA)
 
     rerender(
       <Wrapper>
@@ -284,11 +279,10 @@ describe('shared UI primitives', () => {
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
-    expect(screen.getAllByText('Beranda').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Promo').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Favorit').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Belanja').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Profil').length).toBeGreaterThanOrEqual(1)
+    // Icon-only tabs keep their accessible names.
+    for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Brosur']) {
+      expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
+    }
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

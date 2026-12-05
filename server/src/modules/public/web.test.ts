@@ -140,6 +140,7 @@ function createStubLoaders(opts: {
       nextTransitionAt: opts.nextTransitionAt,
       lastCheckedAt: null,
       verifiedOfferCount: offers.length,
+      productCount: new Set(offers.map((offer) => offer.product.id)).size,
     },
     endingSoon: offers,
     newlyApproved: offers,

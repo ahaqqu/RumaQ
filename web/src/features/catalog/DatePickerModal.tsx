@@ -4,14 +4,24 @@ import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
-import { formatWibDate } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDayMonth } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
+
+export interface DateRange {
+  from?: string
+  to?: string
+}
 
 export interface DatePickerModalProps {
   open: boolean
-  selectedDate: string | undefined
+  /** Single-date mode value. */
+  selectedDate?: string
+  /** Range mode value: one tap is a single day, two taps a span. */
+  selectedRange?: DateRange
+  rangeMode?: boolean
   referenceDate?: string
-  onSelectDate: (isoDate: string | undefined) => void
+  onSelectDate?: (isoDate: string | undefined) => void
+  onSelectRange?: (range: DateRange) => void
   onClose: () => void
 }
 
@@ -38,34 +48,61 @@ function toIsoDate(year: number, monthIndex: number, day: number): string {
   return `${year}-${mm}-${dd}`
 }
 
+function todayJakarta(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
 const WEEKDAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 /**
- * Accessible calendar modal with >=44px day cells and 1-tap reset to all active promos.
+ * Accessible calendar modal with >=44px day cells. Single mode picks one day;
+ * range mode follows the prototype: first tap sets a day, second tap extends it
+ * to a span (tapping before the start swaps the ends).
  */
 export function DatePickerModal({
   open,
   selectedDate,
+  selectedRange,
+  rangeMode = false,
   referenceDate,
   onSelectDate,
+  onSelectRange,
   onClose,
 }: DatePickerModalProps) {
   const { i18n } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
 
+  const anchor = rangeMode ? (selectedRange?.from ?? selectedRange?.to) : selectedDate
   const [cursor, setCursor] = useState<{ year: number; month: number }>(() =>
-    parseYearMonth(selectedDate ?? referenceDate)
+    parseYearMonth(anchor ?? referenceDate)
   )
   const [draftDate, setDraftDate] = useState<string | undefined>(selectedDate)
-  const [mirroredSelected, setMirroredSelected] = useState<string | undefined>(selectedDate)
+  const [draftFrom, setDraftFrom] = useState<string | undefined>(selectedRange?.from)
+  const [draftEnd, setDraftEnd] = useState<string | undefined>(selectedRange?.to)
+  const [mirrored, setMirrored] = useState({
+    date: selectedDate,
+    from: selectedRange?.from,
+    to: selectedRange?.to,
+  })
 
-  if (selectedDate !== mirroredSelected) {
-    setMirroredSelected(selectedDate)
+  if (
+    mirrored.date !== selectedDate ||
+    mirrored.from !== selectedRange?.from ||
+    mirrored.to !== selectedRange?.to
+  ) {
+    setMirrored({ date: selectedDate, from: selectedRange?.from, to: selectedRange?.to })
     setDraftDate(selectedDate)
-    if (selectedDate) {
-      setCursor(parseYearMonth(selectedDate))
+    setDraftFrom(selectedRange?.from)
+    setDraftEnd(selectedRange?.to)
+    if (anchor) {
+      setCursor(parseYearMonth(anchor))
     }
   }
 
@@ -86,14 +123,81 @@ export function DatePickerModal({
     })
   }
 
+  const selectDay = (iso: string) => {
+    if (!rangeMode) {
+      setDraftDate(iso)
+      return
+    }
+    // No start yet, or a span is already complete: begin a new selection.
+    if (!draftFrom || draftEnd !== undefined) {
+      setDraftFrom(iso)
+      setDraftEnd(undefined)
+      return
+    }
+    if (iso < draftFrom) {
+      setDraftEnd(draftFrom)
+      setDraftFrom(iso)
+      return
+    }
+    setDraftEnd(iso)
+  }
+
+  const today = todayJakarta()
+  const isTodayPreset = draftFrom === today && draftEnd === today
+
+  const summaryText = rangeMode
+    ? draftFrom === undefined
+      ? undefined
+      : draftEnd !== undefined && draftEnd !== draftFrom
+        ? `${formatWibDayMonth(draftFrom, locale)} – ${formatWibDayMonth(draftEnd, locale)}`
+        : formatWibDate(draftFrom, locale)
+    : draftDate
+      ? formatWibDate(draftDate, locale)
+      : undefined
+
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
-      title={copy.promosDateModalTitle}
-      description={copy.promosDateModalDesc}
+      title={rangeMode ? copy.promosDateRangeTitle : copy.promosDateModalTitle}
+      description={rangeMode ? copy.promosDateRangeDesc : copy.promosDateModalDesc}
     >
       <div className="space-y-4">
+        {rangeMode ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftFrom(undefined)
+                setDraftEnd(undefined)
+              }}
+              className={cn(
+                'inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-bold transition-colors',
+                draftFrom === undefined
+                  ? 'border-berry bg-berry text-white'
+                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+              )}
+            >
+              {copy.promosAllActive}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftFrom(today)
+                setDraftEnd(today)
+              }}
+              className={cn(
+                'inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-bold transition-colors',
+                isTodayPreset
+                  ? 'border-berry bg-berry text-white'
+                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+              )}
+            >
+              {copy.promosToday}
+            </button>
+          </div>
+        ) : null}
+
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -126,19 +230,27 @@ export function DatePickerModal({
           {Array.from({ length: daysInMonth }, (_, idx) => {
             const day = idx + 1
             const iso = toIsoDate(cursor.year, cursor.month, day)
-            const isSelected = draftDate === iso
+            const isEdge = rangeMode ? iso === draftFrom || iso === draftEnd : draftDate === iso
+            const inRange =
+              rangeMode &&
+              draftFrom !== undefined &&
+              draftEnd !== undefined &&
+              iso > draftFrom &&
+              iso < draftEnd
             return (
               <button
                 key={iso}
                 type="button"
                 aria-label={formatWibDate(iso, locale)}
-                aria-pressed={isSelected}
-                onClick={() => setDraftDate(iso)}
+                aria-pressed={isEdge}
+                onClick={() => selectDay(iso)}
                 className={cn(
                   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-xs font-bold tabular-nums transition-colors',
-                  isSelected
+                  isEdge
                     ? 'bg-berry text-white'
-                    : 'border border-transparent bg-surface-2/60 text-ink hover:border-line-control hover:bg-surface-2'
+                    : inRange
+                      ? 'bg-berry/12 text-ink'
+                      : 'border border-transparent bg-surface-2/60 text-ink hover:border-line-control hover:bg-surface-2'
                 )}
               >
                 {day}
@@ -147,9 +259,11 @@ export function DatePickerModal({
           })}
         </div>
 
-        {draftDate ? (
+        {summaryText ? (
           <p className="text-xs font-semibold text-ink-2">
-            {copy.promosSelectedDateLabel(formatWibDate(draftDate, locale))}
+            {rangeMode
+              ? copy.promosSelectedRangeLabel(summaryText)
+              : copy.promosSelectedDateLabel(summaryText)}
           </p>
         ) : null}
 
@@ -157,7 +271,11 @@ export function DatePickerModal({
           <button
             type="button"
             onClick={() => {
-              onSelectDate(undefined)
+              if (rangeMode) {
+                onSelectRange?.({})
+              } else {
+                onSelectDate?.(undefined)
+              }
               onClose()
             }}
             className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
@@ -167,7 +285,11 @@ export function DatePickerModal({
           <button
             type="button"
             onClick={() => {
-              onSelectDate(draftDate)
+              if (rangeMode) {
+                onSelectRange?.({ from: draftFrom, to: draftEnd })
+              } else {
+                onSelectDate?.(draftDate)
+              }
               onClose()
             }}
             className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-xs font-bold text-white hover:bg-berry-deep"

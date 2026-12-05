@@ -574,6 +574,7 @@ export interface operations {
                             nextTransitionAt: string;
                             lastCheckedAt: string | null;
                             verifiedOfferCount: number;
+                            productCount: number;
                         };
                         endingSoon: {
                             offerId: string;

@@ -27,9 +27,9 @@ describe('truth-formatters', () => {
   })
 
   it('never claims cheapest when fewer than 2 public stores are covered', () => {
-    expect(formatPriceClaim(1, true, 'Superindo', 'id')).toBe('Harga Superindo')
-    expect(formatPriceClaim(1, true, 'Superindo', 'en')).toBe('Superindo price')
-    expect(formatPriceClaim(2, false, 'Superindo', 'id')).toBe('Harga Superindo')
+    expect(formatPriceClaim(1, true, 'Superindo', 'id')).toBe('Superindo')
+    expect(formatPriceClaim(1, true, 'Superindo', 'en')).toBe('Superindo')
+    expect(formatPriceClaim(2, false, 'Superindo', 'id')).toBe('Superindo')
     expect(formatPriceClaim(2, true, 'Superindo', 'id')).toBe('Termurah dari 2 toko yang tercakup')
     expect(formatPriceClaim(3, true, 'Superindo', 'en')).toBe('Lowest among 3 covered stores')
   })

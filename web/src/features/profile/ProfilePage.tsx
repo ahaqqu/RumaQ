@@ -27,6 +27,7 @@ import {
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
+import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
 
@@ -52,6 +53,7 @@ function triggerJsonDownload(filename: string, data: unknown): void {
 
 export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProps) {
   const { i18n, t } = useTranslation()
+  const isMember = useIsMember()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const { regionId, setRegionId, setLocale, activeFixture } = useAppShell()
   const queryClient = useQueryClient()
@@ -445,6 +447,39 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                 English
               </button>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-bold text-ink-2">{t('profile.memberLabel')}</span>
+            <div role="group" aria-label={t('profile.memberLabel')} className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={isMember}
+                onClick={() => setMemberPreference(true)}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  isMember
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                {t('profile.memberOn')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!isMember}
+                onClick={() => setMemberPreference(false)}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  !isMember
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                {t('profile.memberOff')}
+              </button>
+            </div>
+            <p className="text-[11px] font-medium text-ink-3">{t('profile.memberHint')}</p>
           </div>
         </div>
       </section>

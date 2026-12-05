@@ -69,14 +69,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByText(/Sania/)).not.toBeInTheDocument()
   })
 
-  it('renders single offer on / with Harga Superindo and never Termurah', async () => {
+  it('renders single offer on / with the store name and never Termurah', async () => {
     renderCatalogRoute('/?fixture=one')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Harga Superindo').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Superindo').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
   })
 
-  it('persists + Belanja and Pantau actions to guest store without importing P3-8', async () => {
+  it('persists + Belanja actions to guest store without importing P3-8', async () => {
     renderCatalogRoute('/?fixture=one')
     const addBtns = await screen.findAllByRole('button', { name: /\+ Belanja/i })
     fireEvent.click(addBtns[0])
@@ -87,14 +87,6 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       const parsed = JSON.parse(raw as string)
       expect(parsed.shoppingList.items).toHaveLength(1)
       expect(parsed.shoppingList.items[0].offerId).toBe(OFFER_SANIA.offerId)
-    })
-
-    const watchBtns = screen.getAllByRole('button', { name: /Pantau/i })
-    fireEvent.click(watchBtns[0])
-    await waitFor(() => {
-      const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
-      expect(parsed.watchlistItems).toHaveLength(1)
-      expect(parsed.watchlistItems[0].productId).toBe(OFFER_SANIA.product.id)
     })
   })
 
@@ -150,16 +142,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('handles /promos with null-category included in Semua, no-reference, member, multi-buy, quantity-cap, and no-filter-result reset', async () => {
-    renderCatalogRoute('/promos?fixture=null-category')
+    const { unmount } = renderCatalogRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365')).toBeInTheDocument()
     expect(screen.getByText('Sania')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
+    unmount()
 
-    const promosInput = document.getElementById('promos-search-input') as HTMLInputElement
-    fireEvent.change(promosInput, {
-      target: { value: 'tidakadabarangini' },
-    })
-    fireEvent.submit(promosInput.form as HTMLFormElement)
+    // The shell owns global search now, so a no-result query arrives through the URL.
+    renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini')
     expect(
       await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
     ).toBeInTheDocument()
@@ -175,12 +165,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     unmount()
 
     const memberRender = renderCatalogRoute('/promos?fixture=member')
-    expect((await screen.findAllByText('Harga member')).length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('Khusus member').length).toBeGreaterThanOrEqual(2)
+    expect((await screen.findAllByText('Member')).length).toBeGreaterThanOrEqual(2)
     memberRender.unmount()
 
     const multiRender = renderCatalogRoute('/promos?fixture=multi-buy')
-    expect(await screen.findByText('Beli 2 · Rp 30.000')).toBeInTheDocument()
+    expect(await screen.findByText('Beli 2')).toBeInTheDocument()
     multiRender.unmount()
 
     const capRender = renderCatalogRoute('/promos?fixture=quantity-cap')
@@ -491,8 +480,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     renderCatalogRoute('/promos')
     expect(await screen.findAllByText('Termurah dari 3 toko yang tercakup')).toHaveLength(1)
-    expect(screen.getByText('Harga Pasar Segar')).toBeInTheDocument()
-    expect(screen.getByText('Harga Toko Member')).toBeInTheDocument()
+    expect(screen.getByText('Pasar Segar')).toBeInTheDocument()
+    expect(screen.getByText('Toko Member')).toBeInTheDocument()
   })
 
   it('reactively loads signed-in watchlists for Dari Pantauanmu and never falls back to guest localStorage (A2 regression)', async () => {

@@ -108,7 +108,7 @@ export function formatShoppingListForWhatsApp(input: {
     lines.push(
       locale === 'en'
         ? `+ ${summary.unpricedCount} items without verified price (not included)`
-        : `+ ${summary.unpricedCount} item tanpa harga terverifikasi (belum termasuk)`
+        : `+ ${summary.unpricedCount} barang tanpa harga terverifikasi (belum termasuk)`
     )
   }
 

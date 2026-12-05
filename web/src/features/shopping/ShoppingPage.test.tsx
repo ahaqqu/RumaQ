@@ -54,7 +54,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     expect(screen.getByText('Rp 78.700')).toBeInTheDocument()
     expect(
-      screen.getByText('+ 2 item tanpa harga terverifikasi (belum termasuk)')
+      screen.getByText('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
     expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
@@ -73,7 +73,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping?fixture=member')
     expect(screen.getAllByText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('Termasuk 1 item harga khusus member')).toBeInTheDocument()
+    expect(screen.getByText('Termasuk 1 barang harga khusus member')).toBeInTheDocument()
   })
 
   it('renders Harga belum tersedia (never Rp0) when all items are expired or unpriced', async () => {
@@ -192,7 +192,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(text).toContain('Rp 34.900')
     expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
-    expect(text).toContain('+ 1 item tanpa harga terverifikasi (belum termasuk)')
+    expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
   })
 
   it('hydrates guest catalog items with limit <= 50 and does not infer expired when pageInfo.hasMore is true', async () => {

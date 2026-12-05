@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Bookmark, Check, Package, Plus } from 'lucide-react'
+import { Check, Package, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
+import { retailerAccent } from '../lib/retailer-accent'
 import { formatPriceClaim, formatWibDateRange } from '../lib/truth-formatters'
 import { ConditionBadges } from './ConditionBadges'
 
@@ -14,9 +15,7 @@ export interface OfferCardProps {
   isCheapestAcrossStores?: boolean
   muted?: boolean
   inShopping?: boolean
-  watched?: boolean
   onToggleShopping?: (offer: PublicOfferDto) => void
-  onToggleWatch?: (offer: PublicOfferDto) => void
   className?: string
 }
 
@@ -30,9 +29,7 @@ export function OfferCard({
   isCheapestAcrossStores = false,
   muted = false,
   inShopping = false,
-  watched = false,
   onToggleShopping,
-  onToggleWatch,
   className,
 }: OfferCardProps) {
   const { i18n, t } = useTranslation()
@@ -132,12 +129,24 @@ export function OfferCard({
         <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
           <span
             className={cn(
-              'font-bold',
+              'inline-flex items-center gap-1.5 font-bold',
               enabledPublicStoreCount >= 2 && isCheapestAcrossStores
                 ? 'rounded-full bg-emerald-soft px-2 py-0.5 text-emerald-ink'
-                : 'text-ink-2'
+                : ''
             )}
+            style={
+              enabledPublicStoreCount >= 2 && isCheapestAcrossStores
+                ? undefined
+                : { color: retailerAccent(offer.retailerSlug, offer.retailerName) }
+            }
           >
+            {enabledPublicStoreCount >= 2 && isCheapestAcrossStores ? null : (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: retailerAccent(offer.retailerSlug, offer.retailerName) }}
+              />
+            )}
             {storeLine}
           </span>
           <span className="font-medium text-ink-3">{validityLine}</span>
@@ -150,9 +159,9 @@ export function OfferCard({
             onClick={() => onToggleShopping?.(offer)}
             aria-pressed={inShopping}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
               inShopping
-                ? 'bg-emerald text-white'
+                ? 'bg-berry text-white'
                 : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
             )}
           >
@@ -167,28 +176,6 @@ export function OfferCard({
                 <span>{t('truth.addToShoppingShort')}</span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            disabled={!onToggleWatch}
-            onClick={() => onToggleWatch?.(offer)}
-            aria-pressed={watched}
-            aria-label={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
-            className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-              watched
-                ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
-                : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-            )}
-          >
-            <Bookmark
-              className={cn('h-4 w-4 shrink-0', watched && 'fill-current')}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">
-              {watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
-            </span>
           </button>
         </div>
       </div>

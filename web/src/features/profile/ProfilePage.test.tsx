@@ -81,7 +81,7 @@ describe('ProfilePage', () => {
     await renderProfile()
 
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
-    const signInLink = screen.getByRole('link', { name: /Masuk dengan AutQ/i })
+    const signInLink = screen.getByRole('link', { name: /Login dengan AutQ/i })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fprofile')
 
     // Zero household modules or admin link in guest mode
@@ -92,7 +92,7 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hapus data lokal perangkat ini/i }))
     expect(
       screen.getByText(
-        'Tindakan ini akan menghapus 1 item pantauan dan 1 barang daftar belanja yang tersimpan di perangkat ini.'
+        'Tindakan ini akan menghapus 1 pantauan dan 1 barang daftar belanja yang tersimpan di perangkat ini.'
       )
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
@@ -159,7 +159,7 @@ describe('ProfilePage', () => {
     expect(importSpy).toHaveBeenCalledTimes(1)
 
     // Logout calls POST /account/logout, clears queryClient, and keeps local guest store intact
-    fireEvent.click(screen.getByRole('button', { name: /Keluar/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
     await waitFor(() => {
       expect(clearSpy).toHaveBeenCalled()
     })

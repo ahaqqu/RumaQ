@@ -41,7 +41,7 @@ describe('renderPublicPage SSR', () => {
     expect(result.html).toContain('<html lang="id">')
     expect(result.html).toContain('<meta name="theme-color" content="#FAF6F0" />')
     expect(result.html).toContain('<title>RumaQ &lt;Home&gt;</title>')
-    expect(result.html).toContain('4 promo terverifikasi aktif')
+    expect(result.html).toContain('promo terverifikasi')
     expect(result.html).toContain('/assets/index-abc123.css')
     expect(result.html).toContain('/assets/index-abc123.js')
     expect(result.html).toContain('id="__RUMAQ_SSR_STATE__"')

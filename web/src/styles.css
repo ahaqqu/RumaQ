@@ -79,6 +79,19 @@ body {
   outline-offset: 2px;
 }
 
+/* The espresso search bar owns its own dark surface: no berry box while typing. */
+.search-field:focus-visible {
+  outline: none;
+  caret-color: var(--gold);
+}
+
+/* Kill Chrome's default blue clear affordance; the shell renders its own. */
+.search-field::-webkit-search-cancel-button,
+.search-field::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
