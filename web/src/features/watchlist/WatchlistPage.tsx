@@ -1,20 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  Bookmark,
-  CheckCircle2,
-  HardDrive,
-  Plus,
-  Search,
-  Trash2,
-  Undo2,
-  WifiOff,
-  X,
-} from 'lucide-react'
+import { Bell, Bookmark, CheckCircle2, Plus, Search, Trash2, Undo2, WifiOff, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { PriceDisplay } from '../../components/PriceDisplay'
+import { StoreBadge } from '../../components/StoreBadge'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
@@ -33,7 +24,7 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-store'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
-import { formatPriceClaim, formatWibDateRange } from '../../lib/truth-formatters'
+import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
 
@@ -75,6 +66,53 @@ function WatchOfferPreviewRow({ offer, locale }: { offer: PublicOfferDto; locale
   )
 }
 
+/** Cheapest offer for a watched product; product watches show this summary instead of a list. */
+function WatchBestOffer({ offers, locale }: { offers: PublicOfferDto[]; locale: AppLocale }) {
+  const { t } = useTranslation()
+  const best = offers.reduce<PublicOfferDto | null>((current, offer) => {
+    const amount = Number(offer.prices[0]?.amount ?? Number.NaN)
+    if (!Number.isFinite(amount)) return current
+    const currentAmount = current
+      ? Number(current.prices[0]?.amount ?? Number.NaN)
+      : Number.POSITIVE_INFINITY
+    return Number.isFinite(currentAmount) && currentAmount <= amount ? current : offer
+  }, null)
+
+  if (!best) return null
+
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-bg/60 px-3 py-2.5">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <StoreBadge
+            retailerSlug={best.retailerSlug}
+            retailerName={best.retailerName}
+            label={best.storeName}
+          />
+          <p className="mt-1.5 truncate text-[11px] font-semibold text-ink-2">
+            {t('watchlist.validUntil', {
+              date: formatWibDate(best.validUntilInclusive, locale),
+            })}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.06em] text-ink-3">
+            {t('watchlist.bestPrice')}
+          </p>
+          <PriceDisplay amount={best.prices[0]?.amount ?? null} locale={locale} size="md" />
+        </div>
+      </div>
+      {offers.length > 1 ? (
+        <p className="mt-2 text-[11px] font-semibold text-ink-3">
+          {t('watchlist.availableAt', {
+            count: new Set(offers.map((offer) => offer.storeSourceId)).size,
+          })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 export function WatchlistPage() {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
@@ -83,6 +121,8 @@ export function WatchlistPage() {
 
   const { store: guestStore, storageError } = useGuestStore()
   const [keywordDraft, setKeywordDraft] = useState('')
+  const [guestInfoOpen, setGuestInfoOpen] = useState(false)
+  const guestInfoRef = useRef<HTMLDivElement | null>(null)
   const [formFeedback, setFormFeedback] = useState<{
     kind: 'info' | 'error'
     message: string
@@ -308,6 +348,28 @@ export function WatchlistPage() {
   const accountProductItems = accountItems.filter((item) => item.kind === 'product')
   const accountKeywordItems = accountItems.filter((item) => item.kind === 'keyword')
 
+  useEffect(() => {
+    if (!guestInfoOpen) {
+      return
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (guestInfoRef.current && !guestInfoRef.current.contains(event.target as Node)) {
+        setGuestInfoOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setGuestInfoOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [guestInfoOpen])
+
   const totalItemsCount = isSignedIn ? accountItems.length : guestStore.watchlistItems.length
 
   const firstGuestQueryError = !isSignedIn
@@ -325,12 +387,93 @@ export function WatchlistPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {t('watchlist.title')}
-        </h1>
-        <p className="text-sm text-ink-2">{t('watchlist.subtitle')}</p>
+      <header>
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {t('watchlist.title')}
+          </h1>
+          {!isSignedIn ? (
+            <div ref={guestInfoRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-label={t('watchlist.guestBanner')}
+                aria-haspopup="dialog"
+                aria-expanded={guestInfoOpen}
+                onClick={() => setGuestInfoOpen((prev) => !prev)}
+                className="grid h-10 w-10 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
+              >
+                <Bell className="h-5 w-5" aria-hidden="true" />
+              </button>
+              {guestInfoOpen ? (
+                <div
+                  role="dialog"
+                  aria-label={t('watchlist.guestBanner')}
+                  className="absolute right-0 top-full z-40 mt-2 w-[250px] rounded-2xl bg-[#211C19] p-4 text-ink-on-dark shadow-[0_20px_40px_rgba(20,16,14,0.45)]"
+                >
+                  <p className="text-xs font-extrabold text-white">{t('watchlist.guestBanner')}</p>
+                  <p className="mt-1.5 text-[11.5px] font-medium leading-relaxed text-ink-muted-dark">
+                    {t('watchlist.guestPopupBody')}
+                  </p>
+                  <a
+                    href="/account/signin?return_to=%2Fwatchlist"
+                    className="mt-3 inline-flex min-h-[34px] items-center rounded-full bg-berry px-3.5 text-[11px] font-extrabold text-white transition-colors hover:bg-berry-hi"
+                  >
+                    {t('watchlist.signInToSync')}
+                  </a>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </header>
+
+      {/* The title scrolls away; the add field stays floating. */}
+      <div className="sticky top-2 z-30 -mx-4 -mt-4 px-4">
+        <form
+          onSubmit={(e) => {
+            void handleAddKeyword(e)
+          }}
+        >
+          <div className="flex h-12 items-center gap-2.5 rounded-2xl bg-dark pl-3.5 pr-1.5 shadow-[0_8px_20px_rgba(33,28,25,0.14)]">
+            <Search
+              className="h-[18px] w-[18px] shrink-0 text-placeholder-dark"
+              aria-hidden="true"
+            />
+            <label htmlFor="watchlist-keyword-input" className="sr-only">
+              {t('watchlist.keywordPlaceholder')}
+            </label>
+            <input
+              id="watchlist-keyword-input"
+              type="text"
+              value={keywordDraft}
+              onChange={(e) => setKeywordDraft(e.target.value)}
+              placeholder={t('watchlist.keywordPlaceholder')}
+              maxLength={120}
+              className="search-field min-h-[40px] min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark"
+            />
+            <button
+              type="submit"
+              aria-label={t('watchlist.addKeyword')}
+              disabled={addAccountWatchMutation.isPending}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-berry text-white transition-colors hover:bg-berry-hi disabled:opacity-60"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+          {formFeedback ? (
+            <p
+              role="status"
+              className={
+                formFeedback.kind === 'error'
+                  ? 'mt-2 text-xs font-bold text-danger'
+                  : 'mt-2 text-xs font-semibold text-ink-2'
+              }
+            >
+              {formFeedback.message}
+            </p>
+          ) : null}
+        </form>
+      </div>
 
       {/* Honest storage mode banner */}
       {isSignedIn ? (
@@ -343,20 +486,7 @@ export function WatchlistPage() {
             <span>{t('watchlist.syncedBanner')}</span>
           </span>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-2 bg-surface px-4 py-3 text-sm">
-          <span className="inline-flex items-center gap-2 font-semibold text-ink-2">
-            <HardDrive className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-            <span>{t('watchlist.guestBanner')}</span>
-          </span>
-          <a
-            href="/account/signin?return_to=%2Fwatchlist"
-            className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-xs font-bold text-berry-deep underline decoration-berry-deep/40 underline-offset-4 hover:bg-berry-softer"
-          >
-            {t('watchlist.signInToSync')}
-          </a>
-        </div>
-      )}
+      ) : null}
 
       {storageError ? (
         <div
@@ -393,47 +523,6 @@ export function WatchlistPage() {
       ) : null}
 
       {/* Add keyword form */}
-      <form
-        onSubmit={(e) => {
-          void handleAddKeyword(e)
-        }}
-        className="rounded-2xl border border-line-2 bg-surface p-4"
-      >
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <label htmlFor="watchlist-keyword-input" className="sr-only">
-            {t('watchlist.keywordPlaceholder')}
-          </label>
-          <input
-            id="watchlist-keyword-input"
-            type="text"
-            value={keywordDraft}
-            onChange={(e) => setKeywordDraft(e.target.value)}
-            placeholder={t('watchlist.keywordPlaceholder')}
-            maxLength={120}
-            className="min-h-[48px] flex-1 rounded-xl border border-line-control bg-bg px-3.5 text-base font-medium text-ink placeholder:text-ink-3"
-          />
-          <button
-            type="submit"
-            disabled={addAccountWatchMutation.isPending}
-            className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep disabled:opacity-60"
-          >
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('watchlist.addKeyword')}</span>
-          </button>
-        </div>
-        {formFeedback ? (
-          <p
-            role="status"
-            className={
-              formFeedback.kind === 'error'
-                ? 'mt-2 text-xs font-bold text-danger'
-                : 'mt-2 text-xs font-semibold text-ink-2'
-            }
-          >
-            {formFeedback.message}
-          </p>
-        ) : null}
-      </form>
 
       {/* Undo toast */}
       {undoState ? (
@@ -552,23 +641,13 @@ export function WatchlistPage() {
                             </button>
                           </div>
 
-                          <div className="mt-3 space-y-2">
-                            {offers.length > 0 ? (
-                              offers
-                                .slice(0, 3)
-                                .map((offer) => (
-                                  <WatchOfferPreviewRow
-                                    key={offer.offerId}
-                                    offer={offer}
-                                    locale={locale}
-                                  />
-                                ))
-                            ) : (
-                              <p className="text-xs font-semibold text-ink-3">
-                                {t('watchlist.noMatchesInRegion')}
-                              </p>
-                            )}
-                          </div>
+                          {offers.length > 0 ? (
+                            <WatchBestOffer offers={offers} locale={locale} />
+                          ) : (
+                            <p className="mt-3 text-xs font-semibold text-ink-3">
+                              {t('watchlist.noMatchesInRegion')}
+                            </p>
+                          )}
                         </article>
                       )
                     })
@@ -615,35 +694,25 @@ export function WatchlistPage() {
                             </button>
                           </div>
 
-                          <div className="mt-3 space-y-2">
-                            {guestQueryOffline ? (
-                              <p className="text-xs font-semibold text-warn-ink">
-                                {t('watchlist.offlineMatchesNotice')}
-                              </p>
-                            ) : query?.isPending ? (
-                              <p className="text-xs font-medium text-ink-3">
-                                {t('states.loading.label')}
-                              </p>
-                            ) : query?.isError ? (
-                              <p className="text-xs font-semibold text-danger">
-                                {t('states.error5xx.title')}
-                              </p>
-                            ) : offers.length > 0 ? (
-                              offers
-                                .slice(0, 3)
-                                .map((offer) => (
-                                  <WatchOfferPreviewRow
-                                    key={offer.offerId}
-                                    offer={offer}
-                                    locale={locale}
-                                  />
-                                ))
-                            ) : (
-                              <p className="text-xs font-semibold text-ink-3">
-                                {t('watchlist.noMatchesInRegion')}
-                              </p>
-                            )}
-                          </div>
+                          {guestQueryOffline ? (
+                            <p className="mt-3 text-xs font-semibold text-warn-ink">
+                              {t('watchlist.offlineMatchesNotice')}
+                            </p>
+                          ) : query?.isPending ? (
+                            <p className="mt-3 text-xs font-medium text-ink-3">
+                              {t('states.loading.label')}
+                            </p>
+                          ) : query?.isError ? (
+                            <p className="mt-3 text-xs font-semibold text-danger">
+                              {t('states.error5xx.title')}
+                            </p>
+                          ) : offers.length > 0 ? (
+                            <WatchBestOffer offers={offers} locale={locale} />
+                          ) : (
+                            <p className="mt-3 text-xs font-semibold text-ink-3">
+                              {t('watchlist.noMatchesInRegion')}
+                            </p>
+                          )}
                         </article>
                       )
                     })}

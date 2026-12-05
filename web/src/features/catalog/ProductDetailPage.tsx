@@ -343,7 +343,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                         className={cn(
                           'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                           inShopping
-                            ? 'bg-emerald text-white'
+                            ? 'bg-berry-deep text-white'
                             : 'bg-berry text-white hover:bg-berry-deep'
                         )}
                       >

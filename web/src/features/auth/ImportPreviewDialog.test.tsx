@@ -154,13 +154,13 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
       '/watchlist'
     )
 
-    const link = screen.getByRole('link', { name: /Masuk dengan AutQ/i })
+    const link = screen.getByRole('link', { name: /Login dengan AutQ/i })
     expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
     expect(hasSignedInHint()).toBe(false)
     fireEvent.click(link)
     expect(hasSignedInHint()).toBe(true)
     expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
-    expect(screen.getByRole('link', { name: /Lanjut tanpa akun/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lanjut tanpa login/i })).toBeInTheDocument()
   })
 
   it('sanitizes malformed UUIDs, oversized arrays (>200), strings, and quantities in toGuestSnapshotDto', () => {

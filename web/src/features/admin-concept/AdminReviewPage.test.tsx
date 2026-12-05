@@ -83,12 +83,12 @@ describe('AdminReviewPage concept workbench', () => {
 
     await renderAdminReview('/admin/review')
 
-    const signInLink = await screen.findByRole('link', { name: /Masuk dengan AutQ/i })
+    const signInLink = await screen.findByRole('link', { name: /Login dengan AutQ/i })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin%2Freview')
 
     cleanup()
     await renderAdminRoute('/admin')
-    const adminIndexSignIn = await screen.findByRole('link', { name: /Masuk dengan AutQ/i })
+    const adminIndexSignIn = await screen.findByRole('link', { name: /Login dengan AutQ/i })
     expect(adminIndexSignIn).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin')
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
   })

@@ -73,7 +73,10 @@ describe('WatchlistPage', () => {
 
     await renderWatchlist()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Tersimpan di perangkat ini' }))
     expect(screen.getByText('Tersimpan di perangkat ini')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Login untuk sinkronisasi/i })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByText(/Saat harga turun/i)).not.toBeInTheDocument()
 
     const input = screen.getByPlaceholderText(/Tambah kata kunci/i)
@@ -96,7 +99,7 @@ describe('WatchlistPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Pantauan dihapus')).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('button', { name: /Urungkan/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Batal/i }))
     await waitFor(() => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })

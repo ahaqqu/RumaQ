@@ -410,6 +410,9 @@
                         },
                         "verifiedOfferCount": {
                           "type": "number"
+                        },
+                        "productCount": {
+                          "type": "number"
                         }
                       },
                       "required": [
@@ -419,7 +422,8 @@
                         "asOf",
                         "nextTransitionAt",
                         "lastCheckedAt",
-                        "verifiedOfferCount"
+                        "verifiedOfferCount",
+                        "productCount"
                       ]
                     },
                     "endingSoon": {

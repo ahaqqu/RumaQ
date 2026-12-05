@@ -10,6 +10,9 @@ export const PRODUCT_SANIA_ID = '01930000-0000-7000-8000-000000002001'
 export const PRODUCT_NO_REF_ID = '01930000-0000-7000-8000-000000002003'
 export const PRODUCT_MEMBER_ID = '01930000-0000-7000-8000-000000002004'
 
+export const REGION_JKT_ID = '01930000-0000-7000-8000-000000000101'
+export const REGION_SBY_ID = '01930000-0000-7000-8000-000000000102'
+
 export const GUEST_STORE_KEY = 'rumaq:v2:guest:v1'
 
 export async function seedGuestLocale(page: Page, locale: E2ELocale): Promise<void> {

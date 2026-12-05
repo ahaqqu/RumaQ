@@ -120,6 +120,8 @@ export interface PublicHomeResponse {
     nextTransitionAt: string
     lastCheckedAt: string | null
     verifiedOfferCount: number
+    /** Distinct products covered by the verified offers in this scope. */
+    productCount: number
   }
   endingSoon: PublicOffer[]
   newlyApproved: PublicOffer[]

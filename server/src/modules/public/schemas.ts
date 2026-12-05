@@ -198,6 +198,7 @@ export const publicHomeResponseSchema = v.object({
     nextTransitionAt: v.string(),
     lastCheckedAt: v.nullable(v.string()),
     verifiedOfferCount: v.number(),
+    productCount: v.number(),
   }),
   endingSoon: v.array(publicOfferSchema),
   newlyApproved: v.array(publicOfferSchema),

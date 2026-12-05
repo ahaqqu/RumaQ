@@ -74,6 +74,36 @@ export function formatWibDate(isoDate: string, locale: AppLocale): string {
   }).format(date)
 }
 
+/** Calendar days from the as-of date to the inclusive validity end; null once past. */
+export function daysLeftUntil(
+  untilInclusive: string,
+  asOf: string | null | undefined
+): number | null {
+  const end = Date.parse(`${untilInclusive}T00:00:00Z`)
+  const start = Date.parse(`${asOf ?? new Date().toISOString().slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(end) || Number.isNaN(start)) {
+    return null
+  }
+  const days = Math.round((end - start) / 86_400_000)
+  return days >= 0 ? days : null
+}
+
+/**
+ * Compact WIB calendar day, e.g. "28 Nov" — used for range labels where the
+ * year would repeat on both ends.
+ */
+export function formatWibDayMonth(isoDate: string, locale: AppLocale): string {
+  const date = parseIsoDateToJakartaNoon(isoDate)
+  if (!date) {
+    return isoDate
+  }
+  return new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
+    timeZone: JAKARTA_TZ,
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+}
+
 /**
  * Formats an instant timestamp in Asia/Jakarta (WIB), e.g. "28 Nov 2026, 09.15 WIB".
  */
@@ -169,7 +199,7 @@ export function formatPriceClaim(
       ? `Termurah dari ${enabledPublicStoreCount} toko yang tercakup`
       : `Lowest among ${enabledPublicStoreCount} covered stores`
   }
-  return locale === 'id' ? `Harga ${storeName}` : `${storeName} price`
+  return storeName
 }
 
 /**

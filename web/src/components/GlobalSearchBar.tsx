@@ -1,0 +1,66 @@
+import { useState, type FormEvent } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { ArrowRight, Search, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { cn } from '../lib/cn'
+
+export interface GlobalSearchBarProps {
+  className?: string
+}
+
+/** Dark espresso search field; submits into the promo explorer's `q` filter. */
+export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [searchDraft, setSearchDraft] = useState('')
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const trimmed = searchDraft.trim()
+    void navigate({
+      to: '/promos',
+      search: trimmed ? { q: trimmed } : undefined,
+    })
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className={cn(
+        'flex h-12 items-center gap-2.5 rounded-2xl bg-dark pl-3.5 pr-1.5 shadow-[0_8px_20px_rgba(33,28,25,0.14)]',
+        className
+      )}
+    >
+      <Search className="h-[18px] w-[18px] shrink-0 text-placeholder-dark" aria-hidden="true" />
+      <label htmlFor="global-search-input" className="sr-only">
+        {t('nav.searchPlaceholder')}
+      </label>
+      <input
+        id="global-search-input"
+        type="search"
+        value={searchDraft}
+        onChange={(event) => setSearchDraft(event.target.value)}
+        placeholder={t('nav.searchPlaceholder')}
+        autoComplete="off"
+        className="search-field min-h-[40px] min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark"
+      />
+      {searchDraft ? (
+        <button
+          type="button"
+          onClick={() => setSearchDraft('')}
+          aria-label={t('nav.clearSearch')}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-dark-2 text-ink-muted-dark transition-colors hover:text-white"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
+      <button
+        type="submit"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-berry text-white transition-colors hover:bg-berry-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+      >
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">{t('nav.searchSubmit')}</span>
+      </button>
+    </form>
+  )
+}

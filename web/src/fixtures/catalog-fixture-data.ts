@@ -360,6 +360,7 @@ export function buildHome(
     regionName?: string | null
     enabledPublicStoreCount?: number
     lastCheckedAt?: string | null
+    productCount?: number
   } = {}
 ): PublicHomeDto {
   return {
@@ -371,6 +372,7 @@ export function buildHome(
       nextTransitionAt: NEXT_TRANSITION_AT,
       lastCheckedAt: opts.lastCheckedAt !== undefined ? opts.lastCheckedAt : LAST_CHECKED_AT,
       verifiedOfferCount: offers.length,
+      productCount: opts.productCount ?? new Set(offers.map((offer) => offer.product.id)).size,
     },
     endingSoon: offers.slice(0, 6),
     newlyApproved: offers.slice(0, 6),

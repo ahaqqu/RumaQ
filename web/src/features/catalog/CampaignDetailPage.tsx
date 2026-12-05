@@ -12,6 +12,8 @@ import { usePersonalActions } from '../../lib/personal-actions'
 import { publicCampaignQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
 import { formatWibDateRange, formatWibDateTime } from '../../lib/truth-formatters'
 import { BrochureViewer } from './BrochureViewer'
+import { StoreBadge } from '../../components/StoreBadge'
+import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
@@ -132,8 +134,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     offers.find((o) => o.evidence.some((e) => e.sourceUrl !== null))?.evidence[0]?.sourceUrl ??
     null
 
+  const demoPages = demoBrochurePages(campaign.title)
+  const displayPages =
+    demoPages.length > 0
+      ? pages.map((page, index) => ({ ...page, url: demoPages[index] ?? page.url }))
+      : pages
   const isNonCurrent = status !== 'current' || isStaleFixture
-  const displayPageCount = pages.length > 0 ? pages.length : campaign.pageCount
+  const displayPageCount = displayPages.length > 0 ? displayPages.length : campaign.pageCount
 
   return (
     <div className="space-y-6">
@@ -151,12 +158,16 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       <header className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-ink-2">
-              {t('truth.scopeLine', {
-                store: campaign.storeName,
-                region: regionName ?? t('nav.allRegions'),
-              })}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreBadge
+                retailerSlug={campaign.retailerSlug}
+                retailerName={campaign.retailerName}
+                label={campaign.storeName}
+              />
+              <span className="text-xs font-bold text-ink-2">
+                {regionName ?? t('nav.allRegions')}
+              </span>
+            </div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
               {campaign.title}
             </h1>
@@ -269,9 +280,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                   isCheapestAcrossStores={isCheapestComparableOffer(offers, offer)}
                   muted={isNonCurrent}
                   inShopping={personal.isOfferInShopping(offer.offerId)}
-                  watched={personal.isProductWatched(offer.product.id)}
                   onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                  onToggleWatch={(item) => void personal.toggleProductWatch(item)}
                 />
               ))}
             </div>
@@ -290,7 +299,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             campaignTitle={campaign.title}
             storeName={campaign.storeName}
             retailerName={campaign.retailerName}
-            pages={pages}
+            pages={displayPages}
             officialSourceUrl={officialSourceUrl}
             activePageNo={activePageNo}
             onPageChange={(nextPageNo) => updateViewSearch({ view: 'brochure', page: nextPageNo })}

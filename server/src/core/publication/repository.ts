@@ -837,10 +837,13 @@ export async function getPublicHome(
     const predicate = currentOfferWhereSql(tx, { effectiveAsOf: clock.effectiveAsOf, regionId })
 
     const [countRow] = await tx`
-      select count(distinct pc.offer_id)::int as total
-      ${currentOfferFromSql(tx, false)}
+      select
+        count(distinct pc.offer_id)::int as total,
+        count(distinct ov.product_id)::int as products
+      ${currentOfferFromSql(tx, true)}
       where ${predicate}`
     const verifiedOfferCount = Number((countRow as { total: number }).total)
+    const productCount = Number((countRow as { products: number }).products)
 
     const endingRows = await tx`
       select pc.offer_id
@@ -891,6 +894,7 @@ export async function getPublicHome(
         nextTransitionAt: clock.nextTransitionAt,
         lastCheckedAt: scopeStats.lastCheckedAt,
         verifiedOfferCount,
+        productCount,
       },
       endingSoon,
       newlyApproved,

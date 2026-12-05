@@ -290,11 +290,13 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     )
     expect(homeRes.status).toBe(200)
     const homeBody = (await homeRes.json()) as {
-      scope: { verifiedOfferCount: number; regionName: string | null }
+      scope: { verifiedOfferCount: number; productCount: number; regionName: string | null }
       endingSoon: Array<{ offerId: string; validUntilInclusive: string }>
       campaigns: Array<{ title: string }>
     }
     expect(homeBody.scope.verifiedOfferCount).toBe(3)
+    // Three offers over three distinct products (milk, oil, rice).
+    expect(homeBody.scope.productCount).toBe(3)
     expect(homeBody.scope.regionName).toBe('Fixture Region')
     expect(homeBody.endingSoon[0]?.offerId).toBe(offer1.offerId)
     expect(homeBody.endingSoon[0]?.validUntilInclusive).toBe('2026-12-05')

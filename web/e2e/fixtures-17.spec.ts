@@ -3,6 +3,7 @@ import {
   CAMPAIGN_CURRENT_ID,
   CAMPAIGN_ENDED_ID,
   CAMPAIGN_UPCOMING_ID,
+  REGION_SBY_ID,
   gotoWithLocale,
 } from './helpers'
 
@@ -112,13 +113,10 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByText(/Perlu dicek ulang/i).first()).toBeVisible()
   })
 
-  test('13. two-region: switches between Jabodetabek-Palembang and Surabaya-Jawa Timur', async ({
+  test('13. two-region: scopes to Surabaya-Jawa Timur through the region URL state', async ({
     page,
   }) => {
-    await gotoWithLocale(page, '/promos?fixture=two-region', 'id')
-    const regionSelect = page.locator('#promos-region-select')
-    await expect(regionSelect).toBeVisible()
-    await regionSelect.selectOption({ label: 'Surabaya-Jawa Timur' })
+    await gotoWithLocale(page, `/promos?fixture=two-region&region=${REGION_SBY_ID}`, 'id')
     await expect(page.getByText('Kapal Api').first()).toBeVisible()
     await expect(page.getByText('Superindo Surabaya').first()).toBeVisible()
   })

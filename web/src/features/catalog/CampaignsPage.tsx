@@ -10,6 +10,9 @@ import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { publicCampaignsQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import { StoreBadge } from '../../components/StoreBadge'
+import { demoBrochureCover } from '../../lib/demo-brochures'
+import { daysLeftUntil } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
 import {
   filterCampaignsByRegion,
@@ -24,15 +27,20 @@ function CampaignSummaryCard({
   locale,
   failedUrls,
   onImageError,
+  asOf,
 }: {
   campaign: PublicCampaignSummaryDto
   locale: AppLocale
   failedUrls: ReadonlySet<string>
   onImageError: (url: string) => void
+  asOf?: string | null
 }) {
   const { t } = useTranslation()
   const copy = getCatalogCopy(locale)
-  const coverUrl = campaign.coverEvidence?.url ?? null
+  const coverUrl = demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url ?? null
+  const daysLeft = campaign.validUntilInclusive
+    ? daysLeftUntil(campaign.validUntilInclusive, asOf)
+    : null
   const showCover = Boolean(coverUrl) && (!coverUrl || !failedUrls.has(coverUrl))
 
   const statusPill = (() => {
@@ -98,7 +106,6 @@ function CampaignSummaryCard({
           <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-ink group-hover:text-berry-deep">
             {campaign.title}
           </h3>
-          <p className="text-xs font-bold text-ink-2">{campaign.storeName}</p>
           {campaign.validFrom && campaign.validUntilInclusive ? (
             <p className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
               <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -110,16 +117,31 @@ function CampaignSummaryCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2 font-semibold text-ink-2">
-          <span>{t('home.verifiedOffersCount', { count: campaign.verifiedOfferCount })}</span>
-          <span aria-hidden="true">·</span>
-          <span>{t('campaigns.pageCount', { count: campaign.pageCount })}</span>
+      <div className="mt-4 space-y-3 border-t border-line pt-3 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+            {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
+          </span>
+          {daysLeft !== null ? (
+            <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+              {t('home.daysLeft', { count: daysLeft })}
+            </span>
+          ) : null}
+          <span className="text-[10px] font-semibold text-ink-3">
+            {t('campaigns.pageCount', { count: campaign.pageCount })}
+          </span>
         </div>
-        <span className="inline-flex items-center gap-1 font-bold text-berry-deep">
-          <span>{copy.campaignsViewDetail}</span>
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StoreBadge
+            retailerSlug={campaign.retailerSlug}
+            retailerName={campaign.retailerName}
+            label={campaign.storeName}
+          />
+          <span className="inline-flex items-center gap-1 font-bold text-berry-deep">
+            <span>{copy.campaignsViewDetail}</span>
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </div>
       </div>
     </Link>
   )
@@ -213,6 +235,7 @@ export function CampaignsPage() {
                     locale={locale}
                     failedUrls={failedUrls}
                     onImageError={markImageFailed}
+                    asOf={campaignsQuery.data?.meta.asOf ?? null}
                   />
                 ))}
               </div>
@@ -235,6 +258,7 @@ export function CampaignsPage() {
                     locale={locale}
                     failedUrls={failedUrls}
                     onImageError={markImageFailed}
+                    asOf={campaignsQuery.data?.meta.asOf ?? null}
                   />
                 ))}
               </div>
@@ -254,6 +278,7 @@ export function CampaignsPage() {
                     locale={locale}
                     failedUrls={failedUrls}
                     onImageError={markImageFailed}
+                    asOf={campaignsQuery.data?.meta.asOf ?? null}
                   />
                 ))}
               </div>
