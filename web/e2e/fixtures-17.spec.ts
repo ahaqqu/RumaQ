@@ -125,7 +125,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=partial-total', 'id')
-    await expect(page.getByText(/\+ 2 item tanpa harga terverifikasi/i)).toBeVisible()
+    await expect(page.getByText(/\+ 2 barang tanpa harga terverifikasi/i)).toBeVisible()
   })
 
   test('15. offline: shows honest offline notice', async ({ page }) => {
