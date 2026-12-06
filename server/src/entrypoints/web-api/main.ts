@@ -5,6 +5,8 @@ import { readinessReport } from '../../platform/db/migrate'
 import { closeDatabase, createDatabase } from '../../platform/db'
 import { serveHttp } from '../../platform/http'
 import { createLogger, type Logger } from '../../platform/log'
+import type { R2StorageConfig } from '../../platform/storage/port'
+import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import { hasWebDist, preloadWebRenderer } from '../../modules/public/web'
 import { buildWebApiApp } from './app'
 
@@ -23,8 +25,13 @@ export const webApiEnv = v.strictObject({
   // The internal API's mount switch (plan-R7 Decided reading 13): the env
   // holds a lowercase sha256 hex of the bearer token, never the token.
   // Presence mounts internalRoutes; absence leaves /internal/* at the app's
-  // 404. No other key pairs with it.
+  // 404. R2 upload credentials are accepted strictly when this key is set.
   RUMAQ_INGEST_TOKEN_HASH: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
+  RUMAQ_R2_ENDPOINT: v.optional(v.pipe(v.string(), v.url())),
+  RUMAQ_R2_PUBLIC_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
+  RUMAQ_R2_PRIVATE_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
+  RUMAQ_R2_ACCESS_KEY_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
+  RUMAQ_R2_SECRET_ACCESS_KEY: v.optional(v.pipe(v.string(), v.minLength(1))),
   // The public origin the Origin guard compares against behind the TLS
   // proxy (W1): scheme://host[:port], origin form. Optional — a direct
   // loopback run needs none; the proxy unit sets it. Normalized to its
@@ -34,6 +41,59 @@ export const webApiEnv = v.strictObject({
   // absent, public DTOs return evidence[].url = null and web-api boots cleanly.
   RUMAQ_PUBLIC_EVIDENCE_BASE_URL: v.optional(v.pipe(v.string(), v.url())),
 })
+
+const R2_KEYS = [
+  'RUMAQ_R2_ENDPOINT',
+  'RUMAQ_R2_PUBLIC_BUCKET',
+  'RUMAQ_R2_PRIVATE_BUCKET',
+  'RUMAQ_R2_ACCESS_KEY_ID',
+  'RUMAQ_R2_SECRET_ACCESS_KEY',
+] as const
+
+// Phase 4 decision 1 (Option A): RUMAQ_R2_* is allowed on web-api strictly when
+// RUMAQ_INGEST_TOKEN_HASH is set, as an all-or-none 5-tuple with distinct
+// public/private buckets. RUMAQ_RETENTION_* remains permanently forbidden by
+// webApiEnv strictObject.
+function checkWebApiStorageEnv(
+  parsed: v.InferInput<typeof webApiEnv>,
+  rawEnv: WebApiEnvInput
+): R2StorageConfig | undefined {
+  const presentKeys = R2_KEYS.filter((key) => rawEnv[key] !== undefined)
+  if (presentKeys.length === 0) {
+    return undefined
+  }
+  if (parsed.RUMAQ_INGEST_TOKEN_HASH === undefined) {
+    throw new EnvError(
+      presentKeys.map(
+        (key) => `${key}: not allowed for this unit (requires RUMAQ_INGEST_TOKEN_HASH)`
+      )
+    )
+  }
+  const problems: string[] = []
+  for (const key of R2_KEYS) {
+    if (rawEnv[key] === undefined) {
+      problems.push(`${key}: required when RUMAQ_R2_* is configured`)
+    }
+  }
+  if (
+    parsed.RUMAQ_R2_PUBLIC_BUCKET !== undefined &&
+    parsed.RUMAQ_R2_PUBLIC_BUCKET === parsed.RUMAQ_R2_PRIVATE_BUCKET
+  ) {
+    problems.push(
+      'RUMAQ_R2_PUBLIC_BUCKET: the public and private buckets must differ (the private namespace has no public URL)'
+    )
+  }
+  if (problems.length > 0) {
+    throw new EnvError(problems)
+  }
+  return {
+    endpoint: parsed.RUMAQ_R2_ENDPOINT!,
+    publicBucket: parsed.RUMAQ_R2_PUBLIC_BUCKET!,
+    privateBucket: parsed.RUMAQ_R2_PRIVATE_BUCKET!,
+    accessKeyId: parsed.RUMAQ_R2_ACCESS_KEY_ID!,
+    secretAccessKey: parsed.RUMAQ_R2_SECRET_ACCESS_KEY!,
+  }
+}
 
 export type WebApiEnvInput = Record<string, string | undefined>
 
@@ -46,6 +106,9 @@ export interface WebApiHandle {
 
 export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
   const parsed = parseEnv(webApiEnv, env)
+  const r2Config = checkWebApiStorageEnv(parsed, env)
+  const storage =
+    r2Config === undefined ? undefined : createR2Storage(createR2Client(r2Config), r2Config)
   const log: Logger = createLogger({ level: parsed.RUMAQ_LOG_LEVEL, service: 'web-api' })
   const port = parsed.RUMAQ_PORT
   log.info('web-api starting', { port })
@@ -76,7 +139,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
         : parsed.RUMAQ_PUBLIC_EVIDENCE_BASE_URL.replace(/\/+$/, ''),
     internal:
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
-        ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH }
+        ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH, storage }
         : undefined,
     webDistDir,
   })

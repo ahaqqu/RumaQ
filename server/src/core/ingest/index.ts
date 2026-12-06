@@ -24,7 +24,10 @@ export {
 export {
   CLIENT_ID_PIPELINE,
   IdempotencyConflictError,
+  ingestCampaignRevisionRequest,
   ingestRunRequest,
+  type IngestCampaignRevisionInput,
+  type IngestCampaignRevisionResult,
   type IngestFaultHooks,
   type IngestResult,
   type IngestRunInput,

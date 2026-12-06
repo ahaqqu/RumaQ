@@ -137,6 +137,54 @@ export async function lockCampaignRevision(
   return row === undefined ? null : mapCampaignRevisionRow(row)
 }
 
+export interface CampaignPageRecord {
+  id: string
+  revisionId: string
+  pageNo: number
+  evidenceSha256Hex: string
+  sizeBytes: number
+  mimeType: string
+}
+
+export async function findCampaignPage(
+  sql: CampaignsSqlOrTx,
+  { revisionId, pageNo }: { revisionId: string; pageNo: number }
+): Promise<CampaignPageRecord | null> {
+  const rows = await sql`
+    select
+      cp.id,
+      cp.campaign_revision_id,
+      cp.page_no,
+      encode(cp.evidence_sha256, 'hex') as evidence_sha256_hex,
+      ea.size_bytes,
+      ea.mime_type
+    from app.campaign_pages cp
+    join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+    where cp.campaign_revision_id = ${revisionId}::uuid
+      and cp.page_no = ${pageNo}::int`
+  const row = rows[0] as
+    | {
+        id: string
+        campaign_revision_id: string
+        page_no: number
+        evidence_sha256_hex: string
+        size_bytes: string | number
+        mime_type: string
+      }
+    | undefined
+  if (row === undefined) {
+    return null
+  }
+  return {
+    id: row.id,
+    revisionId: row.campaign_revision_id,
+    pageNo: Number(row.page_no),
+    evidenceSha256Hex: row.evidence_sha256_hex,
+    sizeBytes: Number(row.size_bytes),
+    mimeType: row.mime_type,
+  }
+}
+
 export async function countCampaignPages(
   sql: CampaignsSqlOrTx,
   revisionId: string

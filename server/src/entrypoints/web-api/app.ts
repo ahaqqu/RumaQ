@@ -7,10 +7,12 @@ import type { ProviderPort } from '../../platform/auth'
 import type { ReadinessReport } from '../../platform/db/migrate'
 import { createBaseApp, sameOriginMutations } from '../../platform/http'
 import type { Logger } from '../../platform/log'
+import type { StoragePort } from '../../platform/storage/port'
 import type { Sql } from '../../core/accounts'
 
 export interface WebApiInternal {
   readonly tokenHash: string
+  readonly storage?: StoragePort
 }
 
 export function buildWebApiApp({
@@ -46,7 +48,10 @@ export function buildWebApiApp({
   // the module. The public/account mounts are untouched; the internal API
   // is bearer-token, never the session cookie (arch :287).
   if (internal !== undefined) {
-    app.route('/', internalRoutes({ sql, tokenHash: internal.tokenHash }))
+    app.route(
+      '/',
+      internalRoutes({ sql, tokenHash: internal.tokenHash, storage: internal.storage })
+    )
   }
   // R5's Origin rule sits in front of every route, whatever the
   // content type (platform/http; decided reading 13). The internal app
