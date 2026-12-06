@@ -1,12 +1,15 @@
 import { withTenant, type TenantActor } from '../../platform/db'
 import { insertAuditEvent } from '../audit'
 import {
+  findStoreSourceByCode,
   getStoreSource,
   updateStoreSourceRunMode,
   updateStoreSourceVisibility,
   type SourceRunMode,
   type SourcesSql,
+  type SourcesSqlOrTx,
   type SourceVisibility,
+  type StoreSourceRecord,
 } from './repository'
 
 export class ConcurrentSourceChangeError extends Error {
@@ -31,6 +34,28 @@ export class SourceNotCertifiedError extends Error {
 }
 
 export interface SourceActor extends TenantActor {}
+
+export interface StoreSourceDetails extends StoreSourceRecord {
+  runnable: boolean
+}
+
+export function isSourceRunnable(runMode: SourceRunMode): boolean {
+  return runMode === 'manual_only' || runMode === 'scheduled'
+}
+
+export async function getStoreSourceByCode(
+  sql: SourcesSqlOrTx,
+  storeCode: string
+): Promise<StoreSourceDetails | null> {
+  const source = await findStoreSourceByCode(sql, storeCode)
+  if (source === null) {
+    return null
+  }
+  return {
+    ...source,
+    runnable: isSourceRunnable(source.runMode),
+  }
+}
 
 // The audited visibility action cannot be forgotten (the state-events
 // trigger writes the ledger row in this transaction) and cannot be

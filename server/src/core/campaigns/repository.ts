@@ -1,4 +1,5 @@
 import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import type { CampaignRevisionState } from '../../contract'
 
 // The campaign tables' only SQL home (architecture rule R3). No tenant
 // key on any campaign table; the coverage flow runs through withTenant in
@@ -26,6 +27,142 @@ export async function insertCampaign(
 export interface CampaignValidDuring {
   lower: string
   upper: string
+}
+
+export interface CampaignRevisionRow {
+  id: string
+  campaignId: string
+  revisionNo: number
+  coverageState: CampaignRevisionState
+  discoveredPages: number
+  discoveredTiles: number | null
+  title: string | null
+  version: number
+}
+
+function mapCampaignRevisionRow(row: {
+  id: string
+  campaign_id: string
+  revision_no: number
+  coverage_state: CampaignRevisionState
+  discovered_pages: number
+  discovered_tiles: number | null
+  title: string | null
+  version: number
+}): CampaignRevisionRow {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    revisionNo: Number(row.revision_no),
+    coverageState: row.coverage_state,
+    discoveredPages: Number(row.discovered_pages),
+    discoveredTiles: row.discovered_tiles === null ? null : Number(row.discovered_tiles),
+    title: row.title,
+    version: Number(row.version),
+  }
+}
+
+export async function acquireCampaignRevisionLock(
+  tx: CampaignsTx,
+  { storeSourceId, sourceCampaignRef }: { storeSourceId: string; sourceCampaignRef: string }
+): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${storeSourceId}), hashtext(${sourceCampaignRef}))`
+}
+
+export async function findOrCreateCampaign(
+  tx: CampaignsTx,
+  {
+    id,
+    storeSourceId,
+    sourceCampaignRef,
+  }: { id: string; storeSourceId: string; sourceCampaignRef: string }
+): Promise<string> {
+  const existing = await tx`
+    select id from app.campaigns
+    where store_source_id = ${storeSourceId}::uuid
+      and source_campaign_ref = ${sourceCampaignRef}`
+  if (existing.length > 0) {
+    return String((existing[0] as { id: string }).id)
+  }
+  const inserted = await tx`
+    insert into app.campaigns (id, store_source_id, source_campaign_ref)
+    values (${id}::uuid, ${storeSourceId}::uuid, ${sourceCampaignRef})
+    on conflict (store_source_id, source_campaign_ref) do nothing
+    returning id`
+  if (inserted.length > 0) {
+    return String((inserted[0] as { id: string }).id)
+  }
+  const raced = await tx`
+    select id from app.campaigns
+    where store_source_id = ${storeSourceId}::uuid
+      and source_campaign_ref = ${sourceCampaignRef}`
+  if (raced.length === 0) {
+    throw new Error(
+      `campaign for (${storeSourceId}, ${sourceCampaignRef}) was not found after conflict`
+    )
+  }
+  return String((raced[0] as { id: string }).id)
+}
+
+export async function nextCampaignRevisionNo(tx: CampaignsTx, campaignId: string): Promise<number> {
+  const rows = await tx`
+    select coalesce(max(revision_no), 0)::int + 1 as next_no
+    from app.campaign_revisions
+    where campaign_id = ${campaignId}::uuid`
+  return Number((rows[0] as { next_no: number }).next_no)
+}
+
+export async function getCampaignRevision(
+  sql: CampaignsSqlOrTx,
+  revisionId: string
+): Promise<CampaignRevisionRow | null> {
+  const rows = await sql`
+    select id, campaign_id, revision_no, coverage_state, discovered_pages, discovered_tiles, title, version
+    from app.campaign_revisions
+    where id = ${revisionId}::uuid`
+  const row = rows[0] as Parameters<typeof mapCampaignRevisionRow>[0] | undefined
+  return row === undefined ? null : mapCampaignRevisionRow(row)
+}
+
+export async function lockCampaignRevision(
+  tx: CampaignsTx,
+  revisionId: string
+): Promise<CampaignRevisionRow | null> {
+  const rows = await tx`
+    select id, campaign_id, revision_no, coverage_state, discovered_pages, discovered_tiles, title, version
+    from app.campaign_revisions
+    where id = ${revisionId}::uuid
+    for update`
+  const row = rows[0] as Parameters<typeof mapCampaignRevisionRow>[0] | undefined
+  return row === undefined ? null : mapCampaignRevisionRow(row)
+}
+
+export async function countCampaignPages(
+  sql: CampaignsSqlOrTx,
+  revisionId: string
+): Promise<number> {
+  const rows = await sql`
+    select count(*)::int as count
+    from app.campaign_pages
+    where campaign_revision_id = ${revisionId}::uuid`
+  return Number((rows[0] as { count: number }).count)
+}
+
+export async function setDiscoveredTiles(
+  tx: CampaignsTx,
+  {
+    revisionId,
+    discoveredTiles,
+    expectedVersion,
+  }: { revisionId: string; discoveredTiles: number; expectedVersion: number }
+): Promise<CampaignRevisionRow | null> {
+  const rows = await tx`
+    update app.campaign_revisions
+    set discovered_tiles = ${discoveredTiles}::int
+    where id = ${revisionId}::uuid and version = ${expectedVersion}::int
+    returning id, campaign_id, revision_no, coverage_state, discovered_pages, discovered_tiles, title, version`
+  const row = rows[0] as Parameters<typeof mapCampaignRevisionRow>[0] | undefined
+  return row === undefined ? null : mapCampaignRevisionRow(row)
 }
 
 export async function insertCampaignRevision(
@@ -128,16 +265,32 @@ export async function setTileDisposition(
     where id = ${row.tileId}::uuid`
 }
 
-// The state and coverage triggers validate; false on zero rows (a stale
-// expected version).
-export async function setCoverageState(
+// The state and coverage triggers validate; null on zero rows (a stale
+// expected version or missing revision).
+export async function updateCoverageState(
   sql: CampaignsSqlOrTx,
-  { revisionId, to, expectedVersion }: { revisionId: string; to: string; expectedVersion: number }
-): Promise<boolean> {
+  {
+    revisionId,
+    to,
+    expectedVersion,
+  }: { revisionId: string; to: CampaignRevisionState; expectedVersion: number }
+): Promise<CampaignRevisionRow | null> {
   const rows = await sql`
     update app.campaign_revisions
     set coverage_state = ${to}::app.campaign_revision_state
     where id = ${revisionId}::uuid and version = ${expectedVersion}::int
-    returning id`
-  return rows.length === 1
+    returning id, campaign_id, revision_no, coverage_state, discovered_pages, discovered_tiles, title, version`
+  const row = rows[0] as Parameters<typeof mapCampaignRevisionRow>[0] | undefined
+  return row === undefined ? null : mapCampaignRevisionRow(row)
+}
+
+export async function setCoverageState(
+  sql: CampaignsSqlOrTx,
+  {
+    revisionId,
+    to,
+    expectedVersion,
+  }: { revisionId: string; to: CampaignRevisionState; expectedVersion: number }
+): Promise<boolean> {
+  return (await updateCoverageState(sql, { revisionId, to, expectedVersion })) !== null
 }
