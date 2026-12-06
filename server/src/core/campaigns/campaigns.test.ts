@@ -493,7 +493,19 @@ describePg('the campaign manifest and coverage', () => {
     expect(declared.discoveredTiles).toBe(4)
     expect(declared.version).toBe(3)
 
-    // Second update (4 -> 5) is refused by campaign_revisions_guard() with 42501.
+    // Same-count re-declaration (4 -> 4) is also refused and never bumps version.
+    const sameCountError = await declareDiscoveredTiles(db.app, {
+      revisionId: rev.revisionId,
+      discoveredTiles: 4,
+      expectedVersion: declared.version,
+    }).catch((e) => e)
+    expect(sameCountError).toBeInstanceOf(DiscoveredTilesImmutableError)
+    expect((sameCountError as { code?: string }).code).toBe('42501')
+    const afterSameCount = await getCampaignRevision(db.app, rev.revisionId)
+    expect(afterSameCount?.version).toBe(declared.version)
+    expect(afterSameCount?.discoveredTiles).toBe(4)
+
+    // Second update (4 -> 5) is refused with 42501.
     const repeatError = await declareDiscoveredTiles(db.app, {
       revisionId: rev.revisionId,
       discoveredTiles: 5,

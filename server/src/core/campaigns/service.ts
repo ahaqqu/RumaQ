@@ -349,7 +349,13 @@ export async function declareDiscoveredTiles(
     )
   }
   return sql.begin(async (tx) => {
-    await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
+    const rev = await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
+    if (
+      rev.discoveredTiles !== null ||
+      (rev.coverageState !== 'discovered' && rev.coverageState !== 'capturing')
+    ) {
+      throw new DiscoveredTilesImmutableError(input.revisionId)
+    }
     try {
       const updated = await setDiscoveredTiles(tx, input)
       if (updated === null) {
