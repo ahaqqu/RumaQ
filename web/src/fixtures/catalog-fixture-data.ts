@@ -13,8 +13,10 @@ export type PublicProductDetailDto = JsonSuccessResponse<'/api/v1/products/{id}'
 export const FIXTURE_REGION_JKT_ID = '01930000-0000-7000-8000-000000000101'
 export const FIXTURE_REGION_SBY_ID = '01930000-0000-7000-8000-000000000102'
 export const FIXTURE_RETAILER_ID = '01930000-0000-7000-8000-000000000201'
+export const FIXTURE_RETAILER_INDO_ID = '01930000-0000-7000-8000-000000000202'
 export const FIXTURE_STORE_JKT_ID = '01930000-0000-7000-8000-000000000301'
 export const FIXTURE_STORE_SBY_ID = '01930000-0000-7000-8000-000000000302'
+export const FIXTURE_STORE_JKT2_ID = '01930000-0000-7000-8000-000000000303'
 export const FIXTURE_CAMPAIGN_CURRENT_ID = '01930000-0000-7000-8000-000000000401'
 export const FIXTURE_CAMPAIGN_UPCOMING_ID = '01930000-0000-7000-8000-000000000402'
 export const FIXTURE_CAMPAIGN_ENDED_ID = '01930000-0000-7000-8000-000000000403'
@@ -88,6 +90,22 @@ export const OFFER_SANIA = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001001',
   productId: '01930000-0000-7000-8000-000000002001',
   quantityLimit: 2,
+})
+
+/** Preview twin: the same Sania pouch at a second supermarket with a lower shelf price. */
+export const OFFER_SANIA_INDOMARET = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001010',
+  productId: '01930000-0000-7000-8000-000000002001',
+  storeSourceId: FIXTURE_STORE_JKT2_ID,
+  storeName: 'Indomaret',
+  retailerId: FIXTURE_RETAILER_INDO_ID,
+  retailerSlug: 'indomaret',
+  retailerName: 'Indomaret',
+  campaignTitle: 'Katalog Mingguan Indomaret',
+  prices: [{ basis: 'shelf', amount: '33900' }],
+  referenceAmount: '45900',
+  quantityLimit: 2,
+  evidence: [makeEvidence('a2')],
 })
 
 export const OFFER_NULL_CATEGORY = makeOffer({
@@ -325,6 +343,13 @@ export function buildMeta(twoRegion: boolean, lastCheckedAt: string | null): Pub
           name: 'Superindo Surabaya',
           lastCheckedAt,
         },
+        {
+          id: FIXTURE_STORE_JKT2_ID,
+          regionId: FIXTURE_REGION_JKT_ID,
+          storeCode: 'indomaret-jkt',
+          name: 'Indomaret',
+          lastCheckedAt,
+        },
       ]
     : [
         {
@@ -346,7 +371,14 @@ export function buildMeta(twoRegion: boolean, lastCheckedAt: string | null): Pub
         slug: 'superindo',
         name: 'Superindo',
         regions,
-        storeSources,
+        storeSources: storeSources.filter((store) => store.id !== FIXTURE_STORE_JKT2_ID),
+      },
+      {
+        id: FIXTURE_RETAILER_INDO_ID,
+        slug: 'indomaret',
+        name: 'Indomaret',
+        regions,
+        storeSources: storeSources.filter((store) => store.id === FIXTURE_STORE_JKT2_ID),
       },
     ],
   }
