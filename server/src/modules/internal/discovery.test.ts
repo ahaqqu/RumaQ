@@ -6,6 +6,12 @@ import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import { makeSource } from '../../../test-support/fixtures/registry'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { MAX_EVIDENCE_PAGE_BYTES } from '../../contract'
+import {
+  captureDiscoveryPage,
+  failRevisionCoverage,
+  IllegalRevisionStateError,
+} from '../../core/campaigns'
+import { recordArtifactCorruption, RunQuarantinedError } from '../../core/runs'
 import { buildInternalApp } from '../../entrypoints/web-api/app'
 import { sha256Hex } from '../../platform/crypto'
 import { noopLogger } from '../../platform/log'
@@ -605,5 +611,168 @@ describePg('internal discovery API routes', () => {
       }),
     })
     expect(revRes.status).toBe(201)
+  })
+
+  test('review regression guards: A1 pageNo bound, A2 quarantined PUT refusal, B1 locked TOCTOU, B2 whitespace title, C1 stored mimeType on replay', async () => {
+    const db = pgDb()
+    const app = appWithStorage(true)
+    const runId = await createDiscoverRun(app, `guards-${randomBytes(3).toString('hex')}`)
+
+    // B2: whitespace-only title returns 400 (never unhandled 500 PG 23514)
+    const wsTitleRes = await dispatch(app, '/internal/v1/campaigns/revisions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `ws-title-${randomBytes(3).toString('hex')}`,
+      },
+      body: JSON.stringify({
+        runId,
+        storeSourceId: '01930000-0000-7000-8000-000000000201',
+        sourceCampaignRef: `superindo:ws-title:${randomBytes(3).toString('hex')}`,
+        title: '   ',
+        discoveredPages: 2,
+        manifestSha256Hex: sha256Hex('ws-title'),
+        manifest: { pages: 2 },
+      }),
+    })
+    expect(wsTitleRes.status).toBe(400)
+    expect(await wsTitleRes.json()).toEqual({ error: 'bad_request' })
+
+    const revRes = await registerRevision(app, {
+      runId,
+      storeSourceId: '01930000-0000-7000-8000-000000000201',
+      discoveredPages: 2,
+    })
+    const { revisionId, version } = (await revRes.json()) as {
+      revisionId: string
+      version: number
+    }
+
+    // A1: pageNo > discoveredPages is rejected with 400 before touching R2 or campaign_pages
+    const outOfRangeBytes = new TextEncoder().encode('out-of-range-page')
+    const outOfRangeHash = sha256Hex(outOfRangeBytes)
+    const outOfRangeRes = await putPage(app, {
+      revisionId,
+      pageNo: 3,
+      runId,
+      bytes: outOfRangeBytes,
+    })
+    expect(outOfRangeRes.status).toBe(400)
+    expect(await outOfRangeRes.json()).toEqual({ error: 'bad_request' })
+    expect(fakeS3.store.has(`${R2_PUBLIC_BUCKET}/public/${outOfRangeHash}`)).toBe(false)
+
+    // C1: capture page 1 as image/jpeg, replay with image/png -> response & healed R2 keep stored image/jpeg
+    const page1Bytes = new TextEncoder().encode(`c1-page-${randomBytes(4).toString('hex')}`)
+    const page1Hash = sha256Hex(page1Bytes)
+    const firstPut = await putPage(app, {
+      revisionId,
+      pageNo: 1,
+      runId,
+      bytes: page1Bytes,
+      contentType: 'image/jpeg',
+    })
+    expect(firstPut.status).toBe(201)
+
+    const replayDifferentMime = await putPage(app, {
+      revisionId,
+      pageNo: 1,
+      runId,
+      bytes: page1Bytes,
+      contentType: 'image/png',
+    })
+    expect(replayDifferentMime.status).toBe(200)
+    expect(((await replayDifferentMime.json()) as { mimeType: string }).mimeType).toBe('image/jpeg')
+
+    fakeS3.store.delete(`${R2_PUBLIC_BUCKET}/public/${page1Hash}`)
+    const healReplay = await putPage(app, {
+      revisionId,
+      pageNo: 1,
+      runId,
+      bytes: page1Bytes,
+      contentType: 'image/png',
+    })
+    expect(healReplay.status).toBe(200)
+    expect(fakeS3.store.get(`${R2_PUBLIC_BUCKET}/public/${page1Hash}`)?.contentType).toBe(
+      'image/jpeg'
+    )
+
+    // B1: TOCTOU guard inside captureDiscoveryPage locked tx rejects concurrent terminal transition & quarantine
+    const page2Bytes = new TextEncoder().encode(`b1-page-${randomBytes(4).toString('hex')}`)
+    const toctouStateErr = await captureDiscoveryPage(
+      db.app,
+      storage,
+      {
+        revisionId,
+        runId,
+        pageNo: 2,
+        bytes: page2Bytes,
+        mimeType: 'image/jpeg',
+        sourceUrl: 'https://www.superindo.co.id/p2.jpg',
+        attribution: 'Superindo Indonesia',
+      },
+      {
+        beforeCommitInsert: async () => {
+          await failRevisionCoverage(db.app, {
+            revisionId,
+            to: 'coverage_failed',
+            expectedVersion: version,
+          })
+        },
+      }
+    ).catch((e) => e)
+    expect(toctouStateErr).toBeInstanceOf(IllegalRevisionStateError)
+    const pagesAfterToctou =
+      await db.app`select page_no from app.campaign_pages where campaign_revision_id = ${revisionId}::uuid`
+    expect(pagesAfterToctou.map((r) => Number(r.page_no))).toEqual([1])
+
+    // A2: quarantined run refuses subsequent PUT .../pages/:pageNo with 409 run_quarantined
+    const activeRevRes = await registerRevision(app, {
+      runId,
+      storeSourceId: '01930000-0000-7000-8000-000000000201',
+      discoveredPages: 2,
+    })
+    const { revisionId: activeRevId } = (await activeRevRes.json()) as { revisionId: string }
+
+    // B1 quarantine race during commit
+    const raceQuarantineBytes = new TextEncoder().encode(
+      `b1-quar-${randomBytes(4).toString('hex')}`
+    )
+    const toctouQuarErr = await captureDiscoveryPage(
+      db.app,
+      storage,
+      {
+        revisionId: activeRevId,
+        runId,
+        pageNo: 1,
+        bytes: raceQuarantineBytes,
+        mimeType: 'image/jpeg',
+        sourceUrl: 'https://www.superindo.co.id/p1.jpg',
+        attribution: 'Superindo Indonesia',
+      },
+      {
+        beforeCommitInsert: async () => {
+          await recordArtifactCorruption(db.app, {
+            runId,
+            kind: 'declared_hash_mismatch',
+            pageRef: 'race-probe',
+            declaredSha256Hex: sha256Hex('a'),
+            computedSha256Hex: sha256Hex('b'),
+          })
+        },
+      }
+    ).catch((e) => e)
+    expect(toctouQuarErr).toBeInstanceOf(RunQuarantinedError)
+
+    const afterQuarBytes = new TextEncoder().encode(`a2-page-${randomBytes(4).toString('hex')}`)
+    const afterQuarHash = sha256Hex(afterQuarBytes)
+    const blockedByQuarantine = await putPage(app, {
+      revisionId: activeRevId,
+      pageNo: 1,
+      runId,
+      bytes: afterQuarBytes,
+    })
+    expect(blockedByQuarantine.status).toBe(409)
+    expect(await blockedByQuarantine.json()).toEqual({ error: 'run_quarantined' })
+    expect(fakeS3.store.has(`${R2_PUBLIC_BUCKET}/public/${afterQuarHash}`)).toBe(false)
   })
 })

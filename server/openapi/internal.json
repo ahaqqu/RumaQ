@@ -924,7 +924,7 @@
             }
           },
           "400": {
-            "description": "Invalid path parameters, headers, or empty payload.",
+            "description": "Invalid path parameters, pageNo out of revision range, headers, or empty payload.",
             "content": {
               "application/json": {
                 "schema": {
@@ -996,7 +996,7 @@
             }
           },
           "409": {
-            "description": "Page already exists with a different hash, or revision is not capturing.",
+            "description": "Page already exists with a different hash, revision is not capturing, or run is quarantined.",
             "content": {
               "application/json": {
                 "schema": {

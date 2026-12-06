@@ -128,6 +128,13 @@ describe('the frozen internal wire fixtures', () => {
       v.safeParse(registerCampaignRevisionRequestSchema, { ...base, discoveredPages: 0 }).success
     ).toBe(false)
     expect(
+      v.safeParse(registerCampaignRevisionRequestSchema, { ...base, title: '   ' }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(registerCampaignRevisionRequestSchema, { ...base, sourceCampaignRef: '   ' })
+        .success
+    ).toBe(false)
+    expect(
       v.safeParse(registerCampaignRevisionRequestSchema, { ...base, manifestSha256Hex: 'abcd' })
         .success
     ).toBe(false)

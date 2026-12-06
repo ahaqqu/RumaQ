@@ -22,11 +22,12 @@ import {
   CampaignRevisionNotFoundError,
   CoverageIncompleteError,
   IllegalRevisionStateError,
+  PageOutOfRangeError,
   RevisionConflictError,
   SourceNotFoundError,
   SourceNotRunnableError,
   blockDiscoveryRevisionCoverage,
-  capturePage,
+  captureDiscoveryPage,
   confirmDiscoveryRevisionCoverage,
   findCampaignPage,
   getCampaignRevision,
@@ -37,6 +38,7 @@ import {
   RunNotFoundError,
   RunQuarantinedError,
   findRun,
+  hasQuarantine,
   recordArtifactCorruption,
   recordRunEvent,
 } from '../../core/runs'
@@ -319,12 +321,14 @@ export function mountDiscoveryRoutes(
           description: 'First capture of the page.',
           content: { 'application/json': { schema: resolver(capturePageResponseSchema) } },
         },
-        400: errorResponse('Invalid path parameters, headers, or empty payload.'),
+        400: errorResponse(
+          'Invalid path parameters, pageNo out of revision range, headers, or empty payload.'
+        ),
         401: errorResponse('The bearer token is missing, malformed or wrong.'),
         403: errorResponse('The socket peer is not loopback.'),
         404: errorResponse('Run or campaign revision does not exist.'),
         409: errorResponse(
-          'Page already exists with a different hash, or revision is not capturing.'
+          'Page already exists with a different hash, revision is not capturing, or run is quarantined.'
         ),
         413: errorResponse('Payload exceeds MAX_EVIDENCE_PAGE_BYTES (10 MiB).'),
         415: errorResponse(
@@ -372,15 +376,22 @@ export function mountDiscoveryRoutes(
       const runId = headers['x-run-id']
       const declaredSha256Hex = headers['x-evidence-sha256']
 
-      const [run, revision] = await Promise.all([
+      const [run, revision, quarantined] = await Promise.all([
         findRun(sql, runId),
         getCampaignRevision(sql, revisionId),
+        hasQuarantine(sql, runId),
       ])
       if (run === null || revision === null) {
         return c.json({ error: 'not_found' }, 404)
       }
+      if (quarantined) {
+        return c.json({ error: 'run_quarantined' }, 409)
+      }
       if (revision.coverageState !== 'capturing') {
         return c.json({ error: 'illegal_revision_state' }, 409)
+      }
+      if (pageNo > revision.discoveredPages) {
+        return c.json({ error: 'bad_request' }, 400)
       }
 
       const computedSha256Hex = sha256Hex(bytes)
@@ -412,7 +423,7 @@ export function mountDiscoveryRoutes(
             await storage.putIfAbsent({
               visibility: 'public',
               bytes,
-              mimeType: mimeParsed.output,
+              mimeType: existing.mimeType,
             })
           }
         } catch (error) {
@@ -437,7 +448,7 @@ export function mountDiscoveryRoutes(
             pageNo,
             sha256Hex: existing.evidenceSha256Hex,
             sizeBytes: existing.sizeBytes,
-            mimeType: mimeParsed.output,
+            mimeType: existing.mimeType,
             outcome: 'replayed' as const,
           },
           200
@@ -445,8 +456,9 @@ export function mountDiscoveryRoutes(
       }
 
       try {
-        const captured = await capturePage(sql, storage, {
+        const captured = await captureDiscoveryPage(sql, storage, {
           revisionId,
+          runId,
           pageNo,
           bytes,
           mimeType: mimeParsed.output,
@@ -459,13 +471,25 @@ export function mountDiscoveryRoutes(
             revisionId,
             pageNo,
             sha256Hex: captured.sha256Hex,
-            sizeBytes: bytes.length,
-            mimeType: mimeParsed.output,
+            sizeBytes: captured.sizeBytes,
+            mimeType: captured.mimeType,
             outcome: 'captured' as const,
           },
           201
         )
       } catch (error) {
+        if (error instanceof RunNotFoundError || error instanceof CampaignRevisionNotFoundError) {
+          return c.json({ error: 'not_found' }, 404)
+        }
+        if (error instanceof RunQuarantinedError) {
+          return c.json({ error: 'run_quarantined' }, 409)
+        }
+        if (error instanceof IllegalRevisionStateError) {
+          return c.json({ error: 'illegal_revision_state' }, 409)
+        }
+        if (error instanceof PageOutOfRangeError) {
+          return c.json({ error: 'bad_request' }, 400)
+        }
         if (error instanceof EvidenceCorruptionError) {
           await recordArtifactCorruption(sql, {
             runId,
@@ -488,7 +512,7 @@ export function mountDiscoveryRoutes(
                 pageNo,
                 sha256Hex: raced.evidenceSha256Hex,
                 sizeBytes: raced.sizeBytes,
-                mimeType: mimeParsed.output,
+                mimeType: raced.mimeType,
                 outcome: 'replayed' as const,
               },
               200

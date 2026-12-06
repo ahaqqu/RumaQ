@@ -143,8 +143,10 @@ export type ValidDuring = v.InferOutput<typeof validDuringSchema>
 export const registerCampaignRevisionRequestSchema = v.strictObject({
   runId: uuidSchema,
   storeSourceId: uuidSchema,
-  sourceCampaignRef: v.pipe(v.string(), v.minLength(1), v.maxLength(500)),
-  title: v.optional(v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(500)))),
+  sourceCampaignRef: v.pipe(v.string(), v.minLength(1), v.maxLength(500), v.regex(/\S/)),
+  title: v.optional(
+    v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(500), v.regex(/\S/)))
+  ),
   validDuring: v.optional(v.nullable(validDuringSchema)),
   discoveredPages: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000)),
   manifestSha256Hex: sha256HexSchema,
@@ -170,7 +172,7 @@ export const capturePageHeadersSchema = v.strictObject({
   'content-type': evidenceMimeTypeSchema,
   'x-evidence-sha256': sha256HexSchema,
   'x-evidence-source-url': httpsUrlSchema,
-  'x-evidence-attribution': v.pipe(v.string(), v.minLength(1), v.maxLength(500)),
+  'x-evidence-attribution': v.pipe(v.string(), v.minLength(1), v.maxLength(500), v.regex(/\S/)),
   'x-run-id': uuidSchema,
 })
 export type CapturePageHeaders = v.InferOutput<typeof capturePageHeadersSchema>

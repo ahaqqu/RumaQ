@@ -100,6 +100,22 @@ export class DiscoveredTilesImmutableError extends Error {
   }
 }
 
+export class PageOutOfRangeError extends Error {
+  readonly name = 'PageOutOfRangeError'
+  readonly revisionId: string
+  readonly pageNo: number
+  readonly discoveredPages: number
+
+  constructor(revisionId: string, pageNo: number, discoveredPages: number) {
+    super(
+      `page ${pageNo} is out of range for revision ${revisionId} (discovered_pages=${discoveredPages})`
+    )
+    this.revisionId = revisionId
+    this.pageNo = pageNo
+    this.discoveredPages = discoveredPages
+  }
+}
+
 async function lockRevisionAtVersion(
   tx: CampaignsTx,
   revisionId: string,
@@ -526,6 +542,77 @@ export async function capturePage(
     })
   })
   return { pageId, sha256Hex: asset.sha256Hex }
+}
+
+export interface CaptureDiscoveryPageHooks {
+  beforeCommitInsert?: () => Promise<void>
+}
+
+// Discovery-scoped verify-then-record page capture: registers the verified
+// R2 asset first, then locks the run and campaign_revisions row inside the
+// insert transaction and re-verifies !hasQuarantine, coverage_state === 'capturing',
+// and 1 <= pageNo <= discovered_pages before inserting into app.campaign_pages.
+export async function captureDiscoveryPage(
+  sql: CampaignsSql,
+  storage: StoragePort,
+  input: {
+    revisionId: string
+    runId: string
+    pageNo: number
+    bytes: Uint8Array
+    mimeType: string
+    sourceUrl: string
+    attribution: string
+    now?: Date
+  },
+  hooks: CaptureDiscoveryPageHooks = {}
+): Promise<{ pageId: string; sha256Hex: string; sizeBytes: number; mimeType: string }> {
+  const pageId = newId()
+  const asset = await registerVerifiedAsset(
+    sql,
+    storage,
+    {
+      bytes: input.bytes,
+      mimeType: input.mimeType,
+      kind: 'campaign_page',
+      visibility: 'public',
+      sourceUrl: input.sourceUrl,
+      attribution: input.attribution,
+    },
+    input.now
+  )
+  await hooks.beforeCommitInsert?.()
+  await sql.begin(async (tx) => {
+    const run = await lockRun(tx, input.runId)
+    if (run === null) {
+      throw new RunNotFoundError(input.runId)
+    }
+    if (await hasQuarantine(tx, input.runId)) {
+      throw new RunQuarantinedError(input.runId)
+    }
+    const rev = await lockCampaignRevision(tx, input.revisionId)
+    if (rev === null) {
+      throw new CampaignRevisionNotFoundError(input.revisionId)
+    }
+    if (rev.coverageState !== 'capturing') {
+      throw new IllegalRevisionStateError(input.revisionId, rev.coverageState, 'capturing')
+    }
+    if (!Number.isInteger(input.pageNo) || input.pageNo < 1 || input.pageNo > rev.discoveredPages) {
+      throw new PageOutOfRangeError(input.revisionId, input.pageNo, rev.discoveredPages)
+    }
+    await insertCampaignPage(tx, {
+      id: pageId,
+      revisionId: input.revisionId,
+      pageNo: input.pageNo,
+      evidenceSha256: asset.sha256Hex,
+    })
+  })
+  return {
+    pageId,
+    sha256Hex: asset.sha256Hex,
+    sizeBytes: asset.sizeBytes,
+    mimeType: asset.mimeType,
+  }
 }
 
 // The machine's own edges, followed cleanly from either discovered
