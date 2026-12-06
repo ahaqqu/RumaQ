@@ -4,9 +4,12 @@
 export {
   registerCampaign,
   registerOrAdvanceCampaignRevision,
+  registerOrAdvanceCampaignRevisionTx,
   startRevisionCapture,
   confirmRevisionCaptured,
+  confirmDiscoveryRevisionCoverage,
   failRevisionCoverage,
+  blockDiscoveryRevisionCoverage,
   declareDiscoveredTiles,
   capturePage,
   completeCampaignRevision,
@@ -18,9 +21,15 @@ export {
   SourceNotFoundError,
   SourceNotRunnableError,
 } from './service'
+export type {
+  RegisteredRevisionResult,
+  RegisterRevisionInput,
+  RevisionCoverageResult,
+} from './service'
 export {
   acquireCampaignRevisionLock,
   countCampaignPages,
+  findCampaignPage,
   findOrCreateCampaign,
   getCampaignRevision,
   insertCampaign,
@@ -35,6 +44,7 @@ export {
   updateCoverageState,
 } from './repository'
 export type {
+  CampaignPageRecord,
   CampaignRevisionRow,
   CampaignsSql,
   CampaignsSqlOrTx,

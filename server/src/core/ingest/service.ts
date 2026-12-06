@@ -1,6 +1,18 @@
+import type {
+  RegisterCampaignRevisionRequest,
+  RegisterCampaignRevisionResponse,
+} from '../../contract'
 import { newId } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
-import { createRun, type CommandKind } from '../runs'
+import { registerOrAdvanceCampaignRevisionTx, type RegisteredRevisionResult } from '../campaigns'
+import {
+  createRun,
+  hasQuarantine,
+  lockRun,
+  RunNotFoundError,
+  RunQuarantinedError,
+  type CommandKind,
+} from '../runs'
 import {
   appendOutboxEvent,
   findIngestRequest,
@@ -113,6 +125,97 @@ export async function ingestRunRequest(
     }
     throw error
   }
+}
+
+export interface IngestCampaignRevisionInput {
+  readonly idempotencyKey: string
+  readonly route: string
+  readonly body: RegisterCampaignRevisionRequest
+}
+
+export interface IngestCampaignRevisionResult {
+  status: number
+  body: RegisterCampaignRevisionResponse
+}
+
+const MAX_REVISION_INGEST_ATTEMPTS = 3
+
+// Idempotent campaign revision registration: replays the exact stored 201
+// receipt for identical (client_id, idempotency_key, request_hash), refuses
+// mismatched bodies with IdempotencyConflictError, verifies runId existence
+// and runnable source before committing the receipt + revision together.
+export async function ingestCampaignRevisionRequest(
+  sql: IngestSql,
+  input: IngestCampaignRevisionInput
+): Promise<IngestCampaignRevisionResult> {
+  const requestHash = Buffer.from(sha256Hex(input.route + '\n' + canonicalJson(input.body)), 'hex')
+  const requestHashHex = requestHash.toString('hex')
+  const prior = await findIngestRequest(sql, {
+    clientId: CLIENT_ID_PIPELINE,
+    idempotencyKey: input.idempotencyKey,
+  })
+  if (prior !== null) {
+    if (!digestsEqual(prior.requestHashHex, requestHashHex)) {
+      throw new IdempotencyConflictError(input.idempotencyKey)
+    }
+    return {
+      status: prior.responseStatus,
+      body: prior.responseBody as RegisterCampaignRevisionResponse,
+    }
+  }
+  for (let attempt = 1; attempt <= MAX_REVISION_INGEST_ATTEMPTS; attempt++) {
+    try {
+      return await sql.begin(async (tx) => {
+        const run = await lockRun(tx, input.body.runId)
+        if (run === null) {
+          throw new RunNotFoundError(input.body.runId)
+        }
+        if (await hasQuarantine(tx, input.body.runId)) {
+          throw new RunQuarantinedError(input.body.runId)
+        }
+        const registered: RegisteredRevisionResult = await registerOrAdvanceCampaignRevisionTx(tx, {
+          storeSourceId: input.body.storeSourceId,
+          sourceCampaignRef: input.body.sourceCampaignRef,
+          revisionManifest: input.body.manifest,
+          discoveredPages: input.body.discoveredPages,
+          title: input.body.title ?? null,
+          validDuring: input.body.validDuring ?? null,
+        })
+        await insertIngestRequest(tx, {
+          clientId: CLIENT_ID_PIPELINE,
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+          route: input.route,
+          body: input.body,
+          responseStatus: 201,
+          responseBody: registered,
+          runId: input.body.runId,
+        })
+        return { status: 201, body: registered }
+      })
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        const stored = await findIngestRequest(sql, {
+          clientId: CLIENT_ID_PIPELINE,
+          idempotencyKey: input.idempotencyKey,
+        })
+        if (stored !== null) {
+          if (!digestsEqual(stored.requestHashHex, requestHashHex)) {
+            throw new IdempotencyConflictError(input.idempotencyKey)
+          }
+          return {
+            status: stored.responseStatus,
+            body: stored.responseBody as RegisterCampaignRevisionResponse,
+          }
+        }
+        if (attempt < MAX_REVISION_INGEST_ATTEMPTS) {
+          continue
+        }
+      }
+      throw error
+    }
+  }
+  throw new Error('exhausted retries ingesting campaign revision request')
 }
 
 // The delivery port (Decided reading 16). The worker delivers

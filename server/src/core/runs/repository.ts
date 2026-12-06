@@ -105,10 +105,13 @@ export async function updateRunStatus(
 export async function appendRunEvent(
   sql: RunsSqlOrTx,
   { runId, eventType, payload }: { runId: string; eventType: string; payload: unknown }
-): Promise<void> {
-  await sql`
+): Promise<{ seq: number; recordedAt: Date }> {
+  const rows = await sql`
     insert into app.run_events (run_id, event_type, payload)
-    values (${runId}::uuid, ${eventType}, ${sql.json(payload as JSONValue)}::jsonb)`
+    values (${runId}::uuid, ${eventType}, ${sql.json(payload as JSONValue)}::jsonb)
+    returning seq, recorded_at`
+  const row = rows[0] as { seq: number; recorded_at: Date }
+  return { seq: Number(row.seq), recordedAt: new Date(row.recorded_at) }
 }
 
 export async function hasQuarantine(sql: RunsSqlOrTx, runId: string): Promise<boolean> {

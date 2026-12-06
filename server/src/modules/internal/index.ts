@@ -5,7 +5,6 @@ import * as v from 'valibot'
 import {
   advanceRunRequestSchema,
   advanceRunResponseSchema,
-  errorBodySchema,
   idempotencyKeySchema,
   ingestRunRequestSchema,
   ingestRunResponseSchema,
@@ -15,14 +14,13 @@ import { IllegalTransitionError } from '../../core/runs'
 import { IdempotencyConflictError, ingestRunRequest } from '../../core/ingest'
 import type { IngestSql } from '../../core/ingest'
 import { digestsEqual, sha256Hex } from '../../platform/crypto'
-
-function errorResponse(description: string) {
-  return { description, content: { 'application/json': { schema: resolver(errorBodySchema) } } }
-}
+import type { StoragePort } from '../../platform/storage/port'
+import { errorResponse, mountDiscoveryRoutes } from './discovery-routes'
 
 export interface InternalDeps {
   readonly sql: IngestSql // the pool sql; both features' functions accept it
   readonly tokenHash: string // sha256 hex of the bearer token (env name only: RUMAQ_INGEST_TOKEN_HASH)
+  readonly storage?: StoragePort
 }
 
 type InternalEnv = { Bindings: { peerIp?: string | null } }
@@ -211,6 +209,11 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
         throw error
       }
     }
+  )
+
+  mountDiscoveryRoutes(
+    app,
+    deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage }
   )
 
   return app

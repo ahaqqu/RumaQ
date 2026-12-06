@@ -223,6 +223,60 @@ export async function acceptArtifact(
   }
 }
 
+// Appends a typed event to app.run_events under the run's row lock.
+// Refuses unknown runs (RunNotFoundError) and quarantined runs
+// (RunQuarantinedError).
+export async function recordRunEvent(
+  sql: RunsSql,
+  { runId, eventType, payload }: { runId: string; eventType: string; payload: unknown }
+): Promise<{ runId: string; seq: number; eventType: string; recordedAt: string }> {
+  return sql.begin(async (tx) => {
+    const run = await lockRun(tx, runId)
+    if (run === null) {
+      throw new RunNotFoundError(runId)
+    }
+    if (await hasQuarantine(tx, runId)) {
+      throw new RunQuarantinedError(runId)
+    }
+    const { seq, recordedAt } = await appendRunEvent(tx, { runId, eventType, payload })
+    return {
+      runId,
+      seq,
+      eventType,
+      recordedAt: recordedAt.toISOString(),
+    }
+  })
+}
+
+// Records an artifact.corrupted event directly on the pool so the quarantine
+// survives any aborted request transaction.
+export async function recordArtifactCorruption(
+  sql: RunsSql,
+  input: {
+    runId: string
+    kind: 'declared_hash_mismatch' | 'readback_mismatch'
+    pageRef: string
+    declaredSha256Hex: string
+    computedSha256Hex: string
+    revisionId?: string
+    pageNo?: number
+  }
+): Promise<{ seq: number }> {
+  const { seq } = await appendRunEvent(sql, {
+    runId: input.runId,
+    eventType: 'artifact.corrupted',
+    payload: {
+      kind: input.kind,
+      pageRef: input.pageRef,
+      declaredSha256Hex: input.declaredSha256Hex,
+      computedSha256Hex: input.computedSha256Hex,
+      ...(input.revisionId !== undefined ? { revisionId: input.revisionId } : {}),
+      ...(input.pageNo !== undefined ? { pageNo: input.pageNo } : {}),
+    },
+  })
+  return { seq }
+}
+
 // Re-exported so one barrel serves the feature's importers; the repository
 // file itself imports nothing from this file (R12).
 export type { RunsSql, RunsSqlOrTx, RunsTx, RunRow } from './repository'

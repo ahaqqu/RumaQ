@@ -48,10 +48,11 @@ function buildBundle(entrypoint: 'web-api' | 'worker'): string {
 }
 
 describe('the bundle boundary', () => {
-  test('the web-api bundle lacks the retention module and the S3 SDK', () => {
+  test('the web-api bundle lacks the retention module and object-deletion commands', () => {
     const text = buildBundle('web-api')
     expect(text).not.toContain(RETENTION_MARKER)
-    expect(text).not.toContain('@aws-sdk/client-s3')
+    expect(text).not.toContain('DeleteObjectCommand')
+    expect(text).not.toContain('DeleteObjectsCommand')
   })
 
   test('the worker bundle contains the retention module', () => {

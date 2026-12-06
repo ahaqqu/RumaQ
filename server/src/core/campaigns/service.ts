@@ -3,6 +3,13 @@ import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
 import { registerVerifiedAsset } from '../evidence'
+import {
+  appendRunEvent,
+  hasQuarantine,
+  lockRun,
+  RunNotFoundError,
+  RunQuarantinedError,
+} from '../runs'
 import { getStoreSource, isSourceRunnable } from '../sources'
 import {
   acquireCampaignRevisionLock,
@@ -151,77 +158,91 @@ export async function registerCampaign(
 
 const MAX_REVISION_ALLOC_ATTEMPTS = 3
 
+export interface RegisterRevisionInput {
+  storeSourceId: string
+  sourceCampaignRef: string
+  revisionManifest: unknown
+  discoveredPages: number
+  title?: string | null
+  validDuring?: CampaignValidDuring | null
+}
+
+export interface RegisteredRevisionResult {
+  campaignId: string
+  revisionId: string
+  revisionNo: number
+  coverageState: 'capturing'
+  version: number
+}
+
+// Transaction-scoped revision registration/advance used by both the standalone
+// service entrypoint and the idempotent HTTP ingest transaction.
+export async function registerOrAdvanceCampaignRevisionTx(
+  tx: CampaignsTx,
+  input: RegisterRevisionInput
+): Promise<RegisteredRevisionResult> {
+  if (!Number.isInteger(input.discoveredPages) || input.discoveredPages < 1) {
+    throw new RangeError(`discoveredPages must be a positive integer, got ${input.discoveredPages}`)
+  }
+  const source = await getStoreSource(tx, input.storeSourceId)
+  if (source === null) {
+    throw new SourceNotFoundError(input.storeSourceId)
+  }
+  if (!isSourceRunnable(source.runMode)) {
+    throw new SourceNotRunnableError(input.storeSourceId, source.runMode)
+  }
+  await acquireCampaignRevisionLock(tx, {
+    storeSourceId: input.storeSourceId,
+    sourceCampaignRef: input.sourceCampaignRef,
+  })
+  const campaignId = await findOrCreateCampaign(tx, {
+    id: newId(),
+    storeSourceId: input.storeSourceId,
+    sourceCampaignRef: input.sourceCampaignRef,
+  })
+  const revisionNo = await nextCampaignRevisionNo(tx, campaignId)
+  const revisionId = newId()
+  await insertCampaignRevision(tx, {
+    id: revisionId,
+    campaignId,
+    revisionNo,
+    manifest: input.revisionManifest,
+    discoveredPages: input.discoveredPages,
+    discoveredTiles: null,
+    title: input.title,
+    validDuring: input.validDuring,
+  })
+  const updated = await updateCoverageState(tx, {
+    revisionId,
+    to: 'capturing',
+    expectedVersion: 1,
+  })
+  if (updated === null) {
+    throw new RevisionConflictError(revisionId)
+  }
+  return {
+    campaignId,
+    revisionId,
+    revisionNo,
+    coverageState: 'capturing' as const,
+    version: updated.version,
+  }
+}
+
 // Discovery entrypoint: verifies the store source is runnable (manual_only or
 // scheduled), finds or creates the campaign for (storeSourceId, sourceCampaignRef),
 // allocates revision_no = max + 1 with discovered_tiles = null, and moves the
 // new revision discovered -> capturing under an advisory transaction lock.
 export async function registerOrAdvanceCampaignRevision(
   sql: CampaignsSql,
-  input: {
-    storeSourceId: string
-    sourceCampaignRef: string
-    revisionManifest: unknown
-    discoveredPages: number
-    title?: string | null
-    validDuring?: CampaignValidDuring | null
-  }
-): Promise<{
-  campaignId: string
-  revisionId: string
-  revisionNo: number
-  coverageState: 'capturing'
-  version: number
-}> {
+  input: RegisterRevisionInput
+): Promise<RegisteredRevisionResult> {
   if (!Number.isInteger(input.discoveredPages) || input.discoveredPages < 1) {
     throw new RangeError(`discoveredPages must be a positive integer, got ${input.discoveredPages}`)
   }
   for (let attempt = 1; attempt <= MAX_REVISION_ALLOC_ATTEMPTS; attempt++) {
     try {
-      return await sql.begin(async (tx) => {
-        const source = await getStoreSource(tx, input.storeSourceId)
-        if (source === null) {
-          throw new SourceNotFoundError(input.storeSourceId)
-        }
-        if (!isSourceRunnable(source.runMode)) {
-          throw new SourceNotRunnableError(input.storeSourceId, source.runMode)
-        }
-        await acquireCampaignRevisionLock(tx, {
-          storeSourceId: input.storeSourceId,
-          sourceCampaignRef: input.sourceCampaignRef,
-        })
-        const campaignId = await findOrCreateCampaign(tx, {
-          id: newId(),
-          storeSourceId: input.storeSourceId,
-          sourceCampaignRef: input.sourceCampaignRef,
-        })
-        const revisionNo = await nextCampaignRevisionNo(tx, campaignId)
-        const revisionId = newId()
-        await insertCampaignRevision(tx, {
-          id: revisionId,
-          campaignId,
-          revisionNo,
-          manifest: input.revisionManifest,
-          discoveredPages: input.discoveredPages,
-          discoveredTiles: null,
-          title: input.title,
-          validDuring: input.validDuring,
-        })
-        const updated = await updateCoverageState(tx, {
-          revisionId,
-          to: 'capturing',
-          expectedVersion: 1,
-        })
-        if (updated === null) {
-          throw new RevisionConflictError(revisionId)
-        }
-        return {
-          campaignId,
-          revisionId,
-          revisionNo,
-          coverageState: 'capturing' as const,
-          version: updated.version,
-        }
-      })
+      return await sql.begin(async (tx) => registerOrAdvanceCampaignRevisionTx(tx, input))
     } catch (error) {
       if ((error as { code?: string }).code === '23505' && attempt < MAX_REVISION_ALLOC_ATTEMPTS) {
         continue
@@ -258,37 +279,107 @@ export async function startRevisionCapture(
   })
 }
 
-// Verifies that a capturing revision has all discovered pages recorded in
-// app.campaign_pages while keeping coverage_state = 'capturing'.
-export async function confirmRevisionCaptured(
-  sql: CampaignsSql,
-  input: { revisionId: string; expectedVersion?: number }
-): Promise<{
+export interface RevisionCoverageResult {
   revisionId: string
   coverageState: CampaignRevisionState
   discoveredPages: number
   capturedPages: number
   version: number
-}> {
+}
+
+async function confirmRevisionCapturedTx(
+  tx: CampaignsTx,
+  input: { revisionId: string; expectedVersion?: number }
+): Promise<RevisionCoverageResult> {
+  const rev = await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
+  if (rev.coverageState !== 'capturing') {
+    throw new IllegalRevisionStateError(input.revisionId, rev.coverageState, 'capturing')
+  }
+  const capturedPages = await countCampaignPages(tx, input.revisionId)
+  if (capturedPages !== rev.discoveredPages) {
+    throw new CoverageIncompleteError(
+      `revision ${input.revisionId}: captured pages ${capturedPages} do not equal discovered_pages ${rev.discoveredPages}`
+    )
+  }
+  return {
+    revisionId: rev.id,
+    coverageState: rev.coverageState,
+    discoveredPages: rev.discoveredPages,
+    capturedPages,
+    version: rev.version,
+  }
+}
+
+// Verifies that a capturing revision has all discovered pages recorded in
+// app.campaign_pages while keeping coverage_state = 'capturing'.
+export async function confirmRevisionCaptured(
+  sql: CampaignsSql,
+  input: { revisionId: string; expectedVersion?: number }
+): Promise<RevisionCoverageResult> {
+  return sql.begin(async (tx) => confirmRevisionCapturedTx(tx, input))
+}
+
+// Atomically confirms page coverage on a capturing revision and appends
+// discovery.completed to the run event log (refuses quarantined runs).
+export async function confirmDiscoveryRevisionCoverage(
+  sql: CampaignsSql,
+  input: { revisionId: string; runId: string; expectedVersion?: number }
+): Promise<RevisionCoverageResult> {
   return sql.begin(async (tx) => {
-    const rev = await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
-    if (rev.coverageState !== 'capturing') {
-      throw new IllegalRevisionStateError(input.revisionId, rev.coverageState, 'capturing')
+    const run = await lockRun(tx, input.runId)
+    if (run === null) {
+      throw new RunNotFoundError(input.runId)
     }
-    const capturedPages = await countCampaignPages(tx, input.revisionId)
-    if (capturedPages !== rev.discoveredPages) {
-      throw new CoverageIncompleteError(
-        `revision ${input.revisionId}: captured pages ${capturedPages} do not equal discovered_pages ${rev.discoveredPages}`
-      )
+    if (await hasQuarantine(tx, input.runId)) {
+      throw new RunQuarantinedError(input.runId)
     }
-    return {
-      revisionId: rev.id,
-      coverageState: rev.coverageState,
-      discoveredPages: rev.discoveredPages,
-      capturedPages,
-      version: rev.version,
-    }
+    const result = await confirmRevisionCapturedTx(tx, {
+      revisionId: input.revisionId,
+      expectedVersion: input.expectedVersion,
+    })
+    await appendRunEvent(tx, {
+      runId: input.runId,
+      eventType: 'discovery.completed',
+      payload: {
+        revisionId: result.revisionId,
+        coverageState: result.coverageState,
+        discoveredPages: result.discoveredPages,
+        capturedPages: result.capturedPages,
+        version: result.version,
+      },
+    })
+    return result
   })
+}
+
+async function failRevisionCoverageTx(
+  tx: CampaignsTx,
+  input: {
+    revisionId: string
+    to: 'coverage_failed' | 'review_required'
+    expectedVersion: number
+  }
+): Promise<RevisionCoverageResult> {
+  const rev = await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
+  if (rev.coverageState !== 'capturing') {
+    throw new IllegalRevisionStateError(input.revisionId, rev.coverageState, 'capturing')
+  }
+  const updated = await updateCoverageState(tx, {
+    revisionId: input.revisionId,
+    to: input.to,
+    expectedVersion: input.expectedVersion,
+  })
+  if (updated === null) {
+    throw new RevisionConflictError(input.revisionId)
+  }
+  const capturedPages = await countCampaignPages(tx, input.revisionId)
+  return {
+    revisionId: updated.id,
+    coverageState: updated.coverageState,
+    discoveredPages: updated.discoveredPages,
+    capturedPages,
+    version: updated.version,
+  }
 }
 
 // Transitions capturing -> coverage_failed | review_required with optimistic locking.
@@ -299,34 +390,44 @@ export async function failRevisionCoverage(
     to: 'coverage_failed' | 'review_required'
     expectedVersion: number
   }
-): Promise<{
-  revisionId: string
-  coverageState: CampaignRevisionState
-  discoveredPages: number
-  capturedPages: number
-  version: number
-}> {
+): Promise<RevisionCoverageResult> {
+  return sql.begin(async (tx) => failRevisionCoverageTx(tx, input))
+}
+
+// Atomically transitions capturing -> coverage_failed | review_required and
+// appends discovery.blocked to the run event log.
+export async function blockDiscoveryRevisionCoverage(
+  sql: CampaignsSql,
+  input: {
+    revisionId: string
+    runId: string
+    to: 'coverage_failed' | 'review_required'
+    expectedVersion: number
+    reasonCode: string
+    details: Record<string, unknown>
+  }
+): Promise<RevisionCoverageResult> {
   return sql.begin(async (tx) => {
-    const rev = await lockRevisionAtVersion(tx, input.revisionId, input.expectedVersion)
-    if (rev.coverageState !== 'capturing') {
-      throw new IllegalRevisionStateError(input.revisionId, rev.coverageState, 'capturing')
+    const run = await lockRun(tx, input.runId)
+    if (run === null) {
+      throw new RunNotFoundError(input.runId)
     }
-    const updated = await updateCoverageState(tx, {
+    const result = await failRevisionCoverageTx(tx, {
       revisionId: input.revisionId,
       to: input.to,
       expectedVersion: input.expectedVersion,
     })
-    if (updated === null) {
-      throw new RevisionConflictError(input.revisionId)
-    }
-    const capturedPages = await countCampaignPages(tx, input.revisionId)
-    return {
-      revisionId: updated.id,
-      coverageState: updated.coverageState,
-      discoveredPages: updated.discoveredPages,
-      capturedPages,
-      version: updated.version,
-    }
+    await appendRunEvent(tx, {
+      runId: input.runId,
+      eventType: 'discovery.blocked',
+      payload: {
+        revisionId: result.revisionId,
+        coverageState: result.coverageState,
+        reasonCode: input.reasonCode,
+        details: input.details,
+      },
+    })
+    return result
   })
 }
 

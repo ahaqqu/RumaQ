@@ -6,6 +6,7 @@ import {
   startFakeOidcIssuer,
   type FakeOidcIssuer,
 } from '../../../test-support/fake-oidc-issuer'
+import { startFakeS3 } from '../../../test-support/fake-s3'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { listMigrations } from '../../platform/db/migrate'
 import { sha256Hex } from '../../platform/crypto'
@@ -89,13 +90,18 @@ describe('web-api start env parsing', () => {
     ).rejects.toThrow('RUMAQ_PUBLIC_EVIDENCE_BASE_URL')
   })
 
-  // The delete-capable variables never reach the Internet-facing unit: the
-  // strict schema rejects every RUMAQ_R2_* and RUMAQ_RETENTION_* key.
-  test('RUMAQ_R2_ENDPOINT is rejected and named: the storage variables are not web-api env', async () => {
+  // Phase 4 decision 1 (Option A): RUMAQ_RETENTION_* is permanently forbidden on web-api;
+  // RUMAQ_R2_* is forbidden without RUMAQ_INGEST_TOKEN_HASH and requires an
+  // all-or-none 5-tuple with distinct buckets when ingest is enabled.
+  test('RUMAQ_R2_* without RUMAQ_INGEST_TOKEN_HASH and RUMAQ_RETENTION_* are rejected', async () => {
+    const tokenHash = sha256Hex(randomBytes(32).toString('hex'))
     expect(
       start({
         RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
         RUMAQ_PORT: '0',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
         RUMAQ_R2_ENDPOINT: 'https://example.invalid',
       })
     ).rejects.toThrow('RUMAQ_R2_ENDPOINT: not allowed for this unit')
@@ -103,9 +109,39 @@ describe('web-api start env parsing', () => {
       start({
         RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
         RUMAQ_PORT: '0',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_INGEST_TOKEN_HASH: tokenHash,
         RUMAQ_RETENTION_ENABLED: 'true',
       })
     ).rejects.toThrow('RUMAQ_RETENTION_ENABLED: not allowed for this unit')
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_INGEST_TOKEN_HASH: tokenHash,
+        RUMAQ_R2_ENDPOINT: 'https://example.invalid',
+      })
+    ).rejects.toThrow('RUMAQ_R2_PUBLIC_BUCKET: required when RUMAQ_R2_* is configured')
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_PORT: '0',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_INGEST_TOKEN_HASH: tokenHash,
+        RUMAQ_R2_ENDPOINT: 'https://example.invalid',
+        RUMAQ_R2_PUBLIC_BUCKET: 'same-bucket',
+        RUMAQ_R2_PRIVATE_BUCKET: 'same-bucket',
+        RUMAQ_R2_ACCESS_KEY_ID: 'k',
+        RUMAQ_R2_SECRET_ACCESS_KEY: 's',
+      })
+    ).rejects.toThrow('the public and private buckets must differ')
   })
 
   test('/readyz is 503 and /healthz is 200 with an unreachable database', async () => {
@@ -195,6 +231,96 @@ describePg('web-api start with the internal API mounted', () => {
         RUMAQ_INGEST_TOKEN_HASH: 'not-a-hash',
       })
     ).rejects.toThrow('RUMAQ_INGEST_TOKEN_HASH')
+  })
+
+  test('RUMAQ_INGEST_TOKEN_HASH + 5-tuple RUMAQ_R2_* wires StoragePort into internal page uploads', async () => {
+    const db = pgDb()
+    const fakeS3 = await startFakeS3()
+    const token = randomBytes(32).toString('hex')
+    const [handlePromise, issuer] = await startWithIssuer({
+      RUMAQ_DATABASE_URL: db.urls.app,
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+      RUMAQ_INGEST_TOKEN_HASH: sha256Hex(token),
+      RUMAQ_R2_ENDPOINT: fakeS3.url,
+      RUMAQ_R2_PUBLIC_BUCKET: 'pub-bucket-test',
+      RUMAQ_R2_PRIVATE_BUCKET: 'priv-bucket-test',
+      RUMAQ_R2_ACCESS_KEY_ID: 'test-access-key',
+      RUMAQ_R2_SECRET_ACCESS_KEY: 'test-secret-key',
+    })
+    try {
+      const handle = await handlePromise
+      const authHeaders = { authorization: `Bearer ${token}` }
+      const runResp = await fetch(`${handle.url}/internal/v1/runs`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `web-api-r2-run-${randomBytes(4).toString('hex')}`,
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          commandKind: 'discover',
+          pipelineReleaseRef: 'pipeline-test@1',
+          config: {},
+        }),
+      })
+      expect(runResp.status).toBe(201)
+      const { runId } = (await runResp.json()) as { runId: string }
+
+      const sourceResp = await fetch(
+        `${handle.url}/internal/v1/sources/superindo-jabodetabek-palembang`,
+        { headers: authHeaders }
+      )
+      expect(sourceResp.status).toBe(200)
+      const source = (await sourceResp.json()) as { storeSourceId: string }
+
+      const revResp = await fetch(`${handle.url}/internal/v1/campaigns/revisions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `web-api-r2-rev-${randomBytes(4).toString('hex')}`,
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          runId,
+          storeSourceId: source.storeSourceId,
+          sourceCampaignRef: `superindo:test:${randomBytes(4).toString('hex')}`,
+          discoveredPages: 1,
+          manifestSha256Hex: sha256Hex('manifest'),
+          manifest: { pages: 1 },
+        }),
+      })
+      expect(revResp.status).toBe(201)
+      const { revisionId } = (await revResp.json()) as { revisionId: string }
+
+      const pageBytes = new TextEncoder().encode('synthetic-jpeg-page-bytes')
+      const pageHash = sha256Hex(pageBytes)
+      const pageResp = await fetch(
+        `${handle.url}/internal/v1/campaigns/revisions/${revisionId}/pages/1`,
+        {
+          method: 'PUT',
+          headers: {
+            'content-type': 'image/jpeg',
+            'x-evidence-sha256': pageHash,
+            'x-evidence-source-url': 'https://www.superindo.co.id/promosi/katalog-super-hemat/',
+            'x-evidence-attribution': 'Superindo Indonesia',
+            'x-run-id': runId,
+            ...authHeaders,
+          },
+          body: pageBytes,
+        }
+      )
+      expect(pageResp.status).toBe(201)
+      const pageBody = (await pageResp.json()) as { sha256Hex: string; outcome: string }
+      expect(pageBody.sha256Hex).toBe(pageHash)
+      expect(pageBody.outcome).toBe('captured')
+      expect(fakeS3.store.has(`pub-bucket-test/public/${pageHash}`)).toBe(true)
+
+      await handle.stop()
+    } finally {
+      issuer.stop()
+      await fakeS3.stop()
+    }
   })
 })
 
