@@ -126,10 +126,11 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
 
     expect(screen.getByText('minyak goreng')).toBeInTheDocument()
-    expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
+    expect(screen.getByText('Sania')).toBeInTheDocument()
+    expect(screen.getByText(/Minyak Goreng Pouch/)).toBeInTheDocument()
     expect(
       screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
     ).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByText('0 promo aktif saat ini')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
   })
 })
