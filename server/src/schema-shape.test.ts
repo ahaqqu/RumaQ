@@ -506,4 +506,92 @@ describePg('the schema-shape catalog lint', () => {
       await d.migrator.unsafe('drop table if exists private.shape_probe_user_parents cascade')
     }
   })
+
+  test('Phase 4 seed installs only Superindo (manual_only, hidden, uncertified), unique store_code index, and is idempotent', async () => {
+    const d = db()
+    const retailers = await d.app`
+      select id, slug, name from app.retailers order by slug`
+    expect([...retailers]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000001',
+        slug: 'superindo',
+        name: 'Superindo',
+      },
+    ])
+
+    const regions = await d.app`
+      select id, retailer_id, code, name from app.retailer_regions order by code`
+    expect([...regions]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000101',
+        retailer_id: '01930000-0000-7000-8000-000000000001',
+        code: 'jabodetabek-palembang',
+        name: 'Jabodetabek-Palembang',
+      },
+    ])
+
+    const sources = await d.app`
+      select id, retailer_id, region_id, store_code, name, plugin_slug,
+             run_mode::text as run_mode, public_visibility, certification_state
+      from app.store_sources order by store_code`
+    expect([...sources]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000201',
+        retailer_id: '01930000-0000-7000-8000-000000000001',
+        region_id: '01930000-0000-7000-8000-000000000101',
+        store_code: 'superindo-jabodetabek-palembang',
+        name: 'Superindo (Jabodetabek-Palembang)',
+        plugin_slug: 'superindo',
+        run_mode: 'manual_only',
+        public_visibility: 'hidden',
+        certification_state: 'uncertified',
+      },
+    ])
+
+    const indexes = await d.app`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'app'
+        and tablename = 'store_sources'
+        and indexname = 'store_sources_store_code_uidx'`
+    expect(indexes.length).toBe(1)
+    expect((indexes[0] as { indexdef: string }).indexdef).toContain('UNIQUE INDEX')
+
+    // Re-running the seed statements is a clean no-op (ON CONFLICT DO NOTHING).
+    await d.migrator.unsafe(`
+      insert into app.retailers (id, slug, name)
+      values ('01930000-0000-7000-8000-000000000001'::uuid, 'superindo', 'Superindo')
+      on conflict do nothing;
+      insert into app.retailer_regions (id, retailer_id, code, name)
+      values (
+        '01930000-0000-7000-8000-000000000101'::uuid,
+        '01930000-0000-7000-8000-000000000001'::uuid,
+        'jabodetabek-palembang',
+        'Jabodetabek-Palembang'
+      )
+      on conflict do nothing;
+      insert into app.store_sources (
+        id, retailer_id, region_id, store_code, name, plugin_slug,
+        run_mode, public_visibility, certification_state
+      )
+      values (
+        '01930000-0000-7000-8000-000000000201'::uuid,
+        '01930000-0000-7000-8000-000000000001'::uuid,
+        '01930000-0000-7000-8000-000000000101'::uuid,
+        'superindo-jabodetabek-palembang',
+        'Superindo (Jabodetabek-Palembang)',
+        'superindo',
+        'manual_only'::app.source_mode,
+        'hidden',
+        'uncertified'
+      )
+      on conflict do nothing;
+    `)
+    const [counts] = await d.app`
+      select
+        (select count(*)::int from app.retailers) as retailers,
+        (select count(*)::int from app.retailer_regions) as regions,
+        (select count(*)::int from app.store_sources) as sources`
+    expect(counts).toEqual({ retailers: 1, regions: 1, sources: 1 })
+  })
 })

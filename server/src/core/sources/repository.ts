@@ -83,6 +83,24 @@ export interface StoreSourceState {
   version: number
 }
 
+export interface StoreSourceRecord {
+  id: string
+  storeCode: string
+  name: string
+  pluginSlug: string
+  retailerId: string
+  retailerSlug: string
+  retailerName: string
+  regionId: string | null
+  regionCode: string | null
+  regionName: string | null
+  runMode: SourceRunMode
+  publicVisibility: SourceVisibility
+  certificationState: CertificationState
+  version: number
+  createdAt: Date
+}
+
 export async function getStoreSource(
   sql: SourcesSqlOrTx,
   id: string
@@ -109,6 +127,72 @@ export async function getStoreSource(
     publicVisibility: row.public_visibility,
     certificationState: row.certification_state,
     version: Number(row.version),
+  }
+}
+
+export async function findStoreSourceByCode(
+  sql: SourcesSqlOrTx,
+  storeCode: string
+): Promise<StoreSourceRecord | null> {
+  const rows = await sql`
+    select
+      ss.id,
+      ss.store_code,
+      ss.name,
+      ss.plugin_slug,
+      ss.retailer_id,
+      r.slug as retailer_slug,
+      r.name as retailer_name,
+      ss.region_id,
+      rr.code as region_code,
+      rr.name as region_name,
+      ss.run_mode,
+      ss.public_visibility,
+      ss.certification_state,
+      ss.version,
+      ss.created_at
+    from app.store_sources ss
+    join app.retailers r on r.id = ss.retailer_id
+    left join app.retailer_regions rr on rr.id = ss.region_id
+    where ss.store_code = ${storeCode}`
+  const row = rows[0] as
+    | {
+        id: string
+        store_code: string
+        name: string
+        plugin_slug: string
+        retailer_id: string
+        retailer_slug: string
+        retailer_name: string
+        region_id: string | null
+        region_code: string | null
+        region_name: string | null
+        run_mode: SourceRunMode
+        public_visibility: SourceVisibility
+        certification_state: CertificationState
+        version: number
+        created_at: Date
+      }
+    | undefined
+  if (row === undefined) {
+    return null
+  }
+  return {
+    id: row.id,
+    storeCode: row.store_code,
+    name: row.name,
+    pluginSlug: row.plugin_slug,
+    retailerId: row.retailer_id,
+    retailerSlug: row.retailer_slug,
+    retailerName: row.retailer_name,
+    regionId: row.region_id,
+    regionCode: row.region_code,
+    regionName: row.region_name,
+    runMode: row.run_mode,
+    publicVisibility: row.public_visibility,
+    certificationState: row.certification_state,
+    version: Number(row.version),
+    createdAt: new Date(row.created_at),
   }
 }
 

@@ -89,7 +89,7 @@ export async function makeSource(
     id: storeSourceId,
     retailerId,
     regionId,
-    storeCode: opts.storeCode ?? 'fixture-store',
+    storeCode: opts.storeCode ?? `fixture-store-${fixtureCounter}`,
     name: 'Fixture Store',
     pluginSlug: 'fixture-plugin',
     runMode: opts.runMode ?? 'manual_only',

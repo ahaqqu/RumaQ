@@ -12,13 +12,24 @@ import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import { isPinned } from '../evidence'
 import {
+  CampaignRevisionNotFoundError,
   capturePage,
   completeCampaignRevision,
+  confirmRevisionCaptured,
   CoverageIncompleteError,
+  declareDiscoveredTiles,
+  DiscoveredTilesImmutableError,
+  failRevisionCoverage,
+  getCampaignRevision,
+  IllegalRevisionStateError,
   insertSourceTile,
   registerCampaign,
+  registerOrAdvanceCampaignRevision,
   RevisionConflictError,
   setTileDisposition,
+  SourceNotFoundError,
+  SourceNotRunnableError,
+  startRevisionCapture,
 } from './index'
 
 let fake: FakeS3
@@ -384,5 +395,291 @@ describePg('the campaign manifest and coverage', () => {
     const tiles = await db.app`
       select disposition from app.source_tiles where id = ${tileId}::uuid`
     expect((tiles[0] as { disposition: string }).disposition).toBe('accepted')
+  })
+
+  test('registerOrAdvanceCampaignRevision verifies runnable sources, allocates sequential revision_no, and serializes concurrent calls', async () => {
+    const db = pgDb()
+    const missingError = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId: newId(),
+      sourceCampaignRef: `ref-${newId()}`,
+      revisionManifest: { pages: 1 },
+      discoveredPages: 1,
+    }).catch((e) => e)
+    expect(missingError).toBeInstanceOf(SourceNotFoundError)
+
+    for (const runMode of ['disabled', 'suspended'] as const) {
+      const { storeSourceId } = await makeSource(db, { runMode })
+      const err = await registerOrAdvanceCampaignRevision(db.app, {
+        storeSourceId,
+        sourceCampaignRef: `ref-${newId()}`,
+        revisionManifest: { pages: 1 },
+        discoveredPages: 1,
+      }).catch((e) => e)
+      expect(err).toBeInstanceOf(SourceNotRunnableError)
+    }
+
+    const { storeSourceId } = await makeSource(db, { runMode: 'manual_only' })
+    const campaignRef = `superindo:jabodetabek-palembang:katalog:${newId()}`
+
+    const first = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId,
+      sourceCampaignRef: campaignRef,
+      revisionManifest: { hub: 'katalog', pages: 2 },
+      discoveredPages: 2,
+      title: 'Katalog Super Hemat',
+    })
+    expect(first.revisionNo).toBe(1)
+    expect(first.coverageState).toBe('capturing')
+    expect(first.version).toBe(2)
+
+    const rev1 = await getCampaignRevision(db.app, first.revisionId)
+    expect(rev1?.discoveredTiles).toBeNull()
+    expect(rev1?.coverageState).toBe('capturing')
+
+    const second = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId,
+      sourceCampaignRef: campaignRef,
+      revisionManifest: { hub: 'katalog', pages: 3 },
+      discoveredPages: 3,
+    })
+    expect(second.campaignId).toBe(first.campaignId)
+    expect(second.revisionNo).toBe(2)
+    expect(second.coverageState).toBe('capturing')
+
+    // Concurrent revision allocations for a shared campaign serialize cleanly.
+    const concurrentRef = `superindo:jabodetabek-palembang:concurrent:${newId()}`
+    const concurrentResults = await Promise.all([
+      registerOrAdvanceCampaignRevision(db.app, {
+        storeSourceId,
+        sourceCampaignRef: concurrentRef,
+        revisionManifest: { seq: 'a' },
+        discoveredPages: 1,
+      }),
+      registerOrAdvanceCampaignRevision(db.app, {
+        storeSourceId,
+        sourceCampaignRef: concurrentRef,
+        revisionManifest: { seq: 'b' },
+        discoveredPages: 1,
+      }),
+      registerOrAdvanceCampaignRevision(db.app, {
+        storeSourceId,
+        sourceCampaignRef: concurrentRef,
+        revisionManifest: { seq: 'c' },
+        discoveredPages: 1,
+      }),
+    ])
+    const campaignIds = new Set(concurrentResults.map((r) => r.campaignId))
+    expect(campaignIds.size).toBe(1)
+    expect(concurrentResults.map((r) => r.revisionNo).sort((a, b) => a - b)).toEqual([1, 2, 3])
+  })
+
+  test('write-once discovered_tiles: NULL -> int succeeds once, 2nd update raises 42501, and terminal states refuse 42501', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const rev = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `write-once-${newId()}`,
+      revisionManifest: { pages: 1 },
+      discoveredPages: 1,
+    })
+    expect(rev.version).toBe(2)
+
+    // First declaration (NULL -> 4) succeeds while capturing.
+    const declared = await declareDiscoveredTiles(db.app, {
+      revisionId: rev.revisionId,
+      discoveredTiles: 4,
+      expectedVersion: rev.version,
+    })
+    expect(declared.discoveredTiles).toBe(4)
+    expect(declared.version).toBe(3)
+
+    // Same-count re-declaration (4 -> 4) is also refused and never bumps version.
+    const sameCountError = await declareDiscoveredTiles(db.app, {
+      revisionId: rev.revisionId,
+      discoveredTiles: 4,
+      expectedVersion: declared.version,
+    }).catch((e) => e)
+    expect(sameCountError).toBeInstanceOf(DiscoveredTilesImmutableError)
+    expect((sameCountError as { code?: string }).code).toBe('42501')
+    const afterSameCount = await getCampaignRevision(db.app, rev.revisionId)
+    expect(afterSameCount?.version).toBe(declared.version)
+    expect(afterSameCount?.discoveredTiles).toBe(4)
+
+    // Second update (4 -> 5) is refused with 42501.
+    const repeatError = await declareDiscoveredTiles(db.app, {
+      revisionId: rev.revisionId,
+      discoveredTiles: 5,
+      expectedVersion: declared.version,
+    }).catch((e) => e)
+    expect(repeatError).toBeInstanceOf(DiscoveredTilesImmutableError)
+    expect((repeatError as { code?: string }).code).toBe('42501')
+
+    // Raw SQL attempt to clear or change discovered_tiles also raises 42501.
+    const rawClearError = await db.app`
+      update app.campaign_revisions set discovered_tiles = null
+      where id = ${rev.revisionId}::uuid`.catch((e) => e)
+    expect((rawClearError as { code?: string }).code).toBe('42501')
+
+    // Terminal state (coverage_failed / review_required) refuses NULL -> int with 42501.
+    const failedRev = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `terminal-refuse-${newId()}`,
+      revisionManifest: { pages: 1 },
+      discoveredPages: 1,
+    })
+    const failed = await failRevisionCoverage(db.app, {
+      revisionId: failedRev.revisionId,
+      to: 'coverage_failed',
+      expectedVersion: failedRev.version,
+    })
+    expect(failed.coverageState).toBe('coverage_failed')
+
+    const terminalErr = await declareDiscoveredTiles(db.app, {
+      revisionId: failedRev.revisionId,
+      discoveredTiles: 2,
+      expectedVersion: failed.version,
+    }).catch((e) => e)
+    expect(terminalErr).toBeInstanceOf(DiscoveredTilesImmutableError)
+    expect((terminalErr as { code?: string }).code).toBe('42501')
+
+    const rawTerminalErr = await db.app`
+      update app.campaign_revisions set discovered_tiles = 2
+      where id = ${failedRev.revisionId}::uuid`.catch((e) => e)
+    expect((rawTerminalErr as { code?: string }).code).toBe('42501')
+  })
+
+  test('discovery lifecycle: startRevisionCapture, confirmRevisionCaptured, failRevisionCoverage, W6 null refusal, and completeCampaignRevision from capturing', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000041')
+    const { storeSourceId } = await makeSource(db)
+
+    // startRevisionCapture: discovered -> capturing
+    const { revisionId: manualRevId } = await registerCampaign(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `manual-start-${newId()}`,
+      revisionManifest: { pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: null,
+    })
+    const staleStart = await startRevisionCapture(db.app, {
+      revisionId: manualRevId,
+      expectedVersion: 99,
+    }).catch((e) => e)
+    expect(staleStart).toBeInstanceOf(RevisionConflictError)
+
+    const started = await startRevisionCapture(db.app, {
+      revisionId: manualRevId,
+      expectedVersion: 1,
+    })
+    expect(started.coverageState).toBe('capturing')
+    expect(started.version).toBe(2)
+
+    const doubleStart = await startRevisionCapture(db.app, {
+      revisionId: manualRevId,
+      expectedVersion: started.version,
+    }).catch((e) => e)
+    expect(doubleStart).toBeInstanceOf(IllegalRevisionStateError)
+
+    // review_required transition
+    const reviewReq = await failRevisionCoverage(db.app, {
+      revisionId: manualRevId,
+      to: 'review_required',
+      expectedVersion: started.version,
+    })
+    expect(reviewReq.coverageState).toBe('review_required')
+    expect(reviewReq.version).toBe(3)
+
+    // confirmRevisionCaptured verifies captured_pages === discovered_pages
+    const rev = await registerOrAdvanceCampaignRevision(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `capture-complete-${newId()}`,
+      revisionManifest: { pages: 2 },
+      discoveredPages: 2,
+    })
+    const incompleteConfirm = await confirmRevisionCaptured(db.app, {
+      revisionId: rev.revisionId,
+      expectedVersion: rev.version,
+    }).catch((e) => e)
+    expect(incompleteConfirm).toBeInstanceOf(CoverageIncompleteError)
+
+    const p1 = await capturePage(db.app, storage, {
+      revisionId: rev.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(4101),
+      mimeType: 'image/jpeg',
+      sourceUrl: 'https://example.test/p1',
+      attribution: 'fixture',
+    })
+    const p2 = await capturePage(db.app, storage, {
+      revisionId: rev.revisionId,
+      pageNo: 2,
+      bytes: syntheticEvidenceBytes(4102),
+      mimeType: 'image/jpeg',
+      sourceUrl: 'https://example.test/p2',
+      attribution: 'fixture',
+    })
+
+    const confirmed = await confirmRevisionCaptured(db.app, {
+      revisionId: rev.revisionId,
+      expectedVersion: rev.version,
+    })
+    expect(confirmed.coverageState).toBe('capturing')
+    expect(confirmed.discoveredPages).toBe(2)
+    expect(confirmed.capturedPages).toBe(2)
+    expect(confirmed.version).toBe(rev.version)
+
+    // W6: completing from capturing while discovered_tiles IS NULL is still refused (23514).
+    const nullTilesCompleteErr = await completeCampaignRevision(db.app, {
+      revisionId: rev.revisionId,
+      expectedVersion: rev.version,
+      actor,
+    }).catch((e) => e)
+    expect(nullTilesCompleteErr).toBeInstanceOf(CoverageIncompleteError)
+    expect((nullTilesCompleteErr as Error).message).toContain('discovered_tiles must be declared')
+
+    // Declare tiles + insert tiles with dispositions, then complete from capturing!
+    const withTiles = await declareDiscoveredTiles(db.app, {
+      revisionId: rev.revisionId,
+      discoveredTiles: 2,
+      expectedVersion: rev.version,
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId: rev.revisionId,
+      pageId: p1.pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId: rev.revisionId,
+      pageId: p2.pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+
+    await completeCampaignRevision(db.app, {
+      revisionId: rev.revisionId,
+      expectedVersion: withTiles.version,
+      actor,
+    })
+    const completed = await getCampaignRevision(db.app, rev.revisionId)
+    expect(completed?.coverageState).toBe('complete')
+    expect(completed?.discoveredTiles).toBe(2)
+    expect(completed?.version).toBe(withTiles.version + 1)
+
+    // Completing an already-complete revision is refused cleanly.
+    const recompletingErr = await completeCampaignRevision(db.app, {
+      revisionId: rev.revisionId,
+      expectedVersion: completed?.version ?? 0,
+      actor,
+    }).catch((e) => e)
+    expect(recompletingErr).toBeInstanceOf(IllegalRevisionStateError)
+
+    // Missing revision id throws CampaignRevisionNotFoundError.
+    const notFoundErr = await confirmRevisionCaptured(db.app, {
+      revisionId: newId(),
+    }).catch((e) => e)
+    expect(notFoundErr).toBeInstanceOf(CampaignRevisionNotFoundError)
   })
 })

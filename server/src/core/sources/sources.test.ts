@@ -6,6 +6,9 @@ import { withTenant } from '../../platform/db'
 import {
   ConcurrentSourceChangeError,
   getStoreSource,
+  getStoreSourceByCode,
+  insertRetailer,
+  insertStoreSource,
   listSourceStateEvents,
   setRunMode,
   setSourceVisibility,
@@ -202,5 +205,72 @@ describePg('the source registry', () => {
       const error = await db.app.unsafe(probe).catch((e) => e)
       expect((error as { code?: string }).code).toBe('42501')
     }
+  })
+
+  test('getStoreSourceByCode resolves seeded Superindo, computes runnable, and returns null for unseeded stores', async () => {
+    const db = pgDb()
+    const superindo = await getStoreSourceByCode(db.app, 'superindo-jabodetabek-palembang')
+    expect(superindo).not.toBeNull()
+    expect(superindo?.id).toBe('01930000-0000-7000-8000-000000000201')
+    expect(superindo?.retailerSlug).toBe('superindo')
+    expect(superindo?.retailerName).toBe('Superindo')
+    expect(superindo?.regionCode).toBe('jabodetabek-palembang')
+    expect(superindo?.regionName).toBe('Jabodetabek-Palembang')
+    expect(superindo?.pluginSlug).toBe('superindo')
+    expect(superindo?.runMode).toBe('manual_only')
+    expect(superindo?.publicVisibility).toBe('hidden')
+    expect(superindo?.certificationState).toBe('uncertified')
+    expect(superindo?.runnable).toBe(true)
+
+    expect(await getStoreSourceByCode(db.app, 'hypermart-jabodetabek')).toBeNull()
+
+    const disabledCode = `fixture-disabled-${newId()}`
+    await makeSource(db, { storeCode: disabledCode, runMode: 'disabled' })
+    expect((await getStoreSourceByCode(db.app, disabledCode))?.runnable).toBe(false)
+
+    const suspendedCode = `fixture-suspended-${newId()}`
+    await makeSource(db, { storeCode: suspendedCode, runMode: 'suspended' })
+    expect((await getStoreSourceByCode(db.app, suspendedCode))?.runnable).toBe(false)
+
+    const scheduledCode = `fixture-scheduled-${newId()}`
+    await makeSource(db, {
+      storeCode: scheduledCode,
+      runMode: 'scheduled',
+      certificationState: 'certified',
+    })
+    expect((await getStoreSourceByCode(db.app, scheduledCode))?.runnable).toBe(true)
+
+    // National / regionless store source joins cleanly via LEFT JOIN.
+    const retailerId = newId()
+    const regionlessCode = `fixture-national-${newId()}`
+    await insertRetailer(db.app, {
+      id: retailerId,
+      slug: `fixture-ret-${newId()}`,
+      name: 'National Fixture',
+    })
+    await insertStoreSource(db.app, {
+      id: newId(),
+      retailerId,
+      regionId: null,
+      storeCode: regionlessCode,
+      name: 'National Fixture Store',
+      pluginSlug: 'fixture-national',
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+      certificationState: 'uncertified',
+    })
+    const regionless = await getStoreSourceByCode(db.app, regionlessCode)
+    expect(regionless?.regionId).toBeNull()
+    expect(regionless?.regionCode).toBeNull()
+    expect(regionless?.regionName).toBeNull()
+    expect(regionless?.runnable).toBe(true)
+  })
+
+  test('store_sources_store_code_uidx refuses duplicate store_code across different retailers (23505)', async () => {
+    const db = pgDb()
+    const duplicateError = await makeSource(db, {
+      storeCode: 'superindo-jabodetabek-palembang',
+    }).catch((e) => e)
+    expect((duplicateError as { code?: string }).code).toBe('23505')
   })
 })
