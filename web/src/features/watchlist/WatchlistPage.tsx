@@ -1,7 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Bell, Bookmark, CheckCircle2, Plus, Search, Trash2, Undo2, WifiOff, X } from 'lucide-react'
+import {
+  Bell,
+  CheckCircle2,
+  LoaderCircle,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+  Undo2,
+  WifiOff,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { PriceDisplay } from '../../components/PriceDisplay'
@@ -10,6 +21,8 @@ import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
+import { cn } from '../../lib/cn'
+import { getDemoProductImage } from '../../lib/demo-product-images'
 import {
   accountMeQueryOptions,
   accountWatchlistsQueryOptions,
@@ -24,9 +37,367 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-store'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
-import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import {
+  computeOfferDiscountPercent,
+  daysLeftUntil,
+  formatPriceClaim,
+  formatWibDateRange,
+} from '../../lib/truth-formatters'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
+
+/** Shared per-watch fetch state so both sections render identical status strips. */
+type WatchContentState = 'ok' | 'loading' | 'error' | 'offline'
+
+interface ProductWatchContent {
+  title: string
+  subtitle?: string | null
+  productId: string | null
+  offers: PublicOfferDto[]
+  state: WatchContentState
+  deleteLabel: string
+}
+
+interface KeywordWatchContent {
+  keyword: string
+  offers: PublicOfferDto[]
+  /** Resolved match count; null hides the pill (still loading or unreachable). */
+  matchCount: number | null
+  state: WatchContentState
+  deleteLabel: string
+}
+
+function WatchCardShell({ children }: { children: ReactNode }) {
+  return (
+    <article className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-[0_6px_18px_rgba(33,28,25,0.05)]">
+      {children}
+    </article>
+  )
+}
+
+function WatchDeleteButton({
+  label,
+  onClick,
+  className,
+}: {
+  label: string
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={cn(
+        'grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-line-control bg-surface text-ink-2 transition-colors hover:bg-berry-soft hover:text-berry-deep',
+        className
+      )}
+    >
+      <Trash2 className="h-4 w-4" aria-hidden="true" />
+    </button>
+  )
+}
+
+function WatchStatusStrip({
+  tone,
+  icon,
+  message,
+}: {
+  tone: 'neutral' | 'warn' | 'danger'
+  icon: ReactNode
+  message: string
+}) {
+  return (
+    <p
+      className={cn(
+        'flex items-center gap-2 border-t px-3.5 py-3 text-[11.5px] font-semibold',
+        tone === 'neutral' && 'border-line bg-bg/60 text-ink-2',
+        tone === 'warn' && 'border-warn-ink/20 bg-warn-soft text-warn-ink',
+        tone === 'danger' && 'border-danger/20 bg-danger-soft text-danger'
+      )}
+    >
+      {icon}
+      <span>{message}</span>
+    </p>
+  )
+}
+
+function WatchStateStrip({ state }: { state: WatchContentState }) {
+  const { t } = useTranslation()
+  if (state === 'offline') {
+    return (
+      <WatchStatusStrip
+        tone="warn"
+        icon={<WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+        message={t('watchlist.offlineMatchesNotice')}
+      />
+    )
+  }
+  if (state === 'loading') {
+    return (
+      <WatchStatusStrip
+        tone="neutral"
+        icon={<LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />}
+        message={t('states.loading.label')}
+      />
+    )
+  }
+  if (state === 'error') {
+    return (
+      <WatchStatusStrip
+        tone="danger"
+        icon={<WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+        message={t('states.error5xx.title')}
+      />
+    )
+  }
+  return null
+}
+
+/** Product image thumb: demo pack photo in fixture builds, brochure evidence in production. */
+function OfferThumb({ offer, className }: { offer: PublicOfferDto; className?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const evidence = offer.evidence.find((item) => item.url !== null) ?? null
+  const demoImage = getDemoProductImage(offer.product.id)
+  const imageUrl = demoImage ?? evidence?.url ?? null
+  const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
+
+  return (
+    <span
+      className={cn('grid shrink-0 place-items-center overflow-hidden bg-surface-2', className)}
+    >
+      {showImage && imageUrl ? (
+        <img
+          src={imageUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedUrl(imageUrl)}
+          className="h-full w-full object-cover object-top"
+        />
+      ) : (
+        <Package className="h-5 w-5 text-ink-3" aria-hidden="true" />
+      )}
+    </span>
+  )
+}
+
+/** Cheapest offer for a watched product; product watches show this summary instead of a list. */
+function resolveBestOffer(offers: PublicOfferDto[]): PublicOfferDto | null {
+  return offers.reduce<PublicOfferDto | null>((current, offer) => {
+    const amount = Number(offer.prices[0]?.amount ?? Number.NaN)
+    if (!Number.isFinite(amount)) return current
+    const currentAmount = current
+      ? Number(current.prices[0]?.amount ?? Number.NaN)
+      : Number.POSITIVE_INFINITY
+    return Number.isFinite(currentAmount) && currentAmount <= amount ? current : offer
+  }, null)
+}
+
+function ProductWatchCard({
+  content,
+  locale,
+  onDelete,
+}: {
+  content: ProductWatchContent
+  locale: AppLocale
+  onDelete: () => void
+}) {
+  const { t } = useTranslation()
+  const best = resolveBestOffer(content.offers)
+  const discount =
+    best?.prices[0]?.amount && best.referenceAmount
+      ? computeOfferDiscountPercent(best.prices[0].amount, best.referenceAmount)
+      : null
+  const daysLeft = best ? daysLeftUntil(best.validUntilInclusive, null) : null
+  const titleBody = (
+    <>
+      <span className="block truncate text-[15.5px] font-extrabold leading-[1.2] tracking-tight text-ink">
+        {content.title}
+      </span>
+      {content.subtitle ? (
+        <span className="mt-0.5 block truncate text-xs font-semibold text-ink-2">
+          {content.subtitle}
+        </span>
+      ) : null}
+    </>
+  )
+
+  return (
+    <WatchCardShell>
+      <div className="flex items-start gap-3 p-3">
+        {best ? (
+          <OfferThumb offer={best} className="h-14 w-14 rounded-[14px]" />
+        ) : (
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[14px] bg-surface-2 text-ink-3">
+            <Package className="h-5 w-5" aria-hidden="true" />
+          </span>
+        )}
+
+        <div className="min-w-0 flex-1 py-0.5">
+          {content.productId ? (
+            <Link
+              to="/products/$productId"
+              params={{ productId: content.productId }}
+              className="block rounded-lg focus-visible:outline-2 focus-visible:outline-berry"
+            >
+              {titleBody}
+            </Link>
+          ) : (
+            titleBody
+          )}
+        </div>
+
+        <WatchDeleteButton label={content.deleteLabel} onClick={onDelete} />
+      </div>
+
+      {content.state !== 'ok' ? (
+        <WatchStateStrip state={content.state} />
+      ) : best ? (
+        <div className="flex items-start justify-between gap-3 border-t border-line bg-bg/60 px-3 py-2.5">
+          <div className="min-w-0">
+            <StoreBadge
+              retailerSlug={best.retailerSlug}
+              retailerName={best.retailerName}
+              label={best.storeName}
+              className="max-w-full"
+            />
+            <p className="mt-1 text-[11px] font-semibold text-ink-2">
+              {formatWibDateRange(best.validFrom, best.validUntilInclusive, locale)}
+            </p>
+            {content.offers.length > 1 ? (
+              <p className="mt-0.5 text-[11px] font-semibold text-ink-3">
+                {t('watchlist.availableAt', {
+                  count: new Set(content.offers.map((offer) => offer.storeSourceId)).size,
+                })}
+              </p>
+            ) : null}
+          </div>
+          <div className="shrink-0 text-right">
+            <PriceDisplay
+              amount={best.prices[0]?.amount ?? null}
+              locale={locale}
+              size="md"
+              className="text-berry-deep"
+            />
+            {discount || daysLeft !== null ? (
+              <div className="mt-1 flex flex-wrap items-center justify-end gap-1.5">
+                {discount ? (
+                  <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-extrabold text-gold-ink">
+                    -{discount}%
+                  </span>
+                ) : null}
+                {daysLeft !== null ? (
+                  <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+                    {t('home.daysLeft', { count: daysLeft })}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <WatchStatusStrip
+          tone="neutral"
+          icon={<Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          message={t('watchlist.noMatchesInRegion')}
+        />
+      )}
+    </WatchCardShell>
+  )
+}
+
+function KeywordWatchCard({
+  content,
+  locale,
+  onDelete,
+}: {
+  content: KeywordWatchContent
+  locale: AppLocale
+  onDelete: () => void
+}) {
+  const { t } = useTranslation()
+  const hasMatches = (content.matchCount ?? 0) > 0
+
+  return (
+    <WatchCardShell>
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 truncate text-[15.5px] font-extrabold tracking-tight text-ink">
+              {content.keyword}
+            </h3>
+            {content.matchCount !== null ? (
+              <span
+                className={cn(
+                  'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold',
+                  hasMatches ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink-3'
+                )}
+              >
+                {hasMatches
+                  ? t('watchlist.matchesCount', { count: content.matchCount })
+                  : t('watchlist.zeroKeywordMatches')}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <WatchDeleteButton
+          label={content.deleteLabel}
+          onClick={onDelete}
+          className="h-9 w-9 rounded-[12px]"
+        />
+      </div>
+
+      {content.state !== 'ok' ? (
+        <WatchStateStrip state={content.state} />
+      ) : content.offers.length > 0 ? (
+        <div className="space-y-1.5 border-t border-line px-3 py-2.5">
+          {content.offers.slice(0, 3).map((offer) => (
+            <WatchOfferRow key={offer.offerId} offer={offer} locale={locale} />
+          ))}
+          <Link
+            to="/promos"
+            search={{ q: content.keyword }}
+            className="inline-flex items-center py-0.5 text-xs font-extrabold text-berry hover:underline"
+          >
+            {t('home.seeAllPromos')}
+          </Link>
+        </div>
+      ) : null}
+    </WatchCardShell>
+  )
+}
+
+/** Compact matched-offer preview inside a keyword watch card. */
+function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLocale }) {
+  const title = offer.product.brand
+    ? `${offer.product.brand} ${offer.product.name}`
+    : offer.product.name
+
+  return (
+    <Link
+      to="/products/$productId"
+      params={{ productId: offer.product.id }}
+      className="flex items-center gap-2.5 rounded-[14px] border border-line bg-bg/60 p-1.5 transition-colors hover:border-line-control hover:bg-surface-2"
+    >
+      <OfferThumb offer={offer} className="h-9 w-9 rounded-[10px]" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-bold text-ink">{title}</span>
+        <span className="block truncate text-[10.5px] font-medium text-ink-3">
+          {formatPriceClaim(1, false, offer.storeName, locale)} ·{' '}
+          {formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale)}
+        </span>
+      </span>
+      <PriceDisplay
+        amount={offer.prices[0]?.amount ?? null}
+        locale={locale}
+        size="sm"
+        className="shrink-0 text-berry-deep"
+      />
+    </Link>
+  )
+}
 
 interface RemovedUndoState {
   mode: 'guest' | 'account'
@@ -38,79 +409,6 @@ interface RemovedUndoState {
     watchlistId: string
     label: string
   }
-}
-
-function WatchOfferPreviewRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLocale }) {
-  const primaryPrice = offer.prices[0] ?? null
-  const title = offer.product.brand
-    ? `${offer.product.brand} ${offer.product.name}`
-    : offer.product.name
-
-  return (
-    <Link
-      to="/products/$productId"
-      params={{ productId: offer.product.id }}
-      className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-line bg-bg/60 px-3 py-2.5 transition-colors hover:border-line-control hover:bg-surface-2"
-    >
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-ink">{title}</p>
-        <p className="truncate text-xs font-medium text-ink-2">
-          {formatPriceClaim(1, false, offer.storeName, locale)} ·{' '}
-          {formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale)}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <PriceDisplay amount={primaryPrice?.amount ?? null} locale={locale} size="sm" />
-      </div>
-    </Link>
-  )
-}
-
-/** Cheapest offer for a watched product; product watches show this summary instead of a list. */
-function WatchBestOffer({ offers, locale }: { offers: PublicOfferDto[]; locale: AppLocale }) {
-  const { t } = useTranslation()
-  const best = offers.reduce<PublicOfferDto | null>((current, offer) => {
-    const amount = Number(offer.prices[0]?.amount ?? Number.NaN)
-    if (!Number.isFinite(amount)) return current
-    const currentAmount = current
-      ? Number(current.prices[0]?.amount ?? Number.NaN)
-      : Number.POSITIVE_INFINITY
-    return Number.isFinite(currentAmount) && currentAmount <= amount ? current : offer
-  }, null)
-
-  if (!best) return null
-
-  return (
-    <div className="mt-3 rounded-xl border border-line bg-bg/60 px-3 py-2.5">
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <StoreBadge
-            retailerSlug={best.retailerSlug}
-            retailerName={best.retailerName}
-            label={best.storeName}
-          />
-          <p className="mt-1.5 truncate text-[11px] font-semibold text-ink-2">
-            {t('watchlist.validUntil', {
-              date: formatWibDate(best.validUntilInclusive, locale),
-            })}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.06em] text-ink-3">
-            {t('watchlist.bestPrice')}
-          </p>
-          <PriceDisplay amount={best.prices[0]?.amount ?? null} locale={locale} size="md" />
-        </div>
-      </div>
-      {offers.length > 1 ? (
-        <p className="mt-2 text-[11px] font-semibold text-ink-3">
-          {t('watchlist.availableAt', {
-            count: new Set(offers.map((offer) => offer.storeSourceId)).size,
-          })}
-        </p>
-      ) : null}
-    </div>
-  )
 }
 
 export function WatchlistPage() {
@@ -588,67 +886,54 @@ export function WatchlistPage() {
         <div className="space-y-6">
           {/* Exact product watches */}
           {(isSignedIn ? accountProductItems.length : guestProductItems.length) > 0 ? (
-            <section aria-labelledby="watch-products-heading" className="space-y-3">
-              <h2 id="watch-products-heading" className="font-display text-lg font-bold text-ink">
-                {t('watchlist.exactProducts')}
-              </h2>
+            <section aria-labelledby="watch-products-heading">
+              <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
+                <h2
+                  id="watch-products-heading"
+                  className="font-display text-[19px] font-bold tracking-tight text-ink"
+                >
+                  {t('watchlist.exactProducts')}
+                </h2>
+                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                  {t('watchlist.productsCount', {
+                    count: isSignedIn ? accountProductItems.length : guestProductItems.length,
+                  })}
+                </span>
+              </div>
               <div className="space-y-3">
                 {isSignedIn
                   ? accountProductItems.map((item) => {
                       const prod = item.productState?.product
-                      const title = prod
+                      const offers = item.productState?.currentOffers ?? []
+                      const descriptor = [prod?.sizeLabel, prod?.packLabel, prod?.variant]
+                        .filter(Boolean)
+                        .join(' · ')
+                      const fullTitle = prod
                         ? prod.brand
                           ? `${prod.brand} ${prod.name}`
                           : prod.name
                         : (item.productId ?? '')
-                      const subtitle = prod
-                        ? [prod.sizeLabel, prod.packLabel, prod.variant].filter(Boolean).join(' · ')
-                        : ''
-                      const offers = item.productState?.currentOffers ?? []
+                      const title = prod?.brand ?? prod?.name ?? item.productId ?? ''
+                      const subtitle = prod?.brand
+                        ? [prod.name, descriptor].filter(Boolean).join(' · ')
+                        : descriptor
 
                       return (
-                        <article
+                        <ProductWatchCard
                           key={item.id}
-                          className="rounded-2xl border border-line-2 bg-surface p-4"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              {item.productId ? (
-                                <Link
-                                  to="/products/$productId"
-                                  params={{ productId: item.productId }}
-                                  className="inline-flex min-h-[44px] items-center font-bold text-ink hover:text-berry-deep"
-                                >
-                                  <span>{title}</span>
-                                </Link>
-                              ) : (
-                                <p className="font-bold text-ink">{title}</p>
-                              )}
-                              {subtitle ? (
-                                <p className="text-xs font-medium text-ink-3">{subtitle}</p>
-                              ) : null}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleDeleteAccountItem(item)
-                              }}
-                              aria-label={`${t('common.delete')} ${title}`}
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:bg-berry-soft hover:text-berry-deep"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </div>
-
-                          {offers.length > 0 ? (
-                            <WatchBestOffer offers={offers} locale={locale} />
-                          ) : (
-                            <p className="mt-3 text-xs font-semibold text-ink-3">
-                              {t('watchlist.noMatchesInRegion')}
-                            </p>
-                          )}
-                        </article>
+                          content={{
+                            title,
+                            subtitle: subtitle || null,
+                            productId: item.productId ?? null,
+                            offers,
+                            state: 'ok',
+                            deleteLabel: `${t('common.delete')} ${fullTitle}`,
+                          }}
+                          locale={locale}
+                          onDelete={() => {
+                            void handleDeleteAccountItem(item)
+                          }}
+                        />
                       )
                     })
                   : guestProductItems.map((item, idx) => {
@@ -659,61 +944,32 @@ export function WatchlistPage() {
                       const brand = snap?.brand ?? firstOfferProd?.brand ?? null
                       const name = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
                       const sizeLabel = snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null
-                      const title = brand ? `${brand} ${name}` : name
+                      const title = brand ?? name
+                      const subtitle = brand
+                        ? [name, sizeLabel].filter(Boolean).join(' · ')
+                        : sizeLabel
+                      const state: WatchContentState = guestQueryOffline
+                        ? 'offline'
+                        : query?.isPending
+                          ? 'loading'
+                          : query?.isError
+                            ? 'error'
+                            : 'ok'
 
                       return (
-                        <article
+                        <ProductWatchCard
                           key={item.localId}
-                          className="rounded-2xl border border-line-2 bg-surface p-4"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              {item.productId ? (
-                                <Link
-                                  to="/products/$productId"
-                                  params={{ productId: item.productId }}
-                                  className="inline-flex min-h-[44px] items-center font-bold text-ink hover:text-berry-deep"
-                                >
-                                  <span>{title}</span>
-                                </Link>
-                              ) : (
-                                <p className="font-bold text-ink">{title}</p>
-                              )}
-                              {sizeLabel ? (
-                                <p className="text-xs font-medium text-ink-3">{sizeLabel}</p>
-                              ) : null}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteGuestItem(item)}
-                              aria-label={`${t('common.delete')} ${title}`}
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:bg-berry-soft hover:text-berry-deep"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </div>
-
-                          {guestQueryOffline ? (
-                            <p className="mt-3 text-xs font-semibold text-warn-ink">
-                              {t('watchlist.offlineMatchesNotice')}
-                            </p>
-                          ) : query?.isPending ? (
-                            <p className="mt-3 text-xs font-medium text-ink-3">
-                              {t('states.loading.label')}
-                            </p>
-                          ) : query?.isError ? (
-                            <p className="mt-3 text-xs font-semibold text-danger">
-                              {t('states.error5xx.title')}
-                            </p>
-                          ) : offers.length > 0 ? (
-                            <WatchBestOffer offers={offers} locale={locale} />
-                          ) : (
-                            <p className="mt-3 text-xs font-semibold text-ink-3">
-                              {t('watchlist.noMatchesInRegion')}
-                            </p>
-                          )}
-                        </article>
+                          content={{
+                            title,
+                            subtitle: subtitle || null,
+                            productId: item.productId ?? null,
+                            offers,
+                            state,
+                            deleteLabel: `${t('common.delete')} ${brand ? `${brand} ${name}` : name}`,
+                          }}
+                          locale={locale}
+                          onDelete={() => handleDeleteGuestItem(item)}
+                        />
                       )
                     })}
               </div>
@@ -722,10 +978,20 @@ export function WatchlistPage() {
 
           {/* Keyword watches */}
           {(isSignedIn ? accountKeywordItems.length : guestKeywordItems.length) > 0 ? (
-            <section aria-labelledby="watch-keywords-heading" className="space-y-3">
-              <h2 id="watch-keywords-heading" className="font-display text-lg font-bold text-ink">
-                {t('watchlist.keywords')}
-              </h2>
+            <section aria-labelledby="watch-keywords-heading">
+              <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
+                <h2
+                  id="watch-keywords-heading"
+                  className="font-display text-[19px] font-bold tracking-tight text-ink"
+                >
+                  {t('watchlist.keywords')}
+                </h2>
+                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                  {t('watchlist.keywordsCount', {
+                    count: isSignedIn ? accountKeywordItems.length : guestKeywordItems.length,
+                  })}
+                </span>
+              </div>
               <div className="space-y-3">
                 {isSignedIn
                   ? accountKeywordItems.map((item) => {
@@ -734,148 +1000,48 @@ export function WatchlistPage() {
                       const examples = item.keywordMatch?.examples ?? []
 
                       return (
-                        <article
+                        <KeywordWatchCard
                           key={item.id}
-                          className="rounded-2xl border border-line-2 bg-surface p-4"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="inline-flex items-center gap-1.5 text-base font-bold text-ink">
-                                  <Bookmark
-                                    className="h-4 w-4 shrink-0 text-gold-ink"
-                                    aria-hidden="true"
-                                  />
-                                  {kw}
-                                </h3>
-                                <span
-                                  className={
-                                    matchCount > 0
-                                      ? 'rounded-full bg-emerald-soft px-2.5 py-0.5 text-xs font-bold text-emerald-ink'
-                                      : 'rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-3'
-                                  }
-                                >
-                                  {matchCount > 0
-                                    ? t('watchlist.matchesCount', { count: matchCount })
-                                    : t('watchlist.zeroKeywordMatches')}
-                                </span>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleDeleteAccountItem(item)
-                              }}
-                              aria-label={`${t('common.delete')} ${kw}`}
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:bg-berry-soft hover:text-berry-deep"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </div>
-
-                          {examples.length > 0 ? (
-                            <div className="mt-3 space-y-2">
-                              {examples.slice(0, 3).map((offer) => (
-                                <WatchOfferPreviewRow
-                                  key={offer.offerId}
-                                  offer={offer}
-                                  locale={locale}
-                                />
-                              ))}
-                              <Link
-                                to="/promos"
-                                search={{ q: kw }}
-                                className="inline-flex min-h-[44px] items-center text-xs font-bold text-berry-deep underline underline-offset-4"
-                              >
-                                {t('home.seeAllPromos')}
-                              </Link>
-                            </div>
-                          ) : null}
-                        </article>
+                          content={{
+                            keyword: kw,
+                            offers: examples,
+                            matchCount,
+                            state: 'ok',
+                            deleteLabel: `${t('common.delete')} ${kw}`,
+                          }}
+                          locale={locale}
+                          onDelete={() => {
+                            void handleDeleteAccountItem(item)
+                          }}
+                        />
                       )
                     })
                   : guestKeywordItems.map((item, idx) => {
                       const kw = item.keyword ?? ''
                       const query = guestKeywordQueries[idx]
                       const offers = query?.data?.items ?? []
-                      const matchCount = offers.length
+                      const state: WatchContentState = guestQueryOffline
+                        ? 'offline'
+                        : query?.isPending
+                          ? 'loading'
+                          : query?.isError
+                            ? 'error'
+                            : 'ok'
+                      const matchCount = state === 'ok' ? offers.length : null
 
                       return (
-                        <article
+                        <KeywordWatchCard
                           key={item.localId}
-                          className="rounded-2xl border border-line-2 bg-surface p-4"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="inline-flex items-center gap-1.5 text-base font-bold text-ink">
-                                  <Bookmark
-                                    className="h-4 w-4 shrink-0 text-gold-ink"
-                                    aria-hidden="true"
-                                  />
-                                  {kw}
-                                </h3>
-
-                                {!guestQueryOffline && !query?.isPending && !query?.isError ? (
-                                  <span
-                                    className={
-                                      matchCount > 0
-                                        ? 'rounded-full bg-emerald-soft px-2.5 py-0.5 text-xs font-bold text-emerald-ink'
-                                        : 'rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-3'
-                                    }
-                                  >
-                                    {matchCount > 0
-                                      ? t('watchlist.matchesCount', { count: matchCount })
-                                      : t('watchlist.zeroKeywordMatches')}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteGuestItem(item)}
-                              aria-label={`${t('common.delete')} ${kw}`}
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:bg-berry-soft hover:text-berry-deep"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </div>
-
-                          <div className="mt-3 space-y-2">
-                            {guestQueryOffline ? (
-                              <p className="text-xs font-semibold text-warn-ink">
-                                {t('watchlist.offlineMatchesNotice')}
-                              </p>
-                            ) : query?.isPending ? (
-                              <p className="text-xs font-medium text-ink-3">
-                                {t('states.loading.label')}
-                              </p>
-                            ) : query?.isError ? (
-                              <p className="text-xs font-semibold text-danger">
-                                {t('states.error5xx.title')}
-                              </p>
-                            ) : offers.length > 0 ? (
-                              <>
-                                {offers.slice(0, 3).map((offer) => (
-                                  <WatchOfferPreviewRow
-                                    key={offer.offerId}
-                                    offer={offer}
-                                    locale={locale}
-                                  />
-                                ))}
-                                <Link
-                                  to="/promos"
-                                  search={{ q: kw }}
-                                  className="inline-flex min-h-[44px] items-center text-xs font-bold text-berry-deep underline underline-offset-4"
-                                >
-                                  {t('home.seeAllPromos')}
-                                </Link>
-                              </>
-                            ) : null}
-                          </div>
-                        </article>
+                          content={{
+                            keyword: kw,
+                            offers,
+                            matchCount,
+                            state,
+                            deleteLabel: `${t('common.delete')} ${kw}`,
+                          }}
+                          locale={locale}
+                          onDelete={() => handleDeleteGuestItem(item)}
+                        />
                       )
                     })}
               </div>

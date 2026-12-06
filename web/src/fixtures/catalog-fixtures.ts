@@ -26,6 +26,7 @@ import {
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
   OFFER_SANIA,
+  OFFER_SANIA_INDOMARET,
   OFFER_SURABAYA,
   STALE_CHECKED_AT,
   buildHome,
@@ -63,6 +64,7 @@ export {
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
   OFFER_SANIA,
+  OFFER_SANIA_INDOMARET,
   OFFER_SURABAYA,
 }
 export type {
@@ -392,28 +394,25 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
         shoppingItems: [{ ...DEFAULT_PARTIAL_SHOPPING[3], id: 'stale-1', status: 'stale' }],
       })
 
-    case 'two-region':
+    case 'two-region': {
+      const jktOffers = [OFFER_SANIA, OFFER_SANIA_INDOMARET, OFFER_MEMBER_DUAL]
       return {
         meta: buildMeta(true, LAST_CHECKED_AT),
         homeByRegion: {
-          [FIXTURE_REGION_JKT_ID]: buildHome([OFFER_SANIA, OFFER_MEMBER_DUAL], [CAMPAIGN_CURRENT], {
+          [FIXTURE_REGION_JKT_ID]: buildHome(jktOffers, [CAMPAIGN_CURRENT], {
             regionId: FIXTURE_REGION_JKT_ID,
             regionName: 'Jabodetabek-Palembang',
-            enabledPublicStoreCount: 2,
+            enabledPublicStoreCount: 3,
           }),
           [FIXTURE_REGION_SBY_ID]: buildHome([OFFER_SURABAYA], [CAMPAIGN_SBY], {
             regionId: FIXTURE_REGION_SBY_ID,
             regionName: 'Surabaya-Jawa Timur',
-            enabledPublicStoreCount: 2,
+            enabledPublicStoreCount: 3,
           }),
         },
         offersByRegion: {
-          [FIXTURE_REGION_JKT_ID]: buildOffersDto(
-            [OFFER_SANIA, OFFER_MEMBER_DUAL],
-            LAST_CHECKED_AT,
-            2
-          ),
-          [FIXTURE_REGION_SBY_ID]: buildOffersDto([OFFER_SURABAYA], LAST_CHECKED_AT, 2),
+          [FIXTURE_REGION_JKT_ID]: buildOffersDto(jktOffers, LAST_CHECKED_AT, 3),
+          [FIXTURE_REGION_SBY_ID]: buildOffersDto([OFFER_SURABAYA], LAST_CHECKED_AT, 3),
         },
         campaigns: {
           items: [CAMPAIGN_CURRENT, CAMPAIGN_SBY],
@@ -424,20 +423,21 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           status: 'current',
           campaign: CAMPAIGN_CURRENT,
           pages: DEFAULT_PAGE_1,
-          offers: [OFFER_SANIA, OFFER_MEMBER_DUAL],
+          offers: jktOffers,
           pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
         },
         productDetail: {
           status: 'current',
           product: OFFER_SANIA.product,
-          currentOffers: [OFFER_SANIA],
+          currentOffers: [OFFER_SANIA, OFFER_SANIA_INDOMARET],
           lastKnownValidUntilInclusive: OFFER_SANIA.validUntilInclusive,
-          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 2 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 3 },
         },
         isStale: false,
         shoppingItems: DEFAULT_PARTIAL_SHOPPING,
       }
+    }
 
     case 'partial-total':
     case 'offline':
