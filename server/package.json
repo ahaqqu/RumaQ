@@ -12,17 +12,17 @@
     "live-r2-check": "bun src/entrypoints/live-r2-check/main.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1179.0",
+    "@aws-sdk/client-s3": "3.1185.0",
     "@hono/standard-validator": "0.4.1",
     "hono": "4.13.23",
     "hono-openapi": "1.6.0",
     "openid-client": "6.9.1",
     "postgres": "3.4.9",
-    "valibot": "1.5.0"
+    "valibot": "1.6.0"
   },
   "devDependencies": {
-    "@babel/parser": "8.1.3",
+    "@babel/parser": "8.1.5",
     "@types/bun": "1.4.5",
-    "@valibot/to-json-schema": "1.8.0"
+    "@valibot/to-json-schema": "1.8.1"
   }
 }
