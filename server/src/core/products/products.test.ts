@@ -21,6 +21,8 @@ describePg('the canonical products catalog table', () => {
     expect(found?.id).toBe(id)
     expect(found?.name).toBe('Susu UHT Full Cream')
     expect(found?.brand).toBe('Ultra')
+    expect(found?.normalizedName).toBe('susu uht full cream')
+    expect(found?.normalizedBrand).toBe('ultra')
     expect(found?.sizeLabel).toBe('1L')
     expect(found?.packLabel).toBe('Kotak')
     expect(found?.variant).toBe('Full Cream')

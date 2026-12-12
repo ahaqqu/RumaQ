@@ -9,6 +9,7 @@ import {
   insertPublicationItem,
   listPublicationItems,
   lockPublicationBatch,
+  lockPublicationTargets,
   markPublicationBatchPublished,
   setPublicationBatchState,
   supersedeAcceptedVersion,
@@ -155,6 +156,10 @@ export async function commitPublicationBatch(
     }
     // 5. The stored manifest must be the approved item shape.
     const items = parseStoredManifest(batch.manifest, input.batchId)
+    // 5a. Acquire deterministic ascending-UUID locks on all target offers and
+    // current pointers before preconditions are checked (R8 deferred A1).
+    const orderedOfferIds = [...new Set(items.map((item) => item.offerId))].sort()
+    await lockPublicationTargets(tx, orderedOfferIds)
     // 6. Per-item assertions (read-only): the version accepted, the
     // revision complete, the source's run mode publishable (§5.1: disabled
     // and suspended publish nothing — the kill switches hold at the only

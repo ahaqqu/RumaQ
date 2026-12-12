@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { describePg, pgDb, type TestDatabase } from '../test-support/pg'
 import { vocabularies } from './contract'
 
@@ -338,6 +339,17 @@ const LEDGER_TABLES = [
   'app.publication_events',
   'app.campaign_pages',
   'private.audit_events',
+  'app.prompt_versions', // P5-1
+  'app.model_releases',
+  'app.pipeline_releases',
+  'app.raw_extractions',
+  'app.provider_calls',
+  'app.cost_ledger',
+  'app.extraction_items',
+  'app.review_time_entries',
+  'app.identity_match_candidates',
+  'app.taxonomy_versions',
+  'app.categories',
 ]
 
 function findLedgerViolations(catalog: Catalog, tables: string[] = LEDGER_TABLES): string[] {
@@ -418,6 +430,17 @@ describePg('the schema-shape catalog lint', () => {
       'update app.publication_events set event_type = event_type',
       'update app.campaign_pages set page_no = page_no',
       'update private.audit_events set action = action',
+      'update app.prompt_versions set version = version',
+      'update app.model_releases set model = model',
+      'update app.pipeline_releases set git_sha = git_sha',
+      'update app.raw_extractions set parse_status = parse_status',
+      'update app.provider_calls set status = status',
+      'update app.cost_ledger set amount_usd = amount_usd',
+      'update app.extraction_items set tile_no = tile_no',
+      'update app.review_time_entries set duration_seconds = duration_seconds',
+      'update app.identity_match_candidates set rank = rank',
+      'update app.taxonomy_versions set bucket_count = bucket_count',
+      'update app.categories set display_order = display_order',
       'delete from app.ingest_requests',
       'delete from app.run_events',
       'delete from app.outbox_deliveries',
@@ -428,6 +451,17 @@ describePg('the schema-shape catalog lint', () => {
       'delete from app.publication_events',
       'delete from app.campaign_pages',
       'delete from private.audit_events',
+      'delete from app.prompt_versions',
+      'delete from app.model_releases',
+      'delete from app.pipeline_releases',
+      'delete from app.raw_extractions',
+      'delete from app.provider_calls',
+      'delete from app.cost_ledger',
+      'delete from app.extraction_items',
+      'delete from app.review_time_entries',
+      'delete from app.identity_match_candidates',
+      'delete from app.taxonomy_versions',
+      'delete from app.categories',
     ] as const
     for (const probe of probes) {
       const error = await d.app.unsafe(probe).catch((e) => e)
@@ -593,5 +627,319 @@ describePg('the schema-shape catalog lint', () => {
         (select count(*)::int from app.retailer_regions) as regions,
         (select count(*)::int from app.store_sources) as sources`
     expect(counts).toEqual({ retailers: 1, regions: 1, sources: 1 })
+  })
+
+  test('Phase 5 sealed taxonomy v0.4 matches canonical SHA-256 across all 49 buckets', async () => {
+    const d = db()
+    const [taxo] = await d.app`
+      select version, encode(sha256, 'hex') as sha256_hex, bucket_count
+      from app.taxonomy_versions
+      where version = 'v0.4'`
+    expect(taxo).toEqual({
+      version: 'v0.4',
+      sha256_hex: '169d36eef7f2070a86f6bff2dcdcbf020dc6eb630d56045c517fb7b438d5c64b',
+      bucket_count: 49,
+    })
+
+    const rows = await d.readonly`
+      select slug, criteria, display_order
+      from app.categories
+      where taxonomy_version = 'v0.4'
+      order by display_order asc`
+    expect(rows.length).toBe(49)
+
+    const criteria: Record<string, string> = {}
+    for (const row of rows) {
+      const r = row as { slug: string; criteria: string; display_order: number }
+      criteria[r.slug] = r.criteria
+    }
+    const question = {
+      kategori: {
+        type: 'choice',
+        instructions:
+          'Klasifikasikan nama produk berikut ke dalam tepat satu kategori dari daftar. Jawab dengan slug kategori.',
+        criteria,
+      },
+    }
+    const computed = createHash('sha256').update(JSON.stringify(question)).digest('hex')
+    expect(computed).toBe('169d36eef7f2070a86f6bff2dcdcbf020dc6eb630d56045c517fb7b438d5c64b')
+  })
+
+  test('Phase 5 constraints and guards enforce product FK, alias revocation, suggestion confidence, bbox bounds, and image candidate rules', async () => {
+    const d = db()
+    const productId = '01930000-0000-7000-8000-000000001001'
+    const actorId = '01930000-0000-7000-8000-000000001002'
+    const shaHex = 'aa'.repeat(32)
+    const now = new Date()
+
+    await d.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+      values (
+        ${Buffer.from(shaHex, 'hex')}::bytea,
+        1024,
+        'image/webp',
+        'product_image',
+        'public',
+        'https://example.test/product.webp',
+        'fixture',
+        ${now}::timestamptz,
+        ${now}::timestamptz
+      )
+      on conflict do nothing`
+
+    // Invalid category_slug fails composite FK (23503).
+    const badCatErr = await d.app`
+      insert into app.products (id, name, normalized_name, category_slug)
+      values (${productId}::uuid, 'Susu', 'susu', 'not-a-bucket')`.catch((e) => e)
+    expect((badCatErr as { code?: string }).code).toBe('23503')
+
+    // Valid product with v0.4 category, image, and approval pins evidence and freezes approval.
+    await d.app`
+      insert into app.products (
+        id, name, brand, normalized_name, normalized_brand,
+        size_value, size_unit, pack_count, category_slug,
+        image_sha256, image_kind, approved_by, approved_at
+      ) values (
+        ${productId}::uuid, 'Susu UHT', 'Ultra', 'susu uht', 'ultra',
+        1000, 'ml', 1, 'susu-uht',
+        ${Buffer.from(shaHex, 'hex')}::bytea, 'exact_packshot',
+        ${actorId}::uuid, ${now}::timestamptz
+      )`
+
+    const productPins = await d.app`
+      select owner_type, owner_id from app.evidence_pins
+      where owner_type = 'product' and owner_id = ${productId}::uuid`
+    expect(productPins.length).toBe(1)
+
+    const reapproveErr = await d.app`
+      update app.products set approved_by = ${'01930000-0000-7000-8000-000000001099'}::uuid
+      where id = ${productId}::uuid`.catch((e) => e)
+    expect((reapproveErr as { code?: string }).code).toBe('42501')
+
+    // Product alias: active uniqueness + single-revocation guard + re-insert after revoke.
+    const alias1 = '01930000-0000-7000-8000-000000001011'
+    const alias2 = '01930000-0000-7000-8000-000000001012'
+    const alias3 = '01930000-0000-7000-8000-000000001013'
+    await d.app`
+      insert into app.product_aliases (
+        id, product_id, raw_alias, normalized_alias, size_value, size_unit, approved_by
+      ) values (
+        ${alias1}::uuid, ${productId}::uuid, 'Ultra Milk 1L', 'ultra milk 1l', 1000, 'ml', ${actorId}::uuid
+      )`
+    const dupAliasErr = await d.app`
+      insert into app.product_aliases (
+        id, product_id, raw_alias, normalized_alias, size_value, size_unit, approved_by
+      ) values (
+        ${alias2}::uuid, ${productId}::uuid, 'Ultra Milk 1L', 'ultra milk 1l', 1000, 'ml', ${actorId}::uuid
+      )`.catch((e) => e)
+    expect((dupAliasErr as { code?: string }).code).toBe('23505')
+
+    await d.app`
+      update app.product_aliases
+      set revoked_at = ${now}::timestamptz, revoked_by = ${actorId}::uuid
+      where id = ${alias1}::uuid`
+    const unrevokeErr = await d.app`
+      update app.product_aliases
+      set revoked_at = null, revoked_by = null
+      where id = ${alias1}::uuid`.catch((e) => e)
+    expect((unrevokeErr as { code?: string }).code).toBe('42501')
+
+    // Re-inserting active tuple after revocation succeeds.
+    await d.app`
+      insert into app.product_aliases (
+        id, product_id, raw_alias, normalized_alias, size_value, size_unit, approved_by
+      ) values (
+        ${alias3}::uuid, ${productId}::uuid, 'Ultra Milk 1L', 'ultra milk 1l', 1000, 'ml', ${actorId}::uuid
+      )`
+
+    // Category suggestion generated low_confidence + one per (product_id, taxonomy_version).
+    const sug1 = '01930000-0000-7000-8000-000000001021'
+    const sug2 = '01930000-0000-7000-8000-000000001022'
+    await d.app`
+      insert into app.category_suggestions (
+        id, product_id, taxonomy_version, suggested_slug, confidence
+      ) values (
+        ${sug1}::uuid, ${productId}::uuid, 'v0.4', 'susu-uht', 0.7999
+      )`
+    const [sugRow] = await d.app`
+      select low_confidence from app.category_suggestions where id = ${sug1}::uuid`
+    expect((sugRow as { low_confidence: boolean }).low_confidence).toBe(true)
+
+    const dupSugErr = await d.app`
+      insert into app.category_suggestions (
+        id, product_id, taxonomy_version, suggested_slug, confidence
+      ) values (
+        ${sug2}::uuid, ${productId}::uuid, 'v0.4', 'susu-uht', 0.9000
+      )`.catch((e) => e)
+    expect((dupSugErr as { code?: string }).code).toBe('23505')
+
+    await d.app`
+      update app.category_suggestions
+      set status = 'accepted', decided_by = ${actorId}::uuid, decided_at = ${now}::timestamptz
+      where id = ${sug1}::uuid`
+    const flipSugErr = await d.app`
+      update app.category_suggestions
+      set status = 'rejected'
+      where id = ${sug1}::uuid`.catch((e) => e)
+    expect((flipSugErr as { code?: string }).code).toBe('42501')
+
+    // Product image candidate XOR check + decision immutability.
+    const candBad = '01930000-0000-7000-8000-000000001031'
+    const candGood = '01930000-0000-7000-8000-000000001032'
+    const xorErr = await d.app`
+      insert into app.product_image_candidates (
+        id, target_type, product_id, extraction_item_id, sha256,
+        source, source_url, attribution, brand_match_status, image_kind, width, height
+      ) values (
+        ${candBad}::uuid, 'product', null, null, ${Buffer.from(shaHex, 'hex')}::bytea,
+        'open_food_facts', 'https://example.test/off.jpg', 'OFF', 'matched', 'exact_packshot', 400, 400
+      )`.catch((e) => e)
+    expect((xorErr as { code?: string }).code).toBe('23514')
+
+    await d.app`
+      insert into app.product_image_candidates (
+        id, target_type, product_id, sha256,
+        source, source_url, attribution, source_brand, brand_match_status, image_kind, width, height
+      ) values (
+        ${candGood}::uuid, 'product', ${productId}::uuid, ${Buffer.from(shaHex, 'hex')}::bytea,
+        'open_food_facts', 'https://example.test/off.jpg', 'OFF', 'Ultra', 'matched', 'exact_packshot', 400, 400
+      )`
+    await d.app`
+      update app.product_image_candidates
+      set status = 'selected', decided_by = ${actorId}::uuid, decided_at = ${now}::timestamptz
+      where id = ${candGood}::uuid`
+    const flipCandErr = await d.app`
+      update app.product_image_candidates set status = 'rejected' where id = ${candGood}::uuid`.catch(
+      (e) => e
+    )
+    expect((flipCandErr as { code?: string }).code).toBe('42501')
+
+    // raw_extractions pins raw_response_sha256, source_tiles enforces bbox [0,1] bounds,
+    // offer_versions freezes promo columns past pending_review, and app.offers denies mutation.
+    const rawShaHex = 'bb'.repeat(32)
+    await d.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+      values (
+        ${Buffer.from(rawShaHex, 'hex')}::bytea,
+        512,
+        'application/json',
+        'raw_extraction',
+        'private',
+        null,
+        null,
+        ${now}::timestamptz,
+        ${now}::timestamptz
+      )
+      on conflict do nothing`
+
+    const runId = '01930000-0000-7000-8000-000000001041'
+    const promptId = '01930000-0000-7000-8000-000000001042'
+    const modelId = '01930000-0000-7000-8000-000000001043'
+    const relId = '01930000-0000-7000-8000-000000001044'
+    const campId = '01930000-0000-7000-8000-000000001045'
+    const revId = '01930000-0000-7000-8000-000000001046'
+    const pageId = '01930000-0000-7000-8000-000000001047'
+    const tileId = '01930000-0000-7000-8000-000000001048'
+    const rawExtId = '01930000-0000-7000-8000-000000001049'
+    const offerId = '01930000-0000-7000-8000-000000001050'
+    const ovId = '01930000-0000-7000-8000-000000001051'
+
+    await d.app`
+      insert into app.pipeline_runs (id, command_kind, status, pipeline_release_ref, config)
+      values (${runId}::uuid, 'extract', 'queued', 'v2.0.0-test', '{}'::jsonb)`
+    await d.app`
+      insert into app.prompt_versions (id, prompt_key, version, sha256, schema_version, schema_sha256)
+      values (
+        ${promptId}::uuid, 'ocr_superindo', 'v1',
+        ${Buffer.from('cc'.repeat(32), 'hex')}::bytea, 'v1',
+        ${Buffer.from('dd'.repeat(32), 'hex')}::bytea
+      )`
+    await d.app`
+      insert into app.model_releases (id, provider, model, thinking_level, pricing_version)
+      values (${modelId}::uuid, 'google-ai-studio', 'gemini-4-hydrogen', 'high', '2026-12-10')`
+    await d.app`
+      insert into app.pipeline_releases (id, release_ref, git_sha)
+      values (${relId}::uuid, 'v2.0.0-test', 'deadbeef')`
+    await d.app`
+      insert into app.campaigns (id, store_source_id, source_campaign_ref)
+      values (${campId}::uuid, '01930000-0000-7000-8000-000000000201'::uuid, 'p5-shape-camp')`
+    await d.app`
+      insert into app.campaign_revisions (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages)
+      values (${revId}::uuid, ${campId}::uuid, 1, '{}'::jsonb, 'capturing', 1)`
+    await d.app`
+      insert into app.campaign_pages (id, campaign_revision_id, page_no, evidence_sha256)
+      values (${pageId}::uuid, ${revId}::uuid, 1, ${Buffer.from(shaHex, 'hex')}::bytea)`
+
+    // Invalid evidence_bbox (x1 >= x2) fails CHECK 23514.
+    const badBboxErr = await d.app`
+      insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, evidence_bbox)
+      values (${tileId}::uuid, ${revId}::uuid, ${pageId}::uuid, 1, array[0.5, 0.1, 0.4, 0.9]::real[])`.catch(
+      (e) => e
+    )
+    expect((badBboxErr as { code?: string }).code).toBe('23514')
+
+    await d.app`
+      insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, reason_code, evidence_bbox)
+      values (${tileId}::uuid, ${revId}::uuid, ${pageId}::uuid, 1, null, array[0.1, 0.2, 0.8, 0.9]::real[])`
+
+    await d.app`
+      insert into app.raw_extractions (
+        id, campaign_page_id, revision_id, run_id,
+        prompt_version_id, model_release_id, pipeline_release_id,
+        raw_response_sha256, parse_status
+      ) values (
+        ${rawExtId}::uuid, ${pageId}::uuid, ${revId}::uuid, ${runId}::uuid,
+        ${promptId}::uuid, ${modelId}::uuid, ${relId}::uuid,
+        ${Buffer.from(rawShaHex, 'hex')}::bytea, 'parsed'
+      )`
+    const rawPins = await d.app`
+      select owner_type, owner_id from app.evidence_pins
+      where owner_type = 'raw_extraction' and owner_id = ${rawExtId}::uuid`
+    expect(rawPins.length).toBe(1)
+
+    await d.app`
+      insert into app.offers (id, source_tile_id, source_line)
+      values (${offerId}::uuid, ${tileId}::uuid, 1)`
+    const offerUpdateErr = await d.app`
+      update app.offers set source_line = 2 where id = ${offerId}::uuid`.catch((e) => e)
+    expect((offerUpdateErr as { code?: string }).code).toBe('42501')
+    const offerDeleteErr = await d.app`
+      delete from app.offers where id = ${offerId}::uuid`.catch((e) => e)
+    expect((offerDeleteErr as { code?: string }).code).toBe('42501')
+
+    await d.app`
+      insert into app.offer_versions (
+        id, offer_id, offer_seq, campaign_revision_id, product_id, state,
+        valid_during, promo_labels, multi_buy, payment_or_channel_condition,
+        regional_note, quantity_limit_detail
+      ) values (
+        ${ovId}::uuid, ${offerId}::uuid, 1, ${revId}::uuid, ${productId}::uuid, 'pending_review',
+        daterange('2026-12-01', '2026-12-15', '[)'),
+        array['Hemat Minggu Ini']::text[],
+        '{"quantity":2,"basis":"total","amountIdr":25000,"literalText":"Beli 2 Rp 25.000"}'::jsonb,
+        'Member My Super Indo',
+        'Jabodetabek',
+        '{"maxQty":4,"unit":"pcs","scope":"per_day","literalText":"Maks 4 pcs/hari"}'::jsonb
+      )`
+    await d.app`
+      insert into app.offer_version_prices (offer_version_id, basis, amount, per_unit_basis)
+      values (${ovId}::uuid, 'shelf', 12500, '100g')`
+    await d.app`
+      insert into app.offer_version_regions (offer_version_id, retailer_region_id)
+      values (${ovId}::uuid, '01930000-0000-7000-8000-000000000101'::uuid)`
+    await d.app`
+      insert into app.offer_version_evidence (offer_version_id, sha256)
+      values (${ovId}::uuid, ${Buffer.from(shaHex, 'hex')}::bytea)`
+    await d.app`
+      update app.offer_versions
+      set state = 'accepted', decided_by = ${actorId}::uuid, decided_at = ${now}::timestamptz
+      where id = ${ovId}::uuid`
+
+    const promoFreezeErr = await d.app`
+      update app.offer_versions set promo_labels = array['Tampered']::text[]
+      where id = ${ovId}::uuid`.catch((e) => e)
+    expect((promoFreezeErr as { code?: string }).code).toBe('42501')
   })
 })

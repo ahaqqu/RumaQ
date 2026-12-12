@@ -646,4 +646,91 @@ describePg('the publication commit, the withdrawal and the kill switch', () => {
     // write path can approve anonymously.
     expect(await batchState(db, batchId)).toBe('awaiting_approval')
   })
+
+  test('concurrent overlapping batches serialize cleanly on ascending offer locks with zero deadlocks (R8 A1)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const offerA = await publishableOffer(db, storeSourceId, regionId)
+    const offerB = await publishableOffer(db, storeSourceId, regionId)
+
+    // Publish offerA first so both batches contend on withdrawing offerA and
+    // publishing offerB (which has no published_current row yet).
+    const initialBatch = await makeApprovedBatch(db, {
+      items: [
+        { offerId: offerA.offerId, offerVersionId: offerA.offerVersionId, action: 'publish' },
+      ],
+    })
+    await commitPublicationBatch(db.app, {
+      batchId: initialBatch.batchId,
+      expectedManifestHashHex: initialBatch.manifestHashHex,
+    })
+
+    // Reverse item ordering across the two batches to exercise deterministic
+    // ascending-UUID locking against cross-batch deadlock.
+    const batch1 = await makeApprovedBatch(db, {
+      items: [
+        { offerId: offerA.offerId, offerVersionId: null, action: 'withdraw' },
+        { offerId: offerB.offerId, offerVersionId: offerB.offerVersionId, action: 'publish' },
+      ],
+    })
+    const batch2 = await makeApprovedBatch(db, {
+      items: [
+        { offerId: offerB.offerId, offerVersionId: offerB.offerVersionId, action: 'publish' },
+        { offerId: offerA.offerId, offerVersionId: null, action: 'withdraw' },
+      ],
+    })
+
+    const results = await Promise.allSettled([
+      commitPublicationBatch(db.app, {
+        batchId: batch1.batchId,
+        expectedManifestHashHex: batch1.manifestHashHex,
+      }),
+      commitPublicationBatch(db.app, {
+        batchId: batch2.batchId,
+        expectedManifestHashHex: batch2.manifestHashHex,
+      }),
+    ])
+
+    const fulfilled = results.filter(
+      (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof commitPublicationBatch>>> =>
+        r.status === 'fulfilled'
+    )
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+
+    expect(fulfilled.length).toBe(1)
+    expect(rejected.length).toBe(1)
+    expect(rejected[0]?.reason).toBeInstanceOf(NothingToWithdrawError)
+
+    const winnerBatchId = fulfilled[0].value.batchId
+    const loserBatchId = winnerBatchId === batch1.batchId ? batch2.batchId : batch1.batchId
+
+    expect(await batchState(db, winnerBatchId)).toBe('published')
+    expect(await countItems(db, winnerBatchId)).toBe(2)
+    expect(await countEvents(db, winnerBatchId)).toBe(1)
+    expect(await countOutbox(db, winnerBatchId)).toBe(1)
+
+    expect(await batchState(db, loserBatchId)).toBe('approved')
+    expect(await countItems(db, loserBatchId)).toBe(0)
+    expect(await countEvents(db, loserBatchId)).toBe(0)
+    expect(await countOutbox(db, loserBatchId)).toBe(0)
+
+    const [pointerA] = await db.app`
+      select withdrawn_at, withdrawn_by_batch_id
+      from app.published_current
+      where offer_id = ${offerA.offerId}::uuid`
+    expect((pointerA as { withdrawn_at: Date | null }).withdrawn_at).not.toBeNull()
+    expect((pointerA as { withdrawn_by_batch_id: string }).withdrawn_by_batch_id).toBe(
+      winnerBatchId
+    )
+
+    const [pointerB] = await db.app`
+      select offer_version_id, published_by_batch_id, withdrawn_at
+      from app.published_current
+      where offer_id = ${offerB.offerId}::uuid`
+    expect((pointerB as { offer_version_id: string }).offer_version_id).toBe(offerB.offerVersionId)
+    expect((pointerB as { published_by_batch_id: string }).published_by_batch_id).toBe(
+      winnerBatchId
+    )
+    expect((pointerB as { withdrawn_at: Date | null }).withdrawn_at).toBeNull()
+  })
 })

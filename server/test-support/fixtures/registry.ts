@@ -103,6 +103,8 @@ export interface ProductFixture {
   productId: string
   name: string
   brand: string | null
+  normalizedName: string
+  normalizedBrand: string
   sizeLabel: string | null
   packLabel: string | null
   variant: string | null
@@ -115,6 +117,8 @@ export async function makeProduct(
     id?: string
     name?: string
     brand?: string | null
+    normalizedName?: string
+    normalizedBrand?: string
     sizeLabel?: string | null
     packLabel?: string | null
     variant?: string | null
@@ -125,6 +129,8 @@ export async function makeProduct(
   const productId = opts.id ?? newId()
   const name = opts.name ?? `Fixture Product ${fixtureCounter}`
   const brand = opts.brand === undefined ? 'Fixture Brand' : opts.brand
+  const normalizedName = (opts.normalizedName ?? name).trim().toLowerCase()
+  const normalizedBrand = (opts.normalizedBrand ?? brand ?? '').trim().toLowerCase()
   const sizeLabel = opts.sizeLabel === undefined ? '1L' : opts.sizeLabel
   const packLabel = opts.packLabel === undefined ? null : opts.packLabel
   const variant = opts.variant === undefined ? null : opts.variant
@@ -133,12 +139,24 @@ export async function makeProduct(
     id: productId,
     name,
     brand,
+    normalizedName,
+    normalizedBrand,
     sizeLabel,
     packLabel,
     variant,
     categorySlug,
   })
-  return { productId, name, brand, sizeLabel, packLabel, variant, categorySlug }
+  return {
+    productId,
+    name,
+    brand,
+    normalizedName,
+    normalizedBrand,
+    sizeLabel,
+    packLabel,
+    variant,
+    categorySlug,
+  }
 }
 
 export interface CampaignFixture {
