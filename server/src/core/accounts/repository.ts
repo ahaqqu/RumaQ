@@ -78,6 +78,18 @@ export async function rolesFor(sql: Sql, userId: string): Promise<string[]> {
   return rows.map((row) => (row as { role: string }).role)
 }
 
+/** Out-of-band / test helper: requires migrator (or owner) SQL handle; rumaq_app has SELECT only. */
+export async function grantPlatformRole(
+  sql: SqlOrTx,
+  userId: string,
+  role: 'admin'
+): Promise<void> {
+  await sql`
+    insert into private.user_roles (user_id, role)
+    values (${userId}::uuid, ${role})
+    on conflict do nothing`
+}
+
 export async function deleteSession(sql: SqlOrTx, tokenHash: Uint8Array): Promise<boolean> {
   const rows = await sql`delete from private.sessions
     where token_hash = ${tokenHash}::bytea returning user_id`

@@ -1,0 +1,881 @@
+import type { Sql, TransactionSql } from 'postgres'
+import type {
+  CanonicalSizeUnit,
+  EvidenceBbox,
+  ExtractionDisposition,
+  IdentityDisposition,
+} from '../../domain'
+import type { ReviewQueue } from '../costs'
+
+// The admin read-projections' SQL home (architecture rule R3).
+// All current-offer pointer reads live in `core/publication/repository.ts` (R15).
+export type AdminSql = Sql
+export type AdminTx = TransactionSql
+export type AdminSqlOrTx = Sql | TransactionSql
+export type { Sql, TransactionSql } from 'postgres'
+
+export interface QueueTaskSummaryRow {
+  id: string
+  queue: ReviewQueue
+  subjectType: string
+  subjectId: string
+  state: 'open' | 'decided'
+  version: number
+  createdAt: Date
+  title: string
+  subtitle: string | null
+  campaignRevisionId: string | null
+  storeSourceId: string | null
+  storeName: string | null
+  pageNo: number | null
+  tileNo: number | null
+  disposition: string | null
+  reasonCode: string | null
+  identityDisposition: string | null
+  warnings: string[]
+  suggestedCategorySlug: string | null
+  suggestedCategoryConfidence: number | null
+}
+
+export async function queryAdminQueueTasks(
+  sql: AdminSqlOrTx,
+  input: {
+    queue?: ReviewQueue
+    state?: 'open' | 'decided' | 'all'
+    revisionId?: string
+    limit?: number
+  }
+): Promise<QueueTaskSummaryRow[]> {
+  const stateFilter = input.state ?? 'open'
+  const limit = Math.max(1, Math.min(200, input.limit ?? 50))
+  const rows = await sql`
+    select
+      rt.id,
+      rt.queue,
+      rt.subject_type,
+      rt.subject_id,
+      rt.state,
+      rt.version,
+      rt.created_at,
+      -- Resolve campaign revision context across subject types
+      coalesce(
+        st.campaign_revision_id,
+        re_raw.revision_id,
+        cp_ei.campaign_revision_id,
+        ov_sub.campaign_revision_id,
+        cr_direct.id
+      ) as resolved_revision_id,
+      ss.id as store_source_id,
+      ss.name as store_name,
+      coalesce(cp_st.page_no, cp_raw.page_no, cp_ei.page_no, cp_ov.page_no) as page_no,
+      coalesce(st.tile_no, ei_direct.tile_no, st_ov.tile_no) as tile_no,
+      coalesce(st.disposition::text, st_ei.disposition::text, st_ov.disposition::text) as disposition,
+      coalesce(st.reason_code, st_ei.reason_code, st_ov.reason_code) as reason_code,
+      coalesce(ei_direct.identity_disposition, ei_st.identity_disposition) as identity_disposition,
+      coalesce(ei_direct.validator_warnings, ei_st.validator_warnings, '{}'::text[]) as warnings,
+      cs.suggested_slug as suggested_category_slug,
+      cs.confidence as suggested_category_confidence,
+      coalesce(
+        ei_direct.raw_name,
+        ei_st.raw_name,
+        prod_sub.name,
+        prod_ov.name,
+        cr_direct.title,
+        case when pb.id is not null then 'Publication batch ' || left(pb.id::text, 8) else null end,
+        case when re_raw.id is not null then 'Raw extraction (' || re_raw.parse_status || ')' else null end,
+        rt.subject_type || ' ' || left(rt.subject_id::text, 8)
+      ) as title,
+      coalesce(
+        c.source_campaign_ref,
+        prod_sub.brand,
+        pb.state::text
+      ) as subtitle
+    from app.review_tasks rt
+    -- source_tile subject
+    left join app.source_tiles st
+      on rt.subject_type = 'source_tile' and st.id = rt.subject_id
+    left join app.campaign_pages cp_st
+      on cp_st.id = st.page_id and cp_st.campaign_revision_id = st.campaign_revision_id
+    left join lateral (
+      select ei.raw_name, ei.identity_disposition, ei.validator_warnings, ei.id
+      from app.extraction_items ei
+      join app.raw_extractions re2 on re2.id = ei.raw_extraction_id
+      where ei.campaign_page_id = st.page_id and ei.tile_no = st.tile_no
+      order by re2.created_at desc, ei.created_at desc
+      limit 1
+    ) ei_st on rt.subject_type = 'source_tile'
+    -- raw_extraction subject
+    left join app.raw_extractions re_raw
+      on rt.subject_type = 'raw_extraction' and re_raw.id = rt.subject_id
+    left join app.campaign_pages cp_raw
+      on cp_raw.id = re_raw.campaign_page_id and cp_raw.campaign_revision_id = re_raw.revision_id
+    -- extraction_item subject
+    left join app.extraction_items ei_direct
+      on rt.subject_type = 'extraction_item' and ei_direct.id = rt.subject_id
+    left join app.campaign_pages cp_ei
+      on cp_ei.id = ei_direct.campaign_page_id
+    left join app.source_tiles st_ei
+      on st_ei.page_id = ei_direct.campaign_page_id and st_ei.tile_no = ei_direct.tile_no
+    -- offer_version subject (e.g. split_tile identity tasks)
+    left join app.offer_versions ov_sub
+      on rt.subject_type = 'offer_version' and ov_sub.id = rt.subject_id
+    left join app.offers o_sub
+      on o_sub.id = ov_sub.offer_id
+    left join app.source_tiles st_ov
+      on st_ov.id = o_sub.source_tile_id
+    left join app.campaign_pages cp_ov
+      on cp_ov.id = st_ov.page_id and cp_ov.campaign_revision_id = st_ov.campaign_revision_id
+    left join app.products prod_ov
+      on prod_ov.id = ov_sub.product_id
+    -- product subject
+    left join app.products prod_sub
+      on rt.subject_type = 'product' and prod_sub.id = rt.subject_id
+    -- campaign_revision subject
+    left join app.campaign_revisions cr_direct
+      on rt.subject_type = 'campaign_revision' and cr_direct.id = rt.subject_id
+    -- publication_batch subject
+    left join app.publication_batches pb
+      on rt.subject_type = 'publication_batch' and pb.id = rt.subject_id
+    -- category suggestion
+    left join app.category_suggestions cs
+      on (
+        (rt.subject_type = 'product' and cs.product_id = rt.subject_id)
+        or (rt.subject_type = 'extraction_item' and cs.extraction_item_id = rt.subject_id)
+      )
+      and cs.taxonomy_version = 'v0.4'
+    -- campaign + store source metadata
+    left join app.campaign_revisions cr
+      on cr.id = coalesce(
+        st.campaign_revision_id,
+        re_raw.revision_id,
+        cp_ei.campaign_revision_id,
+        ov_sub.campaign_revision_id,
+        cr_direct.id
+      )
+    left join app.campaigns c on c.id = cr.campaign_id
+    left join app.store_sources ss on ss.id = c.store_source_id
+    where rt.queue in ('coverage', 'extraction', 'identity', 'category', 'publication')
+      and (${input.queue ?? null}::text is null or rt.queue = ${input.queue ?? null})
+      and (${stateFilter}::text = 'all' or rt.state = ${stateFilter})
+      and (
+        ${input.revisionId ?? null}::uuid is null
+        or cr.id = ${input.revisionId ?? null}::uuid
+      )
+    order by rt.created_at asc, rt.id asc
+    limit ${limit}::int`
+
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      queue: ReviewQueue
+      subject_type: string
+      subject_id: string
+      state: 'open' | 'decided'
+      version: number
+      created_at: Date
+      resolved_revision_id: string | null
+      store_source_id: string | null
+      store_name: string | null
+      page_no: number | null
+      tile_no: number | null
+      disposition: string | null
+      reason_code: string | null
+      identity_disposition: string | null
+      warnings: string[] | null
+      suggested_category_slug: string | null
+      suggested_category_confidence: string | number | null
+      title: string
+      subtitle: string | null
+    }
+    return {
+      id: r.id,
+      queue: r.queue,
+      subjectType: r.subject_type,
+      subjectId: r.subject_id,
+      state: r.state,
+      version: Number(r.version),
+      createdAt: new Date(r.created_at),
+      title: r.title,
+      subtitle: r.subtitle,
+      campaignRevisionId: r.resolved_revision_id,
+      storeSourceId: r.store_source_id,
+      storeName: r.store_name,
+      pageNo: r.page_no === null ? null : Number(r.page_no),
+      tileNo: r.tile_no === null ? null : Number(r.tile_no),
+      disposition: r.disposition,
+      reasonCode: r.reason_code,
+      identityDisposition: r.identity_disposition,
+      warnings: r.warnings ?? [],
+      suggestedCategorySlug: r.suggested_category_slug,
+      suggestedCategoryConfidence:
+        r.suggested_category_confidence === null ? null : Number(r.suggested_category_confidence),
+    }
+  })
+}
+
+export interface CampaignRevisionContextRow {
+  campaignId: string
+  campaignRevisionId: string
+  revisionNo: number
+  revisionVersion: number
+  coverageState: string
+  discoveredPages: number
+  discoveredTiles: number | null
+  title: string | null
+  validFrom: string | null
+  validUntilInclusive: string | null
+  storeSourceId: string
+  storeCode: string
+  storeName: string
+  retailerId: string
+  retailerSlug: string
+  retailerName: string
+  defaultRegionId: string | null
+}
+
+export async function findCampaignRevisionContext(
+  sql: AdminSqlOrTx,
+  revisionId: string
+): Promise<CampaignRevisionContextRow | null> {
+  const rows = await sql`
+    select
+      c.id as campaign_id,
+      cr.id as campaign_revision_id,
+      cr.revision_no,
+      cr.version as revision_version,
+      cr.coverage_state::text as coverage_state,
+      cr.discovered_pages,
+      cr.discovered_tiles,
+      cr.title,
+      case when cr.valid_during is not null and not isempty(cr.valid_during)
+           then lower(cr.valid_during)::text else null end as valid_from,
+      case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
+           then (upper(cr.valid_during) - 1)::text else null end as valid_until_inclusive,
+      ss.id as store_source_id,
+      ss.store_code,
+      ss.name as store_name,
+      ss.region_id as default_region_id,
+      r.id as retailer_id,
+      r.slug as retailer_slug,
+      r.name as retailer_name
+    from app.campaign_revisions cr
+    join app.campaigns c on c.id = cr.campaign_id
+    join app.store_sources ss on ss.id = c.store_source_id
+    join app.retailers r on r.id = ss.retailer_id
+    where cr.id = ${revisionId}::uuid`
+  const row = rows[0] as
+    | {
+        campaign_id: string
+        campaign_revision_id: string
+        revision_no: number
+        revision_version: number
+        coverage_state: string
+        discovered_pages: number
+        discovered_tiles: number | null
+        title: string | null
+        valid_from: string | null
+        valid_until_inclusive: string | null
+        store_source_id: string
+        store_code: string
+        store_name: string
+        default_region_id: string | null
+        retailer_id: string
+        retailer_slug: string
+        retailer_name: string
+      }
+    | undefined
+  if (!row) return null
+  return {
+    campaignId: row.campaign_id,
+    campaignRevisionId: row.campaign_revision_id,
+    revisionNo: Number(row.revision_no),
+    revisionVersion: Number(row.revision_version),
+    coverageState: row.coverage_state,
+    discoveredPages: Number(row.discovered_pages),
+    discoveredTiles: row.discovered_tiles === null ? null : Number(row.discovered_tiles),
+    title: row.title,
+    validFrom: row.valid_from,
+    validUntilInclusive: row.valid_until_inclusive,
+    storeSourceId: row.store_source_id,
+    storeCode: row.store_code,
+    storeName: row.store_name,
+    defaultRegionId: row.default_region_id,
+    retailerId: row.retailer_id,
+    retailerSlug: row.retailer_slug,
+    retailerName: row.retailer_name,
+  }
+}
+
+export interface BrochurePageEvidenceRow {
+  pageId: string
+  revisionId: string
+  pageNo: number
+  sha256Hex: string
+  sourceUrl: string | null
+  mimeType: string
+  attribution: string | null
+}
+
+export async function findBrochurePageById(
+  sql: AdminSqlOrTx,
+  pageId: string
+): Promise<BrochurePageEvidenceRow | null> {
+  const rows = await sql`
+    select
+      cp.id as page_id,
+      cp.campaign_revision_id as revision_id,
+      cp.page_no,
+      encode(cp.evidence_sha256, 'hex') as sha256_hex,
+      ea.source_url,
+      ea.mime_type,
+      ea.attribution
+    from app.campaign_pages cp
+    join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+    where cp.id = ${pageId}::uuid`
+  const r = rows[0] as
+    | {
+        page_id: string
+        revision_id: string
+        page_no: number
+        sha256_hex: string
+        source_url: string | null
+        mime_type: string
+        attribution: string | null
+      }
+    | undefined
+  if (!r) return null
+  return {
+    pageId: r.page_id,
+    revisionId: r.revision_id,
+    pageNo: Number(r.page_no),
+    sha256Hex: r.sha256_hex,
+    sourceUrl: r.source_url,
+    mimeType: r.mime_type,
+    attribution: r.attribution,
+  }
+}
+
+export async function findRawExtractionById(sql: AdminSqlOrTx, rawExtractionId: string) {
+  const rows = await sql`
+    select id, campaign_page_id, revision_id, run_id,
+           encode(raw_response_sha256, 'hex') as raw_response_sha256_hex,
+           parse_status, parse_error, created_at
+    from app.raw_extractions
+    where id = ${rawExtractionId}::uuid`
+  const r = rows[0] as
+    | {
+        id: string
+        campaign_page_id: string
+        revision_id: string
+        run_id: string
+        raw_response_sha256_hex: string
+        parse_status: 'parsed' | 'invalid_json' | 'schema_failed'
+        parse_error: string | null
+        created_at: Date
+      }
+    | undefined
+  if (!r) return null
+  return {
+    id: r.id,
+    campaignPageId: r.campaign_page_id,
+    revisionId: r.revision_id,
+    runId: r.run_id,
+    rawResponseSha256Hex: r.raw_response_sha256_hex,
+    parseStatus: r.parse_status,
+    parseError: r.parse_error,
+    createdAt: new Date(r.created_at),
+  }
+}
+
+export async function findLatestExtractionItemForProduct(
+  sql: AdminSqlOrTx,
+  productId: string
+): Promise<{
+  extractionItemId: string
+  campaignPageId: string
+  revisionId: string
+  tileNo: number
+} | null> {
+  const rows = await sql`
+    select
+      ei.id as extraction_item_id,
+      ei.campaign_page_id,
+      cp.campaign_revision_id as revision_id,
+      ei.tile_no
+    from app.extraction_items ei
+    join app.campaign_pages cp on cp.id = ei.campaign_page_id
+    where ei.matched_product_id = ${productId}::uuid
+    order by ei.created_at desc
+    limit 1`
+  const r = rows[0] as
+    | {
+        extraction_item_id: string
+        campaign_page_id: string
+        revision_id: string
+        tile_no: number
+      }
+    | undefined
+  if (!r) return null
+  return {
+    extractionItemId: r.extraction_item_id,
+    campaignPageId: r.campaign_page_id,
+    revisionId: r.revision_id,
+    tileNo: Number(r.tile_no),
+  }
+}
+
+export interface HydratedIdentityCandidateRow {
+  rank: number
+  productId: string
+  name: string
+  brand: string | null
+  sizeLabel: string | null
+  sizeValue: number | null
+  sizeUnit: CanonicalSizeUnit | null
+  packCount: number
+  packLabel: string | null
+  form: string | null
+  variant: string | null
+  categorySlug: string | null
+  approved: boolean
+  trgmSimilarity: number
+  aliasSimilarity: number | null
+  blockingPassed: boolean
+  blockingReasons: string[]
+}
+
+export async function listHydratedIdentityCandidates(
+  sql: AdminSqlOrTx,
+  extractionItemId: string
+): Promise<HydratedIdentityCandidateRow[]> {
+  const rows = await sql`
+    select
+      imc.rank,
+      p.id as product_id,
+      p.name,
+      p.brand,
+      p.size_label,
+      p.size_value,
+      p.size_unit,
+      p.pack_count,
+      p.pack_label,
+      p.form,
+      p.variant,
+      p.category_slug,
+      (p.approved_by is not null) as approved,
+      imc.trgm_similarity,
+      imc.alias_similarity,
+      imc.blocking_passed,
+      imc.blocking_reasons
+    from app.identity_match_candidates imc
+    join app.products p on p.id = imc.candidate_product_id
+    where imc.extraction_item_id = ${extractionItemId}::uuid
+    order by imc.rank asc`
+  return rows.map((raw) => {
+    const r = raw as {
+      rank: number
+      product_id: string
+      name: string
+      brand: string | null
+      size_label: string | null
+      size_value: string | number | null
+      size_unit: CanonicalSizeUnit | null
+      pack_count: number
+      pack_label: string | null
+      form: string | null
+      variant: string | null
+      category_slug: string | null
+      approved: boolean
+      trgm_similarity: number
+      alias_similarity: number | null
+      blocking_passed: boolean
+      blocking_reasons: string[] | null
+    }
+    return {
+      rank: Number(r.rank),
+      productId: r.product_id,
+      name: r.name,
+      brand: r.brand,
+      sizeLabel: r.size_label,
+      sizeValue: r.size_value === null ? null : Number(r.size_value),
+      sizeUnit: r.size_unit,
+      packCount: Number(r.pack_count),
+      packLabel: r.pack_label,
+      form: r.form,
+      variant: r.variant,
+      categorySlug: r.category_slug,
+      approved: Boolean(r.approved),
+      trgmSimilarity: Number(r.trgm_similarity),
+      aliasSimilarity: r.alias_similarity === null ? null : Number(r.alias_similarity),
+      blockingPassed: Boolean(r.blocking_passed),
+      blockingReasons: r.blocking_reasons ?? [],
+    }
+  })
+}
+
+export interface SplitLinePayload {
+  offerId: string
+  offerVersionId: string
+  identityTaskId: string
+  sourceLine: number
+  name: string
+  brand: string | null
+  sizeRaw: string | null
+  sizeValue: number | null
+  sizeUnit: CanonicalSizeUnit | null
+  packCount: number
+  packLabel: string | null
+  form: string | null
+  variant: string | null
+}
+
+export async function findSplitLineMetadata(
+  sql: AdminSqlOrTx,
+  offerVersionId: string
+): Promise<SplitLinePayload | null> {
+  const rows = await sql`
+    select rd.after
+    from app.offer_versions ov
+    join app.offers o on o.id = ov.offer_id
+    join app.review_tasks rt
+      on rt.subject_type = 'source_tile' and rt.subject_id = o.source_tile_id
+    join app.review_decisions rd
+      on rd.task_id = rt.id and rd.decision = 'split_tile'
+    where ov.id = ${offerVersionId}::uuid
+    order by rd.recorded_at desc
+    limit 1`
+  const r = rows[0] as { after: { splitLines?: SplitLinePayload[] } | null } | undefined
+  const lines = r?.after?.splitLines
+  if (!Array.isArray(lines)) return null
+  return lines.find((line) => line.offerVersionId === offerVersionId) ?? null
+}
+
+export async function findSourceTileForExtractionItem(
+  sql: AdminSqlOrTx,
+  { campaignPageId, tileNo }: { campaignPageId: string; tileNo: number }
+): Promise<string | null> {
+  const rows = await sql`
+    select id
+    from app.source_tiles
+    where page_id = ${campaignPageId}::uuid and tile_no = ${tileNo}::int
+    limit 1`
+  const r = rows[0] as { id: string } | undefined
+  return r?.id ?? null
+}
+
+export async function queryRevisionExclusions(
+  sql: AdminSqlOrTx,
+  revisionIds: string[]
+): Promise<
+  Array<{
+    revisionId: string
+    sourceTileId: string
+    pageNo: number
+    tileNo: number
+    disposition: string
+    reasonCode: string
+    label: string
+  }>
+> {
+  if (revisionIds.length === 0) return []
+  const rows = await sql`
+    select
+      st.campaign_revision_id as revision_id,
+      st.id as source_tile_id,
+      cp.page_no,
+      st.tile_no,
+      st.disposition::text as disposition,
+      coalesce(st.reason_code, 'unspecified_exclusion') as reason_code,
+      coalesce(ei.raw_name, 'Tile #' || st.tile_no::text) as label
+    from app.source_tiles st
+    join app.campaign_pages cp
+      on cp.id = st.page_id and cp.campaign_revision_id = st.campaign_revision_id
+    left join lateral (
+      select ei2.raw_name
+      from app.extraction_items ei2
+      join app.raw_extractions re2 on re2.id = ei2.raw_extraction_id
+      where ei2.campaign_page_id = st.page_id and ei2.tile_no = st.tile_no
+      order by re2.created_at desc, ei2.created_at desc
+      limit 1
+    ) ei on true
+    where st.campaign_revision_id = any(${revisionIds}::uuid[])
+      and st.disposition in ('rejected', 'blocker', 'quarantined')
+    order by cp.page_no asc, st.tile_no asc`
+  return rows.map((raw) => {
+    const r = raw as {
+      revision_id: string
+      source_tile_id: string
+      page_no: number
+      tile_no: number
+      disposition: string
+      reason_code: string
+      label: string
+    }
+    return {
+      revisionId: r.revision_id,
+      sourceTileId: r.source_tile_id,
+      pageNo: Number(r.page_no),
+      tileNo: Number(r.tile_no),
+      disposition: r.disposition,
+      reasonCode: r.reason_code,
+      label: r.label,
+    }
+  })
+}
+
+export async function queryCampaignRevisionQualityMetrics(sql: AdminSqlOrTx, revisionId: string) {
+  const [rawRow, tileRow, offerRow, identityRow, catRow, imgRow, decisionRow] = await Promise.all([
+    sql`
+      select
+        count(*)::int as total,
+        count(*) filter (where parse_status = 'parsed')::int as parsed,
+        count(*) filter (where parse_status = 'invalid_json')::int as invalid_json,
+        count(*) filter (where parse_status = 'schema_failed')::int as schema_failed
+      from app.raw_extractions
+      where revision_id = ${revisionId}::uuid`,
+    sql`
+      select
+        count(*)::int as total,
+        count(*) filter (where disposition = 'accepted')::int as accepted,
+        count(*) filter (where disposition = 'rejected')::int as rejected,
+        count(*) filter (where disposition = 'blocker')::int as blocker,
+        count(*) filter (where disposition = 'quarantined')::int as quarantined,
+        count(*) filter (where disposition is null)::int as undecided
+      from app.source_tiles
+      where campaign_revision_id = ${revisionId}::uuid`,
+    sql`
+      select
+        count(*)::int as total,
+        count(*) filter (where state = 'draft')::int as draft,
+        count(*) filter (where state = 'pending_review')::int as pending_review,
+        count(*) filter (where state = 'accepted')::int as accepted,
+        count(*) filter (where state = 'superseded')::int as superseded,
+        count(*) filter (where state = 'rejected')::int as rejected
+      from app.offer_versions
+      where campaign_revision_id = ${revisionId}::uuid`,
+    sql`
+      select
+        count(*) filter (where ei.identity_disposition = 'attach_existing_approved')::int as attach_existing_approved,
+        count(*) filter (where ei.identity_disposition = 'new_product_requires_approval')::int as new_product_requires_approval,
+        count(*) filter (where ei.identity_disposition = 'ambiguous_requires_review')::int as ambiguous_requires_review,
+        count(*) filter (where ei.identity_disposition = 'multi_variant_quarantine')::int as multi_variant_quarantine
+      from app.extraction_items ei
+      join app.raw_extractions re on re.id = ei.raw_extraction_id
+      where re.revision_id = ${revisionId}::uuid`,
+    sql`
+      select
+        count(*)::int as accepted_offer_count,
+        count(*) filter (where p.category_slug is not null)::int as categorized_count,
+        count(*) filter (where p.category_slug is null)::int as uncategorized_count
+      from app.offer_versions ov
+      left join app.products p on p.id = ov.product_id
+      where ov.campaign_revision_id = ${revisionId}::uuid
+        and ov.state = 'accepted'`,
+    sql`
+      select
+        count(*)::int as accepted_offer_count,
+        count(*) filter (where p.image_kind = 'exact_packshot')::int as exact_packshot_count,
+        count(*) filter (where p.image_kind = 'illustrative_placeholder')::int as illustrative_placeholder_count,
+        count(*) filter (where p.image_sha256 is null)::int as missing_image_count
+      from app.offer_versions ov
+      left join app.products p on p.id = ov.product_id
+      where ov.campaign_revision_id = ${revisionId}::uuid
+        and ov.state = 'accepted'`,
+    sql`
+      select count(distinct rd.id)::int as decision_count
+      from app.review_decisions rd
+      join app.review_tasks rt on rt.id = rd.task_id
+      left join app.source_tiles st on rt.subject_type = 'source_tile' and st.id = rt.subject_id
+      left join app.raw_extractions re on rt.subject_type = 'raw_extraction' and re.id = rt.subject_id
+      left join app.extraction_items ei on rt.subject_type = 'extraction_item' and ei.id = rt.subject_id
+      left join app.campaign_pages cp_ei on cp_ei.id = ei.campaign_page_id
+      left join app.offer_versions ov on rt.subject_type = 'offer_version' and ov.id = rt.subject_id
+      where coalesce(
+        st.campaign_revision_id,
+        re.revision_id,
+        cp_ei.campaign_revision_id,
+        ov.campaign_revision_id,
+        case when rt.subject_type = 'campaign_revision' then rt.subject_id else null end
+      ) = ${revisionId}::uuid`,
+  ])
+
+  const rr = rawRow[0] as {
+    total: number
+    parsed: number
+    invalid_json: number
+    schema_failed: number
+  }
+  const tr = tileRow[0] as {
+    total: number
+    accepted: number
+    rejected: number
+    blocker: number
+    quarantined: number
+    undecided: number
+  }
+  const or = offerRow[0] as {
+    total: number
+    draft: number
+    pending_review: number
+    accepted: number
+    superseded: number
+    rejected: number
+  }
+  const ir = identityRow[0] as {
+    attach_existing_approved: number
+    new_product_requires_approval: number
+    ambiguous_requires_review: number
+    multi_variant_quarantine: number
+  }
+  const cr = catRow[0] as {
+    accepted_offer_count: number
+    categorized_count: number
+    uncategorized_count: number
+  }
+  const imr = imgRow[0] as {
+    accepted_offer_count: number
+    exact_packshot_count: number
+    illustrative_placeholder_count: number
+    missing_image_count: number
+  }
+  const dr = decisionRow[0] as { decision_count: number }
+
+  return {
+    rawExtractionCounts: {
+      total: Number(rr.total),
+      parsed: Number(rr.parsed),
+      invalidJson: Number(rr.invalid_json),
+      schemaFailed: Number(rr.schema_failed),
+    },
+    tileDispositionCounts: {
+      total: Number(tr.total),
+      accepted: Number(tr.accepted),
+      rejected: Number(tr.rejected),
+      blocker: Number(tr.blocker),
+      quarantined: Number(tr.quarantined),
+      undecided: Number(tr.undecided),
+    },
+    offerStateCounts: {
+      total: Number(or.total),
+      draft: Number(or.draft),
+      pendingReview: Number(or.pending_review),
+      accepted: Number(or.accepted),
+      superseded: Number(or.superseded),
+      rejected: Number(or.rejected),
+    },
+    identityDispositionCounts: {
+      attachExistingApproved: Number(ir.attach_existing_approved),
+      newProductRequiresApproval: Number(ir.new_product_requires_approval),
+      ambiguousRequiresReview: Number(ir.ambiguous_requires_review),
+      multiVariantQuarantine: Number(ir.multi_variant_quarantine),
+    },
+    categoryCoverage: {
+      acceptedOfferCount: Number(cr.accepted_offer_count),
+      categorizedAcceptedOfferCount: Number(cr.categorized_count),
+      uncategorizedAcceptedOfferCount: Number(cr.uncategorized_count),
+    },
+    imageCoverage: {
+      acceptedOfferCount: Number(imr.accepted_offer_count),
+      exactPackshotCount: Number(imr.exact_packshot_count),
+      illustrativePlaceholderCount: Number(imr.illustrative_placeholder_count),
+      missingImageCount: Number(imr.missing_image_count),
+    },
+    decisionCount: Number(dr.decision_count),
+  }
+}
+
+export async function listPagesForRevision(
+  sql: AdminSqlOrTx,
+  revisionId: string
+): Promise<BrochurePageEvidenceRow[]> {
+  const rows = await sql`
+    select
+      cp.id as page_id,
+      cp.campaign_revision_id as revision_id,
+      cp.page_no,
+      encode(cp.evidence_sha256, 'hex') as sha256_hex,
+      ea.source_url,
+      ea.mime_type,
+      ea.attribution
+    from app.campaign_pages cp
+    join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+    where cp.campaign_revision_id = ${revisionId}::uuid
+    order by cp.page_no asc`
+  return rows.map((raw) => {
+    const r = raw as {
+      page_id: string
+      revision_id: string
+      page_no: number
+      sha256_hex: string
+      source_url: string | null
+      mime_type: string
+      attribution: string | null
+    }
+    return {
+      pageId: r.page_id,
+      revisionId: r.revision_id,
+      pageNo: Number(r.page_no),
+      sha256Hex: r.sha256_hex,
+      sourceUrl: r.source_url,
+      mimeType: r.mime_type,
+      attribution: r.attribution,
+    }
+  })
+}
+
+export async function checkActiveAliasConflict(
+  sql: AdminSqlOrTx,
+  input: {
+    retailerId: string | null
+    normalizedAlias: string
+    sizeValue: number | null
+    sizeUnit: CanonicalSizeUnit | null
+    packCount: number
+    form: string | null
+    variant: string | null
+  }
+): Promise<{ id: string; productId: string } | null> {
+  const rows = await sql`
+    select id, product_id
+    from app.product_aliases
+    where revoked_at is null
+      and retailer_id is not distinct from ${input.retailerId}::uuid
+      and normalized_alias = ${input.normalizedAlias}
+      and size_value is not distinct from ${input.sizeValue}::numeric
+      and size_unit is not distinct from ${input.sizeUnit}
+      and pack_count = ${input.packCount}::int
+      and form is not distinct from ${input.form}
+      and variant is not distinct from ${input.variant}
+    limit 1`
+  const r = rows[0] as { id: string; product_id: string } | undefined
+  return r ? { id: r.id, productId: r.product_id } : null
+}
+
+export type ExtractionHydrationRow = {
+  id: string
+  rawExtractionId: string
+  campaignPageId: string
+  tileNo: number
+  rawName: string
+  normalizedName: string
+  rawBrand: string | null
+  normalizedBrand: string
+  sizeRaw: string | null
+  sizeValue: number | null
+  sizeUnit: CanonicalSizeUnit | null
+  packCount: number
+  packLabel: string | null
+  form: string | null
+  variant: string | null
+  shelfPriceIdr: number | null
+  originalPriceIdr: number | null
+  memberPriceIdr: number | null
+  validFrom: string | null
+  validUntil: string | null
+  expectedDisposition: ExtractionDisposition
+  validatorWarnings: string[]
+  identityDisposition: IdentityDisposition
+  matchedProductId: string | null
+  evidenceBbox: EvidenceBbox | null
+  payloadJson: unknown
+}

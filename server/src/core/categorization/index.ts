@@ -10,9 +10,11 @@ export {
   ProductNotFoundForCategoryError,
   findCachedProductCategory,
   leaveUncategorizedDecision,
+  leaveUncategorizedDecisionTx,
   recordCategorySuggestion,
   recordCategorySuggestionsIdempotent,
   setCategoryDecision,
+  setCategoryDecisionTx,
 } from './service'
 export type {
   RecordCategorySuggestionsBatchResult,
@@ -20,7 +22,10 @@ export type {
   RecordedCategorySuggestionResult,
 } from './service'
 export {
+  attachSuggestionToProduct,
+  findCategoryBySlug,
   findProductCategoryState,
+  findSuggestionByExtractionItem,
   findSuggestionByProduct,
   findTaxonomyVersion,
   listCategories,

@@ -98,3 +98,11 @@ export type {
   MatchItemInput,
   NormalizedSizeTuple,
 } from './matching'
+export {
+  ALLOWED_MANUAL_IMAGE_MIMES,
+  MAX_MANUAL_IMAGE_BYTES,
+  parseImageDimensions,
+  sniffImageMime,
+  validateManualProductImage,
+} from './image-validation'
+export type { AllowedImageMime, ImageValidationResult } from './image-validation'

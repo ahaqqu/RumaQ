@@ -419,6 +419,80 @@ export async function insertSourceTile(
     )`
 }
 
+export interface SourceTileDetail {
+  id: string
+  campaignRevisionId: string
+  pageId: string
+  tileNo: number
+  disposition: string | null
+  reasonCode: string | null
+  evidenceBbox: number[] | null
+  decisionId: string | null
+  decidedBy: string | null
+}
+
+export async function findSourceTileById(
+  sql: CampaignsSqlOrTx,
+  tileId: string
+): Promise<SourceTileDetail | null> {
+  const rows = await sql`
+    select id, campaign_revision_id, page_id, tile_no, disposition::text as disposition,
+           reason_code, evidence_bbox, decision_id, decided_by
+    from app.source_tiles
+    where id = ${tileId}::uuid`
+  const r = rows[0] as
+    | {
+        id: string
+        campaign_revision_id: string
+        page_id: string
+        tile_no: number
+        disposition: string | null
+        reason_code: string | null
+        evidence_bbox: number[] | null
+        decision_id: string | null
+        decided_by: string | null
+      }
+    | undefined
+  if (!r) return null
+  return {
+    id: r.id,
+    campaignRevisionId: r.campaign_revision_id,
+    pageId: r.page_id,
+    tileNo: Number(r.tile_no),
+    disposition: r.disposition,
+    reasonCode: r.reason_code,
+    evidenceBbox: Array.isArray(r.evidence_bbox) ? r.evidence_bbox.map(Number) : null,
+    decisionId: r.decision_id,
+    decidedBy: r.decided_by,
+  }
+}
+
+export async function updateSourceTileReview(
+  tx: CampaignsSqlOrTx,
+  row: {
+    tileId: string
+    disposition: 'accepted' | 'rejected' | 'blocker' | 'quarantined'
+    reasonCode: string | null
+    decisionId: string
+    decidedBy: string
+    evidenceBbox?: number[] | null
+    clearEvidenceBbox?: boolean
+  }
+): Promise<boolean> {
+  const updateBbox = row.clearEvidenceBbox === true || row.evidenceBbox !== undefined
+  const nextBbox = row.clearEvidenceBbox === true ? null : (row.evidenceBbox ?? null)
+  const rows = await tx`
+    update app.source_tiles
+    set disposition = ${row.disposition}::app.disposition,
+        reason_code = ${row.reasonCode},
+        decision_id = ${row.decisionId}::uuid,
+        decided_by = ${row.decidedBy}::uuid,
+        evidence_bbox = case when ${updateBbox} then ${nextBbox}::real[] else evidence_bbox end
+    where id = ${row.tileId}::uuid
+    returning id`
+  return rows.length === 1
+}
+
 // The review surface: mutable only in disposition/decision_id/decided_by.
 // The rejected-without-decision CHECK raises 23514.
 export async function setTileDisposition(

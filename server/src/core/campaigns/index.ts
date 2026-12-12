@@ -34,6 +34,7 @@ export {
   countCampaignPages,
   findCampaignPage,
   findOrCreateCampaign,
+  findSourceTileById,
   getCampaignRevision,
   getCampaignRevisionDetail,
   insertCampaign,
@@ -46,6 +47,7 @@ export {
   setTileDisposition,
   setCoverageState,
   updateCoverageState,
+  updateSourceTileReview,
 } from './repository'
 export type {
   CampaignPageRecord,
@@ -55,4 +57,5 @@ export type {
   CampaignsSqlOrTx,
   CampaignsTx,
   CampaignValidDuring,
+  SourceTileDetail,
 } from './repository'

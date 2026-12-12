@@ -299,6 +299,111 @@ export async function insertExtractionItem(
   }
 }
 
+function mapExtractionItemRow(row: unknown): ExtractionItemRow {
+  const r = row as {
+    id: string
+    raw_extraction_id: string
+    campaign_page_id: string
+    tile_no: number
+    raw_name: string
+    normalized_name: string
+    raw_brand: string | null
+    normalized_brand: string
+    size_raw: string | null
+    size_value: string | number | null
+    size_unit: CanonicalSizeUnit | null
+    pack_count: number
+    pack_label: string | null
+    form: string | null
+    variant: string | null
+    shelf_price_idr: number | null
+    original_price_idr: number | null
+    member_price_idr: number | null
+    valid_from: string | null
+    valid_until: string | null
+    expected_disposition: ExtractionDisposition
+    validator_warnings: string[]
+    identity_disposition: IdentityDisposition
+    matched_product_id: string | null
+    evidence_bbox: number[] | null
+    payload_json: unknown
+    created_at: Date
+  }
+  return {
+    id: r.id,
+    rawExtractionId: r.raw_extraction_id,
+    campaignPageId: r.campaign_page_id,
+    tileNo: Number(r.tile_no),
+    rawName: r.raw_name,
+    normalizedName: r.normalized_name,
+    rawBrand: r.raw_brand,
+    normalizedBrand: r.normalized_brand,
+    sizeRaw: r.size_raw,
+    sizeValue: r.size_value === null ? null : Number(r.size_value),
+    sizeUnit: r.size_unit,
+    packCount: Number(r.pack_count),
+    packLabel: r.pack_label,
+    form: r.form,
+    variant: r.variant,
+    shelfPriceIdr: r.shelf_price_idr === null ? null : Number(r.shelf_price_idr),
+    originalPriceIdr: r.original_price_idr === null ? null : Number(r.original_price_idr),
+    memberPriceIdr: r.member_price_idr === null ? null : Number(r.member_price_idr),
+    validFrom: r.valid_from,
+    validUntil: r.valid_until,
+    expectedDisposition: r.expected_disposition,
+    validatorWarnings: r.validator_warnings ?? [],
+    identityDisposition: r.identity_disposition,
+    matchedProductId: r.matched_product_id,
+    evidenceBbox:
+      Array.isArray(r.evidence_bbox) && r.evidence_bbox.length === 4
+        ? [
+            Number(r.evidence_bbox[0]),
+            Number(r.evidence_bbox[1]),
+            Number(r.evidence_bbox[2]),
+            Number(r.evidence_bbox[3]),
+          ]
+        : null,
+    payloadJson: r.payload_json,
+    createdAt: new Date(r.created_at),
+  }
+}
+
+export async function findExtractionItemById(
+  sql: ExtractionsSqlOrTx,
+  itemId: string
+): Promise<ExtractionItemRow | null> {
+  const rows = await sql`
+    select id, raw_extraction_id, campaign_page_id, tile_no,
+           raw_name, normalized_name, raw_brand, normalized_brand,
+           size_raw, size_value, size_unit, pack_count, pack_label, form, variant,
+           shelf_price_idr, original_price_idr, member_price_idr,
+           valid_from::text, valid_until::text, expected_disposition, validator_warnings,
+           identity_disposition, matched_product_id, evidence_bbox, payload_json, created_at
+    from app.extraction_items
+    where id = ${itemId}::uuid`
+  return rows[0] ? mapExtractionItemRow(rows[0]) : null
+}
+
+export async function findExtractionItemByPageAndTile(
+  sql: ExtractionsSqlOrTx,
+  { campaignPageId, tileNo }: { campaignPageId: string; tileNo: number }
+): Promise<ExtractionItemRow | null> {
+  const rows = await sql`
+    select ei.id, ei.raw_extraction_id, ei.campaign_page_id, ei.tile_no,
+           ei.raw_name, ei.normalized_name, ei.raw_brand, ei.normalized_brand,
+           ei.size_raw, ei.size_value, ei.size_unit, ei.pack_count, ei.pack_label, ei.form, ei.variant,
+           ei.shelf_price_idr, ei.original_price_idr, ei.member_price_idr,
+           ei.valid_from::text, ei.valid_until::text, ei.expected_disposition, ei.validator_warnings,
+           ei.identity_disposition, ei.matched_product_id, ei.evidence_bbox, ei.payload_json, ei.created_at
+    from app.extraction_items ei
+    join app.raw_extractions re on re.id = ei.raw_extraction_id
+    where ei.campaign_page_id = ${campaignPageId}::uuid
+      and ei.tile_no = ${tileNo}::int
+    order by re.created_at desc, ei.created_at desc
+    limit 1`
+  return rows[0] ? mapExtractionItemRow(rows[0]) : null
+}
+
 export async function filterUncachedProductEnrichment(
   sql: ExtractionsSqlOrTx,
   productIds: string[],
@@ -333,18 +438,6 @@ export async function filterUncachedProductEnrichment(
     uncategorizedProductIds: catRows.map((r) => String((r as { id: string }).id)),
     productIdsNeedingImageEnrichment: imgRows.map((r) => String((r as { id: string }).id)),
   }
-}
-
-export async function findExtractionItemById(
-  sql: ExtractionsSqlOrTx,
-  extractionItemId: string
-): Promise<{ id: string } | null> {
-  const rows = await sql`
-    select id
-    from app.extraction_items
-    where id = ${extractionItemId}::uuid`
-  const r = rows[0] as { id: string } | undefined
-  return r ? { id: r.id } : null
 }
 
 export async function listExtractedPageNos(

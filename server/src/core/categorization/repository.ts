@@ -94,6 +94,28 @@ export async function findTaxonomyVersion(
   }
 }
 
+export async function findCategoryBySlug(
+  sql: CategorizationSqlOrTx,
+  slug: string,
+  taxonomyVersion = 'v0.4'
+): Promise<CategoryRow | null> {
+  const rows = await sql`
+    select taxonomy_version, slug, criteria, display_order
+    from app.categories
+    where taxonomy_version = ${taxonomyVersion}
+      and slug = ${slug}`
+  const r = rows[0] as
+    | { taxonomy_version: string; slug: string; criteria: string; display_order: number }
+    | undefined
+  if (!r) return null
+  return {
+    taxonomyVersion: r.taxonomy_version,
+    slug: r.slug,
+    criteria: r.criteria,
+    displayOrder: Number(r.display_order),
+  }
+}
+
 export async function listCategories(
   sql: CategorizationSqlOrTx,
   taxonomyVersion = 'v0.4'
@@ -154,6 +176,25 @@ export async function findSuggestionByProduct(
     from app.category_suggestions
     where product_id = ${productId}::uuid
       and taxonomy_version = ${taxonomyVersion}`
+  return rows[0] ? mapSuggestionRow(rows[0]) : null
+}
+
+export async function findSuggestionByExtractionItem(
+  sql: CategorizationSqlOrTx,
+  {
+    extractionItemId,
+    taxonomyVersion = 'v0.4',
+  }: { extractionItemId: string; taxonomyVersion?: string }
+): Promise<CategorySuggestionRow | null> {
+  const rows = await sql`
+    select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+           confidence, low_confidence, probabilities, provider_call_id,
+           status, decided_by, decided_at, decision_id, created_at
+    from app.category_suggestions
+    where extraction_item_id = ${extractionItemId}::uuid
+      and taxonomy_version = ${taxonomyVersion}
+    order by created_at desc
+    limit 1`
   return rows[0] ? mapSuggestionRow(rows[0]) : null
 }
 
@@ -221,6 +262,7 @@ export async function decideSuggestionRow(
     status: 'accepted' | 'overridden' | 'rejected'
     decidedBy: string
     decisionId: string
+    attachProductId?: string | null
   }
 ): Promise<CategorySuggestionRow | null> {
   const rows = await tx`
@@ -228,13 +270,25 @@ export async function decideSuggestionRow(
     set status = ${input.status},
         decided_by = ${input.decidedBy}::uuid,
         decided_at = now(),
-        decision_id = ${input.decisionId}::uuid
+        decision_id = ${input.decisionId}::uuid,
+        product_id = coalesce(product_id, ${input.attachProductId ?? null}::uuid)
     where id = ${input.suggestionId}::uuid
       and status = 'pending'
     returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
               confidence, low_confidence, probabilities, provider_call_id,
               status, decided_by, decided_at, decision_id, created_at`
   return rows[0] ? mapSuggestionRow(rows[0]) : null
+}
+
+export async function attachSuggestionToProduct(
+  tx: CategorizationTx,
+  { suggestionId, productId }: { suggestionId: string; productId: string }
+): Promise<void> {
+  await tx`
+    update app.category_suggestions
+    set product_id = ${productId}::uuid
+    where id = ${suggestionId}::uuid
+      and product_id is null`
 }
 
 export async function updateProductCategorySlug(

@@ -1,0 +1,702 @@
+import { Hono } from 'hono'
+import type { MiddlewareHandler } from 'hono'
+import { describeRoute, resolver, validator } from 'hono-openapi'
+import * as v from 'valibot'
+import { resolveSession, type ResolvedSession, type Sql } from '../../core/accounts'
+import {
+  approvePublicationBatchAdmin,
+  commitPublicationBatchAdmin,
+  completeCampaignRevisionAdmin,
+  decideCategoryTask,
+  decideExtractionTask,
+  decideIdentityTask,
+  draftPublicationBatchAdmin,
+  getAdminReviewTaskDetail,
+  getCampaignRevisionReport,
+  listAdminReviewQueues,
+  logAdminReviewTime,
+} from '../../core/admin'
+import { setManualProductImage } from '../../core/product-images'
+import { setSourceVisibility } from '../../core/sources'
+import { MAX_MANUAL_IMAGE_BYTES, validateManualProductImage } from '../../domain'
+import { noStoreJson, privateNoStore } from '../../platform/http'
+import type { StoragePort } from '../../platform/storage/port'
+import {
+  ADMIN_SESSION_COOKIE,
+  actorFromAdminSession,
+  buildEvidenceUrl,
+  cookieValueFrom,
+  errorResponse,
+  mapAdminError,
+  validationHook,
+  type AdminEnv,
+} from './helpers'
+import {
+  approvePublicationBatchBodySchema,
+  approvePublicationBatchResponseSchema,
+  batchIdParamSchema,
+  campaignRevisionReportResponseSchema,
+  categoryDecisionBodySchema,
+  categoryDecisionResponseSchema,
+  commitPublicationBatchBodySchema,
+  commitPublicationBatchResponseSchema,
+  completeRevisionBodySchema,
+  completeRevisionResponseSchema,
+  draftPublicationBatchBodySchema,
+  draftPublicationBatchResponseSchema,
+  extractionDecisionBodySchema,
+  extractionDecisionResponseSchema,
+  identityDecisionBodySchema,
+  identityDecisionResponseSchema,
+  manualProductImageMetaSchema,
+  manualProductImageResponseSchema,
+  productIdParamSchema,
+  reviewQueuesQuerySchema,
+  reviewQueuesResponseSchema,
+  reviewTaskDetailResponseSchema,
+  reviewTimeBodySchema,
+  reviewTimeResponseSchema,
+  revisionIdParamSchema,
+  sourceVisibilityBodySchema,
+  sourceVisibilityResponseSchema,
+  storeSourceIdParamSchema,
+  taskIdParamSchema,
+} from './schemas'
+
+export function adminRoutes({
+  sql,
+  storage,
+  publicEvidenceBaseUrl,
+}: {
+  sql: Sql
+  storage?: StoragePort
+  publicEvidenceBaseUrl?: string
+}): Hono<AdminEnv> {
+  const app = new Hono<AdminEnv>()
+
+  const requireSession: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    const token = cookieValueFrom(c.req.raw, ADMIN_SESSION_COOKIE)
+    if (token === null) return noStoreJson(c, { error: 'unauthorized' }, 401)
+    const session: ResolvedSession | null = await resolveSession(sql, token)
+    if (session === null) return noStoreJson(c, { error: 'unauthorized' }, 401)
+    c.set('session', { token, userId: session.userId, roles: [...session.roles] })
+    return next()
+  }
+
+  const requireAdmin: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    const session = c.get('session')
+    if (!session.roles.includes('admin')) {
+      return noStoreJson(c, { error: 'forbidden' }, 403)
+    }
+    return next()
+  }
+
+  app.use('/api/admin/*', privateNoStore())
+  app.use('/api/admin/*', requireSession)
+  app.use('/api/admin/*', requireAdmin)
+
+  app.get(
+    '/api/admin/review/queues',
+    describeRoute({
+      description:
+        'Lists open (or decided/all) admin review tasks across the 5 review queues (coverage, extraction, identity, category, publication) with per-queue open counts.',
+      responses: {
+        200: {
+          description: 'Review queue counts and task summaries.',
+          content: { 'application/json': { schema: resolver(reviewQueuesResponseSchema) } },
+        },
+        400: errorResponse('Invalid query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Authenticated user does not hold the admin role.'),
+      },
+    }),
+    validator('query', reviewQueuesQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const res = await listAdminReviewQueues(sql, {
+        queue: query.queue,
+        state: query.state,
+        revisionId: query.revisionId,
+        limit: query.limit !== undefined ? Number(query.limit) : undefined,
+      })
+      return c.json({
+        counts: res.counts,
+        tasks: res.tasks.map((t) => ({
+          id: t.id,
+          queue: t.queue,
+          subjectType: t.subjectType,
+          subjectId: t.subjectId,
+          state: t.state,
+          version: t.version,
+          createdAt: t.createdAt.toISOString(),
+          summary: {
+            title: t.title,
+            subtitle: t.subtitle,
+            campaignRevisionId: t.campaignRevisionId,
+            storeSourceId: t.storeSourceId,
+            storeName: t.storeName,
+            pageNo: t.pageNo,
+            tileNo: t.tileNo,
+            disposition: t.disposition,
+            reasonCode: t.reasonCode,
+            identityDisposition: t.identityDisposition,
+            warnings: t.warnings,
+            suggestedCategorySlug: t.suggestedCategorySlug,
+            suggestedCategoryConfidence: t.suggestedCategoryConfidence,
+          },
+        })),
+      })
+    }
+  )
+
+  app.get(
+    '/api/admin/review/tasks/:taskId',
+    describeRoute({
+      description:
+        'Hydrates a single admin review task workbench with brochure page public URL + sourceUrl, private R2 raw OCR JSON on demand, normalized fields, validator warnings, ranked pg_trgm candidates with blocking reasons, category suggestions + probabilities, and D2 product image candidates.',
+      responses: {
+        200: {
+          description: 'Full single-task review workbench payload.',
+          content: { 'application/json': { schema: resolver(reviewTaskDetailResponseSchema) } },
+        },
+        400: errorResponse('Invalid taskId.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Review task not found.'),
+      },
+    }),
+    validator('param', taskIdParamSchema, validationHook),
+    async (c) => {
+      const { taskId } = c.req.valid('param')
+      try {
+        const detail = await getAdminReviewTaskDetail(sql, storage, {
+          taskId,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(detail)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/tasks/:taskId/extraction-decision',
+    describeRoute({
+      description:
+        'Applies a per-item extraction review decision (accept_tile with optional edits/bbox clear, reject_tile with coded reasonCode, split_tile creating 1..N line offers + identity tasks, or request_reextract marking blocker) atomically with review_decisions and audit_events.',
+      responses: {
+        200: {
+          description: 'Extraction decision committed.',
+          content: { 'application/json': { schema: resolver(extractionDecisionResponseSchema) } },
+        },
+        400: errorResponse('Invalid taskId, payload, or acceptance prerequisites.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Review task not found.'),
+        409: errorResponse('Optimistic version conflict or revision already complete.'),
+      },
+    }),
+    validator('param', taskIdParamSchema, validationHook),
+    validator('json', extractionDecisionBodySchema, validationHook),
+    async (c) => {
+      const { taskId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const result = await decideExtractionTask(sql, {
+          taskId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(result)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/tasks/:taskId/identity-decision',
+    describeRoute({
+      description:
+        'Strictly single-item identity decision (create_and_approve_product with optional 1-click candidate image and D3 inline category confirmation, attach_existing_product with optional alias creation, or reject_identity). Zero bulk approval.',
+      responses: {
+        200: {
+          description: 'Identity decision committed.',
+          content: { 'application/json': { schema: resolver(identityDecisionResponseSchema) } },
+        },
+        400: errorResponse('Invalid taskId, payload, category slug, or image candidate.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Review task or target product not found.'),
+        409: errorResponse('Optimistic version conflict or alias conflict.'),
+      },
+    }),
+    validator('param', taskIdParamSchema, validationHook),
+    validator('json', identityDecisionBodySchema, validationHook),
+    async (c) => {
+      const { taskId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const result = await decideIdentityTask(sql, {
+          taskId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(result)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/products/:productId/image',
+    describeRoute({
+      description:
+        'Manual product photo upload fallback (<= 5 MiB JPEG/PNG/WebP; magic-byte and header dimension validation; mirrors to public R2 via StoragePort.putIfAbsent; sets app.products.{image_sha256, image_kind} and pins owner_type=product).',
+      requestBody: {
+        required: true,
+        content: {
+          'multipart/form-data': {
+            schema: {
+              type: 'object',
+              required: ['file', 'imageKind', 'expectedVersion'],
+              properties: {
+                file: { type: 'string', format: 'binary' },
+                imageKind: {
+                  type: 'string',
+                  enum: ['exact_packshot', 'illustrative_placeholder'],
+                },
+                expectedVersion: { type: 'string', pattern: '^[1-9]\\d{0,9}$' },
+                sourceUrl: { type: 'string' },
+                attribution: { type: 'string' },
+                sourceBrand: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Product image uploaded, verified, pinned, and audited.',
+          content: { 'application/json': { schema: resolver(manualProductImageResponseSchema) } },
+        },
+        400: errorResponse('Invalid multipart payload, missing fields, or unreadable dimensions.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Product not found.'),
+        409: errorResponse('Product version conflict.'),
+        413: errorResponse('Image exceeds 5 MiB limit.'),
+        415: errorResponse('Unsupported image format or magic-byte mismatch.'),
+        503: errorResponse('Evidence R2 storage is not configured on this unit.'),
+      },
+    }),
+    validator('param', productIdParamSchema, validationHook),
+    async (c) => {
+      if (storage === undefined) {
+        return noStoreJson(c, { error: 'evidence_storage_unconfigured' }, 503)
+      }
+      const { productId } = c.req.valid('param')
+      const contentType = c.req.header('content-type')?.toLowerCase() ?? ''
+      if (!contentType.startsWith('multipart/form-data')) {
+        return noStoreJson(
+          c,
+          { error: 'bad_request', message: 'Expected multipart/form-data payload.' },
+          400
+        )
+      }
+
+      let form: FormData
+      try {
+        form = await c.req.formData()
+      } catch {
+        return noStoreJson(
+          c,
+          { error: 'bad_request', message: 'Malformed multipart form data.' },
+          400
+        )
+      }
+
+      const fileEntry = form.get('file')
+      if (!(fileEntry instanceof File)) {
+        return noStoreJson(c, { error: 'bad_request', message: 'Missing file field.' }, 400)
+      }
+      if (fileEntry.size > MAX_MANUAL_IMAGE_BYTES) {
+        return noStoreJson(
+          c,
+          { error: 'payload_too_large', message: 'Image exceeds 5 MiB limit.' },
+          413
+        )
+      }
+
+      const metaParsed = v.safeParse(manualProductImageMetaSchema, {
+        imageKind: form.get('imageKind'),
+        expectedVersion: form.get('expectedVersion'),
+        sourceUrl: typeof form.get('sourceUrl') === 'string' ? form.get('sourceUrl') : undefined,
+        attribution:
+          typeof form.get('attribution') === 'string' ? form.get('attribution') : undefined,
+        sourceBrand:
+          typeof form.get('sourceBrand') === 'string' ? form.get('sourceBrand') : undefined,
+      })
+      if (!metaParsed.success) {
+        return noStoreJson(
+          c,
+          {
+            error: 'bad_request',
+            issues: metaParsed.issues.map((issue) => ({ message: issue.message })),
+          },
+          400
+        )
+      }
+
+      const bytes = new Uint8Array(await fileEntry.arrayBuffer())
+      const validation = validateManualProductImage(bytes, fileEntry.type)
+      if (!validation.ok) {
+        if (validation.reason === 'too_large') {
+          return noStoreJson(c, { error: 'payload_too_large', message: validation.message }, 413)
+        }
+        if (validation.reason === 'unsupported_media_type') {
+          return noStoreJson(
+            c,
+            { error: 'unsupported_media_type', message: validation.message },
+            415
+          )
+        }
+        return noStoreJson(c, { error: 'bad_request', message: validation.message }, 400)
+      }
+
+      const meta = metaParsed.output
+      const sourceUrl = meta.sourceUrl || `admin://manual-upload/products/${productId}`
+      const attribution = meta.attribution || 'Admin manual upload'
+
+      try {
+        const res = await setManualProductImage(sql, storage, {
+          productId,
+          bytes,
+          mimeType: validation.mimeType,
+          sourceUrl,
+          attribution,
+          imageKind: meta.imageKind,
+          width: validation.width,
+          height: validation.height,
+          sourceBrand: meta.sourceBrand ?? null,
+          actor: actorFromAdminSession(c.get('session')),
+          expectedProductVersion: Number(meta.expectedVersion),
+        })
+        return c.json({
+          decisionId: res.decisionId,
+          productId,
+          productVersion: res.productVersion,
+          sha256Hex: res.sha256Hex,
+          url: buildEvidenceUrl(publicEvidenceBaseUrl, res.sha256Hex),
+          imageKind: meta.imageKind,
+          width: validation.width,
+          height: validation.height,
+          mimeType: validation.mimeType,
+        })
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/tasks/:taskId/category-decision',
+    describeRoute({
+      description:
+        'Human-only category decision (set_category against sealed v0.4 taxonomy or leave_uncategorized) committed atomically with review_decisions and audit_events.',
+      responses: {
+        200: {
+          description: 'Category decision committed.',
+          content: { 'application/json': { schema: resolver(categoryDecisionResponseSchema) } },
+        },
+        400: errorResponse('Invalid taskId, payload, or unknown taxonomy category slug.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Review task or product not found.'),
+        409: errorResponse('Optimistic version conflict or product not yet resolved.'),
+      },
+    }),
+    validator('param', taskIdParamSchema, validationHook),
+    validator('json', categoryDecisionBodySchema, validationHook),
+    async (c) => {
+      const { taskId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await decideCategoryTask(sql, {
+          taskId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/campaigns/revisions/:revisionId/complete',
+    describeRoute({
+      description:
+        'Transitions a campaign revision to complete (enforcing DB completeness triggers: captured pages == discovered_pages, tiles == discovered_tiles, all tiles have dispositions) with expectedVersion, review_decisions, and audit_events.',
+      responses: {
+        200: {
+          description: 'Campaign revision marked complete.',
+          content: { 'application/json': { schema: resolver(completeRevisionResponseSchema) } },
+        },
+        400: errorResponse('Invalid revisionId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+        409: errorResponse('Version conflict, illegal state, or incomplete coverage.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('json', completeRevisionBodySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const { expectedVersion } = c.req.valid('json')
+      try {
+        const res = await completeCampaignRevisionAdmin(sql, {
+          revisionId,
+          expectedVersion,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/publication-batches',
+    describeRoute({
+      description:
+        'Drafts a publication batch from a campaign revision or explicit manifest items and returns the rich publication preview (additions, removals, corrections, validity window, coded exclusions, accepted offer count, totalCostUsd: null when unknown, costPerAcceptedOfferUsd: null when unknown or 0 offers, review minutes).',
+      responses: {
+        201: {
+          description: 'Publication batch drafted with preview.',
+          content: {
+            'application/json': { schema: resolver(draftPublicationBatchResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid manifest or missing revisionId/items.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('json', draftPublicationBatchBodySchema, validationHook),
+    async (c) => {
+      const body = c.req.valid('json')
+      try {
+        const res = await draftPublicationBatchAdmin(sql, {
+          revisionId: body.revisionId,
+          items: body.items,
+          withdrawOfferIds: body.withdrawOfferIds,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(res, 201)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/publication-batches/:batchId/approve',
+    describeRoute({
+      description:
+        'Approves a draft publication batch (draft -> awaiting_approval -> approved) with expectedVersion, named approver, review_decisions, and audit_events.',
+      responses: {
+        200: {
+          description: 'Publication batch approved.',
+          content: {
+            'application/json': { schema: resolver(approvePublicationBatchResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid batchId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Publication batch not found.'),
+        409: errorResponse('Version conflict or batch is not in draft state.'),
+      },
+    }),
+    validator('param', batchIdParamSchema, validationHook),
+    validator('json', approvePublicationBatchBodySchema, validationHook),
+    async (c) => {
+      const { batchId } = c.req.valid('param')
+      const { expectedVersion } = c.req.valid('json')
+      try {
+        const res = await approvePublicationBatchAdmin(sql, {
+          batchId,
+          expectedVersion,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/publication-batches/:batchId/commit',
+    describeRoute({
+      description:
+        'Commits an approved publication batch atomically (verifying manifest hash, preconditions, updating current-offer pointers, writing outbox event, review_decisions, and audit_events).',
+      responses: {
+        200: {
+          description: 'Publication batch committed (or replayed idempotently).',
+          content: {
+            'application/json': { schema: resolver(commitPublicationBatchResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid batchId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Publication batch not found.'),
+        409: errorResponse(
+          'Version conflict, batch not approved, manifest mismatch, or precondition failed.'
+        ),
+      },
+    }),
+    validator('param', batchIdParamSchema, validationHook),
+    validator('json', commitPublicationBatchBodySchema, validationHook),
+    async (c) => {
+      const { batchId } = c.req.valid('param')
+      const { expectedVersion, expectedManifestHashHex } = c.req.valid('json')
+      try {
+        const res = await commitPublicationBatchAdmin(sql, {
+          batchId,
+          expectedVersion,
+          expectedManifestHashHex,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/sources/:storeSourceId/visibility',
+    describeRoute({
+      description:
+        'Audited store source visibility kill switch (public <-> hidden) with expectedVersion check, source_state_events ledger row, and private.audit_events.',
+      responses: {
+        200: {
+          description: 'Store source visibility updated.',
+          content: { 'application/json': { schema: resolver(sourceVisibilityResponseSchema) } },
+        },
+        400: errorResponse('Invalid storeSourceId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Store source not found.'),
+        409: errorResponse('Optimistic version conflict.'),
+      },
+    }),
+    validator('param', storeSourceIdParamSchema, validationHook),
+    validator('json', sourceVisibilityBodySchema, validationHook),
+    async (c) => {
+      const { storeSourceId } = c.req.valid('param')
+      const { publicVisibility, expectedVersion } = c.req.valid('json')
+      try {
+        const res = await setSourceVisibility(sql, {
+          storeSourceId,
+          to: publicVisibility,
+          expectedVersion,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json({
+          storeSourceId,
+          publicVisibility: res.publicVisibility,
+          version: res.version,
+        })
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/time',
+    describeRoute({
+      description:
+        'Logs a human review time entry (seconds per queue and campaign revision) attributed to the authenticated admin actor.',
+      responses: {
+        201: {
+          description: 'Review time entry recorded.',
+          content: { 'application/json': { schema: resolver(reviewTimeResponseSchema) } },
+        },
+        400: errorResponse('Invalid request body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('json', reviewTimeBodySchema, validationHook),
+    async (c) => {
+      const body = c.req.valid('json')
+      try {
+        const entry = await logAdminReviewTime(sql, {
+          revisionId: body.revisionId,
+          queue: body.queue,
+          durationSeconds: body.durationSeconds,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(
+          {
+            entry: {
+              id: entry.id,
+              revisionId: entry.revisionId,
+              reviewerUserId: entry.reviewerUserId,
+              queue: entry.queue,
+              durationSeconds: entry.durationSeconds,
+              recordedAt: entry.recordedAt.toISOString(),
+            },
+          },
+          201
+        )
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/campaigns/revisions/:revisionId/report',
+    describeRoute({
+      description:
+        'Returns the campaign quality, cost (totalCostUsd: null when unknown, never $0.00; costPerAcceptedOfferUsd: null when unknown or 0 offers), and operations/review-time report for a campaign revision.',
+      responses: {
+        200: {
+          description: 'Campaign revision quality, cost, and operations report.',
+          content: {
+            'application/json': { schema: resolver(campaignRevisionReportResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      try {
+        const report = await getCampaignRevisionReport(sql, revisionId)
+        return c.json(report)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  return app
+}

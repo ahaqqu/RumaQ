@@ -9,9 +9,11 @@ export {
   InvalidImageCandidateRuleError,
   ProductImageCandidateMismatchError,
   ProductNotFoundForImageError,
+  ProductVersionConflictError,
   ingestProductImageCandidate,
   recordProductImageCandidate,
   selectProductImageCandidate,
+  selectProductImageCandidateTx,
   setManualProductImage,
   uploadProductImageCandidate,
 } from './service'

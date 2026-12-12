@@ -10,6 +10,7 @@ export {
   setRunMode,
   ConcurrentSourceChangeError,
   SourceNotCertifiedError,
+  SourceRegistryNotFoundError,
 } from './service'
 export type { SourceActor, StoreSourceDetails } from './service'
 export {

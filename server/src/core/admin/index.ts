@@ -1,0 +1,36 @@
+// The admin feature's only importable surface (architecture rule R11):
+// review queues, rich workbench task hydration, extraction/identity/category
+// review decisions, campaign quality/cost/operations reports, and publication
+// batch orchestration.
+export {
+  AliasConflictError,
+  BatchVersionConflictError,
+  InvalidAdminInputError,
+  InvalidTaskSubjectError,
+  ProductNotFoundError,
+  ProductNotResolvedError,
+  RevisionAlreadyCompleteError,
+  approvePublicationBatchAdmin,
+  buildPublicationPreview,
+  commitPublicationBatchAdmin,
+  completeCampaignRevisionAdmin,
+  decideCategoryTask,
+  decideExtractionTask,
+  decideIdentityTask,
+  draftPublicationBatchAdmin,
+  getAdminReviewTaskDetail,
+  getCampaignRevisionReport,
+  listAdminReviewQueues,
+  logAdminReviewTime,
+} from './service'
+export type {
+  AcceptTileEdits,
+  CategoryDecisionInput,
+  ExtractionDecisionInput,
+  IdentityDecisionInput,
+  IdentityInlineCategoryDecision,
+  PriceEditInput,
+  PublicationPreviewResult,
+  SplitLineInput,
+} from './service'
+export type { AdminSql, AdminSqlOrTx, AdminTx, QueueTaskSummaryRow } from './repository'
