@@ -44,6 +44,12 @@ const POINTER_TOKEN = 'published_' + 'current'
 const POINTER_RE = new RegExp('\\b' + POINTER_TOKEN + '\\b')
 const POINTER_HOMES = new Set(['src/core/publication/repository.ts'])
 
+// R16: Google GenAI SDK and API key stay strictly out of server/ (the
+// pipeline runs them in RumaQ-pipeline only). Constructed dynamically so
+// this file's own text never matches.
+const GENAI_PKG_TOKEN = '@' + 'google/genai'
+const GENAI_ENV_TOKEN = 'GEMINI_' + 'API_KEY'
+
 const ENV_RE =
   /\bBun\s*\.\s*env\b|\bBun\s*\[\s*(['"])env\1\s*\]|\bprocess\s*\.\s*env\b|\bprocess\s*\[\s*(['"])env\2\s*\]/
 
@@ -425,6 +431,19 @@ export function findArchitectureViolations(
     ) {
       violations.push(`${file} names a legacy binding (R10 legacy bindings)`)
     }
+
+    // R16 — Google GenAI SDK and API key never live in server/ (pipeline-only)
+    if (file.startsWith('src/')) {
+      const importsGenai = facts.edges.some(
+        (edge) =>
+          edge.specifier === GENAI_PKG_TOKEN || edge.specifier.startsWith(`${GENAI_PKG_TOKEN}/`)
+      )
+      if (importsGenai || text.includes(GENAI_PKG_TOKEN) || text.includes(GENAI_ENV_TOKEN)) {
+        violations.push(
+          `${file} references ${GENAI_PKG_TOKEN} or ${GENAI_ENV_TOKEN} (R16 GenAI isolation)`
+        )
+      }
+    }
   }
 
   // R12 — depth-first search with three colours over the resolved relative
@@ -754,5 +773,44 @@ describe('server architecture rules', () => {
         `${home} names the current-offer pointer outside core/publication/repository.ts (R15 current-offer primitive)`
       )
     }
+  })
+
+  it('R16 — GenAI SDK and API key never appear in server/src/ or server/package.json', () => {
+    const pkgText = readFileSync(join(SERVER_ROOT, 'package.json'), 'utf8')
+    const pkg = JSON.parse(pkgText) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
+    }
+    for (const section of [
+      pkg.dependencies,
+      pkg.devDependencies,
+      pkg.peerDependencies,
+      pkg.optionalDependencies,
+    ]) {
+      expect(section?.[GENAI_PKG_TOKEN]).toBeUndefined()
+    }
+    expect(pkgText).not.toContain(GENAI_PKG_TOKEN)
+    expect(pkgText).not.toContain(GENAI_ENV_TOKEN)
+
+    proveRule(
+      {
+        'src/domain/rogue_pkg.ts': `import { GoogleGenAI } from '${GENAI_PKG_TOKEN}'\nexport const g = GoogleGenAI\n`,
+        'src/domain/clean.ts': 'export const clean = 1\n',
+      },
+      'src/domain/rogue_pkg.ts',
+      'R16 GenAI isolation',
+      ['src/domain/clean.ts']
+    )
+    proveRule(
+      {
+        'src/platform/config/rogue_env.ts': `export const key = '${GENAI_ENV_TOKEN}'\n`,
+        'src/platform/config/clean.ts': 'export const ok = 1\n',
+      },
+      'src/platform/config/rogue_env.ts',
+      'R16 GenAI isolation',
+      ['src/platform/config/clean.ts']
+    )
   })
 })

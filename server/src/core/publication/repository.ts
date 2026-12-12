@@ -104,6 +104,29 @@ export async function lockPublicationBatch(
   }
 }
 
+// Acquire deterministic ascending-UUID row locks on the target offers and their
+// current pointers before preconditions are read, so concurrent overlapping
+// batches serialize cleanly without cross-batch deadlocks or stale pointer
+// reads (R8 deferred A1).
+export async function lockPublicationTargets(
+  tx: PublicationTx,
+  orderedOfferIds: string[]
+): Promise<void> {
+  if (orderedOfferIds.length === 0) return
+  await tx`
+    select id
+    from app.offers
+    where id = any(${orderedOfferIds}::uuid[])
+    order by id asc
+    for update`
+  await tx`
+    select offer_id
+    from app.published_current
+    where offer_id = any(${orderedOfferIds}::uuid[])
+    order by offer_id asc
+    for update`
+}
+
 // One transaction, two updates, the machine followed exactly: draft →
 // awaiting_approval (a second expected-version row in the where), then
 // awaiting_approval → approved with the approver named. The state trigger
