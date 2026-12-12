@@ -81,6 +81,7 @@ function inspectJpeg(bytes: Uint8Array): InspectedImageInfo | null {
   }
   let offset = 2
   while (offset < bytes.length) {
+    if (bytes[offset] !== 0xff) return null
     // Skip 0xFF padding before marker code.
     while (offset < bytes.length && bytes[offset] === 0xff) {
       offset += 1
@@ -201,4 +202,99 @@ export function validateProductImageDimensions(width: number, height: number): b
   }
   const aspect = width / height
   return aspect >= MIN_PRODUCT_IMAGE_ASPECT && aspect <= MAX_PRODUCT_IMAGE_ASPECT
+}
+
+export type ManualImageValidationResult =
+  | { ok: true; mimeType: InspectedImageMimeType; width: number; height: number }
+  | {
+      ok: false
+      reason: 'empty' | 'too_large' | 'unsupported_media_type' | 'invalid_dimensions'
+      message: string
+    }
+
+const MAX_MANUAL_IMAGE_DIMENSION = 16384
+
+function hasKnownImageMagicPrefix(bytes: Uint8Array): boolean {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return true
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return true
+  }
+  return bytes.length >= 12 && isFourCC(bytes, 0, 'RIFF') && isFourCC(bytes, 8, 'WEBP')
+}
+
+/**
+ * Validates an admin manual product photo upload (<= 5 MiB, JPEG/PNG/WebP magic
+ * bytes + container dimensions, optional declared MIME consistency).
+ */
+export function validateManualProductImage(
+  bytes: Uint8Array,
+  declaredMimeType?: string | null
+): ManualImageValidationResult {
+  if (bytes.byteLength === 0) {
+    return { ok: false, reason: 'empty', message: 'Image payload must not be empty.' }
+  }
+  if (bytes.byteLength > MAX_PRODUCT_IMAGE_BYTES) {
+    return {
+      ok: false,
+      reason: 'too_large',
+      message: `Image exceeds maximum size of ${MAX_PRODUCT_IMAGE_BYTES} bytes (5 MiB).`,
+    }
+  }
+  const inspected = inspectImageBytes(bytes)
+  if (inspected === null) {
+    if (hasKnownImageMagicPrefix(bytes)) {
+      return {
+        ok: false,
+        reason: 'invalid_dimensions',
+        message: 'Could not determine valid image dimensions from image header.',
+      }
+    }
+    return {
+      ok: false,
+      reason: 'unsupported_media_type',
+      message: 'Unrecognized image magic bytes. Supported formats: JPEG, PNG, WebP.',
+    }
+  }
+  const normalizedDeclared = declaredMimeType?.split(';')[0]?.trim().toLowerCase()
+  if (
+    normalizedDeclared &&
+    normalizedDeclared !== 'application/octet-stream' &&
+    normalizedDeclared !== inspected.mimeType
+  ) {
+    return {
+      ok: false,
+      reason: 'unsupported_media_type',
+      message: `Declared media type (${normalizedDeclared}) does not match file signature (${inspected.mimeType}).`,
+    }
+  }
+  if (
+    inspected.width < 1 ||
+    inspected.height < 1 ||
+    inspected.width > MAX_MANUAL_IMAGE_DIMENSION ||
+    inspected.height > MAX_MANUAL_IMAGE_DIMENSION
+  ) {
+    return {
+      ok: false,
+      reason: 'invalid_dimensions',
+      message: 'Could not determine valid image dimensions from image header.',
+    }
+  }
+  return {
+    ok: true,
+    mimeType: inspected.mimeType,
+    width: inspected.width,
+    height: inspected.height,
+  }
 }

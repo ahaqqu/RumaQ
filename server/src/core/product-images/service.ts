@@ -413,6 +413,19 @@ export async function setManualProductImage(
   candidate: ProductImageCandidateRow
   productVersion: number
 }> {
+  // Pre-check before writing bytes to public R2 so missing products or stale
+  // expectedProductVersion fail fast without leaving orphaned public objects.
+  const precheckProduct = await findProductById(sql, input.productId)
+  if (precheckProduct === null) {
+    throw new ProductNotFoundForImageError(input.productId)
+  }
+  if (
+    input.expectedProductVersion !== undefined &&
+    precheckProduct.version !== input.expectedProductVersion
+  ) {
+    throw new ProductVersionConflictError(input.productId, input.expectedProductVersion)
+  }
+
   const asset = await registerVerifiedAsset(sql, storage, {
     bytes: input.bytes,
     mimeType: input.mimeType,

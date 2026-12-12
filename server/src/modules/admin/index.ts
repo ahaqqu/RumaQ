@@ -18,7 +18,7 @@ import {
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
 import { setSourceVisibility } from '../../core/sources'
-import { MAX_MANUAL_IMAGE_BYTES, validateManualProductImage } from '../../domain'
+import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
 import { noStoreJson, privateNoStore } from '../../platform/http'
 import type { StoragePort } from '../../platform/storage/port'
 import {
@@ -306,6 +306,18 @@ export function adminRoutes({
           400
         )
       }
+      const maxMultipartBytes = MAX_PRODUCT_IMAGE_BYTES + 64 * 1024
+      const contentLengthHeader = c.req.header('content-length')
+      if (contentLengthHeader !== undefined) {
+        const contentLength = Number(contentLengthHeader)
+        if (Number.isFinite(contentLength) && contentLength > maxMultipartBytes) {
+          return noStoreJson(
+            c,
+            { error: 'payload_too_large', message: 'Image request exceeds 5 MiB limit.' },
+            413
+          )
+        }
+      }
 
       let form: FormData
       try {
@@ -322,7 +334,7 @@ export function adminRoutes({
       if (!(fileEntry instanceof File)) {
         return noStoreJson(c, { error: 'bad_request', message: 'Missing file field.' }, 400)
       }
-      if (fileEntry.size > MAX_MANUAL_IMAGE_BYTES) {
+      if (fileEntry.size > MAX_PRODUCT_IMAGE_BYTES) {
         return noStoreJson(
           c,
           { error: 'payload_too_large', message: 'Image exceeds 5 MiB limit.' },

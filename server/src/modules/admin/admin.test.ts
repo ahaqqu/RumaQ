@@ -112,13 +112,16 @@ function makeSyntheticJpeg(width = 32, height = 24): Uint8Array {
 
 // Build a valid minimal WebP VP8L header
 function makeSyntheticWebp(width = 40, height = 30): Uint8Array {
-  const buf = new Uint8Array(25)
+  const buf = new Uint8Array(26)
+  const view = new DataView(buf.buffer)
   buf.set([0x52, 0x49, 0x46, 0x46], 0) // RIFF
+  view.setUint32(4, 18, true) // RIFF payload size (4 'WEBP' + 8 chunk header + 5 VP8L + 1 pad)
   buf.set([0x57, 0x45, 0x42, 0x50], 8) // WEBP
   buf.set([0x56, 0x50, 0x38, 0x4c], 12) // VP8L
+  view.setUint32(16, 5, true) // VP8L chunk size (5 bytes payload)
   buf[20] = 0x2f // VP8L signature
   const bits = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14)
-  new DataView(buf.buffer).setUint32(21, bits, true)
+  view.setUint32(21, bits, true)
   return buf
 }
 
@@ -743,11 +746,24 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     )
     expect(badUploadRes.status).toBe(415)
 
-    const staleUploadForm = new FormData()
-    staleUploadForm.set(
-      'file',
-      new File([makeSyntheticPng(128, 128)], 'ok.png', { type: 'image/png' })
+    const oversizedRes = await app.request(
+      `${ORIGIN}/api/admin/products/${ident1Body.productId}/image`,
+      {
+        method: 'POST',
+        headers: {
+          ...adminHeaders(admin.token),
+          'content-type': 'multipart/form-data; boundary=----rumaqtest',
+          'content-length': String(6 * 1024 * 1024),
+        },
+        body: 'ignored',
+      }
     )
+    expect(oversizedRes.status).toBe(413)
+
+    const stalePngBytes = makeSyntheticPng(128, 128)
+    const stalePngSha = createHash('sha256').update(stalePngBytes).digest('hex')
+    const staleUploadForm = new FormData()
+    staleUploadForm.set('file', new File([stalePngBytes], 'ok.png', { type: 'image/png' }))
     staleUploadForm.set('imageKind', 'illustrative_placeholder')
     staleUploadForm.set('expectedVersion', '99')
     const staleUploadRes = await app.request(
@@ -759,6 +775,9 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       }
     )
     expect(staleUploadRes.status).toBe(409)
+    const orphanAssets = await db.readonly`
+      select 1 from app.evidence_assets where encode(sha256, 'hex') = ${stalePngSha}`
+    expect(orphanAssets.length).toBe(0)
 
     const okUploadForm = new FormData()
     okUploadForm.set(

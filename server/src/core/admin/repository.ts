@@ -136,13 +136,18 @@ export async function queryAdminQueueTasks(
     -- publication_batch subject
     left join app.publication_batches pb
       on rt.subject_type = 'publication_batch' and pb.id = rt.subject_id
-    -- category suggestion
-    left join app.category_suggestions cs
-      on (
-        (rt.subject_type = 'product' and cs.product_id = rt.subject_id)
-        or (rt.subject_type = 'extraction_item' and cs.extraction_item_id = rt.subject_id)
-      )
-      and cs.taxonomy_version = 'v0.4'
+    -- category suggestion (latest suggestion per subject + taxonomy v0.4)
+    left join lateral (
+      select cs1.suggested_slug, cs1.confidence
+      from app.category_suggestions cs1
+      where cs1.taxonomy_version = 'v0.4'
+        and (
+          (rt.subject_type = 'product' and cs1.product_id = rt.subject_id)
+          or (rt.subject_type = 'extraction_item' and cs1.extraction_item_id = rt.subject_id)
+        )
+      order by cs1.created_at desc, cs1.id desc
+      limit 1
+    ) cs on true
     -- campaign + store source metadata
     left join app.campaign_revisions cr
       on cr.id = coalesce(

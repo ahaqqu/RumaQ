@@ -15,9 +15,14 @@ export {
   MIN_PRODUCT_IMAGE_BYTES,
   MIN_PRODUCT_IMAGE_DIM,
   inspectImageBytes,
+  validateManualProductImage,
   validateProductImageDimensions,
 } from './image'
-export type { InspectedImageInfo, InspectedImageMimeType } from './image'
+export type {
+  InspectedImageInfo,
+  InspectedImageMimeType,
+  ManualImageValidationResult,
+} from './image'
 export {
   MAX_ITEMS_PER_LIST,
   MAX_ITEMS_PER_WATCHLIST,
@@ -98,11 +103,3 @@ export type {
   MatchItemInput,
   NormalizedSizeTuple,
 } from './matching'
-export {
-  ALLOWED_MANUAL_IMAGE_MIMES,
-  MAX_MANUAL_IMAGE_BYTES,
-  parseImageDimensions,
-  sniffImageMime,
-  validateManualProductImage,
-} from './image-validation'
-export type { AllowedImageMime, ImageValidationResult } from './image-validation'
