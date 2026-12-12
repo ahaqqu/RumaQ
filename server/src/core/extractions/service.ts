@@ -294,6 +294,26 @@ export async function ingestPageExtraction(
         tile.priceRoles.some((r) => r.basis === 'member') || tile.memberPrice !== null
       const multiBuy = tile.promoConditions.multiBuy
       const quantityLimit = tile.quantityLimit
+      const safeMultiBuyQuantity =
+        multiBuy &&
+        Number.isInteger(multiBuy.quantity) &&
+        multiBuy.quantity >= 2 &&
+        multiBuy.quantity <= 2_147_483_647
+          ? multiBuy.quantity
+          : null
+      const safeQuantityLimit =
+        quantityLimit &&
+        Number.isInteger(quantityLimit.maxQty) &&
+        quantityLimit.maxQty >= 1 &&
+        quantityLimit.maxQty <= 2_147_483_647
+          ? quantityLimit.maxQty
+          : null
+      const safeReferenceAmount =
+        tile.originalPrice &&
+        Number.isSafeInteger(tile.originalPrice.amountIdr) &&
+        tile.originalPrice.amountIdr >= 0
+          ? tile.originalPrice.amountIdr
+          : null
 
       const validDuring = validation.resolvedValidDates
         ? {
@@ -311,11 +331,11 @@ export async function ingestPageExtraction(
         productId: matchResult.matchedProductId,
         validDuring,
         memberRequired: hasMemberRole && !hasShelfRole,
-        multiBuyQuantity: multiBuy ? multiBuy.quantity : null,
+        multiBuyQuantity: safeMultiBuyQuantity,
         multiBuyTotal: multiBuy ? multiBuy.basis === 'total' : null,
-        quantityLimit: quantityLimit ? quantityLimit.maxQty : null,
-        referenceBasis: tile.originalPrice ? 'printed_original' : null,
-        referenceAmount: tile.originalPrice ? Math.trunc(tile.originalPrice.amountIdr) : null,
+        quantityLimit: safeQuantityLimit,
+        referenceBasis: safeReferenceAmount !== null ? 'printed_original' : null,
+        referenceAmount: safeReferenceAmount,
         promoLabels: tile.promoConditions.promoLabels,
         multiBuy,
         paymentOrChannelCondition: tile.promoConditions.paymentOrChannelCondition,
@@ -328,7 +348,7 @@ export async function ingestPageExtraction(
         if (seenBases.has(role.basis)) continue
         if (
           !isValidIdrAmount(role.amountIdr) &&
-          !(Number.isInteger(role.amountIdr) && role.amountIdr >= 0)
+          !(Number.isSafeInteger(role.amountIdr) && role.amountIdr >= 0)
         ) {
           continue
         }
@@ -336,7 +356,7 @@ export async function ingestPageExtraction(
         await insertOfferVersionPrice(tx, {
           offerVersionId,
           basis: role.basis,
-          amount: Math.trunc(role.amountIdr),
+          amount: role.amountIdr,
           perUnitBasis: role.perUnitBasis,
         })
       }

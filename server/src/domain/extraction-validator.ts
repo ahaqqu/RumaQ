@@ -187,6 +187,15 @@ export function isStrictCalendarDate(value: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
+const INT32_MAX = 2_147_483_647
+
+function toSafeNonNegativeInt32(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > INT32_MAX) {
+    return null
+  }
+  return value
+}
+
 /** Validates integer IDR price within `[100, 50_000_000]`. */
 export function isValidIdrAmount(amount: unknown): amount is number {
   return (
@@ -541,13 +550,15 @@ export function validateExtractedTile(
   const hasShelf = shelfRoles.length > 0
   const hasMember = memberRoles.length > 0 || tile.memberPrice !== null
 
-  const shelfPriceIdr = shelfRoles[0] ? Math.trunc(shelfRoles[0].amountIdr) : null
+  const shelfPriceIdr = shelfRoles[0] ? toSafeNonNegativeInt32(shelfRoles[0].amountIdr) : null
   const memberPriceIdr = memberRoles[0]
-    ? Math.trunc(memberRoles[0].amountIdr)
+    ? toSafeNonNegativeInt32(memberRoles[0].amountIdr)
     : tile.memberPrice
-      ? Math.trunc(tile.memberPrice.amountIdr)
+      ? toSafeNonNegativeInt32(tile.memberPrice.amountIdr)
       : null
-  const originalPriceIdr = tile.originalPrice ? Math.trunc(tile.originalPrice.amountIdr) : null
+  const originalPriceIdr = tile.originalPrice
+    ? toSafeNonNegativeInt32(tile.originalPrice.amountIdr)
+    : null
 
   // 1. V-HARGA-MULAI
   const hasHargaMulai =
@@ -636,20 +647,38 @@ export function validateExtractedTile(
     }
   }
 
-  // 7. multiBuy total-without-unit quarantine
+  // 7. multiBuy total-without-unit & quantity/limit integer bounds quarantine
   const multiBuy = tile.promoConditions.multiBuy
-  if (multiBuy !== null && multiBuy.basis === 'total') {
-    const primaryShelf = shelfRoles[0]
-    const totalWithoutUnit =
-      primaryShelf === undefined ||
-      tile.expectedReasonCode === 'ambiguous_multi_buy' ||
-      (primaryShelf.amountIdr === multiBuy.amountIdr && !GRATIS_FREE_RE.test(multiBuy.literalText))
-    if (totalWithoutUnit) {
+  if (multiBuy !== null) {
+    if (!Number.isInteger(multiBuy.quantity) || multiBuy.quantity < 2) {
       forceQuarantine(
-        'ambiguous_multi_buy',
-        reasonCode !== null && reasonCode !== 'ambiguous_multi_buy'
+        'invalid_multi_buy_quantity',
+        reasonCode !== null && reasonCode !== 'invalid_multi_buy_quantity'
       )
     }
+    if (multiBuy.basis === 'total') {
+      const primaryShelf = shelfRoles[0]
+      const totalWithoutUnit =
+        primaryShelf === undefined ||
+        tile.expectedReasonCode === 'ambiguous_multi_buy' ||
+        (primaryShelf.amountIdr === multiBuy.amountIdr &&
+          !GRATIS_FREE_RE.test(multiBuy.literalText))
+      if (totalWithoutUnit) {
+        forceQuarantine(
+          'ambiguous_multi_buy',
+          reasonCode !== null && reasonCode !== 'ambiguous_multi_buy'
+        )
+      }
+    }
+  }
+  if (
+    tile.quantityLimit !== null &&
+    (!Number.isInteger(tile.quantityLimit.maxQty) || tile.quantityLimit.maxQty < 1)
+  ) {
+    forceQuarantine(
+      'invalid_quantity_limit',
+      reasonCode !== null && reasonCode !== 'invalid_quantity_limit'
+    )
   }
 
   // 8. member-only-without-shelf

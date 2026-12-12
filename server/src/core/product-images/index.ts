@@ -4,6 +4,7 @@
 export {
   ImageCandidateAlreadyDecidedError,
   ImageCandidateNotFoundError,
+  ProductImageCandidateMismatchError,
   ProductNotFoundForImageError,
   ingestProductImageCandidate,
   recordProductImageCandidate,

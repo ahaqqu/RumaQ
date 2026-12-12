@@ -10,6 +10,7 @@ import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import type { StoragePort } from '../../platform/storage/port'
 import { findProductById } from '../products'
 import {
+  ProductImageCandidateMismatchError,
   findSelectedImageCandidate,
   ingestProductImageCandidate,
   listImageCandidates,
@@ -119,6 +120,41 @@ describePg(
       from app.evidence_pins
       where owner_type = 'product' and owner_id = ${prod.productId}::uuid`
       expect(pins2.length).toBe(2)
+    })
+
+    test('rejects selecting a candidate belonging to a different product (cross-product mismatch)', async () => {
+      const db = pgDb()
+      const actor = syntheticActor('000000000072')
+      const prodA = await makeProduct(db, { name: 'Sania 2L', brand: 'Sania' })
+      const prodB = await makeProduct(db, { name: 'Bimoli 2L', brand: 'Bimoli' })
+
+      const candA = await ingestProductImageCandidate(db.app, storage, {
+        targetType: 'product',
+        productId: prodA.productId,
+        bytes: syntheticEvidenceBytes(704),
+        mimeType: 'image/webp',
+        source: 'open_food_facts',
+        sourceUrl: 'https://world.openfoodfacts.org/images/sania.webp',
+        attribution: 'Open Food Facts',
+        sourceBrand: 'Sania',
+        brandMatchStatus: 'matched',
+        imageKind: 'exact_packshot',
+        width: 600,
+        height: 600,
+      })
+
+      const err = await selectProductImageCandidate(db.app, {
+        candidateId: candA.id,
+        productId: prodB.productId,
+        actor,
+      }).catch((e) => e)
+      expect(err).toBeInstanceOf(ProductImageCandidateMismatchError)
+
+      const prodBAfter = await findProductById(db.readonly, prodB.productId)
+      expect(prodBAfter?.imageSha256Hex).toBeNull()
+      expect(
+        (await listImageCandidates(db.readonly, { productId: prodA.productId }, 'pending')).length
+      ).toBe(1)
     })
   }
 )

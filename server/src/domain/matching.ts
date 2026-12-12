@@ -82,7 +82,7 @@ export const BRAND_ALIASES: Readonly<Record<string, string>> = {
 
 const MASS_VOLUME_SCALE: Readonly<Record<string, { unit: CanonicalSizeUnit; scale: number }>> = {
   kg: { unit: 'g', scale: 1000 },
-  klg: { unit: 'g', scale: 1000 },
+  kgs: { unit: 'g', scale: 1000 },
   grms: { unit: 'g', scale: 1 },
   gram: { unit: 'g', scale: 1 },
   grs: { unit: 'g', scale: 1 },

@@ -669,4 +669,130 @@ describePg('#766 real-PG17 offline proofs & extraction ingestion', () => {
       where offer_version_id = ${t14.offerVersionId}::uuid`
     expect((perUnitRows[0] as { per_unit_basis: string | null }).per_unit_basis).toBe('100g')
   })
+
+  test('Regression: invalid numeric tile values sanitize DB columns without rolling back raw_extractions/costs', async () => {
+    const db = pgDb()
+    const fx = await setupExtractionFixtures(db, { discoveredTiles: 1 })
+
+    const invalidNumericTile = {
+      name: 'INDOMIE GORENG SPECIAL 85G',
+      brand: 'Indomie',
+      size: { raw: '85g', value: 85, unit: 'g' },
+      pack: 'pck',
+      form: null,
+      variant: 'special',
+      priceRoles: [
+        {
+          basis: 'shelf',
+          amountIdr: -500,
+          literalPriceText: 'Rp -500',
+          perUnitBasis: null,
+        },
+      ],
+      memberPrice: {
+        amountIdr: 12.5,
+        literalPriceText: 'Rp 12.5',
+        program: 'My Super Indo',
+      },
+      originalPrice: {
+        amountIdr: -100,
+        literalPriceText: 'Rp -100',
+        referenceBasis: 'printed_original',
+      },
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: {
+          quantity: 1,
+          amountIdr: 3000,
+          basis: 'per_unit',
+          literalText: 'Beli 1 Rp 3.000',
+        },
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: {
+        maxQty: 0,
+        unit: 'pck',
+        scope: 'unspecified',
+        literalText: 'maks 0 pck',
+      },
+      validDates: {
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+        literalText: '3 - 9 Des 2026',
+        source: 'page_header',
+      },
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: 'Regression fixture with DB-check-violating numeric outputs',
+    }
+
+    const res = await ingestPageExtraction(db.app, storage, {
+      runId: fx.runId,
+      revisionId: fx.campaign.revisionId,
+      campaignPageId: fx.page.pageId,
+      promptVersionId: fx.promptVersion.id,
+      modelReleaseId: fx.modelRelease.id,
+      pipelineReleaseId: fx.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify({
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [invalidNumericTile],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 400,
+        outputTokens: 200,
+        latencyMs: 320,
+        estimatedCostUsd: 0.02,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    expect(res.parseStatus).toBe('parsed')
+    expect(res.tilesProcessed).toBe(1)
+    expect(res.items[0]?.disposition).toBe('quarantined')
+
+    const costSummary = await summarizeRevisionCosts(db.readonly, fx.campaign.revisionId)
+    expect(costSummary.callCount).toBe(1)
+    expect(costSummary.totalCostUsd).toBe(0.02)
+
+    const items = await db.readonly`
+      select shelf_price_idr, original_price_idr, member_price_idr, payload_json
+      from app.extraction_items
+      where id = ${res.items[0]!.extractionItemId}::uuid`
+    const item = items[0] as {
+      shelf_price_idr: number | null
+      original_price_idr: number | null
+      member_price_idr: number | null
+      payload_json: { priceRoles: Array<{ amountIdr: number }> }
+    }
+    expect(item.shelf_price_idr).toBeNull()
+    expect(item.original_price_idr).toBeNull()
+    expect(item.member_price_idr).toBeNull()
+    expect(item.payload_json.priceRoles[0]?.amountIdr).toBe(-500)
+
+    const versions = await db.readonly`
+      select multi_buy_quantity, quantity_limit, reference_basis, reference_amount, multi_buy, quantity_limit_detail
+      from app.offer_versions
+      where id = ${res.items[0]!.offerVersionId}::uuid`
+    const ov = versions[0] as {
+      multi_buy_quantity: number | null
+      quantity_limit: number | null
+      reference_basis: string | null
+      reference_amount: string | null
+      multi_buy: { quantity: number } | null
+      quantity_limit_detail: { maxQty: number } | null
+    }
+    expect(ov.multi_buy_quantity).toBeNull()
+    expect(ov.quantity_limit).toBeNull()
+    expect(ov.reference_basis).toBeNull()
+    expect(ov.reference_amount).toBeNull()
+    expect(ov.multi_buy?.quantity).toBe(1)
+    expect(ov.quantity_limit_detail?.maxQty).toBe(0)
+  })
 })

@@ -443,4 +443,61 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     )
     expect(ok.status).toBe('parsed')
   })
+
+  test('quarantines and nulls out-of-bounds/non-integer prices, multiBuy.quantity < 2, and quantityLimit.maxQty < 1', () => {
+    const res = validateExtractedTile(
+      baseTile({
+        priceRoles: [
+          { basis: 'shelf', amountIdr: -500, literalPriceText: '-500', perUnitBasis: null },
+        ],
+        originalPrice: {
+          amountIdr: -100,
+          literalPriceText: '-100',
+          referenceBasis: 'printed_original',
+        },
+        promoConditions: {
+          promoLabels: [],
+          multiBuy: {
+            quantity: 1,
+            amountIdr: 15000,
+            basis: 'per_unit',
+            literalText: 'Beli 1 Rp 15.000',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: {
+          maxQty: 0,
+          unit: 'pcs',
+          scope: 'unspecified',
+          literalText: 'maks 0',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(res.disposition).toBe('quarantined')
+    expect(res.shelfPriceIdr).toBeNull()
+    expect(res.originalPriceIdr).toBeNull()
+    expect(res.warnings).toContain('invalid_multi_buy_quantity')
+    expect(res.warnings).toContain('invalid_quantity_limit')
+
+    const floatQty = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: [],
+          multiBuy: {
+            quantity: 2.5,
+            amountIdr: 30000,
+            basis: 'per_unit',
+            literalText: '2.5x',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(floatQty.disposition).toBe('quarantined')
+    expect(floatQty.reasonCode).toBe('invalid_multi_buy_quantity')
+  })
 })

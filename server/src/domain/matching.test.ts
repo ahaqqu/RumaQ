@@ -60,6 +60,13 @@ describe('domain matching normalization, hard blocking gates & dispositions', ()
       sizeUnit: 'g',
       packCount: 1,
     })
+    expect(parseSizeTuple('2 kgs')).toEqual({
+      sizeValue: 2000,
+      sizeUnit: 'g',
+      packCount: 1,
+    })
+    expect(parseSizeTuple('1 KLG')).toBeNull()
+    expect(normalizePack('klg')).toBe('can')
     expect(parseSizeTuple("36'S")).toEqual({
       sizeValue: 36,
       sizeUnit: 'pcs',

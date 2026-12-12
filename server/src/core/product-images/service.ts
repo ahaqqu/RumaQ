@@ -50,6 +50,16 @@ export class ProductNotFoundForImageError extends Error {
   }
 }
 
+export class ProductImageCandidateMismatchError extends Error {
+  readonly name = 'ProductImageCandidateMismatchError'
+
+  constructor(candidateId: string, candidateProductId: string, requestedProductId: string) {
+    super(
+      `product image candidate ${candidateId} belongs to product ${candidateProductId}, cannot assign to ${requestedProductId}`
+    )
+  }
+}
+
 export interface RecordImageCandidateInput {
   id?: string
   targetType: ImageTargetType
@@ -199,6 +209,17 @@ export async function selectProductImageCandidate(
     }
     if (cand.status !== 'pending') {
       throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
+    }
+    if (
+      cand.productId !== null &&
+      input.productId !== undefined &&
+      input.productId !== cand.productId
+    ) {
+      throw new ProductImageCandidateMismatchError(
+        input.candidateId,
+        cand.productId,
+        input.productId
+      )
     }
     const targetProductId = input.productId ?? cand.productId
     if (!targetProductId) {
