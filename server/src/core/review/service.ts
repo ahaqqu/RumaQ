@@ -68,9 +68,10 @@ export async function decideReviewTask(
     actor: ReviewActor
     before?: unknown
     after?: unknown
-    effect?: (tx: ReviewTx, task: ReviewTaskRow) => Promise<void>
+    effect?: (tx: ReviewTx, task: ReviewTaskRow, decisionId: string) => Promise<void>
   }
-): Promise<void> {
+): Promise<{ decisionId: string }> {
+  const decisionId = newId()
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
       const task = await findReviewTaskById(tx2, input.taskId)
@@ -83,7 +84,7 @@ export async function decideReviewTask(
         throw new TaskVersionConflictError(input.taskId, input.expectedVersion)
       }
       await insertReviewDecision(tx2, {
-        id: newId(),
+        id: decisionId,
         taskId: input.taskId,
         decision: input.decision,
         actorUserId: input.actor.userId,
@@ -92,8 +93,9 @@ export async function decideReviewTask(
         after: input.after,
       })
       if (task !== null) {
-        await input.effect?.(tx2, task)
+        await input.effect?.(tx2, task, decisionId)
       }
     })
   )
+  return { decisionId }
 }

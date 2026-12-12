@@ -522,6 +522,58 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "image": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha256Hex": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "mimeType": {
+                                        "type": "string"
+                                      },
+                                      "attribution": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "exact_packshot",
+                                          "illustrative_placeholder"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "sha256Hex",
+                                      "url",
+                                      "mimeType",
+                                      "attribution",
+                                      "kind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -531,7 +583,8 @@
                               "sizeLabel",
                               "packLabel",
                               "variant",
-                              "categorySlug"
+                              "categorySlug",
+                              "image"
                             ]
                           },
                           "validFrom": {
@@ -668,6 +721,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -675,7 +753,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             }
                           },
@@ -815,6 +894,58 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "image": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha256Hex": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "mimeType": {
+                                        "type": "string"
+                                      },
+                                      "attribution": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "exact_packshot",
+                                          "illustrative_placeholder"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "sha256Hex",
+                                      "url",
+                                      "mimeType",
+                                      "attribution",
+                                      "kind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -824,7 +955,8 @@
                               "sizeLabel",
                               "packLabel",
                               "variant",
-                              "categorySlug"
+                              "categorySlug",
+                              "image"
                             ]
                           },
                           "validFrom": {
@@ -961,6 +1093,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -968,7 +1125,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             }
                           },
@@ -1129,6 +1287,31 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "bbox": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "minItems": 4,
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -1136,7 +1319,8 @@
                                   "url",
                                   "mimeType",
                                   "sourceUrl",
-                                  "attribution"
+                                  "attribution",
+                                  "bbox"
                                 ]
                               },
                               {
@@ -1343,6 +1527,58 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "image": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha256Hex": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "mimeType": {
+                                        "type": "string"
+                                      },
+                                      "attribution": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "exact_packshot",
+                                          "illustrative_placeholder"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "sha256Hex",
+                                      "url",
+                                      "mimeType",
+                                      "attribution",
+                                      "kind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -1352,7 +1588,8 @@
                               "sizeLabel",
                               "packLabel",
                               "variant",
-                              "categorySlug"
+                              "categorySlug",
+                              "image"
                             ]
                           },
                           "validFrom": {
@@ -1489,6 +1726,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -1496,7 +1758,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             }
                           },
@@ -1867,6 +2130,31 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "bbox": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "minItems": 4,
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -1874,7 +2162,8 @@
                                   "url",
                                   "mimeType",
                                   "sourceUrl",
-                                  "attribution"
+                                  "attribution",
+                                  "bbox"
                                 ]
                               },
                               {
@@ -2187,6 +2476,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -2194,7 +2508,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             },
                             {
@@ -2381,6 +2696,58 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "image": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha256Hex": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "mimeType": {
+                                        "type": "string"
+                                      },
+                                      "attribution": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "exact_packshot",
+                                          "illustrative_placeholder"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "sha256Hex",
+                                      "url",
+                                      "mimeType",
+                                      "attribution",
+                                      "kind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -2390,7 +2757,8 @@
                               "sizeLabel",
                               "packLabel",
                               "variant",
-                              "categorySlug"
+                              "categorySlug",
+                              "image"
                             ]
                           },
                           "validFrom": {
@@ -2527,6 +2895,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -2534,7 +2927,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             }
                           },
@@ -2809,6 +3203,58 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "sha256Hex": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mimeType": {
+                                  "type": "string"
+                                },
+                                "attribution": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "exact_packshot",
+                                    "illustrative_placeholder"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "sha256Hex",
+                                "url",
+                                "mimeType",
+                                "attribution",
+                                "kind"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -2818,7 +3264,8 @@
                         "sizeLabel",
                         "packLabel",
                         "variant",
-                        "categorySlug"
+                        "categorySlug",
+                        "image"
                       ]
                     },
                     "currentOffers": {
@@ -2917,6 +3364,58 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "image": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha256Hex": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "mimeType": {
+                                        "type": "string"
+                                      },
+                                      "attribution": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "exact_packshot",
+                                          "illustrative_placeholder"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "sha256Hex",
+                                      "url",
+                                      "mimeType",
+                                      "attribution",
+                                      "kind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -2926,7 +3425,8 @@
                               "sizeLabel",
                               "packLabel",
                               "variant",
-                              "categorySlug"
+                              "categorySlug",
+                              "image"
                             ]
                           },
                           "validFrom": {
@@ -3063,6 +3563,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "bbox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "minItems": 4,
+                                      "prefixItems": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "number"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -3070,7 +3595,8 @@
                                 "url",
                                 "mimeType",
                                 "sourceUrl",
-                                "attribution"
+                                "attribution",
+                                "bbox"
                               ]
                             }
                           },
@@ -3913,6 +4439,58 @@
                                                       "type": "null"
                                                     }
                                                   ]
+                                                },
+                                                "image": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "sha256Hex": {
+                                                          "type": "string"
+                                                        },
+                                                        "url": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "mimeType": {
+                                                          "type": "string"
+                                                        },
+                                                        "attribution": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "kind": {
+                                                          "enum": [
+                                                            "exact_packshot",
+                                                            "illustrative_placeholder"
+                                                          ],
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "sha256Hex",
+                                                        "url",
+                                                        "mimeType",
+                                                        "attribution",
+                                                        "kind"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
                                                 }
                                               },
                                               "required": [
@@ -3922,7 +4500,8 @@
                                                 "sizeLabel",
                                                 "packLabel",
                                                 "variant",
-                                                "categorySlug"
+                                                "categorySlug",
+                                                "image"
                                               ]
                                             },
                                             {
@@ -4029,6 +4608,58 @@
                                                         "type": "null"
                                                       }
                                                     ]
+                                                  },
+                                                  "image": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "sha256Hex": {
+                                                            "type": "string"
+                                                          },
+                                                          "url": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "mimeType": {
+                                                            "type": "string"
+                                                          },
+                                                          "attribution": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "kind": {
+                                                            "enum": [
+                                                              "exact_packshot",
+                                                              "illustrative_placeholder"
+                                                            ],
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sha256Hex",
+                                                          "url",
+                                                          "mimeType",
+                                                          "attribution",
+                                                          "kind"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
                                                   }
                                                 },
                                                 "required": [
@@ -4038,7 +4669,8 @@
                                                   "sizeLabel",
                                                   "packLabel",
                                                   "variant",
-                                                  "categorySlug"
+                                                  "categorySlug",
+                                                  "image"
                                                 ]
                                               },
                                               "validFrom": {
@@ -4175,6 +4807,31 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "bbox": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "array",
+                                                          "minItems": 4,
+                                                          "prefixItems": [
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -4182,7 +4839,8 @@
                                                     "url",
                                                     "mimeType",
                                                     "sourceUrl",
-                                                    "attribution"
+                                                    "attribution",
+                                                    "bbox"
                                                   ]
                                                 }
                                               },
@@ -4344,6 +5002,58 @@
                                                         "type": "null"
                                                       }
                                                     ]
+                                                  },
+                                                  "image": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "sha256Hex": {
+                                                            "type": "string"
+                                                          },
+                                                          "url": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "mimeType": {
+                                                            "type": "string"
+                                                          },
+                                                          "attribution": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "kind": {
+                                                            "enum": [
+                                                              "exact_packshot",
+                                                              "illustrative_placeholder"
+                                                            ],
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sha256Hex",
+                                                          "url",
+                                                          "mimeType",
+                                                          "attribution",
+                                                          "kind"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
                                                   }
                                                 },
                                                 "required": [
@@ -4353,7 +5063,8 @@
                                                   "sizeLabel",
                                                   "packLabel",
                                                   "variant",
-                                                  "categorySlug"
+                                                  "categorySlug",
+                                                  "image"
                                                 ]
                                               },
                                               "validFrom": {
@@ -4490,6 +5201,31 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "bbox": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "array",
+                                                          "minItems": 4,
+                                                          "prefixItems": [
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -4497,7 +5233,8 @@
                                                     "url",
                                                     "mimeType",
                                                     "sourceUrl",
-                                                    "attribution"
+                                                    "attribution",
+                                                    "bbox"
                                                   ]
                                                 }
                                               },
@@ -5500,6 +6237,58 @@
                                                   "type": "null"
                                                 }
                                               ]
+                                            },
+                                            "image": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "sha256Hex": {
+                                                      "type": "string"
+                                                    },
+                                                    "url": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "mimeType": {
+                                                      "type": "string"
+                                                    },
+                                                    "attribution": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "kind": {
+                                                      "enum": [
+                                                        "exact_packshot",
+                                                        "illustrative_placeholder"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "sha256Hex",
+                                                    "url",
+                                                    "mimeType",
+                                                    "attribution",
+                                                    "kind"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
                                             }
                                           },
                                           "required": [
@@ -5509,7 +6298,8 @@
                                             "sizeLabel",
                                             "packLabel",
                                             "variant",
-                                            "categorySlug"
+                                            "categorySlug",
+                                            "image"
                                           ]
                                         },
                                         "validFrom": {
@@ -5646,6 +6436,31 @@
                                                     "type": "null"
                                                   }
                                                 ]
+                                              },
+                                              "bbox": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "array",
+                                                    "minItems": 4,
+                                                    "prefixItems": [
+                                                      {
+                                                        "type": "number"
+                                                      },
+                                                      {
+                                                        "type": "number"
+                                                      },
+                                                      {
+                                                        "type": "number"
+                                                      },
+                                                      {
+                                                        "type": "number"
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -5653,7 +6468,8 @@
                                               "url",
                                               "mimeType",
                                               "sourceUrl",
-                                              "attribution"
+                                              "attribution",
+                                              "bbox"
                                             ]
                                           }
                                         },
@@ -5800,6 +6616,58 @@
                                                       "type": "null"
                                                     }
                                                   ]
+                                                },
+                                                "image": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "sha256Hex": {
+                                                          "type": "string"
+                                                        },
+                                                        "url": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "mimeType": {
+                                                          "type": "string"
+                                                        },
+                                                        "attribution": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "kind": {
+                                                          "enum": [
+                                                            "exact_packshot",
+                                                            "illustrative_placeholder"
+                                                          ],
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "sha256Hex",
+                                                        "url",
+                                                        "mimeType",
+                                                        "attribution",
+                                                        "kind"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
                                                 }
                                               },
                                               "required": [
@@ -5809,7 +6677,8 @@
                                                 "sizeLabel",
                                                 "packLabel",
                                                 "variant",
-                                                "categorySlug"
+                                                "categorySlug",
+                                                "image"
                                               ]
                                             },
                                             {
@@ -5916,6 +6785,58 @@
                                                         "type": "null"
                                                       }
                                                     ]
+                                                  },
+                                                  "image": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "sha256Hex": {
+                                                            "type": "string"
+                                                          },
+                                                          "url": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "mimeType": {
+                                                            "type": "string"
+                                                          },
+                                                          "attribution": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "kind": {
+                                                            "enum": [
+                                                              "exact_packshot",
+                                                              "illustrative_placeholder"
+                                                            ],
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "sha256Hex",
+                                                          "url",
+                                                          "mimeType",
+                                                          "attribution",
+                                                          "kind"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
                                                   }
                                                 },
                                                 "required": [
@@ -5925,7 +6846,8 @@
                                                   "sizeLabel",
                                                   "packLabel",
                                                   "variant",
-                                                  "categorySlug"
+                                                  "categorySlug",
+                                                  "image"
                                                 ]
                                               },
                                               "validFrom": {
@@ -6062,6 +6984,31 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "bbox": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "array",
+                                                          "minItems": 4,
+                                                          "prefixItems": [
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -6069,7 +7016,8 @@
                                                     "url",
                                                     "mimeType",
                                                     "sourceUrl",
-                                                    "attribution"
+                                                    "attribution",
+                                                    "bbox"
                                                   ]
                                                 }
                                               },

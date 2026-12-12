@@ -1,4 +1,4 @@
-import type { Sql, TransactionSql } from 'postgres'
+import type { JSONValue, Sql, TransactionSql } from 'postgres'
 
 // The offers' only SQL home (architecture rule R3). `OffersSql` is a
 // re-exported `Sql` type so the service needs no `postgres` import (only
@@ -39,23 +39,29 @@ export async function insertOfferVersion(
     offerSeq: number
     campaignRevisionId: string
     productId?: string | null
-    validDuring?: ValidDuring
+    validDuring?: ValidDuring | null
     memberRequired?: boolean
-    multiBuyQuantity?: number
-    multiBuyTotal?: boolean
-    quantityLimit?: number
-    referenceBasis?: ReferenceBasis
-    referenceAmount?: number
+    multiBuyQuantity?: number | null
+    multiBuyTotal?: boolean | null
+    quantityLimit?: number | null
+    referenceBasis?: ReferenceBasis | null
+    referenceAmount?: number | null
+    promoLabels?: string[]
+    multiBuy?: unknown
+    paymentOrChannelCondition?: string | null
+    regionalNote?: string | null
+    quantityLimitDetail?: unknown
   }
 ): Promise<void> {
   const range =
-    row.validDuring === undefined
+    row.validDuring === undefined || row.validDuring === null
       ? null
       : sql`daterange(${row.validDuring.lower}::date, ${row.validDuring.upper}::date, '[)')`
   await sql`
     insert into app.offer_versions
       (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during, member_required,
-       multi_buy_quantity, multi_buy_total, quantity_limit, reference_basis, reference_amount)
+       multi_buy_quantity, multi_buy_total, quantity_limit, reference_basis, reference_amount,
+       promo_labels, multi_buy, payment_or_channel_condition, regional_note, quantity_limit_detail)
     values (
       ${row.id}::uuid,
       ${row.offerId}::uuid,
@@ -69,17 +75,27 @@ export async function insertOfferVersion(
       ${row.multiBuyTotal ?? null},
       ${row.quantityLimit ?? null}::int,
       ${row.referenceBasis ?? null}::app.reference_basis,
-      ${row.referenceAmount ?? null}::bigint
+      ${row.referenceAmount ?? null}::bigint,
+      ${row.promoLabels ?? []}::text[],
+      ${row.multiBuy === undefined || row.multiBuy === null ? null : sql.json(row.multiBuy as JSONValue)}::jsonb,
+      ${row.paymentOrChannelCondition ?? null},
+      ${row.regionalNote ?? null},
+      ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as JSONValue)}::jsonb
     )`
 }
 
 export async function insertOfferVersionPrice(
   sql: OffersSqlOrTx,
-  { offerVersionId, basis, amount }: { offerVersionId: string; basis: PriceBasis; amount: number }
+  {
+    offerVersionId,
+    basis,
+    amount,
+    perUnitBasis,
+  }: { offerVersionId: string; basis: PriceBasis; amount: number; perUnitBasis?: string | null }
 ): Promise<void> {
   await sql`
-    insert into app.offer_version_prices (offer_version_id, basis, amount)
-    values (${offerVersionId}::uuid, ${basis}::app.price_basis, ${amount}::bigint)`
+    insert into app.offer_version_prices (offer_version_id, basis, amount, per_unit_basis)
+    values (${offerVersionId}::uuid, ${basis}::app.price_basis, ${amount}::bigint, ${perUnitBasis ?? null})`
 }
 
 export async function insertOfferVersionRegion(

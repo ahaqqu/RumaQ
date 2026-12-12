@@ -1,0 +1,250 @@
+import type { JSONValue, Sql, TransactionSql } from 'postgres'
+
+// The categorization & taxonomy tables' only SQL home (architecture rule R3).
+export type CategorizationSql = Sql
+export type CategorizationTx = TransactionSql
+export type CategorizationSqlOrTx = Sql | TransactionSql
+export type { Sql, TransactionSql } from 'postgres'
+
+export type CategorySuggestionStatus = 'pending' | 'accepted' | 'overridden' | 'rejected'
+
+export interface TaxonomyVersionRow {
+  version: string
+  sha256Hex: string
+  bucketCount: number
+  createdAt: Date
+}
+
+export interface CategoryRow {
+  taxonomyVersion: string
+  slug: string
+  criteria: string
+  displayOrder: number
+}
+
+export interface CategorySuggestionRow {
+  id: string
+  productId: string | null
+  extractionItemId: string | null
+  taxonomyVersion: string
+  suggestedSlug: string
+  confidence: number
+  lowConfidence: boolean
+  probabilities: Record<string, number> | null
+  providerCallId: string | null
+  status: CategorySuggestionStatus
+  decidedBy: string | null
+  decidedAt: Date | null
+  decisionId: string | null
+  createdAt: Date
+}
+
+function mapSuggestionRow(row: unknown): CategorySuggestionRow {
+  const r = row as {
+    id: string
+    product_id: string | null
+    extraction_item_id: string | null
+    taxonomy_version: string
+    suggested_slug: string
+    confidence: string | number
+    low_confidence: boolean
+    probabilities: Record<string, number> | null
+    provider_call_id: string | null
+    status: CategorySuggestionStatus
+    decided_by: string | null
+    decided_at: Date | null
+    decision_id: string | null
+    created_at: Date
+  }
+  return {
+    id: r.id,
+    productId: r.product_id,
+    extractionItemId: r.extraction_item_id,
+    taxonomyVersion: r.taxonomy_version,
+    suggestedSlug: r.suggested_slug,
+    confidence: Number(r.confidence),
+    lowConfidence: Boolean(r.low_confidence),
+    probabilities: r.probabilities,
+    providerCallId: r.provider_call_id,
+    status: r.status,
+    decidedBy: r.decided_by,
+    decidedAt: r.decided_at ? new Date(r.decided_at) : null,
+    decisionId: r.decision_id,
+    createdAt: new Date(r.created_at),
+  }
+}
+
+export async function findTaxonomyVersion(
+  sql: CategorizationSqlOrTx,
+  version = 'v0.4'
+): Promise<TaxonomyVersionRow | null> {
+  const rows = await sql`
+    select version, encode(sha256, 'hex') as sha256_hex, bucket_count, created_at
+    from app.taxonomy_versions
+    where version = ${version}`
+  const r = rows[0] as
+    | { version: string; sha256_hex: string; bucket_count: number; created_at: Date }
+    | undefined
+  if (!r) return null
+  return {
+    version: r.version,
+    sha256Hex: r.sha256_hex,
+    bucketCount: Number(r.bucket_count),
+    createdAt: new Date(r.created_at),
+  }
+}
+
+export async function listCategories(
+  sql: CategorizationSqlOrTx,
+  taxonomyVersion = 'v0.4'
+): Promise<CategoryRow[]> {
+  const rows = await sql`
+    select taxonomy_version, slug, criteria, display_order
+    from app.categories
+    where taxonomy_version = ${taxonomyVersion}
+    order by display_order asc`
+  return rows.map((raw) => {
+    const r = raw as {
+      taxonomy_version: string
+      slug: string
+      criteria: string
+      display_order: number
+    }
+    return {
+      taxonomyVersion: r.taxonomy_version,
+      slug: r.slug,
+      criteria: r.criteria,
+      displayOrder: Number(r.display_order),
+    }
+  })
+}
+
+export async function findProductCategoryState(
+  sql: CategorizationSqlOrTx,
+  { productId, taxonomyVersion = 'v0.4' }: { productId: string; taxonomyVersion?: string }
+): Promise<{ categorySlug: string | null; suggestion: CategorySuggestionRow | null } | null> {
+  const prodRows = await sql`
+    select category_slug
+    from app.products
+    where id = ${productId}::uuid`
+  const prod = prodRows[0] as { category_slug: string | null } | undefined
+  if (!prod) return null
+
+  const sugRows = await sql`
+    select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+           confidence, low_confidence, probabilities, provider_call_id,
+           status, decided_by, decided_at, decision_id, created_at
+    from app.category_suggestions
+    where product_id = ${productId}::uuid
+      and taxonomy_version = ${taxonomyVersion}`
+  return {
+    categorySlug: prod.category_slug,
+    suggestion: sugRows[0] ? mapSuggestionRow(sugRows[0]) : null,
+  }
+}
+
+export async function findSuggestionByProduct(
+  sql: CategorizationSqlOrTx,
+  { productId, taxonomyVersion = 'v0.4' }: { productId: string; taxonomyVersion?: string }
+): Promise<CategorySuggestionRow | null> {
+  const rows = await sql`
+    select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+           confidence, low_confidence, probabilities, provider_call_id,
+           status, decided_by, decided_at, decision_id, created_at
+    from app.category_suggestions
+    where product_id = ${productId}::uuid
+      and taxonomy_version = ${taxonomyVersion}`
+  return rows[0] ? mapSuggestionRow(rows[0]) : null
+}
+
+export async function insertCategorySuggestionIfAbsent(
+  sql: CategorizationSqlOrTx,
+  row: {
+    id: string
+    productId: string | null
+    extractionItemId: string | null
+    taxonomyVersion: string
+    suggestedSlug: string
+    confidence: number
+    probabilities: Record<string, number> | null
+    providerCallId: string | null
+  }
+): Promise<CategorySuggestionRow | null> {
+  if (row.productId !== null) {
+    const rows = await sql`
+      insert into app.category_suggestions (
+        id, product_id, extraction_item_id, taxonomy_version,
+        suggested_slug, confidence, probabilities, provider_call_id, status
+      ) values (
+        ${row.id}::uuid,
+        ${row.productId}::uuid,
+        ${row.extractionItemId}::uuid,
+        ${row.taxonomyVersion},
+        ${row.suggestedSlug},
+        ${row.confidence.toFixed(4)}::numeric,
+        ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+        ${row.providerCallId}::uuid,
+        'pending'
+      )
+      on conflict (product_id, taxonomy_version) where product_id is not null do nothing
+      returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+                confidence, low_confidence, probabilities, provider_call_id,
+                status, decided_by, decided_at, decision_id, created_at`
+    return rows[0] ? mapSuggestionRow(rows[0]) : null
+  }
+
+  const rows = await sql`
+    insert into app.category_suggestions (
+      id, product_id, extraction_item_id, taxonomy_version,
+      suggested_slug, confidence, probabilities, provider_call_id, status
+    ) values (
+      ${row.id}::uuid,
+      null,
+      ${row.extractionItemId}::uuid,
+      ${row.taxonomyVersion},
+      ${row.suggestedSlug},
+      ${row.confidence.toFixed(4)}::numeric,
+      ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+      ${row.providerCallId}::uuid,
+      'pending'
+    )
+    returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+              confidence, low_confidence, probabilities, provider_call_id,
+              status, decided_by, decided_at, decision_id, created_at`
+  return mapSuggestionRow(rows[0])
+}
+
+export async function decideSuggestionRow(
+  tx: CategorizationTx,
+  input: {
+    suggestionId: string
+    status: 'accepted' | 'overridden' | 'rejected'
+    decidedBy: string
+    decisionId: string
+  }
+): Promise<CategorySuggestionRow | null> {
+  const rows = await tx`
+    update app.category_suggestions
+    set status = ${input.status},
+        decided_by = ${input.decidedBy}::uuid,
+        decided_at = now(),
+        decision_id = ${input.decisionId}::uuid
+    where id = ${input.suggestionId}::uuid
+      and status = 'pending'
+    returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
+              confidence, low_confidence, probabilities, provider_call_id,
+              status, decided_by, decided_at, decision_id, created_at`
+  return rows[0] ? mapSuggestionRow(rows[0]) : null
+}
+
+export async function updateProductCategorySlug(
+  tx: CategorizationTx,
+  { productId, categorySlug }: { productId: string; categorySlug: string | null }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.products
+    set category_slug = ${categorySlug}
+    where id = ${productId}::uuid
+    returning id`
+  return rows.length === 1
+}

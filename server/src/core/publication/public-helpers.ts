@@ -7,6 +7,8 @@ import {
   type OfferSort,
   type PublicCampaignSummary,
   type PublicOffer,
+  type PublicProductImage,
+  type PublicProductImageKind,
   type RawCampaignRow,
   type RawHydratedOfferRow,
   type VersionClock,
@@ -141,6 +143,36 @@ export function tokenizeSearch(q: string | undefined): string[] {
     .map((t) => `%${escapeLikePattern(t)}%`)
 }
 
+export function mapProductImage(
+  raw: {
+    sha256Hex: string | null
+    mimeType: string | null
+    attribution: string | null
+    kind: PublicProductImageKind | null
+  },
+  publicEvidenceBaseUrl?: string | null
+): PublicProductImage | null {
+  if (raw.sha256Hex === null || raw.mimeType === null || raw.kind === null) {
+    return null
+  }
+  return {
+    sha256Hex: raw.sha256Hex,
+    url: buildEvidenceUrl(publicEvidenceBaseUrl, raw.sha256Hex),
+    mimeType: raw.mimeType,
+    attribution: raw.attribution,
+    kind: raw.kind,
+  }
+}
+
+function normalizeEvidenceBbox(
+  bbox: number[] | null | undefined
+): [number, number, number, number] | null {
+  if (!Array.isArray(bbox) || bbox.length !== 4) return null
+  const coords = bbox.map((n) => Number(n))
+  if (coords.some((n) => !Number.isFinite(n))) return null
+  return [coords[0]!, coords[1]!, coords[2]!, coords[3]!]
+}
+
 export function mapHydratedOffer(
   raw: RawHydratedOfferRow,
   publicEvidenceBaseUrl?: string | null
@@ -165,6 +197,15 @@ export function mapHydratedOffer(
       packLabel: raw.product_pack_label,
       variant: raw.product_variant,
       categorySlug: raw.product_category_slug,
+      image: mapProductImage(
+        {
+          sha256Hex: raw.product_image_sha256_hex,
+          mimeType: raw.product_image_mime_type,
+          attribution: raw.product_image_attribution,
+          kind: raw.product_image_kind,
+        },
+        publicEvidenceBaseUrl
+      ),
     },
     validFrom: raw.valid_from,
     validUntil: raw.valid_until,
@@ -183,6 +224,7 @@ export function mapHydratedOffer(
       mimeType: ev.mimeType,
       sourceUrl: ev.sourceUrl,
       attribution: ev.attribution,
+      bbox: normalizeEvidenceBbox(ev.bbox),
     })),
     decidedAt: raw.decided_at ? new Date(raw.decided_at).toISOString() : null,
   }
@@ -216,6 +258,7 @@ export function mapCampaignSummary(
             mimeType: row.cover_mime_type,
             sourceUrl: row.cover_source_url,
             attribution: row.cover_attribution,
+            bbox: null,
           }
         : null,
     createdAt: new Date(row.created_at).toISOString(),

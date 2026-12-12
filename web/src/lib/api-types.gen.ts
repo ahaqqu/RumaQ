@@ -596,6 +596,14 @@ export interface operations {
                                 packLabel: string | null;
                                 variant: string | null;
                                 categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
                             };
                             validFrom: string;
                             validUntil: string;
@@ -618,6 +626,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -641,6 +655,14 @@ export interface operations {
                                 packLabel: string | null;
                                 variant: string | null;
                                 categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
                             };
                             validFrom: string;
                             validUntil: string;
@@ -663,6 +685,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -689,6 +717,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             } | null;
                             createdAt: string;
                         }[];
@@ -759,6 +793,14 @@ export interface operations {
                                 packLabel: string | null;
                                 variant: string | null;
                                 categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
                             };
                             validFrom: string;
                             validUntil: string;
@@ -781,6 +823,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -862,6 +910,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             } | null;
                             createdAt: string;
                         }[];
@@ -942,6 +996,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             } | null;
                             createdAt: string;
                         };
@@ -974,6 +1034,14 @@ export interface operations {
                                 packLabel: string | null;
                                 variant: string | null;
                                 categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
                             };
                             validFrom: string;
                             validUntil: string;
@@ -996,6 +1064,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1071,6 +1145,14 @@ export interface operations {
                             packLabel: string | null;
                             variant: string | null;
                             categorySlug: string | null;
+                            image: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                attribution: string | null;
+                                /** @enum {string} */
+                                kind: "exact_packshot" | "illustrative_placeholder";
+                            } | null;
                         };
                         currentOffers: {
                             offerId: string;
@@ -1092,6 +1174,14 @@ export interface operations {
                                 packLabel: string | null;
                                 variant: string | null;
                                 categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
                             };
                             validFrom: string;
                             validUntil: string;
@@ -1114,6 +1204,12 @@ export interface operations {
                                 mimeType: string;
                                 sourceUrl: string | null;
                                 attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1475,6 +1571,14 @@ export interface operations {
                                         packLabel: string | null;
                                         variant: string | null;
                                         categorySlug: string | null;
+                                        image: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            attribution: string | null;
+                                            /** @enum {string} */
+                                            kind: "exact_packshot" | "illustrative_placeholder";
+                                        } | null;
                                     } | null;
                                     currentOfferCount: number;
                                     currentOffers: {
@@ -1497,6 +1601,14 @@ export interface operations {
                                             packLabel: string | null;
                                             variant: string | null;
                                             categorySlug: string | null;
+                                            image: {
+                                                sha256Hex: string;
+                                                url: string | null;
+                                                mimeType: string;
+                                                attribution: string | null;
+                                                /** @enum {string} */
+                                                kind: "exact_packshot" | "illustrative_placeholder";
+                                            } | null;
                                         };
                                         validFrom: string;
                                         validUntil: string;
@@ -1519,6 +1631,12 @@ export interface operations {
                                             mimeType: string;
                                             sourceUrl: string | null;
                                             attribution: string | null;
+                                            bbox: [
+                                                number,
+                                                number,
+                                                number,
+                                                number
+                                            ] | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];
@@ -1545,6 +1663,14 @@ export interface operations {
                                             packLabel: string | null;
                                             variant: string | null;
                                             categorySlug: string | null;
+                                            image: {
+                                                sha256Hex: string;
+                                                url: string | null;
+                                                mimeType: string;
+                                                attribution: string | null;
+                                                /** @enum {string} */
+                                                kind: "exact_packshot" | "illustrative_placeholder";
+                                            } | null;
                                         };
                                         validFrom: string;
                                         validUntil: string;
@@ -1567,6 +1693,12 @@ export interface operations {
                                             mimeType: string;
                                             sourceUrl: string | null;
                                             attribution: string | null;
+                                            bbox: [
+                                                number,
+                                                number,
+                                                number,
+                                                number
+                                            ] | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];
@@ -1898,6 +2030,14 @@ export interface operations {
                                         packLabel: string | null;
                                         variant: string | null;
                                         categorySlug: string | null;
+                                        image: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            attribution: string | null;
+                                            /** @enum {string} */
+                                            kind: "exact_packshot" | "illustrative_placeholder";
+                                        } | null;
                                     };
                                     validFrom: string;
                                     validUntil: string;
@@ -1920,6 +2060,12 @@ export interface operations {
                                         mimeType: string;
                                         sourceUrl: string | null;
                                         attribution: string | null;
+                                        bbox: [
+                                            number,
+                                            number,
+                                            number,
+                                            number
+                                        ] | null;
                                     }[];
                                     decidedAt: string | null;
                                 } | null;
@@ -1940,6 +2086,14 @@ export interface operations {
                                         packLabel: string | null;
                                         variant: string | null;
                                         categorySlug: string | null;
+                                        image: {
+                                            sha256Hex: string;
+                                            url: string | null;
+                                            mimeType: string;
+                                            attribution: string | null;
+                                            /** @enum {string} */
+                                            kind: "exact_packshot" | "illustrative_placeholder";
+                                        } | null;
                                     } | null;
                                     currentOfferCount: number;
                                     currentOffers: {
@@ -1962,6 +2116,14 @@ export interface operations {
                                             packLabel: string | null;
                                             variant: string | null;
                                             categorySlug: string | null;
+                                            image: {
+                                                sha256Hex: string;
+                                                url: string | null;
+                                                mimeType: string;
+                                                attribution: string | null;
+                                                /** @enum {string} */
+                                                kind: "exact_packshot" | "illustrative_placeholder";
+                                            } | null;
                                         };
                                         validFrom: string;
                                         validUntil: string;
@@ -1984,6 +2146,12 @@ export interface operations {
                                             mimeType: string;
                                             sourceUrl: string | null;
                                             attribution: string | null;
+                                            bbox: [
+                                                number,
+                                                number,
+                                                number,
+                                                number
+                                            ] | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];

@@ -77,6 +77,14 @@ export const notFoundErrorSchema = v.object({
   error: v.literal('not_found'),
 })
 
+export const publicProductImageSchema = v.object({
+  sha256Hex: v.string(),
+  url: v.nullable(v.string()),
+  mimeType: v.string(),
+  attribution: v.nullable(v.string()),
+  kind: v.picklist(['exact_packshot', 'illustrative_placeholder']),
+})
+
 export const publicProductSummarySchema = v.object({
   id: v.string(),
   name: v.string(),
@@ -85,6 +93,7 @@ export const publicProductSummarySchema = v.object({
   packLabel: v.nullable(v.string()),
   variant: v.nullable(v.string()),
   categorySlug: v.nullable(v.string()),
+  image: v.nullable(publicProductImageSchema),
 })
 
 export const publicPriceSchema = v.object({
@@ -98,6 +107,7 @@ export const publicEvidenceRefSchema = v.object({
   mimeType: v.string(),
   sourceUrl: v.nullable(v.string()),
   attribution: v.nullable(v.string()),
+  bbox: v.nullable(v.tuple([v.number(), v.number(), v.number(), v.number()])),
 })
 
 export const publicOfferSchema = v.object({

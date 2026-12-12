@@ -60,6 +60,14 @@ export const patchUserSettingsSchema = v.strictObject({
   expectedVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
 })
 
+const publicProductImageSchema = v.object({
+  sha256Hex: v.string(),
+  url: v.nullable(v.string()),
+  mimeType: v.string(),
+  attribution: v.nullable(v.string()),
+  kind: v.picklist(['exact_packshot', 'illustrative_placeholder']),
+})
+
 const publicProductSummarySchema = v.object({
   id: v.string(),
   name: v.string(),
@@ -68,6 +76,7 @@ const publicProductSummarySchema = v.object({
   packLabel: v.nullable(v.string()),
   variant: v.nullable(v.string()),
   categorySlug: v.nullable(v.string()),
+  image: v.nullable(publicProductImageSchema),
 })
 
 const publicPriceSchema = v.object({
@@ -81,6 +90,7 @@ const publicEvidenceRefSchema = v.object({
   mimeType: v.string(),
   sourceUrl: v.nullable(v.string()),
   attribution: v.nullable(v.string()),
+  bbox: v.nullable(v.tuple([v.number(), v.number(), v.number(), v.number()])),
 })
 
 const publicOfferSchema = v.object({

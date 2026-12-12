@@ -284,10 +284,13 @@ export async function insertSourceTile(
     disposition?: string
     decisionId?: string
     decidedBy?: string
+    reasonCode?: string | null
+    evidenceBbox?: number[] | null
   }
 ): Promise<void> {
   await sql`
-    insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, disposition, decision_id, decided_by)
+    insert into app.source_tiles
+      (id, campaign_revision_id, page_id, tile_no, disposition, decision_id, decided_by, reason_code, evidence_bbox)
     values (
       ${row.id}::uuid,
       ${row.revisionId}::uuid,
@@ -295,7 +298,9 @@ export async function insertSourceTile(
       ${row.tileNo}::int,
       ${row.disposition ?? null}::app.disposition,
       ${row.decisionId ?? null}::uuid,
-      ${row.decidedBy ?? null}::uuid
+      ${row.decidedBy ?? null}::uuid,
+      ${row.reasonCode ?? null},
+      ${row.evidenceBbox ?? null}::real[]
     )`
 }
 
