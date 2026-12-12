@@ -19,6 +19,14 @@ The manager is an orchestrator. It NEVER modifies product code; it may read code
 
 All code changes are done by subagents.
 
+## Model routing
+
+Route every subagent and swarm worker to Gemini models:
+
+- `gemini-4-neon-high`: research/audit, architecture & product design, planning, and code review (`code-review` skill).
+- `gemini-4-hydrogen-high`: implementation, review-fix commits, deployment/QA verification.
+- Never switch off Gemini models unless explicitly instructed by the owner.
+
 ## Portfolio repos
 
 - RumaQ — conversation home, backend, contract; RumaQ-pipeline — scraper/data pipelines; DokumenQ — files/attachments; AutQ — identity; ahaqqu/vps — host configuration; a repo added later joins this workflow by default.
