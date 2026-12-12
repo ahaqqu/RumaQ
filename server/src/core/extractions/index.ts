@@ -18,6 +18,7 @@ export type {
 export {
   filterUncachedProductEnrichment,
   findExtractionItemById,
+  findExtractionItemByPageAndTile,
   findPageIngestContext,
   insertExtractionItem,
   insertRawExtraction,

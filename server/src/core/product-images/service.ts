@@ -1,11 +1,12 @@
 import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
+import { insertAuditEvent } from '../audit'
 import { CampaignRevisionNotFoundError, getCampaignRevision } from '../campaigns'
 import { recordProviderCall, recordProviderCallWithCost, type ProviderCallStatus } from '../costs'
 import { registerVerifiedAsset } from '../evidence'
 import { findExtractionItemById } from '../extractions'
-import { findProductById } from '../products'
+import { findProductById, lockProductForUpdate } from '../products'
 import { findModelReleaseById } from '../releases'
 import {
   closeReviewTask,
@@ -88,6 +89,16 @@ export class ImageReleaseNotFoundError extends Error {
 
   constructor(modelReleaseId: string) {
     super(`model release ${modelReleaseId} does not exist`)
+  }
+}
+
+export class ProductVersionConflictError extends Error {
+  readonly name = 'ProductVersionConflictError'
+
+  constructor(productId: string, expectedVersion: number) {
+    super(
+      `product ${productId} moved concurrently: expected version ${expectedVersion} did not match`
+    )
   }
 }
 
@@ -214,6 +225,116 @@ async function resolveImageDecisionId(
   return decisionId
 }
 
+export async function selectProductImageCandidateTx(
+  tx: ProductImagesTx,
+  input: {
+    candidateId: string
+    productId?: string
+    expectedExtractionItemId?: string
+    actor: ReviewActor
+    explicitDecisionId?: string
+  }
+): Promise<{ decisionId: string; productId: string; candidate: ProductImageCandidateRow }> {
+  const cand = await lockImageCandidate(tx, input.candidateId)
+  if (cand === null) {
+    throw new ImageCandidateNotFoundError(input.candidateId)
+  }
+  if (cand.status !== 'pending') {
+    throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
+  }
+  if (
+    cand.productId !== null &&
+    input.productId !== undefined &&
+    input.productId !== cand.productId
+  ) {
+    throw new ProductImageCandidateMismatchError(input.candidateId, cand.productId, input.productId)
+  }
+  if (
+    input.expectedExtractionItemId !== undefined &&
+    cand.targetType === 'extraction_item' &&
+    cand.extractionItemId !== input.expectedExtractionItemId
+  ) {
+    throw new ProductImageCandidateMismatchError(
+      input.candidateId,
+      cand.extractionItemId ?? 'unknown',
+      input.expectedExtractionItemId
+    )
+  }
+  const targetProductId = input.productId ?? cand.productId
+  if (!targetProductId) {
+    throw new Error(`candidate ${input.candidateId} has no productId; pass input.productId`)
+  }
+
+  const decisionId =
+    input.explicitDecisionId ??
+    (await resolveImageDecisionId(tx, {
+      productId: targetProductId,
+      decision: 'select_product_image',
+      actor: input.actor,
+      before: { candidateId: cand.id, status: cand.status },
+      after: {
+        candidateId: cand.id,
+        sha256Hex: cand.sha256Hex,
+        imageKind: cand.imageKind,
+      },
+    }))
+
+  const updated = await decideImageCandidateRow(tx, {
+    candidateId: cand.id,
+    status: 'selected',
+    decidedBy: input.actor.userId,
+    decisionId,
+  })
+  if (updated === null) {
+    throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
+  }
+
+  await rejectOtherPendingCandidates(tx, {
+    productId: cand.productId,
+    extractionItemId: cand.extractionItemId,
+    excludeCandidateId: cand.id,
+    decidedBy: input.actor.userId,
+    decisionId,
+  })
+
+  const priorProduct = await lockProductForUpdate(tx, targetProductId)
+  if (priorProduct === null) {
+    throw new ProductNotFoundForImageError(targetProductId)
+  }
+
+  const prodUpdated = await updateProductImage(tx, {
+    productId: targetProductId,
+    sha256Hex: cand.sha256Hex,
+    imageKind: cand.imageKind,
+  })
+  if (!prodUpdated) {
+    throw new ProductNotFoundForImageError(targetProductId)
+  }
+
+  await insertAuditEvent(tx, {
+    action: 'product.image_candidate_selected',
+    subjectType: 'product',
+    subjectId: targetProductId,
+    requestId: input.actor.requestId,
+    before: {
+      imageSha256Hex: priorProduct.imageSha256Hex,
+      imageKind: priorProduct.imageKind,
+    },
+    after: {
+      candidateId: cand.id,
+      imageSha256Hex: cand.sha256Hex,
+      imageKind: cand.imageKind,
+      decisionId,
+    },
+  })
+
+  return {
+    decisionId,
+    productId: targetProductId,
+    candidate: updated,
+  }
+}
+
 /**
  * Human-only candidate selection: marks the candidate `'selected'`, rejects
  * sibling pending candidates, updates `app.products.{image_sha256, image_kind}`,
@@ -229,78 +350,7 @@ export async function selectProductImageCandidate(
     expectedVersion?: number
   }
 ): Promise<{ decisionId: string; productId: string; candidate: ProductImageCandidateRow }> {
-  let decisionId = ''
-  let resolvedProductId = ''
-  let selectedCandidate: ProductImageCandidateRow | undefined
-
-  const applyEffect = async (tx: ProductImagesTx, explicitDecisionId?: string) => {
-    const cand = await lockImageCandidate(tx, input.candidateId)
-    if (cand === null) {
-      throw new ImageCandidateNotFoundError(input.candidateId)
-    }
-    if (cand.status !== 'pending') {
-      throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
-    }
-    if (
-      cand.productId !== null &&
-      input.productId !== undefined &&
-      input.productId !== cand.productId
-    ) {
-      throw new ProductImageCandidateMismatchError(
-        input.candidateId,
-        cand.productId,
-        input.productId
-      )
-    }
-    const targetProductId = input.productId ?? cand.productId
-    if (!targetProductId) {
-      throw new Error(`candidate ${input.candidateId} has no productId; pass input.productId`)
-    }
-    resolvedProductId = targetProductId
-
-    const idForDecision =
-      explicitDecisionId ??
-      (await resolveImageDecisionId(tx, {
-        productId: targetProductId,
-        decision: 'select_product_image',
-        actor: input.actor,
-        before: { candidateId: cand.id, status: cand.status },
-        after: {
-          candidateId: cand.id,
-          sha256Hex: cand.sha256Hex,
-          imageKind: cand.imageKind,
-        },
-      }))
-    decisionId = idForDecision
-
-    const updated = await decideImageCandidateRow(tx, {
-      candidateId: cand.id,
-      status: 'selected',
-      decidedBy: input.actor.userId,
-      decisionId: idForDecision,
-    })
-    if (updated === null) {
-      throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
-    }
-    selectedCandidate = updated
-
-    await rejectOtherPendingCandidates(tx, {
-      productId: cand.productId,
-      extractionItemId: cand.extractionItemId,
-      excludeCandidateId: cand.id,
-      decidedBy: input.actor.userId,
-      decisionId: idForDecision,
-    })
-
-    const prodUpdated = await updateProductImage(tx, {
-      productId: targetProductId,
-      sha256Hex: cand.sha256Hex,
-      imageKind: cand.imageKind,
-    })
-    if (!prodUpdated) {
-      throw new ProductNotFoundForImageError(targetProductId)
-    }
-  }
+  let result!: { decisionId: string; productId: string; candidate: ProductImageCandidateRow }
 
   if (input.taskId !== undefined && input.expectedVersion !== undefined) {
     await decideReviewTask(sql, {
@@ -310,18 +360,27 @@ export async function selectProductImageCandidate(
       actor: input.actor,
       after: { candidateId: input.candidateId, productId: input.productId ?? null },
       effect: async (tx, _task, decidedId) => {
-        await applyEffect(tx, decidedId)
+        result = await selectProductImageCandidateTx(tx, {
+          candidateId: input.candidateId,
+          productId: input.productId,
+          actor: input.actor,
+          explicitDecisionId: decidedId,
+        })
       },
     })
   } else {
-    await sql.begin(async (tx) => withTenant(tx, input.actor, (tx2) => applyEffect(tx2)))
+    await sql.begin(async (tx) =>
+      withTenant(tx, input.actor, async (tx2) => {
+        result = await selectProductImageCandidateTx(tx2, {
+          candidateId: input.candidateId,
+          productId: input.productId,
+          actor: input.actor,
+        })
+      })
+    )
   }
 
-  return {
-    decisionId,
-    productId: resolvedProductId,
-    candidate: selectedCandidate as ProductImageCandidateRow,
-  }
+  return result
 }
 
 /**
@@ -346,8 +405,27 @@ export async function setManualProductImage(
     actor: ReviewActor
     taskId?: string
     expectedVersion?: number
+    expectedProductVersion?: number
   }
-): Promise<{ decisionId: string; sha256Hex: string; candidate: ProductImageCandidateRow }> {
+): Promise<{
+  decisionId: string
+  sha256Hex: string
+  candidate: ProductImageCandidateRow
+  productVersion: number
+}> {
+  // Pre-check before writing bytes to public R2 so missing products or stale
+  // expectedProductVersion fail fast without leaving orphaned public objects.
+  const precheckProduct = await findProductById(sql, input.productId)
+  if (precheckProduct === null) {
+    throw new ProductNotFoundForImageError(input.productId)
+  }
+  if (
+    input.expectedProductVersion !== undefined &&
+    precheckProduct.version !== input.expectedProductVersion
+  ) {
+    throw new ProductVersionConflictError(input.productId, input.expectedProductVersion)
+  }
+
   const asset = await registerVerifiedAsset(sql, storage, {
     bytes: input.bytes,
     mimeType: input.mimeType,
@@ -359,15 +437,31 @@ export async function setManualProductImage(
 
   let decisionId = ''
   let selectedCandidate: ProductImageCandidateRow | undefined
+  let nextProductVersion = 0
 
   const applyEffect = async (tx: ProductImagesTx, explicitDecisionId?: string) => {
+    const priorProduct = await lockProductForUpdate(tx, input.productId)
+    if (priorProduct === null) {
+      throw new ProductNotFoundForImageError(input.productId)
+    }
+    if (
+      input.expectedProductVersion !== undefined &&
+      priorProduct.version !== input.expectedProductVersion
+    ) {
+      throw new ProductVersionConflictError(input.productId, input.expectedProductVersion)
+    }
+
     const idForDecision =
       explicitDecisionId ??
       (await resolveImageDecisionId(tx, {
         productId: input.productId,
         decision: 'set_manual_product_image',
         actor: input.actor,
-        before: null,
+        before: {
+          imageSha256Hex: priorProduct.imageSha256Hex,
+          imageKind: priorProduct.imageKind,
+          version: priorProduct.version,
+        },
         after: {
           productId: input.productId,
           sha256Hex: asset.sha256Hex,
@@ -414,6 +508,28 @@ export async function setManualProductImage(
     if (!prodUpdated) {
       throw new ProductNotFoundForImageError(input.productId)
     }
+    nextProductVersion = priorProduct.version + 1
+
+    await insertAuditEvent(tx, {
+      action: 'product.manual_image_uploaded',
+      subjectType: 'product',
+      subjectId: input.productId,
+      requestId: input.actor.requestId,
+      before: {
+        imageSha256Hex: priorProduct.imageSha256Hex,
+        imageKind: priorProduct.imageKind,
+        version: priorProduct.version,
+      },
+      after: {
+        imageSha256Hex: asset.sha256Hex,
+        imageKind: input.imageKind,
+        width: input.width,
+        height: input.height,
+        candidateId: selectedCandidate.id,
+        decisionId: idForDecision,
+        version: nextProductVersion,
+      },
+    })
   }
 
   if (input.taskId !== undefined && input.expectedVersion !== undefined) {
@@ -435,6 +551,7 @@ export async function setManualProductImage(
     decisionId,
     sha256Hex: asset.sha256Hex,
     candidate: selectedCandidate as ProductImageCandidateRow,
+    productVersion: nextProductVersion,
   }
 }
 

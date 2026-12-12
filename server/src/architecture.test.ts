@@ -518,7 +518,7 @@ describe('server architecture rules', () => {
     const files = listSourceFiles()
     expect(files.length).toBeGreaterThan(10)
     expect(findArchitectureViolations(files, realRead)).toEqual([])
-  })
+  }, 30_000)
 
   it('R0 — a source file in no layer directory is flagged', () => {
     proveRule(

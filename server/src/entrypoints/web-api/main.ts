@@ -141,6 +141,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH, storage }
         : undefined,
+    storage,
     webDistDir,
   })
   const server = serveHttp(app, { port: Number(port) })

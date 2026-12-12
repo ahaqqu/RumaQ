@@ -12,6 +12,14 @@ import {
   type StoreSourceRecord,
 } from './repository'
 
+export class SourceRegistryNotFoundError extends Error {
+  readonly name = 'SourceRegistryNotFoundError'
+
+  constructor(storeSourceId: string) {
+    super(`store source ${storeSourceId} does not exist`)
+  }
+}
+
 export class ConcurrentSourceChangeError extends Error {
   readonly name = 'ConcurrentSourceChangeError'
 
@@ -71,24 +79,30 @@ export async function setSourceVisibility(
     expectedVersion: number
     actor: SourceActor
   }
-): Promise<void> {
+): Promise<{ publicVisibility: SourceVisibility; version: number }> {
+  let nextVersion = 0
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
       const prior = await getStoreSource(tx2, input.storeSourceId)
+      if (prior === null) {
+        throw new SourceRegistryNotFoundError(input.storeSourceId)
+      }
       const ok = await updateStoreSourceVisibility(tx2, input)
       if (!ok) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
+      nextVersion = prior.version + 1
       await insertAuditEvent(tx2, {
         action: 'source.visibility_changed',
         subjectType: 'store_source',
         subjectId: input.storeSourceId,
-        before: { publicVisibility: prior?.publicVisibility ?? null },
+        before: { publicVisibility: prior.publicVisibility },
         after: { publicVisibility: input.to },
         requestId: input.actor.requestId,
       })
     })
   )
+  return { publicVisibility: input.to, version: nextVersion }
 }
 
 // The run-mode change writes its source_state_events row (the trigger) and

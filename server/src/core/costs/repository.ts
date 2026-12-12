@@ -276,7 +276,8 @@ export async function queryRevisionCostSummary(
   }
   const unknownCostCallCount = Number(r.unknown_cost_call_count)
   const callCount = Number(r.call_count)
-  const totalCostUsd = unknownCostCallCount > 0 ? null : Number(r.summed_cost_usd)
+  const totalCostUsd =
+    callCount === 0 || unknownCostCallCount > 0 ? null : Number(r.summed_cost_usd)
 
   const reviewTimeByQueue: Partial<Record<ReviewQueue, number>> = {}
   let reviewTimeSeconds = 0

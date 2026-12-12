@@ -15,9 +15,14 @@ export {
   MIN_PRODUCT_IMAGE_BYTES,
   MIN_PRODUCT_IMAGE_DIM,
   inspectImageBytes,
+  validateManualProductImage,
   validateProductImageDimensions,
 } from './image'
-export type { InspectedImageInfo, InspectedImageMimeType } from './image'
+export type {
+  InspectedImageInfo,
+  InspectedImageMimeType,
+  ManualImageValidationResult,
+} from './image'
 export {
   MAX_ITEMS_PER_LIST,
   MAX_ITEMS_PER_WATCHLIST,

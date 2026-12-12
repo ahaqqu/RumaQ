@@ -120,7 +120,7 @@ function parseStoredManifest(manifest: unknown, batchId: string): PublicationIte
 // a commit on a published batch returns the recorded summary without
 // re-executing; two concurrent commits serialize on the row lock and the
 // second becomes the no-op replay.
-async function commitPublicationBatchTx(
+export async function commitPublicationBatchTx(
   tx: PublicationTx,
   input: { batchId: string; expectedManifestHashHex: string },
   hooks: PublicationFaultHooks = {}

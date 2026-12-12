@@ -1,6 +1,7 @@
 import { newId } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
+import { insertAuditEvent } from '../audit'
 import { CampaignRevisionNotFoundError, getCampaignRevision } from '../campaigns'
 import { recordProviderCallWithCost, type ProviderCallStatus } from '../costs'
 import { findExtractionItemById } from '../extractions'
@@ -25,7 +26,9 @@ import {
 import { RunNotFoundError, RunQuarantinedError, findRun, hasQuarantine, lockRun } from '../runs'
 import {
   decideSuggestionRow,
+  findCategoryBySlug,
   findProductCategoryState,
+  findSuggestionByExtractionItem,
   findSuggestionByProduct,
   findTaxonomyVersion,
   insertCategorySuggestionIfAbsent,
@@ -226,10 +229,127 @@ async function resolveCategoryDecisionId(
   return decisionId
 }
 
+export async function setCategoryDecisionTx(
+  tx: CategorizationTx,
+  input: {
+    productId: string
+    categorySlug: string
+    taxonomyVersion?: string
+    actor: ReviewActor
+    explicitDecisionId?: string
+    extractionItemId?: string | null
+  }
+): Promise<{ decisionId: string; suggestionStatus: 'accepted' | 'overridden' | null }> {
+  const taxonomyVersion = input.taxonomyVersion ?? 'v0.4'
+  const category = await findCategoryBySlug(tx, input.categorySlug, taxonomyVersion)
+  if (category === null) {
+    throw new InvalidCategorySlugError(input.categorySlug, taxonomyVersion)
+  }
+  const state = await findProductCategoryState(tx, {
+    productId: input.productId,
+    taxonomyVersion,
+  })
+  if (state === null) {
+    throw new ProductNotFoundForCategoryError(input.productId)
+  }
+  const itemSuggestion =
+    state.suggestion === null && input.extractionItemId
+      ? await findSuggestionByExtractionItem(tx, {
+          extractionItemId: input.extractionItemId,
+          taxonomyVersion,
+        })
+      : null
+  const activeSuggestion = state.suggestion ?? itemSuggestion
+  const pending = activeSuggestion?.status === 'pending' ? activeSuggestion : null
+  const decisionId =
+    input.explicitDecisionId ??
+    (await resolveCategoryDecisionId(tx, {
+      productId: input.productId,
+      decision:
+        pending && pending.suggestedSlug === input.categorySlug
+          ? 'accept_category'
+          : 'set_category',
+      actor: input.actor,
+      before: { categorySlug: state.categorySlug, suggestedSlug: pending?.suggestedSlug ?? null },
+      after: { categorySlug: input.categorySlug },
+    }))
+
+  let suggestionStatus: 'accepted' | 'overridden' | null = null
+  if (pending !== null) {
+    suggestionStatus = pending.suggestedSlug === input.categorySlug ? 'accepted' : 'overridden'
+    await decideSuggestionRow(tx, {
+      suggestionId: pending.id,
+      status: suggestionStatus,
+      decidedBy: input.actor.userId,
+      decisionId,
+      attachProductId: pending.productId === null ? input.productId : null,
+    })
+  }
+
+  // Close any open category review task on the product or extraction item when not already closed by caller
+  if (input.explicitDecisionId === undefined || input.extractionItemId) {
+    for (const [sType, sId] of [
+      ['product', input.productId] as const,
+      ...(input.extractionItemId
+        ? ([['extraction_item', input.extractionItemId] as const] as const)
+        : []),
+    ]) {
+      const openTask = await findOpenReviewTask(tx, {
+        queue: 'category',
+        subjectType: sType,
+        subjectId: sId,
+      })
+      if (openTask !== null) {
+        const closed = await closeReviewTask(tx, {
+          taskId: openTask.id,
+          expectedVersion: openTask.version,
+        })
+        if (closed) {
+          await insertReviewDecision(tx, {
+            id: newId(),
+            taskId: openTask.id,
+            decision:
+              pending && pending.suggestedSlug === input.categorySlug
+                ? 'accept_category'
+                : 'set_category',
+            actorUserId: input.actor.userId,
+            expectedVersion: openTask.version,
+            before: { categorySlug: state.categorySlug },
+            after: { productId: input.productId, categorySlug: input.categorySlug },
+          })
+        }
+      }
+    }
+  }
+
+  await updateProductCategorySlug(tx, {
+    productId: input.productId,
+    categorySlug: input.categorySlug,
+  })
+
+  await insertAuditEvent(tx, {
+    action: 'product.category_set',
+    subjectType: 'product',
+    subjectId: input.productId,
+    requestId: input.actor.requestId,
+    before: {
+      categorySlug: state.categorySlug,
+      suggestedSlug: pending?.suggestedSlug ?? null,
+    },
+    after: {
+      categorySlug: input.categorySlug,
+      suggestionStatus,
+      decisionId,
+    },
+  })
+
+  return { decisionId, suggestionStatus }
+}
+
 /**
  * Human-only category approval/override: updates `app.products.category_slug`,
- * records a `review_decisions` row, and marks any pending suggestion `accepted`
- * or `overridden`.
+ * records a `review_decisions` row + `private.audit_events`, and marks any pending
+ * suggestion `accepted` or `overridden`.
  */
 export async function setCategoryDecision(
   sql: CategorizationSql,
@@ -242,48 +362,7 @@ export async function setCategoryDecision(
     expectedVersion?: number
   }
 ): Promise<{ decisionId: string; suggestionStatus: 'accepted' | 'overridden' | null }> {
-  const taxonomyVersion = input.taxonomyVersion ?? 'v0.4'
-  let decisionId = ''
-  let suggestionStatus: 'accepted' | 'overridden' | null = null
-
-  const applyEffect = async (tx: CategorizationTx, explicitDecisionId?: string) => {
-    const state = await findProductCategoryState(tx, {
-      productId: input.productId,
-      taxonomyVersion,
-    })
-    if (state === null) {
-      throw new ProductNotFoundForCategoryError(input.productId)
-    }
-    const pending = state.suggestion?.status === 'pending' ? state.suggestion : null
-    const idForDecision =
-      explicitDecisionId ??
-      (await resolveCategoryDecisionId(tx, {
-        productId: input.productId,
-        decision:
-          pending && pending.suggestedSlug === input.categorySlug
-            ? 'accept_category'
-            : 'set_category',
-        actor: input.actor,
-        before: { categorySlug: state.categorySlug, suggestedSlug: pending?.suggestedSlug ?? null },
-        after: { categorySlug: input.categorySlug },
-      }))
-    decisionId = idForDecision
-
-    if (pending !== null) {
-      suggestionStatus = pending.suggestedSlug === input.categorySlug ? 'accepted' : 'overridden'
-      await decideSuggestionRow(tx, {
-        suggestionId: pending.id,
-        status: suggestionStatus,
-        decidedBy: input.actor.userId,
-        decisionId: idForDecision,
-      })
-    }
-
-    await updateProductCategorySlug(tx, {
-      productId: input.productId,
-      categorySlug: input.categorySlug,
-    })
-  }
+  let result!: { decisionId: string; suggestionStatus: 'accepted' | 'overridden' | null }
 
   if (input.taskId !== undefined && input.expectedVersion !== undefined) {
     await decideReviewTask(sql, {
@@ -293,14 +372,131 @@ export async function setCategoryDecision(
       actor: input.actor,
       after: { productId: input.productId, categorySlug: input.categorySlug },
       effect: async (tx, _task, decidedId) => {
-        await applyEffect(tx, decidedId)
+        result = await setCategoryDecisionTx(tx, {
+          productId: input.productId,
+          categorySlug: input.categorySlug,
+          taxonomyVersion: input.taxonomyVersion,
+          actor: input.actor,
+          explicitDecisionId: decidedId,
+        })
       },
     })
   } else {
-    await sql.begin(async (tx) => withTenant(tx, input.actor, (tx2) => applyEffect(tx2)))
+    await sql.begin(async (tx) =>
+      withTenant(tx, input.actor, async (tx2) => {
+        result = await setCategoryDecisionTx(tx2, {
+          productId: input.productId,
+          categorySlug: input.categorySlug,
+          taxonomyVersion: input.taxonomyVersion,
+          actor: input.actor,
+        })
+      })
+    )
   }
 
-  return { decisionId, suggestionStatus }
+  return result
+}
+
+export async function leaveUncategorizedDecisionTx(
+  tx: CategorizationTx,
+  input: {
+    productId: string
+    taxonomyVersion?: string
+    actor: ReviewActor
+    explicitDecisionId?: string
+    extractionItemId?: string | null
+  }
+): Promise<{ decisionId: string }> {
+  const taxonomyVersion = input.taxonomyVersion ?? 'v0.4'
+  const state = await findProductCategoryState(tx, {
+    productId: input.productId,
+    taxonomyVersion,
+  })
+  if (state === null) {
+    throw new ProductNotFoundForCategoryError(input.productId)
+  }
+  const itemSuggestion =
+    state.suggestion === null && input.extractionItemId
+      ? await findSuggestionByExtractionItem(tx, {
+          extractionItemId: input.extractionItemId,
+          taxonomyVersion,
+        })
+      : null
+  const activeSuggestion = state.suggestion ?? itemSuggestion
+  const pending = activeSuggestion?.status === 'pending' ? activeSuggestion : null
+  const decisionId =
+    input.explicitDecisionId ??
+    (await resolveCategoryDecisionId(tx, {
+      productId: input.productId,
+      decision: 'leave_uncategorized',
+      actor: input.actor,
+      before: { categorySlug: state.categorySlug, suggestedSlug: pending?.suggestedSlug ?? null },
+      after: { categorySlug: null },
+    }))
+
+  if (pending !== null) {
+    await decideSuggestionRow(tx, {
+      suggestionId: pending.id,
+      status: 'rejected',
+      decidedBy: input.actor.userId,
+      decisionId,
+      attachProductId: pending.productId === null ? input.productId : null,
+    })
+  }
+
+  if (input.explicitDecisionId === undefined || input.extractionItemId) {
+    for (const [sType, sId] of [
+      ['product', input.productId] as const,
+      ...(input.extractionItemId
+        ? ([['extraction_item', input.extractionItemId] as const] as const)
+        : []),
+    ]) {
+      const openTask = await findOpenReviewTask(tx, {
+        queue: 'category',
+        subjectType: sType,
+        subjectId: sId,
+      })
+      if (openTask !== null) {
+        const closed = await closeReviewTask(tx, {
+          taskId: openTask.id,
+          expectedVersion: openTask.version,
+        })
+        if (closed) {
+          await insertReviewDecision(tx, {
+            id: newId(),
+            taskId: openTask.id,
+            decision: 'leave_uncategorized',
+            actorUserId: input.actor.userId,
+            expectedVersion: openTask.version,
+            before: { categorySlug: state.categorySlug },
+            after: { productId: input.productId, categorySlug: null },
+          })
+        }
+      }
+    }
+  }
+
+  await updateProductCategorySlug(tx, {
+    productId: input.productId,
+    categorySlug: null,
+  })
+
+  await insertAuditEvent(tx, {
+    action: 'product.category_left_uncategorized',
+    subjectType: 'product',
+    subjectId: input.productId,
+    requestId: input.actor.requestId,
+    before: {
+      categorySlug: state.categorySlug,
+      suggestedSlug: pending?.suggestedSlug ?? null,
+    },
+    after: {
+      categorySlug: null,
+      decisionId,
+    },
+  })
+
+  return { decisionId }
 }
 
 /**
@@ -317,43 +513,7 @@ export async function leaveUncategorizedDecision(
     expectedVersion?: number
   }
 ): Promise<{ decisionId: string }> {
-  const taxonomyVersion = input.taxonomyVersion ?? 'v0.4'
-  let decisionId = ''
-
-  const applyEffect = async (tx: CategorizationTx, explicitDecisionId?: string) => {
-    const state = await findProductCategoryState(tx, {
-      productId: input.productId,
-      taxonomyVersion,
-    })
-    if (state === null) {
-      throw new ProductNotFoundForCategoryError(input.productId)
-    }
-    const pending = state.suggestion?.status === 'pending' ? state.suggestion : null
-    const idForDecision =
-      explicitDecisionId ??
-      (await resolveCategoryDecisionId(tx, {
-        productId: input.productId,
-        decision: 'leave_uncategorized',
-        actor: input.actor,
-        before: { categorySlug: state.categorySlug, suggestedSlug: pending?.suggestedSlug ?? null },
-        after: { categorySlug: null },
-      }))
-    decisionId = idForDecision
-
-    if (pending !== null) {
-      await decideSuggestionRow(tx, {
-        suggestionId: pending.id,
-        status: 'rejected',
-        decidedBy: input.actor.userId,
-        decisionId: idForDecision,
-      })
-    }
-
-    await updateProductCategorySlug(tx, {
-      productId: input.productId,
-      categorySlug: null,
-    })
-  }
+  let result!: { decisionId: string }
 
   if (input.taskId !== undefined && input.expectedVersion !== undefined) {
     await decideReviewTask(sql, {
@@ -363,14 +523,27 @@ export async function leaveUncategorizedDecision(
       actor: input.actor,
       after: { productId: input.productId, categorySlug: null },
       effect: async (tx, _task, decidedId) => {
-        await applyEffect(tx, decidedId)
+        result = await leaveUncategorizedDecisionTx(tx, {
+          productId: input.productId,
+          taxonomyVersion: input.taxonomyVersion,
+          actor: input.actor,
+          explicitDecisionId: decidedId,
+        })
       },
     })
   } else {
-    await sql.begin(async (tx) => withTenant(tx, input.actor, (tx2) => applyEffect(tx2)))
+    await sql.begin(async (tx) =>
+      withTenant(tx, input.actor, async (tx2) => {
+        result = await leaveUncategorizedDecisionTx(tx2, {
+          productId: input.productId,
+          taxonomyVersion: input.taxonomyVersion,
+          actor: input.actor,
+        })
+      })
+    )
   }
 
-  return { decisionId }
+  return result
 }
 
 export interface RecordCategorySuggestionsIdempotentInput {

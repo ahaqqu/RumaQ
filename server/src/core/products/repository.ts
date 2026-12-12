@@ -85,16 +85,8 @@ export async function insertProduct(
     )`
 }
 
-/** Look up a product display row by UUID; returns null when absent. */
-export async function findProductById(sql: ProductsSqlOrTx, id: string): Promise<Product | null> {
-  const rows = await sql`
-    select id, name, brand, normalized_name, normalized_brand, size_label, size_value, size_unit,
-           pack_count, pack_label, form, variant, category_slug,
-           encode(image_sha256, 'hex') as image_sha256_hex, image_kind,
-           approved_by, approved_at, version, created_at, updated_at
-    from app.products
-    where id = ${id}::uuid`
-  const row = rows[0] as
+function mapProductRow(row: unknown): Product | null {
+  const r = row as
     | {
         id: string
         name: string
@@ -118,29 +110,54 @@ export async function findProductById(sql: ProductsSqlOrTx, id: string): Promise
         updated_at: Date
       }
     | undefined
-  if (row === undefined) {
+  if (r === undefined) {
     return null
   }
   return {
-    id: row.id,
-    name: row.name,
-    brand: row.brand,
-    normalizedName: row.normalized_name,
-    normalizedBrand: row.normalized_brand,
-    sizeLabel: row.size_label,
-    sizeValue: row.size_value === null ? null : Number(row.size_value),
-    sizeUnit: row.size_unit,
-    packCount: Number(row.pack_count),
-    packLabel: row.pack_label,
-    form: row.form,
-    variant: row.variant,
-    categorySlug: row.category_slug,
-    imageSha256Hex: row.image_sha256_hex,
-    imageKind: row.image_kind,
-    approvedBy: row.approved_by,
-    approvedAt: row.approved_at ? new Date(row.approved_at) : null,
-    version: Number(row.version),
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
+    id: r.id,
+    name: r.name,
+    brand: r.brand,
+    normalizedName: r.normalized_name,
+    normalizedBrand: r.normalized_brand,
+    sizeLabel: r.size_label,
+    sizeValue: r.size_value === null ? null : Number(r.size_value),
+    sizeUnit: r.size_unit,
+    packCount: Number(r.pack_count),
+    packLabel: r.pack_label,
+    form: r.form,
+    variant: r.variant,
+    categorySlug: r.category_slug,
+    imageSha256Hex: r.image_sha256_hex,
+    imageKind: r.image_kind,
+    approvedBy: r.approved_by,
+    approvedAt: r.approved_at ? new Date(r.approved_at) : null,
+    version: Number(r.version),
+    createdAt: new Date(r.created_at),
+    updatedAt: new Date(r.updated_at),
   }
+}
+
+/** Look up a product display row by UUID; returns null when absent. */
+export async function findProductById(sql: ProductsSqlOrTx, id: string): Promise<Product | null> {
+  const rows = await sql`
+    select id, name, brand, normalized_name, normalized_brand, size_label, size_value, size_unit,
+           pack_count, pack_label, form, variant, category_slug,
+           encode(image_sha256, 'hex') as image_sha256_hex, image_kind,
+           approved_by, approved_at, version, created_at, updated_at
+    from app.products
+    where id = ${id}::uuid`
+  return mapProductRow(rows[0])
+}
+
+/** Lock a canonical product row FOR UPDATE; returns null when absent. */
+export async function lockProductForUpdate(tx: ProductsTx, id: string): Promise<Product | null> {
+  const rows = await tx`
+    select id, name, brand, normalized_name, normalized_brand, size_label, size_value, size_unit,
+           pack_count, pack_label, form, variant, category_slug,
+           encode(image_sha256, 'hex') as image_sha256_hex, image_kind,
+           approved_by, approved_at, version, created_at, updated_at
+    from app.products
+    where id = ${id}::uuid
+    for update`
+  return mapProductRow(rows[0])
 }

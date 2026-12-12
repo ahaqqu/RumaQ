@@ -190,3 +190,271 @@ export async function findAcceptedVersion(
   }
   return { id: row.id, version: Number(row.version) }
 }
+
+export interface OfferVersionDetail {
+  id: string
+  offerId: string
+  sourceTileId: string
+  sourceLine: number
+  offerSeq: number
+  campaignRevisionId: string
+  productId: string | null
+  state: OfferVersionState
+  validFrom: string | null
+  validUntilInclusive: string | null
+  memberRequired: boolean
+  multiBuyQuantity: number | null
+  multiBuyTotal: boolean | null
+  quantityLimit: number | null
+  referenceBasis: ReferenceBasis | null
+  referenceAmount: number | null
+  promoLabels: string[]
+  multiBuy: unknown
+  paymentOrChannelCondition: string | null
+  regionalNote: string | null
+  quantityLimitDetail: unknown
+  version: number
+  prices: Array<{ basis: PriceBasis; amount: number; perUnitBasis: string | null }>
+  regionIds: string[]
+  evidenceSha256s: string[]
+}
+
+export async function findOfferVersionDetail(
+  sql: OffersSqlOrTx,
+  offerVersionId: string
+): Promise<OfferVersionDetail | null> {
+  const rows = await sql`
+    select
+      ov.id,
+      ov.offer_id,
+      o.source_tile_id,
+      o.source_line,
+      ov.offer_seq,
+      ov.campaign_revision_id,
+      ov.product_id,
+      ov.state::text as state,
+      case when ov.valid_during is not null and not isempty(ov.valid_during)
+           then lower(ov.valid_during)::text else null end as valid_from,
+      case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+           then (upper(ov.valid_during) - 1)::text else null end as valid_until_inclusive,
+      ov.member_required,
+      ov.multi_buy_quantity,
+      ov.multi_buy_total,
+      ov.quantity_limit,
+      ov.reference_basis::text as reference_basis,
+      ov.reference_amount,
+      ov.promo_labels,
+      ov.multi_buy,
+      ov.payment_or_channel_condition,
+      ov.regional_note,
+      ov.quantity_limit_detail,
+      ov.version
+    from app.offer_versions ov
+    join app.offers o on o.id = ov.offer_id
+    where ov.id = ${offerVersionId}::uuid`
+  const r = rows[0] as
+    | {
+        id: string
+        offer_id: string
+        source_tile_id: string
+        source_line: number
+        offer_seq: number
+        campaign_revision_id: string
+        product_id: string | null
+        state: OfferVersionState
+        valid_from: string | null
+        valid_until_inclusive: string | null
+        member_required: boolean
+        multi_buy_quantity: number | null
+        multi_buy_total: boolean | null
+        quantity_limit: number | null
+        reference_basis: ReferenceBasis | null
+        reference_amount: string | number | null
+        promo_labels: string[]
+        multi_buy: unknown
+        payment_or_channel_condition: string | null
+        regional_note: string | null
+        quantity_limit_detail: unknown
+        version: number
+      }
+    | undefined
+  if (!r) return null
+
+  const [priceRows, regionRows, evidenceRows] = await Promise.all([
+    sql`select basis::text as basis, amount, per_unit_basis
+        from app.offer_version_prices
+        where offer_version_id = ${offerVersionId}::uuid
+        order by basis asc`,
+    sql`select retailer_region_id
+        from app.offer_version_regions
+        where offer_version_id = ${offerVersionId}::uuid
+        order by retailer_region_id asc`,
+    sql`select encode(sha256, 'hex') as sha256_hex
+        from app.offer_version_evidence
+        where offer_version_id = ${offerVersionId}::uuid`,
+  ])
+
+  return {
+    id: r.id,
+    offerId: r.offer_id,
+    sourceTileId: r.source_tile_id,
+    sourceLine: Number(r.source_line),
+    offerSeq: Number(r.offer_seq),
+    campaignRevisionId: r.campaign_revision_id,
+    productId: r.product_id,
+    state: r.state,
+    validFrom: r.valid_from,
+    validUntilInclusive: r.valid_until_inclusive,
+    memberRequired: Boolean(r.member_required),
+    multiBuyQuantity: r.multi_buy_quantity === null ? null : Number(r.multi_buy_quantity),
+    multiBuyTotal: r.multi_buy_total,
+    quantityLimit: r.quantity_limit === null ? null : Number(r.quantity_limit),
+    referenceBasis: r.reference_basis,
+    referenceAmount: r.reference_amount === null ? null : Number(r.reference_amount),
+    promoLabels: r.promo_labels ?? [],
+    multiBuy: r.multi_buy,
+    paymentOrChannelCondition: r.payment_or_channel_condition,
+    regionalNote: r.regional_note,
+    quantityLimitDetail: r.quantity_limit_detail,
+    version: Number(r.version),
+    prices: priceRows.map((pr) => {
+      const p = pr as { basis: PriceBasis; amount: string | number; per_unit_basis: string | null }
+      return { basis: p.basis, amount: Number(p.amount), perUnitBasis: p.per_unit_basis }
+    }),
+    regionIds: regionRows.map((rr) =>
+      String((rr as { retailer_region_id: string }).retailer_region_id)
+    ),
+    evidenceSha256s: evidenceRows.map((er) => String((er as { sha256_hex: string }).sha256_hex)),
+  }
+}
+
+export async function findLatestPendingOfferVersionForTile(
+  sql: OffersSqlOrTx,
+  sourceTileId: string
+): Promise<OfferVersionDetail | null> {
+  const rows = await sql`
+    select ov.id
+    from app.offers o
+    join app.offer_versions ov on ov.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+      and ov.state = 'pending_review'
+    order by o.source_line asc, ov.offer_seq desc
+    limit 1`
+  const r = rows[0] as { id: string } | undefined
+  if (!r) return null
+  return findOfferVersionDetail(sql, r.id)
+}
+
+export async function findLatestOfferVersionForTile(
+  sql: OffersSqlOrTx,
+  sourceTileId: string
+): Promise<OfferVersionDetail | null> {
+  const rows = await sql`
+    select ov.id
+    from app.offers o
+    join app.offer_versions ov on ov.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+    order by o.source_line asc, ov.offer_seq desc
+    limit 1`
+  const r = rows[0] as { id: string } | undefined
+  if (!r) return null
+  return findOfferVersionDetail(sql, r.id)
+}
+
+export async function listPendingOfferVersionIdsForTile(
+  tx: OffersTx,
+  sourceTileId: string
+): Promise<string[]> {
+  const rows = await tx`
+    select ov.id
+    from app.offers o
+    join app.offer_versions ov on ov.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+      and ov.state = 'pending_review'
+    order by o.source_line asc, ov.offer_seq asc
+    for update of ov`
+  return rows.map((r) => String((r as { id: string }).id))
+}
+
+export async function countNonRejectedOffersForTile(
+  sql: OffersSqlOrTx,
+  sourceTileId: string
+): Promise<number> {
+  const rows = await sql`
+    select count(*)::int as cnt
+    from app.offers o
+    join app.offer_versions ov on ov.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+      and ov.state <> 'rejected'`
+  return Number((rows[0] as { cnt: number }).cnt)
+}
+
+export async function nextOfferSeq(tx: OffersTx, offerId: string): Promise<number> {
+  const rows = await tx`
+    select coalesce(max(offer_seq), 0)::int + 1 as next_seq
+    from app.offer_versions
+    where offer_id = ${offerId}::uuid`
+  return Number((rows[0] as { next_seq: number }).next_seq)
+}
+
+export async function nextSourceLine(tx: OffersTx, sourceTileId: string): Promise<number> {
+  const rows = await tx`
+    select coalesce(max(source_line), 0)::int + 1 as next_line
+    from app.offers
+    where source_tile_id = ${sourceTileId}::uuid`
+  return Number((rows[0] as { next_line: number }).next_line)
+}
+
+export async function attachProductToOfferVersion(
+  tx: OffersTx,
+  { offerVersionId, productId }: { offerVersionId: string; productId: string }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.offer_versions
+    set product_id = ${productId}::uuid
+    where id = ${offerVersionId}::uuid
+      and state in ('draft', 'pending_review')
+    returning id`
+  return rows.length === 1
+}
+
+export async function updatePendingOfferVersionFields(
+  tx: OffersTx,
+  input: {
+    offerVersionId: string
+    validDuring?: ValidDuring | null
+    memberRequired?: boolean
+    multiBuyQuantity?: number | null
+    multiBuyTotal?: boolean | null
+    quantityLimit?: number | null
+    referenceBasis?: ReferenceBasis | null
+    referenceAmount?: number | null
+    promoLabels?: string[]
+    paymentOrChannelCondition?: string | null
+    regionalNote?: string | null
+  }
+): Promise<boolean> {
+  const updateValid = input.validDuring !== undefined
+  const range =
+    input.validDuring === undefined || input.validDuring === null
+      ? null
+      : tx`daterange(${input.validDuring.lower}::date, ${input.validDuring.upper}::date, '[)')`
+
+  const rows = await tx`
+    update app.offer_versions
+    set
+      valid_during = case when ${updateValid} then ${range} else valid_during end,
+      member_required = coalesce(${input.memberRequired ?? null}::boolean, member_required),
+      multi_buy_quantity = case when ${input.multiBuyQuantity !== undefined} then ${input.multiBuyQuantity ?? null}::int else multi_buy_quantity end,
+      multi_buy_total = case when ${input.multiBuyTotal !== undefined} then ${input.multiBuyTotal ?? null}::boolean else multi_buy_total end,
+      quantity_limit = case when ${input.quantityLimit !== undefined} then ${input.quantityLimit ?? null}::int else quantity_limit end,
+      reference_basis = case when ${input.referenceBasis !== undefined} then ${input.referenceBasis ?? null}::app.reference_basis else reference_basis end,
+      reference_amount = case when ${input.referenceAmount !== undefined} then ${input.referenceAmount ?? null}::bigint else reference_amount end,
+      promo_labels = case when ${input.promoLabels !== undefined} then ${input.promoLabels ?? []}::text[] else promo_labels end,
+      payment_or_channel_condition = case when ${input.paymentOrChannelCondition !== undefined} then ${input.paymentOrChannelCondition ?? null}::text else payment_or_channel_condition end,
+      regional_note = case when ${input.regionalNote !== undefined} then ${input.regionalNote ?? null}::text else regional_note end
+    where id = ${input.offerVersionId}::uuid
+      and state = 'pending_review'
+    returning id`
+  return rows.length === 1
+}

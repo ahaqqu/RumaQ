@@ -5,7 +5,9 @@
 export {
   openReviewTask,
   decideReviewTask,
+  decideReviewTaskTx,
   DuplicateOpenTaskError,
+  TaskNotFoundError,
   TaskVersionConflictError,
 } from './service'
 export type { ReviewActor } from './service'
@@ -15,6 +17,9 @@ export {
   findReviewTaskById,
   closeReviewTask,
   insertReviewDecision,
+  listOpenReviewQueueCounts,
+  listReviewTasks,
+  listReviewDecisionsForTask,
 } from './repository'
 export type {
   ReviewSql,
@@ -22,4 +27,6 @@ export type {
   ReviewTx,
   OpenReviewTask,
   ReviewTaskRow,
+  ReviewDecisionRow,
+  ReviewQueueCounts,
 } from './repository'

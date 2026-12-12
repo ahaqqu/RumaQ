@@ -3,6 +3,7 @@ import { internalRoutes } from '../../modules/internal'
 import { publicRoutes } from '../../modules/public'
 import { hasWebDist, webRoutes } from '../../modules/public/web'
 import { accountRoutes } from '../../modules/account'
+import { adminRoutes } from '../../modules/admin'
 import type { ProviderPort } from '../../platform/auth'
 import type { ReadinessReport } from '../../platform/db/migrate'
 import { createBaseApp, sameOriginMutations } from '../../platform/http'
@@ -24,6 +25,7 @@ export function buildWebApiApp({
   publicOrigin,
   publicEvidenceBaseUrl,
   internal,
+  storage,
   webDistDir,
 }: {
   log: Logger
@@ -37,9 +39,11 @@ export function buildWebApiApp({
   publicOrigin?: string
   publicEvidenceBaseUrl?: string
   internal?: WebApiInternal
+  storage?: StoragePort
   webDistDir?: string
 }): Hono {
   const app = createBaseApp({ log })
+  const effectiveStorage = storage ?? internal?.storage
   // R7 (Decided reading 11): the internal API mounts when its bearer hash
   // is present in the web-api env; absent → not mounted → the app's 404.
   // The mount precedes the Origin guard, which skips /internal/ paths
@@ -50,7 +54,7 @@ export function buildWebApiApp({
   if (internal !== undefined) {
     app.route(
       '/',
-      internalRoutes({ sql, tokenHash: internal.tokenHash, storage: internal.storage })
+      internalRoutes({ sql, tokenHash: internal.tokenHash, storage: effectiveStorage })
     )
   }
   // R5's Origin rule sits in front of every route, whatever the
@@ -59,6 +63,7 @@ export function buildWebApiApp({
   app.use(sameOriginMutations({ publicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
   app.route('/', accountRoutes({ sql, provider, redirectUri, publicEvidenceBaseUrl }))
+  app.route('/', adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
     app.route('/', webRoutes({ sql, webDistDir, log, publicEvidenceBaseUrl }))
   }

@@ -10,5 +10,5 @@ export {
   ABSOLUTE_LIFETIME_MS,
 } from './service'
 export type { ResolvedSession } from './service'
-export { userOwnRow } from './repository'
+export { grantPlatformRole, userOwnRow } from './repository'
 export type { Sql, TransactionSql, SqlOrTx } from './repository'

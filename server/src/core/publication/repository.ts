@@ -195,6 +195,33 @@ export async function lockPublicationTargets(
 // rows (the first update matched nothing: not a draft, or a stale
 // version). The approval policy is Phase 5's; this is the state write the
 // tests and Phase 5 compose.
+export async function approvePublicationBatchTx(
+  tx: PublicationTx,
+  {
+    batchId,
+    approvedBy,
+    expectedVersion,
+  }: { batchId: string; approvedBy: string; expectedVersion: number }
+): Promise<boolean> {
+  const first = await tx`
+    update app.publication_batches
+    set state = 'awaiting_approval'::app.publication_state
+    where id = ${batchId}::uuid and state = 'draft'::app.publication_state
+      and version = ${expectedVersion}::int
+    returning id`
+  if (first.length !== 1) {
+    return false
+  }
+  const second = await tx`
+    update app.publication_batches
+    set state = 'approved'::app.publication_state,
+        approved_by = ${approvedBy}::uuid,
+        approved_at = now()
+    where id = ${batchId}::uuid and state = 'awaiting_approval'::app.publication_state
+    returning id`
+  return second.length === 1
+}
+
 export async function approvePublicationBatch(
   sql: PublicationSql,
   {
@@ -203,25 +230,331 @@ export async function approvePublicationBatch(
     expectedVersion,
   }: { batchId: string; approvedBy: string; expectedVersion: number }
 ): Promise<boolean> {
-  return sql.begin(async (tx) => {
-    const first = await tx`
-      update app.publication_batches
-      set state = 'awaiting_approval'::app.publication_state
-      where id = ${batchId}::uuid and state = 'draft'::app.publication_state
-        and version = ${expectedVersion}::int
-      returning id`
-    if (first.length !== 1) {
-      return false
-    }
-    const second = await tx`
-      update app.publication_batches
-      set state = 'approved'::app.publication_state,
-          approved_by = ${approvedBy}::uuid,
-          approved_at = now()
-      where id = ${batchId}::uuid and state = 'awaiting_approval'::app.publication_state
-      returning id`
-    return second.length === 1
+  return sql.begin((tx) => approvePublicationBatchTx(tx, { batchId, approvedBy, expectedVersion }))
+}
+
+export interface PublicationBatchRecord {
+  id: string
+  state: string
+  manifest: unknown
+  manifestHashHex: string
+  approvedBy: string | null
+  approvedAt: Date | null
+  version: number
+  createdAt: Date
+  publishedAt: Date | null
+}
+
+export async function getPublicationBatchById(
+  sql: PublicationSqlOrTx,
+  batchId: string
+): Promise<PublicationBatchRecord | null> {
+  const rows = await sql`
+    select id, state::text as state, manifest, encode(manifest_hash, 'hex') as manifest_hash_hex,
+           approved_by, approved_at, version, created_at, published_at
+    from app.publication_batches
+    where id = ${batchId}::uuid`
+  const r = rows[0] as
+    | {
+        id: string
+        state: string
+        manifest: unknown
+        manifest_hash_hex: string
+        approved_by: string | null
+        approved_at: Date | null
+        version: number
+        created_at: Date
+        published_at: Date | null
+      }
+    | undefined
+  if (!r) return null
+  return {
+    id: r.id,
+    state: r.state,
+    manifest: r.manifest,
+    manifestHashHex: r.manifest_hash_hex,
+    approvedBy: r.approved_by,
+    approvedAt: r.approved_at ? new Date(r.approved_at) : null,
+    version: Number(r.version),
+    createdAt: new Date(r.created_at),
+    publishedAt: r.published_at ? new Date(r.published_at) : null,
+  }
+}
+
+export async function findAcceptedOfferItemsForRevision(
+  sql: PublicationSqlOrTx,
+  revisionId: string
+): Promise<Array<{ offerId: string; offerVersionId: string; action: 'publish' }>> {
+  const rows = await sql`
+    select ov.offer_id, ov.id as offer_version_id
+    from app.offer_versions ov
+    where ov.campaign_revision_id = ${revisionId}::uuid
+      and ov.state = 'accepted'
+    order by ov.offer_id asc`
+  return rows.map((raw) => {
+    const r = raw as { offer_id: string; offer_version_id: string }
+    return { offerId: r.offer_id, offerVersionId: r.offer_version_id, action: 'publish' as const }
   })
+}
+
+export interface PublicationDiffEntry {
+  offerId: string
+  offerVersionId: string | null
+  previousOfferVersionId: string | null
+  productId: string | null
+  productName: string | null
+}
+
+export interface PublicationManifestDiff {
+  additions: PublicationDiffEntry[]
+  removals: PublicationDiffEntry[]
+  corrections: PublicationDiffEntry[]
+  acceptedOfferCount: number
+  validityWindow: { validFrom: string | null; validUntilInclusive: string | null }
+  revisionIds: string[]
+  blockers: string[]
+}
+
+export async function computePublicationManifestDiff(
+  sql: PublicationSqlOrTx,
+  input: {
+    revisionId?: string
+    items: Array<{ offerId: string; offerVersionId: string | null; action: PublicationAction }>
+  }
+): Promise<PublicationManifestDiff> {
+  const publishItems = input.items.filter(
+    (i): i is { offerId: string; offerVersionId: string; action: 'publish' } =>
+      i.action === 'publish' && i.offerVersionId !== null
+  )
+  const withdrawItems = input.items.filter((i) => i.action === 'withdraw')
+  const allOfferIds = [...new Set(input.items.map((i) => i.offerId))]
+  const publishVersionIds = [...new Set(publishItems.map((i) => i.offerVersionId))]
+
+  const [pointerRows, versionRows] = await Promise.all([
+    allOfferIds.length > 0
+      ? sql`
+          select
+            pc.offer_id,
+            pc.offer_version_id as current_offer_version_id,
+            pc.withdrawn_at,
+            ov.product_id,
+            ov.campaign_revision_id,
+            p.name as product_name
+          from app.published_current pc
+          join app.offer_versions ov on ov.id = pc.offer_version_id
+          left join app.products p on p.id = ov.product_id
+          where pc.offer_id = any(${allOfferIds}::uuid[])`
+      : Promise.resolve([]),
+    publishVersionIds.length > 0
+      ? sql`
+          select
+            ov.id as offer_version_id,
+            ov.offer_id,
+            ov.campaign_revision_id,
+            ov.state::text as state,
+            ov.product_id,
+            p.name as product_name,
+            case when ov.valid_during is not null and not isempty(ov.valid_during)
+                 then lower(ov.valid_during)::text else null end as valid_from,
+            case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+                 then (upper(ov.valid_during) - 1)::text else null end as valid_until_inclusive,
+            cr.coverage_state::text as coverage_state,
+            ss.public_visibility,
+            ss.run_mode::text as run_mode
+          from app.offer_versions ov
+          join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+          join app.campaigns c on c.id = cr.campaign_id
+          join app.store_sources ss on ss.id = c.store_source_id
+          left join app.products p on p.id = ov.product_id
+          where ov.id = any(${publishVersionIds}::uuid[])`
+      : Promise.resolve([]),
+  ])
+
+  const pointerByOfferId = new Map<
+    string,
+    {
+      currentOfferVersionId: string
+      withdrawnAt: Date | null
+      productId: string | null
+      campaignRevisionId: string
+      productName: string | null
+    }
+  >()
+  for (const raw of pointerRows) {
+    const r = raw as {
+      offer_id: string
+      current_offer_version_id: string
+      withdrawn_at: Date | null
+      product_id: string | null
+      campaign_revision_id: string
+      product_name: string | null
+    }
+    pointerByOfferId.set(r.offer_id, {
+      currentOfferVersionId: r.current_offer_version_id,
+      withdrawnAt: r.withdrawn_at ? new Date(r.withdrawn_at) : null,
+      productId: r.product_id,
+      campaignRevisionId: r.campaign_revision_id,
+      productName: r.product_name,
+    })
+  }
+
+  const versionById = new Map<
+    string,
+    {
+      offerVersionId: string
+      offerId: string
+      campaignRevisionId: string
+      state: string
+      productId: string | null
+      productName: string | null
+      validFrom: string | null
+      validUntilInclusive: string | null
+      coverageState: string
+      publicVisibility: string
+      runMode: string
+    }
+  >()
+  for (const raw of versionRows) {
+    const r = raw as {
+      offer_version_id: string
+      offer_id: string
+      campaign_revision_id: string
+      state: string
+      product_id: string | null
+      product_name: string | null
+      valid_from: string | null
+      valid_until_inclusive: string | null
+      coverage_state: string
+      public_visibility: string
+      run_mode: string
+    }
+    versionById.set(r.offer_version_id, {
+      offerVersionId: r.offer_version_id,
+      offerId: r.offer_id,
+      campaignRevisionId: r.campaign_revision_id,
+      state: r.state,
+      productId: r.product_id,
+      productName: r.product_name,
+      validFrom: r.valid_from,
+      validUntilInclusive: r.valid_until_inclusive,
+      coverageState: r.coverage_state,
+      publicVisibility: r.public_visibility,
+      runMode: r.run_mode,
+    })
+  }
+
+  const additions: PublicationDiffEntry[] = []
+  const corrections: PublicationDiffEntry[] = []
+  const removals: PublicationDiffEntry[] = []
+  const blockers: string[] = []
+  const revisionIdSet = new Set<string>()
+  if (input.revisionId) revisionIdSet.add(input.revisionId)
+
+  let acceptedOfferCount = 0
+  let minValidFrom: string | null = null
+  let maxValidUntil: string | null = null
+
+  for (const item of publishItems) {
+    const ver = versionById.get(item.offerVersionId)
+    if (!ver || ver.offerId !== item.offerId) {
+      blockers.push(
+        `offer_version ${item.offerVersionId} missing or mismatched for offer ${item.offerId}`
+      )
+      continue
+    }
+    revisionIdSet.add(ver.campaignRevisionId)
+    if (ver.state === 'accepted') {
+      acceptedOfferCount += 1
+    } else {
+      blockers.push(
+        `offer ${item.offerId} version ${item.offerVersionId} is ${ver.state}, not accepted`
+      )
+    }
+    if (ver.coverageState !== 'complete') {
+      blockers.push(
+        `campaign revision ${ver.campaignRevisionId} is ${ver.coverageState}, not complete`
+      )
+    }
+    if (ver.runMode === 'disabled' || ver.runMode === 'suspended') {
+      blockers.push(`store source is ${ver.runMode} and cannot publish`)
+    }
+    if (ver.publicVisibility !== 'public') {
+      blockers.push(`store source is hidden and cannot publish`)
+    }
+    if (ver.validFrom !== null && (minValidFrom === null || ver.validFrom < minValidFrom)) {
+      minValidFrom = ver.validFrom
+    }
+    if (
+      ver.validUntilInclusive !== null &&
+      (maxValidUntil === null || ver.validUntilInclusive > maxValidUntil)
+    ) {
+      maxValidUntil = ver.validUntilInclusive
+    }
+
+    const ptr = pointerByOfferId.get(item.offerId)
+    if (ptr && ptr.withdrawnAt === null) {
+      corrections.push({
+        offerId: item.offerId,
+        offerVersionId: item.offerVersionId,
+        previousOfferVersionId: ptr.currentOfferVersionId,
+        productId: ver.productId,
+        productName: ver.productName,
+      })
+    } else {
+      additions.push({
+        offerId: item.offerId,
+        offerVersionId: item.offerVersionId,
+        previousOfferVersionId: null,
+        productId: ver.productId,
+        productName: ver.productName,
+      })
+    }
+  }
+
+  for (const item of withdrawItems) {
+    const ptr = pointerByOfferId.get(item.offerId)
+    if (!ptr || ptr.withdrawnAt !== null) {
+      blockers.push(`offer ${item.offerId} has no live pointer to withdraw`)
+      continue
+    }
+    revisionIdSet.add(ptr.campaignRevisionId)
+    removals.push({
+      offerId: item.offerId,
+      offerVersionId: null,
+      previousOfferVersionId: ptr.currentOfferVersionId,
+      productId: ptr.productId,
+      productName: ptr.productName,
+    })
+  }
+
+  // Fallback validity window from campaign_revision when publishItems had none
+  if (minValidFrom === null && maxValidUntil === null && input.revisionId) {
+    const revRows = await sql`
+      select
+        case when valid_during is not null and not isempty(valid_during)
+             then lower(valid_during)::text else null end as valid_from,
+        case when valid_during is not null and not isempty(valid_during) and not upper_inf(valid_during)
+             then (upper(valid_during) - 1)::text else null end as valid_until_inclusive
+      from app.campaign_revisions
+      where id = ${input.revisionId}::uuid`
+    const rr = revRows[0] as
+      | { valid_from: string | null; valid_until_inclusive: string | null }
+      | undefined
+    if (rr) {
+      minValidFrom = rr.valid_from
+      maxValidUntil = rr.valid_until_inclusive
+    }
+  }
+
+  return {
+    additions,
+    removals,
+    corrections,
+    acceptedOfferCount,
+    validityWindow: { validFrom: minValidFrom, validUntilInclusive: maxValidUntil },
+    revisionIds: [...revisionIdSet],
+    blockers: [...new Set(blockers)],
+  }
 }
 
 export async function setPublicationBatchState(
