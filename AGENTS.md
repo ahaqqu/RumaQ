@@ -9,6 +9,7 @@
   - When changing host configuration (nginx, units, env path, sudoers), change it in [ahaqqu/vps](https://github.com/ahaqqu/vps) under `rumaq/`; never edit the box directly or add a second bootstrap/apply path here.
 - When the request is scraper or data-pipeline work (store plugins, scraping, OCR, matching, publish, groceries), execute it in /home/ahaqqu/Projects/RumaQ-pipeline under that repo's AGENTS.md; RumaQ remains the conversation home and the publish backend.
 - When the request concerns DokumenQ, AutQ, or ahaqqu/vps, execute it in that repo under its `AGENTS.md`; RumaQ remains the conversation home. When work is orchestrated by the manager, follow `.agents/skills/manager/SKILL.md`.
+- When dispatching subagents or swarm workers, use `gemini-4-neon-high` for design, research/audit, and code review, and `gemini-4-hydrogen-high` for implementation, fixes, and QA.
 - When a change touches both sides (contract/ here + pipeline consumption), ship the RumaQ PR first, then `./scripts/sync-contract.sh <sha>` in a pipeline PR.
 - When writing automation (automation-local/live), target the app only — the scraper has no harness in this repo.
 - `scripts/test.sh` is the single entrypoint for all tests: the dev suites (unit, automation-local, automation-live) plus the offline CI guards (deploy, deploy-scope, freshness, smoke-scope, lighthouse-scope, unit-test-scope, automation-stack, e2e-smoke, e2e-smoke-scope, changed-paths, reaches). Run `./scripts/test.sh unit frontend` etc.
