@@ -53,6 +53,8 @@ export type {
   PublicProductStatus,
   HydratedOfferStatus,
   HydratedProductStatus,
+  PublicProductImageKind,
+  PublicProductImage,
   PublicProductSummary,
   PublicPrice,
   PublicEvidenceRef,

@@ -1,0 +1,24 @@
+// The extractions feature's only importable surface (architecture rule R11):
+// transactional page extraction ingestion with raw R2 provenance, validation,
+// pg_trgm matching, pending_review offer creation, and review task opening.
+export { ingestPageExtraction, PageContextNotFoundError } from './service'
+export type {
+  IngestPageExtractionInput,
+  IngestPageExtractionResult,
+  IngestedTileSummary,
+} from './service'
+export {
+  filterUncachedProductEnrichment,
+  findPageIngestContext,
+  insertExtractionItem,
+  insertRawExtraction,
+} from './repository'
+export type {
+  ExtractionItemRow,
+  ExtractionsSql,
+  ExtractionsSqlOrTx,
+  ExtractionsTx,
+  PageIngestContext,
+  RawExtractionParseStatus,
+  RawExtractionRow,
+} from './repository'

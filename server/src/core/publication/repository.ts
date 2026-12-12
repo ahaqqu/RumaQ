@@ -8,6 +8,7 @@ import {
   encodeCursor,
   mapCampaignSummary,
   mapHydratedOffer,
+  mapProductImage,
   tokenizeSearch,
 } from './public-helpers'
 import type {
@@ -24,6 +25,7 @@ import type {
   PublicOffer,
   PublicOffersResponse,
   PublicProductDetailResponse,
+  PublicProductImageKind,
   PublicProductStatus,
   PublicProductSummary,
   PublicReadEnvelope,
@@ -651,6 +653,10 @@ async function hydrateOffersByIds(
       prod.pack_label                          as product_pack_label,
       prod.variant                             as product_variant,
       prod.category_slug                       as product_category_slug,
+      encode(prod_img.sha256, 'hex')           as product_image_sha256_hex,
+      prod_img.mime_type                       as product_image_mime_type,
+      prod_img.attribution                     as product_image_attribution,
+      prod.image_kind::text                    as product_image_kind,
       lower(ov.valid_during)::text             as valid_from,
       upper(ov.valid_during)::text             as valid_until,
       (upper(ov.valid_during) - 1)::text       as valid_until_inclusive,
@@ -679,7 +685,8 @@ async function hydrateOffersByIds(
             'sha256Hex', encode(ea.sha256, 'hex'),
             'mimeType', ea.mime_type,
             'sourceUrl', ea.source_url,
-            'attribution', ea.attribution
+            'attribution', ea.attribution,
+            'bbox', case when cp.evidence_sha256 = ea.sha256 then to_jsonb(st.evidence_bbox) else null end
           )
           order by encode(ea.sha256, 'hex') asc
         )
@@ -690,7 +697,11 @@ async function hydrateOffersByIds(
       ov.decided_at                            as decided_at
     from app.published_current pc
     join app.offer_versions ov on ov.id = pc.offer_version_id
+    join app.offers off on off.id = ov.offer_id
+    left join app.source_tiles st on st.id = off.source_tile_id
+    left join app.campaign_pages cp on cp.campaign_revision_id = st.campaign_revision_id and cp.id = st.page_id
     join app.products prod on prod.id = ov.product_id
+    left join app.evidence_assets prod_img on prod_img.sha256 = prod.image_sha256 and prod_img.visibility = 'public'
     join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
     join app.campaigns c on c.id = cr.campaign_id
     join app.store_sources ss on ss.id = c.store_source_id
@@ -1425,9 +1436,21 @@ export async function getPublicProductById(
   return sql.begin('read only', async (tx) => {
     const clock = await readVersionClock(tx, input.asOf, input.now)
     const prodRows = await tx`
-      select id, name, brand, size_label, pack_label, variant, category_slug
-      from app.products
-      where id = ${input.productId}::uuid`
+      select
+        p.id,
+        p.name,
+        p.brand,
+        p.size_label,
+        p.pack_label,
+        p.variant,
+        p.category_slug,
+        encode(prod_img.sha256, 'hex') as image_sha256_hex,
+        prod_img.mime_type as image_mime_type,
+        prod_img.attribution as image_attribution,
+        p.image_kind::text as image_kind
+      from app.products p
+      left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
+      where p.id = ${input.productId}::uuid`
     const prodRow = prodRows[0] as
       | {
           id: string
@@ -1437,6 +1460,10 @@ export async function getPublicProductById(
           pack_label: string | null
           variant: string | null
           category_slug: string | null
+          image_sha256_hex: string | null
+          image_mime_type: string | null
+          image_attribution: string | null
+          image_kind: PublicProductImageKind | null
         }
       | undefined
     if (prodRow === undefined) {
@@ -1523,6 +1550,15 @@ export async function getPublicProductById(
       packLabel: prodRow.pack_label,
       variant: prodRow.variant,
       categorySlug: prodRow.category_slug,
+      image: mapProductImage(
+        {
+          sha256Hex: prodRow.image_sha256_hex,
+          mimeType: prodRow.image_mime_type,
+          attribution: prodRow.image_attribution,
+          kind: prodRow.image_kind,
+        },
+        input.publicEvidenceBaseUrl
+      ),
     }
     const data: PublicProductDetailResponse = {
       status,
@@ -1691,9 +1727,21 @@ export async function resolvePublicProductsByIds(
   return sql.begin('read only', async (tx) => {
     const clock = await readVersionClock(tx, input.asOf, input.now)
     const prodRows = await tx`
-      select id, name, brand, size_label, pack_label, variant, category_slug
-      from app.products
-      where id = any(${uniqueIds}::uuid[])`
+      select
+        p.id,
+        p.name,
+        p.brand,
+        p.size_label,
+        p.pack_label,
+        p.variant,
+        p.category_slug,
+        encode(prod_img.sha256, 'hex') as image_sha256_hex,
+        prod_img.mime_type as image_mime_type,
+        prod_img.attribution as image_attribution,
+        p.image_kind::text as image_kind
+      from app.products p
+      left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
+      where p.id = any(${uniqueIds}::uuid[])`
 
     const prodMap = new Map<string, PublicProductSummary>()
     for (const raw of prodRows) {
@@ -1705,6 +1753,10 @@ export async function resolvePublicProductsByIds(
         pack_label: string | null
         variant: string | null
         category_slug: string | null
+        image_sha256_hex: string | null
+        image_mime_type: string | null
+        image_attribution: string | null
+        image_kind: PublicProductImageKind | null
       }
       prodMap.set(r.id, {
         id: r.id,
@@ -1714,6 +1766,15 @@ export async function resolvePublicProductsByIds(
         packLabel: r.pack_label,
         variant: r.variant,
         categorySlug: r.category_slug,
+        image: mapProductImage(
+          {
+            sha256Hex: r.image_sha256_hex,
+            mimeType: r.image_mime_type,
+            attribution: r.image_attribution,
+            kind: r.image_kind,
+          },
+          input.publicEvidenceBaseUrl
+        ),
       })
     }
 

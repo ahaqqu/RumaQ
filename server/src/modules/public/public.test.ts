@@ -9,15 +9,34 @@ import {
   makePublishedOffer,
   makeSource,
   syntheticActor,
+  syntheticEvidenceBytes,
 } from '../../../test-support/fixtures/registry'
 import { newId } from '../../domain'
 import {
-  commitPublicationBatch,
+  capturePage,
+  completeCampaignRevision,
+  insertSourceTile,
+  registerCampaign,
+} from '../../core/campaigns'
+import {
+  acceptOfferVersion,
+  insertOffer,
+  insertOfferVersion,
+  insertOfferVersionEvidence,
+  insertOfferVersionPrice,
+  insertOfferVersionRegion,
+  submitOfferVersionForReview,
+} from '../../core/offers'
+import { setManualProductImage } from '../../core/product-images'
+import { commitPublicationBatch } from '../../core/publication'
+import {
   countCurrentKeywordMatches,
   resolvePublicOffersByIds,
   resolvePublicProductsByIds,
 } from '../../core/publication'
+import { openReviewTask } from '../../core/review'
 import { getStoreSource, setSourceVisibility } from '../../core/sources'
+import { withTenant } from '../../platform/db'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import type { ProviderPort } from '../../platform/auth'
 import { createLogger } from '../../platform/log'
@@ -627,5 +646,151 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       asOf: '2026-12-05',
     })
     expect(upcomingProdResolved.get(upcomingProd.productId)?.status).toBe('unknown')
+  })
+
+  test('projects product.image and source_tiles.evidence_bbox on public offers, products & null on coverEvidence', async () => {
+    const db = pgDb()
+    const app = makeApp(db, 'https://evidence.example.test')
+    const src = await makeSource(db, { publicVisibility: 'public' })
+    const actor = syntheticActor('000000000099')
+    const prod = await makeProduct(db, {
+      name: 'Bango Kecap Manis 520ml',
+      brand: 'Bango',
+      sizeLabel: '520 ml',
+    })
+
+    // Attach verified public product image via human decision
+    const { taskId: imgTaskId } = await openReviewTask(db.app, {
+      queue: 'product_image',
+      subjectType: 'product',
+      subjectId: prod.productId,
+    })
+    const imgResult = await setManualProductImage(db.app, storage, {
+      productId: prod.productId,
+      bytes: syntheticEvidenceBytes(701),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/bango-packshot.webp',
+      attribution: 'Bango Packshot',
+      imageKind: 'exact_packshot',
+      width: 600,
+      height: 600,
+      actor,
+      taskId: imgTaskId,
+      expectedVersion: 1,
+    })
+
+    // Build complete campaign + tile with evidence_bbox + offer using page evidence
+    const { campaignId, revisionId } = await registerCampaign(db.app, {
+      storeSourceId: src.storeSourceId,
+      sourceCampaignRef: 'bbox-image-test-2026-12',
+      revisionManifest: { source: 'test', pages: 1, tiles: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      title: 'Promo Akhir Tahun',
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const { pageId, sha256Hex: pageSha } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(702),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/page-1',
+      attribution: 'Retailer Flyer',
+    })
+    const tileId = newId()
+    await insertSourceTile(db.app, {
+      id: tileId,
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+      evidenceBbox: [0.125, 0.25, 0.625, 0.75],
+    })
+    await completeCampaignRevision(db.app, {
+      revisionId,
+      expectedVersion: 1,
+      actor,
+    })
+
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: tileId })
+    const offerVersionId = newId()
+    await insertOfferVersion(db.app, {
+      id: offerVersionId,
+      offerId,
+      offerSeq: 1,
+      campaignRevisionId: revisionId,
+      productId: prod.productId,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+    })
+    await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 22900 })
+    await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: src.regionId })
+    await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: pageSha })
+    await submitOfferVersionForReview(db.app, { offerVersionId, expectedVersion: 1 })
+    await db.app.begin(async (tx) =>
+      withTenant(tx, actor, (tx2) =>
+        acceptOfferVersion(tx2, { offerVersionId, decidedBy: actor.userId })
+      )
+    )
+
+    const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
+      items: [{ offerId, offerVersionId, action: 'publish' }],
+    })
+    await commitPublicationBatch(db.app, {
+      batchId,
+      expectedManifestHashHex: manifestHashHex,
+    })
+
+    const offersRes = await app.request(
+      `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=2026-12-05`
+    )
+    expect(offersRes.status).toBe(200)
+    const offersBody = (await offersRes.json()) as {
+      items: Array<{
+        offerId: string
+        product: {
+          id: string
+          image: {
+            sha256Hex: string
+            url: string | null
+            mimeType: string
+            attribution: string | null
+            kind: string
+          } | null
+        }
+        evidence: Array<{ sha256Hex: string; bbox: number[] | null }>
+      }>
+    }
+    const item = offersBody.items.find((o) => o.offerId === offerId)
+    expect(item).toBeDefined()
+    expect(item?.product.image).toEqual({
+      sha256Hex: imgResult.sha256Hex,
+      url: `https://evidence.example.test/public/${imgResult.sha256Hex}`,
+      mimeType: 'image/webp',
+      attribution: 'Bango Packshot',
+      kind: 'exact_packshot',
+    })
+    expect(item?.evidence).toHaveLength(1)
+    expect(item?.evidence[0]?.sha256Hex).toBe(pageSha)
+    expect(item?.evidence[0]?.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
+
+    const prodRes = await app.request(
+      `http://rumaq.test/api/v1/products/${prod.productId}?asOf=2026-12-05`
+    )
+    expect(prodRes.status).toBe(200)
+    const prodBody = (await prodRes.json()) as {
+      product: { image: { sha256Hex: string; kind: string } | null }
+    }
+    expect(prodBody.product.image?.sha256Hex).toBe(imgResult.sha256Hex)
+    expect(prodBody.product.image?.kind).toBe('exact_packshot')
+
+    const campRes = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaignId}?asOf=2026-12-05`
+    )
+    expect(campRes.status).toBe(200)
+    const campBody = (await campRes.json()) as {
+      campaign: { coverEvidence: { bbox: number[] | null } | null }
+    }
+    expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
   })
 })

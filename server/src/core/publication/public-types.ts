@@ -5,6 +5,16 @@ export type PublicProductStatus = 'current' | 'expired' | 'withdrawn'
 export type HydratedOfferStatus = 'current' | 'expired' | 'withdrawn' | 'hidden'
 export type HydratedProductStatus = 'current' | 'expired' | 'withdrawn' | 'unknown'
 
+export type PublicProductImageKind = 'exact_packshot' | 'illustrative_placeholder'
+
+export interface PublicProductImage {
+  sha256Hex: string
+  url: string | null
+  mimeType: string
+  attribution: string | null
+  kind: PublicProductImageKind
+}
+
 export interface PublicProductSummary {
   id: string
   name: string
@@ -13,6 +23,7 @@ export interface PublicProductSummary {
   packLabel: string | null
   variant: string | null
   categorySlug: string | null
+  image: PublicProductImage | null
 }
 
 export interface PublicPrice {
@@ -26,6 +37,7 @@ export interface PublicEvidenceRef {
   mimeType: string
   sourceUrl: string | null
   attribution: string | null
+  bbox: [number, number, number, number] | null
 }
 
 export interface PublicOffer {
@@ -257,6 +269,10 @@ export type RawHydratedOfferRow = {
   product_pack_label: string | null
   product_variant: string | null
   product_category_slug: string | null
+  product_image_sha256_hex: string | null
+  product_image_mime_type: string | null
+  product_image_attribution: string | null
+  product_image_kind: PublicProductImageKind | null
   valid_from: string
   valid_until: string
   valid_until_inclusive: string
@@ -273,6 +289,7 @@ export type RawHydratedOfferRow = {
     mimeType: string
     sourceUrl: string | null
     attribution: string | null
+    bbox: number[] | null
   }>
   decided_at: Date | null
 }
