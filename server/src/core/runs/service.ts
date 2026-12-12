@@ -254,24 +254,30 @@ export async function recordArtifactCorruption(
   sql: RunsSql,
   input: {
     runId: string
-    kind: 'declared_hash_mismatch' | 'readback_mismatch'
+    kind: 'declared_hash_mismatch' | 'readback_mismatch' | 'spool_corrupted' | 'malformed_replay'
     pageRef: string
-    declaredSha256Hex: string
-    computedSha256Hex: string
+    declaredSha256Hex?: string | null
+    computedSha256Hex?: string | null
     revisionId?: string
     pageNo?: number
+    detail?: Record<string, unknown>
   }
 ): Promise<{ seq: number }> {
+  const run = await findRun(sql, input.runId)
+  if (run === null) {
+    throw new RunNotFoundError(input.runId)
+  }
   const { seq } = await appendRunEvent(sql, {
     runId: input.runId,
     eventType: 'artifact.corrupted',
     payload: {
       kind: input.kind,
       pageRef: input.pageRef,
-      declaredSha256Hex: input.declaredSha256Hex,
-      computedSha256Hex: input.computedSha256Hex,
+      declaredSha256Hex: input.declaredSha256Hex ?? '',
+      computedSha256Hex: input.computedSha256Hex ?? '',
       ...(input.revisionId !== undefined ? { revisionId: input.revisionId } : {}),
       ...(input.pageNo !== undefined ? { pageNo: input.pageNo } : {}),
+      ...(input.detail !== undefined ? { detail: input.detail } : {}),
     },
   })
   return { seq }

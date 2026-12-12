@@ -10,6 +10,7 @@ import {
   type ModelReleaseRow,
   type PipelineReleaseRow,
   type PromptVersionRow,
+  type ReleasesSql,
   type ReleasesSqlOrTx,
   type ThinkingLevel,
 } from './repository'
@@ -125,4 +126,48 @@ export async function registerPipelineRelease(
     )
   }
   return existing
+}
+
+/**
+ * Atomically registers or verifies any combination of prompt version, model
+ * release, and pipeline release in a single transaction.
+ */
+export async function registerReleaseBundle(
+  sql: ReleasesSql,
+  input: {
+    promptVersion?: {
+      promptKey: string
+      version: string
+      sha256Hex: string
+      schemaVersion: string
+      schemaSha256Hex: string
+    }
+    modelRelease?: {
+      provider: ModelProvider
+      model: string
+      thinkingLevel?: ThinkingLevel
+      pricingVersion: string
+    }
+    pipelineRelease?: {
+      releaseRef: string
+      gitSha: string
+    }
+  }
+): Promise<{
+  promptVersion: PromptVersionRow | null
+  modelRelease: ModelReleaseRow | null
+  pipelineRelease: PipelineReleaseRow | null
+}> {
+  return sql.begin(async (tx) => {
+    const promptVersion = input.promptVersion
+      ? await registerPromptVersion(tx, input.promptVersion)
+      : null
+    const modelRelease = input.modelRelease
+      ? await registerModelRelease(tx, input.modelRelease)
+      : null
+    const pipelineRelease = input.pipelineRelease
+      ? await registerPipelineRelease(tx, input.pipelineRelease)
+      : null
+    return { promptVersion, modelRelease, pipelineRelease }
+  })
 }

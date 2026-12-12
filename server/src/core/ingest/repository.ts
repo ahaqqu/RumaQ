@@ -33,7 +33,7 @@ export async function insertIngestRequest(
     body: unknown
     responseStatus: number
     responseBody: unknown
-    runId: string
+    runId: string | null
   }
 ): Promise<void> {
   await sql`

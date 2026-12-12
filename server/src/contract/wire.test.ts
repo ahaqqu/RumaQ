@@ -9,21 +9,47 @@ import {
   appendRunEventResponseSchema,
   capturePageHeadersSchema,
   capturePageResponseSchema,
+  commitPublicationBatchRequestSchema,
+  commitPublicationBatchResponseSchema,
+  declareDiscoveredTilesRequestSchema,
+  declareDiscoveredTilesResponseSchema,
   discoverySentinelCodeSchema,
   errorBodySchema,
+  ingestPageExtractionRequestSchema,
+  ingestPageExtractionResponseSchema,
   ingestRunRequestSchema,
   ingestRunResponseSchema,
+  internalCampaignRevisionDetailResponseSchema,
+  internalPublicationBatchResponseSchema,
   internalSourceResponseSchema,
   MAX_EVIDENCE_PAGE_BYTES,
+  MAX_PRODUCT_IMAGE_CANDIDATE_BYTES,
+  MIN_PRODUCT_IMAGE_CANDIDATE_BYTES,
+  quarantineRunRequestSchema,
+  quarantineRunResponseSchema,
+  recordCategorySuggestionsRequestSchema,
+  recordCategorySuggestionsResponseSchema,
   registerCampaignRevisionRequestSchema,
   registerCampaignRevisionResponseSchema,
+  registerReleasesRequestSchema,
+  registerReleasesResponseSchema,
   revisionCoverageRequestSchema,
   revisionCoverageResponseSchema,
+  runEventTypeSchema,
+  uploadImageCandidateHeadersSchema,
+  uploadImageCandidateResponseSchema,
   type AppendRunEventRequest,
   type CapturePageHeaders,
+  type CommitPublicationBatchRequest,
+  type DeclareDiscoveredTilesRequest,
+  type IngestPageExtractionRequest,
   type IngestRunRequest,
   type MarkRevisionBlockedRequest,
+  type QuarantineRunRequest,
+  type RecordCategorySuggestionsRequest,
   type RegisterCampaignRevisionRequest,
+  type RegisterReleasesRequest,
+  type UploadImageCandidateHeaders,
 } from './wire'
 
 // The wire contract is frozen with fixtures (M4; the cut): every fixture
@@ -41,6 +67,7 @@ const FIXTURE_SCHEMAS = {
   'advance-run-response.json': advanceRunResponseSchema,
   'source-response.json': internalSourceResponseSchema,
   'append-run-event-request.json': appendRunEventRequestSchema,
+  'append-run-event-phase5-request.json': appendRunEventRequestSchema,
   'append-run-event-response.json': appendRunEventResponseSchema,
   'register-revision-request.json': registerCampaignRevisionRequestSchema,
   'register-revision-response.json': registerCampaignRevisionResponseSchema,
@@ -49,6 +76,22 @@ const FIXTURE_SCHEMAS = {
   'coverage-confirm-request.json': revisionCoverageRequestSchema,
   'coverage-block-request.json': revisionCoverageRequestSchema,
   'coverage-response.json': revisionCoverageResponseSchema,
+  'revision-detail-response.json': internalCampaignRevisionDetailResponseSchema,
+  'register-releases-request.json': registerReleasesRequestSchema,
+  'register-releases-response.json': registerReleasesResponseSchema,
+  'ingest-extraction-request.json': ingestPageExtractionRequestSchema,
+  'ingest-extraction-response.json': ingestPageExtractionResponseSchema,
+  'declare-tiles-request.json': declareDiscoveredTilesRequestSchema,
+  'declare-tiles-response.json': declareDiscoveredTilesResponseSchema,
+  'category-suggestions-request.json': recordCategorySuggestionsRequestSchema,
+  'category-suggestions-response.json': recordCategorySuggestionsResponseSchema,
+  'upload-image-candidate-headers.json': uploadImageCandidateHeadersSchema,
+  'upload-image-candidate-response.json': uploadImageCandidateResponseSchema,
+  'quarantine-run-request.json': quarantineRunRequestSchema,
+  'quarantine-run-response.json': quarantineRunResponseSchema,
+  'publication-batch-response.json': internalPublicationBatchResponseSchema,
+  'commit-publication-batch-request.json': commitPublicationBatchRequestSchema,
+  'commit-publication-batch-response.json': commitPublicationBatchResponseSchema,
   'error-body.json': errorBodySchema,
 } as const
 
@@ -201,5 +244,91 @@ describe('the frozen internal wire fixtures', () => {
     expect(v.safeParse(errorBodySchema, { error: 400 }).success).toBe(false)
     // Non-strict on purpose: the server may add detail without a wire break.
     expect(v.safeParse(errorBodySchema, { error: 'bad_request', detail: 'x' }).success).toBe(true)
+  })
+
+  it('Phase 5 run event types include extraction, reprocess, enrichment, publish, and quarantine', () => {
+    for (const eventType of [
+      'extraction.page_succeeded',
+      'extraction.page_failed',
+      'reprocess.started',
+      'enrichment.completed',
+      'publish.committed',
+      'spool.quarantined',
+    ]) {
+      expect(v.safeParse(runEventTypeSchema, eventType).success).toBe(true)
+    }
+    expect(v.safeParse(runEventTypeSchema, 'unknown.event').success).toBe(false)
+  })
+
+  it('tampered Phase 5 release, extraction, tiles, category, image, quarantine, and publish fixtures are refused', () => {
+    const releasesReq = readFixture('register-releases-request.json') as RegisterReleasesRequest
+    expect(v.safeParse(registerReleasesRequestSchema, { ...releasesReq, extra: 1 }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(registerReleasesRequestSchema, {
+        ...releasesReq,
+        modelRelease: { ...releasesReq.modelRelease, provider: 'openai' },
+      }).success
+    ).toBe(false)
+
+    const extractReq = readFixture('ingest-extraction-request.json') as IngestPageExtractionRequest
+    expect(
+      v.safeParse(ingestPageExtractionRequestSchema, { ...extractReq, extra: true }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(ingestPageExtractionRequestSchema, {
+        ...extractReq,
+        providerCall: { ...extractReq.providerCall, estimatedCostUsd: -1 },
+      }).success
+    ).toBe(false)
+
+    const tilesReq = readFixture('declare-tiles-request.json') as DeclareDiscoveredTilesRequest
+    expect(
+      v.safeParse(declareDiscoveredTilesRequestSchema, { ...tilesReq, discoveredTiles: -1 }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(declareDiscoveredTilesRequestSchema, { ...tilesReq, expectedVersion: 0 }).success
+    ).toBe(false)
+
+    const catReq = readFixture(
+      'category-suggestions-request.json'
+    ) as RecordCategorySuggestionsRequest
+    expect(
+      v.safeParse(recordCategorySuggestionsRequestSchema, {
+        ...catReq,
+        suggestions: [{ ...catReq.suggestions[0], confidence: 1.5 }],
+      }).success
+    ).toBe(false)
+
+    expect(MIN_PRODUCT_IMAGE_CANDIDATE_BYTES).toBe(2 * 1024)
+    expect(MAX_PRODUCT_IMAGE_CANDIDATE_BYTES).toBe(5 * 1024 * 1024)
+    const imgHeaders = readFixture(
+      'upload-image-candidate-headers.json'
+    ) as UploadImageCandidateHeaders
+    expect(
+      v.safeParse(uploadImageCandidateHeadersSchema, { ...imgHeaders, extra: '1' }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(uploadImageCandidateHeadersSchema, {
+        ...imgHeaders,
+        'x-source-url': 'http://insecure.example.com/a.jpg',
+      }).success
+    ).toBe(false)
+
+    const quarReq = readFixture('quarantine-run-request.json') as QuarantineRunRequest
+    expect(
+      v.safeParse(quarantineRunRequestSchema, { ...quarReq, kind: 'unknown_kind' }).success
+    ).toBe(false)
+
+    const commitReq = readFixture(
+      'commit-publication-batch-request.json'
+    ) as CommitPublicationBatchRequest
+    expect(
+      v.safeParse(commitPublicationBatchRequestSchema, {
+        ...commitReq,
+        expectedManifestHashHex: 'short',
+      }).success
+    ).toBe(false)
   })
 })

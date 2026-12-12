@@ -76,6 +76,65 @@ export interface LockedPublicationBatch {
   version: number
 }
 
+export interface PublicationBatchSummary {
+  batchId: string
+  state: string
+  manifest: unknown
+  manifestHashHex: string
+  approvedBy: string | null
+  approvedAt: Date | null
+  publishedAt: Date | null
+  createdAt: Date
+  version: number
+}
+
+export async function getPublicationBatchSummary(
+  sql: PublicationSqlOrTx,
+  batchId: string
+): Promise<PublicationBatchSummary | null> {
+  const rows = await sql`
+    select
+      id,
+      state::text as state,
+      manifest,
+      encode(manifest_hash, 'hex') as manifest_hash_hex,
+      approved_by,
+      approved_at,
+      published_at,
+      created_at,
+      version
+    from app.publication_batches
+    where id = ${batchId}::uuid`
+  const row = rows[0] as
+    | {
+        id: string
+        state: string
+        manifest: unknown
+        manifest_hash_hex: string
+        approved_by: string | null
+        approved_at: Date | null
+        published_at: Date | null
+        created_at: Date
+        version: number
+      }
+    | undefined
+  if (row === undefined) {
+    return null
+  }
+  const manifest = typeof row.manifest === 'string' ? JSON.parse(row.manifest) : row.manifest
+  return {
+    batchId: row.id,
+    state: row.state,
+    manifest,
+    manifestHashHex: row.manifest_hash_hex,
+    approvedBy: row.approved_by,
+    approvedAt: row.approved_at ? new Date(row.approved_at) : null,
+    publishedAt: row.published_at ? new Date(row.published_at) : null,
+    createdAt: new Date(row.created_at),
+    version: Number(row.version),
+  }
+}
+
 export async function lockPublicationBatch(
   tx: PublicationTx,
   batchId: string

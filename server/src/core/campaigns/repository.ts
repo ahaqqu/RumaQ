@@ -124,6 +124,121 @@ export async function getCampaignRevision(
   return row === undefined ? null : mapCampaignRevisionRow(row)
 }
 
+export interface CampaignRevisionDetail {
+  revisionId: string
+  campaignId: string
+  storeSourceId: string
+  sourceCampaignRef: string
+  revisionNo: number
+  title: string | null
+  coverageState: CampaignRevisionState
+  discoveredPages: number
+  discoveredTiles: number | null
+  validDuring: CampaignValidDuring | null
+  manifest: Record<string, unknown>
+  version: number
+  pages: Array<{
+    pageId: string
+    pageNo: number
+    sha256Hex: string
+    mimeType: string
+    sizeBytes: number
+  }>
+}
+
+export async function getCampaignRevisionDetail(
+  sql: CampaignsSqlOrTx,
+  revisionId: string
+): Promise<CampaignRevisionDetail | null> {
+  const rows = await sql`
+    select
+      cr.id,
+      cr.campaign_id,
+      c.store_source_id,
+      c.source_campaign_ref,
+      cr.revision_no,
+      cr.title,
+      cr.coverage_state,
+      cr.discovered_pages,
+      cr.discovered_tiles,
+      lower(cr.valid_during)::text as valid_from,
+      upper(cr.valid_during)::text as valid_until,
+      cr.manifest,
+      cr.version
+    from app.campaign_revisions cr
+    join app.campaigns c on c.id = cr.campaign_id
+    where cr.id = ${revisionId}::uuid`
+  const r = rows[0] as
+    | {
+        id: string
+        campaign_id: string
+        store_source_id: string
+        source_campaign_ref: string
+        revision_no: number
+        title: string | null
+        coverage_state: CampaignRevisionState
+        discovered_pages: number
+        discovered_tiles: number | null
+        valid_from: string | null
+        valid_until: string | null
+        manifest: unknown
+        version: number
+      }
+    | undefined
+  if (r === undefined) return null
+
+  const pageRows = await sql`
+    select
+      cp.id as page_id,
+      cp.page_no,
+      encode(cp.evidence_sha256, 'hex') as sha256_hex,
+      ea.mime_type,
+      ea.size_bytes
+    from app.campaign_pages cp
+    join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+    where cp.campaign_revision_id = ${revisionId}::uuid
+    order by cp.page_no asc`
+
+  const parsedManifest =
+    typeof r.manifest === 'string'
+      ? (JSON.parse(r.manifest) as Record<string, unknown>)
+      : ((r.manifest ?? {}) as Record<string, unknown>)
+
+  return {
+    revisionId: r.id,
+    campaignId: r.campaign_id,
+    storeSourceId: r.store_source_id,
+    sourceCampaignRef: r.source_campaign_ref,
+    revisionNo: Number(r.revision_no),
+    title: r.title,
+    coverageState: r.coverage_state,
+    discoveredPages: Number(r.discovered_pages),
+    discoveredTiles: r.discovered_tiles === null ? null : Number(r.discovered_tiles),
+    validDuring:
+      r.valid_from !== null && r.valid_until !== null
+        ? { lower: r.valid_from, upper: r.valid_until }
+        : null,
+    manifest: parsedManifest,
+    version: Number(r.version),
+    pages: pageRows.map((raw) => {
+      const p = raw as {
+        page_id: string
+        page_no: number
+        sha256_hex: string
+        mime_type: string
+        size_bytes: string | number
+      }
+      return {
+        pageId: p.page_id,
+        pageNo: Number(p.page_no),
+        sha256Hex: p.sha256_hex,
+        mimeType: p.mime_type,
+        sizeBytes: Number(p.size_bytes),
+      }
+    }),
+  }
+}
+
 export async function lockCampaignRevision(
   tx: CampaignsTx,
   revisionId: string

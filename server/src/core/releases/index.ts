@@ -6,6 +6,7 @@ export {
   registerModelRelease,
   registerPipelineRelease,
   registerPromptVersion,
+  registerReleaseBundle,
 } from './service'
 export {
   findModelRelease,

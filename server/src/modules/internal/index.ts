@@ -15,7 +15,9 @@ import { IdempotencyConflictError, ingestRunRequest } from '../../core/ingest'
 import type { IngestSql } from '../../core/ingest'
 import { digestsEqual, sha256Hex } from '../../platform/crypto'
 import type { StoragePort } from '../../platform/storage/port'
-import { errorResponse, mountDiscoveryRoutes } from './discovery-routes'
+import { mountDiscoveryRoutes } from './discovery-routes'
+import { errorResponse } from './helpers'
+import { mountPhase5Routes } from './phase5-routes'
 
 export interface InternalDeps {
   readonly sql: IngestSql // the pool sql; both features' functions accept it
@@ -215,6 +217,7 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
     app,
     deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage }
   )
+  mountPhase5Routes(app, deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage })
 
   return app
 }

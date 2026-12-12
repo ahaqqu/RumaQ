@@ -35,6 +35,7 @@ export {
   findCampaignPage,
   findOrCreateCampaign,
   getCampaignRevision,
+  getCampaignRevisionDetail,
   insertCampaign,
   insertCampaignRevision,
   insertCampaignPage,
@@ -48,6 +49,7 @@ export {
 } from './repository'
 export type {
   CampaignPageRecord,
+  CampaignRevisionDetail,
   CampaignRevisionRow,
   CampaignsSql,
   CampaignsSqlOrTx,
