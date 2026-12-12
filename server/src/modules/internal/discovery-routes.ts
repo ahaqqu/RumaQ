@@ -7,7 +7,6 @@ import {
   appendRunEventResponseSchema,
   capturePageHeadersSchema,
   capturePageResponseSchema,
-  errorBodySchema,
   evidenceMimeTypeSchema,
   idempotencyKeySchema,
   internalSourceResponseSchema,
@@ -33,7 +32,6 @@ import {
   getCampaignRevision,
 } from '../../core/campaigns'
 import { IdempotencyConflictError, ingestCampaignRevisionRequest } from '../../core/ingest'
-import type { IngestSql } from '../../core/ingest'
 import {
   RunNotFoundError,
   RunQuarantinedError,
@@ -44,20 +42,17 @@ import {
 } from '../../core/runs'
 import { getStoreSourceByCode } from '../../core/sources'
 import { sha256Hex } from '../../platform/crypto'
-import { EvidenceCorruptionError, type StoragePort } from '../../platform/storage/port'
+import { EvidenceCorruptionError } from '../../platform/storage/port'
+import {
+  PAGE_NO_RE,
+  errorResponse,
+  readBoundedRawBody,
+  requireDeps,
+  type InternalEnv,
+  type InternalRouteDeps,
+} from './helpers'
 
-export interface InternalDiscoveryDeps {
-  readonly sql: IngestSql
-  readonly storage?: StoragePort
-}
-
-type InternalEnv = { Bindings: { peerIp?: string | null } }
-
-const PAGE_NO_RE = /^[1-9]\d{0,5}$/
-
-export function errorResponse(description: string) {
-  return { description, content: { 'application/json': { schema: resolver(errorBodySchema) } } }
-}
+export type InternalDiscoveryDeps = InternalRouteDeps
 
 function isValidIsoCalendarDate(dateStr: string): boolean {
   const parts = dateStr.split('-')
@@ -79,60 +74,6 @@ function isValidValidDuring(validDuring: { lower: string; upper: string }): bool
     isValidIsoCalendarDate(validDuring.upper) &&
     validDuring.lower < validDuring.upper
   )
-}
-
-async function readBoundedRawBody(
-  request: Request,
-  maxBytes: number
-): Promise<{ kind: 'ok'; bytes: Uint8Array } | { kind: 'too_large' } | { kind: 'empty' }> {
-  const contentLengthHeader = request.headers.get('content-length')
-  if (contentLengthHeader !== null) {
-    const declared = Number(contentLengthHeader)
-    if (!Number.isFinite(declared) || declared < 0) {
-      return { kind: 'empty' }
-    }
-    if (declared > maxBytes) {
-      return { kind: 'too_large' }
-    }
-  }
-  if (request.body === null) {
-    return { kind: 'empty' }
-  }
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value === undefined || value.byteLength === 0) continue
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined)
-        return { kind: 'too_large' }
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  if (total === 0) {
-    return { kind: 'empty' }
-  }
-  const out = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    out.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return { kind: 'ok', bytes: out }
-}
-
-function requireDeps(deps: InternalDiscoveryDeps | undefined): InternalDiscoveryDeps {
-  if (deps === undefined) {
-    throw new Error('the internal routes are wired without deps')
-  }
-  return deps
 }
 
 export function mountDiscoveryRoutes(

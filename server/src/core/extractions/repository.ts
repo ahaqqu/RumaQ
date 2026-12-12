@@ -334,3 +334,29 @@ export async function filterUncachedProductEnrichment(
     productIdsNeedingImageEnrichment: imgRows.map((r) => String((r as { id: string }).id)),
   }
 }
+
+export async function findExtractionItemById(
+  sql: ExtractionsSqlOrTx,
+  extractionItemId: string
+): Promise<{ id: string } | null> {
+  const rows = await sql`
+    select id
+    from app.extraction_items
+    where id = ${extractionItemId}::uuid`
+  const r = rows[0] as { id: string } | undefined
+  return r ? { id: r.id } : null
+}
+
+export async function listExtractedPageNos(
+  sql: ExtractionsSqlOrTx,
+  revisionId: string
+): Promise<number[]> {
+  const rows = await sql`
+    select distinct cp.page_no
+    from app.raw_extractions re
+    join app.campaign_pages cp on cp.id = re.campaign_page_id
+    where re.revision_id = ${revisionId}::uuid
+      and re.parse_status = 'parsed'
+    order by cp.page_no asc`
+  return rows.map((r) => Number((r as { page_no: number }).page_no))
+}

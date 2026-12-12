@@ -1,7 +1,12 @@
 import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
+import { CampaignRevisionNotFoundError, getCampaignRevision } from '../campaigns'
+import { recordProviderCall, recordProviderCallWithCost, type ProviderCallStatus } from '../costs'
 import { registerVerifiedAsset } from '../evidence'
+import { findExtractionItemById } from '../extractions'
+import { findProductById } from '../products'
+import { findModelReleaseById } from '../releases'
 import {
   closeReviewTask,
   decideReviewTask,
@@ -10,8 +15,10 @@ import {
   insertReviewTask,
   type ReviewActor,
 } from '../review'
+import { RunNotFoundError, RunQuarantinedError, findRun, hasQuarantine, lockRun } from '../runs'
 import {
   decideImageCandidateRow,
+  findImageCandidateByTargetSha,
   insertImageCandidate,
   lockImageCandidate,
   rejectOtherPendingCandidates,
@@ -57,6 +64,30 @@ export class ProductImageCandidateMismatchError extends Error {
     super(
       `product image candidate ${candidateId} belongs to product ${candidateProductId}, cannot assign to ${requestedProductId}`
     )
+  }
+}
+
+export class ImageTargetNotFoundError extends Error {
+  readonly name = 'ImageTargetNotFoundError'
+
+  constructor(targetType: ImageTargetType, targetId: string) {
+    super(`${targetType} ${targetId} does not exist`)
+  }
+}
+
+export class InvalidImageCandidateRuleError extends Error {
+  readonly name = 'InvalidImageCandidateRuleError'
+
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export class ImageReleaseNotFoundError extends Error {
+  readonly name = 'ImageReleaseNotFoundError'
+
+  constructor(modelReleaseId: string) {
+    super(`model release ${modelReleaseId} does not exist`)
   }
 }
 
@@ -404,5 +435,195 @@ export async function setManualProductImage(
     decisionId,
     sha256Hex: asset.sha256Hex,
     candidate: selectedCandidate as ProductImageCandidateRow,
+  }
+}
+
+export interface UploadProductImageCandidateInput {
+  targetType: ImageTargetType
+  targetId: string
+  bytes: Uint8Array
+  sha256Hex: string
+  mimeType: string
+  width: number
+  height: number
+  source: ImageSource
+  sourceUrl: string
+  attribution: string
+  sourceBrand?: string | null
+  brandMatchStatus: BrandMatchStatus
+  imageKind: ProductImageKind
+  runId?: string
+  revisionId?: string
+  providerCall?: {
+    modelReleaseId: string
+    externalInteractionId?: string | null
+    status: ProviderCallStatus
+    inputTokens?: number
+    outputTokens?: number
+    thinkingTokens?: number
+    cachedInputTokens?: number
+    latencyMs?: number
+    estimatedCostUsd: number | null
+    pricingVersion: string
+  }
+}
+
+/**
+ * Verifies target/run/release preconditions, mirrors validated product image
+ * bytes to public R2 via `StoragePort.putIfAbsent`, records optional provider
+ * telemetry, and inserts/replays `product_image_candidates`.
+ */
+export async function uploadProductImageCandidate(
+  sql: ProductImagesSql,
+  storage: StoragePort,
+  input: UploadProductImageCandidateInput
+): Promise<{
+  candidate: ProductImageCandidateRow
+  sizeBytes: number
+  mimeType: string
+  outcome: 'created' | 'replayed'
+}> {
+  if (input.imageKind === 'exact_packshot' && input.brandMatchStatus === 'mismatch') {
+    throw new InvalidImageCandidateRuleError(
+      'exact_packshot image candidate cannot have brandMatchStatus=mismatch'
+    )
+  }
+
+  const [targetExists, run, quarantined, revision, modelRel] = await Promise.all([
+    input.targetType === 'product'
+      ? findProductById(sql, input.targetId).then((p) => p !== null)
+      : findExtractionItemById(sql, input.targetId).then((i) => i !== null),
+    input.runId !== undefined ? findRun(sql, input.runId) : Promise.resolve(undefined),
+    input.runId !== undefined ? hasQuarantine(sql, input.runId) : Promise.resolve(false),
+    input.revisionId !== undefined
+      ? getCampaignRevision(sql, input.revisionId)
+      : Promise.resolve(undefined),
+    input.providerCall !== undefined
+      ? findModelReleaseById(sql, input.providerCall.modelReleaseId)
+      : Promise.resolve(undefined),
+  ])
+
+  if (!targetExists) {
+    throw new ImageTargetNotFoundError(input.targetType, input.targetId)
+  }
+  if (input.runId !== undefined && run === null) {
+    throw new RunNotFoundError(input.runId)
+  }
+  if (quarantined) {
+    throw new RunQuarantinedError(input.runId as string)
+  }
+  if (input.revisionId !== undefined && revision === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  if (input.providerCall !== undefined && modelRel === null) {
+    throw new ImageReleaseNotFoundError(input.providerCall.modelReleaseId)
+  }
+
+  const existing = await findImageCandidateByTargetSha(sql, {
+    targetType: input.targetType,
+    targetId: input.targetId,
+    sha256Hex: input.sha256Hex,
+    source: input.source,
+  })
+  if (existing !== null) {
+    const verified = await storage.verifyAsset({
+      visibility: 'public',
+      sha256Hex: input.sha256Hex,
+    })
+    if (!verified) {
+      await storage.putIfAbsent({
+        visibility: 'public',
+        bytes: input.bytes,
+        mimeType: input.mimeType,
+      })
+    }
+    return {
+      candidate: existing,
+      sizeBytes: input.bytes.byteLength,
+      mimeType: input.mimeType,
+      outcome: 'replayed',
+    }
+  }
+
+  const asset = await registerVerifiedAsset(sql, storage, {
+    bytes: input.bytes,
+    mimeType: input.mimeType,
+    kind: 'product_image',
+    visibility: 'public',
+    sourceUrl: input.sourceUrl,
+    attribution: input.attribution,
+  })
+
+  const candidate = await sql.begin(async (tx) => {
+    if (input.runId !== undefined) {
+      const lockedRun = await lockRun(tx, input.runId)
+      if (lockedRun === null) {
+        throw new RunNotFoundError(input.runId)
+      }
+      if (await hasQuarantine(tx, input.runId)) {
+        throw new RunQuarantinedError(input.runId)
+      }
+    }
+
+    let providerCallId: string | null = null
+    if (input.providerCall !== undefined) {
+      if (input.runId !== undefined) {
+        const { call } = await recordProviderCallWithCost(tx, {
+          runId: input.runId,
+          revisionId: input.revisionId ?? null,
+          capability: 'image_search_grounding',
+          modelReleaseId: input.providerCall.modelReleaseId,
+          externalInteractionId: input.providerCall.externalInteractionId ?? null,
+          status: input.providerCall.status,
+          inputTokens: input.providerCall.inputTokens,
+          outputTokens: input.providerCall.outputTokens,
+          thinkingTokens: input.providerCall.thinkingTokens,
+          cachedInputTokens: input.providerCall.cachedInputTokens,
+          latencyMs: input.providerCall.latencyMs,
+          estimatedCostUsd: input.providerCall.estimatedCostUsd,
+          pricingVersion: input.providerCall.pricingVersion,
+        })
+        providerCallId = call.id
+      } else {
+        const call = await recordProviderCall(tx, {
+          runId: null,
+          capability: 'image_search_grounding',
+          modelReleaseId: input.providerCall.modelReleaseId,
+          externalInteractionId: input.providerCall.externalInteractionId ?? null,
+          status: input.providerCall.status,
+          inputTokens: input.providerCall.inputTokens,
+          outputTokens: input.providerCall.outputTokens,
+          thinkingTokens: input.providerCall.thinkingTokens,
+          cachedInputTokens: input.providerCall.cachedInputTokens,
+          latencyMs: input.providerCall.latencyMs,
+          estimatedCostUsd: input.providerCall.estimatedCostUsd,
+          pricingVersion: input.providerCall.pricingVersion,
+        })
+        providerCallId = call.id
+      }
+    }
+
+    return recordProductImageCandidate(tx, {
+      targetType: input.targetType,
+      productId: input.targetType === 'product' ? input.targetId : null,
+      extractionItemId: input.targetType === 'extraction_item' ? input.targetId : null,
+      sha256Hex: asset.sha256Hex,
+      source: input.source,
+      sourceUrl: input.sourceUrl,
+      attribution: input.attribution,
+      sourceBrand: input.sourceBrand ?? null,
+      brandMatchStatus: input.brandMatchStatus,
+      imageKind: input.imageKind,
+      width: input.width,
+      height: input.height,
+      providerCallId,
+    })
+  })
+
+  return {
+    candidate,
+    sizeBytes: asset.sizeBytes,
+    mimeType: asset.mimeType,
+    outcome: 'created',
   }
 }

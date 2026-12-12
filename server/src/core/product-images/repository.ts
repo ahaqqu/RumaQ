@@ -194,6 +194,42 @@ export async function findSelectedImageCandidate(
   return rows[0] ? mapCandidateRow(rows[0]) : null
 }
 
+export async function findImageCandidateByTargetSha(
+  sql: ProductImagesSqlOrTx,
+  input: {
+    targetType: ImageTargetType
+    targetId: string
+    sha256Hex: string
+    source: ImageSource
+  }
+): Promise<ProductImageCandidateRow | null> {
+  const rows =
+    input.targetType === 'product'
+      ? await sql`
+          select id, target_type, product_id, extraction_item_id, encode(sha256, 'hex') as sha256_hex,
+                 source, source_url, attribution, source_brand, brand_match_status,
+                 image_kind, width, height, status, provider_call_id,
+                 decided_by, decided_at, decision_id, created_at
+          from app.product_image_candidates
+          where product_id = ${input.targetId}::uuid
+            and sha256 = ${Buffer.from(input.sha256Hex, 'hex')}::bytea
+            and source = ${input.source}
+          order by created_at asc
+          limit 1`
+      : await sql`
+          select id, target_type, product_id, extraction_item_id, encode(sha256, 'hex') as sha256_hex,
+                 source, source_url, attribution, source_brand, brand_match_status,
+                 image_kind, width, height, status, provider_call_id,
+                 decided_by, decided_at, decision_id, created_at
+          from app.product_image_candidates
+          where extraction_item_id = ${input.targetId}::uuid
+            and sha256 = ${Buffer.from(input.sha256Hex, 'hex')}::bytea
+            and source = ${input.source}
+          order by created_at asc
+          limit 1`
+  return rows[0] ? mapCandidateRow(rows[0]) : null
+}
+
 export async function lockImageCandidate(
   tx: ProductImagesTx,
   candidateId: string

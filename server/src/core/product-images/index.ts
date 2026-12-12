@@ -4,16 +4,21 @@
 export {
   ImageCandidateAlreadyDecidedError,
   ImageCandidateNotFoundError,
+  ImageReleaseNotFoundError,
+  ImageTargetNotFoundError,
+  InvalidImageCandidateRuleError,
   ProductImageCandidateMismatchError,
   ProductNotFoundForImageError,
   ingestProductImageCandidate,
   recordProductImageCandidate,
   selectProductImageCandidate,
   setManualProductImage,
+  uploadProductImageCandidate,
 } from './service'
-export type { RecordImageCandidateInput } from './service'
+export type { RecordImageCandidateInput, UploadProductImageCandidateInput } from './service'
 export {
   findImageCandidateById,
+  findImageCandidateByTargetSha,
   findSelectedImageCandidate,
   listImageCandidates,
 } from './repository'

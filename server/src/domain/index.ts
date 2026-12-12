@@ -8,6 +8,17 @@ export function newId(): string {
 
 export { sanitizeReturnTo } from './return-to'
 export {
+  MAX_PRODUCT_IMAGE_ASPECT,
+  MAX_PRODUCT_IMAGE_BYTES,
+  MAX_PRODUCT_IMAGE_DIM,
+  MIN_PRODUCT_IMAGE_ASPECT,
+  MIN_PRODUCT_IMAGE_BYTES,
+  MIN_PRODUCT_IMAGE_DIM,
+  inspectImageBytes,
+  validateProductImageDimensions,
+} from './image'
+export type { InspectedImageInfo, InspectedImageMimeType } from './image'
+export {
   MAX_ITEMS_PER_LIST,
   MAX_ITEMS_PER_WATCHLIST,
   MAX_LISTS_PER_USER,

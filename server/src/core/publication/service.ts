@@ -1,9 +1,17 @@
 import { array, nullable, parse, picklist, pipe, strictObject, string, uuid } from 'valibot'
 import { newId } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
-import { appendOutboxEvent } from '../ingest'
+import {
+  CLIENT_ID_PIPELINE,
+  IdempotencyConflictError,
+  appendOutboxEvent,
+  findIngestRequest,
+  insertIngestRequest,
+} from '../ingest'
+import { RunNotFoundError, RunQuarantinedError, hasQuarantine, lockRun } from '../runs'
 import {
   findPublishPrecondition,
+  getPublicationBatchSummary,
   getPublishedPointer,
   insertPublicationEvent,
   insertPublicationItem,
@@ -17,6 +25,7 @@ import {
   withdrawPublishedPointer,
   type PublicationAction,
   type PublicationSql,
+  type PublicationTx,
 } from './repository'
 
 export class BatchNotFoundError extends Error {
@@ -111,183 +120,311 @@ function parseStoredManifest(manifest: unknown, batchId: string): PublicationIte
 // a commit on a published batch returns the recorded summary without
 // re-executing; two concurrent commits serialize on the row lock and the
 // second becomes the no-op replay.
+async function commitPublicationBatchTx(
+  tx: PublicationTx,
+  input: { batchId: string; expectedManifestHashHex: string },
+  hooks: PublicationFaultHooks = {}
+): Promise<PublicationCommitResult> {
+  // 1. Lock the batch row; the whole commit serializes on it.
+  const batch = await lockPublicationBatch(tx, input.batchId)
+  if (batch === null) {
+    throw new BatchNotFoundError(input.batchId)
+  }
+  // 2. The idempotent replay: one commit per batch id, no re-execution.
+  if (batch.state === 'published') {
+    const recorded = await listPublicationItems(tx, input.batchId)
+    return {
+      batchId: input.batchId,
+      published: recorded.filter((item) => item.action === 'publish').map((item) => item.offerId),
+      withdrawn: recorded.filter((item) => item.action === 'withdraw').map((item) => item.offerId),
+      alreadyPublished: true,
+    }
+  }
+  // 3. Only an approved batch commits.
+  if (batch.state !== 'approved') {
+    throw new BatchNotApprovedError(input.batchId, batch.state)
+  }
+  // 4. Integrity: the stored manifest must hash to its stored anchor, and
+  // the caller must name the same hash — never publish a hash of nothing,
+  // never publish what the approver did not approve.
+  const storedHashHex = sha256Hex(canonicalJson(batch.manifest))
+  if (!digestsEqual(storedHashHex, batch.manifestHashHex)) {
+    throw new ManifestMismatchError(
+      input.batchId,
+      'the stored manifest does not match its recorded manifest_hash (corrupt)'
+    )
+  }
+  if (!digestsEqual(storedHashHex, input.expectedManifestHashHex)) {
+    throw new ManifestMismatchError(
+      input.batchId,
+      "the caller's expected manifest hash differs from the approved manifest"
+    )
+  }
+  // 5. The stored manifest must be the approved item shape.
+  const items = parseStoredManifest(batch.manifest, input.batchId)
+  // 5a. Acquire deterministic ascending-UUID locks on all target offers and
+  // current pointers before preconditions are checked (R8 deferred A1).
+  const orderedOfferIds = [...new Set(items.map((item) => item.offerId))].sort()
+  await lockPublicationTargets(tx, orderedOfferIds)
+  // 6. Per-item assertions (read-only): the version accepted, the
+  // revision complete, the source's run mode publishable (§5.1: disabled
+  // and suspended publish nothing — the kill switches hold at the only
+  // publish site) and the source public; the withdrawal address live.
+  for (const item of items) {
+    if (item.action === 'publish') {
+      const precondition =
+        item.offerVersionId === null ? null : await findPublishPrecondition(tx, item.offerVersionId)
+      if (precondition === null) {
+        throw new VersionNotAcceptableError(
+          item.offerId,
+          `version ${item.offerVersionId} does not exist`
+        )
+      }
+      if (precondition.state !== 'accepted') {
+        throw new VersionNotAcceptableError(
+          item.offerId,
+          `version ${item.offerVersionId} is ${precondition.state}, not accepted`
+        )
+      }
+      if (precondition.coverageState !== 'complete') {
+        throw new VersionNotAcceptableError(
+          item.offerId,
+          `its campaign revision is ${precondition.coverageState}, not complete`
+        )
+      }
+      if (precondition.runMode === 'disabled' || precondition.runMode === 'suspended') {
+        throw new VersionNotAcceptableError(
+          item.offerId,
+          `its store source is ${precondition.runMode}, which publishes nothing (design §5.1)`
+        )
+      }
+      if (precondition.publicVisibility !== 'public') {
+        throw new VersionNotAcceptableError(item.offerId, 'its store source is hidden')
+      }
+    } else {
+      const pointer = await getPublishedPointer(tx, item.offerId)
+      if (pointer === null || pointer.withdrawnAt !== null) {
+        throw new NothingToWithdrawError(item.offerId)
+      }
+    }
+  }
+  await hooks.afterAssertions?.()
+  // 8. Through 'publishing' inside the transaction (the trigger validates
+  // approved → publishing).
+  await setPublicationBatchState(tx, { batchId: input.batchId, to: 'publishing' })
+  // 9. The append-only receipts; the ledger's only writer is this
+  // transaction.
+  for (const item of items) {
+    await insertPublicationItem(tx, {
+      batchId: input.batchId,
+      offerId: item.offerId,
+      offerVersionId: item.offerVersionId,
+      action: item.action,
+    })
+  }
+  await hooks.afterItemsWritten?.()
+  // 11. The pointer moves. A publish that replaces a different accepted
+  // version supersedes it first (zero rows fine — it may already be
+  // superseded); a withdrawal touches neither pointer key.
+  const now = new Date()
+  for (const item of items) {
+    if (item.action === 'publish') {
+      const pointer = await getPublishedPointer(tx, item.offerId)
+      if (pointer !== null && pointer.offerVersionId !== item.offerVersionId) {
+        await supersedeAcceptedVersion(tx, {
+          offerVersionId: pointer.offerVersionId,
+          decidedAt: now,
+        })
+      }
+      await upsertPublishedPointer(tx, {
+        offerId: item.offerId,
+        offerVersionId: item.offerVersionId as string,
+        batchId: input.batchId,
+      })
+    } else {
+      const withdrawn = await withdrawPublishedPointer(tx, {
+        offerId: item.offerId,
+        batchId: input.batchId,
+      })
+      if (!withdrawn) {
+        throw new NothingToWithdrawError(item.offerId)
+      }
+    }
+  }
+  await hooks.afterPointersMoved?.()
+  // 13. The batch is published.
+  await markPublicationBatchPublished(tx, { batchId: input.batchId, publishedAt: now })
+  // 14. The commit's receipt event.
+  const publishedOfferIds = items
+    .filter((item) => item.action === 'publish')
+    .map((item) => item.offerId)
+  const withdrawnOfferIds = items
+    .filter((item) => item.action === 'withdraw')
+    .map((item) => item.offerId)
+  await insertPublicationEvent(tx, {
+    id: newId(),
+    batchId: input.batchId,
+    eventType: 'publication.committed',
+    payload: {
+      batchId: input.batchId,
+      published: publishedOfferIds,
+      withdrawn: withdrawnOfferIds,
+    },
+  })
+  // 15. The outbox event rides the same transaction (core/ingest's
+  // exported appendOutboxEvent — the R7 barrel's own named consumer).
+  await appendOutboxEvent(tx, {
+    id: newId(),
+    eventType: 'publication.committed',
+    payload: {
+      batchId: input.batchId,
+      manifestHashHex: batch.manifestHashHex,
+      published: items
+        .filter((item) => item.action === 'publish')
+        .map((item) => ({ offerId: item.offerId, offerVersionId: item.offerVersionId })),
+      withdrawn: withdrawnOfferIds,
+    },
+    availableAt: new Date(),
+  })
+  // 16.
+  return {
+    batchId: input.batchId,
+    published: publishedOfferIds,
+    withdrawn: withdrawnOfferIds,
+    alreadyPublished: false,
+  }
+}
+
 export async function commitPublicationBatch(
   sql: PublicationSql,
   input: { batchId: string; expectedManifestHashHex: string },
   hooks: PublicationFaultHooks = {}
 ): Promise<PublicationCommitResult> {
-  return sql.begin(async (tx) => {
-    // 1. Lock the batch row; the whole commit serializes on it.
-    const batch = await lockPublicationBatch(tx, input.batchId)
-    if (batch === null) {
-      throw new BatchNotFoundError(input.batchId)
-    }
-    // 2. The idempotent replay: one commit per batch id, no re-execution.
-    if (batch.state === 'published') {
-      const recorded = await listPublicationItems(tx, input.batchId)
-      return {
-        batchId: input.batchId,
-        published: recorded.filter((item) => item.action === 'publish').map((item) => item.offerId),
-        withdrawn: recorded
-          .filter((item) => item.action === 'withdraw')
-          .map((item) => item.offerId),
-        alreadyPublished: true,
-      }
-    }
-    // 3. Only an approved batch commits.
-    if (batch.state !== 'approved') {
-      throw new BatchNotApprovedError(input.batchId, batch.state)
-    }
-    // 4. Integrity: the stored manifest must hash to its stored anchor, and
-    // the caller must name the same hash — never publish a hash of nothing,
-    // never publish what the approver did not approve.
-    const storedHashHex = sha256Hex(canonicalJson(batch.manifest))
-    if (!digestsEqual(storedHashHex, batch.manifestHashHex)) {
-      throw new ManifestMismatchError(
-        input.batchId,
-        'the stored manifest does not match its recorded manifest_hash (corrupt)'
-      )
-    }
-    if (!digestsEqual(storedHashHex, input.expectedManifestHashHex)) {
-      throw new ManifestMismatchError(
-        input.batchId,
-        "the caller's expected manifest hash differs from the approved manifest"
-      )
-    }
-    // 5. The stored manifest must be the approved item shape.
-    const items = parseStoredManifest(batch.manifest, input.batchId)
-    // 5a. Acquire deterministic ascending-UUID locks on all target offers and
-    // current pointers before preconditions are checked (R8 deferred A1).
-    const orderedOfferIds = [...new Set(items.map((item) => item.offerId))].sort()
-    await lockPublicationTargets(tx, orderedOfferIds)
-    // 6. Per-item assertions (read-only): the version accepted, the
-    // revision complete, the source's run mode publishable (§5.1: disabled
-    // and suspended publish nothing — the kill switches hold at the only
-    // publish site) and the source public; the withdrawal address live.
-    for (const item of items) {
-      if (item.action === 'publish') {
-        const precondition =
-          item.offerVersionId === null
-            ? null
-            : await findPublishPrecondition(tx, item.offerVersionId)
-        if (precondition === null) {
-          throw new VersionNotAcceptableError(
-            item.offerId,
-            `version ${item.offerVersionId} does not exist`
-          )
-        }
-        if (precondition.state !== 'accepted') {
-          throw new VersionNotAcceptableError(
-            item.offerId,
-            `version ${item.offerVersionId} is ${precondition.state}, not accepted`
-          )
-        }
-        if (precondition.coverageState !== 'complete') {
-          throw new VersionNotAcceptableError(
-            item.offerId,
-            `its campaign revision is ${precondition.coverageState}, not complete`
-          )
-        }
-        if (precondition.runMode === 'disabled' || precondition.runMode === 'suspended') {
-          throw new VersionNotAcceptableError(
-            item.offerId,
-            `its store source is ${precondition.runMode}, which publishes nothing (design §5.1)`
-          )
-        }
-        if (precondition.publicVisibility !== 'public') {
-          throw new VersionNotAcceptableError(item.offerId, 'its store source is hidden')
-        }
-      } else {
-        const pointer = await getPublishedPointer(tx, item.offerId)
-        if (pointer === null || pointer.withdrawnAt !== null) {
-          throw new NothingToWithdrawError(item.offerId)
-        }
-      }
-    }
-    await hooks.afterAssertions?.()
-    // 8. Through 'publishing' inside the transaction (the trigger validates
-    // approved → publishing).
-    await setPublicationBatchState(tx, { batchId: input.batchId, to: 'publishing' })
-    // 9. The append-only receipts; the ledger's only writer is this
-    // transaction.
-    for (const item of items) {
-      await insertPublicationItem(tx, {
-        batchId: input.batchId,
-        offerId: item.offerId,
-        offerVersionId: item.offerVersionId,
-        action: item.action,
-      })
-    }
-    await hooks.afterItemsWritten?.()
-    // 11. The pointer moves. A publish that replaces a different accepted
-    // version supersedes it first (zero rows fine — it may already be
-    // superseded); a withdrawal touches neither pointer key.
-    const now = new Date()
-    for (const item of items) {
-      if (item.action === 'publish') {
-        const pointer = await getPublishedPointer(tx, item.offerId)
-        if (pointer !== null && pointer.offerVersionId !== item.offerVersionId) {
-          await supersedeAcceptedVersion(tx, {
-            offerVersionId: pointer.offerVersionId,
-            decidedAt: now,
-          })
-        }
-        await upsertPublishedPointer(tx, {
-          offerId: item.offerId,
-          offerVersionId: item.offerVersionId as string,
-          batchId: input.batchId,
-        })
-      } else {
-        const withdrawn = await withdrawPublishedPointer(tx, {
-          offerId: item.offerId,
-          batchId: input.batchId,
-        })
-        if (!withdrawn) {
-          throw new NothingToWithdrawError(item.offerId)
-        }
-      }
-    }
-    await hooks.afterPointersMoved?.()
-    // 13. The batch is published.
-    await markPublicationBatchPublished(tx, { batchId: input.batchId, publishedAt: now })
-    // 14. The commit's receipt event.
-    const publishedOfferIds = items
-      .filter((item) => item.action === 'publish')
-      .map((item) => item.offerId)
-    const withdrawnOfferIds = items
-      .filter((item) => item.action === 'withdraw')
-      .map((item) => item.offerId)
-    await insertPublicationEvent(tx, {
-      id: newId(),
-      batchId: input.batchId,
-      eventType: 'publication.committed',
-      payload: {
-        batchId: input.batchId,
-        published: publishedOfferIds,
-        withdrawn: withdrawnOfferIds,
-      },
-    })
-    // 15. The outbox event rides the same transaction (core/ingest's
-    // exported appendOutboxEvent — the R7 barrel's own named consumer).
-    await appendOutboxEvent(tx, {
-      id: newId(),
-      eventType: 'publication.committed',
-      payload: {
-        batchId: input.batchId,
-        manifestHashHex: batch.manifestHashHex,
-        published: items
-          .filter((item) => item.action === 'publish')
-          .map((item) => ({ offerId: item.offerId, offerVersionId: item.offerVersionId })),
-        withdrawn: withdrawnOfferIds,
-      },
-      availableAt: new Date(),
-    })
-    // 16.
-    return {
-      batchId: input.batchId,
-      published: publishedOfferIds,
-      withdrawn: withdrawnOfferIds,
-      alreadyPublished: false,
-    }
+  return sql.begin(async (tx) => commitPublicationBatchTx(tx, input, hooks))
+}
+
+export interface InternalBatchPreflightSummary {
+  batchId: string
+  state: string
+  manifestHashHex: string
+  approvedBy: string | null
+  approvedAt: string | null
+  publishedAt: string | null
+  createdAt: string
+  version: number
+  itemCounts: {
+    total: number
+    publish: number
+    withdraw: number
+  }
+}
+
+export async function getInternalPublicationBatchPreflight(
+  sql: PublicationSql,
+  batchId: string
+): Promise<InternalBatchPreflightSummary | null> {
+  const summary = await getPublicationBatchSummary(sql, batchId)
+  if (summary === null) return null
+  const items = Array.isArray(summary.manifest)
+    ? (summary.manifest as Array<{ action?: string }>)
+    : []
+  let publish = 0
+  let withdraw = 0
+  for (const item of items) {
+    if (item?.action === 'publish') publish += 1
+    else if (item?.action === 'withdraw') withdraw += 1
+  }
+  return {
+    batchId: summary.batchId,
+    state: summary.state,
+    manifestHashHex: summary.manifestHashHex,
+    approvedBy: summary.approvedBy,
+    approvedAt: summary.approvedAt ? summary.approvedAt.toISOString() : null,
+    publishedAt: summary.publishedAt ? summary.publishedAt.toISOString() : null,
+    createdAt: summary.createdAt.toISOString(),
+    version: summary.version,
+    itemCounts: {
+      total: publish + withdraw,
+      publish,
+      withdraw,
+    },
+  }
+}
+
+export async function commitApprovedPublicationBatchIdempotent(
+  sql: PublicationSql,
+  input: {
+    idempotencyKey: string
+    route: string
+    requestBody: unknown
+    batchId: string
+    expectedManifestHashHex: string
+    runId?: string
+  }
+): Promise<{ status: number; body: PublicationCommitResult }> {
+  const requestHash = Buffer.from(
+    sha256Hex(input.route + '\n' + canonicalJson(input.requestBody)),
+    'hex'
+  )
+  const requestHashHex = requestHash.toString('hex')
+
+  const prior = await findIngestRequest(sql, {
+    clientId: CLIENT_ID_PIPELINE,
+    idempotencyKey: input.idempotencyKey,
   })
+  if (prior !== null) {
+    if (!digestsEqual(prior.requestHashHex, requestHashHex)) {
+      throw new IdempotencyConflictError(input.idempotencyKey)
+    }
+    return {
+      status: prior.responseStatus,
+      body: prior.responseBody as PublicationCommitResult,
+    }
+  }
+
+  try {
+    return await sql.begin(async (tx) => {
+      if (input.runId !== undefined) {
+        const run = await lockRun(tx, input.runId)
+        if (run === null) {
+          throw new RunNotFoundError(input.runId)
+        }
+        if (await hasQuarantine(tx, input.runId)) {
+          throw new RunQuarantinedError(input.runId)
+        }
+      }
+      const result = await commitPublicationBatchTx(tx, {
+        batchId: input.batchId,
+        expectedManifestHashHex: input.expectedManifestHashHex,
+      })
+      await insertIngestRequest(tx, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+        route: input.route,
+        body: input.requestBody,
+        responseStatus: 200,
+        responseBody: result,
+        runId: input.runId ?? null,
+      })
+      return { status: 200, body: result }
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      const stored = await findIngestRequest(sql, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+      })
+      if (stored !== null) {
+        if (!digestsEqual(stored.requestHashHex, requestHashHex)) {
+          throw new IdempotencyConflictError(input.idempotencyKey)
+        }
+        return {
+          status: stored.responseStatus,
+          body: stored.responseBody as PublicationCommitResult,
+        }
+      }
+    }
+    throw error
+  }
 }

@@ -1,5 +1,17 @@
 import { newId } from '../../domain'
+import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
+import { CampaignRevisionNotFoundError, getCampaignRevision } from '../campaigns'
+import { recordProviderCallWithCost, type ProviderCallStatus } from '../costs'
+import { findExtractionItemById } from '../extractions'
+import {
+  CLIENT_ID_PIPELINE,
+  IdempotencyConflictError,
+  findIngestRequest,
+  insertIngestRequest,
+} from '../ingest'
+import { findProductById } from '../products'
+import { findModelReleaseById } from '../releases'
 import {
   closeReviewTask,
   decideReviewTask,
@@ -10,16 +22,20 @@ import {
   DuplicateOpenTaskError,
   type ReviewActor,
 } from '../review'
+import { RunNotFoundError, RunQuarantinedError, findRun, hasQuarantine, lockRun } from '../runs'
 import {
   decideSuggestionRow,
   findProductCategoryState,
   findSuggestionByProduct,
+  findTaxonomyVersion,
   insertCategorySuggestionIfAbsent,
+  listCategories,
   updateProductCategorySlug,
   type CategorizationSql,
   type CategorizationSqlOrTx,
   type CategorizationTx,
   type CategorySuggestionRow,
+  type CategorySuggestionStatus,
 } from './repository'
 
 export class ProductNotFoundForCategoryError extends Error {
@@ -27,6 +43,38 @@ export class ProductNotFoundForCategoryError extends Error {
 
   constructor(productId: string) {
     super(`product ${productId} does not exist`)
+  }
+}
+
+export class InvalidTaxonomyError extends Error {
+  readonly name = 'InvalidTaxonomyError'
+
+  constructor(version: string) {
+    super(`taxonomy version ${version} does not exist`)
+  }
+}
+
+export class InvalidCategorySlugError extends Error {
+  readonly name = 'InvalidCategorySlugError'
+
+  constructor(slug: string, taxonomyVersion: string) {
+    super(`category slug ${slug} is not part of taxonomy ${taxonomyVersion}`)
+  }
+}
+
+export class CategoryTargetNotFoundError extends Error {
+  readonly name = 'CategoryTargetNotFoundError'
+
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export class CategoryReleaseNotFoundError extends Error {
+  readonly name = 'CategoryReleaseNotFoundError'
+
+  constructor(modelReleaseId: string) {
+    super(`model release ${modelReleaseId} does not exist`)
   }
 }
 
@@ -323,4 +371,286 @@ export async function leaveUncategorizedDecision(
   }
 
   return { decisionId }
+}
+
+export interface RecordCategorySuggestionsIdempotentInput {
+  idempotencyKey: string
+  route: string
+  requestBody: unknown
+  runId: string
+  revisionId?: string | null
+  modelReleaseId: string
+  taxonomyVersion?: string
+  providerCall: {
+    externalInteractionId?: string | null
+    status: ProviderCallStatus
+    inputTokens?: number
+    outputTokens?: number
+    thinkingTokens?: number
+    cachedInputTokens?: number
+    latencyMs?: number
+    estimatedCostUsd: number | null
+    pricingVersion: string
+  }
+  suggestions: Array<{
+    productId?: string | null
+    extractionItemId?: string | null
+    suggestedSlug: string
+    confidence: number
+    probabilities?: Record<string, number> | null
+  }>
+}
+
+export interface RecordedCategorySuggestionResult {
+  suggestionId: string
+  productId: string | null
+  extractionItemId: string | null
+  taxonomyVersion: string
+  suggestedSlug: string
+  confidence: number
+  lowConfidence: boolean
+  status: CategorySuggestionStatus
+  cached: boolean
+  reviewTaskOpened: boolean
+}
+
+export interface RecordCategorySuggestionsBatchResult {
+  providerCallId: string
+  results: RecordedCategorySuggestionResult[]
+}
+
+/**
+ * Idempotency-keyed batch recording of category suggestions + `provider_calls`
+ * + `cost_ledger`. Never mutates `app.products.category_slug`.
+ */
+export async function recordCategorySuggestionsIdempotent(
+  sql: CategorizationSql,
+  input: RecordCategorySuggestionsIdempotentInput
+): Promise<{ status: number; body: RecordCategorySuggestionsBatchResult }> {
+  const taxonomyVersion = input.taxonomyVersion ?? 'v0.4'
+  const requestHash = Buffer.from(
+    sha256Hex(input.route + '\n' + canonicalJson(input.requestBody)),
+    'hex'
+  )
+  const requestHashHex = requestHash.toString('hex')
+
+  const prior = await findIngestRequest(sql, {
+    clientId: CLIENT_ID_PIPELINE,
+    idempotencyKey: input.idempotencyKey,
+  })
+  if (prior !== null) {
+    if (!digestsEqual(prior.requestHashHex, requestHashHex)) {
+      throw new IdempotencyConflictError(input.idempotencyKey)
+    }
+    return {
+      status: prior.responseStatus,
+      body: prior.responseBody as RecordCategorySuggestionsBatchResult,
+    }
+  }
+
+  const [taxonomy, categories, run, quarantined, modelRel, revision] = await Promise.all([
+    findTaxonomyVersion(sql, taxonomyVersion),
+    listCategories(sql, taxonomyVersion),
+    findRun(sql, input.runId),
+    hasQuarantine(sql, input.runId),
+    findModelReleaseById(sql, input.modelReleaseId),
+    input.revisionId != null
+      ? getCampaignRevision(sql, input.revisionId)
+      : Promise.resolve(undefined),
+  ])
+
+  if (taxonomy === null) {
+    throw new InvalidTaxonomyError(taxonomyVersion)
+  }
+  const validSlugs = new Set(categories.map((c) => c.slug))
+  for (const s of input.suggestions) {
+    if (!validSlugs.has(s.suggestedSlug)) {
+      throw new InvalidCategorySlugError(s.suggestedSlug, taxonomyVersion)
+    }
+    if (s.productId == null && s.extractionItemId == null) {
+      throw new CategoryTargetNotFoundError(
+        'each category suggestion must specify productId or extractionItemId'
+      )
+    }
+  }
+  if (run === null) {
+    throw new RunNotFoundError(input.runId)
+  }
+  if (quarantined) {
+    throw new RunQuarantinedError(input.runId)
+  }
+  if (modelRel === null) {
+    throw new CategoryReleaseNotFoundError(input.modelReleaseId)
+  }
+  if (input.revisionId != null && revision === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+
+  // Validate referenced productIds and extractionItemIds exist before transaction.
+  const uniqueProductIds = [
+    ...new Set(input.suggestions.map((s) => s.productId).filter((id): id is string => id != null)),
+  ]
+  const uniqueItemIds = [
+    ...new Set(
+      input.suggestions.map((s) => s.extractionItemId).filter((id): id is string => id != null)
+    ),
+  ]
+  for (const pid of uniqueProductIds) {
+    if ((await findProductById(sql, pid)) === null) {
+      throw new CategoryTargetNotFoundError(`product ${pid} does not exist`)
+    }
+  }
+  for (const itemId of uniqueItemIds) {
+    if ((await findExtractionItemById(sql, itemId)) === null) {
+      throw new CategoryTargetNotFoundError(`extraction item ${itemId} does not exist`)
+    }
+  }
+
+  try {
+    return await sql.begin(async (tx) => {
+      const lockedRun = await lockRun(tx, input.runId)
+      if (lockedRun === null) {
+        throw new RunNotFoundError(input.runId)
+      }
+      if (await hasQuarantine(tx, input.runId)) {
+        throw new RunQuarantinedError(input.runId)
+      }
+
+      const { call } = await recordProviderCallWithCost(tx, {
+        runId: input.runId,
+        revisionId: input.revisionId ?? null,
+        capability: 'categorize_decision',
+        modelReleaseId: input.modelReleaseId,
+        externalInteractionId: input.providerCall.externalInteractionId ?? null,
+        status: input.providerCall.status,
+        inputTokens: input.providerCall.inputTokens,
+        outputTokens: input.providerCall.outputTokens,
+        thinkingTokens: input.providerCall.thinkingTokens,
+        cachedInputTokens: input.providerCall.cachedInputTokens,
+        latencyMs: input.providerCall.latencyMs,
+        estimatedCostUsd: input.providerCall.estimatedCostUsd,
+        pricingVersion: input.providerCall.pricingVersion,
+      })
+
+      const results: RecordedCategorySuggestionResult[] = []
+      for (const s of input.suggestions) {
+        const productId = s.productId ?? null
+        const extractionItemId = s.extractionItemId ?? null
+
+        let suggestion: CategorySuggestionRow | null = null
+        let cached = false
+        let reviewTaskOpened = false
+
+        if (productId !== null) {
+          const existing = await findSuggestionByProduct(tx, { productId, taxonomyVersion })
+          if (existing !== null) {
+            suggestion = existing
+            cached = true
+          }
+        }
+
+        if (suggestion === null) {
+          const inserted = await insertCategorySuggestionIfAbsent(tx, {
+            id: newId(),
+            productId,
+            extractionItemId,
+            taxonomyVersion,
+            suggestedSlug: s.suggestedSlug,
+            confidence: s.confidence,
+            probabilities: s.probabilities ?? null,
+            providerCallId: call.id,
+          })
+
+          if (inserted === null) {
+            const existing = await findSuggestionByProduct(tx, {
+              productId: productId as string,
+              taxonomyVersion,
+            })
+            if (existing === null) {
+              throw new Error(
+                `category suggestion for (${productId}, ${taxonomyVersion}) missing after conflict`
+              )
+            }
+            suggestion = existing
+            cached = true
+          } else {
+            suggestion = inserted
+            if (inserted.lowConfidence) {
+              const subjectType = productId !== null ? 'product' : 'extraction_item'
+              const subjectId = (productId ?? extractionItemId) as string
+              const existingTask = await findOpenReviewTask(tx, {
+                queue: 'category',
+                subjectType,
+                subjectId,
+              })
+              if (existingTask === null) {
+                try {
+                  await tx.savepoint(async (sp) => {
+                    await insertReviewTask(sp, {
+                      id: newId(),
+                      queue: 'category',
+                      subjectType,
+                      subjectId,
+                    })
+                  })
+                  reviewTaskOpened = true
+                } catch (error) {
+                  if ((error as { code?: string }).code !== '23505') {
+                    throw error
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        results.push({
+          suggestionId: suggestion.id,
+          productId: suggestion.productId,
+          extractionItemId: suggestion.extractionItemId,
+          taxonomyVersion: suggestion.taxonomyVersion,
+          suggestedSlug: suggestion.suggestedSlug,
+          confidence: suggestion.confidence,
+          lowConfidence: suggestion.lowConfidence,
+          status: suggestion.status,
+          cached,
+          reviewTaskOpened,
+        })
+      }
+
+      const body: RecordCategorySuggestionsBatchResult = {
+        providerCallId: call.id,
+        results,
+      }
+      await insertIngestRequest(tx, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+        route: input.route,
+        body: input.requestBody,
+        responseStatus: 201,
+        responseBody: body,
+        runId: input.runId,
+      })
+
+      return { status: 201, body }
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      const stored = await findIngestRequest(sql, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+      })
+      if (stored !== null) {
+        if (!digestsEqual(stored.requestHashHex, requestHashHex)) {
+          throw new IdempotencyConflictError(input.idempotencyKey)
+        }
+        return {
+          status: stored.responseStatus,
+          body: stored.responseBody as RecordCategorySuggestionsBatchResult,
+        }
+      }
+    }
+    throw error
+  }
 }
