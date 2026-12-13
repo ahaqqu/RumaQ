@@ -5,6 +5,8 @@ import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
+  OFFER_EXACT_PACKSHOT_WITH_BBOX,
+  OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_MEMBER_DUAL,
   OFFER_MEMBER_ONLY,
   OFFER_MISSING_IMAGE,
@@ -18,9 +20,11 @@ import { GUEST_STORE_KEY } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
 import { createAppRouter } from '../router'
 import { AppShellProvider, useAppShell } from './AppShellContext'
+import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
 import { ModalDialog } from './ModalDialog'
 import { OfferCard } from './OfferCard'
+import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
 import { ScopeBar } from './ScopeBar'
 import { StatePanel, StatusBanner } from './StatePanel'
@@ -382,5 +386,71 @@ describe('shared UI primitives', () => {
     }
     expect(stored.locale).toBe('en')
     expect(stored.retailerRegionId).toBe('01930000-0000-7000-8000-000000000102')
+  })
+
+  it('OfferCard and OfferTile render product.image, show illustrative disclaimer, and never fall back to brochure evidence', async () => {
+    const Wrapper = await createRouterWrapper()
+
+    const { rerender } = render(
+      <Wrapper>
+        <OfferCard offer={OFFER_EXACT_PACKSHOT_WITH_BBOX} />
+      </Wrapper>
+    )
+    const exactImg = screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })
+    expect(exactImg).toHaveAttribute('src', '/demo/products/sania-minyak-goreng-2l.webp')
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferCard offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent(
+      'Foto ilustrasi — mungkin berbeda dari produk asli'
+    )
+
+    // Product with image: null must render Package fallback even when offer.evidence[0].url exists
+    rerender(
+      <Wrapper>
+        <OfferCard offer={OFFER_SANIA} />
+      </Wrapper>
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Gambar tidak tersedia')).toBeInTheDocument()
+
+    // OfferTile also separates product.image and displays illustrative badge
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+  })
+
+  it('computePaddedCropBox adds 12% padding clamped to [0,1] and BrochureCropPreview hides for null bbox', () => {
+    expect(computePaddedCropBox(null)).toBeNull()
+    expect(computePaddedCropBox([0.5, 0.2, 0.3, 0.8])).toBeNull()
+    expect(computePaddedCropBox([0, 0, 1.2, 1])).toBeNull()
+
+    const padded = computePaddedCropBox([0.2, 0.2, 0.6, 0.6], 0.12)
+    expect(padded).not.toBeNull()
+    expect(padded!.crop[0]).toBeCloseTo(0.152, 4)
+    expect(padded!.crop[1]).toBeCloseTo(0.152, 4)
+    expect(padded!.crop[2]).toBeCloseTo(0.648, 4)
+    expect(padded!.crop[3]).toBeCloseTo(0.648, 4)
+
+    const { container, rerender } = render(
+      <BrochureCropPreview imageUrl="data:image/svg+xml;utf8,<svg/>" bbox={null} alt="crop" />
+    )
+    expect(container).toBeEmptyDOMElement()
+
+    rerender(
+      <BrochureCropPreview
+        imageUrl="data:image/svg+xml;utf8,<svg/>"
+        bbox={[0.2, 0.2, 0.6, 0.6]}
+        alt="crop"
+      />
+    )
+    expect(screen.getByTestId('brochure-crop-preview')).toBeInTheDocument()
   })
 })

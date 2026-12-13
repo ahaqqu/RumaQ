@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { OfferCard } from '../../components/OfferCard'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
@@ -26,6 +27,7 @@ import {
 export interface CampaignDetailSearch {
   view?: 'items' | 'brochure'
   page?: number
+  bbox?: string
 }
 
 export interface CampaignDetailPageProps {
@@ -66,6 +68,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
 
   const activeTab: 'items' | 'brochure' = search.view === 'brochure' ? 'brochure' : 'items'
   const activePageNo = search.page && search.page >= 1 ? search.page : 1
+  const parsedHighlightBbox = search.bbox
+    ? parseEvidenceBbox(search.bbox.split(',').map((s) => Number(s.trim())))
+    : null
 
   const updateViewSearch = (next: CampaignDetailSearch) => {
     void navigate({
@@ -74,6 +79,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       search: {
         ...(next.view === 'brochure' ? { view: 'brochure' as const } : {}),
         ...(next.page && next.page > 1 ? { page: next.page } : {}),
+        ...((next.bbox ?? search.bbox) ? { bbox: next.bbox ?? search.bbox } : {}),
       },
     })
   }
@@ -303,6 +309,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             officialSourceUrl={officialSourceUrl}
             activePageNo={activePageNo}
             onPageChange={(nextPageNo) => updateViewSearch({ view: 'brochure', page: nextPageNo })}
+            highlightBbox={parsedHighlightBbox}
           />
         </div>
       </div>

@@ -35,14 +35,18 @@ const SAMPLE_SVG_DATA_URI =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 440"><rect width="320" height="440" fill="#FAF6F0"/><rect x="16" y="16" width="288" height="72" rx="12" fill="#211C19"/><text x="32" y="58" fill="#FAF6F0" font-family="sans-serif" font-size="22" font-weight="700">Superindo Promo</text><rect x="24" y="112" width="272" height="140" rx="12" fill="#FFFFFF" stroke="#DFD3C3"/><text x="40" y="156" fill="#211C19" font-family="sans-serif" font-size="18" font-weight="700">Sania Minyak Goreng 2L</text><text x="40" y="206" fill="#980942" font-family="sans-serif" font-size="28" font-weight="800">Rp 34.900</text></svg>'
   )
 
-export function makeEvidence(shaSuffix: string, hasImage = true) {
+export function makeEvidence(
+  shaSuffix: string,
+  hasImage = true,
+  bbox: [number, number, number, number] | null = null
+) {
   return {
     sha256Hex: shaSuffix.padStart(64, '0'),
     url: hasImage ? SAMPLE_SVG_DATA_URI : null,
     mimeType: 'image/svg+xml',
     sourceUrl: 'https://www.superindo.co.id/promosi/promo-mingguan',
     attribution: 'Superindo Indonesia',
-    bbox: null,
+    bbox,
   }
 }
 
@@ -270,6 +274,52 @@ export const OFFER_SURABAYA = makeOffer({
   },
   prices: [{ basis: 'shelf', amount: '16500' }],
   regionIds: [FIXTURE_REGION_SBY_ID],
+})
+
+export const OFFER_EXACT_PACKSHOT_WITH_BBOX = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001011',
+  productId: '01930000-0000-7000-8000-000000002011',
+  product: {
+    id: '01930000-0000-7000-8000-000000002011',
+    name: 'Minyak Goreng Pouch',
+    brand: 'Sania',
+    sizeLabel: '2 L',
+    packLabel: 'Pouch',
+    variant: null,
+    categorySlug: 'minyak-goreng',
+    image: {
+      sha256Hex: 'd2'.padStart(64, '0'),
+      url: '/demo/products/sania-minyak-goreng-2l.webp',
+      mimeType: 'image/webp',
+      attribution: 'Open Food Facts',
+      kind: 'exact_packshot',
+    },
+  },
+  evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57])],
+})
+
+export const OFFER_ILLUSTRATIVE_WITH_BBOX = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001012',
+  productId: '01930000-0000-7000-8000-000000002012',
+  product: {
+    id: '01930000-0000-7000-8000-000000002012',
+    name: 'Ikan Fillet Pangasius/Dori',
+    brand: null,
+    sizeLabel: null,
+    packLabel: 'Pcs',
+    variant: null,
+    categorySlug: 'ikan-segar',
+    image: {
+      sha256Hex: 'd3'.padStart(64, '0'),
+      url: SAMPLE_SVG_DATA_URI,
+      mimeType: 'image/svg+xml',
+      attribution: 'Ilustrasi stok',
+      kind: 'illustrative_placeholder',
+    },
+  },
+  prices: [{ basis: 'member', amount: '12500' }],
+  memberRequired: true,
+  evidence: [makeEvidence('a2', true, [0.1, 0.2, 0.5, 0.6])],
 })
 
 export const CAMPAIGN_CURRENT: PublicCampaignSummaryDto = {

@@ -155,12 +155,11 @@ function WatchStateStrip({ state }: { state: WatchContentState }) {
   return null
 }
 
-/** Product image thumb: demo pack photo in fixture builds, brochure evidence in production. */
+/** Product image thumb: canonical product image or demo pack photo in fixture builds; never brochure page. */
 function OfferThumb({ offer, className }: { offer: PublicOfferDto; className?: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const evidence = offer.evidence.find((item) => item.url !== null) ?? null
   const demoImage = getDemoProductImage(offer.product.id)
-  const imageUrl = demoImage ?? evidence?.url ?? null
+  const imageUrl = offer.product.image?.url ?? demoImage ?? null
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
 
   return (

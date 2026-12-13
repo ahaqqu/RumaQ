@@ -8,6 +8,7 @@ import { renderPublicPage } from '../../entry-server'
 import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
+  OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_MEMBER_DUAL,
   OFFER_SANIA,
   getCatalogFixture,
@@ -570,5 +571,96 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const watchSection = watchHeading.closest('section') as HTMLElement
     expect(watchSection).toHaveTextContent('Sania')
     expect(watchSection).not.toHaveTextContent('Ultra Milk')
+  })
+
+  it('renders Option A dual proof links and illustrative badge on ProductDetailPage and hides crop when bbox is null', async () => {
+    const base = getCatalogFixture('one')
+    const detailWithBbox = {
+      status: 'current' as const,
+      product: OFFER_ILLUSTRATIVE_WITH_BBOX.product,
+      currentOffers: [OFFER_ILLUSTRATIVE_WITH_BBOX],
+      lastKnownValidUntilInclusive: OFFER_ILLUSTRATIVE_WITH_BBOX.validUntilInclusive,
+      meta: base.productDetail.meta,
+    }
+
+    const withBbox = renderCatalogRoute(`/products/${OFFER_ILLUSTRATIVE_WITH_BBOX.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(
+          publicProductQueryKey(OFFER_ILLUSTRATIVE_WITH_BBOX.product.id),
+          detailWithBbox
+        )
+      },
+    })
+
+    expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
+      'Foto ilustrasi — mungkin berbeda dari produk asli'
+    )
+    expect(
+      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Bukti produk dari potongan brosur/i })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByTestId(`offer-crop-preview-${OFFER_ILLUSTRATIVE_WITH_BBOX.offerId}`)
+    ).toBeInTheDocument()
+    withBbox.unmount()
+
+    // When evidence.bbox is null, crop proof is gracefully hidden
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+    expect(
+      await screen.findByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('renders tile highlight overlay in BrochureViewer when highlightBbox is set', () => {
+    const pages = [
+      {
+        pageId: 'p1',
+        pageNo: 1,
+        sha256Hex: 'a'.repeat(64),
+        url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        mimeType: 'image/svg+xml',
+        sourceUrl: 'https://www.superindo.co.id/promosi',
+        attribution: 'Superindo',
+      },
+    ]
+
+    const { rerender } = render(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={pages}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={1}
+        onPageChange={vi.fn()}
+        highlightBbox={[0.1, 0.2, 0.5, 0.6]}
+      />
+    )
+    expect(screen.getByTestId('brochure-tile-highlight')).toBeInTheDocument()
+
+    rerender(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={pages}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={1}
+        onPageChange={vi.fn()}
+        highlightBbox={null}
+      />
+    )
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
   })
 })

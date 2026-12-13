@@ -35,8 +35,9 @@ export function OfferCard({
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
 
-  const primaryEvidence = offer.evidence.find((e) => e.url !== null) ?? offer.evidence[0] ?? null
-  const imageUrl = primaryEvidence?.url ?? null
+  const productImage = offer.product.image ?? null
+  const imageUrl = productImage?.url ?? null
+  const isIllustrative = productImage?.kind === 'illustrative_placeholder'
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
   const showImage = Boolean(imageUrl) && failedImageUrl !== imageUrl
 
@@ -71,16 +72,26 @@ export function OfferCard({
           params={{ productId: offer.product.id }}
           className="group block rounded-xl focus-visible:outline-2"
         >
-          <div className="flex h-32 w-full items-center justify-center overflow-hidden rounded-xl bg-surface-2">
+          <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-xl bg-surface-2">
             {showImage && imageUrl ? (
-              <img
-                src={imageUrl}
-                alt={titleText}
-                loading="lazy"
-                decoding="async"
-                onError={() => setFailedImageUrl(imageUrl)}
-                className="h-full w-full object-contain"
-              />
+              <>
+                <img
+                  src={imageUrl}
+                  alt={titleText}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setFailedImageUrl(imageUrl)}
+                  className="h-full w-full object-contain"
+                />
+                {isIllustrative ? (
+                  <span
+                    data-testid="illustrative-photo-badge"
+                    className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-dark/80 px-2 py-0.5 text-center text-[10px] font-bold text-ink-on-dark"
+                  >
+                    {t('product.illustrativePhotoBadge')}
+                  </span>
+                ) : null}
+              </>
             ) : (
               <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
                 <Package className="h-7 w-7" aria-hidden="true" />

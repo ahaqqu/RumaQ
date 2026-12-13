@@ -1,0 +1,436 @@
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  ApiError,
+  apiRequest,
+  type JsonRequestBody,
+  type JsonSuccessResponse,
+  type QueryParams,
+} from './api-client'
+
+export type AdminReviewQueuesQuery = NonNullable<QueryParams<'/api/admin/review/queues', 'get'>>
+export type AdminReviewQueue = NonNullable<AdminReviewQueuesQuery['queue']>
+export type AdminQueueState = NonNullable<AdminReviewQueuesQuery['state']>
+
+export type AdminReviewQueuesDto = JsonSuccessResponse<'/api/admin/review/queues', 'get'>
+export type AdminQueueCountsDto = AdminReviewQueuesDto['counts']
+export type AdminQueueTaskSummaryDto = AdminReviewQueuesDto['tasks'][number]
+export type AdminTaskDetailDto = JsonSuccessResponse<'/api/admin/review/tasks/{taskId}', 'get'>
+export type AdminPublicationPreviewDto = NonNullable<
+  AdminTaskDetailDto['publicationBatch']
+>['preview']
+export type AdminImageCandidateDto = AdminTaskDetailDto['imageCandidates'][number]
+export type AdminIdentityCandidateDto = AdminTaskDetailDto['identityCandidates'][number]
+export type AdminAvailableCategoryDto = AdminTaskDetailDto['availableCategories'][number]
+
+export type AdminExtractionDecisionBody = JsonRequestBody<
+  '/api/admin/review/tasks/{taskId}/extraction-decision',
+  'post'
+>
+export type AdminExtractionDecisionResponse = JsonSuccessResponse<
+  '/api/admin/review/tasks/{taskId}/extraction-decision',
+  'post'
+>
+
+export type AdminIdentityDecisionBody = JsonRequestBody<
+  '/api/admin/review/tasks/{taskId}/identity-decision',
+  'post'
+>
+export type AdminIdentityDecisionResponse = JsonSuccessResponse<
+  '/api/admin/review/tasks/{taskId}/identity-decision',
+  'post'
+>
+
+export type AdminCategoryDecisionBody = JsonRequestBody<
+  '/api/admin/review/tasks/{taskId}/category-decision',
+  'post'
+>
+export type AdminCategoryDecisionResponse = JsonSuccessResponse<
+  '/api/admin/review/tasks/{taskId}/category-decision',
+  'post'
+>
+
+export type AdminManualImageUploadResponse = JsonSuccessResponse<
+  '/api/admin/products/{productId}/image',
+  'post'
+>
+
+export type AdminCompleteRevisionResponse = JsonSuccessResponse<
+  '/api/admin/campaigns/revisions/{revisionId}/complete',
+  'post'
+>
+
+export type AdminDraftBatchBody = JsonRequestBody<'/api/admin/publication-batches', 'post'>
+export type AdminDraftBatchResponse = JsonSuccessResponse<'/api/admin/publication-batches', 'post'>
+export type AdminApproveBatchResponse = JsonSuccessResponse<
+  '/api/admin/publication-batches/{batchId}/approve',
+  'post'
+>
+export type AdminCommitBatchResponse = JsonSuccessResponse<
+  '/api/admin/publication-batches/{batchId}/commit',
+  'post'
+>
+export type AdminSourceVisibilityBody = JsonRequestBody<
+  '/api/admin/sources/{storeSourceId}/visibility',
+  'post'
+>
+export type AdminSourceVisibilityResponse = JsonSuccessResponse<
+  '/api/admin/sources/{storeSourceId}/visibility',
+  'post'
+>
+export type AdminReviewTimeBody = JsonRequestBody<'/api/admin/review/time', 'post'>
+export type AdminReviewTimeResponse = JsonSuccessResponse<'/api/admin/review/time', 'post'>
+export type AdminRevisionReportDto = JsonSuccessResponse<
+  '/api/admin/campaigns/revisions/{revisionId}/report',
+  'get'
+>
+
+export const MAX_ADMIN_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
+export const ALLOWED_PRODUCT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+export type ImageFileValidationResult =
+  | { ok: true }
+  | { ok: false; reason: 'invalid_type' | 'too_large' }
+
+export function validateProductImageFile(file: File): ImageFileValidationResult {
+  const mime = file.type.toLowerCase()
+  const hasAllowedExtension = /\.(jpe?g|png|webp)$/i.test(file.name)
+  if (mime ? !ALLOWED_PRODUCT_IMAGE_TYPES.has(mime) : !hasAllowedExtension) {
+    return { ok: false, reason: 'invalid_type' }
+  }
+  if (file.size > MAX_ADMIN_PRODUCT_IMAGE_BYTES || file.size <= 0) {
+    return { ok: false, reason: 'too_large' }
+  }
+  return { ok: true }
+}
+
+export function adminQueuesQueryKey(params: {
+  queue?: AdminReviewQueue
+  state?: AdminQueueState
+  revisionId?: string
+  limit?: number
+}) {
+  return [
+    'admin',
+    'queues',
+    {
+      queue: params.queue ?? null,
+      state: params.state ?? 'open',
+      revisionId: params.revisionId ?? null,
+      limit: params.limit ?? null,
+    },
+  ] as const
+}
+
+export function adminQueuesQueryOptions(
+  params: {
+    queue?: AdminReviewQueue
+    state?: AdminQueueState
+    revisionId?: string
+    limit?: number
+  } = {}
+) {
+  return queryOptions<AdminReviewQueuesDto>({
+    queryKey: adminQueuesQueryKey(params),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/review/queues',
+        query: {
+          queue: params.queue,
+          state: params.state ?? 'open',
+          revisionId: params.revisionId,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
+export function adminTaskDetailQueryKey(taskId: string) {
+  return ['admin', 'task', taskId] as const
+}
+
+export function adminTaskDetailQueryOptions(taskId: string) {
+  return queryOptions<AdminTaskDetailDto>({
+    queryKey: adminTaskDetailQueryKey(taskId),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/review/tasks/{taskId}',
+        pathParams: { taskId },
+        signal,
+      }),
+  })
+}
+
+export function adminRevisionReportQueryKey(revisionId: string) {
+  return ['admin', 'report', revisionId] as const
+}
+
+export function adminRevisionReportQueryOptions(revisionId: string) {
+  return queryOptions<AdminRevisionReportDto>({
+    queryKey: adminRevisionReportQueryKey(revisionId),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/campaigns/revisions/{revisionId}/report',
+        pathParams: { revisionId },
+        signal,
+      }),
+  })
+}
+
+export async function uploadManualProductImage(input: {
+  productId: string
+  file: File
+  imageKind: 'exact_packshot' | 'illustrative_placeholder'
+  expectedVersion: number
+  sourceBrand?: string
+  attribution?: string
+  sourceUrl?: string
+  signal?: AbortSignal
+}): Promise<AdminManualImageUploadResponse> {
+  const form = new FormData()
+  form.set('file', input.file)
+  form.set('imageKind', input.imageKind)
+  form.set('expectedVersion', String(input.expectedVersion))
+  if (input.sourceBrand && input.sourceBrand.trim()) {
+    form.set('sourceBrand', input.sourceBrand.trim())
+  }
+  if (input.attribution && input.attribution.trim()) {
+    form.set('attribution', input.attribution.trim())
+  }
+  if (input.sourceUrl && input.sourceUrl.trim()) {
+    form.set('sourceUrl', input.sourceUrl.trim())
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`/api/admin/products/${encodeURIComponent(input.productId)}/image`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { accept: 'application/json' },
+      body: form,
+      signal: input.signal,
+    })
+  } catch (error) {
+    const offline =
+      typeof navigator !== 'undefined' && navigator.onLine === false
+        ? true
+        : error instanceof TypeError
+    throw new ApiError({
+      message: error instanceof Error ? error.message : 'Network request failed',
+      status: 0,
+      code: offline ? 'network_offline' : 'network_error',
+      isNetworkOffline: offline,
+    })
+  }
+
+  if (!response.ok) {
+    let code = `http_${response.status}`
+    let message = response.statusText || `HTTP ${response.status}`
+    try {
+      const data = (await response.json()) as { error?: string; message?: string }
+      if (typeof data.error === 'string' && data.error) code = data.error
+      if (typeof data.message === 'string' && data.message) message = data.message
+    } catch {
+      // Non-JSON error body; keep status info.
+    }
+    throw new ApiError({ status: response.status, code, message })
+  }
+
+  return (await response.json()) as AdminManualImageUploadResponse
+}
+
+export function useAdminInvalidate() {
+  const queryClient = useQueryClient()
+  return async (opts?: { taskId?: string; revisionId?: string }) => {
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'queues'] })
+    if (opts?.taskId) {
+      await queryClient.invalidateQueries({ queryKey: adminTaskDetailQueryKey(opts.taskId) })
+    }
+    if (opts?.revisionId) {
+      await queryClient.invalidateQueries({
+        queryKey: adminRevisionReportQueryKey(opts.revisionId),
+      })
+    }
+  }
+}
+
+export function useExtractionDecisionMutation(taskId: string, revisionId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminExtractionDecisionResponse, ApiError, AdminExtractionDecisionBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/tasks/{taskId}/extraction-decision',
+        pathParams: { taskId },
+        body,
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId, revisionId: revisionId ?? undefined })
+    },
+  })
+}
+
+export function useIdentityDecisionMutation(taskId: string, revisionId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminIdentityDecisionResponse, ApiError, AdminIdentityDecisionBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/tasks/{taskId}/identity-decision',
+        pathParams: { taskId },
+        body,
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId, revisionId: revisionId ?? undefined })
+    },
+  })
+}
+
+export function useCategoryDecisionMutation(taskId: string, revisionId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminCategoryDecisionResponse, ApiError, AdminCategoryDecisionBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/tasks/{taskId}/category-decision',
+        pathParams: { taskId },
+        body,
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId, revisionId: revisionId ?? undefined })
+    },
+  })
+}
+
+export function useManualProductImageMutation(taskId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminManualImageUploadResponse,
+    ApiError,
+    {
+      productId: string
+      file: File
+      imageKind: 'exact_packshot' | 'illustrative_placeholder'
+      expectedVersion: number
+      sourceBrand?: string
+    }
+  >({
+    mutationFn: (input) => uploadManualProductImage(input),
+    onSuccess: async () => {
+      await invalidate({ taskId: taskId ?? undefined })
+    },
+  })
+}
+
+export function useCompleteRevisionMutation(taskId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminCompleteRevisionResponse,
+    ApiError,
+    { revisionId: string; expectedVersion: number }
+  >({
+    mutationFn: ({ revisionId, expectedVersion }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/campaigns/revisions/{revisionId}/complete',
+        pathParams: { revisionId },
+        body: { expectedVersion },
+      }),
+    onSuccess: async (_, vars) => {
+      await invalidate({ taskId: taskId ?? undefined, revisionId: vars.revisionId })
+    },
+  })
+}
+
+export function useDraftPublicationBatchMutation(taskId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminDraftBatchResponse, ApiError, AdminDraftBatchBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/publication-batches',
+        body,
+      }),
+    onSuccess: async (_, vars) => {
+      await invalidate({ taskId: taskId ?? undefined, revisionId: vars.revisionId })
+    },
+  })
+}
+
+export function useApprovePublicationBatchMutation(taskId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminApproveBatchResponse,
+    ApiError,
+    { batchId: string; expectedVersion: number }
+  >({
+    mutationFn: ({ batchId, expectedVersion }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/publication-batches/{batchId}/approve',
+        pathParams: { batchId },
+        body: { expectedVersion },
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId: taskId ?? undefined })
+    },
+  })
+}
+
+export function useCommitPublicationBatchMutation(taskId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminCommitBatchResponse,
+    ApiError,
+    { batchId: string; expectedVersion: number; expectedManifestHashHex: string }
+  >({
+    mutationFn: ({ batchId, expectedVersion, expectedManifestHashHex }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/publication-batches/{batchId}/commit',
+        pathParams: { batchId },
+        body: { expectedVersion, expectedManifestHashHex },
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId: taskId ?? undefined })
+    },
+  })
+}
+
+export function useSourceVisibilityMutation() {
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminSourceVisibilityResponse,
+    ApiError,
+    { storeSourceId: string; publicVisibility: 'public' | 'hidden'; expectedVersion: number }
+  >({
+    mutationFn: ({ storeSourceId, publicVisibility, expectedVersion }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/sources/{storeSourceId}/visibility',
+        pathParams: { storeSourceId },
+        body: { publicVisibility, expectedVersion },
+      }),
+    onSuccess: async () => {
+      await invalidate()
+    },
+  })
+}
+
+export function useLogReviewTimeMutation() {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminReviewTimeResponse, ApiError, AdminReviewTimeBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/time',
+        body,
+      }),
+    onSuccess: async (_, vars) => {
+      await invalidate({ revisionId: vars.revisionId })
+    },
+  })
+}

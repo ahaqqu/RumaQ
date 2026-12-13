@@ -1,8 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { parseEvidenceBbox } from '../components/BrochureCropPreview'
 import {
   CampaignDetailPage,
   type CampaignDetailSearch,
 } from '../features/catalog/CampaignDetailPage'
+
+function parseBboxSearchParam(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const parts = raw.split(',').map((segment) => Number(segment.trim()))
+  const valid = parseEvidenceBbox(parts)
+  return valid ? valid.join(',') : undefined
+}
 
 function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
   const view = raw.view === 'brochure' ? 'brochure' : raw.view === 'items' ? 'items' : undefined
@@ -16,10 +24,12 @@ function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDet
     parsedPage !== undefined && Number.isInteger(parsedPage) && parsedPage >= 1
       ? parsedPage
       : undefined
+  const bbox = parseBboxSearchParam(raw.bbox)
 
   return {
     ...(view ? { view } : {}),
     ...(page ? { page } : {}),
+    ...(bbox ? { bbox } : {}),
   }
 }
 

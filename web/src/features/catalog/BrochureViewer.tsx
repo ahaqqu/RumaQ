@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Maximize2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ModalDialog } from '../../components/ModalDialog'
 import type { PublicCampaignDetailDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -16,6 +17,7 @@ export interface BrochureViewerProps {
   officialSourceUrl: string | null
   activePageNo: number
   onPageChange: (nextPageNo: number) => void
+  highlightBbox?: readonly number[] | null
 }
 
 /**
@@ -30,6 +32,7 @@ export function BrochureViewer({
   officialSourceUrl,
   activePageNo,
   onPageChange,
+  highlightBbox,
 }: BrochureViewerProps) {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
@@ -37,6 +40,7 @@ export function BrochureViewer({
 
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [zoomOpen, setZoomOpen] = useState(false)
+  const validBbox = parseEvidenceBbox(highlightBbox)
 
   const totalPages = pages.length
   const safeIndex = totalPages > 0 ? Math.min(Math.max(0, activePageNo - 1), totalPages - 1) : 0
@@ -156,14 +160,29 @@ export function BrochureViewer({
 
       <div className="flex min-h-[320px] items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
         {showImage && pageUrl ? (
-          <img
-            src={pageUrl}
-            alt={altText}
-            loading="lazy"
-            decoding="async"
-            onError={() => markFailed(pageUrl)}
-            className="max-h-[600px] w-full object-contain"
-          />
+          <div className="relative inline-block max-w-full">
+            <img
+              src={pageUrl}
+              alt={altText}
+              loading="lazy"
+              decoding="async"
+              onError={() => markFailed(pageUrl)}
+              className="block max-h-[600px] w-auto object-contain"
+            />
+            {validBbox ? (
+              <div
+                aria-hidden="true"
+                data-testid="brochure-tile-highlight"
+                className="pointer-events-none absolute rounded-md border-2 border-berry bg-berry/15 shadow-xs"
+                style={{
+                  left: `${validBbox[0] * 100}%`,
+                  top: `${validBbox[1] * 100}%`,
+                  width: `${(validBbox[2] - validBbox[0]) * 100}%`,
+                  height: `${(validBbox[3] - validBbox[1]) * 100}%`,
+                }}
+              />
+            ) : null}
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-ink-2">
             <BookOpen className="h-8 w-8 text-ink-3" aria-hidden="true" />
@@ -232,12 +251,26 @@ export function BrochureViewer({
             </button>
           </div>
           {showImage && pageUrl ? (
-            <div className="overflow-auto rounded-xl border border-line bg-surface-2 p-2">
-              <img
-                src={pageUrl}
-                alt={altText}
-                className="mx-auto max-h-[72dvh] w-auto object-contain"
-              />
+            <div className="overflow-auto rounded-xl border border-line bg-surface-2 p-2 text-center">
+              <div className="relative inline-block max-w-full">
+                <img
+                  src={pageUrl}
+                  alt={altText}
+                  className="mx-auto block max-h-[72dvh] w-auto object-contain"
+                />
+                {validBbox ? (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute rounded-md border-2 border-berry bg-berry/15 shadow-xs"
+                    style={{
+                      left: `${validBbox[0] * 100}%`,
+                      top: `${validBbox[1] * 100}%`,
+                      width: `${(validBbox[2] - validBbox[0]) * 100}%`,
+                      height: `${(validBbox[3] - validBbox[1]) * 100}%`,
+                    }}
+                  />
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>

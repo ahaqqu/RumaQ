@@ -7,13 +7,16 @@ import {
   Bookmark,
   Calendar,
   Check,
+  Crop,
   ExternalLink,
   Package,
   Plus,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
+import { ModalDialog } from '../../components/ModalDialog'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -45,6 +48,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture } = useAppShell()
   const [failedEvidenceUrls, setFailedEvidenceUrls] = useState<ReadonlySet<string>>(() => new Set())
+  const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
+  const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
@@ -119,6 +124,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
   const isNonCurrent = status !== 'current' || isStaleFixture
   const hasBrand = Boolean(product.brand && product.brand.trim().length > 0)
+  const productImageUrl = product.image?.url ?? null
+  const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
+  const isIllustrativeProductImage = product.image?.kind === 'illustrative_placeholder'
+  const productFullTitle = `${hasBrand ? `${product.brand} ` : ''}${product.name}`
   const descriptor = [product.sizeLabel, product.packLabel, product.variant]
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .join(' · ')
@@ -170,27 +179,57 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {/* Product Identity */}
       <header className="rounded-2xl border border-line-2 bg-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-2">
-            {hasCategory && product.categorySlug ? (
-              <span className="inline-flex rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
-                {formatCategorySlugLabel(product.categorySlug)}
-              </span>
-            ) : null}
-
-            <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[2rem]">
-              {hasBrand ? (
-                <>
-                  <span className="block font-sans text-base font-extrabold text-ink-2">
-                    {product.brand}{' '}
-                  </span>
-                  <span>{product.name}</span>
-                </>
+          <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
+              {showProductImage && productImageUrl ? (
+                <img
+                  src={productImageUrl}
+                  alt={productFullTitle}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setFailedProductImageUrl(productImageUrl)}
+                  className="h-full w-full object-contain"
+                />
               ) : (
-                product.name
+                <div className="flex flex-col items-center justify-center gap-1 px-2 text-center text-ink-3">
+                  <Package className="h-7 w-7" aria-hidden="true" />
+                  <span className="text-[11px] font-semibold">{t('common.imageUnavailable')}</span>
+                </div>
               )}
-            </h1>
+            </div>
 
-            {descriptor ? <p className="text-sm font-semibold text-ink-2">{descriptor}</p> : null}
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {hasCategory && product.categorySlug ? (
+                  <span className="inline-flex rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
+                    {formatCategorySlugLabel(product.categorySlug)}
+                  </span>
+                ) : null}
+                {showProductImage && isIllustrativeProductImage ? (
+                  <span
+                    data-testid="product-illustrative-badge"
+                    className="inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold-ink"
+                  >
+                    {t('product.illustrativePhotoBadge')}
+                  </span>
+                ) : null}
+              </div>
+
+              <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[2rem]">
+                {hasBrand ? (
+                  <>
+                    <span className="block font-sans text-base font-extrabold text-ink-2">
+                      {product.brand}{' '}
+                    </span>
+                    <span>{product.name}</span>
+                  </>
+                ) : (
+                  product.name
+                )}
+              </h1>
+
+              {descriptor ? <p className="text-sm font-semibold text-ink-2">{descriptor}</p> : null}
+            </div>
           </div>
 
           <button
@@ -267,6 +306,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               const primaryEvidence =
                 offer.evidence.find((e) => e.url !== null) ?? offer.evidence[0] ?? null
               const evidenceUrl = primaryEvidence?.url ?? null
+              const validBbox = parseEvidenceBbox(primaryEvidence?.bbox)
               const showEvidenceImg =
                 Boolean(evidenceUrl) && (!evidenceUrl || !failedEvidenceUrls.has(evidenceUrl))
               const inShopping = personal.isOfferInShopping(offer.offerId)
@@ -363,35 +403,84 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       <Link
                         to="/campaigns/$campaignId"
                         params={{ campaignId: offer.campaignId }}
-                        search={{ view: 'brochure', page: 1 }}
+                        search={{
+                          view: 'brochure',
+                          page: 1,
+                          ...(validBbox ? { bbox: validBbox.join(',') } : {}),
+                        }}
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
                       >
                         <BookOpen className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
                         <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
                       </Link>
+
+                      {validBbox && showEvidenceImg && evidenceUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setCropDialogOfferId(offer.offerId)}
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-berry-softer"
+                        >
+                          <Crop className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{t('product.brochureCropEvidence')}</span>
+                        </button>
+                      ) : null}
                     </div>
                   </div>
 
-                  {/* Evidence preview column */}
+                  {/* Evidence preview column (Option A: full brochure proof + optional bbox crop) */}
                   <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4 lg:col-span-5">
-                    <div className="flex h-44 items-center justify-center overflow-hidden rounded-lg bg-surface">
-                      {showEvidenceImg && evidenceUrl ? (
-                        <img
-                          src={evidenceUrl}
-                          alt={`${hasBrand ? `${product.brand} ` : ''}${product.name}`}
-                          loading="lazy"
-                          decoding="async"
-                          onError={() => markEvidenceFailed(evidenceUrl)}
-                          className="h-full w-full object-contain"
+                    {validBbox && showEvidenceImg && evidenceUrl ? (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                          {t('product.brochureCropEvidence')}
+                        </p>
+                        <BrochureCropPreview
+                          imageUrl={evidenceUrl}
+                          bbox={validBbox}
+                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
+                          className="max-h-40"
+                          testId={`offer-crop-preview-${offer.offerId}`}
                         />
-                      ) : (
-                        <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
-                          <Package className="h-7 w-7" aria-hidden="true" />
-                          <span className="text-xs font-semibold">
-                            {t('common.imageUnavailable')}
-                          </span>
-                        </div>
-                      )}
+                      </div>
+                    ) : null}
+
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                        {t('product.brochureProofTitle')}
+                      </p>
+                      <div className="flex h-44 items-center justify-center overflow-hidden rounded-lg bg-surface">
+                        {showEvidenceImg && evidenceUrl ? (
+                          <div className="relative inline-block h-full max-w-full">
+                            <img
+                              src={evidenceUrl}
+                              alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                              loading="lazy"
+                              decoding="async"
+                              onError={() => markEvidenceFailed(evidenceUrl)}
+                              className="h-full w-auto object-contain"
+                            />
+                            {validBbox ? (
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute rounded-sm border-2 border-berry bg-berry/15"
+                                style={{
+                                  left: `${validBbox[0] * 100}%`,
+                                  top: `${validBbox[1] * 100}%`,
+                                  width: `${(validBbox[2] - validBbox[0]) * 100}%`,
+                                  height: `${(validBbox[3] - validBbox[1]) * 100}%`,
+                                }}
+                              />
+                            ) : null}
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
+                            <Package className="h-7 w-7" aria-hidden="true" />
+                            <span className="text-xs font-semibold">
+                              {t('common.imageUnavailable')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {primaryEvidence?.sourceUrl ? (
@@ -405,6 +494,23 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                     ) : null}
+
+                    <ModalDialog
+                      open={cropDialogOfferId === offer.offerId}
+                      onClose={() => setCropDialogOfferId(null)}
+                      title={t('product.brochureCropZoomTitle')}
+                      description={t('product.brochureCropCaption')}
+                      className="max-w-xl"
+                    >
+                      {validBbox && showEvidenceImg && evidenceUrl ? (
+                        <BrochureCropPreview
+                          imageUrl={evidenceUrl}
+                          bbox={validBbox}
+                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
+                          className="max-h-[65dvh]"
+                        />
+                      ) : null}
+                    </ModalDialog>
                   </div>
                 </article>
               )
