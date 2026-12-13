@@ -91,6 +91,7 @@ export interface ExtractedPricedTile {
   notes: string | null
   evidenceBbox?: unknown
   box2d?: unknown
+  box_2d?: unknown
 }
 
 export interface ExtractedNoPriceRegion {
@@ -699,9 +700,11 @@ export function validateExtractedTile(
     forceQuarantine('missing_validity', reasonCode !== null)
   }
 
-  // 10. Evidence bounding box (normalized or Gemini 0..1000 box2d)
+  // 10. Evidence bounding box (normalized or Gemini 0..1000 box2d / box_2d)
   const evidenceBbox =
-    validateEvidenceBbox(tile.evidenceBbox) ?? box2dToEvidenceBbox(tile.box2d) ?? null
+    validateEvidenceBbox(tile.evidenceBbox) ??
+    box2dToEvidenceBbox(tile.box2d ?? tile.box_2d) ??
+    null
 
   if (disposition === 'accepted') {
     reasonCode = null
