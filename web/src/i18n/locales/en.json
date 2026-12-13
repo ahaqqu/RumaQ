@@ -380,6 +380,7 @@
     "retailerScopedAliasLabel": "Scope alias to this retailer",
     "inlineCategoryHeading": "Category suggestion (D3)",
     "acceptSuggestedCategoryChip": "Use suggested: {{slug}} ({{pct}}%)",
+    "deferToCategoryTab": "Defer to Category tab",
     "overrideCategoryLabel": "Override category",
     "categoryQueueNotice": "Confidence < 80% — flagged in Category tab with top-3 probabilities.",
     "imageCandidatesHeading": "Product image candidates (D2)",

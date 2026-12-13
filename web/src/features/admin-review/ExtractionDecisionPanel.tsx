@@ -177,6 +177,36 @@ export function ExtractionDecisionPanel({
       })
     }
 
+    let originalPrice: { amountIdr: number; referenceBasis: 'printed_original' } | null = null
+    if (draft.originalAmount.trim() !== '') {
+      const amount = Number(draft.originalAmount)
+      if (!Number.isInteger(amount) || amount < 0) {
+        setValidationError('Original price must be a non-negative integer.')
+        return
+      }
+      originalPrice = { amountIdr: amount, referenceBasis: 'printed_original' }
+    }
+
+    let quantityLimit: number | null = null
+    if (draft.quantityLimit.trim() !== '') {
+      const qty = Number(draft.quantityLimit)
+      if (!Number.isInteger(qty) || qty < 1) {
+        setValidationError('Quantity limit must be an integer >= 1.')
+        return
+      }
+      quantityLimit = qty
+    }
+
+    let multiBuyQuantity: number | null = null
+    if (draft.multiBuyQuantity.trim() !== '') {
+      const mbq = Number(draft.multiBuyQuantity)
+      if (!Number.isInteger(mbq) || mbq < 2) {
+        setValidationError('Multi-buy quantity must be an integer >= 2.')
+        return
+      }
+      multiBuyQuantity = mbq
+    }
+
     const edits: NonNullable<
       Extract<AdminExtractionDecisionBody, { decision: 'accept_tile' }>['edits']
     > = {
@@ -186,17 +216,10 @@ export function ExtractionDecisionPanel({
       ...(draft.validUntilInclusive.trim()
         ? { validUntilInclusive: draft.validUntilInclusive.trim() }
         : {}),
-      ...(draft.originalAmount.trim() !== ''
-        ? {
-            originalPrice: {
-              amountIdr: Number(draft.originalAmount),
-              referenceBasis: 'printed_original',
-            },
-          }
-        : { originalPrice: null }),
-      quantityLimit: draft.quantityLimit.trim() ? Number(draft.quantityLimit) : null,
-      multiBuyQuantity: draft.multiBuyQuantity.trim() ? Number(draft.multiBuyQuantity) : null,
-      multiBuyTotal: draft.multiBuyQuantity.trim() ? draft.multiBuyTotal : null,
+      originalPrice,
+      quantityLimit,
+      multiBuyQuantity,
+      multiBuyTotal: multiBuyQuantity !== null ? draft.multiBuyTotal : null,
       promoLabels: draft.promoLabels
         .split(',')
         .map((s) => s.trim())
@@ -215,28 +238,58 @@ export function ExtractionDecisionPanel({
 
   const handleSplitSubmit = () => {
     setValidationError(null)
-    const lines = splitLines
-      .filter((line) => line.name.trim().length > 0)
-      .map((line) => {
-        const prices: Array<{ basis: 'shelf' | 'member'; amountIdr: number }> = []
-        if (line.shelfAmount.trim() !== '') {
-          prices.push({ basis: 'shelf', amountIdr: Number(line.shelfAmount) })
+    const activeLines = splitLines.filter((line) => line.name.trim().length > 0)
+    const lines: Extract<AdminExtractionDecisionBody, { decision: 'split_tile' }>['lines'] = []
+
+    for (const line of activeLines) {
+      const prices: Array<{ basis: 'shelf' | 'member'; amountIdr: number }> = []
+      if (line.shelfAmount.trim() !== '') {
+        const shelf = Number(line.shelfAmount)
+        if (!Number.isInteger(shelf) || shelf < 0) {
+          setValidationError('Split shelf price must be a non-negative integer.')
+          return
         }
-        if (line.memberAmount.trim() !== '') {
-          prices.push({ basis: 'member', amountIdr: Number(line.memberAmount) })
+        prices.push({ basis: 'shelf', amountIdr: shelf })
+      }
+      if (line.memberAmount.trim() !== '') {
+        const member = Number(line.memberAmount)
+        if (!Number.isInteger(member) || member < 0) {
+          setValidationError('Split member price must be a non-negative integer.')
+          return
         }
-        return {
-          name: line.name.trim(),
-          brand: line.brand.trim() || null,
-          sizeRaw: line.sizeRaw.trim() || null,
-          sizeValue: line.sizeValue.trim() ? Number(line.sizeValue) : null,
-          sizeUnit: line.sizeUnit || null,
-          packCount: line.packCount.trim() ? Number(line.packCount) : 1,
-          packLabel: line.packLabel.trim() || null,
-          variant: line.variant.trim() || null,
-          prices,
+        prices.push({ basis: 'member', amountIdr: member })
+      }
+      let sizeValue: number | null = null
+      if (line.sizeValue.trim() !== '') {
+        const parsedSize = Number(line.sizeValue)
+        if (!Number.isFinite(parsedSize) || parsedSize <= 0) {
+          setValidationError('Split size value must be a positive number.')
+          return
         }
+        sizeValue = parsedSize
+      }
+      let packCount = 1
+      if (line.packCount.trim() !== '') {
+        const parsedPack = Number(line.packCount)
+        if (!Number.isInteger(parsedPack) || parsedPack < 1) {
+          setValidationError('Split pack count must be an integer >= 1.')
+          return
+        }
+        packCount = parsedPack
+      }
+
+      lines.push({
+        name: line.name.trim(),
+        brand: line.brand.trim() || null,
+        sizeRaw: line.sizeRaw.trim() || null,
+        sizeValue,
+        sizeUnit: line.sizeUnit || null,
+        packCount,
+        packLabel: line.packLabel.trim() || null,
+        variant: line.variant.trim() || null,
+        prices,
       })
+    }
 
     if (lines.length === 0 || lines.some((l) => l.prices.length === 0)) {
       setValidationError('Every split line requires a name and at least one price.')

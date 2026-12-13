@@ -380,6 +380,7 @@
     "retailerScopedAliasLabel": "Batasi alias ke peritel ini",
     "inlineCategoryHeading": "Saran kategori (D3)",
     "acceptSuggestedCategoryChip": "Gunakan saran: {{slug}} ({{pct}}%)",
+    "deferToCategoryTab": "Tinjau di tab Kategori",
     "overrideCategoryLabel": "Pilih kategori lain",
     "categoryQueueNotice": "Kepercayaan < 80% — ditandai untuk tab Kategori dengan 3 probabilitas teratas.",
     "imageCandidatesHeading": "Kandidat foto produk (D2)",

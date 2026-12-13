@@ -74,8 +74,8 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
   const [retailerScopedAlias, setRetailerScopedAlias] = useState(false)
   const [selectedImageCandidateId, setSelectedImageCandidateId] = useState<string | null>(null)
   const [categoryMode, setCategoryMode] = useState<
-    'accept_suggested' | 'set_category' | 'leave_uncategorized'
-  >(hasHighConfSuggestion ? 'accept_suggested' : 'leave_uncategorized')
+    'accept_suggested' | 'defer_to_category_tab' | 'set_category' | 'leave_uncategorized'
+  >(hasHighConfSuggestion ? 'accept_suggested' : 'defer_to_category_tab')
   const [overrideCategorySlug, setOverrideCategorySlug] = useState(
     suggestion?.suggestedSlug ?? detail.availableCategories[0]?.slug ?? ''
   )
@@ -89,7 +89,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
     setCreateAlias(true)
     setRetailerScopedAlias(false)
     setSelectedImageCandidateId(null)
-    setCategoryMode(hasHighConfSuggestion ? 'accept_suggested' : 'leave_uncategorized')
+    setCategoryMode(hasHighConfSuggestion ? 'accept_suggested' : 'defer_to_category_tab')
     setOverrideCategorySlug(suggestion?.suggestedSlug ?? detail.availableCategories[0]?.slug ?? '')
     setRejectReason('unidentifiable_product')
     setRejectNotes('')
@@ -118,7 +118,12 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
         ? { action: 'accept_suggested', categorySlug: suggestion.suggestedSlug }
         : categoryMode === 'set_category' && overrideCategorySlug
           ? { action: 'set_category', categorySlug: overrideCategorySlug }
-          : { action: 'leave_uncategorized' }
+          : categoryMode === 'leave_uncategorized'
+            ? { action: 'leave_uncategorized' }
+            : undefined
+
+    const parsedSizeValue = draft.sizeValue.trim() ? Number(draft.sizeValue) : null
+    const parsedPackCount = draft.packCount.trim() ? Number(draft.packCount) : 1
 
     onSubmit({
       decision: 'create_and_approve_product',
@@ -127,15 +132,18 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
         name: draft.name.trim(),
         brand: draft.brand.trim() || null,
         sizeLabel: draft.sizeLabel.trim() || null,
-        sizeValue: draft.sizeValue.trim() ? Number(draft.sizeValue) : null,
+        sizeValue:
+          parsedSizeValue !== null && Number.isFinite(parsedSizeValue) && parsedSizeValue > 0
+            ? parsedSizeValue
+            : null,
         sizeUnit: draft.sizeUnit || null,
-        packCount: draft.packCount.trim() ? Number(draft.packCount) : 1,
+        packCount: Number.isInteger(parsedPackCount) && parsedPackCount >= 1 ? parsedPackCount : 1,
         packLabel: draft.packLabel.trim() || null,
         form: draft.form.trim() || null,
         variant: draft.variant.trim() || null,
       },
       selectedImageCandidateId,
-      categoryDecision,
+      ...(categoryDecision !== undefined ? { categoryDecision } : {}),
       createAlias,
     })
   }
@@ -374,6 +382,20 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
 
             <button
               type="button"
+              aria-pressed={categoryMode === 'defer_to_category_tab'}
+              onClick={() => setCategoryMode('defer_to_category_tab')}
+              className={cn(
+                'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
+                categoryMode === 'defer_to_category_tab'
+                  ? 'border-berry bg-berry-soft text-berry-deep'
+                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+              )}
+            >
+              {t('admin.deferToCategoryTab')}
+            </button>
+
+            <button
+              type="button"
               aria-pressed={categoryMode === 'leave_uncategorized'}
               onClick={() => setCategoryMode('leave_uncategorized')}
               className={cn(
@@ -398,12 +420,12 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
                     setOverrideCategorySlug(val)
                     setCategoryMode('set_category')
                   } else {
-                    setCategoryMode('leave_uncategorized')
+                    setCategoryMode('defer_to_category_tab')
                   }
                 }}
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-xs font-semibold text-ink"
               >
-                <option value="">{t('admin.actionLeaveUncategorized')}</option>
+                <option value="">{t('admin.deferToCategoryTab')}</option>
                 {detail.availableCategories.map((cat) => (
                   <option key={cat.slug} value={cat.slug}>
                     {formatCategorySlugLabel(cat.slug)} ({cat.slug})

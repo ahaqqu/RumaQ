@@ -794,4 +794,84 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(reportEl).toHaveTextContent('120 / 30 / 10')
     expect(reportEl).toHaveTextContent('Unknown')
   })
+
+  it('defers < 0.80 category suggestion to Category tab by default (categoryDecision undefined) and keeps explicit leave_uncategorized separate', async () => {
+    const queues = makeBaseQueues()
+    const payloads: Array<Record<string, unknown>> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          return new Response(
+            JSON.stringify({
+              counts: queues.counts,
+              tasks: q ? queues.tasks.filter((t) => t.queue === q) : queues.tasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const base = makeTaskDetail(TASK_ID_ID)
+          return new Response(
+            JSON.stringify({
+              ...base,
+              categorySuggestion: {
+                id: '01930000-0000-7000-8000-000000009509',
+                taxonomyVersion: 'v0.4',
+                suggestedSlug: 'minyak-goreng',
+                confidence: 0.61,
+                lowConfidence: true,
+                probabilities: { 'minyak-goreng': 0.61, 'bumbu-masak': 0.25, 'ikan-segar': 0.14 },
+                status: 'pending',
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.endsWith('/identity-decision')) {
+          payloads.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>)
+          return new Response(
+            JSON.stringify({
+              decisionId: 'dec-id-low',
+              productId: 'prod-new',
+              offerVersionId: 'ov-1',
+              offerAccepted: true,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Identitas/i }))
+    const deferBtn = await screen.findByRole('button', { name: /Tinjau di tab Kategori/i })
+    expect(deferBtn).toHaveAttribute('aria-pressed', 'true')
+
+    // Default submit for < 0.80 suggestion omits categoryDecision so server hands off to Category tab
+    fireEvent.click(screen.getByRole('button', { name: /Buat\/setujui produk/i }))
+    await waitFor(() => expect(payloads).toHaveLength(1))
+    expect(payloads[0].categoryDecision).toBeUndefined()
+
+    // Explicit opt-out sends { action: 'leave_uncategorized' }
+    fireEvent.click(screen.getByRole('button', { name: /Biarkan tanpa kategori/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Buat\/setujui produk/i }))
+    await waitFor(() => expect(payloads).toHaveLength(2))
+    expect(payloads[1].categoryDecision).toEqual({ action: 'leave_uncategorized' })
+  })
 })
