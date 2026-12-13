@@ -1,0 +1,527 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, Clock, RefreshCw, ShieldAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { StatePanel, classifyApiError } from '../../components/StatePanel'
+import {
+  adminQueuesQueryOptions,
+  adminTaskDetailQueryOptions,
+  useCategoryDecisionMutation,
+  useExtractionDecisionMutation,
+  useIdentityDecisionMutation,
+  useLogReviewTimeMutation,
+  type AdminQueueState,
+  type AdminReviewQueue,
+} from '../../lib/admin-queries'
+import { ApiError } from '../../lib/api-client'
+import { cn } from '../../lib/cn'
+import { AdminRoleGate } from '../admin-concept/AdminRoleGate'
+import { SignInEntryCard } from '../auth/SignInEntryCard'
+import { CategoryDecisionPanel } from './CategoryDecisionPanel'
+import { ExtractionDecisionPanel } from './ExtractionDecisionPanel'
+import { IdentityDecisionPanel } from './IdentityDecisionPanel'
+import { LiveBrochurePane } from './LiveBrochurePane'
+import { PublicationAndOpsPanel } from './PublicationAndOpsPanel'
+
+const QUEUE_TABS: ReadonlyArray<{ id: AdminReviewQueue; labelKey: string }> = [
+  { id: 'coverage', labelKey: 'admin.tabCoverage' },
+  { id: 'extraction', labelKey: 'admin.tabExtraction' },
+  { id: 'identity', labelKey: 'admin.tabIdentity' },
+  { id: 'category', labelKey: 'admin.tabCategory' },
+  { id: 'publication', labelKey: 'admin.tabPublication' },
+]
+
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  const secs = seconds % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+function AdminReviewWorkbenchLive() {
+  const { t } = useTranslation()
+  const tabRefs = useRef<Partial<Record<AdminReviewQueue, HTMLButtonElement | null>>>({})
+
+  const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
+  const [queueState, setQueueState] = useState<AdminQueueState>('open')
+  const [selectedTaskByQueue, setSelectedTaskByQueue] = useState<
+    Partial<Record<AdminReviewQueue, string>>
+  >({})
+  const [showRawJson, setShowRawJson] = useState(false)
+  const [clearBbox, setClearBbox] = useState(false)
+
+  // Review timer state (POST /api/admin/review/time)
+  const [timerRunning, setTimerRunning] = useState(false)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [timerNotice, setTimerNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!timerRunning) return undefined
+    const id = window.setInterval(() => {
+      setElapsedSeconds((s) => s + 1)
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [timerRunning])
+
+  const queuesQuery = useQuery(adminQueuesQueryOptions({ queue: activeQueue, state: queueState }))
+
+  const tasks = queuesQuery.data?.tasks ?? []
+  const counts = queuesQuery.data?.counts
+  const selectedId = selectedTaskByQueue[activeQueue]
+  const activeSummary = tasks.find((entry) => entry.id === selectedId) ?? tasks[0] ?? null
+
+  const detailQuery = useQuery({
+    ...adminTaskDetailQueryOptions(activeSummary?.id ?? ''),
+    enabled: Boolean(activeSummary?.id),
+  })
+
+  const activeTaskId = detailQuery.data?.task.id ?? activeSummary?.id ?? ''
+  const activeRevisionId =
+    detailQuery.data?.campaignContext?.campaignRevisionId ??
+    activeSummary?.summary.campaignRevisionId ??
+    null
+
+  const [mirroredTaskKey, setMirroredTaskKey] = useState(activeTaskId)
+  if (activeTaskId !== mirroredTaskKey) {
+    setMirroredTaskKey(activeTaskId)
+    setClearBbox(false)
+    setShowRawJson(false)
+  }
+
+  const extractionMutation = useExtractionDecisionMutation(activeTaskId, activeRevisionId)
+  const identityMutation = useIdentityDecisionMutation(activeTaskId, activeRevisionId)
+  const categoryMutation = useCategoryDecisionMutation(activeTaskId, activeRevisionId)
+  const reviewTimeMutation = useLogReviewTimeMutation()
+
+  const activeMutationError =
+    extractionMutation.error ?? identityMutation.error ?? categoryMutation.error
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+      return
+    }
+    event.preventDefault()
+    const delta = event.key === 'ArrowRight' ? 1 : -1
+    const nextIndex = (currentIndex + delta + QUEUE_TABS.length) % QUEUE_TABS.length
+    const nextTabId = QUEUE_TABS[nextIndex].id
+    setActiveQueue(nextTabId)
+    tabRefs.current[nextTabId]?.focus()
+  }
+
+  const handleLogReviewTime = async () => {
+    if (!activeRevisionId) return
+    const duration = Math.max(1, elapsedSeconds)
+    setTimerNotice(null)
+    try {
+      await reviewTimeMutation.mutateAsync({
+        revisionId: activeRevisionId,
+        queue: activeQueue,
+        durationSeconds: duration,
+      })
+      setTimerNotice(`${duration}s (${activeQueue})`)
+      setElapsedSeconds(0)
+      setTimerRunning(false)
+    } catch {
+      // Error surfaced on reviewTimeMutation.error
+    }
+  }
+
+  // Handle 401 / 403 explicitly if /api/admin/* rejects session or role
+  if (queuesQuery.isError && queuesQuery.error instanceof ApiError) {
+    if (queuesQuery.error.status === 401) {
+      return <SignInEntryCard returnTo="/admin/review" />
+    }
+    if (queuesQuery.error.status === 403) {
+      return (
+        <section
+          role="alert"
+          className="rounded-2xl border border-danger/30 bg-danger-soft p-6 text-ink"
+        >
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-danger" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-danger">403</p>
+              <h1 className="font-display text-xl font-bold text-danger">
+                {t('admin.accessDeniedTitle')}
+              </h1>
+              <p className="text-sm text-ink">{t('admin.accessDeniedBody')}</p>
+            </div>
+          </div>
+        </section>
+      )
+    }
+  }
+
+  const detail = detailQuery.data ?? null
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
+            {t('admin.title')}
+          </h1>
+          <p className="text-sm text-ink-2">{t('admin.liveSubtitle')}</p>
+        </div>
+
+        {/* Review Timer + Queue State Controls */}
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line-2 bg-surface p-2.5">
+          <div className="flex items-center gap-2 px-2 text-xs">
+            <Clock className="h-4 w-4 text-berry-deep" aria-hidden="true" />
+            <span className="font-bold text-ink-2">{t('admin.reviewTimerLabel')}:</span>
+            <span
+              data-testid="live-admin-timer-value"
+              className="tabular-nums font-mono font-extrabold text-ink"
+            >
+              {formatElapsed(elapsedSeconds)}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setTimerRunning((r) => !r)}
+            className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2"
+          >
+            {timerRunning ? t('admin.timerPause') : t('admin.timerStart')}
+          </button>
+
+          <button
+            type="button"
+            disabled={!activeRevisionId || reviewTimeMutation.isPending}
+            onClick={() => void handleLogReviewTime()}
+            className="min-h-[44px] rounded-xl bg-dark px-3 text-xs font-bold text-ink-on-dark hover:bg-dark-2 disabled:opacity-50"
+          >
+            {t('admin.timerLogButton')}
+          </button>
+
+          {timerNotice ? (
+            <span className="rounded-lg bg-emerald-soft px-2 py-1 text-xs font-bold text-emerald-ink">
+              {timerNotice}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      {/* 5 Separate Queue Tabs with Live Open Counts + State Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div role="tablist" aria-label={t('admin.title')} className="flex flex-wrap gap-2">
+          {QUEUE_TABS.map((tab, index) => {
+            const selected = activeQueue === tab.id
+            const count = counts ? counts[tab.id] : 0
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el
+                }}
+                id={`live-admin-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`live-admin-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveQueue(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={cn(
+                  'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors',
+                  selected
+                    ? 'border-berry bg-berry text-white'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                <span>{t(tab.labelKey)}</span>
+                <span
+                  data-testid={`queue-count-${tab.id}`}
+                  className={cn(
+                    'tabular-nums rounded-full px-2 py-0.5 text-xs font-extrabold',
+                    selected ? 'bg-white/20 text-white' : 'bg-surface-2 text-ink-2'
+                  )}
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs">
+            <span className="font-bold text-ink-2">{t('admin.queueStateLabel')}</span>
+            <select
+              value={queueState}
+              onChange={(e) => setQueueState(e.target.value as AdminQueueState)}
+              className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
+            >
+              <option value="open">{t('admin.stateOpen')}</option>
+              <option value="decided">{t('admin.stateDecided')}</option>
+              <option value="all">{t('admin.stateAll')}</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => void queuesQuery.refetch()}
+            aria-label={t('admin.refreshQueue')}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Queue Panel */}
+      <div
+        id={`live-admin-panel-${activeQueue}`}
+        role="tabpanel"
+        aria-labelledby={`live-admin-tab-${activeQueue}`}
+        className="space-y-5"
+      >
+        {queuesQuery.isPending ? (
+          <StatePanel state="loading" skeletonCount={3} />
+        ) : queuesQuery.isError ? (
+          <StatePanel
+            state={classifyApiError(queuesQuery.error)}
+            onRetry={() => void queuesQuery.refetch()}
+          />
+        ) : tasks.length === 0 ? (
+          <div className="rounded-2xl border border-line-2 bg-surface p-6 text-center text-sm font-semibold text-ink-2">
+            {t('admin.queueEmpty')}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Task Switcher Strip */}
+            <div className="flex flex-wrap gap-2">
+              {tasks.map((entry) => {
+                const selected = entry.id === activeSummary?.id
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedTaskByQueue((prev) => ({ ...prev, [activeQueue]: entry.id }))
+                    }
+                    className={cn(
+                      'inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-xs',
+                      selected
+                        ? 'border-berry bg-berry-soft text-berry-deep'
+                        : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    )}
+                  >
+                    <span className="font-bold">{entry.summary.title}</span>
+                    <span className="text-[11px] font-semibold text-ink-3">
+                      {entry.summary.storeName ?? ''}
+                      {entry.summary.pageNo ? ` · P${entry.summary.pageNo}` : ''}
+                      {entry.summary.tileNo ? ` T${entry.summary.tileNo}` : ''} · v{entry.version}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {detailQuery.isPending ? (
+              <StatePanel state="loading" skeletonCount={2} />
+            ) : detailQuery.isError ? (
+              <StatePanel
+                state={classifyApiError(detailQuery.error)}
+                onRetry={() => void detailQuery.refetch()}
+              />
+            ) : detail ? (
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <LiveBrochurePane detail={detail} hideBboxPreview={clearBbox} />
+
+                <section className="flex flex-col gap-4 rounded-2xl border border-line-2 bg-surface p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-ink">
+                        {activeSummary?.summary.title ?? detail.task.id}
+                      </h2>
+                      <p className="text-xs font-semibold text-ink-3">
+                        {detail.task.subjectType} · v{detail.task.version} · {detail.task.state}
+                      </p>
+                    </div>
+
+                    {detail.extractionItem?.identityDisposition ? (
+                      <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink-2">
+                        {detail.extractionItem.identityDisposition}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* 409 Optimistic Concurrency Conflict Banner */}
+                  {activeMutationError?.status === 409 ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+                    >
+                      <span>{t('admin.versionConflictBanner')}</span>
+                      <button
+                        type="button"
+                        onClick={() => void detailQuery.refetch()}
+                        className="min-h-[36px] rounded-lg bg-danger px-2.5 text-white"
+                      >
+                        {t('admin.reloadTask')}
+                      </button>
+                    </div>
+                  ) : activeMutationError ? (
+                    <p
+                      role="alert"
+                      className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+                    >
+                      {activeMutationError.message}
+                    </p>
+                  ) : null}
+
+                  {/* Deterministic Validator Badges */}
+                  {detail.extractionItem &&
+                  (detail.extractionItem.validatorWarnings.length > 0 ||
+                    detail.sourceTile?.reasonCode) ? (
+                    <div className="space-y-1.5 rounded-xl border border-warn-ink/25 bg-warn-soft p-3">
+                      <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-warn-ink">
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{t('admin.validatorWarnings')}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {detail.sourceTile?.reasonCode ? (
+                          <code className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs font-bold text-danger">
+                            {detail.sourceTile.reasonCode}
+                          </code>
+                        ) : null}
+                        {detail.extractionItem.validatorWarnings.map((warn) => (
+                          <code
+                            key={warn}
+                            className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs font-bold text-warn-ink"
+                          >
+                            {warn}
+                          </code>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* On-demand Raw AI JSON vs Normalized Diff */}
+                  {detail.extractionItem || detail.rawExtraction ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
+                          {t('admin.rawVsNormalized')}
+                        </h3>
+                        {detail.rawExtraction ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowRawJson((v) => !v)}
+                            className="min-h-[36px] rounded-lg border border-line-control bg-surface px-2.5 text-xs font-bold text-ink hover:bg-surface-2"
+                          >
+                            {showRawJson ? t('admin.rawJsonHide') : t('admin.rawJsonToggle')}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div
+                        className={cn('grid grid-cols-1 gap-3', showRawJson && 'sm:grid-cols-2')}
+                      >
+                        {showRawJson && detail.rawExtraction ? (
+                          <pre
+                            tabIndex={0}
+                            data-testid="live-admin-raw-json"
+                            className="max-h-72 overflow-auto rounded-xl border border-line bg-dark p-3 text-xs text-ink-on-dark"
+                          >
+                            {detail.rawExtraction.rawOcrJson !== null
+                              ? JSON.stringify(detail.rawExtraction.rawOcrJson, null, 2)
+                              : (detail.rawExtraction.rawOcrText ?? '—')}
+                          </pre>
+                        ) : null}
+
+                        {detail.extractionItem ? (
+                          <dl className="space-y-1.5 rounded-xl border border-line bg-surface-2/70 p-3 text-xs">
+                            <div className="flex justify-between gap-2">
+                              <dt className="font-bold text-ink-2">rawName</dt>
+                              <dd className="font-mono font-semibold text-ink">
+                                {detail.extractionItem.rawName}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="font-bold text-ink-2">normalizedName</dt>
+                              <dd className="font-mono font-semibold text-ink">
+                                {detail.extractionItem.normalizedName}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="font-bold text-ink-2">brand</dt>
+                              <dd className="font-mono font-semibold text-ink">
+                                {detail.extractionItem.rawBrand ?? '—'} (
+                                {detail.extractionItem.normalizedBrand || '—'})
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="font-bold text-ink-2">size / pack</dt>
+                              <dd className="font-mono font-semibold text-ink">
+                                {detail.extractionItem.sizeRaw ?? '—'} ·{' '}
+                                {detail.extractionItem.packCount}×{' '}
+                                {detail.extractionItem.packLabel ?? '—'}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="font-bold text-ink-2">shelf / member / orig</dt>
+                              <dd className="font-mono font-semibold text-ink">
+                                {detail.extractionItem.shelfPriceIdr ?? '—'} /{' '}
+                                {detail.extractionItem.memberPriceIdr ?? '—'} /{' '}
+                                {detail.extractionItem.originalPriceIdr ?? '—'}
+                              </dd>
+                            </div>
+                          </dl>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Queue-specific Single-Task Decision Workbench */}
+                  {activeQueue === 'extraction' ? (
+                    <ExtractionDecisionPanel
+                      detail={detail}
+                      isPending={extractionMutation.isPending}
+                      clearBbox={clearBbox}
+                      onClearBboxChange={setClearBbox}
+                      onSubmit={(body) => extractionMutation.mutate(body)}
+                    />
+                  ) : null}
+
+                  {activeQueue === 'identity' ? (
+                    <IdentityDecisionPanel
+                      detail={detail}
+                      isPending={identityMutation.isPending}
+                      onSubmit={(body) => identityMutation.mutate(body)}
+                    />
+                  ) : null}
+
+                  {activeQueue === 'category' ? (
+                    <CategoryDecisionPanel
+                      detail={detail}
+                      isPending={categoryMutation.isPending}
+                      onSubmit={(body) => categoryMutation.mutate(body)}
+                    />
+                  ) : null}
+                </section>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* Operations, Revisions, Publication Batch & Report Panel */}
+        <PublicationAndOpsPanel
+          detail={detail}
+          fallbackRevisionId={activeRevisionId}
+          onConflictReload={() => void detailQuery.refetch()}
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Live Phase 5 /admin/review workspace gated by AdminRoleGate.
+ */
+export function LiveAdminReviewPage() {
+  return (
+    <AdminRoleGate returnTo="/admin/review">
+      <AdminReviewWorkbenchLive />
+    </AdminRoleGate>
+  )
+}

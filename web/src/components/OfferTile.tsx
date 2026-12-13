@@ -57,10 +57,12 @@ export function OfferTile({
   const { t, i18n } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
 
-  const evidence = offer.evidence.find((item) => item.url !== null) ?? null
-  // Fixture builds prefer a real pack photo; production keeps the brochure evidence.
+  const productImage = offer.product.image ?? null
+  // Canonical product packshot comes from product.image; fixture builds may use demo packshots.
+  // Never fall back to full brochure pages as product card thumbnails.
   const demoImage = getDemoProductImage(offer.product.id)
-  const imageUrl = demoImage ?? evidence?.url ?? null
+  const imageUrl = productImage?.url ?? demoImage ?? null
+  const isIllustrative = productImage?.kind === 'illustrative_placeholder'
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
   const showImage = Boolean(imageUrl) && failedImageUrl !== imageUrl
 
@@ -127,14 +129,25 @@ export function OfferTile({
       >
         <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
           {showImage && imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={`${offer.product.brand ?? ''} ${offer.product.name}`.trim()}
-              loading="lazy"
-              decoding="async"
-              onError={() => setFailedImageUrl(imageUrl)}
-              className="h-full w-full object-cover object-top"
-            />
+            <>
+              <img
+                src={imageUrl}
+                alt={`${offer.product.brand ?? ''} ${offer.product.name}`.trim()}
+                loading="lazy"
+                decoding="async"
+                onError={() => setFailedImageUrl(imageUrl)}
+                className="h-full w-full object-cover object-top"
+              />
+              {isIllustrative ? (
+                <span
+                  data-testid="illustrative-photo-badge"
+                  title={t('product.illustrativePhotoBadge')}
+                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-[10px] font-bold text-ink-on-dark"
+                >
+                  {t('product.illustrativePhotoShort')}
+                </span>
+              ) : null}
+            </>
           ) : (
             <span className="grid h-full w-full place-items-center text-ink-3">
               <Package className="h-8 w-8" aria-hidden="true" />
