@@ -20,7 +20,7 @@ import { insertProduct } from '../products'
 import { commitPublicationBatch, listCurrentOffers } from '../publication'
 import { registerModelRelease, registerPipelineRelease, registerPromptVersion } from '../releases'
 import { insertRun } from '../runs'
-import { ingestPageExtraction } from './index'
+import { ingestPageExtraction, ingestPageExtractionIdempotent } from './index'
 
 let fake: FakeS3
 let storage: StoragePort
@@ -794,5 +794,131 @@ describePg('#766 real-PG17 offline proofs & extraction ingestion', () => {
     expect(ov.reference_amount).toBeNull()
     expect(ov.multi_buy?.quantity).toBe(1)
     expect(ov.quantity_limit_detail?.maxQty).toBe(0)
+  })
+
+  test('Regression (box_2d): ingesting rawText with snake_case box_2d persists evidence_bbox on app.source_tiles even when parsedPayload differs or is omitted', async () => {
+    const db = pgDb()
+    const rawTile = {
+      name: 'SANIA MINYAK GORENG PCH 2L',
+      brand: 'SANIA',
+      size: { raw: '2L', value: 2, unit: 'L' },
+      pack: 'pch',
+      form: 'liquid',
+      variant: null,
+      priceRoles: [
+        {
+          basis: 'shelf',
+          amountIdr: 34900,
+          literalPriceText: 'Rp/pch 34.900',
+          perUnitBasis: null,
+        },
+      ],
+      memberPrice: null,
+      originalPrice: {
+        amountIdr: 48900,
+        literalPriceText: '48.900',
+        referenceBasis: 'printed_original',
+      },
+      promoConditions: {
+        promoLabels: ['SUPER PROMO'],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: {
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+        literalText: '3 - 9 Desember 2026',
+        source: 'page_header',
+      },
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: null,
+      box_2d: [100, 200, 300, 400],
+    }
+    const rawPayload = {
+      printedPageValidity: null,
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [rawTile],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+    const rawText = JSON.stringify(rawPayload)
+    const rawBytes = new TextEncoder().encode(rawText)
+
+    // Case 1: parsedPayload omitted
+    const fxOmitted = await setupExtractionFixtures(db, { discoveredTiles: 1 })
+    const resOmitted = await ingestPageExtractionIdempotent(db.app, storage, {
+      idempotencyKey: `box2d-omitted-${newId()}`,
+      route: `/internal/v1/campaigns/revisions/${fxOmitted.campaign.revisionId}/pages/1/extractions`,
+      requestBody: { rawText, parseStatus: 'parsed' },
+      runId: fxOmitted.runId,
+      revisionId: fxOmitted.campaign.revisionId,
+      pageNo: 1,
+      promptVersionId: fxOmitted.promptVersion.id,
+      modelReleaseId: fxOmitted.modelRelease.id,
+      pipelineReleaseId: fxOmitted.pipelineRelease.id,
+      rawResponseBytes: rawBytes,
+      clientParseStatus: 'parsed',
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.01,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+    expect(resOmitted.status).toBe(201)
+    expect(resOmitted.body.parseStatus).toBe('parsed')
+    expect(resOmitted.body.tilesProcessed).toBe(1)
+
+    const [omittedTile] = await db.readonly`
+      select evidence_bbox
+      from app.source_tiles
+      where id = ${resOmitted.body.items[0]!.sourceTileId}::uuid`
+    expect((omittedTile as { evidence_bbox: number[] | null }).evidence_bbox).toEqual([
+      0.2, 0.1, 0.4, 0.3,
+    ])
+
+    // Case 2: parsedPayload provided with differing bbox (authoritative rawText still wins)
+    const fxDiffering = await setupExtractionFixtures(db, { discoveredTiles: 1 })
+    const differingPayload = {
+      ...rawPayload,
+      regions: {
+        ...rawPayload.regions,
+        pricedTiles: [{ ...rawTile, box_2d: undefined, evidenceBbox: [0.5, 0.5, 0.9, 0.9] }],
+      },
+    }
+    const resDiffering = await ingestPageExtractionIdempotent(db.app, storage, {
+      idempotencyKey: `box2d-differing-${newId()}`,
+      route: `/internal/v1/campaigns/revisions/${fxDiffering.campaign.revisionId}/pages/1/extractions`,
+      requestBody: { rawText, parseStatus: 'parsed', parsedPayload: differingPayload },
+      runId: fxDiffering.runId,
+      revisionId: fxDiffering.campaign.revisionId,
+      pageNo: 1,
+      promptVersionId: fxDiffering.promptVersion.id,
+      modelReleaseId: fxDiffering.modelRelease.id,
+      pipelineReleaseId: fxDiffering.pipelineRelease.id,
+      rawResponseBytes: rawBytes,
+      clientParseStatus: 'parsed',
+      parsedPayload: differingPayload,
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.01,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+    expect(resDiffering.status).toBe(201)
+    expect(resDiffering.body.parseStatus).toBe('parsed')
+    expect(resDiffering.body.tilesProcessed).toBe(1)
+
+    const [differingTile] = await db.readonly`
+      select evidence_bbox
+      from app.source_tiles
+      where id = ${resDiffering.body.items[0]!.sourceTileId}::uuid`
+    expect((differingTile as { evidence_bbox: number[] | null }).evidence_bbox).toEqual([
+      0.2, 0.1, 0.4, 0.3,
+    ])
   })
 })

@@ -419,6 +419,38 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     expect(box2dToEvidenceBbox([null, 0, 500, 500])).toBeNull()
   })
 
+  test('validateExtractedTile converts snake_case box_2d and preserves precedence evidenceBbox > box2d > box_2d', () => {
+    const fromSnakeCase = validateExtractedTile(baseTile({ box_2d: [100, 200, 300, 400] }), {
+      printedPageValidity: null,
+    })
+    expect(fromSnakeCase.evidenceBbox).toEqual([0.2, 0.1, 0.4, 0.3])
+
+    const box2dOverSnakeCase = validateExtractedTile(
+      baseTile({ box2d: [100, 200, 300, 400], box_2d: [500, 500, 800, 800] }),
+      { printedPageValidity: null }
+    )
+    expect(box2dOverSnakeCase.evidenceBbox).toEqual([0.2, 0.1, 0.4, 0.3])
+
+    const evidenceBboxOverAll = validateExtractedTile(
+      baseTile({
+        evidenceBbox: [0.05, 0.15, 0.25, 0.35],
+        box2d: [100, 200, 300, 400],
+        box_2d: [500, 500, 800, 800],
+      }),
+      { printedPageValidity: null }
+    )
+    expect(evidenceBboxOverAll.evidenceBbox).toEqual([0.05, 0.15, 0.25, 0.35])
+
+    const invalidEvidenceFallbackToSnakeCase = validateExtractedTile(
+      baseTile({
+        evidenceBbox: [0.5, 0.2, 0.5, 0.8],
+        box_2d: [100, 200, 300, 400],
+      }),
+      { printedPageValidity: null }
+    )
+    expect(invalidEvidenceFallbackToSnakeCase.evidenceBbox).toEqual([0.2, 0.1, 0.4, 0.3])
+  })
+
   test('parseExtractionResponse distinguishes invalid_json, schema_failed, and parsed', () => {
     expect(parseExtractionResponse('{not json').status).toBe('invalid_json')
     expect(parseExtractionResponse(JSON.stringify({ pageType: 'product_grid' })).status).toBe(
