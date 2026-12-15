@@ -62,7 +62,7 @@ export function buildWebApiApp({
   // is bearer-token and mounts nothing.
   app.use(sameOriginMutations({ publicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
-  app.route('/', accountRoutes({ sql, provider, redirectUri, publicEvidenceBaseUrl }))
+  app.route('/', accountRoutes({ log, sql, provider, redirectUri, publicEvidenceBaseUrl }))
   app.route('/', adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
     app.route('/', webRoutes({ sql, webDistDir, log, publicEvidenceBaseUrl }))

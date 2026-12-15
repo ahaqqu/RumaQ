@@ -99,17 +99,19 @@ describePg('the session spine, lived as rumaq_app', () => {
   const db = () => pgDb()
   let app: ReturnType<typeof buildWebApiApp>
   let issuer: FakeOidcIssuer
+  let provider: ProviderPort
 
   beforeAll(async () => {
     // The route tests drive the real openid-client adapter against the
     // loopback fake issuer (the graduated spike): the full sign-in flow,
     // PKCE S256 and the nonce included, through the built app.
     issuer = await startFakeOidcIssuer()
+    provider = await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID })
     app = buildWebApiApp({
       log: createLogger({ level: 'error', service: 'accounts-test' }),
       ready: async () => readyReport(),
       sql: db().app,
-      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      provider,
       redirectUri: 'http://rumaq.test/account/callback',
     })
   })
@@ -417,6 +419,66 @@ describePg('the session spine, lived as rumaq_app', () => {
     )
     expect(forged.status).toBe(400)
     expect(await forged.json()).toEqual({ error: 'sign_in_failed' })
+  })
+
+  test('the routes: a failed exchange logs the cause once, as primitives only', async () => {
+    const lines: string[] = []
+    const loggingApp = buildWebApiApp({
+      log: createLogger({
+        level: 'info',
+        service: 'accounts-test',
+        write: (line) => lines.push(line),
+      }),
+      ready: async () => readyReport(),
+      sql: db().app,
+      provider,
+      redirectUri: 'http://rumaq.test/account/callback',
+    })
+    const signin = await loggingApp.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    // The provider's token-endpoint rejection, not the library's own
+    // fail-closed validation (the neighbouring iss test covers that): the
+    // browser hop yields a real code with the original iss parameter, the
+    // code is tampered before the callback, so the exchange reaches the
+    // token endpoint and the fake issuer answers invalid_grant (RFC 6749)
+    // for the code it never bound to this PKCE verifier. The response
+    // stays the documented byte-identical 400, and the swallowed cause is
+    // logged exactly once — the stable event name plus the error's name,
+    // code and message, nothing else from the object.
+    const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+    const callbackUrl = new URL(browserHop.headers.get('location') as string)
+    const tamperedCode = `${callbackUrl.searchParams.get('code') ?? ''}-tampered`
+    callbackUrl.searchParams.set('code', tamperedCode)
+    const rejected = await loggingApp.request(
+      `http://rumaq.test/account/callback${callbackUrl.search}`,
+      { headers: { cookie: txCookie } }
+    )
+    expect(rejected.status).toBe(400)
+    expect(rejected.headers.get('cache-control')).toBe('no-store')
+    expect(await rejected.json()).toEqual({ error: 'sign_in_failed' })
+    const warns = lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.level === 'warn')
+    expect(warns).toHaveLength(1)
+    expect(warns[0].msg).toBe('account sign-in: the provider rejected the code exchange')
+    expect(warns[0].event).toBe('account_oidc_code_exchange_failed')
+    expect(warns[0].errorName).toBe('ResponseBodyError')
+    expect(warns[0].errorCode).toBe('OAUTH_RESPONSE_BODY_ERROR')
+    expect(typeof warns[0].errorMessage).toBe('string')
+    expect((warns[0].errorMessage as string).length).toBeGreaterThan(0)
+    // The error object is never serialized or spread: no body, no cause,
+    // no status, no provider error code — and neither the authorization
+    // code sent to the token endpoint, nor a token string, nor the
+    // provider's invalid_grant body ever reach the log line.
+    expect(warns[0]).not.toHaveProperty('body')
+    expect(warns[0]).not.toHaveProperty('cause')
+    expect(warns[0]).not.toHaveProperty('status')
+    expect(warns[0]).not.toHaveProperty('error')
+    const logged = lines.join('\n')
+    expect(logged).not.toContain(tamperedCode)
+    expect(logged).not.toContain('fake-issuer-access-token')
+    expect(logged).not.toContain('invalid_grant')
   })
 
   test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {

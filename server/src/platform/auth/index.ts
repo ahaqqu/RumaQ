@@ -1,8 +1,9 @@
 // The OIDC provider port (design decision 23): the provider library
 // sits behind this interface and nothing else in the server names one
 // (architecture R14 pins openid-client to platform/auth). No refresh
-// token is ever stored: AutQ issues none to interactive clients ("an ID
-// token and nothing else"), and Phase 2 has no use for one. The fake for
+// token is ever stored, and Phase 2 has no use for one: AutQ's token
+// response carries an opaque access_token and token_type beside the ID
+// token, and RumaQ reads only the ID token's claims. The fake for
 // tests lives in test-support; the openid-client adapter is
 // platform/auth/oidc.ts (plan-R5 PR-2).
 
