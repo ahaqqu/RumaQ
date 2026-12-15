@@ -45,6 +45,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Design prototypes under public/prototypes/ plus the gallery page
+        // ship as served-on-demand static assets — they must not enter the
+        // precache manifest, or every client precaches ~600 KB of demos on
+        // its next service-worker update.
+        globIgnores: ['prototypes.html', 'prototypes/**'],
         // Serve the app shell for navigations, online or not: a separate
         // offline fallback here would make EVERY hard navigation (direct URL,
         // refresh) show it once the SW is active. Offline UX is handled
