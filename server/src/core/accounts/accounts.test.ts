@@ -437,13 +437,21 @@ describePg('the session spine, lived as rumaq_app', () => {
     const signin = await loggingApp.request('http://rumaq.test/account/signin')
     const txCookie = signin.headers.get('set-cookie') ?? ''
     const authorize = new URL(signin.headers.get('location') ?? '')
-    const state = authorize.searchParams.get('state') ?? ''
-    // The fake issuer answers invalid_grant for a code it never issued:
-    // the response stays the documented byte-identical 400, and the
-    // swallowed cause is logged exactly once — the stable event name plus
-    // the error's name, code and message, nothing else from the object.
+    // The provider's token-endpoint rejection, not the library's own
+    // fail-closed validation (the neighbouring iss test covers that): the
+    // browser hop yields a real code with the original iss parameter, the
+    // code is tampered before the callback, so the exchange reaches the
+    // token endpoint and the fake issuer answers invalid_grant (RFC 6749)
+    // for the code it never bound to this PKCE verifier. The response
+    // stays the documented byte-identical 400, and the swallowed cause is
+    // logged exactly once — the stable event name plus the error's name,
+    // code and message, nothing else from the object.
+    const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+    const callbackUrl = new URL(browserHop.headers.get('location') as string)
+    const tamperedCode = `${callbackUrl.searchParams.get('code') ?? ''}-tampered`
+    callbackUrl.searchParams.set('code', tamperedCode)
     const rejected = await loggingApp.request(
-      `http://rumaq.test/account/callback?code=issuer-rejects-this-code&state=${state}`,
+      `http://rumaq.test/account/callback${callbackUrl.search}`,
       { headers: { cookie: txCookie } }
     )
     expect(rejected.status).toBe(400)
@@ -455,18 +463,22 @@ describePg('the session spine, lived as rumaq_app', () => {
     expect(warns).toHaveLength(1)
     expect(warns[0].msg).toBe('account sign-in: the provider rejected the code exchange')
     expect(warns[0].event).toBe('account_oidc_code_exchange_failed')
-    expect(warns[0].errorName).toBe('ClientError')
-    expect(warns[0].errorCode).toBe('OAUTH_INVALID_RESPONSE')
+    expect(warns[0].errorName).toBe('ResponseBodyError')
+    expect(warns[0].errorCode).toBe('OAUTH_RESPONSE_BODY_ERROR')
     expect(typeof warns[0].errorMessage).toBe('string')
     expect((warns[0].errorMessage as string).length).toBeGreaterThan(0)
-    // The error object is never serialized or spread: no body, no cause —
-    // and the authorization code, a token string or the provider's error
-    // body never reach the log line.
+    // The error object is never serialized or spread: no body, no cause,
+    // no status, no provider error code — and neither the authorization
+    // code sent to the token endpoint, nor a token string, nor the
+    // provider's invalid_grant body ever reach the log line.
     expect(warns[0]).not.toHaveProperty('body')
     expect(warns[0]).not.toHaveProperty('cause')
-    expect(lines.join('\n')).not.toContain('issuer-rejects-this-code')
-    expect(lines.join('\n')).not.toContain('fake-issuer-access-token')
-    expect(lines.join('\n')).not.toContain('invalid_grant')
+    expect(warns[0]).not.toHaveProperty('status')
+    expect(warns[0]).not.toHaveProperty('error')
+    const logged = lines.join('\n')
+    expect(logged).not.toContain(tamperedCode)
+    expect(logged).not.toContain('fake-issuer-access-token')
+    expect(logged).not.toContain('invalid_grant')
   })
 
   test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {
