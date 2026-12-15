@@ -5,7 +5,9 @@ import type { ProviderPort } from './index'
 // plan-R5 PR-2). Every call spelling is the spike-verified 6.9.1 API
 // (plan-R5 amendment A2; spike-r5-oidc.ts). No refresh token is
 // requested or stored: scope is 'openid' alone and only the id_token's
-// claims are read — AutQ issues an ID token and nothing else.
+// claims are read — AutQ answers a conformant token response (an opaque
+// access_token and token_type beside the ID token); RumaQ reads nothing
+// else from it.
 //
 // The loopback-HTTP exception exists for the tests only: a plain-HTTP
 // issuer on a loopback address needs the library's

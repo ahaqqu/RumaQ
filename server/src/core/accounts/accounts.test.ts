@@ -99,17 +99,19 @@ describePg('the session spine, lived as rumaq_app', () => {
   const db = () => pgDb()
   let app: ReturnType<typeof buildWebApiApp>
   let issuer: FakeOidcIssuer
+  let provider: ProviderPort
 
   beforeAll(async () => {
     // The route tests drive the real openid-client adapter against the
     // loopback fake issuer (the graduated spike): the full sign-in flow,
     // PKCE S256 and the nonce included, through the built app.
     issuer = await startFakeOidcIssuer()
+    provider = await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID })
     app = buildWebApiApp({
       log: createLogger({ level: 'error', service: 'accounts-test' }),
       ready: async () => readyReport(),
       sql: db().app,
-      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      provider,
       redirectUri: 'http://rumaq.test/account/callback',
     })
   })
@@ -417,6 +419,54 @@ describePg('the session spine, lived as rumaq_app', () => {
     )
     expect(forged.status).toBe(400)
     expect(await forged.json()).toEqual({ error: 'sign_in_failed' })
+  })
+
+  test('the routes: a failed exchange logs the cause once, as primitives only', async () => {
+    const lines: string[] = []
+    const loggingApp = buildWebApiApp({
+      log: createLogger({
+        level: 'info',
+        service: 'accounts-test',
+        write: (line) => lines.push(line),
+      }),
+      ready: async () => readyReport(),
+      sql: db().app,
+      provider,
+      redirectUri: 'http://rumaq.test/account/callback',
+    })
+    const signin = await loggingApp.request('http://rumaq.test/account/signin')
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    const state = authorize.searchParams.get('state') ?? ''
+    // The fake issuer answers invalid_grant for a code it never issued:
+    // the response stays the documented byte-identical 400, and the
+    // swallowed cause is logged exactly once — the stable event name plus
+    // the error's name, code and message, nothing else from the object.
+    const rejected = await loggingApp.request(
+      `http://rumaq.test/account/callback?code=issuer-rejects-this-code&state=${state}`,
+      { headers: { cookie: txCookie } }
+    )
+    expect(rejected.status).toBe(400)
+    expect(rejected.headers.get('cache-control')).toBe('no-store')
+    expect(await rejected.json()).toEqual({ error: 'sign_in_failed' })
+    const warns = lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.level === 'warn')
+    expect(warns).toHaveLength(1)
+    expect(warns[0].msg).toBe('account sign-in: the provider rejected the code exchange')
+    expect(warns[0].event).toBe('account_oidc_code_exchange_failed')
+    expect(warns[0].errorName).toBe('ClientError')
+    expect(warns[0].errorCode).toBe('OAUTH_INVALID_RESPONSE')
+    expect(typeof warns[0].errorMessage).toBe('string')
+    expect((warns[0].errorMessage as string).length).toBeGreaterThan(0)
+    // The error object is never serialized or spread: no body, no cause —
+    // and the authorization code, a token string or the provider's error
+    // body never reach the log line.
+    expect(warns[0]).not.toHaveProperty('body')
+    expect(warns[0]).not.toHaveProperty('cause')
+    expect(lines.join('\n')).not.toContain('issuer-rejects-this-code')
+    expect(lines.join('\n')).not.toContain('fake-issuer-access-token')
+    expect(lines.join('\n')).not.toContain('invalid_grant')
   })
 
   test('the routes: the happy path sets exactly the session cookie and the account answers', async () => {

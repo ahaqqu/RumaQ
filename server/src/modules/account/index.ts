@@ -14,6 +14,7 @@ import { sanitizeReturnTo } from '../../domain'
 import type { ProviderPort } from '../../platform/auth'
 import { withTenant } from '../../platform/db'
 import { noStoreJson, privateNoStore } from '../../platform/http'
+import type { Logger } from '../../platform/log'
 import {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
@@ -44,11 +45,13 @@ export {
 } from './helpers'
 
 export function accountRoutes({
+  log,
   sql,
   provider,
   redirectUri,
   publicEvidenceBaseUrl,
 }: {
+  log: Logger
   sql: Sql
   provider: ProviderPort
   redirectUri: string
@@ -205,7 +208,18 @@ export function accountRoutes({
           tx.nonce,
           c.req.query('iss') ?? undefined
         )
-      } catch {
+      } catch (error) {
+        // The documented 400 is the whole HTTP contract; the swallowed
+        // cause goes to the structured log as primitives only. openid-client
+        // errors can carry the provider's token response on a body or cause
+        // property — the error object is never serialized or spread here.
+        const failure = error as { name?: unknown; code?: unknown; message?: unknown }
+        log.warn('account sign-in: the provider rejected the code exchange', {
+          event: 'account_oidc_code_exchange_failed',
+          errorName: String(failure.name),
+          errorCode: String(failure.code),
+          errorMessage: String(failure.message),
+        })
         return noStoreJson(c, { error: 'sign_in_failed' }, 400)
       }
       const meta = {
