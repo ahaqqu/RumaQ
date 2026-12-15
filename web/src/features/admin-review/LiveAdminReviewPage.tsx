@@ -19,6 +19,7 @@ import {
   useExtractionDecisionMutation,
   useIdentityDecisionMutation,
   useLogReviewTimeMutation,
+  useReopenTaskMutation,
   type AdminQueueState,
   type AdminReviewQueue,
 } from '../../lib/admin-queries'
@@ -129,10 +130,14 @@ function AdminReviewWorkbenchLive() {
   const extractionMutation = useExtractionDecisionMutation(activeTaskId, activeRevisionId)
   const identityMutation = useIdentityDecisionMutation(activeTaskId, activeRevisionId)
   const categoryMutation = useCategoryDecisionMutation(activeTaskId, activeRevisionId)
+  const reopenMutation = useReopenTaskMutation(activeTaskId, activeRevisionId)
   const reviewTimeMutation = useLogReviewTimeMutation()
 
   const activeMutationError =
-    extractionMutation.error ?? identityMutation.error ?? categoryMutation.error
+    extractionMutation.error ??
+    identityMutation.error ??
+    categoryMutation.error ??
+    reopenMutation.error
 
   const selectTask = (taskId: string) => {
     setSelectedTaskByQueue((prev) => ({ ...prev, [activeQueue]: taskId }))
@@ -194,6 +199,16 @@ function AdminReviewWorkbenchLive() {
     }
   }
 
+  const handleReopenExtractionTask = async (taskId: string, version: number) => {
+    try {
+      await reopenMutation.mutateAsync({ expectedVersion: version })
+      setSelectedTaskByQueue((prev) => ({ ...prev, extraction: taskId }))
+      setQueueState('open')
+    } catch {
+      // Error surfaced on reopenMutation.error
+    }
+  }
+
   // Handle 401 / 403 explicitly if /api/admin/* rejects session or role
   if (queuesQuery.isError && queuesQuery.error instanceof ApiError) {
     if (queuesQuery.error.status === 401) {
@@ -221,6 +236,8 @@ function AdminReviewWorkbenchLive() {
   }
 
   const detail = detailQuery.data ?? null
+  const latestDecision =
+    detail && detail.decisions.length > 0 ? detail.decisions[detail.decisions.length - 1] : null
 
   return (
     <div className="space-y-5">
@@ -637,8 +654,64 @@ function AdminReviewWorkbenchLive() {
                     </div>
                   ) : null}
 
-                  {/* Queue-specific Single-Task Decision Workbench */}
-                  {activeQueue === 'extraction' ? (
+                  {/* Queue-specific Single-Task Decision Workbench or Decided Status Banner */}
+                  {detail.task.state !== 'open' ? (
+                    <div
+                      data-testid="decided-task-banner"
+                      className="space-y-3 border-t border-line pt-4"
+                    >
+                      <div className="space-y-1.5 rounded-xl border border-line bg-surface-2/70 p-3.5 text-xs">
+                        <p className="font-extrabold uppercase tracking-wide text-ink-2">
+                          {t('admin.decidedTaskBannerTitle')}
+                        </p>
+                        {latestDecision ? (
+                          <dl className="space-y-1">
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <dt className="font-bold text-ink-2">
+                                {t('admin.decidedTaskLatestDecision')}
+                              </dt>
+                              <dd className="font-mono font-bold text-ink">
+                                {latestDecision.decision}
+                              </dd>
+                            </div>
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <dt className="font-bold text-ink-2">
+                                {t('admin.decidedTaskRecordedAt')}
+                              </dt>
+                              <dd className="font-mono font-semibold text-ink-2">
+                                <time dateTime={latestDecision.recordedAt}>
+                                  {latestDecision.recordedAt}
+                                </time>
+                              </dd>
+                            </div>
+                          </dl>
+                        ) : null}
+                      </div>
+
+                      {detail.task.state === 'decided' &&
+                      detail.task.queue === 'extraction' &&
+                      latestDecision?.decision === 'request_reextract' ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-berry/25 bg-berry-soft/30 p-3.5">
+                          <p className="text-xs font-semibold text-ink">
+                            {t('admin.reopenTaskHint')}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={reopenMutation.isPending}
+                            data-testid="reopen-extraction-task"
+                            onClick={() =>
+                              void handleReopenExtractionTask(detail.task.id, detail.task.version)
+                            }
+                            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+                          >
+                            {t('admin.reopenTaskButton')}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {detail.task.state === 'open' && activeQueue === 'extraction' ? (
                     <ExtractionDecisionPanel
                       detail={detail}
                       isPending={extractionMutation.isPending}
@@ -648,7 +721,7 @@ function AdminReviewWorkbenchLive() {
                     />
                   ) : null}
 
-                  {activeQueue === 'identity' ? (
+                  {detail.task.state === 'open' && activeQueue === 'identity' ? (
                     <IdentityDecisionPanel
                       detail={detail}
                       isPending={identityMutation.isPending}
@@ -656,7 +729,7 @@ function AdminReviewWorkbenchLive() {
                     />
                   ) : null}
 
-                  {activeQueue === 'category' ? (
+                  {detail.task.state === 'open' && activeQueue === 'category' ? (
                     <CategoryDecisionPanel
                       detail={detail}
                       isPending={categoryMutation.isPending}

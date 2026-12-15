@@ -164,6 +164,11 @@ export const extractionDecisionBodySchema = v.variant('decision', [
   }),
 ])
 
+export const reopenTaskBodySchema = v.strictObject({
+  expectedVersion: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  notes: v.optional(v.pipe(v.string(), v.maxLength(500))),
+})
+
 const inlineCategoryDecisionSchema = v.variant('action', [
   v.strictObject({
     action: v.literal('accept_suggested'),
@@ -612,6 +617,15 @@ export const extractionDecisionResponseSchema = v.object({
       })
     )
   ),
+})
+
+export const reopenTaskResponseSchema = v.object({
+  decisionId: v.string(),
+  taskId: v.string(),
+  state: v.literal('open'),
+  version: v.number(),
+  restoredDisposition: v.nullable(v.picklist(['accepted', 'rejected', 'blocker', 'quarantined'])),
+  restoredReasonCode: v.nullable(v.string()),
 })
 
 export const identityDecisionResponseSchema = v.object({

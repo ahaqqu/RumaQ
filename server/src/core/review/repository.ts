@@ -101,6 +101,21 @@ export async function closeReviewTask(
   return rows.length === 1
 }
 
+// Reopens a decided task at the version the caller read; the guard trigger
+// bumps the version, and the partial index review_tasks_one_open prevents a
+// second open task for the same (queue, subject_type, subject_id).
+export async function reopenReviewTask(
+  tx: ReviewSqlOrTx,
+  { taskId, expectedVersion }: { taskId: string; expectedVersion: number }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.review_tasks
+    set state = 'open'
+    where id = ${taskId}::uuid and state = 'decided' and version = ${expectedVersion}::int
+    returning id`
+  return rows.length === 1
+}
+
 export interface ReviewDecisionRow {
   id: string
   taskId: string

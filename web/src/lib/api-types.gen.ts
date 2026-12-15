@@ -450,6 +450,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/review/tasks/{taskId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reopens a decided request_reextract extraction review task back to open, restoring the prior source_tile disposition/reason_code from the decision snapshot and recording append-only review_decisions and audit_events rows. */
+        post: operations["postApiAdminReviewTasksByTaskIdReopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/review/tasks/{taskId}/identity-decision": {
         parameters: {
             query?: never;
@@ -4129,6 +4146,123 @@ export interface operations {
                 };
             };
             /** @description Optimistic version conflict or revision already complete. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminReviewTasksByTaskIdReopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Extraction review task reopened. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        decisionId: string;
+                        taskId: string;
+                        /** @constant */
+                        state: "open";
+                        version: number;
+                        restoredDisposition: ("accepted" | "rejected" | "blocker" | "quarantined") | null;
+                        restoredReasonCode: string | null;
+                    };
+                };
+            };
+            /** @description Invalid taskId, payload, non-extraction queue, or latest decision is not request_reextract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Review task not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic version conflict, duplicate open task, or revision already complete. */
             409: {
                 headers: {
                     [name: string]: unknown;

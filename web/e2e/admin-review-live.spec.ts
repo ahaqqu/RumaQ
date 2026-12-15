@@ -131,6 +131,10 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     })
 
     await page.route('**/api/admin/review/tasks/*', async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.abort()
+        return
+      }
       const taskId = route.request().url().split('/').pop()!
       await route.fulfill({
         status: 200,
@@ -360,6 +364,21 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     expect(
       extAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
     ).toEqual([])
+
+    // Clicking "Minta ekstraksi ulang" switches mode without firing a POST and shows confirmation button
+    let extractionPostFired = false
+    page.on('request', (req) => {
+      if (req.url().includes('/extraction-decision') && req.method() === 'POST') {
+        extractionPostFired = true
+      }
+    })
+    const reextractModeBtn = page.getByRole('button', { name: /Minta ekstraksi ulang/i })
+    await reextractModeBtn.click()
+    await expect(reextractModeBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('submit-request-reextract')).toBeVisible()
+    expect(extractionPostFired).toBe(false)
+    await page.getByRole('button', { name: /Terima & simpan ubin/i }).click()
+    await expect(page.getByTestId('submit-accept-tile')).toBeVisible()
 
     // Keyboard ArrowRight switches from Extraction -> Identity
     await extractionTab.focus()

@@ -31,6 +31,12 @@ export type AdminExtractionDecisionResponse = JsonSuccessResponse<
   'post'
 >
 
+export type AdminReopenTaskBody = JsonRequestBody<'/api/admin/review/tasks/{taskId}/reopen', 'post'>
+export type AdminReopenTaskResponse = JsonSuccessResponse<
+  '/api/admin/review/tasks/{taskId}/reopen',
+  'post'
+>
+
 export type AdminIdentityDecisionBody = JsonRequestBody<
   '/api/admin/review/tasks/{taskId}/identity-decision',
   'post'
@@ -264,6 +270,22 @@ export function useExtractionDecisionMutation(taskId: string, revisionId?: strin
       apiRequest({
         method: 'post',
         path: '/api/admin/review/tasks/{taskId}/extraction-decision',
+        pathParams: { taskId },
+        body,
+      }),
+    onSuccess: async () => {
+      await invalidate({ taskId, revisionId: revisionId ?? undefined })
+    },
+  })
+}
+
+export function useReopenTaskMutation(taskId: string, revisionId?: string | null) {
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminReopenTaskResponse, ApiError, AdminReopenTaskBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/tasks/{taskId}/reopen',
         pathParams: { taskId },
         body,
       }),

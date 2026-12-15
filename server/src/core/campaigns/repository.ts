@@ -493,6 +493,25 @@ export async function updateSourceTileReview(
   return rows.length === 1
 }
 
+export async function restoreSourceTileReview(
+  tx: CampaignsSqlOrTx,
+  row: {
+    tileId: string
+    disposition: 'accepted' | 'rejected' | 'blocker' | 'quarantined' | null
+    reasonCode: string | null
+  }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.source_tiles
+    set disposition = ${row.disposition}::app.disposition,
+        reason_code = ${row.reasonCode},
+        decision_id = null,
+        decided_by = null
+    where id = ${row.tileId}::uuid
+    returning id`
+  return rows.length === 1
+}
+
 // The review surface: mutable only in disposition/decision_id/decided_by.
 // The rejected-without-decision CHECK raises 23514.
 export async function setTileDisposition(

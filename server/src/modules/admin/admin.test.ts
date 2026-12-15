@@ -196,6 +196,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       { method: 'GET', path: '/api/admin/review/queues' },
       { method: 'GET', path: `/api/admin/review/tasks/${randomUuid}` },
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/extraction-decision` },
+      { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/reopen` },
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/identity-decision` },
       { method: 'POST', path: `/api/admin/products/${randomUuid}/image` },
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/category-decision` },
@@ -1300,5 +1301,279 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       }
     )
     expect(staleVis.status).toBe(409)
+  })
+
+  test('POST /api/admin/review/tasks/:taskId/reopen restores prior tile disposition, guards non-reextract, stale versions, and complete revisions', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-reopen-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `admin-reopen-${newId()}`,
+      revisionManifest: { source: 'admin-reopen', pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 2,
+      title: 'Reopen Extraction Test',
+      validDuring: { lower: '2026-12-03', upper: '2026-12-10' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7777),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/reopen-p1.webp',
+      attribution: 'Official Promo',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+
+    const ocrPayload = {
+      printedPageValidity: {
+        rawText: '3 - 9 Des 2026',
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: 'IKAN FILLET DORI 500G',
+            brand: null,
+            size: { raw: '500G', value: 500, unit: 'g' },
+            pack: 'pck',
+            form: null,
+            variant: null,
+            priceRoles: [
+              {
+                basis: 'shelf',
+                amountIdr: 29900,
+                literalPriceText: 'Rp 29.900',
+                perUnitBasis: null,
+              },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'quarantined',
+            expectedReasonCode: 'unit_basis_conflict',
+            notes: null,
+          },
+          {
+            name: 'AYAM FILLET 1KG',
+            brand: null,
+            size: { raw: '1KG', value: 1000, unit: 'g' },
+            pack: 'pck',
+            form: null,
+            variant: null,
+            priceRoles: [
+              {
+                basis: 'shelf',
+                amountIdr: 54900,
+                literalPriceText: 'Rp 54.900',
+                perUnitBasis: null,
+              },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'quarantined',
+            expectedReasonCode: 'unreadable_price',
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(ocrPayload),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 500,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const queuesRes = await app.request(
+      `${ORIGIN}/api/admin/review/queues?queue=extraction&revisionId=${campaign.revisionId}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(queuesRes.status).toBe(200)
+    const queuesBody = (await queuesRes.json()) as {
+      tasks: Array<{ id: string; subjectId: string; version: number; summary: { tileNo: number } }>
+    }
+    const task1 = queuesBody.tasks.find((t) => t.summary.tileNo === 1)!
+    const task2 = queuesBody.tasks.find((t) => t.summary.tileNo === 2)!
+
+    // 1. Decide task1 as request_reextract -> marks tile blocker & closes task (version 1 -> 2)
+    const reextractRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task1.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'request_reextract',
+          expectedVersion: task1.version,
+          reasonCode: 'reextract_requested',
+          notes: 'accidental click',
+        }),
+      }
+    )
+    expect(reextractRes.status).toBe(200)
+
+    // 2. Stale expectedVersion returns 409 version_conflict
+    const staleReopenRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task1.id}/reopen`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: 1 }),
+      }
+    )
+    expect(staleReopenRes.status).toBe(409)
+    expect(((await staleReopenRes.json()) as { error: string }).error).toBe('version_conflict')
+
+    // 3. Valid reopen restores source_tile.{disposition, reason_code}, clears decision_id/decided_by, reopens task (v3)
+    const reopenRes = await app.request(`${ORIGIN}/api/admin/review/tasks/${task1.id}/reopen`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ expectedVersion: 2, notes: 'revert accidental reextract' }),
+    })
+    expect(reopenRes.status).toBe(200)
+    const reopenBody = (await reopenRes.json()) as {
+      decisionId: string
+      taskId: string
+      state: string
+      version: number
+      restoredDisposition: string | null
+      restoredReasonCode: string | null
+    }
+    expect(reopenBody).toMatchObject({
+      taskId: task1.id,
+      state: 'open',
+      version: 3,
+      restoredDisposition: 'quarantined',
+      restoredReasonCode: 'unit_basis_conflict',
+    })
+    expect(reopenBody.decisionId).toBeTruthy()
+
+    const tile1Rows = await db.readonly`
+      select disposition::text as disposition, reason_code, decision_id, decided_by
+      from app.source_tiles where id = ${task1.subjectId}::uuid`
+    expect(tile1Rows[0]).toEqual({
+      disposition: 'quarantined',
+      reason_code: 'unit_basis_conflict',
+      decision_id: null,
+      decided_by: null,
+    })
+
+    const task1Rows = await db.readonly`
+      select state, version from app.review_tasks where id = ${task1.id}::uuid`
+    expect(task1Rows[0]).toEqual({ state: 'open', version: 3 })
+
+    const decisionRows = await db.readonly`
+      select decision, expected_version from app.review_decisions
+      where task_id = ${task1.id}::uuid order by recorded_at asc, id asc`
+    expect(decisionRows.map((r) => r.decision)).toEqual(['request_reextract', 'reopen_task'])
+
+    const auditRows = await db.app`
+      select action from private.audit_events
+      where subject_type = 'source_tile' and subject_id = ${task1.subjectId}::uuid
+        and action = 'review.extraction_reopened'`
+    expect(auditRows.length).toBe(1)
+
+    // 4. Reopening an already-open task returns 409 version_conflict
+    const reopenOpenRes = await app.request(`${ORIGIN}/api/admin/review/tasks/${task1.id}/reopen`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ expectedVersion: 3 }),
+    })
+    expect(reopenOpenRes.status).toBe(409)
+
+    // 5. Decide task1 as accept_tile -> reopening an accept_tile task returns 400 bad_request
+    const acceptRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task1.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'accept_tile',
+          expectedVersion: 3,
+        }),
+      }
+    )
+    expect(acceptRes.status).toBe(200)
+
+    const reopenAcceptedRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task1.id}/reopen`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: 4 }),
+      }
+    )
+    expect(reopenAcceptedRes.status).toBe(400)
+    expect(((await reopenAcceptedRes.json()) as { error: string }).error).toBe('bad_request')
+
+    // 6. Decide task2 as request_reextract, complete revision, then reopen -> 409 conflict
+    const reextract2Res = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task2.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'request_reextract',
+          expectedVersion: task2.version,
+        }),
+      }
+    )
+    expect(reextract2Res.status).toBe(200)
+
+    const completeRes = await app.request(
+      `${ORIGIN}/api/admin/campaigns/revisions/${campaign.revisionId}/complete`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: 1 }),
+      }
+    )
+    expect(completeRes.status).toBe(200)
+
+    const reopenCompleteRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task2.id}/reopen`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: 2 }),
+      }
+    )
+    expect(reopenCompleteRes.status).toBe(409)
+    expect(((await reopenCompleteRes.json()) as { error: string }).error).toBe('conflict')
   })
 })

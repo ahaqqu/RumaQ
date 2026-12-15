@@ -22,6 +22,7 @@ export {
   getCampaignRevisionReport,
   listAdminReviewQueues,
   logAdminReviewTime,
+  reopenExtractionTask,
 } from './service'
 export type {
   AcceptTileEdits,
