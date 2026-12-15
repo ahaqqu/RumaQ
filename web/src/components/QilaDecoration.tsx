@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { cn } from '../lib/cn'
 
 export interface QilaDecorationProps {
@@ -6,10 +7,19 @@ export interface QilaDecorationProps {
 }
 
 /**
- * Static, decorative Editorial Hangat brand accent SVG for empty states and sign-in entry.
- * Strictly aria-hidden with zero interactive triggers or continuous animation.
+ * Decorative Qila mascot — the locked Kakatua Monokel brand character from the
+ * prototype (prototypes/v3/v1-editorial-hangat.html + UX design system §8) —
+ * for empty states and the sign-in entry card. Renders the idle pose with the
+ * prototype's idle loop (float, blink, crest twitch, sparkle twinkle; see the
+ * qila-* keyframes in styles.css, frozen under prefers-reduced-motion) with no
+ * interactive triggers and strictly aria-hidden.
  */
 export function QilaDecoration({ size = 88, className }: QilaDecorationProps) {
+  // url(#id) rejects useId()'s raw punctuation, so keep [A-Za-z0-9_-] only.
+  const gradientBase = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const goldGradientId = `${gradientBase}qila-gold`
+  const berryGradientId = `${gradientBase}qila-berry`
+
   return (
     <svg
       width={size}
@@ -20,32 +30,85 @@ export function QilaDecoration({ size = 88, className }: QilaDecorationProps) {
       focusable="false"
       className={cn('shrink-0 select-none', className)}
     >
-      <circle cx="48" cy="50" r="40" fill="var(--surface-2)" />
-      <path
-        d="M27 45C27 33.954 35.954 25 47 25H49C60.046 25 69 33.954 69 45V62C69 68.627 63.627 74 57 74H39C32.373 74 27 68.627 27 62V45Z"
-        fill="var(--surface)"
-        stroke="var(--dark)"
-        strokeWidth="3"
-      />
-      <path
-        d="M21 44L48 21L75 44"
-        stroke="var(--berry)"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M48 39L50.8 45.2L57 48L50.8 50.8L48 57L45.2 50.8L39 48L45.2 45.2L48 39Z"
-        fill="var(--gold)"
-      />
-      <circle cx="38" cy="60" r="2.2" fill="var(--dark)" />
-      <circle cx="58" cy="60" r="2.2" fill="var(--dark)" />
-      <path
-        d="M43.5 64.5C45.2 66.2 50.8 66.2 52.5 64.5"
-        stroke="var(--berry-deep)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
+      {/* Gradient stops are locked 1:1 artwork values from the prototype — they
+          intentionally differ from tokens.css (--gold/--berry-*) and must stay
+          hex so a token retune cannot silently alter the locked mascot. */}
+      <defs>
+        <linearGradient id={goldGradientId} x1="0.2" y1="0.1" x2="0.8" y2="0.95">
+          <stop offset="0%" stopColor="#FFD464" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </linearGradient>
+        <linearGradient id={berryGradientId} x1="0.1" y1="0" x2="0.9" y2="1">
+          <stop offset="0%" stopColor="#E01B68" />
+          <stop offset="100%" stopColor="#A80A47" />
+        </linearGradient>
+      </defs>
+
+      <g className="qila-mascot-body">
+        <circle cx="48" cy="50" r="40" fill="var(--surface-2)" />
+
+        <g className="qila-mascot-ear">
+          {/* Three-feather gold crest */}
+          <path d="M44 33 Q33 12 22 17 Q32 23 36 35 Z" fill="var(--gold)" />
+          <path d="M49 31 Q46 7 35 10 Q42 19 42 33 Z" fill={`url(#${goldGradientId})`} />
+          <path d="M55 32 Q58 11 49 12 Q52 21 49 33 Z" fill="var(--gold)" />
+        </g>
+
+        {/* Porcelain head with gold cheek hints */}
+        <ellipse cx="48" cy="56" rx="25" ry="26" fill="var(--bg)" />
+        <ellipse cx="30" cy="58" rx="4.2" ry="2.4" fill="var(--gold)" opacity="0.32" />
+        <ellipse cx="66" cy="58" rx="4.2" ry="2.4" fill="var(--gold)" opacity="0.32" />
+
+        <g className="qila-mascot-eyes">
+          {/* Idle eyes with glints */}
+          <circle cx="36.5" cy="49.5" r="4.8" fill="var(--dark)" />
+          <circle cx="59.5" cy="49.5" r="4.8" fill="var(--dark)" />
+          <circle cx="38" cy="47.8" r="1.6" fill="var(--bg)" />
+          <circle cx="61" cy="47.8" r="1.6" fill="var(--bg)" />
+        </g>
+
+        {/* Curved beak + smile */}
+        <path d="M42.5 58 Q48 54.5 53.5 58 Q53 68 48 70.5 Q43 68 42.5 58 Z" fill="var(--dark)" />
+        <path
+          d="M44.5 62.5 Q48 64.5 51.5 62"
+          fill="none"
+          stroke="var(--bg)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          opacity="0.55"
+        />
+
+        {/* Signature berry Q-monocle, handle and chain */}
+        <circle
+          cx="59.5"
+          cy="49.5"
+          r="11.5"
+          fill="none"
+          stroke={`url(#${berryGradientId})`}
+          strokeWidth="3.8"
+        />
+        <path
+          d="M68 58 L74.5 64.5"
+          stroke={`url(#${berryGradientId})`}
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M73 63 Q76.5 70 72 77"
+          fill="none"
+          stroke="var(--berry)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+
+        {/* Golden sparkle glint */}
+        <path
+          className="qila-mascot-spark"
+          d="M74 29 Q75.2 33 79 34.2 Q75.2 35.4 74 39.2 Q72.8 35.4 69 34.2 Q72.8 33 74 29 Z"
+          fill="var(--gold)"
+        />
+      </g>
     </svg>
   )
 }
