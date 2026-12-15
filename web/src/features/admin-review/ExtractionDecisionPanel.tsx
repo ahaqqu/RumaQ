@@ -121,7 +121,7 @@ export function ExtractionDecisionPanel({
   const { t } = useTranslation()
   const taskKey = `${detail.task.id}:${detail.task.version}`
   const [mirroredKey, setMirroredKey] = useState(taskKey)
-  const [mode, setMode] = useState<'accept' | 'split' | 'reject'>('accept')
+  const [mode, setMode] = useState<'accept' | 'split' | 'reject' | 'reextract'>('accept')
   const [draft, setDraft] = useState(() => buildInitialDraft(detail))
   const [splitLines, setSplitLines] = useState<SplitLineDraft[]>(() => [
     makeDefaultSplitLine(detail),
@@ -317,14 +317,28 @@ export function ExtractionDecisionPanel({
     })
   }
 
+  const handleReextractSubmit = () => {
+    setValidationError(null)
+    onSubmit({
+      decision: 'request_reextract',
+      expectedVersion: detail.task.version,
+      reasonCode: 'reextract_requested',
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    })
+  }
+
   return (
     <div className="space-y-4 border-t border-line pt-4">
       <div className="flex flex-wrap gap-2">
-        {(['accept', 'split', 'reject'] as const).map((tabMode) => (
+        {(['accept', 'split', 'reject', 'reextract'] as const).map((tabMode) => (
           <button
             key={tabMode}
             type="button"
-            onClick={() => setMode(tabMode)}
+            aria-pressed={mode === tabMode}
+            onClick={() => {
+              setMode(tabMode)
+              setValidationError(null)
+            }}
             className={cn(
               'min-h-[44px] rounded-xl border px-3 text-xs font-bold',
               mode === tabMode
@@ -336,25 +350,11 @@ export function ExtractionDecisionPanel({
               ? t('admin.actionAcceptTile')
               : tabMode === 'split'
                 ? t('admin.actionSplit')
-                : t('admin.actionReject')}
+                : tabMode === 'reject'
+                  ? t('admin.actionReject')
+                  : t('admin.actionReextract')}
           </button>
         ))}
-
-        <button
-          type="button"
-          disabled={isPending}
-          onClick={() =>
-            onSubmit({
-              decision: 'request_reextract',
-              expectedVersion: detail.task.version,
-              reasonCode: 'reextract_requested',
-              ...(notes.trim() ? { notes: notes.trim() } : {}),
-            })
-          }
-          className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
-        >
-          {t('admin.actionReextract')}
-        </button>
       </div>
 
       {validationError ? (
@@ -628,6 +628,33 @@ export function ExtractionDecisionPanel({
             className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-danger px-4 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
             {t('admin.actionReject')}
+          </button>
+        </div>
+      ) : null}
+
+      {mode === 'reextract' ? (
+        <div className="space-y-3 rounded-xl border border-warn-ink/30 bg-warn-soft/50 p-3.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wide text-warn-ink">
+            {t('admin.reextractConfirmHeading')}
+          </h3>
+          <p className="text-xs font-semibold text-ink">{t('admin.reextractConfirmBody')}</p>
+          <label className="block space-y-1 text-xs">
+            <span className="font-bold text-ink-2">{t('admin.notesLabel')}</span>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleReextractSubmit}
+            data-testid="submit-request-reextract"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+          >
+            {t('admin.confirmReextractSubmit')}
           </button>
         </div>
       ) : null}

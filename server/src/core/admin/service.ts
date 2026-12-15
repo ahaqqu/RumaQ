@@ -19,6 +19,7 @@ import {
   findSourceTileById,
   getCampaignRevision,
   lockCampaignRevision,
+  restoreSourceTileReview,
   updateCoverageState,
   updateSourceTileReview,
 } from '../campaigns'
@@ -87,6 +88,7 @@ import {
   insertReviewTask,
   listOpenReviewQueueCounts,
   listReviewDecisionsForTask,
+  reopenReviewTaskTx,
   type ReviewActor,
   type ReviewQueueCounts,
 } from '../review'
@@ -1358,6 +1360,146 @@ export async function decideExtractionTask(
   )
 
   return { decisionId, disposition: 'accepted' }
+}
+
+export async function reopenExtractionTask(
+  sql: AdminSql,
+  input: {
+    taskId: string
+    actor: ReviewActor
+    body: {
+      expectedVersion: number
+      notes?: string
+    }
+  }
+): Promise<{
+  decisionId: string
+  taskId: string
+  state: 'open'
+  version: number
+  restoredDisposition: 'quarantined' | 'accepted' | 'blocker' | null
+  restoredReasonCode: string | null
+}> {
+  const task = await findReviewTaskById(sql, input.taskId)
+  if (task === null) {
+    throw new TaskNotFoundError(input.taskId)
+  }
+  if (task.queue !== 'extraction') {
+    throw new InvalidTaskSubjectError(
+      `task ${input.taskId} is in queue '${task.queue}', expected 'extraction'`
+    )
+  }
+  if (task.state !== 'decided') {
+    throw new TaskVersionConflictError(input.taskId, input.body.expectedVersion)
+  }
+
+  let decisionId = ''
+  let restoredDisposition: 'quarantined' | 'accepted' | 'blocker' | null = null
+  let restoredReasonCode: string | null = null
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const decisions = await listReviewDecisionsForTask(tx2, input.taskId)
+      const latest = decisions[decisions.length - 1]
+      if (latest?.decision !== 'request_reextract') {
+        throw new InvalidAdminInputError(
+          'only decided request_reextract extraction tasks can be reopened safely'
+        )
+      }
+
+      let tile: Awaited<ReturnType<typeof findSourceTileById>> = null
+      if (task.subjectType === 'source_tile') {
+        tile = await findSourceTileById(tx2, task.subjectId)
+        if (tile === null) {
+          throw new InvalidTaskSubjectError(`source tile ${task.subjectId} not found`)
+        }
+        const rev = await getCampaignRevision(tx2, tile.campaignRevisionId)
+        if (rev?.coverageState === 'complete') {
+          throw new RevisionAlreadyCompleteError(rev.id)
+        }
+      } else if (task.subjectType !== 'raw_extraction') {
+        throw new InvalidTaskSubjectError(
+          `unsupported extraction subject_type '${task.subjectType}'`
+        )
+      }
+
+      const beforeObj =
+        latest.before !== null && typeof latest.before === 'object' && !Array.isArray(latest.before)
+          ? (latest.before as Record<string, unknown>)
+          : null
+      const rawDisposition = beforeObj?.disposition
+      restoredDisposition =
+        tile === null
+          ? null
+          : rawDisposition === 'quarantined' ||
+              rawDisposition === 'accepted' ||
+              rawDisposition === 'blocker' ||
+              rawDisposition === null
+            ? rawDisposition
+            : 'quarantined'
+      const rawReasonCode = beforeObj?.reasonCode
+      restoredReasonCode =
+        tile === null
+          ? null
+          : typeof rawReasonCode === 'string' && rawReasonCode.trim()
+            ? rawReasonCode.trim()
+            : null
+
+      const notes = input.body.notes ?? null
+      const res = await reopenReviewTaskTx(tx2, {
+        taskId: input.taskId,
+        expectedVersion: input.body.expectedVersion,
+        actor: input.actor,
+        decision: 'reopen_task',
+        before: {
+          state: 'decided',
+          ...(tile ? { disposition: tile.disposition, reasonCode: tile.reasonCode } : {}),
+        },
+        after: {
+          state: 'open',
+          restoredDisposition,
+          restoredReasonCode,
+          notes,
+        },
+        effect: async (etx, _taskRow, decId) => {
+          if (tile) {
+            await restoreSourceTileReview(etx, {
+              tileId: tile.id,
+              disposition: restoredDisposition,
+              reasonCode: restoredReasonCode,
+            })
+          }
+          await insertAuditEvent(etx, {
+            action: 'review.extraction_reopened',
+            subjectType: task.subjectType,
+            subjectId: task.subjectId,
+            requestId: input.actor.requestId,
+            before: {
+              state: 'decided',
+              ...(tile ? { disposition: tile.disposition, reasonCode: tile.reasonCode } : {}),
+            },
+            after: {
+              state: 'open',
+              restoredDisposition,
+              restoredReasonCode,
+              decisionId: decId,
+              notes,
+            },
+          })
+        },
+      })
+      decisionId = res.decisionId
+    })
+  )
+
+  return {
+    decisionId,
+    taskId: input.taskId,
+    state: 'open' as const,
+    version: input.body.expectedVersion + 1,
+    restoredDisposition,
+    restoredReasonCode,
+  }
 }
 
 // --- 3. Strictly Single-Item Identity Decisions ---

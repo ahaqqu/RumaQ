@@ -5,6 +5,7 @@ import {
   findReviewTaskById,
   insertReviewDecision,
   insertReviewTask,
+  reopenReviewTask,
   type ReviewSql,
   type ReviewTaskRow,
   type ReviewTx,
@@ -86,6 +87,52 @@ export async function decideReviewTaskTx(
   })
   if (!ok) {
     // Decided already, or the version moved under the caller.
+    throw new TaskVersionConflictError(input.taskId, input.expectedVersion)
+  }
+  await insertReviewDecision(tx, {
+    id: decisionId,
+    taskId: input.taskId,
+    decision: input.decision,
+    actorUserId: input.actor.userId,
+    expectedVersion: input.expectedVersion,
+    before: input.before,
+    after: input.after,
+  })
+  await input.effect?.(tx, task, decisionId)
+  return { decisionId, task }
+}
+
+export async function reopenReviewTaskTx(
+  tx: ReviewTx,
+  input: {
+    taskId: string
+    expectedVersion: number
+    actor: ReviewActor
+    decision: string
+    before?: unknown
+    after?: unknown
+    decisionId?: string
+    effect?: (tx: ReviewTx, task: ReviewTaskRow, decisionId: string) => Promise<void>
+  }
+): Promise<{ decisionId: string; task: ReviewTaskRow }> {
+  const decisionId = input.decisionId ?? newId()
+  const task = await findReviewTaskById(tx, input.taskId)
+  if (task === null) {
+    throw new TaskNotFoundError(input.taskId)
+  }
+  let ok: boolean
+  try {
+    ok = await reopenReviewTask(tx, {
+      taskId: input.taskId,
+      expectedVersion: input.expectedVersion,
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      throw new DuplicateOpenTaskError(task.queue, task.subjectType, task.subjectId)
+    }
+    throw error
+  }
+  if (!ok) {
     throw new TaskVersionConflictError(input.taskId, input.expectedVersion)
   }
   await insertReviewDecision(tx, {

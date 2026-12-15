@@ -434,7 +434,15 @@
     "photoSourceLabel": "Sumber",
     "photoAttributionLabel": "Atribusi",
     "currentProductPhotoLabel": "Foto produk saat ini",
-    "selectedUploadPreviewLabel": "Pratinjau foto akan diunggah"
+    "selectedUploadPreviewLabel": "Pratinjau foto akan diunggah",
+    "reextractConfirmHeading": "Minta ekstraksi ulang",
+    "reextractConfirmBody": "Menandai ubin ini sebagai blocker hingga diekstraksi ulang. Tambahkan catatan opsional sebelum mengirim.",
+    "confirmReextractSubmit": "Kirim permintaan ekstraksi ulang",
+    "decidedTaskBannerTitle": "Tugas ini sudah diputuskan",
+    "decidedTaskLatestDecision": "Keputusan terakhir",
+    "decidedTaskRecordedAt": "Dicatat pada",
+    "reopenTaskButton": "Buka kembali tugas",
+    "reopenTaskHint": "Mengembalikan tugas ekstraksi ini ke antrean Terbuka dan memulihkan status ubin sebelumnya."
   },
   "privacy": {
     "title": "Kebijakan Privasi & Transparansi Data",

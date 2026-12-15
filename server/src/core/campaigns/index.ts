@@ -43,6 +43,7 @@ export {
   insertSourceTile,
   lockCampaignRevision,
   nextCampaignRevisionNo,
+  restoreSourceTileReview,
   setDiscoveredTiles,
   setTileDisposition,
   setCoverageState,

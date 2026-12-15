@@ -434,7 +434,15 @@
     "photoSourceLabel": "Source",
     "photoAttributionLabel": "Attribution",
     "currentProductPhotoLabel": "Current product photo",
-    "selectedUploadPreviewLabel": "Selected upload preview"
+    "selectedUploadPreviewLabel": "Selected upload preview",
+    "reextractConfirmHeading": "Request re-extraction",
+    "reextractConfirmBody": "Marks this tile as a blocker until re-extracted. Add optional notes before submitting.",
+    "confirmReextractSubmit": "Submit re-extraction request",
+    "decidedTaskBannerTitle": "This task is already decided",
+    "decidedTaskLatestDecision": "Latest decision",
+    "decidedTaskRecordedAt": "Recorded at",
+    "reopenTaskButton": "Reopen task",
+    "reopenTaskHint": "Returns this extraction task to the Open queue and restores the prior tile disposition."
   },
   "privacy": {
     "title": "Privacy & Data Transparency",

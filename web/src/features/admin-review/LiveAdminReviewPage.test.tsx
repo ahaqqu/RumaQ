@@ -1182,4 +1182,160 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     view.unmount()
     expect(revokedUrls).toContain('blob:mock-preview-1')
   })
+
+  it('requires explicit confirmation on Minta ekstraksi ulang tab and reopens decided request_reextract tasks back to Open queue', async () => {
+    const queues = makeBaseQueues()
+    let taskState: 'open' | 'decided' = 'open'
+    let taskVersion = 2
+    let latestDecisionName = 'request_reextract'
+    const extractionPosts: unknown[] = []
+    const reopenPosts: unknown[] = []
+    const queueRequests: Array<string | null> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const stateParam = parsed.searchParams.get('state')
+          queueRequests.push(stateParam)
+          const extTask = {
+            ...queues.tasks[0],
+            state: taskState,
+            version: taskVersion,
+          }
+          const matching =
+            stateParam === 'all' ||
+            stateParam === taskState ||
+            (!stateParam && taskState === 'open')
+              ? [extTask]
+              : []
+          return new Response(
+            JSON.stringify({
+              counts: {
+                ...queues.counts,
+                extraction: taskState === 'open' ? 1 : 0,
+                totalOpen: taskState === 'open' ? 4 : 3,
+              },
+              tasks: matching,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const taskId = url.split('/').pop()!
+          const detail = makeTaskDetail(taskId)
+          detail.task.state = taskState
+          detail.task.version = taskVersion
+          if (taskState === 'decided') {
+            detail.decisions = [
+              {
+                id: 'dec-reextract-1',
+                decision: latestDecisionName,
+                actorUserId: 'u-admin',
+                expectedVersion: 2,
+                before: { disposition: 'quarantined', reasonCode: 'unit_basis_conflict' },
+                after: { disposition: 'blocker', reasonCode: 'reextract_requested' },
+                recordedAt: '2026-12-15T10:00:00.000Z',
+              },
+            ]
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.endsWith('/extraction-decision')) {
+          const body = JSON.parse(String(init?.body ?? '{}'))
+          extractionPosts.push(body)
+          taskState = 'decided'
+          taskVersion = 3
+          latestDecisionName = 'request_reextract'
+          return new Response(
+            JSON.stringify({ decisionId: 'dec-reextract-1', disposition: 'blocker' }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.endsWith('/reopen')) {
+          const body = JSON.parse(String(init?.body ?? '{}'))
+          reopenPosts.push(body)
+          taskState = 'open'
+          taskVersion = 4
+          return new Response(
+            JSON.stringify({
+              decisionId: 'dec-reopen-1',
+              taskId: TASK_EXT_ID,
+              state: 'open',
+              version: 4,
+              restoredDisposition: 'quarantined',
+              restoredReasonCode: 'unit_basis_conflict',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    // 1. Clicking "Minta ekstraksi ulang" switches tab without submitting
+    const reextractTab = await screen.findByRole('button', { name: /Minta ekstraksi ulang/i })
+    expect(reextractTab).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(reextractTab)
+
+    expect(reextractTab).toHaveAttribute('aria-pressed', 'true')
+    expect(extractionPosts).toHaveLength(0)
+    const confirmBtn = screen.getByTestId('submit-request-reextract')
+    expect(confirmBtn).toBeInTheDocument()
+
+    // Enter optional notes and click explicit submit button
+    const notesInput = screen.getByLabelText(/Catatan peninjau/i)
+    fireEvent.change(notesInput, { target: { value: 'Crop blur pada harga' } })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(extractionPosts).toHaveLength(1)
+    })
+    expect(extractionPosts[0]).toEqual({
+      decision: 'request_reextract',
+      expectedVersion: 2,
+      reasonCode: 'reextract_requested',
+      notes: 'Crop blur pada harga',
+    })
+
+    // 2. Switch queue filter to Decided: active form is hidden, decided banner & Reopen button appear
+    const stateSelect = screen.getByLabelText(/Status antrean/i)
+    fireEvent.change(stateSelect, { target: { value: 'decided' } })
+
+    const banner = await screen.findByTestId('decided-task-banner')
+    expect(banner).toHaveTextContent('request_reextract')
+    expect(banner).toHaveTextContent('2026-12-15T10:00:00.000Z')
+    expect(screen.queryByTestId('submit-accept-tile')).toBeNull()
+    expect(screen.queryByTestId('submit-request-reextract')).toBeNull()
+
+    // 3. Clicking Reopen posts expectedVersion: 3, switches queueState back to 'open', and keeps task open
+    const reopenBtn = screen.getByTestId('reopen-extraction-task')
+    fireEvent.click(reopenBtn)
+
+    await waitFor(() => {
+      expect(reopenPosts).toEqual([{ expectedVersion: 3 }])
+    })
+    await waitFor(() => {
+      expect((stateSelect as HTMLSelectElement).value).toBe('open')
+    })
+    expect(await screen.findByTestId('submit-accept-tile')).toBeInTheDocument()
+    expect(screen.queryByTestId('decided-task-banner')).toBeNull()
+    expect(queueRequests).toContain('open')
+  })
 })

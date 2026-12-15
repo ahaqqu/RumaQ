@@ -15,6 +15,7 @@ import {
   getCampaignRevisionReport,
   listAdminReviewQueues,
   logAdminReviewTime,
+  reopenExtractionTask,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
 import { setSourceVisibility } from '../../core/sources'
@@ -51,6 +52,8 @@ import {
   manualProductImageMetaSchema,
   manualProductImageResponseSchema,
   productIdParamSchema,
+  reopenTaskBodySchema,
+  reopenTaskResponseSchema,
   reviewQueuesQuerySchema,
   reviewQueuesResponseSchema,
   reviewTaskDetailResponseSchema,
@@ -204,6 +207,45 @@ export function adminRoutes({
       const body = c.req.valid('json')
       try {
         const result = await decideExtractionTask(sql, {
+          taskId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(result)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/tasks/:taskId/reopen',
+    describeRoute({
+      description:
+        'Reopens a decided request_reextract extraction review task back to open, restoring the prior source_tile disposition/reason_code from the decision snapshot and recording append-only review_decisions and audit_events rows.',
+      responses: {
+        200: {
+          description: 'Extraction review task reopened.',
+          content: { 'application/json': { schema: resolver(reopenTaskResponseSchema) } },
+        },
+        400: errorResponse(
+          'Invalid taskId, payload, non-extraction queue, or latest decision is not request_reextract.'
+        ),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Review task not found.'),
+        409: errorResponse(
+          'Optimistic version conflict, duplicate open task, or revision already complete.'
+        ),
+      },
+    }),
+    validator('param', taskIdParamSchema, validationHook),
+    validator('json', reopenTaskBodySchema, validationHook),
+    async (c) => {
+      const { taskId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const result = await reopenExtractionTask(sql, {
           taskId,
           actor: actorFromAdminSession(c.get('session')),
           body,
