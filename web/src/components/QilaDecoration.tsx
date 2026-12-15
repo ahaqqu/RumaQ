@@ -30,6 +30,9 @@ export function QilaDecoration({ size = 88, className }: QilaDecorationProps) {
       focusable="false"
       className={cn('shrink-0 select-none', className)}
     >
+      {/* Gradient stops are locked 1:1 artwork values from the prototype — they
+          intentionally differ from tokens.css (--gold/--berry-*) and must stay
+          hex so a token retune cannot silently alter the locked mascot. */}
       <defs>
         <linearGradient id={goldGradientId} x1="0.2" y1="0.1" x2="0.8" y2="0.95">
           <stop offset="0%" stopColor="#FFD464" />
