@@ -8,6 +8,7 @@ const TASK_ID_ID = '01930000-0000-7000-8000-000000008102'
 const TASK_PUB_ID = '01930000-0000-7000-8000-000000008104'
 const PROD_EXISTING_ID = '01930000-0000-7000-8000-000000002001'
 const IMG_CAND_1 = '01930000-0000-7000-8000-000000009101'
+const IMG_CAND_2 = '01930000-0000-7000-8000-000000009102'
 const BATCH_ID = '01930000-0000-7000-8000-000000007001'
 
 const PAGE_SVG =
@@ -284,6 +285,23 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
                     height: 400,
                     status: 'pending',
                   },
+                  {
+                    id: IMG_CAND_2,
+                    targetType: 'extraction_item',
+                    productId: null,
+                    extractionItemId: '01930000-0000-7000-8000-000000005101',
+                    sha256Hex: 'd'.repeat(64),
+                    url: PAGE_SVG,
+                    source: 'gemini_search_grounding',
+                    sourceUrl: 'https://example.com/oil.jpg',
+                    attribution: 'Retailer',
+                    sourceBrand: 'OtherBrand',
+                    brandMatchStatus: 'mismatch',
+                    imageKind: 'illustrative_placeholder',
+                    width: 300,
+                    height: 300,
+                    status: 'pending',
+                  },
                 ]
               : [],
           publicationBatch:
@@ -329,6 +347,12 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await expect(extractionTab).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('live-admin-bbox-crop')).toBeVisible()
 
+    // Desktop-first admin shell: > 1000px main content, omitted consumer bottom nav, home link visible
+    const mainBox1280 = await page.locator('main#main-content').boundingBox()
+    expect(mainBox1280?.width ?? 0).toBeGreaterThan(1000)
+    await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Kembali ke Beranda/i })).toBeVisible()
+
     // Axe WCAG 2.2 AA check on live /admin/review (Extraction)
     const extAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -344,6 +368,58 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await expect(identityTab).toBeFocused()
     await expect(identityTab).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: /Gunakan saran: Minyak Goreng/i })).toBeVisible()
+
+    // App-matched candidate photo card dimensions (>= 180 x 135), illustrative overlay, fit toggle & lightbox
+    const cand1 = page.getByTestId(`image-candidate-${IMG_CAND_1}`)
+    const cand1Img = cand1.locator('img')
+    await expect(cand1Img).toBeVisible()
+    const cand1Box1280 = await cand1Img.boundingBox()
+    expect(cand1Box1280?.width ?? 0).toBeGreaterThanOrEqual(180)
+    expect(cand1Box1280?.height ?? 0).toBeGreaterThanOrEqual(135)
+    await expect(cand1Img).toHaveCSS('object-fit', 'cover')
+
+    const cand2 = page.getByTestId(`image-candidate-${IMG_CAND_2}`)
+    await expect(cand2.getByTestId('illustrative-photo-badge')).toBeVisible()
+
+    // Toggle preview fit between App card view (4:3) and Full photo (uncropped)
+    await page.getByRole('button', { name: /Foto penuh \(utuh\)/i }).click()
+    await expect(cand1Img).toHaveCSS('object-fit', 'contain')
+    await page.getByRole('button', { name: /Tampilan kartu app \(4:3\)/i }).click()
+    await expect(cand1Img).toHaveCSS('object-fit', 'cover')
+
+    // Click to enlarge opens ModalDialog lightbox and passes axe
+    await page.getByRole('button', { name: /Perbesar foto dari open_food_facts/i }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('400 × 400')
+    await expect(dialog.getByRole('link', { name: /Buka sumber resmi/i })).toHaveAttribute(
+      'href',
+      'https://world.openfoodfacts.org/product/1'
+    )
+    const lightboxAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(
+      lightboxAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    ).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // Verify 1440x900 desktop viewport bounds & candidate preview box
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const mainBox1440 = await page.locator('main#main-content').boundingBox()
+    expect(mainBox1440?.width ?? 0).toBeGreaterThan(1000)
+    await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toHaveCount(0)
+    const cand1Box1440 = await cand1Img.boundingBox()
+    expect(cand1Box1440?.width ?? 0).toBeGreaterThanOrEqual(180)
+    expect(cand1Box1440?.height ?? 0).toBeGreaterThanOrEqual(135)
+
+    const idAxe1440 = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(
+      idAxe1440.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    ).toEqual([])
 
     // Switch to Publication tab and verify Unknown cost (never $0.00)
     await page.getByRole('tab', { name: /Publikasi/i }).click()

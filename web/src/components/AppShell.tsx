@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, Bookmark, Home, ShoppingBasket, Tag, User } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bookmark, Home, ShoppingBasket, Tag, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
 import { useAppShell } from './AppShellContext'
@@ -28,14 +28,15 @@ function isRouteActive(pathname: string, to: string): boolean {
 export function AppShell({ children }: AppShellProps) {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   // Chrome budget: the brand lockup is a home affordance, the search field
   // belongs to the two discovery tabs. Every other tab starts at content.
   const isHomeTab = pathname === '/'
-  const showBrand = isHomeTab
+  const showBrand = !isAdminRoute && isHomeTab
   // The tiles are part of the home header, not global chrome: other tabs spend
   // every pixel on content, and the tabs themselves cover the rest.
-  const showTiles = isHomeTab
-  const showSearch = isHomeTab
+  const showTiles = !isAdminRoute && isHomeTab
+  const showSearch = !isAdminRoute && isHomeTab
   const showHeader = showBrand || showSearch
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
@@ -53,8 +54,32 @@ export function AppShell({ children }: AppShellProps) {
         {t('nav.skipToContent')}
       </a>
 
-      <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col">
-        {showHeader ? (
+      <div
+        className={cn(
+          'mx-auto flex min-h-dvh w-full flex-col',
+          isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]'
+        )}
+      >
+        {isAdminRoute ? (
+          <header className="border-b border-line bg-surface/85 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <BrandLogo size={32} />
+                <span className="truncate font-display text-base font-bold leading-tight text-ink">
+                  {t('admin.title')}
+                </span>
+              </div>
+
+              <Link
+                to="/"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backHome')}</span>
+              </Link>
+            </div>
+          </header>
+        ) : showHeader ? (
           <header className="px-4 pb-2 pt-4">
             {showBrand || showTiles ? (
               <div
@@ -113,46 +138,50 @@ export function AppShell({ children }: AppShellProps) {
           id="main-content"
           tabIndex={-1}
           className={cn(
-            'w-full flex-1 px-4 pb-28 focus:outline-none',
-            showHeader ? 'pt-2' : 'pt-4'
+            'w-full flex-1 focus:outline-none',
+            isAdminRoute
+              ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
+              : cn('px-4 pb-28', showHeader ? 'pt-2' : 'pt-4')
           )}
         >
           {children}
         </main>
       </div>
 
-      <nav
-        aria-label={t('nav.mobileNavLabel')}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/96 backdrop-blur-md"
-      >
-        <div className="mx-auto grid max-w-[520px] grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
-          {navDestinations.map(({ to, label, Icon }) => {
-            const active = isRouteActive(pathname, to)
-            const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
-            return (
-              <Link
-                key={to}
-                to={to}
-                aria-current={active ? 'page' : undefined}
-                aria-label={label}
-                className={cn(
-                  'relative flex min-h-[56px] items-center justify-center px-1 py-2 transition-colors',
-                  active ? 'text-berry' : 'text-ink-3 hover:text-ink'
-                )}
-              >
-                <span className="relative inline-flex">
-                  <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
-                  {showBadge ? (
-                    <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-[0.6875rem] font-extrabold leading-tight text-white">
-                      {uncheckedShoppingCount}
-                    </span>
-                  ) : null}
-                </span>
-              </Link>
-            )
-          })}
-        </div>
-      </nav>
+      {!isAdminRoute ? (
+        <nav
+          aria-label={t('nav.mobileNavLabel')}
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/96 backdrop-blur-md"
+        >
+          <div className="mx-auto grid max-w-[520px] grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
+            {navDestinations.map(({ to, label, Icon }) => {
+              const active = isRouteActive(pathname, to)
+              const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={label}
+                  className={cn(
+                    'relative flex min-h-[56px] items-center justify-center px-1 py-2 transition-colors',
+                    active ? 'text-berry' : 'text-ink-3 hover:text-ink'
+                  )}
+                >
+                  <span className="relative inline-flex">
+                    <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                    {showBadge ? (
+                      <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-[0.6875rem] font-extrabold leading-tight text-white">
+                        {uncheckedShoppingCount}
+                      </span>
+                    ) : null}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
+        </nav>
+      ) : null}
 
       {shellSlots.importPreviewHost}
       {shellSlots.pwaPrompt}

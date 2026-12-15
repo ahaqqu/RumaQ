@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -6,6 +6,7 @@ import {
   validateProductImageFile,
   type AdminTaskDetailDto,
 } from '../../lib/admin-queries'
+import { AppCardPhotoSlot } from './ProductPhotoPreview'
 
 export interface ManualProductImageCardProps {
   product: NonNullable<AdminTaskDetailDto['product']>
@@ -19,7 +20,9 @@ export interface ManualProductImageCardProps {
 export function ManualProductImageCard({ product, taskId }: ManualProductImageCardProps) {
   const { t } = useTranslation()
   const uploadMutation = useManualProductImageMutation(taskId)
+  const [mirroredProductId, setMirroredProductId] = useState(product.id)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null)
   const [imageKind, setImageKind] = useState<'exact_packshot' | 'illustrative_placeholder'>(
     product.brand ? 'exact_packshot' : 'illustrative_placeholder'
   )
@@ -27,16 +30,37 @@ export function ManualProductImageCard({ product, taskId }: ManualProductImageCa
   const [clientError, setClientError] = useState<string | null>(null)
   const [uploadSuccess, setUploadSuccess] = useState(false)
 
+  if (product.id !== mirroredProductId) {
+    setMirroredProductId(product.id)
+    setSelectedFile(null)
+    setLocalPreviewUrl(null)
+    setImageKind(product.brand ? 'exact_packshot' : 'illustrative_placeholder')
+    setSourceBrand(product.brand ?? '')
+    setClientError(null)
+    setUploadSuccess(false)
+  }
+
+  useEffect(() => {
+    if (!localPreviewUrl) return undefined
+    return () => {
+      if (typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(localPreviewUrl)
+      }
+    }
+  }, [localPreviewUrl])
+
   const handleFileChange = (file: File | null) => {
     setClientError(null)
     setUploadSuccess(false)
     if (!file) {
       setSelectedFile(null)
+      setLocalPreviewUrl(null)
       return
     }
     const validation = validateProductImageFile(file)
     if (!validation.ok) {
       setSelectedFile(null)
+      setLocalPreviewUrl(null)
       setClientError(
         validation.reason === 'too_large'
           ? t('admin.manualUploadSizeError')
@@ -45,6 +69,7 @@ export function ManualProductImageCard({ product, taskId }: ManualProductImageCa
       return
     }
     setSelectedFile(file)
+    setLocalPreviewUrl(typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null)
   }
 
   const handleUpload = async () => {
@@ -60,6 +85,7 @@ export function ManualProductImageCard({ product, taskId }: ManualProductImageCa
         sourceBrand: sourceBrand.trim() || undefined,
       })
       setSelectedFile(null)
+      setLocalPreviewUrl(null)
       setUploadSuccess(true)
     } catch {
       // Error surfaced via uploadMutation.error
@@ -68,18 +94,43 @@ export function ManualProductImageCard({ product, taskId }: ManualProductImageCa
 
   return (
     <div className="space-y-3 rounded-xl border border-line bg-surface-2/60 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
-          {t('admin.manualUploadHeading')}
-        </h4>
-        {product.imageUrl ? (
-          <img
-            src={product.imageUrl}
-            alt={product.name}
-            className="h-10 w-10 rounded-lg border border-line bg-surface object-contain"
-          />
-        ) : null}
-      </div>
+      <h4 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
+        {t('admin.manualUploadHeading')}
+      </h4>
+
+      {product.imageUrl || localPreviewUrl ? (
+        <div className="flex flex-wrap gap-4">
+          {product.imageUrl ? (
+            <div className="space-y-1">
+              <p className="text-[11px] font-bold text-ink-2">
+                {t('admin.currentProductPhotoLabel')}
+              </p>
+              <AppCardPhotoSlot
+                url={product.imageUrl}
+                alt={product.name}
+                imageKind={product.imageKind}
+                fit="app_card"
+                className="w-[220px] max-w-full"
+              />
+            </div>
+          ) : null}
+
+          {localPreviewUrl ? (
+            <div className="space-y-1">
+              <p className="text-[11px] font-bold text-ink-2">
+                {t('admin.selectedUploadPreviewLabel')}
+              </p>
+              <AppCardPhotoSlot
+                url={localPreviewUrl}
+                alt={selectedFile?.name ?? product.name}
+                imageKind={imageKind}
+                fit="app_card"
+                className="w-[220px] max-w-full"
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="block space-y-1 text-xs">

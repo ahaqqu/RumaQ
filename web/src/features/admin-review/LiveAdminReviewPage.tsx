@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Clock, RefreshCw, ShieldAlert } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import {
@@ -40,9 +49,11 @@ function formatElapsed(seconds: number): string {
 function AdminReviewWorkbenchLive() {
   const { t } = useTranslation()
   const tabRefs = useRef<Partial<Record<AdminReviewQueue, HTMLButtonElement | null>>>({})
+  const taskChipRefs = useRef<Array<HTMLButtonElement | null>>([])
 
   const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
   const [queueState, setQueueState] = useState<AdminQueueState>('open')
+  const [taskFilter, setTaskFilter] = useState('')
   const [selectedTaskByQueue, setSelectedTaskByQueue] = useState<
     Partial<Record<AdminReviewQueue, string>>
   >({})
@@ -66,8 +77,36 @@ function AdminReviewWorkbenchLive() {
 
   const tasks = queuesQuery.data?.tasks ?? []
   const counts = queuesQuery.data?.counts
+  const normalizedFilter = taskFilter.trim().toLowerCase()
+  const filteredTasks = normalizedFilter
+    ? tasks.filter((entry) => {
+        const haystack = [
+          entry.summary.title,
+          entry.summary.storeName ?? '',
+          entry.summary.pageNo !== null ? `p${entry.summary.pageNo} ${entry.summary.pageNo}` : '',
+          entry.summary.tileNo !== null ? `t${entry.summary.tileNo} ${entry.summary.tileNo}` : '',
+        ]
+          .join(' ')
+          .toLowerCase()
+        return haystack.includes(normalizedFilter)
+      })
+    : tasks
+
+  const visibleTasks = filteredTasks
   const selectedId = selectedTaskByQueue[activeQueue]
-  const activeSummary = tasks.find((entry) => entry.id === selectedId) ?? tasks[0] ?? null
+  const activeSummary =
+    (normalizedFilter
+      ? (visibleTasks.find((entry) => entry.id === selectedId) ?? visibleTasks[0])
+      : undefined) ??
+    tasks.find((entry) => entry.id === selectedId) ??
+    tasks[0] ??
+    null
+  const currentIndex = activeSummary
+    ? tasks.findIndex((entry) => entry.id === activeSummary.id)
+    : -1
+  const visibleIndex = activeSummary
+    ? visibleTasks.findIndex((entry) => entry.id === activeSummary.id)
+    : -1
 
   const detailQuery = useQuery({
     ...adminTaskDetailQueryOptions(activeSummary?.id ?? ''),
@@ -95,6 +134,35 @@ function AdminReviewWorkbenchLive() {
   const activeMutationError =
     extractionMutation.error ?? identityMutation.error ?? categoryMutation.error
 
+  const selectTask = (taskId: string) => {
+    setSelectedTaskByQueue((prev) => ({ ...prev, [activeQueue]: taskId }))
+  }
+
+  const handleSelectPrev = () => {
+    if (visibleIndex > 0) {
+      selectTask(visibleTasks[visibleIndex - 1].id)
+    }
+  }
+
+  const handleSelectNext = () => {
+    if (visibleIndex >= 0 && visibleIndex < visibleTasks.length - 1) {
+      selectTask(visibleTasks[visibleIndex + 1].id)
+    }
+  }
+
+  const handleTaskChipKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+      return
+    }
+    event.preventDefault()
+    const delta = event.key === 'ArrowRight' ? 1 : -1
+    const nextIndex = (index + delta + visibleTasks.length) % visibleTasks.length
+    const nextTask = visibleTasks[nextIndex]
+    if (!nextTask) return
+    selectTask(nextTask.id)
+    taskChipRefs.current[nextIndex]?.focus()
+  }
+
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return
@@ -104,6 +172,7 @@ function AdminReviewWorkbenchLive() {
     const nextIndex = (currentIndex + delta + QUEUE_TABS.length) % QUEUE_TABS.length
     const nextTabId = QUEUE_TABS[nextIndex].id
     setActiveQueue(nextTabId)
+    setTaskFilter('')
     tabRefs.current[nextTabId]?.focus()
   }
 
@@ -219,7 +288,10 @@ function AdminReviewWorkbenchLive() {
                 aria-selected={selected}
                 aria-controls={`live-admin-panel-${tab.id}`}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveQueue(tab.id)}
+                onClick={() => {
+                  setActiveQueue(tab.id)
+                  setTaskFilter('')
+                }}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 className={cn(
                   'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors',
@@ -248,7 +320,10 @@ function AdminReviewWorkbenchLive() {
             <span className="font-bold text-ink-2">{t('admin.queueStateLabel')}</span>
             <select
               value={queueState}
-              onChange={(e) => setQueueState(e.target.value as AdminQueueState)}
+              onChange={(e) => {
+                setQueueState(e.target.value as AdminQueueState)
+                setTaskFilter('')
+              }}
               className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
             >
               <option value="open">{t('admin.stateOpen')}</option>
@@ -287,33 +362,121 @@ function AdminReviewWorkbenchLive() {
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Task Switcher Strip */}
-            <div className="flex flex-wrap gap-2">
-              {tasks.map((entry) => {
-                const selected = entry.id === activeSummary?.id
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedTaskByQueue((prev) => ({ ...prev, [activeQueue]: entry.id }))
-                    }
-                    className={cn(
-                      'inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-xs',
-                      selected
-                        ? 'border-berry bg-berry-soft text-berry-deep'
-                        : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-                    )}
+            {/* Desktop-friendly Queue Task Bar */}
+            <div className="space-y-3 rounded-2xl border border-line-2 bg-surface p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    data-testid="queue-task-counter"
+                    className="tabular-nums inline-flex min-h-[44px] items-center rounded-xl bg-surface-2 px-3 text-xs font-extrabold text-ink"
                   >
-                    <span className="font-bold">{entry.summary.title}</span>
-                    <span className="text-[11px] font-semibold text-ink-3">
-                      {entry.summary.storeName ?? ''}
-                      {entry.summary.pageNo ? ` · P${entry.summary.pageNo}` : ''}
-                      {entry.summary.tileNo ? ` T${entry.summary.tileNo}` : ''} · v{entry.version}
-                    </span>
+                    {currentIndex >= 0
+                      ? `${currentIndex + 1} / ${tasks.length}`
+                      : `0 / ${tasks.length}`}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleSelectPrev}
+                    disabled={visibleIndex <= 0}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>{t('common.previous')}</span>
                   </button>
-                )
-              })}
+
+                  <button
+                    type="button"
+                    onClick={handleSelectNext}
+                    disabled={visibleIndex < 0 || visibleIndex >= visibleTasks.length - 1}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
+                  >
+                    <span>{t('common.next')}</span>
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
+                  {normalizedFilter ? (
+                    <span
+                      data-testid="queue-task-filtered-count"
+                      className="tabular-nums text-xs font-bold text-ink-2"
+                    >
+                      {t('common.showingCount', {
+                        shown: filteredTasks.length,
+                        total: tasks.length,
+                      })}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-xs">
+                  <label className="relative flex-1">
+                    <span className="sr-only">{t('admin.filterTasksLabel')}</span>
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={taskFilter}
+                      onChange={(e) => setTaskFilter(e.target.value)}
+                      placeholder={t('admin.filterTasksPlaceholder')}
+                      className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface pl-9 pr-3 text-xs font-semibold text-ink placeholder:text-ink-3"
+                    />
+                  </label>
+                  {taskFilter ? (
+                    <button
+                      type="button"
+                      onClick={() => setTaskFilter('')}
+                      aria-label={t('admin.clearTaskFilter')}
+                      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {visibleTasks.length === 0 ? (
+                <p className="rounded-xl bg-surface-2/70 px-3 py-2 text-xs font-semibold text-ink-2">
+                  {t('admin.noMatchingTasks')}
+                </p>
+              ) : (
+                <div
+                  role="group"
+                  aria-label={t('admin.taskChipListLabel')}
+                  className="flex max-h-36 flex-wrap gap-2 overflow-y-auto pr-1"
+                >
+                  {visibleTasks.map((entry, idx) => {
+                    const selected = entry.id === activeSummary?.id
+                    return (
+                      <button
+                        key={entry.id}
+                        ref={(el) => {
+                          taskChipRefs.current[idx] = el
+                        }}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => selectTask(entry.id)}
+                        onKeyDown={(event) => handleTaskChipKeyDown(event, idx)}
+                        className={cn(
+                          'inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry',
+                          selected
+                            ? 'border-berry bg-berry-soft text-berry-deep'
+                            : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                        )}
+                      >
+                        <span className="font-bold">{entry.summary.title}</span>
+                        <span className="text-[11px] font-semibold text-ink-3">
+                          {entry.summary.storeName ?? ''}
+                          {entry.summary.pageNo ? ` · P${entry.summary.pageNo}` : ''}
+                          {entry.summary.tileNo ? ` T${entry.summary.tileNo}` : ''} · v
+                          {entry.version}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
 
             {detailQuery.isPending ? (
@@ -324,10 +487,12 @@ function AdminReviewWorkbenchLive() {
                 onRetry={() => void detailQuery.refetch()}
               />
             ) : detail ? (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                <LiveBrochurePane detail={detail} hideBboxPreview={clearBbox} />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="lg:sticky lg:top-4 lg:col-span-5 lg:self-start">
+                  <LiveBrochurePane detail={detail} hideBboxPreview={clearBbox} />
+                </div>
 
-                <section className="flex flex-col gap-4 rounded-2xl border border-line-2 bg-surface p-4 sm:p-5">
+                <section className="flex flex-col gap-4 rounded-2xl border border-line-2 bg-surface p-4 sm:p-5 lg:col-span-7">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h2 className="font-display text-lg font-bold text-ink">

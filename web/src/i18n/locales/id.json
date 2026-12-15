@@ -419,7 +419,22 @@
     "reportHeading": "Laporan Kualitas, Biaya & Operasi Kampanye",
     "loadReportButton": "Muat laporan revisi",
     "reviewMinutesLabel": "Menit tinjauan",
-    "blockersLabel": "Penghambat publikasi"
+    "blockersLabel": "Penghambat publikasi",
+    "filterTasksLabel": "Cari tugas antrean",
+    "filterTasksPlaceholder": "Cari judul, toko, halaman, atau tile…",
+    "clearTaskFilter": "Hapus filter tugas",
+    "noMatchingTasks": "Tidak ada tugas yang cocok dengan filter.",
+    "taskChipListLabel": "Daftar tugas antrean",
+    "imagePreviewModeLabel": "Mode pratinjau foto",
+    "imagePreviewAppCard": "Tampilan kartu app (4:3)",
+    "imagePreviewFullPhoto": "Foto penuh (utuh)",
+    "inspectPhotoAction": "Perbesar foto dari {{source}}",
+    "inspectPhotoModalTitle": "Inspeksi foto kandidat · {{source}}",
+    "photoDimensionsLabel": "Dimensi",
+    "photoSourceLabel": "Sumber",
+    "photoAttributionLabel": "Atribusi",
+    "currentProductPhotoLabel": "Foto produk saat ini",
+    "selectedUploadPreviewLabel": "Pratinjau foto akan diunggah"
   },
   "privacy": {
     "title": "Kebijakan Privasi & Transparansi Data",

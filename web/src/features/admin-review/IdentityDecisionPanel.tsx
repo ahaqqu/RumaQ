@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, Package, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, ExternalLink, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { ModalDialog } from '../../components/ModalDialog'
 import type {
   AdminIdentityCandidateDto,
   AdminIdentityDecisionBody,
@@ -10,6 +11,7 @@ import type {
 import { cn } from '../../lib/cn'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { ManualProductImageCard } from './ManualProductImageCard'
+import { AppCardPhotoSlot, type ImagePreviewFit } from './ProductPhotoPreview'
 
 export interface IdentityDecisionPanelProps {
   detail: AdminTaskDetailDto
@@ -53,6 +55,10 @@ function formatBrandMatchLabel(
   }
 }
 
+function isSafeHttpUrl(url: string | null | undefined): url is string {
+  return Boolean(url && /^https?:\/\//i.test(url))
+}
+
 /**
  * Strictly per-item Identity review workbench (ZERO bulk approval of proposed identities):
  * - Ranked pg_trgm candidate comparison (trgmSimilarity, aliasSimilarity, B1-B5 blocking reasons)
@@ -82,6 +88,8 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
   const [rejectReason, setRejectReason] = useState('unidentifiable_product')
   const [rejectNotes, setRejectNotes] = useState('')
   const [showRejectBox, setShowRejectBox] = useState(false)
+  const [imagePreviewFit, setImagePreviewFit] = useState<ImagePreviewFit>('app_card')
+  const [inspectedImage, setInspectedImage] = useState<AdminImageCandidateDto | null>(null)
 
   if (taskKey !== mirroredKey) {
     setMirroredKey(taskKey)
@@ -94,6 +102,8 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
     setRejectReason('unidentifiable_product')
     setRejectNotes('')
     setShowRejectBox(false)
+    setImagePreviewFit('app_card')
+    setInspectedImage(null)
   }
 
   const topImageCandidates = detail.imageCandidates.slice(0, 3)
@@ -246,7 +256,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
       ) : null}
 
       {/* 2. Create & Approve Product + D3 Inline Category + D2 Image Candidates */}
-      <div className="space-y-4 rounded-xl border border-line-2 bg-surface-2/40 p-4">
+      <div className="space-y-4 rounded-xl border border-line-2 bg-surface-2/40 p-3">
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
           {t('admin.identityCreateHeading')}
         </h3>
@@ -437,7 +447,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
         </div>
 
         {/* D2 1-Click Product Image Candidate Picker */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-surface p-3">
+        <div className="space-y-3 rounded-xl border border-line bg-surface p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
               {t('admin.imageCandidatesHeading')}
@@ -458,73 +468,108 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
           </div>
 
           {topImageCandidates.length > 0 ? (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {topImageCandidates.map((img) => {
-                const selected = selectedImageCandidateId === img.id
-                const brandBadge = formatBrandMatchLabel(img.brandMatchStatus, t)
-                return (
-                  <div
-                    key={img.id}
-                    data-testid={`image-candidate-${img.id}`}
-                    className={cn(
-                      'flex flex-col justify-between gap-2 rounded-xl border p-2.5 text-xs',
-                      selected ? 'border-berry bg-berry-softer' : 'border-line bg-surface-2/40'
-                    )}
-                  >
-                    <div className="flex h-28 items-center justify-center overflow-hidden rounded-lg bg-surface">
-                      {img.url ? (
-                        <img
-                          src={img.url}
-                          alt={img.attribution}
-                          className="h-full w-full object-contain"
-                        />
-                      ) : (
-                        <Package className="h-6 w-6 text-ink-3" aria-hidden="true" />
-                      )}
-                    </div>
+            <>
+              <div
+                role="group"
+                aria-label={t('admin.imagePreviewModeLabel')}
+                className="inline-flex flex-wrap gap-1.5 rounded-xl border border-line bg-surface-2/70 p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={imagePreviewFit === 'app_card'}
+                  onClick={() => setImagePreviewFit('app_card')}
+                  className={cn(
+                    'inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-bold transition-colors',
+                    imagePreviewFit === 'app_card'
+                      ? 'bg-surface text-ink shadow-xs'
+                      : 'text-ink-2 hover:text-ink'
+                  )}
+                >
+                  {t('admin.imagePreviewAppCard')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={imagePreviewFit === 'full_photo'}
+                  onClick={() => setImagePreviewFit('full_photo')}
+                  className={cn(
+                    'inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-bold transition-colors',
+                    imagePreviewFit === 'full_photo'
+                      ? 'bg-surface text-ink shadow-xs'
+                      : 'text-ink-2 hover:text-ink'
+                  )}
+                >
+                  {t('admin.imagePreviewFullPhoto')}
+                </button>
+              </div>
 
-                    <div className="space-y-1">
-                      <p className="truncate font-bold text-ink">{img.source}</p>
-                      <p className="tabular-nums text-[11px] font-semibold text-ink-2">
-                        {img.width} × {img.height}
-                      </p>
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold',
-                          brandBadge.toneClass
-                        )}
-                      >
-                        {img.brandMatchStatus === 'mismatch' ? (
-                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : null}
-                        {brandBadge.label}
-                      </span>
-                      <span className="block w-fit rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-                        {img.imageKind === 'illustrative_placeholder'
-                          ? t('admin.imageKindIllustrative')
-                          : t('admin.imageKindExact')}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setSelectedImageCandidateId(img.id)}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {topImageCandidates.map((img) => {
+                  const selected = selectedImageCandidateId === img.id
+                  const brandBadge = formatBrandMatchLabel(img.brandMatchStatus, t)
+                  return (
+                    <div
+                      key={img.id}
+                      data-testid={`image-candidate-${img.id}`}
                       className={cn(
-                        'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
-                        selected
-                          ? 'bg-berry text-white'
-                          : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+                        'flex flex-col justify-between overflow-hidden rounded-[22px] border text-xs',
+                        selected ? 'border-berry bg-berry-softer' : 'border-line bg-surface-2/40'
                       )}
                     >
-                      {selected
-                        ? t('admin.selectedImageCandidate')
-                        : t('admin.chooseImageCandidate')}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
+                      <AppCardPhotoSlot
+                        url={img.url}
+                        alt={img.attribution}
+                        imageKind={img.imageKind}
+                        fit={imagePreviewFit}
+                        onInspect={img.url ? () => setInspectedImage(img) : undefined}
+                        inspectAriaLabel={t('admin.inspectPhotoAction', { source: img.source })}
+                        className="w-full"
+                      />
+
+                      <div className="flex flex-1 flex-col justify-between gap-2.5 p-2.5">
+                        <div className="space-y-1">
+                          <p className="truncate font-bold text-ink">{img.source}</p>
+                          <p className="tabular-nums text-[11px] font-semibold text-ink-2">
+                            {img.width} × {img.height}
+                          </p>
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold',
+                              brandBadge.toneClass
+                            )}
+                          >
+                            {img.brandMatchStatus === 'mismatch' ? (
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            ) : null}
+                            {brandBadge.label}
+                          </span>
+                          <span className="block w-fit rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+                            {img.imageKind === 'illustrative_placeholder'
+                              ? t('admin.imageKindIllustrative')
+                              : t('admin.imageKindExact')}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedImageCandidateId(img.id)}
+                          className={cn(
+                            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
+                            selected
+                              ? 'bg-berry text-white'
+                              : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+                          )}
+                        >
+                          {selected
+                            ? t('admin.selectedImageCandidate')
+                            : t('admin.chooseImageCandidate')}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
           ) : null}
         </div>
 
@@ -589,6 +634,77 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
       {detail.product ? (
         <ManualProductImageCard product={detail.product} taskId={detail.task.id} />
       ) : null}
+
+      <ModalDialog
+        open={inspectedImage !== null}
+        onClose={() => setInspectedImage(null)}
+        title={
+          inspectedImage ? t('admin.inspectPhotoModalTitle', { source: inspectedImage.source }) : ''
+        }
+        className="max-w-3xl"
+      >
+        {inspectedImage ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2 p-2">
+              {inspectedImage.url ? (
+                <img
+                  src={inspectedImage.url}
+                  alt={inspectedImage.attribution}
+                  className="max-h-[75dvh] w-full object-contain"
+                />
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="tabular-nums rounded-md bg-surface-2 px-2 py-0.5 font-bold text-ink">
+                    {t('admin.photoDimensionsLabel')}: {inspectedImage.width} ×{' '}
+                    {inspectedImage.height}
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-bold',
+                      formatBrandMatchLabel(inspectedImage.brandMatchStatus, t).toneClass
+                    )}
+                  >
+                    {inspectedImage.brandMatchStatus === 'mismatch' ? (
+                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : null}
+                    {formatBrandMatchLabel(inspectedImage.brandMatchStatus, t).label}
+                  </span>
+                  <span className="rounded-md bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
+                    {inspectedImage.imageKind === 'illustrative_placeholder'
+                      ? t('admin.imageKindIllustrative')
+                      : t('admin.imageKindExact')}
+                  </span>
+                </div>
+                <p className="font-semibold text-ink-2">
+                  <span className="font-bold text-ink">{t('admin.photoSourceLabel')}:</span>{' '}
+                  {inspectedImage.source}
+                  {inspectedImage.sourceBrand ? ` (${inspectedImage.sourceBrand})` : ''}
+                </p>
+                <p className="font-semibold text-ink-2">
+                  <span className="font-bold text-ink">{t('admin.photoAttributionLabel')}:</span>{' '}
+                  {inspectedImage.attribution}
+                </p>
+              </div>
+
+              {isSafeHttpUrl(inspectedImage.sourceUrl) ? (
+                <a
+                  href={inspectedImage.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-berry-deep hover:bg-berry-softer"
+                >
+                  <span>{t('common.openOfficialSource')}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </ModalDialog>
     </div>
   )
 }
