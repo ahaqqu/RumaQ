@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -442,6 +442,25 @@ async function renderLiveAdmin() {
   )
 }
 
+async function renderWithAppShell(initialUrl: string) {
+  window.history.replaceState({}, '', initialUrl)
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance('id')
+  const history = createMemoryHistory({ initialEntries: [initialUrl] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <RouterProvider router={router} />
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -873,5 +892,294 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Buat\/setujui produk/i }))
     await waitFor(() => expect(payloads).toHaveLength(2))
     expect(payloads[1].categoryDecision).toEqual({ action: 'leave_uncategorized' })
+  })
+
+  it('uses desktop 1440px AppShell without mobile bottom nav on /admin/review and preserves 520px + nav on /', async () => {
+    const queues = makeBaseQueues()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(
+            JSON.stringify({
+              counts: queues.counts,
+              tasks: queues.tasks.filter((t) => t.queue === 'extraction'),
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          return new Response(JSON.stringify(makeTaskDetail(TASK_EXT_ID)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            regions: [],
+            stores: [],
+            campaigns: [],
+            offers: [],
+            total: 0,
+            lastCheckedAt: null,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      })
+    )
+
+    const adminView = await renderWithAppShell('/admin/review')
+    await screen.findByTestId('live-admin-tile-highlight')
+
+    const adminMain = adminView.container.querySelector('main#main-content')
+    expect(adminMain?.parentElement).toHaveClass('max-w-[1440px]')
+    expect(adminMain?.parentElement).not.toHaveClass('max-w-[520px]')
+    expect(screen.queryByRole('navigation', { name: 'Navigasi bawah' })).toBeNull()
+    expect(screen.getByRole('link', { name: /Kembali ke Beranda/i })).toHaveAttribute('href', '/')
+
+    cleanup()
+
+    const homeView = await renderWithAppShell('/')
+    await screen.findByRole('navigation', { name: 'Navigasi bawah' })
+    const homeMain = homeView.container.querySelector('main#main-content')
+    expect(homeMain?.parentElement).toHaveClass('max-w-[520px]')
+    expect(homeMain?.parentElement).not.toHaveClass('max-w-[1440px]')
+  })
+
+  it('supports Queue Task Bar counter, Prev/Next stepping, and client-side filtering', async () => {
+    const base = makeBaseQueues()
+    const multiTasks: AdminReviewQueuesDto['tasks'] = [
+      base.tasks[0],
+      {
+        ...base.tasks[0],
+        id: '01930000-0000-7000-8000-000000008198',
+        version: 1,
+        summary: {
+          ...base.tasks[0].summary,
+          title: 'MINYAK GORENG BIMOLI 2L',
+          storeName: 'TipTop',
+          pageNo: 2,
+          tileNo: 3,
+        },
+      },
+      {
+        ...base.tasks[0],
+        id: '01930000-0000-7000-8000-000000008199',
+        version: 1,
+        summary: {
+          ...base.tasks[0].summary,
+          title: 'SUSU UHT ULTRA MILK 1L',
+          storeName: 'Superindo',
+          pageNo: 5,
+          tileNo: 9,
+        },
+      },
+    ]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(
+            JSON.stringify({
+              counts: { ...base.counts, extraction: 3 },
+              tasks: multiTasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          const id = url.split('/').pop()!
+          const match = multiTasks.find((t) => t.id === id)
+          const detail = makeTaskDetail(id)
+          if (match) {
+            detail.extractionItem = {
+              ...detail.extractionItem!,
+              rawName: match.summary.title,
+            }
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    expect(await screen.findByTestId('queue-task-counter')).toHaveTextContent('1 / 3')
+    const prevBtn = screen.getByRole('button', { name: /Sebelumnya/i })
+    const nextBtn = screen.getByRole('button', { name: /Berikutnya/i })
+    expect(prevBtn).toBeDisabled()
+    expect(nextBtn).not.toBeDisabled()
+
+    const chipGroup = screen.getByRole('group', { name: /Daftar tugas antrean/i })
+    expect(chipGroup).toHaveClass('max-h-36', 'overflow-y-auto')
+
+    fireEvent.click(nextBtn)
+    await waitFor(() => expect(screen.getByTestId('queue-task-counter')).toHaveTextContent('2 / 3'))
+    expect(prevBtn).not.toBeDisabled()
+
+    fireEvent.click(prevBtn)
+    await waitFor(() => expect(screen.getByTestId('queue-task-counter')).toHaveTextContent('1 / 3'))
+
+    const filterInput = screen.getByLabelText(/Cari tugas antrean/i)
+    fireEvent.change(filterInput, { target: { value: 'TipTop' } })
+    expect(screen.getByTestId('queue-task-filtered-count')).toHaveTextContent(
+      'Menampilkan 1 dari 3'
+    )
+    expect(within(chipGroup).getAllByRole('button')).toHaveLength(1)
+
+    fireEvent.change(filterInput, { target: { value: 'T9' } })
+    expect(screen.getByTestId('queue-task-filtered-count')).toHaveTextContent(
+      'Menampilkan 1 dari 3'
+    )
+    expect(within(chipGroup).getByRole('button', { name: /SUSU UHT/i })).toBeInTheDocument()
+
+    fireEvent.change(filterInput, { target: { value: 'tidak-ada-kecocokan' } })
+    expect(screen.getByText(/Tidak ada tugas yang cocok dengan filter/i)).toBeInTheDocument()
+  })
+
+  it('renders app-matched 4:3 candidate previews, fit toggle, lightbox ModalDialog, and manual upload preview cleanup', async () => {
+    const queues = makeBaseQueues()
+    const createdUrls: string[] = []
+    const revokedUrls: string[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+      const next = `blob:mock-preview-${createdUrls.length + 1}`
+      createdUrls.push(next)
+      return next
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => {
+      revokedUrls.push(url)
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          return new Response(
+            JSON.stringify({
+              counts: queues.counts,
+              tasks: q ? queues.tasks.filter((t) => t.queue === q) : queues.tasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const taskId = url.split('/').pop()!
+          const detail = makeTaskDetail(taskId)
+          if (taskId === TASK_ID_ID) {
+            detail.product = {
+              id: PROD_EXISTING_ID,
+              name: 'Minyak Goreng Pouch',
+              brand: 'Sania',
+              sizeLabel: '2 L',
+              sizeValue: 2000,
+              sizeUnit: 'ml',
+              packCount: 1,
+              packLabel: 'Pouch',
+              form: null,
+              variant: null,
+              categorySlug: 'minyak-goreng',
+              imageSha256Hex: 'e'.repeat(64),
+              imageUrl: PAGE_SVG,
+              imageKind: 'illustrative_placeholder',
+              approvedBy: 'u-admin',
+              approvedAt: '2026-12-12T00:00:00.000Z',
+              version: 1,
+            }
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    const view = await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Identitas/i }))
+    const cand1 = await screen.findByTestId(`image-candidate-${IMG_CAND_1}`)
+    const cand2 = screen.getByTestId(`image-candidate-${IMG_CAND_2}`)
+
+    // Default mode: App card view (4:3) -> object-cover object-top + illustrative overlay on cand2 only
+    const appCardBtn = screen.getByRole('button', { name: /Tampilan kartu app \(4:3\)/i })
+    const fullPhotoBtn = screen.getByRole('button', { name: /Foto penuh \(utuh\)/i })
+    expect(appCardBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(within(cand1).getByRole('img')).toHaveClass('object-cover', 'object-top')
+    expect(within(cand1).queryByTestId('illustrative-photo-badge')).toBeNull()
+    expect(within(cand2).getByTestId('illustrative-photo-badge')).toHaveTextContent(
+      'Foto ilustrasi'
+    )
+
+    // Toggle to Full photo (uncropped) -> object-contain
+    fireEvent.click(fullPhotoBtn)
+    expect(fullPhotoBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(within(cand1).getByRole('img')).toHaveClass('object-contain')
+
+    // Click to enlarge candidate 1 -> ModalDialog opens
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar foto dari open_food_facts/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveClass('max-w-3xl')
+    expect(within(dialog).getByRole('img')).toHaveClass('object-contain', 'max-h-[75dvh]')
+    expect(within(dialog).getByText(/Dimensi:\s*400 × 400/)).toBeInTheDocument()
+    expect(within(dialog).getByText('Open Food Facts')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /Buka sumber resmi/i })).toHaveAttribute(
+      'href',
+      'https://world.openfoodfacts.org/product/1'
+    )
+
+    // Close modal via Escape
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // ManualProductImageCard: current product photo at 220px 4:3 + local upload object URL preview & cleanup
+    const currentPhoto = screen.getByAltText('Minyak Goreng Pouch')
+    expect(currentPhoto).toHaveClass('object-cover', 'object-top')
+    expect(currentPhoto.closest('div')).toHaveClass('w-[220px]', 'aspect-[4/3]')
+
+    const fileInput = screen.getByLabelText('JPEG / PNG / WebP')
+    const validFile = new File([new Uint8Array([1, 2, 3, 4])], 'packshot.png', {
+      type: 'image/png',
+    })
+    fireEvent.change(fileInput, { target: { files: [validFile] } })
+
+    expect(createdUrls).toEqual(['blob:mock-preview-1'])
+    const uploadPreview = screen.getByAltText('packshot.png')
+    expect(uploadPreview).toHaveAttribute('src', 'blob:mock-preview-1')
+    expect(uploadPreview.closest('div')).toHaveClass('w-[220px]', 'aspect-[4/3]')
+
+    view.unmount()
+    expect(revokedUrls).toContain('blob:mock-preview-1')
   })
 })

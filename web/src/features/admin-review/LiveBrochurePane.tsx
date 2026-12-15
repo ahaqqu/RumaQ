@@ -230,7 +230,7 @@ export function LiveBrochurePane({ detail, hideBboxPreview = false }: LiveBrochu
                 total: ctx?.discoveredPages ?? pageNo,
               })}
               onError={() => setImageError(true)}
-              className="block max-h-[420px] w-auto rounded-lg border border-line-2 bg-surface"
+              className="block max-h-[420px] w-auto rounded-lg border border-line-2 bg-surface lg:max-h-[540px]"
             />
             {validBbox ? (
               <div
@@ -259,7 +259,7 @@ export function LiveBrochurePane({ detail, hideBboxPreview = false }: LiveBrochu
             imageUrl={pageUrl}
             bbox={validBbox}
             alt={t('admin.bboxZoomTitle')}
-            className="max-h-48"
+            className="max-h-48 lg:max-h-64"
             testId="live-admin-bbox-crop"
           />
         </div>

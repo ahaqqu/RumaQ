@@ -419,7 +419,22 @@
     "reportHeading": "Campaign Quality, Cost & Operations Report",
     "loadReportButton": "Load revision report",
     "reviewMinutesLabel": "Review minutes",
-    "blockersLabel": "Publication blockers"
+    "blockersLabel": "Publication blockers",
+    "filterTasksLabel": "Filter queue tasks",
+    "filterTasksPlaceholder": "Filter by title, store, page, or tile…",
+    "clearTaskFilter": "Clear task filter",
+    "noMatchingTasks": "No tasks match the filter.",
+    "taskChipListLabel": "Queue task list",
+    "imagePreviewModeLabel": "Photo preview mode",
+    "imagePreviewAppCard": "App card view (4:3)",
+    "imagePreviewFullPhoto": "Full photo (uncropped)",
+    "inspectPhotoAction": "Enlarge photo from {{source}}",
+    "inspectPhotoModalTitle": "Inspect candidate photo · {{source}}",
+    "photoDimensionsLabel": "Dimensions",
+    "photoSourceLabel": "Source",
+    "photoAttributionLabel": "Attribution",
+    "currentProductPhotoLabel": "Current product photo",
+    "selectedUploadPreviewLabel": "Selected upload preview"
   },
   "privacy": {
     "title": "Privacy & Data Transparency",
