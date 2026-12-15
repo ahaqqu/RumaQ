@@ -21,11 +21,12 @@ All code changes are done by subagents.
 
 ## Model routing
 
-Route every subagent and swarm worker to Gemini models:
+Route every subagent and swarm worker to the first available model for its step:
 
-- `gemini-4-neon-high`: research/audit, architecture & product design, planning, and code review (`code-review` skill).
-- `gemini-4-hydrogen-high`: implementation, review-fix commits, deployment/QA verification.
-- Never switch off Gemini models unless explicitly instructed by the owner.
+- Design, research/audit, planning, and code review (`code-review` skill): `gemini-4-neon-high`, `glm-5.4-high`.
+- Implementation, review-fix commits, deployment/QA verification: `gemini-4-hydrogen-high`, `glm-5.3-flash-max`, `deepseek-v4.1-flash-max`.
+
+Never use a model outside these lists unless explicitly instructed by the owner.
 
 ## Portfolio repos
 
