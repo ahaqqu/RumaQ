@@ -27,6 +27,7 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
               manifest: {
                 id: '/',
                 scope: '/',
+                lang: 'id',
                 name: 'RumaQ',
                 short_name: 'RumaQ',
                 description: 'Cek harga promo terverifikasi, pantauan, dan daftar belanja.',

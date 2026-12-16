@@ -6,7 +6,7 @@ import { accountRoutes } from '../../modules/account'
 import { adminRoutes } from '../../modules/admin'
 import type { ProviderPort } from '../../platform/auth'
 import type { ReadinessReport } from '../../platform/db/migrate'
-import { createBaseApp, sameOriginMutations } from '../../platform/http'
+import { createBaseApp, parseOrigin, sameOriginMutations } from '../../platform/http'
 import type { Logger } from '../../platform/log'
 import type { StoragePort } from '../../platform/storage/port'
 import type { Sql } from '../../core/accounts'
@@ -24,6 +24,7 @@ export function buildWebApiApp({
   redirectUri,
   publicOrigin,
   publicEvidenceBaseUrl,
+  oidcOrigin,
   internal,
   storage,
   webDistDir,
@@ -38,11 +39,19 @@ export function buildWebApiApp({
   // socket origin and the forwarded pair already answer.
   publicOrigin?: string
   publicEvidenceBaseUrl?: string
+  oidcOrigin?: string
   internal?: WebApiInternal
   storage?: StoragePort
   webDistDir?: string
 }): Hono {
-  const app = createBaseApp({ log })
+  const normalizedPublicOrigin = parseOrigin(publicOrigin)
+  const normalizedEvidenceOrigin = parseOrigin(publicEvidenceBaseUrl)
+  const normalizedOidcOrigin = parseOrigin(oidcOrigin)
+  const app = createBaseApp({
+    log,
+    evidenceOrigin: normalizedEvidenceOrigin,
+    oidcOrigin: normalizedOidcOrigin,
+  })
   const effectiveStorage = storage ?? internal?.storage
   // R7 (Decided reading 11): the internal API mounts when its bearer hash
   // is present in the web-api env; absent → not mounted → the app's 404.
@@ -60,12 +69,21 @@ export function buildWebApiApp({
   // R5's Origin rule sits in front of every route, whatever the
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
-  app.use(sameOriginMutations({ publicOrigin }))
+  app.use(sameOriginMutations({ publicOrigin: normalizedPublicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
   app.route('/', accountRoutes({ log, sql, provider, redirectUri, publicEvidenceBaseUrl }))
   app.route('/', adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
-    app.route('/', webRoutes({ sql, webDistDir, log, publicEvidenceBaseUrl }))
+    app.route(
+      '/',
+      webRoutes({
+        sql,
+        webDistDir,
+        log,
+        publicOrigin: normalizedPublicOrigin,
+        publicEvidenceBaseUrl,
+      })
+    )
   }
   return app
 }

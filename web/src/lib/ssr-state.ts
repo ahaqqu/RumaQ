@@ -25,6 +25,20 @@ export interface SsrRenderInput {
   head: SsrHead
   manifest: ViteManifest
   status?: number
+  publicOrigin?: string
+}
+
+export function normalizeOrigin(origin: string): string {
+  const trimmed = origin.trim().replace(/\/+$/, '')
+  if (trimmed === '') {
+    return ''
+  }
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.origin === 'null' ? '' : parsed.origin
+  } catch {
+    return trimmed
+  }
 }
 
 export interface SsrRenderOutput {

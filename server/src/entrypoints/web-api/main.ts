@@ -137,6 +137,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
       parsed.RUMAQ_PUBLIC_EVIDENCE_BASE_URL === undefined
         ? undefined
         : parsed.RUMAQ_PUBLIC_EVIDENCE_BASE_URL.replace(/\/+$/, ''),
+    oidcOrigin: new URL(parsed.RUMAQ_OIDC_ISSUER).origin,
     internal:
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH, storage }

@@ -167,4 +167,50 @@ describe('createBaseApp error cache hygiene', () => {
     expect(bad.headers.get('cache-control')).toBe('no-store')
     expect(await bad.json()).toEqual({ error: 'bad_request' })
   })
+
+  it('sets hardened security headers and CSP with optional evidence and OIDC origins', async () => {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const defaultApp = createBaseApp({ log })
+    defaultApp.get('/ok', (c) => c.text('ok'))
+
+    const defaultRes = await defaultApp.request('http://rumaq.test/ok')
+    expect(defaultRes.status).toBe(200)
+    expect(defaultRes.headers.get('x-frame-options')).toBe('DENY')
+    expect(defaultRes.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains'
+    )
+    const defaultCsp = defaultRes.headers.get('content-security-policy') ?? ''
+    expect(defaultCsp).toContain("default-src 'self'")
+    expect(defaultCsp).toContain("script-src 'self'")
+    expect(defaultCsp).toContain("style-src 'self' 'unsafe-inline'")
+    expect(defaultCsp).toContain("img-src 'self' data: blob:")
+    expect(defaultCsp).toContain("font-src 'self' data:")
+    expect(defaultCsp).toContain("connect-src 'self'")
+    expect(defaultCsp).toContain("object-src 'none'")
+    expect(defaultCsp).toContain("base-uri 'self'")
+    expect(defaultCsp).toContain("form-action 'self'")
+    expect(defaultCsp).toContain("frame-ancestors 'none'")
+
+    const configuredApp = createBaseApp({
+      log,
+      evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+      oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+    })
+    configuredApp.get('/ok', (c) => c.text('ok'))
+    const configuredRes = await configuredApp.request('http://rumaq.test/ok')
+    const configuredCsp = configuredRes.headers.get('content-security-policy') ?? ''
+    expect(configuredCsp).toContain("img-src 'self' data: blob: https://cdn.rumaq.example")
+    expect(configuredCsp).toContain("form-action 'self' https://auth.rumaq.example")
+
+    const malformedApp = createBaseApp({
+      log,
+      evidenceOrigin: 'not-a-url',
+      oidcOrigin: 'data:text/plain,invalid',
+    })
+    malformedApp.get('/ok', (c) => c.text('ok'))
+    const malformedRes = await malformedApp.request('http://rumaq.test/ok')
+    const malformedCsp = malformedRes.headers.get('content-security-policy') ?? ''
+    expect(malformedCsp).toContain("img-src 'self' data: blob:;")
+    expect(malformedCsp).toContain("form-action 'self';")
+  })
 })
