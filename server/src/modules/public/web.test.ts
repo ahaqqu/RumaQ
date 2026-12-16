@@ -83,8 +83,9 @@ function createTempWebDist(): string {
       '  if (input.url.includes("trigger-render-error")) {',
       '    throw new Error("boom");',
       '  }',
+      '  const canonicalHref = input.publicOrigin ? `${input.publicOrigin.replace(/\\/+$/, "")}${input.head.canonicalPath}` : input.head.canonicalPath;',
       '  const json = JSON.stringify(input.dehydratedState ?? null).replaceAll("<", "\\\\u003c");',
-      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${input.head.title}</title></head><body><div id="root" data-url="${input.url}">SSR</div><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
+      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${input.head.title}</title><link rel="canonical" href="${canonicalHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${input.head.title}" /><meta property="og:description" content="${input.head.description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
       '  return { html, status: input.status ?? 200 };',
       '}',
     ].join('\n')
@@ -458,6 +459,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: REAL_WEB_DIST,
+      publicOrigin: 'https://rumaq.example/',
       loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
     })
     const res = await app.request('http://rumaq.test/')
@@ -465,6 +467,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const html = await res.text()
     expect(html).toContain('Promo Terverifikasi')
     expect(html).toContain('id="__RUMAQ_SSR_STATE__"')
+    expect(html).toContain('<link rel="canonical" href="https://rumaq.example/" />')
+    expect(html).toContain('<meta property="og:type" content="website" />')
+    expect(html).toContain('<meta property="og:site_name" content="RumaQ" />')
+    expect(html).toContain('<meta property="og:title" content="RumaQ — Promo Terverifikasi" />')
+    expect(html).toContain('<meta property="og:url" content="https://rumaq.example/" />')
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />')
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
+    expect(html).toContain(
+      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+    )
     const manifest = JSON.parse(
       readFileSync(join(REAL_WEB_DIST, 'client', '.vite', 'manifest.json'), 'utf8')
     ) as Record<string, { file: string }>
@@ -472,6 +484,62 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const assetRes = await app.request(`http://rumaq.test/${assetPath}`)
     expect(assetRes.status).toBe(200)
     expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+  })
+
+  test('buildWebApiApp sets CSP, HSTS, X-Frame-Options, and threads publicOrigin to SSR HTML', async () => {
+    const app = buildWebApiApp({
+      log: noopLogger,
+      ready: async () => ({
+        ok: true,
+        checks: {
+          database: true,
+          privileges: true,
+          migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+        },
+      }),
+      sql: dummySql,
+      provider: dummyProvider,
+      redirectUri: 'https://rumaq.example/account/callback',
+      publicOrigin: 'https://rumaq.example/',
+      publicEvidenceBaseUrl: 'https://evidence.rumaq.example/assets/',
+      oidcOrigin: 'https://auth.rumaq.example/realms/main',
+      webDistDir: tempDist,
+    })
+
+    const res = await app.request('http://rumaq.test/admin/review')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-frame-options')).toBe('DENY')
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
+    const csp = res.headers.get('content-security-policy') ?? ''
+    expect(csp).toContain("default-src 'self'")
+    expect(csp).toContain("script-src 'self'")
+    expect(csp).toContain("style-src 'self' 'unsafe-inline'")
+    expect(csp).toContain("img-src 'self' data: blob: https://evidence.rumaq.example")
+    expect(csp).toContain("font-src 'self' data:")
+    expect(csp).toContain("connect-src 'self'")
+    expect(csp).toContain("object-src 'none'")
+    expect(csp).toContain("base-uri 'self'")
+    expect(csp).toContain("form-action 'self' https://auth.rumaq.example")
+    expect(csp).toContain("frame-ancestors 'none'")
+
+    const ssrApp = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      publicOrigin: 'https://rumaq.example/',
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+    })
+    const ssrRes = await ssrApp.request('http://rumaq.test/campaigns')
+    expect(ssrRes.status).toBe(200)
+    const ssrHtml = await ssrRes.text()
+    expect(ssrHtml).toContain('<link rel="canonical" href="https://rumaq.example/campaigns" />')
+    expect(ssrHtml).toContain(
+      '<meta property="og:url" content="https://rumaq.example/campaigns" />'
+    )
+    expect(ssrHtml).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />')
+    expect(ssrHtml).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
+    expect(ssrHtml).toContain(
+      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+    )
   })
 })
 

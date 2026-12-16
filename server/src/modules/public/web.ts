@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
+import { parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import {
   getPublicCampaignById,
@@ -33,6 +34,7 @@ export interface PublicSsrInput {
   head: PublicSsrHead
   manifest: Record<string, { file: string; css?: string[]; isEntry?: boolean }>
   status?: number
+  publicOrigin?: string
 }
 
 export interface PublicSsrOutput {
@@ -242,6 +244,7 @@ export interface WebRoutesOptions {
   webDistDir: string
   log?: Logger
   now?: () => Date
+  publicOrigin?: string
   publicEvidenceBaseUrl?: string
   loaders?: WebSsrLoaders
 }
@@ -251,10 +254,13 @@ export function webRoutes({
   webDistDir,
   log = noopLogger,
   now = () => new Date(),
+  publicOrigin,
   publicEvidenceBaseUrl,
   loaders,
 }: WebRoutesOptions): Hono {
   const app = new Hono()
+  const normalizedPublicOrigin =
+    parseOrigin(publicOrigin) ?? (publicOrigin?.trim().replace(/\/+$/, '') || undefined)
   const rootDir = resolve(webDistDir)
   const clientDir = join(rootDir, 'client')
   const assetsDir = join(clientDir, 'assets')
@@ -443,6 +449,7 @@ export function webRoutes({
           dehydratedState: null,
           head,
           manifest: renderer.manifest,
+          publicOrigin: normalizedPublicOrigin,
         },
         404,
         { 'cache-control': 'no-store' }
@@ -501,6 +508,7 @@ export function webRoutes({
           ]),
           head: opts.head,
           manifest: renderer.manifest,
+          publicOrigin: normalizedPublicOrigin,
         },
         404,
         { 'cache-control': 'no-store' }
@@ -508,7 +516,7 @@ export function webRoutes({
     }
 
     const etag = `W/"${sha256Hex(
-      `ssr|${renderer.manifestHash}|${opts.canonicalPath}|${params.locale}|${envelope.etag}|${metaEnvelope.etag}`
+      `ssr|${renderer.manifestHash}|${normalizedPublicOrigin ?? ''}|${opts.canonicalPath}|${params.locale}|${envelope.etag}|${metaEnvelope.etag}`
     ).slice(0, 24)}"`
     const ttl = computePublicTtlSeconds(envelope.nextTransitionAt, currentNow.getTime())
     const cacheHeaders = {
@@ -543,6 +551,7 @@ export function webRoutes({
         ]),
         head: opts.head,
         manifest: renderer.manifest,
+        publicOrigin: normalizedPublicOrigin,
       },
       200,
       cacheHeaders

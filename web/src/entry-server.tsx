@@ -9,6 +9,7 @@ import {
   SSR_STATE_ELEMENT_ID,
   escapeHtmlText,
   isDehydratedStateRecord,
+  normalizeOrigin,
   serializeSsrState,
   type ManifestEntry,
   type SsrRenderInput,
@@ -104,6 +105,13 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
       router.state.matches.every((match) => match.routeId === '__root__') ||
       router.state.matches.some((match) => match.status === 'notFound')
     const status = input.status ?? (isNotFoundMatch ? 404 : 200)
+    const normalizedOrigin = input.publicOrigin ? normalizeOrigin(input.publicOrigin) : ''
+    const canonicalPath = input.head.canonicalPath.startsWith('/')
+      ? input.head.canonicalPath
+      : `/${input.head.canonicalPath}`
+    const canonicalHref = normalizedOrigin
+      ? `${normalizedOrigin}${canonicalPath}`
+      : input.head.canonicalPath
 
     const html = [
       '<!doctype html>',
@@ -113,9 +121,17 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
       '    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
       '    <meta name="theme-color" content="#FAF6F0" />',
       `    <meta name="description" content="${escapeHtmlText(input.head.description)}" />`,
-      `    <link rel="canonical" href="${escapeHtmlText(input.head.canonicalPath)}" />`,
+      `    <link rel="canonical" href="${escapeHtmlText(canonicalHref)}" />`,
+      '    <meta property="og:type" content="website" />',
+      '    <meta property="og:site_name" content="RumaQ" />',
+      `    <meta property="og:title" content="${escapeHtmlText(input.head.title)}" />`,
+      `    <meta property="og:description" content="${escapeHtmlText(input.head.description)}" />`,
+      `    <meta property="og:url" content="${escapeHtmlText(canonicalHref)}" />`,
+      '    <link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />',
+      '    <link rel="manifest" href="/manifest.webmanifest" />',
       `    <title>${escapeHtmlText(input.head.title)}</title>`,
       cssLinks ? `    ${cssLinks}` : '',
+      '    <script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>',
       '  </head>',
       '  <body>',
       `    <div id="root">${appHtml}</div>`,

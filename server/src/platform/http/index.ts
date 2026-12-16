@@ -105,9 +105,51 @@ export function noStoreJson<T>(c: Context, body: T, status: ContentfulStatusCode
   return c.json(body, status)
 }
 
-export function createBaseApp({ log }: { log: Logger }): Hono {
+export function parseOrigin(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  if (trimmed === '') return undefined
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.origin === 'null' ? undefined : parsed.origin
+  } catch {
+    return undefined
+  }
+}
+
+export interface CreateBaseAppOptions {
+  log: Logger
+  evidenceOrigin?: string
+  oidcOrigin?: string
+}
+
+export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseAppOptions): Hono {
+  const parsedEvidenceOrigin = parseOrigin(evidenceOrigin)
+  const parsedOidcOrigin = parseOrigin(oidcOrigin)
   const app = new Hono()
-  app.use(secureHeaders())
+  app.use(
+    secureHeaders({
+      xFrameOptions: 'DENY',
+      strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: [
+          "'self'",
+          'data:',
+          'blob:',
+          ...(parsedEvidenceOrigin ? [parsedEvidenceOrigin] : []),
+        ],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'", ...(parsedOidcOrigin ? [parsedOidcOrigin] : [])],
+        frameAncestors: ["'none'"],
+      },
+    })
+  )
   app.onError((error, c) => {
     log.error('request failed', { error })
     c.header('cache-control', 'no-store')

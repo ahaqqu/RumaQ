@@ -40,12 +40,63 @@ describe('renderPublicPage SSR', () => {
     expect(result.status).toBe(200)
     expect(result.html).toContain('<html lang="id">')
     expect(result.html).toContain('<meta name="theme-color" content="#FAF6F0" />')
+    expect(result.html).toContain('<link rel="canonical" href="/" />')
+    expect(result.html).toContain('<meta property="og:type" content="website" />')
+    expect(result.html).toContain('<meta property="og:site_name" content="RumaQ" />')
+    expect(result.html).toContain('<meta property="og:title" content="RumaQ &lt;Home&gt;" />')
+    expect(result.html).toContain(
+      '<meta property="og:description" content="Promo &amp; katalog" />'
+    )
+    expect(result.html).toContain('<meta property="og:url" content="/" />')
+    expect(result.html).toContain(
+      '<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />'
+    )
+    expect(result.html).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
     expect(result.html).toContain('<title>RumaQ &lt;Home&gt;</title>')
+    expect(result.html).toContain(
+      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+    )
     expect(result.html).toContain('promo terverifikasi')
     expect(result.html).toContain('/assets/index-abc123.css')
     expect(result.html).toContain('/assets/index-abc123.js')
     expect(result.html).toContain('id="__RUMAQ_SSR_STATE__"')
     expect(result.html).toContain('href="#main-content"')
+  })
+
+  it('renders absolute canonical and OpenGraph URLs when publicOrigin is provided', async () => {
+    const result = await renderPublicPage({
+      url: '/campaigns/01930000-0000-7000-8000-000000000001',
+      locale: 'id',
+      dehydratedState: null,
+      head: {
+        title: 'Promo "Super"',
+        description: 'Katalog <resmi> & hemat',
+        canonicalPath: '/campaigns/01930000-0000-7000-8000-000000000001',
+      },
+      manifest: TEST_MANIFEST,
+      publicOrigin: 'https://rumaq.id/',
+    })
+
+    expect(result.status).toBe(200)
+    expect(result.html).toContain(
+      '<link rel="canonical" href="https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001" />'
+    )
+    expect(result.html).toContain(
+      '<meta property="og:url" content="https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001" />'
+    )
+    expect(result.html).toContain('<meta property="og:title" content="Promo &quot;Super&quot;" />')
+    expect(result.html).toContain(
+      '<meta property="og:description" content="Katalog &lt;resmi&gt; &amp; hemat" />'
+    )
+    expect(result.html).toContain('<meta property="og:type" content="website" />')
+    expect(result.html).toContain('<meta property="og:site_name" content="RumaQ" />')
+    expect(result.html).toContain(
+      '<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />'
+    )
+    expect(result.html).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
+    expect(result.html).toContain(
+      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+    )
   })
 
   it('renders campaign and product proof routes and 404 for unknown route', async () => {
