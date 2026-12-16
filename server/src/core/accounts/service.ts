@@ -1,6 +1,7 @@
 import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { OidcIdentity } from '../../platform/auth'
+import { insertAuditEvent } from '../audit'
 import * as repository from './repository'
 
 // The session spine's knobs (plan-R5, decided reading 7): a weekly
@@ -109,4 +110,193 @@ export async function terminateAllSessionsForUser(
   userId: string
 ): Promise<number> {
   return repository.deleteSessionsForUser(sql, userId)
+}
+
+export const OPERATOR_SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000'
+const OPERATOR_ACTOR_ROLE = 'operator_cli'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export class UserNotFoundError extends Error {
+  readonly name = 'UserNotFoundError'
+
+  constructor(selector: repository.RoleAccountSelector) {
+    const desc =
+      'userId' in selector
+        ? `user ${selector.userId}`
+        : `identity (${selector.issuer}, ${selector.subject})`
+    super(`account not found for ${desc}`)
+  }
+}
+
+export class LastAdminRevocationError extends Error {
+  readonly name = 'LastAdminRevocationError'
+
+  constructor(userId: string) {
+    super(
+      `refusing to revoke the last admin role (${userId}) without explicit allowLastAdmin override`
+    )
+  }
+}
+
+export class InvalidRoleOperationError extends Error {
+  readonly name = 'InvalidRoleOperationError'
+
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export interface GrantAdminRoleInput {
+  readonly selector: repository.RoleAccountSelector
+  readonly reason: string
+}
+
+export interface GrantAdminRoleResult {
+  readonly userId: string
+  readonly email: string | null
+  readonly role: 'admin'
+  readonly changed: boolean
+  readonly roles: readonly string[]
+}
+
+export interface RevokeAdminRoleInput {
+  readonly selector: repository.RoleAccountSelector
+  readonly reason: string
+  readonly allowLastAdmin?: boolean
+  readonly revokeSessions?: boolean
+}
+
+export interface RevokeAdminRoleResult {
+  readonly userId: string
+  readonly email: string | null
+  readonly role: 'admin'
+  readonly changed: boolean
+  readonly roles: readonly string[]
+  readonly sessionsRevoked: number
+}
+
+function requireValidReason(reason: string): string {
+  const trimmed = reason.trim()
+  if (trimmed.length === 0) {
+    throw new InvalidRoleOperationError('reason must not be empty')
+  }
+  return trimmed
+}
+
+function requireValidSelector(
+  selector: repository.RoleAccountSelector
+): repository.RoleAccountSelector {
+  if ('userId' in selector) {
+    if (!UUID_RE.test(selector.userId)) {
+      throw new InvalidRoleOperationError(`invalid userId '${selector.userId}' — expected a UUID`)
+    }
+    return selector
+  }
+  if (selector.issuer.trim().length === 0 || selector.subject.trim().length === 0) {
+    throw new InvalidRoleOperationError('both issuer and subject must be non-empty')
+  }
+  return selector
+}
+
+export async function listAccountsForRoleAdmin(
+  sql: repository.SqlOrTx,
+  filter?: { readonly issuer?: string; readonly role?: 'admin' }
+): Promise<repository.AccountRoleSummary[]> {
+  return repository.listAccountsWithRoles(sql, {
+    issuer: filter?.issuer,
+    role: filter?.role,
+    idleSeconds: IDLE_WINDOW_MS / 1000,
+  })
+}
+
+export async function grantAdminRole(
+  sql: repository.Sql,
+  input: GrantAdminRoleInput
+): Promise<GrantAdminRoleResult> {
+  const reason = requireValidReason(input.reason)
+  const selector = requireValidSelector(input.selector)
+  return sql.begin((tx) =>
+    withTenant(tx, { userId: OPERATOR_SYSTEM_ACTOR_ID, role: OPERATOR_ACTOR_ROLE }, async (tx2) => {
+      await repository.lockAdminRoleRows(tx2)
+      const account = await repository.findAccountForRoleOp(tx2, selector)
+      if (account === null) {
+        throw new UserNotFoundError(selector)
+      }
+      const beforeRoles = [...account.roles]
+      const changed = await repository.insertPlatformRole(tx2, account.userId, 'admin')
+      const afterRoles = changed ? await repository.rolesFor(tx2, account.userId) : beforeRoles
+      if (changed) {
+        await insertAuditEvent(tx2, {
+          actorKind: 'system',
+          action: 'platform_role.granted',
+          subjectType: 'user',
+          subjectId: account.userId,
+          before: { roles: beforeRoles },
+          after: {
+            roles: afterRoles,
+            identities: account.identities,
+            reason,
+          },
+        })
+      }
+      return {
+        userId: account.userId,
+        email: account.email,
+        role: 'admin',
+        changed,
+        roles: afterRoles,
+      }
+    })
+  )
+}
+
+export async function revokeAdminRole(
+  sql: repository.Sql,
+  input: RevokeAdminRoleInput
+): Promise<RevokeAdminRoleResult> {
+  const reason = requireValidReason(input.reason)
+  const selector = requireValidSelector(input.selector)
+  const allowLastAdmin = input.allowLastAdmin ?? false
+  const revokeSessions = input.revokeSessions ?? false
+  return sql.begin((tx) =>
+    withTenant(tx, { userId: OPERATOR_SYSTEM_ACTOR_ID, role: OPERATOR_ACTOR_ROLE }, async (tx2) => {
+      const adminIds = await repository.lockAdminRoleRows(tx2)
+      const account = await repository.findAccountForRoleOp(tx2, selector)
+      if (account === null) {
+        throw new UserNotFoundError(selector)
+      }
+      if (adminIds.includes(account.userId) && adminIds.length <= 1 && !allowLastAdmin) {
+        throw new LastAdminRevocationError(account.userId)
+      }
+      const beforeRoles = [...account.roles]
+      const changed = await repository.deletePlatformRole(tx2, account.userId, 'admin')
+      const sessionsRevoked = revokeSessions
+        ? await repository.deleteSessionsForUser(tx2, account.userId)
+        : 0
+      const afterRoles = changed ? await repository.rolesFor(tx2, account.userId) : beforeRoles
+      if (changed || sessionsRevoked > 0) {
+        await insertAuditEvent(tx2, {
+          actorKind: 'system',
+          action: 'platform_role.revoked',
+          subjectType: 'user',
+          subjectId: account.userId,
+          before: { roles: beforeRoles },
+          after: {
+            roles: afterRoles,
+            allowLastAdmin,
+            sessionsRevoked,
+            reason,
+          },
+        })
+      }
+      return {
+        userId: account.userId,
+        email: account.email,
+        role: 'admin',
+        changed,
+        roles: afterRoles,
+        sessionsRevoked,
+      }
+    })
+  )
 }

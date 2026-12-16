@@ -7,6 +7,7 @@
     "test": "bun test",
     "openapi": "bun src/entrypoints/openapi.ts",
     "migrate": "bun src/entrypoints/migrate/main.ts",
+    "admin-role": "bun src/entrypoints/admin-role/main.ts",
     "dev:web-api": "bun --watch src/entrypoints/web-api/main.ts",
     "dev:worker": "bun --watch src/entrypoints/worker/main.ts",
     "live-r2-check": "bun src/entrypoints/live-r2-check/main.ts"
