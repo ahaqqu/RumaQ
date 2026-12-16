@@ -24,7 +24,7 @@ afterAll(() => {
   rmSync(tmp, { recursive: true, force: true })
 })
 
-function buildBundle(entrypoint: 'web-api' | 'worker'): string {
+function buildBundle(entrypoint: 'web-api' | 'worker' | 'migrate' | 'admin-role'): string {
   const outfile = join(tmp, `${entrypoint}.js`)
   const result = Bun.spawnSync(
     [
@@ -59,5 +59,16 @@ describe('the bundle boundary', () => {
     const text = buildBundle('worker')
     expect(text).toContain(RETENTION_MARKER)
     expect(text).toContain('DeleteObjectCommand')
+  })
+
+  test('the web-api bundle never mentions RUMAQ_MIGRATOR_DATABASE_URL', () => {
+    const text = buildBundle('web-api')
+    expect(text).not.toContain('RUMAQ_MIGRATOR_DATABASE_URL')
+  })
+
+  test('the admin-role bundle builds cleanly and isolates migrator env from app DB env', () => {
+    const text = buildBundle('admin-role')
+    expect(text).toContain('RUMAQ_MIGRATOR_DATABASE_URL')
+    expect(text).not.toContain('RUMAQ_DATABASE_URL')
   })
 })

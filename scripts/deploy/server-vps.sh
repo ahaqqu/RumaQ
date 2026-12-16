@@ -8,7 +8,7 @@ set -euo pipefail
 # in Phase 2: the dispatch-only deploy-vps job in
 # .github/workflows/deploy.yml is the only caller with the key.
 #
-# Installs the production dependency tree, builds the three
+# Installs the production dependency tree, builds the four
 # entrypoint bundles and the v2 web client + SSR bundle, packs one
 # artifact (dist/ + node_modules/ + migrations/ + web-dist/), uploads
 # it as rumaq-app-deploy and runs the deploy contract owned by ahaqqu/vps:
@@ -125,11 +125,11 @@ setup_ssh() {
 }
 
 build_bundles() {
-  log "Building the three entrypoint bundles (bun $(bun --version))..."
+  log "Building the four entrypoint bundles (bun $(bun --version))..."
   local ext=() p entry
   for p in "${EXTERNALS[@]}"; do ext+=(--external "$p"); done
   mkdir -p "$SERVER_DIR/dist"
-  for entry in web-api worker migrate; do
+  for entry in web-api worker migrate admin-role; do
     # --target=bun: the output runs under the host's /usr/bin/bun (the units'
     # ExecStart). The dependency packages stay external so runtime imports
     # resolve from the artifact's node_modules next to WorkingDirectory.
@@ -206,7 +206,7 @@ run_rollback() {
 print_plan() {
   log "v2 server VPS deploy — dry run (nothing is built, packed or uploaded)"
   echo "  would install: the production dependency tree (server/node_modules, bun install --frozen-lockfile --production)"
-  echo "  would build:   dist/{web-api,worker,migrate}.js + web-dist/{client,ssr} (bun build --target=bun + web build)"
+  echo "  would build:   dist/{web-api,worker,migrate,admin-role}.js + web-dist/{client,ssr} (bun build --target=bun + web build)"
   echo "  would pack:    dist + node_modules + migrations + web-dist -> rumaq-app.tar.gz (cap ${MAX_ARTIFACT_BYTES} bytes)"
   echo "  would upload:  ${ARTIFACT_REMOTE} as rumaq-app-deploy (scp, StrictHostKeyChecking yes)"
   echo "  would run:     sudo -n ${VPS_DEPLOY} ${APP} (tree swap to ${TARGET_DIR}, rumaq-migrate.service before the restart, self-check rumaq-app-selfcheck.service)"
