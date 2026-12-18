@@ -1751,4 +1751,58 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect((screen.getByPlaceholderText(/Cari judul/i) as HTMLInputElement).value).toBe('')
     expect(screen.getByTestId('queue-count-identity')).toHaveTextContent('0')
   })
+
+  it('falls back cleanly to all revisions when initial ?revisionId= is malformed', async () => {
+    const base = makeBaseQueues()
+    const capturedQueueRequests: Array<{ revisionId: string | null; limit: string | null }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          capturedQueueRequests.push({
+            revisionId: parsed.searchParams.get('revisionId'),
+            limit: parsed.searchParams.get('limit'),
+          })
+          return new Response(
+            JSON.stringify({
+              counts: base.counts,
+              tasks: q ? base.tasks.filter((t) => t.queue === q) : base.tasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin('/admin/review?revisionId=not-a-uuid')
+
+    const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(capturedQueueRequests[0]).toEqual({ revisionId: null, limit: '200' })
+    expect(
+      (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
+    ).toBeGreaterThanOrEqual(1)
+  })
 })

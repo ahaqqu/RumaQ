@@ -41,6 +41,14 @@ const QUEUE_TABS: ReadonlyArray<{ id: AdminReviewQueue; labelKey: string }> = [
   { id: 'publication', labelKey: 'admin.tabPublication' },
 ]
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function readInitialRevisionId(): string {
+  if (typeof window === 'undefined') return ''
+  const raw = new URLSearchParams(window.location.search).get('revisionId') ?? ''
+  return UUID_RE.test(raw) ? raw : ''
+}
+
 function formatElapsed(seconds: number): string {
   const mins = Math.floor(seconds / 60)
   const secs = seconds % 60
@@ -54,11 +62,7 @@ function AdminReviewWorkbenchLive() {
 
   const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
   const [queueState, setQueueState] = useState<AdminQueueState>('open')
-  const [selectedRevisionId, setSelectedRevisionId] = useState<string>(() =>
-    typeof window !== 'undefined'
-      ? (new URLSearchParams(window.location.search).get('revisionId') ?? '')
-      : ''
-  )
+  const [selectedRevisionId, setSelectedRevisionId] = useState<string>(readInitialRevisionId)
   const [taskFilter, setTaskFilter] = useState('')
   const [selectedTaskByQueue, setSelectedTaskByQueue] = useState<
     Partial<Record<AdminReviewQueue, string>>
