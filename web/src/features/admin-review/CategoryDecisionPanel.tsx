@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AdminCategoryDecisionBody, AdminTaskDetailDto } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
@@ -9,6 +10,7 @@ export interface CategoryDecisionPanelProps {
   detail: AdminTaskDetailDto
   isPending: boolean
   onSubmit: (body: AdminCategoryDecisionBody) => void
+  onOpenIdentityQueue?: () => void
 }
 
 /**
@@ -16,9 +18,15 @@ export interface CategoryDecisionPanelProps {
  * sealed v0.4 category selection, explicit "Biarkan tanpa kategori", and
  * manual product photo upload fallback when product is resolved.
  */
-export function CategoryDecisionPanel({ detail, isPending, onSubmit }: CategoryDecisionPanelProps) {
+export function CategoryDecisionPanel({
+  detail,
+  isPending,
+  onSubmit,
+  onOpenIdentityQueue,
+}: CategoryDecisionPanelProps) {
   const { t } = useTranslation()
   const taskKey = `${detail.task.id}:${detail.task.version}`
+  const productResolved = detail.product !== null
   const [mirroredKey, setMirroredKey] = useState(taskKey)
   const [selectedSlug, setSelectedSlug] = useState(
     detail.categorySuggestion?.suggestedSlug ??
@@ -45,6 +53,29 @@ export function CategoryDecisionPanel({ detail, isPending, onSubmit }: CategoryD
 
   return (
     <div className="space-y-4 border-t border-line pt-4">
+      {!productResolved ? (
+        <div
+          role="alert"
+          data-testid="category-requires-identity-notice"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-ink/25 bg-warn-soft p-3 text-xs text-warn-ink"
+        >
+          <p className="flex items-start gap-2 font-semibold">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.categoryRequiresIdentityNotice')}</span>
+          </p>
+          {onOpenIdentityQueue ? (
+            <button
+              type="button"
+              data-testid="category-open-identity-tab"
+              onClick={onOpenIdentityQueue}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-ink hover:bg-surface-2"
+            >
+              {t('admin.openIdentityTabButton')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {detail.product ? (
         <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
           <p className="font-bold text-ink">
@@ -108,7 +139,7 @@ export function CategoryDecisionPanel({ detail, isPending, onSubmit }: CategoryD
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={isPending || !selectedSlug}
+          disabled={isPending || !selectedSlug || !productResolved}
           onClick={() =>
             onSubmit({
               decision: 'set_category',
@@ -123,7 +154,7 @@ export function CategoryDecisionPanel({ detail, isPending, onSubmit }: CategoryD
 
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || !productResolved}
           onClick={() =>
             onSubmit({
               decision: 'leave_uncategorized',

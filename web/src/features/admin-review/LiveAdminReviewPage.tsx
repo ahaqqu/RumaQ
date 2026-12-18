@@ -139,7 +139,15 @@ function AdminReviewWorkbenchLive() {
     categoryMutation.error ??
     reopenMutation.error
 
+  const resetTaskMutations = () => {
+    extractionMutation.reset()
+    identityMutation.reset()
+    categoryMutation.reset()
+    reopenMutation.reset()
+  }
+
   const selectTask = (taskId: string) => {
+    resetTaskMutations()
     setSelectedTaskByQueue((prev) => ({ ...prev, [activeQueue]: taskId }))
   }
 
@@ -176,6 +184,7 @@ function AdminReviewWorkbenchLive() {
     const delta = event.key === 'ArrowRight' ? 1 : -1
     const nextIndex = (currentIndex + delta + QUEUE_TABS.length) % QUEUE_TABS.length
     const nextTabId = QUEUE_TABS[nextIndex].id
+    resetTaskMutations()
     setActiveQueue(nextTabId)
     setTaskFilter('')
     tabRefs.current[nextTabId]?.focus()
@@ -306,6 +315,7 @@ function AdminReviewWorkbenchLive() {
                 aria-controls={`live-admin-panel-${tab.id}`}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => {
+                  resetTaskMutations()
                   setActiveQueue(tab.id)
                   setTaskFilter('')
                 }}
@@ -338,6 +348,7 @@ function AdminReviewWorkbenchLive() {
             <select
               value={queueState}
               onChange={(e) => {
+                resetTaskMutations()
                 setQueueState(e.target.value as AdminQueueState)
                 setTaskFilter('')
               }}
@@ -350,7 +361,10 @@ function AdminReviewWorkbenchLive() {
           </label>
           <button
             type="button"
-            onClick={() => void queuesQuery.refetch()}
+            onClick={() => {
+              resetTaskMutations()
+              void queuesQuery.refetch()
+            }}
             aria-label={t('admin.refreshQueue')}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2"
           >
@@ -528,7 +542,8 @@ function AdminReviewWorkbenchLive() {
                   </div>
 
                   {/* 409 Optimistic Concurrency Conflict Banner */}
-                  {activeMutationError?.status === 409 ? (
+                  {activeMutationError?.status === 409 &&
+                  activeMutationError.code === 'version_conflict' ? (
                     <div
                       role="alert"
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
@@ -536,7 +551,10 @@ function AdminReviewWorkbenchLive() {
                       <span>{t('admin.versionConflictBanner')}</span>
                       <button
                         type="button"
-                        onClick={() => void detailQuery.refetch()}
+                        onClick={() => {
+                          resetTaskMutations()
+                          void detailQuery.refetch()
+                        }}
                         className="min-h-[36px] rounded-lg bg-danger px-2.5 text-white"
                       >
                         {t('admin.reloadTask')}
@@ -545,6 +563,7 @@ function AdminReviewWorkbenchLive() {
                   ) : activeMutationError ? (
                     <p
                       role="alert"
+                      data-testid="admin-mutation-error"
                       className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
                     >
                       {activeMutationError.message}
@@ -734,6 +753,11 @@ function AdminReviewWorkbenchLive() {
                       detail={detail}
                       isPending={categoryMutation.isPending}
                       onSubmit={(body) => categoryMutation.mutate(body)}
+                      onOpenIdentityQueue={() => {
+                        resetTaskMutations()
+                        setActiveQueue('identity')
+                        setTaskFilter('')
+                      }}
                     />
                   ) : null}
                 </section>

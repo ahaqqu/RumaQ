@@ -1338,4 +1338,195 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(screen.queryByTestId('decided-task-banner')).toBeNull()
     expect(queueRequests).toContain('open')
   })
+
+  it('renders real server message for non-version_conflict 409 errors without versionConflictBanner', async () => {
+    const queues = makeBaseQueues()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          return new Response(
+            JSON.stringify({
+              counts: queues.counts,
+              tasks: q ? queues.tasks.filter((t) => t.queue === q) : queues.tasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const taskId = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(taskId)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.endsWith('/category-decision')) {
+          return new Response(
+            JSON.stringify({
+              error: 'conflict',
+              message: 'task cat-1 has no resolved product yet; complete identity review first',
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Kategori opsional/i }))
+    const setCategoryBtn = await screen.findByRole('button', { name: /Tetapkan kategori/i })
+    expect(setCategoryBtn).not.toBeDisabled()
+    fireEvent.click(setCategoryBtn)
+
+    const errorEl = await screen.findByTestId('admin-mutation-error')
+    expect(errorEl).toHaveTextContent(
+      'task cat-1 has no resolved product yet; complete identity review first'
+    )
+    expect(screen.queryByText(/Versi data berubah/i)).toBeNull()
+  })
+
+  it('guards unresolved-product Category tasks with identity notice, disabled actions, and 1-click Identity tab jump', async () => {
+    const queues = makeBaseQueues()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          return new Response(
+            JSON.stringify({
+              counts: queues.counts,
+              tasks: q ? queues.tasks.filter((t) => t.queue === q) : queues.tasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const taskId = url.split('/').pop()!
+          const detail = makeTaskDetail(taskId)
+          if (taskId === TASK_CAT_ID) {
+            detail.product = null
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Kategori opsional/i }))
+
+    const notice = await screen.findByTestId('category-requires-identity-notice')
+    expect(notice).toBeVisible()
+    expect(notice).toHaveTextContent('Produk kanonik belum tersedia')
+
+    expect(screen.getByRole('button', { name: /Tetapkan kategori/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Biarkan tanpa kategori/i })).toBeDisabled()
+
+    const jumpBtn = screen.getByTestId('category-open-identity-tab')
+    fireEvent.click(jumpBtn)
+
+    const identityTab = screen.getByRole('tab', { name: /Identitas/i })
+    expect(identityTab).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId(`identity-candidate-${PROD_EXISTING_ID}`)).toBeInTheDocument()
+  })
+
+  it('resets and clears active mutation error banner when switching to another task', async () => {
+    const base = makeBaseQueues()
+    const secondExtTaskId = '01930000-0000-7000-8000-000000008198'
+    const twoExtTasks: AdminReviewQueuesDto['tasks'] = [
+      base.tasks[0],
+      {
+        ...base.tasks[0],
+        id: secondExtTaskId,
+        version: 1,
+        summary: {
+          ...base.tasks[0].summary,
+          title: 'MINYAK GORENG BIMOLI 2L',
+          storeName: 'TipTop',
+          pageNo: 2,
+          tileNo: 3,
+        },
+      },
+    ]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(
+            JSON.stringify({
+              counts: { ...base.counts, extraction: 2 },
+              tasks: twoExtTasks,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.endsWith('/extraction-decision')) {
+          return new Response(
+            JSON.stringify({ error: 'conflict', message: 'Cannot decide right now' }),
+            { status: 409, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByTestId('submit-accept-tile'))
+    const errorEl = await screen.findByTestId('admin-mutation-error')
+    expect(errorEl).toHaveTextContent('Cannot decide right now')
+
+    fireEvent.click(screen.getByRole('button', { name: /Berikutnya/i }))
+    await waitFor(() => expect(screen.getByTestId('queue-task-counter')).toHaveTextContent('2 / 2'))
+    expect(screen.queryByTestId('admin-mutation-error')).toBeNull()
+  })
 })

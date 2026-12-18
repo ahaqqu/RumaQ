@@ -442,7 +442,9 @@
     "decidedTaskLatestDecision": "Keputusan terakhir",
     "decidedTaskRecordedAt": "Dicatat pada",
     "reopenTaskButton": "Buka kembali tugas",
-    "reopenTaskHint": "Mengembalikan tugas ekstraksi ini ke antrean Terbuka dan memulihkan status ubin sebelumnya."
+    "reopenTaskHint": "Mengembalikan tugas ekstraksi ini ke antrean Terbuka dan memulihkan status ubin sebelumnya.",
+    "categoryRequiresIdentityNotice": "Produk kanonik belum tersedia. Selesaikan review di tab Identitas untuk produk ini terlebih dahulu (Anda juga bisa menetapkan kategori langsung saat menyetujui produk di tab Identitas).",
+    "openIdentityTabButton": "Buka tab Identitas"
   },
   "privacy": {
     "title": "Kebijakan Privasi & Transparansi Data",
