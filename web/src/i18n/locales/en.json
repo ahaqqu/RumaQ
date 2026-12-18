@@ -442,7 +442,9 @@
     "decidedTaskLatestDecision": "Latest decision",
     "decidedTaskRecordedAt": "Recorded at",
     "reopenTaskButton": "Reopen task",
-    "reopenTaskHint": "Returns this extraction task to the Open queue and restores the prior tile disposition."
+    "reopenTaskHint": "Returns this extraction task to the Open queue and restores the prior tile disposition.",
+    "categoryRequiresIdentityNotice": "No canonical product yet. Complete identity review for this item first (you can also set the category inline while approving the product in the Identity tab).",
+    "openIdentityTabButton": "Open Identity tab"
   },
   "privacy": {
     "title": "Privacy & Data Transparency",
