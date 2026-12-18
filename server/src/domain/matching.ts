@@ -135,6 +135,7 @@ const PACKAGING_CLASSES: Readonly<Record<string, string>> = {
   case: 'carton',
   tpk: 'tetrapak',
   tp: 'tetrapak',
+  tepak: 'tetrapak',
   pch: 'pouch',
   pouch: 'pouch',
   sachet: 'sachet',
@@ -145,7 +146,9 @@ const PACKAGING_CLASSES: Readonly<Record<string, string>> = {
   klg: 'can',
   can: 'can',
   tin: 'can',
+  cup: 'cup',
   tub: 'tub',
+  toples: 'jar',
   refill: 'bag',
   bag: 'bag',
   kantung: 'bag',
@@ -180,6 +183,8 @@ const FORM_CLASSES: Readonly<Record<string, string>> = {
   whole: 'whole',
   utuh: 'whole',
   whl: 'whole',
+  celana: 'pants',
+  perekat: 'tape',
 }
 
 const STOPWORDS: ReadonlySet<string> = new Set([
@@ -447,6 +452,57 @@ export function parseSizeTuple(
   }
 
   return typeof fallbackName === 'string' ? scanSizeFromText(fallbackName) : null
+}
+
+function formatCleanDecimal(value: number): string {
+  return String(Number(value.toFixed(6)))
+}
+
+/**
+ * Formats a canonical `(sizeValue, sizeUnit, packCount)` tuple into a deterministic
+ * display label (`"52 pcs"`, `"2 L"`, `"1.5 L"`, `"540 g"`, `"6 × 200 ml"`).
+ */
+export function formatCanonicalSizeLabel(
+  sizeValue: number | null | undefined,
+  sizeUnit: CanonicalSizeUnit | null | undefined,
+  packCount: number | null | undefined = 1
+): string | null {
+  if (
+    sizeValue === null ||
+    sizeValue === undefined ||
+    sizeUnit === null ||
+    sizeUnit === undefined
+  ) {
+    return null
+  }
+  if (!Number.isFinite(sizeValue) || sizeValue <= 0) {
+    return null
+  }
+  const resolvedPackCount = packCount ?? 1
+  if (!Number.isInteger(resolvedPackCount) || resolvedPackCount < 1) {
+    return null
+  }
+
+  let perPackDisplay: string
+  switch (sizeUnit) {
+    case 'g':
+      perPackDisplay =
+        sizeValue >= 1000
+          ? `${formatCleanDecimal(sizeValue / 1000)} kg`
+          : `${formatCleanDecimal(sizeValue)} g`
+      break
+    case 'ml':
+      perPackDisplay =
+        sizeValue >= 1000
+          ? `${formatCleanDecimal(sizeValue / 1000)} L`
+          : `${formatCleanDecimal(sizeValue)} ml`
+      break
+    case 'pcs':
+      perPackDisplay = `${formatCleanDecimal(sizeValue)} pcs`
+      break
+  }
+
+  return resolvedPackCount > 1 ? `${resolvedPackCount} × ${perPackDisplay}` : perPackDisplay
 }
 
 /** Normalizes packaging form into canonical container classes (`carton`, `pouch`, `bottle`, etc.). */

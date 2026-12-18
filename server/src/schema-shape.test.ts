@@ -350,6 +350,7 @@ const LEDGER_TABLES = [
   'app.identity_match_candidates',
   'app.taxonomy_versions',
   'app.categories',
+  'app.extraction_item_canonicalizations',
 ]
 
 function findLedgerViolations(catalog: Catalog, tables: string[] = LEDGER_TABLES): string[] {
@@ -441,6 +442,7 @@ describePg('the schema-shape catalog lint', () => {
       'update app.identity_match_candidates set rank = rank',
       'update app.taxonomy_versions set bucket_count = bucket_count',
       'update app.categories set display_order = display_order',
+      'update app.extraction_item_canonicalizations set canonical_name = canonical_name',
       'delete from app.ingest_requests',
       'delete from app.run_events',
       'delete from app.outbox_deliveries',
@@ -462,6 +464,7 @@ describePg('the schema-shape catalog lint', () => {
       'delete from app.identity_match_candidates',
       'delete from app.taxonomy_versions',
       'delete from app.categories',
+      'delete from app.extraction_item_canonicalizations',
     ] as const
     for (const probe of probes) {
       const error = await d.app.unsafe(probe).catch((e) => e)
@@ -941,5 +944,219 @@ describePg('the schema-shape catalog lint', () => {
       update app.offer_versions set promo_labels = array['Tampered']::text[]
       where id = ${ovId}::uuid`.catch((e) => e)
     expect((promoFreezeErr as { code?: string }).code).toBe('42501')
+  })
+
+  test('Canonicalization migration enforces provider_calls capabilities, canonicalizations ledger checks/immutability, match_stage uniqueness, and category input_modality immutability', async () => {
+    const d = db()
+    const now = new Date()
+    const shaHex = 'cc'.repeat(32)
+    const rawShaHex = 'dd'.repeat(32)
+
+    const prodId = '01930000-0000-7000-8000-000000002001'
+    const runId = '01930000-0000-7000-8000-000000002002'
+    const promptId = '01930000-0000-7000-8000-000000002003'
+    const modelId = '01930000-0000-7000-8000-000000002004'
+    const relId = '01930000-0000-7000-8000-000000002005'
+    const campId = '01930000-0000-7000-8000-000000002006'
+    const revId = '01930000-0000-7000-8000-000000002007'
+    const pageId = '01930000-0000-7000-8000-000000002008'
+    const rawExtId = '01930000-0000-7000-8000-000000002009'
+    const itemId = '01930000-0000-7000-8000-000000002010'
+    const pcCanonId = '01930000-0000-7000-8000-000000002011'
+    const pcMultiId = '01930000-0000-7000-8000-000000002012'
+    const pcBadId = '01930000-0000-7000-8000-000000002013'
+    const canonId = '01930000-0000-7000-8000-000000002014'
+    const canonBadId = '01930000-0000-7000-8000-000000002015'
+    const imcRawId = '01930000-0000-7000-8000-000000002016'
+    const imcCanonId = '01930000-0000-7000-8000-000000002017'
+    const imcDupId = '01930000-0000-7000-8000-000000002018'
+    const catSugId = '01930000-0000-7000-8000-000000002019'
+
+    await d.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+      values
+        (${Buffer.from(shaHex, 'hex')}::bytea, 1024, 'image/jpeg', 'brochure_page', 'public', 'https://example.test/p.jpg', 'fixture', ${now}::timestamptz, ${now}::timestamptz),
+        (${Buffer.from(rawShaHex, 'hex')}::bytea, 512, 'application/json', 'raw_extraction', 'private', null, null, ${now}::timestamptz, ${now}::timestamptz)
+      on conflict do nothing`
+
+    await d.app`
+      insert into app.products (id, name, brand, normalized_name, normalized_brand, size_value, size_unit, pack_count, category_slug)
+      values (${prodId}::uuid, 'Pants Boy & Girl', 'MamyPoko', 'pants boy & girl', 'mamypoko', 52, 'pcs', 1, 'popok-perlengkapan-bayi')`
+    await d.app`
+      insert into app.pipeline_runs (id, command_kind, status, pipeline_release_ref, config)
+      values (${runId}::uuid, 'extract', 'queued', 'v2.0.0-canon-test', '{}'::jsonb)`
+    await d.app`
+      insert into app.prompt_versions (id, prompt_key, version, sha256, schema_version, schema_sha256)
+      values (${promptId}::uuid, 'sku_canonicalize', 'v1', ${Buffer.from('ee'.repeat(32), 'hex')}::bytea, 'sku-canonicalize-v1', ${Buffer.from('ff'.repeat(32), 'hex')}::bytea)`
+    await d.app`
+      insert into app.model_releases (id, provider, model, thinking_level, pricing_version)
+      values (${modelId}::uuid, 'google-ai-studio', 'gemini-4-hydrogen', 'low', '2026-12-10')`
+    await d.app`
+      insert into app.pipeline_releases (id, release_ref, git_sha)
+      values (${relId}::uuid, 'v2.0.0-canon-test', 'cafebabe')`
+    await d.app`
+      insert into app.campaigns (id, store_source_id, source_campaign_ref)
+      values (${campId}::uuid, '01930000-0000-7000-8000-000000000201'::uuid, 'canon-shape-camp')`
+    await d.app`
+      insert into app.campaign_revisions (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages)
+      values (${revId}::uuid, ${campId}::uuid, 1, '{}'::jsonb, 'capturing', 1)`
+    await d.app`
+      insert into app.campaign_pages (id, campaign_revision_id, page_no, evidence_sha256)
+      values (${pageId}::uuid, ${revId}::uuid, 1, ${Buffer.from(shaHex, 'hex')}::bytea)`
+    await d.app`
+      insert into app.raw_extractions (
+        id, campaign_page_id, revision_id, run_id,
+        prompt_version_id, model_release_id, pipeline_release_id,
+        raw_response_sha256, parse_status
+      ) values (
+        ${rawExtId}::uuid, ${pageId}::uuid, ${revId}::uuid, ${runId}::uuid,
+        ${promptId}::uuid, ${modelId}::uuid, ${relId}::uuid,
+        ${Buffer.from(rawShaHex, 'hex')}::bytea, 'parsed'
+      )`
+    await d.app`
+      insert into app.extraction_items (
+        id, raw_extraction_id, campaign_page_id, tile_no,
+        raw_name, normalized_name, expected_disposition, identity_disposition, payload_json
+      ) values (
+        ${itemId}::uuid, ${rawExtId}::uuid, ${pageId}::uuid, 1,
+        'MAMY POKO PANTS L52', 'mamy poko pants l52', 'accepted', 'new_product_requires_approval', '{}'::jsonb
+      )`
+
+    // 1. provider_calls accepts canonicalize_sku and categorize_decision_multimodal, rejects unknown capability.
+    await d.app`
+      insert into app.provider_calls (id, run_id, capability, model_release_id, status, pricing_version)
+      values
+        (${pcCanonId}::uuid, ${runId}::uuid, 'canonicalize_sku', ${modelId}::uuid, 'succeeded', '2026-12-10'),
+        (${pcMultiId}::uuid, ${runId}::uuid, 'categorize_decision_multimodal', ${modelId}::uuid, 'succeeded', '2026-12-10')`
+    const badCapErr = await d.app`
+      insert into app.provider_calls (id, run_id, capability, model_release_id, status, pricing_version)
+      values (${pcBadId}::uuid, ${runId}::uuid, 'bogus_capability', ${modelId}::uuid, 'succeeded', '2026-12-10')`.catch(
+      (e) => e
+    )
+    expect((badCapErr as { code?: string }).code).toBe('23514')
+
+    // 2. extraction_item_canonicalizations constraints & append-only immutability.
+    const pairMismatchErr = await d.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_name, size_value, size_unit
+      ) values (
+        ${canonBadId}::uuid, ${itemId}::uuid, ${pcCanonId}::uuid, ${promptId}::uuid,
+        'Pants Boy & Girl', 52, null
+      )`.catch((e) => e)
+    expect((pairMismatchErr as { code?: string }).code).toBe('23514')
+
+    const badPackCountErr = await d.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_name, pack_count
+      ) values (
+        ${canonBadId}::uuid, ${itemId}::uuid, ${pcCanonId}::uuid, ${promptId}::uuid,
+        'Pants Boy & Girl', 0
+      )`.catch((e) => e)
+    expect((badPackCountErr as { code?: string }).code).toBe('23514')
+
+    const badSplitTypeErr = await d.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_name, suggested_split_skus
+      ) values (
+        ${canonBadId}::uuid, ${itemId}::uuid, ${pcCanonId}::uuid, ${promptId}::uuid,
+        'Pants Boy & Girl', '{}'::jsonb
+      )`.catch((e) => e)
+    expect((badSplitTypeErr as { code?: string }).code).toBe('23514')
+
+    const blankNameErr = await d.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_name
+      ) values (
+        ${canonBadId}::uuid, ${itemId}::uuid, ${pcCanonId}::uuid, ${promptId}::uuid,
+        '   '
+      )`.catch((e) => e)
+    expect((blankNameErr as { code?: string }).code).toBe('23514')
+
+    await d.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_brand, canonical_name, canonical_variant,
+        size_value, size_unit, pack_count, size_label, pack_label, form,
+        is_multi_size_bundle, suggested_split_skus, notes
+      ) values (
+        ${canonId}::uuid, ${itemId}::uuid, ${pcCanonId}::uuid, ${promptId}::uuid,
+        'MamyPoko', 'Pants Boy & Girl', 'L',
+        52, 'pcs', 1, '52 pcs', 'Bag', 'Celana',
+        false, '[]'::jsonb, null
+      )`
+
+    const canonUpdateErr = await d.app`
+      update app.extraction_item_canonicalizations set canonical_name = 'Tampered' where id = ${canonId}::uuid`.catch(
+      (e) => e
+    )
+    expect((canonUpdateErr as { code?: string }).code).toBe('42501')
+
+    const canonDeleteErr = await d.app`
+      delete from app.extraction_item_canonicalizations where id = ${canonId}::uuid`.catch((e) => e)
+    expect((canonDeleteErr as { code?: string }).code).toBe('42501')
+
+    // 3. identity_match_candidates.match_stage allows both 'raw_ocr' and 'canonicalized' for same product & rank.
+    await d.app`
+      insert into app.identity_match_candidates (
+        id, extraction_item_id, candidate_product_id, rank, trgm_similarity, blocking_passed
+      ) values (
+        ${imcRawId}::uuid, ${itemId}::uuid, ${prodId}::uuid, 1, 0.45, true
+      )`
+    await d.app`
+      insert into app.identity_match_candidates (
+        id, extraction_item_id, match_stage, candidate_product_id, rank, trgm_similarity, blocking_passed
+      ) values (
+        ${imcCanonId}::uuid, ${itemId}::uuid, 'canonicalized', ${prodId}::uuid, 1, 0.96, true
+      )`
+    const stageRows = await d.readonly`
+      select match_stage, trgm_similarity from app.identity_match_candidates
+      where extraction_item_id = ${itemId}::uuid
+      order by match_stage asc`
+    expect(stageRows.map((r) => (r as { match_stage: string }).match_stage)).toEqual([
+      'canonicalized',
+      'raw_ocr',
+    ])
+
+    const dupStageErr = await d.app`
+      insert into app.identity_match_candidates (
+        id, extraction_item_id, match_stage, candidate_product_id, rank, trgm_similarity, blocking_passed
+      ) values (
+        ${imcDupId}::uuid, ${itemId}::uuid, 'canonicalized', ${prodId}::uuid, 2, 0.91, true
+      )`.catch((e) => e)
+    expect((dupStageErr as { code?: string }).code).toBe('23505')
+
+    const badStageErr = await d.app`
+      insert into app.identity_match_candidates (
+        id, extraction_item_id, match_stage, candidate_product_id, rank, trgm_similarity, blocking_passed
+      ) values (
+        ${imcDupId}::uuid, ${itemId}::uuid, 'manual', ${prodId}::uuid, 2, 0.91, true
+      )`.catch((e) => e)
+    expect((badStageErr as { code?: string }).code).toBe('23514')
+
+    // 4. category_suggestions.input_modality accepts 'text_and_crop', rejects bogus values, and is immutable.
+    await d.app`
+      insert into app.category_suggestions (
+        id, extraction_item_id, taxonomy_version, suggested_slug, confidence, input_modality, provider_call_id
+      ) values (
+        ${catSugId}::uuid, ${itemId}::uuid, 'v0.4', 'popok-perlengkapan-bayi', 0.9300, 'text_and_crop', ${pcMultiId}::uuid
+      )`
+    const badModalityErr = await d.app`
+      insert into app.category_suggestions (
+        id, extraction_item_id, taxonomy_version, suggested_slug, confidence, input_modality
+      ) values (
+        '01930000-0000-7000-8000-000000002020'::uuid, ${itemId}::uuid, 'v0.4', 'popok-perlengkapan-bayi', 0.9100, 'audio'
+      )`.catch((e) => e)
+    expect((badModalityErr as { code?: string }).code).toBe('23514')
+
+    const mutateModalityErr = await d.app`
+      update app.category_suggestions set input_modality = 'text_only' where id = ${catSugId}::uuid`.catch(
+      (e) => e
+    )
+    expect((mutateModalityErr as { code?: string }).code).toBe('42501')
   })
 })

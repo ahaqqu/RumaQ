@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   evaluateHardBlockingGates,
+  formatCanonicalSizeLabel,
   normalizeBrand,
   normalizeForm,
   normalizeName,
@@ -80,12 +81,115 @@ describe('domain matching normalization, hard blocking gates & dispositions', ()
   test('normalizePack, normalizeForm, and normalizeVariant canonicalize forms & packs', () => {
     expect(normalizePack('pch')).toBe('pouch')
     expect(normalizePack('tpk')).toBe('tetrapak')
+    expect(normalizePack('Tepak')).toBe('tetrapak')
+    expect(normalizePack('Cup')).toBe('cup')
+    expect(normalizePack('Toples')).toBe('jar')
     expect(normalizePack('klg')).toBe('can')
     expect(normalizePack(null, 'ABC Kecap BTL 600ML')).toBe('bottle')
     expect(normalizeForm('Bubuk')).toBe('powder')
     expect(normalizeForm('cair')).toBe('liquid')
+    expect(normalizeForm('Celana')).toBe('pants')
+    expect(normalizeForm('Perekat')).toBe('tape')
     expect(normalizeVariant('  Full   Cream ')).toBe('full cream')
     expect(normalizeVariant('   ')).toBeNull()
+  })
+
+  test('formatCanonicalSizeLabel formats g/kg, ml/L, pcs, multipacks, and invalid inputs deterministically', () => {
+    expect(formatCanonicalSizeLabel(85, 'g')).toBe('85 g')
+    expect(formatCanonicalSizeLabel(540, 'g', 1)).toBe('540 g')
+    expect(formatCanonicalSizeLabel(999, 'g', 1)).toBe('999 g')
+    expect(formatCanonicalSizeLabel(100.5, 'g', 1)).toBe('100.5 g')
+    expect(formatCanonicalSizeLabel(1000, 'g', 1)).toBe('1 kg')
+    expect(formatCanonicalSizeLabel(1250, 'g', 1)).toBe('1.25 kg')
+    expect(formatCanonicalSizeLabel(2000, 'g', 1)).toBe('2 kg')
+
+    expect(formatCanonicalSizeLabel(250, 'ml', 1)).toBe('250 ml')
+    expect(formatCanonicalSizeLabel(999, 'ml', 1)).toBe('999 ml')
+    expect(formatCanonicalSizeLabel(1000, 'ml', 1)).toBe('1 L')
+    expect(formatCanonicalSizeLabel(1500, 'ml', 1)).toBe('1.5 L')
+    expect(formatCanonicalSizeLabel(2000, 'ml', 1)).toBe('2 L')
+
+    expect(formatCanonicalSizeLabel(52, 'pcs', 1)).toBe('52 pcs')
+    expect(formatCanonicalSizeLabel(200, 'ml', 6)).toBe('6 × 200 ml')
+    expect(formatCanonicalSizeLabel(85, 'g', 5)).toBe('5 × 85 g')
+    expect(formatCanonicalSizeLabel(1500, 'ml', 2)).toBe('2 × 1.5 L')
+    expect(formatCanonicalSizeLabel(10, 'pcs', 4)).toBe('4 × 10 pcs')
+
+    expect(formatCanonicalSizeLabel(null, null, 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(250, null, 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(null, 'ml', 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(0, 'g', 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(-10, 'ml', 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(Number.NaN, 'g', 1)).toBeNull()
+    expect(formatCanonicalSizeLabel(200, 'ml', 0)).toBeNull()
+    expect(formatCanonicalSizeLabel(200, 'ml', 1.5)).toBeNull()
+  })
+
+  test('B4 gate handles newly mapped packaging (cup, toples, tepak) and diaper forms (celana, perekat)', () => {
+    const tepakMatch = evaluateHardBlockingGates(
+      {
+        rawName: 'Ultra Milk Susu UHT Full Cream 1 L',
+        rawBrand: 'Ultra',
+        sizeRaw: '1 L',
+        packLabel: 'Tepak',
+        form: 'Cair',
+        variant: 'Full Cream',
+      },
+      baseCandidate()
+    )
+    expect(tepakMatch.blockingPassed).toBe(true)
+
+    const cupVsPouch = evaluateHardBlockingGates(
+      {
+        rawName: 'Pop Mie Goreng 75 g',
+        rawBrand: 'Pop Mie',
+        sizeValue: 75,
+        sizeUnit: 'g',
+        packCount: 1,
+        packLabel: 'Cup',
+      },
+      baseCandidate({
+        name: 'Pop Mie Goreng',
+        brand: 'Pop Mie',
+        normalizedName: 'pop mie goreng',
+        normalizedBrand: 'pop mie',
+        sizeValue: 75,
+        sizeUnit: 'g',
+        sizeLabel: '75 g',
+        packLabel: 'Pouch',
+        form: null,
+        variant: null,
+      })
+    )
+    expect(cupVsPouch.blockingPassed).toBe(false)
+    expect(cupVsPouch.blockingReasons).toContain('B4_FORM_OR_PACK_CONFLICT')
+
+    const celanaVsPerekat = evaluateHardBlockingGates(
+      {
+        rawName: 'MamyPoko Pants Boy & Girl 52 pcs',
+        rawBrand: 'MamyPoko',
+        sizeValue: 52,
+        sizeUnit: 'pcs',
+        packCount: 1,
+        packLabel: 'Bag',
+        form: 'Celana',
+        variant: 'L',
+      },
+      baseCandidate({
+        name: 'Pants Boy & Girl',
+        brand: 'MamyPoko',
+        normalizedName: 'pants boy & girl',
+        normalizedBrand: 'mamypoko',
+        sizeValue: 52,
+        sizeUnit: 'pcs',
+        sizeLabel: '52 pcs',
+        packLabel: 'Bag',
+        form: 'Perekat',
+        variant: 'L',
+      })
+    )
+    expect(celanaVsPerekat.blockingPassed).toBe(false)
+    expect(celanaVsPerekat.blockingReasons).toContain('B4_FORM_OR_PACK_CONFLICT')
   })
 
   test('fires B1–B5 hard blocking gates cleanly', () => {

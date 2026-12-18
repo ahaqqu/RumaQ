@@ -7,8 +7,10 @@ import {
   advanceRunResponseSchema,
   appendRunEventRequestSchema,
   appendRunEventResponseSchema,
+  canonicalPackLabelSchema,
   capturePageHeadersSchema,
   capturePageResponseSchema,
+  categoryInputModalitySchema,
   commitPublicationBatchRequestSchema,
   commitPublicationBatchResponseSchema,
   declareDiscoveredTilesRequestSchema,
@@ -27,6 +29,8 @@ import {
   MIN_PRODUCT_IMAGE_CANDIDATE_BYTES,
   quarantineRunRequestSchema,
   quarantineRunResponseSchema,
+  recordCanonicalizationsRequestSchema,
+  recordCanonicalizationsResponseSchema,
   recordCategorySuggestionsRequestSchema,
   recordCategorySuggestionsResponseSchema,
   registerCampaignRevisionRequestSchema,
@@ -46,6 +50,7 @@ import {
   type IngestRunRequest,
   type MarkRevisionBlockedRequest,
   type QuarantineRunRequest,
+  type RecordCanonicalizationsRequest,
   type RecordCategorySuggestionsRequest,
   type RegisterCampaignRevisionRequest,
   type RegisterReleasesRequest,
@@ -85,6 +90,10 @@ const FIXTURE_SCHEMAS = {
   'declare-tiles-response.json': declareDiscoveredTilesResponseSchema,
   'category-suggestions-request.json': recordCategorySuggestionsRequestSchema,
   'category-suggestions-response.json': recordCategorySuggestionsResponseSchema,
+  'category-suggestions-multimodal-request.json': recordCategorySuggestionsRequestSchema,
+  'category-suggestions-multimodal-response.json': recordCategorySuggestionsResponseSchema,
+  'canonicalizations-request.json': recordCanonicalizationsRequestSchema,
+  'canonicalizations-response.json': recordCanonicalizationsResponseSchema,
   'upload-image-candidate-headers.json': uploadImageCandidateHeadersSchema,
   'upload-image-candidate-response.json': uploadImageCandidateResponseSchema,
   'quarantine-run-request.json': quarantineRunRequestSchema,
@@ -251,6 +260,7 @@ describe('the frozen internal wire fixtures', () => {
       'extraction.page_succeeded',
       'extraction.page_failed',
       'reprocess.started',
+      'enrichment.canonicalized',
       'enrichment.completed',
       'publish.committed',
       'spool.quarantined',
@@ -328,6 +338,124 @@ describe('the frozen internal wire fixtures', () => {
       v.safeParse(commitPublicationBatchRequestSchema, {
         ...commitReq,
         expectedManifestHashHex: 'short',
+      }).success
+    ).toBe(false)
+  })
+
+  it('validates canonicalization contract, closed packLabel enum, multimodal category modality, and extraction canonicalization queue', () => {
+    expect(canonicalPackLabelSchema.options).toEqual([
+      'Bag',
+      'Pouch',
+      'Botol',
+      'Box',
+      'Kaleng',
+      'Pack',
+      'Sachet',
+      'Cup',
+      'Tub',
+      'Toples',
+      'Karton',
+      'Tepak',
+    ])
+    expect(v.safeParse(canonicalPackLabelSchema, 'bag').success).toBe(false)
+    expect(v.safeParse(categoryInputModalitySchema, 'text_and_crop').success).toBe(true)
+    expect(v.safeParse(categoryInputModalitySchema, 'audio').success).toBe(false)
+
+    const extractRes = readFixture('ingest-extraction-response.json') as Record<string, unknown>
+    expect(
+      v.safeParse(ingestPageExtractionResponseSchema, {
+        ...extractRes,
+        itemIdsNeedingCanonicalization: ['01930000-0000-7000-8000-000000000504'],
+      }).success
+    ).toBe(true)
+    expect(
+      v.safeParse(ingestPageExtractionResponseSchema, {
+        ...extractRes,
+        itemIdsNeedingCanonicalization: ['not-a-uuid'],
+      }).success
+    ).toBe(false)
+
+    const canonReq = readFixture('canonicalizations-request.json') as RecordCanonicalizationsRequest
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, { ...canonReq, extra: true }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [{ ...canonReq.items[1], name: '   ' }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [{ ...canonReq.items[1], packLabel: 'Refill' }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [{ ...canonReq.items[1], sizeValue: 250, sizeUnit: null }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [{ ...canonReq.items[1], packCount: 0 }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [
+          {
+            ...canonReq.items[0],
+            suggestedSplitSkus: [canonReq.items[0]!.suggestedSplitSkus[0]!],
+          },
+        ],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: [
+          {
+            ...canonReq.items[1],
+            isMultiSizeBundle: false,
+            suggestedSplitSkus: [canonReq.items[0]!.suggestedSplitSkus[0]!],
+          },
+        ],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCanonicalizationsRequestSchema, {
+        ...canonReq,
+        items: Array.from({ length: 51 }, () => canonReq.items[1]!),
+      }).success
+    ).toBe(false)
+
+    const canonRes = readFixture('canonicalizations-response.json') as Record<string, unknown>
+    expect(
+      v.safeParse(recordCanonicalizationsResponseSchema, {
+        ...canonRes,
+        results: [
+          { ...(canonRes.results as Record<string, unknown>[])[0], splitSuggestionCount: -1 },
+        ],
+      }).success
+    ).toBe(false)
+
+    const multiCatReq = readFixture(
+      'category-suggestions-multimodal-request.json'
+    ) as RecordCategorySuggestionsRequest
+    expect(
+      v.safeParse(recordCategorySuggestionsRequestSchema, {
+        ...multiCatReq,
+        suggestions: [{ ...multiCatReq.suggestions[0]!, inputModality: 'image_only' }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCategorySuggestionsRequestSchema, {
+        ...multiCatReq,
+        additionalProviderCalls: [{ ...multiCatReq.providerCall, estimatedCostUsd: -0.01 }],
       }).success
     ).toBe(false)
   })

@@ -83,6 +83,7 @@ export {
   BRAND_ALIASES,
   canonicalTokens,
   evaluateHardBlockingGates,
+  formatCanonicalSizeLabel,
   isMultiVariantItem,
   normalizeBrand,
   normalizeForm,
