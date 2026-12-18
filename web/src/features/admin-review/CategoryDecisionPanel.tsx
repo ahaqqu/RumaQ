@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, ScanEye } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AdminCategoryDecisionBody, AdminTaskDetailDto } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
@@ -88,6 +88,16 @@ export function CategoryDecisionPanel({
               ? formatCategorySlugLabel(detail.product.categorySlug)
               : t('common.uncategorized')}
           </p>
+        </div>
+      ) : null}
+
+      {detail.categorySuggestion?.inputModality === 'text_and_crop' ? (
+        <div
+          data-testid="category-multimodal-badge"
+          className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-gold-ink/25 bg-gold-soft px-3 py-1.5 text-xs font-bold text-gold-ink"
+        >
+          <ScanEye className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('admin.multimodalCropRescued')}</span>
         </div>
       ) : null}
 
