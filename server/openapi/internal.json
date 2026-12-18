@@ -546,6 +546,7 @@
                         "reprocess.page_failed",
                         "reprocess.completed",
                         "enrichment.started",
+                        "enrichment.canonicalized",
                         "enrichment.categorized",
                         "enrichment.image_staged",
                         "enrichment.completed",
@@ -2088,6 +2089,13 @@
                         "type": "string",
                         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       }
+                    },
+                    "itemIdsNeedingCanonicalization": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
                     }
                   },
                   "required": [
@@ -2508,6 +2516,13 @@
                           },
                           "reviewTaskOpened": {
                             "type": "boolean"
+                          },
+                          "inputModality": {
+                            "enum": [
+                              "text_only",
+                              "text_and_crop"
+                            ],
+                            "type": "string"
                           }
                         },
                         "required": [
