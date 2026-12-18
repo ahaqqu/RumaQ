@@ -446,7 +446,13 @@
     "reopenTaskButton": "Buka kembali tugas",
     "reopenTaskHint": "Mengembalikan tugas ekstraksi ini ke antrean Terbuka dan memulihkan status ubin sebelumnya.",
     "categoryRequiresIdentityNotice": "Produk kanonik belum tersedia. Selesaikan review di tab Identitas untuk produk ini terlebih dahulu (Anda juga bisa menetapkan kategori langsung saat menyetujui produk di tab Identitas).",
-    "openIdentityTabButton": "Buka tab Identitas"
+    "openIdentityTabButton": "Buka tab Identitas",
+    "bulkAcceptButton": "Terima semua tugas revisi ini",
+    "bulkAcceptConfirmTitle": "Konfirmasi terima semua tugas",
+    "bulkAcceptConfirmBody": "Akan memproses {{totalOpen}} tugas terbuka untuk revisi \"{{title}}\" (Ekstraksi: {{extraction}}, Identitas: {{identity}}, Kategori: {{category}}) maksimal 100 tugas per permintaan.",
+    "bulkAcceptConfirmSubmit": "Konfirmasi & terima semua",
+    "bulkAcceptCancel": "Batal",
+    "bulkAcceptResultSummary": "Selesai diproses — Ekstraksi diterima: {{extractionAccepted}}, Ekstraksi ditolak: {{extractionRejected}}, Produk baru dibuat: {{identityCreated}}, Ditautkan ke produk ada: {{identityAttached}}, Kategori ditetapkan: {{categoryDecided}}, Sisa terbuka: {{remainingOpen}}."
   },
   "privacy": {
     "title": "Kebijakan Privasi & Transparansi Data",

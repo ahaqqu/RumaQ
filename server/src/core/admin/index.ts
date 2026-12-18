@@ -12,6 +12,7 @@ export {
   RevisionAlreadyCompleteError,
   approvePublicationBatchAdmin,
   buildPublicationPreview,
+  bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
   completeCampaignRevisionAdmin,
   decideCategoryTask,
@@ -26,6 +27,8 @@ export {
 } from './service'
 export type {
   AcceptTileEdits,
+  BulkAcceptRevisionResult,
+  BulkAcceptSkippedTask,
   CategoryDecisionInput,
   ExtractionDecisionInput,
   IdentityDecisionInput,

@@ -446,7 +446,13 @@
     "reopenTaskButton": "Reopen task",
     "reopenTaskHint": "Returns this extraction task to the Open queue and restores the prior tile disposition.",
     "categoryRequiresIdentityNotice": "No canonical product yet. Complete identity review for this item first (you can also set the category inline while approving the product in the Identity tab).",
-    "openIdentityTabButton": "Open Identity tab"
+    "openIdentityTabButton": "Open Identity tab",
+    "bulkAcceptButton": "Accept all tasks in this revision",
+    "bulkAcceptConfirmTitle": "Confirm bulk accept",
+    "bulkAcceptConfirmBody": "Will process {{totalOpen}} open tasks for revision \"{{title}}\" (Extraction: {{extraction}}, Identity: {{identity}}, Category: {{category}}), capped at 100 tasks per request.",
+    "bulkAcceptConfirmSubmit": "Confirm & accept all",
+    "bulkAcceptCancel": "Cancel",
+    "bulkAcceptResultSummary": "Bulk accept complete — Extraction accepted: {{extractionAccepted}}, Extraction rejected: {{extractionRejected}}, Products created: {{identityCreated}}, Attached to existing: {{identityAttached}}, Categories decided: {{categoryDecided}}, Remaining open: {{remainingOpen}}."
   },
   "privacy": {
     "title": "Privacy & Data Transparency",

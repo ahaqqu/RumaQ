@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { resolveSession, type ResolvedSession, type Sql } from '../../core/accounts'
 import {
   approvePublicationBatchAdmin,
+  bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
   completeCampaignRevisionAdmin,
   decideCategoryTask,
@@ -36,6 +37,8 @@ import {
   approvePublicationBatchBodySchema,
   approvePublicationBatchResponseSchema,
   batchIdParamSchema,
+  bulkAcceptRevisionBodySchema,
+  bulkAcceptRevisionResponseSchema,
   campaignRevisionReportResponseSchema,
   categoryDecisionBodySchema,
   categoryDecisionResponseSchema,
@@ -483,6 +486,43 @@ export function adminRoutes({
           taskId,
           actor: actorFromAdminSession(c.get('session')),
           body,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/revisions/:revisionId/bulk-accept',
+    describeRoute({
+      description:
+        'Audited bulk-accept across open extraction, identity, and category review tasks for a single campaign revision (capped at maxTasks <= 100 per call). Writes one summary private.audit_events row.',
+      responses: {
+        200: {
+          description: 'Bulk-accept pass summary.',
+          content: {
+            'application/json': { schema: resolver(bulkAcceptRevisionResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+        409: errorResponse('Campaign revision is already complete.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('json', bulkAcceptRevisionBodySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await bulkAcceptRevisionAdmin(sql, {
+          revisionId,
+          actor: actorFromAdminSession(c.get('session')),
+          maxTasks: body?.maxTasks,
         })
         return c.json(res)
       } catch (error) {

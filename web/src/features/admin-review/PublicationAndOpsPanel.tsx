@@ -192,6 +192,10 @@ export function LivePublicationPreviewCard({
 export interface PublicationAndOpsPanelProps {
   detail?: AdminTaskDetailDto | null
   fallbackRevisionId?: string | null
+  fallbackRevisionVersion?: number | null
+  fallbackStoreSourceId?: string | null
+  fallbackStoreSourceVersion?: number | null
+  fallbackStoreName?: string | null
   onConflictReload?: () => void
 }
 
@@ -205,18 +209,30 @@ export interface PublicationAndOpsPanelProps {
 export function PublicationAndOpsPanel({
   detail,
   fallbackRevisionId,
+  fallbackRevisionVersion,
+  fallbackStoreSourceId,
+  fallbackStoreSourceVersion,
+  fallbackStoreName,
   onConflictReload,
 }: PublicationAndOpsPanelProps) {
   const { t } = useTranslation()
 
   const ctx = detail?.campaignContext ?? null
   const activeRevisionId = ctx?.campaignRevisionId ?? fallbackRevisionId ?? ''
+  const effectiveRevisionVersion = ctx?.revisionVersion ?? fallbackRevisionVersion ?? 1
+  const effectiveStoreSourceId = ctx?.storeSourceId ?? fallbackStoreSourceId ?? null
+  const effectiveStoreVersion = fallbackStoreSourceVersion ?? 1
+  const effectiveStoreName = ctx?.storeName ?? fallbackStoreName ?? null
+
+  const revMirrorKey = `${activeRevisionId}:${effectiveRevisionVersion}`
   const [manualRevisionId, setManualRevisionId] = useState(activeRevisionId)
-  const [mirroredRevId, setMirroredRevId] = useState(activeRevisionId)
-  const [revisionVersionInput, setRevisionVersionInput] = useState(
-    String(ctx?.revisionVersion ?? 1)
-  )
-  const [sourceVersionInput, setSourceVersionInput] = useState('1')
+  const [mirroredRevKey, setMirroredRevKey] = useState(revMirrorKey)
+  const [revisionVersionInput, setRevisionVersionInput] = useState(String(effectiveRevisionVersion))
+
+  const sourceMirrorKey = `${effectiveStoreSourceId ?? ''}:${effectiveStoreVersion}`
+  const [mirroredSourceKey, setMirroredSourceKey] = useState(sourceMirrorKey)
+  const [sourceVersionInput, setSourceVersionInput] = useState(String(effectiveStoreVersion))
+
   const [draftedBatch, setDraftedBatch] = useState<{
     id: string
     state: string
@@ -227,10 +243,15 @@ export function PublicationAndOpsPanel({
   const [showReport, setShowReport] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
-  if (activeRevisionId !== mirroredRevId) {
-    setMirroredRevId(activeRevisionId)
+  if (revMirrorKey !== mirroredRevKey) {
+    setMirroredRevKey(revMirrorKey)
     setManualRevisionId(activeRevisionId)
-    setRevisionVersionInput(String(ctx?.revisionVersion ?? 1))
+    setRevisionVersionInput(String(effectiveRevisionVersion))
+  }
+
+  if (sourceMirrorKey !== mirroredSourceKey) {
+    setMirroredSourceKey(sourceMirrorKey)
+    setSourceVersionInput(String(effectiveStoreVersion))
   }
 
   const taskBatch = detail?.publicationBatch ?? null
@@ -333,11 +354,11 @@ export function PublicationAndOpsPanel({
   }
 
   const handleVisibility = async (publicVisibility: 'public' | 'hidden') => {
-    if (!ctx?.storeSourceId) return
+    if (!effectiveStoreSourceId) return
     setStatusMessage(null)
     try {
       const res = await visibilityMutation.mutateAsync({
-        storeSourceId: ctx.storeSourceId,
+        storeSourceId: effectiveStoreSourceId,
         publicVisibility,
         expectedVersion: Number(sourceVersionInput) || 1,
       })
@@ -471,12 +492,14 @@ export function PublicationAndOpsPanel({
           ) : null}
         </div>
 
-        {ctx?.storeSourceId ? (
+        {effectiveStoreSourceId ? (
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line pt-3">
             <div>
               <p className="text-xs font-bold text-ink-2">{t('admin.visibilitySwitchLabel')}</p>
               <p className="text-xs text-ink-3">
-                {ctx.storeName} ({ctx.storeCode})
+                {ctx
+                  ? `${ctx.storeName} (${ctx.storeCode})`
+                  : (effectiveStoreName ?? effectiveStoreSourceId)}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

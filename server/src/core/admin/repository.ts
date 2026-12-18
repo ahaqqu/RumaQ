@@ -20,7 +20,9 @@ export interface AdminReviewRevisionSummary {
   campaignId: string
   sourceCampaignRef: string
   title: string
+  storeSourceId: string
   storeName: string | null
+  storeSourceVersion: number
   coverageState: string
   version: number
   pageCount: number
@@ -286,7 +288,9 @@ export async function listAdminReviewRevisions(
         cr.campaign_id,
         c.source_campaign_ref,
         coalesce(cr.title, c.source_campaign_ref) as title,
+        ss.id as store_source_id,
         ss.name as store_name,
+        ss.version as store_source_version,
         cr.coverage_state::text as coverage_state,
         cr.version,
         cr.created_at
@@ -318,7 +322,9 @@ export async function listAdminReviewRevisions(
       rr.campaign_id,
       rr.source_campaign_ref,
       rr.title,
+      rr.store_source_id,
       rr.store_name,
+      rr.store_source_version,
       rr.coverage_state,
       rr.version,
       coalesce(pc.page_count, 0)::int as page_count,
@@ -334,7 +340,9 @@ export async function listAdminReviewRevisions(
       campaign_id: string
       source_campaign_ref: string
       title: string
+      store_source_id: string
       store_name: string | null
+      store_source_version: number
       coverage_state: string
       version: number
       page_count: number
@@ -345,7 +353,9 @@ export async function listAdminReviewRevisions(
       campaignId: r.campaign_id,
       sourceCampaignRef: r.source_campaign_ref,
       title: r.title,
+      storeSourceId: r.store_source_id,
       storeName: r.store_name,
+      storeSourceVersion: Number(r.store_source_version),
       coverageState: r.coverage_state,
       version: Number(r.version),
       pageCount: Number(r.page_count),

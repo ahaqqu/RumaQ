@@ -233,6 +233,12 @@ export const completeRevisionBodySchema = v.strictObject({
   expectedVersion: positiveIntVersionSchema,
 })
 
+export const bulkAcceptRevisionBodySchema = v.optional(
+  v.strictObject({
+    maxTasks: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
+  })
+)
+
 const manifestItemBodySchema = v.strictObject({
   offerId: uuidSchema,
   offerVersionId: v.nullable(uuidSchema),
@@ -317,7 +323,9 @@ export const adminReviewRevisionSummarySchema = v.object({
   campaignId: v.string(),
   sourceCampaignRef: v.string(),
   title: v.string(),
+  storeSourceId: v.string(),
   storeName: v.nullable(v.string()),
+  storeSourceVersion: v.number(),
   coverageState: v.string(),
   version: v.number(),
   pageCount: v.number(),
@@ -672,6 +680,23 @@ export const completeRevisionResponseSchema = v.object({
   coverageState: v.literal('complete'),
   version: v.number(),
   decisionId: v.string(),
+})
+
+export const bulkAcceptRevisionResponseSchema = v.object({
+  revisionId: v.string(),
+  extractionAccepted: v.number(),
+  extractionRejected: v.number(),
+  identityCreated: v.number(),
+  identityAttached: v.number(),
+  categoryDecided: v.number(),
+  skipped: v.array(
+    v.object({
+      taskId: v.string(),
+      queue: v.string(),
+      reason: v.string(),
+    })
+  ),
+  remainingOpen: v.number(),
 })
 
 export const draftPublicationBatchResponseSchema = v.object({
