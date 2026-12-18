@@ -16,6 +16,8 @@ import {
   internalPublicationBatchResponseSchema,
   quarantineRunRequestSchema,
   quarantineRunResponseSchema,
+  recordCanonicalizationsRequestSchema,
+  recordCanonicalizationsResponseSchema,
   recordCategorySuggestionsRequestSchema,
   recordCategorySuggestionsResponseSchema,
   registerReleasesRequestSchema,
@@ -33,6 +35,12 @@ import {
   findCampaignPage,
   getCampaignRevisionDetail,
 } from '../../core/campaigns'
+import {
+  CanonicalizationItemNotFoundError,
+  CanonicalizationReleaseNotFoundError,
+  InvalidCanonicalizationInputError,
+  recordCanonicalizationsIdempotent,
+} from '../../core/canonicalizations'
 import {
   CategoryReleaseNotFoundError,
   CategoryTargetNotFoundError,
@@ -579,6 +587,7 @@ export function mountPhase5Routes(
           modelReleaseId: parsed.output.modelReleaseId,
           taxonomyVersion: parsed.output.taxonomyVersion,
           providerCall: parsed.output.providerCall,
+          additionalProviderCalls: parsed.output.additionalProviderCalls,
           suggestions: parsed.output.suggestions,
         })
         return c.json(result.body, result.status as 201)
@@ -982,6 +991,83 @@ export function mountPhase5Routes(
         }
         if (error instanceof VersionNotAcceptableError) {
           return c.json({ error: 'version_not_acceptable' }, 422)
+        }
+        throw error
+      }
+    }
+  )
+
+  // 11. POST /internal/v1/extraction-items/canonicalizations
+  app.post(
+    '/internal/v1/extraction-items/canonicalizations',
+    describeRoute({
+      description:
+        'Idempotently append post-OCR canonicalized SKU drafts & split suggestions, re-run pg_trgm matching under match_stage=canonicalized, record provider telemetry/cost, and emit enrichment.canonicalized.',
+      security: [{ bearer: [] }],
+      responses: {
+        201: {
+          description: 'Canonicalizations and re-match candidates persisted (or replayed).',
+          content: {
+            'application/json': { schema: resolver(recordCanonicalizationsResponseSchema) },
+          },
+        },
+        400: errorResponse('Missing Idempotency-Key, invalid payload, or duplicate item IDs.'),
+        401: errorResponse('The bearer token is missing, malformed or wrong.'),
+        403: errorResponse('The socket peer is not loopback.'),
+        404: errorResponse('Run, revision, release ID, or extraction item not found.'),
+        409: errorResponse('Idempotency conflict or quarantined run.'),
+      },
+    }),
+    async (c) => {
+      const { sql } = requireDeps(deps)
+      const idempotencyKey = c.req.header('idempotency-key')
+      if (
+        idempotencyKey === undefined ||
+        !v.safeParse(idempotencyKeySchema, idempotencyKey).success
+      ) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      let body: unknown
+      try {
+        body = await c.req.json()
+      } catch {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      const parsed = v.safeParse(recordCanonicalizationsRequestSchema, body)
+      if (!parsed.success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      try {
+        const result = await recordCanonicalizationsIdempotent(sql, {
+          idempotencyKey,
+          route: '/internal/v1/extraction-items/canonicalizations',
+          requestBody: parsed.output,
+          runId: parsed.output.runId,
+          revisionId: parsed.output.revisionId,
+          promptVersionId: parsed.output.promptVersionId,
+          modelReleaseId: parsed.output.modelReleaseId,
+          pipelineReleaseId: parsed.output.pipelineReleaseId,
+          providerCall: parsed.output.providerCall,
+          items: parsed.output.items,
+        })
+        return c.json(result.body, result.status as 201)
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return c.json({ error: 'idempotency_conflict' }, 409)
+        }
+        if (error instanceof RunQuarantinedError) {
+          return c.json({ error: 'run_quarantined' }, 409)
+        }
+        if (error instanceof InvalidCanonicalizationInputError) {
+          return c.json({ error: 'bad_request' }, 400)
+        }
+        if (
+          error instanceof RunNotFoundError ||
+          error instanceof CampaignRevisionNotFoundError ||
+          error instanceof CanonicalizationReleaseNotFoundError ||
+          error instanceof CanonicalizationItemNotFoundError
+        ) {
+          return c.json({ error: 'not_found' }, 404)
         }
         throw error
       }

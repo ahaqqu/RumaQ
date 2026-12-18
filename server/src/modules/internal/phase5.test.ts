@@ -167,6 +167,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
       ['POST', `/internal/v1/runs/${id}/quarantine`],
       ['GET', `/internal/v1/publication-batches/${id}`],
       ['POST', `/internal/v1/publication-batches/${id}/commit`],
+      ['POST', '/internal/v1/extraction-items/canonicalizations'],
     ]
 
     for (const [method, path] of targets) {
@@ -1012,5 +1013,607 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
       body: JSON.stringify(readFixture('quarantine-run-request.json')),
     })
     expect(quarRes.status).toBe(200)
+  })
+
+  test('canonicalization ingestion, pg_trgm re-match, verbatim alias preservation, bundle extraction task, and multimodal category telemetry (#932)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor()
+    const app = appWithStorage(true)
+    const tag = randomBytes(4).toString('hex')
+    const releases = await registerTestReleases(app, tag)
+    const runId = await createRun(app, 'extract')
+    const source = await makeSource(db, { publicVisibility: 'public' })
+
+    // Seed two approved products:
+    // 1. Clean canonical target for pg_trgm re-match ("Finna Kerupuk Udang 380 g")
+    // 2. Alias target for verbatim raw_name alias preservation
+    const trgmTargetId = newId()
+    const aliasTargetId = newId()
+    const oilAliasTargetId = newId()
+    await db.app`
+      insert into app.products (
+        id, name, brand, normalized_name, normalized_brand,
+        size_label, size_value, size_unit, pack_count, pack_label, form,
+        category_slug, approved_by, approved_at
+      ) values
+      (
+        ${trgmTargetId}::uuid,
+        ${`Kerupuk Udang Spesial ${tag}`},
+        'Finna',
+        ${`kerupuk udang spesial ${tag}`},
+        'finna',
+        '380 g',
+        380,
+        'g',
+        1,
+        'Bag',
+        null,
+        'snack',
+        ${actor.userId}::uuid,
+        now()
+      ),
+      (
+        ${aliasTargetId}::uuid,
+        ${`Susu UHT Full Cream Alias ${tag}`},
+        'Ultra Milk',
+        ${`susu uht full cream alias ${tag}`},
+        'ultra milk',
+        '250 ml',
+        250,
+        'ml',
+        1,
+        'Tepak',
+        null,
+        'susu-uht',
+        ${actor.userId}::uuid,
+        now()
+      ),
+      (
+        ${oilAliasTargetId}::uuid,
+        ${`Minyak Goreng Alias ${tag}`},
+        'Mentari',
+        ${`minyak goreng alias ${tag}`},
+        'mentari',
+        '1 l',
+        1000,
+        'ml',
+        1,
+        'Pouch',
+        'Liquid',
+        'minyak-goreng',
+        ${actor.userId}::uuid,
+        now()
+      )`
+
+    const aliasNormalized = `susu uht ult ${tag}`
+    await db.app`
+      insert into app.product_aliases (
+        id, product_id, retailer_id, raw_alias, normalized_alias,
+        size_value, size_unit, pack_count, approved_by
+      ) values (
+        ${newId()}::uuid,
+        ${aliasTargetId}::uuid,
+        ${source.retailerId}::uuid,
+        ${`SUSU UHT ULT ${tag} 250ML`},
+        ${aliasNormalized},
+        250,
+        'ml',
+        1,
+        ${actor.userId}::uuid
+      )`
+
+    // Register revision + upload page 1
+    const revRes = await dispatch(app, '/internal/v1/campaigns/revisions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-rev-${tag}`,
+      },
+      body: JSON.stringify({
+        runId,
+        storeSourceId: source.storeSourceId,
+        sourceCampaignRef: `superindo:canon:${tag}`,
+        title: 'Canonicalizer Test',
+        validDuring: { lower: '2026-12-03', upper: '2026-12-10' },
+        discoveredPages: 1,
+        manifestSha256Hex: sha256Hex(`canon-manifest-${tag}`),
+        manifest: { pages: 1 },
+      }),
+    })
+    expect(revRes.status).toBe(201)
+    const { revisionId } = (await revRes.json()) as { revisionId: string }
+
+    const pageBytes = makeJpegBytes(800, 1200, 3000)
+    const putPage = await dispatch(app, `/internal/v1/campaigns/revisions/${revisionId}/pages/1`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'image/jpeg',
+        'x-evidence-sha256': sha256Hex(pageBytes),
+        'x-evidence-source-url': `https://www.superindo.co.id/p/${tag}/1.jpg`,
+        'x-evidence-attribution': 'Superindo',
+        'x-run-id': runId,
+      },
+      body: pageBytes,
+    })
+    expect(putPage.status).toBe(201)
+
+    // Extract page with 4 tiles:
+    // Tile 1: Alias-matched at OCR -> excluded from itemIdsNeedingCanonicalization ($0 skip)
+    // Tile 2: Noisy OCR -> unmatched, needs canonicalization, then pg_trgm re-matches trgmTargetId
+    // Tile 3: Verbatim alias with different canonical name -> canonicalization preserves verbatim findExactActiveAlias
+    // Tile 4: Multi-size bundle (not flagged by OCR) -> Canonicalizer opens 'extraction' task
+    const ocrPayload = {
+      printedPageValidity: {
+        rawText: '3 - 9 Des 2026',
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `SUSU UHT ULT ${tag} 250ML`,
+            brand: 'Ultra Milk',
+            size: { raw: '250ml', value: 250, unit: 'ml' },
+            pack: 'tpk',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 6500, literalPriceText: '6.500', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            name: `FINNA NASIONAL KRP UDANG SPESIAL ${tag} 380 G HARGA SPESIAL`,
+            brand: 'FINNA',
+            size: { raw: '380 g', value: 380, unit: 'g' },
+            pack: 'bag',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 22900, literalPriceText: '22.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: ['HARGA SPESIAL'],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            name: `MINYAK KELAPA SAWIT MENTARI ${tag} 1L`,
+            brand: 'MENTARI',
+            size: { raw: '1L', value: 1, unit: 'L' },
+            pack: 'pch',
+            form: 'cair',
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 18900, literalPriceText: '18.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            name: `MAMY POKO DIAPERS PANTS BOY GIRL ${tag} L52 XL46`,
+            brand: 'MAMYPOKO',
+            size: null,
+            pack: 'bag',
+            form: 'celana',
+            variant: null,
+            priceRoles: [
+              {
+                basis: 'shelf',
+                amountIdr: 129900,
+                literalPriceText: '129.900',
+                perUnitBasis: null,
+              },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const extractRes = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${revisionId}/pages/1/extractions`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `canon-ext-${tag}`,
+        },
+        body: JSON.stringify({
+          runId,
+          promptVersionId: releases.promptVersion.id,
+          modelReleaseId: releases.modelRelease.id,
+          pipelineReleaseId: releases.pipelineRelease.id,
+          rawText: JSON.stringify(ocrPayload),
+          parseStatus: 'parsed',
+          providerCall: {
+            status: 'succeeded',
+            inputTokens: 1000,
+            outputTokens: 400,
+            latencyMs: 500,
+            estimatedCostUsd: 0.004,
+            pricingVersion: '2026-12-10',
+          },
+        }),
+      }
+    )
+    expect(extractRes.status).toBe(201)
+    const extractBody = (await extractRes.json()) as {
+      items: Array<{
+        tileNo: number
+        sourceTileId: string
+        extractionItemId: string
+        matchedProductId: string | null
+      }>
+      itemIdsNeedingCanonicalization: string[]
+    }
+    const tile1 = extractBody.items.find((i) => i.tileNo === 1)!
+    const tile2 = extractBody.items.find((i) => i.tileNo === 2)!
+    const tile3 = extractBody.items.find((i) => i.tileNo === 3)!
+    const tile4 = extractBody.items.find((i) => i.tileNo === 4)!
+    expect(tile1.matchedProductId).toBe(aliasTargetId)
+    expect(extractBody.itemIdsNeedingCanonicalization).toEqual([
+      tile2.extractionItemId,
+      tile3.extractionItemId,
+      tile4.extractionItemId,
+    ])
+
+    // Add a verbatim raw_name alias on tile3 after OCR (simulating an alias created for raw OCR)
+    await db.app`
+      insert into app.product_aliases (
+        id, product_id, retailer_id, raw_alias, normalized_alias,
+        size_value, size_unit, pack_count, form, approved_by
+      ) values (
+        ${newId()}::uuid,
+        ${oilAliasTargetId}::uuid,
+        ${source.retailerId}::uuid,
+        ${`MINYAK KELAPA SAWIT MENTARI ${tag} 1L`},
+        ${`minyak kelapa sawit mentari ${tag}`},
+        1000,
+        'ml',
+        1,
+        'liquid',
+        ${actor.userId}::uuid
+      )`
+
+    // Missing/wrong item -> 404
+    const missingItemRes = await dispatch(app, '/internal/v1/extraction-items/canonicalizations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-missing-${tag}`,
+      },
+      body: JSON.stringify({
+        runId,
+        revisionId,
+        promptVersionId: releases.promptVersion.id,
+        modelReleaseId: releases.modelRelease.id,
+        pipelineReleaseId: releases.pipelineRelease.id,
+        providerCall: {
+          status: 'succeeded',
+          inputTokens: 500,
+          outputTokens: 200,
+          latencyMs: 300,
+          estimatedCostUsd: 0.002,
+          pricingVersion: '2026-12-10',
+        },
+        items: [
+          {
+            extractionItemId: newId(),
+            brand: 'Test',
+            name: 'Missing Item',
+            variant: null,
+            sizeValue: 100,
+            sizeUnit: 'g',
+            packCount: 1,
+            sizeLabel: '100 g',
+            packLabel: 'Bag',
+            form: null,
+            isMultiSizeBundle: false,
+            suggestedSplitSkus: [],
+            notes: null,
+          },
+        ],
+      }),
+    })
+    expect(missingItemRes.status).toBe(404)
+
+    // Submit canonicalizations for tile2, tile3, tile4
+    const canonReqBody = {
+      runId,
+      revisionId,
+      promptVersionId: releases.promptVersion.id,
+      modelReleaseId: releases.modelRelease.id,
+      pipelineReleaseId: releases.pipelineRelease.id,
+      providerCall: {
+        status: 'succeeded' as const,
+        inputTokens: 1200,
+        outputTokens: 480,
+        thinkingTokens: 160,
+        latencyMs: 700,
+        estimatedCostUsd: 0.0066,
+        pricingVersion: '2026-12-10',
+      },
+      items: [
+        {
+          extractionItemId: tile2.extractionItemId,
+          brand: 'Finna',
+          name: `Kerupuk Udang Spesial ${tag}`,
+          variant: null,
+          sizeValue: 380,
+          sizeUnit: 'g' as const,
+          packCount: 1,
+          sizeLabel: null,
+          packLabel: 'Bag' as const,
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: tile3.extractionItemId,
+          brand: 'Mentari',
+          name: `Minyak Goreng Sawit ${tag}`,
+          variant: null,
+          sizeValue: 1000,
+          sizeUnit: 'ml' as const,
+          packCount: 1,
+          sizeLabel: null,
+          packLabel: 'Pouch' as const,
+          form: 'Cair',
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: tile4.extractionItemId,
+          brand: 'MamyPoko',
+          name: `Pants Boy & Girl ${tag}`,
+          variant: 'L / XL',
+          sizeValue: null,
+          sizeUnit: null,
+          packCount: 1,
+          sizeLabel: null,
+          packLabel: 'Bag' as const,
+          form: 'Celana',
+          isMultiSizeBundle: true,
+          suggestedSplitSkus: [
+            {
+              brand: 'MamyPoko',
+              name: `Pants Boy & Girl ${tag}`,
+              variant: 'L',
+              sizeValue: 52,
+              sizeUnit: 'pcs' as const,
+              packCount: 1,
+              packLabel: 'Bag' as const,
+              form: 'Celana',
+              shelfPriceIdr: 129900,
+              memberPriceIdr: null,
+            },
+            {
+              brand: 'MamyPoko',
+              name: `Pants Boy & Girl ${tag}`,
+              variant: 'XL',
+              sizeValue: 46,
+              sizeUnit: 'pcs' as const,
+              packCount: 1,
+              packLabel: 'Bag' as const,
+              form: 'Celana',
+              shelfPriceIdr: 129900,
+              memberPriceIdr: null,
+            },
+          ],
+          notes: null,
+        },
+      ],
+    }
+
+    const canonRes = await dispatch(app, '/internal/v1/extraction-items/canonicalizations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-batch-${tag}`,
+      },
+      body: JSON.stringify(canonReqBody),
+    })
+    expect(canonRes.status).toBe(201)
+    const canonBody = (await canonRes.json()) as {
+      providerCallId: string
+      results: Array<{
+        canonicalizationId: string
+        extractionItemId: string
+        reMatchedIdentityDisposition: string
+        reMatchedProductId: string | null
+        topCandidateSimilarity: number | null
+        splitSuggestionCount: number
+        extractionTaskOpened: boolean
+      }>
+    }
+    expect(canonBody.results).toHaveLength(3)
+
+    const res2 = canonBody.results.find((r) => r.extractionItemId === tile2.extractionItemId)!
+    expect(res2.reMatchedIdentityDisposition).toBe('attach_existing_approved')
+    expect(res2.reMatchedProductId).toBe(trgmTargetId)
+    expect(res2.topCandidateSimilarity).toBeGreaterThanOrEqual(0.95)
+    expect(res2.splitSuggestionCount).toBe(0)
+    expect(res2.extractionTaskOpened).toBe(false)
+
+    // Tile 3 preserved verbatim raw_name alias lookup even though canonical name changed!
+    const res3 = canonBody.results.find((r) => r.extractionItemId === tile3.extractionItemId)!
+    expect(res3.reMatchedIdentityDisposition).toBe('attach_existing_approved')
+    expect(res3.reMatchedProductId).toBe(oilAliasTargetId)
+
+    // Tile 4 flagged multi_variant_quarantine and opened extraction review task on source_tile
+    const res4 = canonBody.results.find((r) => r.extractionItemId === tile4.extractionItemId)!
+    expect(res4.reMatchedIdentityDisposition).toBe('multi_variant_quarantine')
+    expect(res4.reMatchedProductId).toBeNull()
+    expect(res4.splitSuggestionCount).toBe(2)
+    expect(res4.extractionTaskOpened).toBe(true)
+
+    // Verify open 'identity' task on tile2 was NOT silently auto-closed, and 'raw_ocr' candidates were untouched
+    const [openTile2Identity, tile2Candidates, canonCalls, canonEvents] = await Promise.all([
+      db.readonly`
+        select state from app.review_tasks
+        where queue = 'identity' and subject_type = 'extraction_item' and subject_id = ${tile2.extractionItemId}::uuid`,
+      db.readonly`
+        select match_stage, candidate_product_id, trgm_similarity
+        from app.identity_match_candidates
+        where extraction_item_id = ${tile2.extractionItemId}::uuid
+        order by match_stage, rank`,
+      db.readonly`
+        select capability, estimated_cost_usd
+        from app.provider_calls
+        where id = ${canonBody.providerCallId}::uuid`,
+      db.readonly`
+        select event_type, payload
+        from app.run_events
+        where run_id = ${runId}::uuid and event_type = 'enrichment.canonicalized'`,
+    ])
+    expect((openTile2Identity[0] as { state: string }).state).toBe('open')
+    expect(
+      tile2Candidates.some(
+        (c) =>
+          (c as { match_stage: string; candidate_product_id: string }).match_stage ===
+            'canonicalized' &&
+          (c as { candidate_product_id: string }).candidate_product_id === trgmTargetId
+      )
+    ).toBe(true)
+    expect((canonCalls[0] as { capability: string }).capability).toBe('canonicalize_sku')
+    expect(canonEvents).toHaveLength(1)
+
+    // Idempotent replay + conflict check
+    const canonReplay = await dispatch(app, '/internal/v1/extraction-items/canonicalizations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-batch-${tag}`,
+      },
+      body: JSON.stringify(canonReqBody),
+    })
+    expect(canonReplay.status).toBe(201)
+    expect(await canonReplay.json()).toEqual(canonBody)
+
+    const canonConflict = await dispatch(app, '/internal/v1/extraction-items/canonicalizations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-batch-${tag}`,
+      },
+      body: JSON.stringify({ ...canonReqBody, items: [] }),
+    })
+    expect(canonConflict.status).toBe(409)
+
+    // Multimodal category suggestions: primary call + additionalProviderCalls telemetry + inputModality
+    const catRes = await dispatch(app, '/internal/v1/products/category-suggestions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `canon-cat-${tag}`,
+      },
+      body: JSON.stringify({
+        runId,
+        revisionId,
+        modelReleaseId: releases.modelRelease.id,
+        taxonomyVersion: 'v0.4',
+        providerCall: {
+          status: 'succeeded',
+          inputTokens: 1800,
+          outputTokens: 0,
+          latencyMs: 120,
+          estimatedCostUsd: 0.00018,
+          pricingVersion: '2026-12-10',
+        },
+        additionalProviderCalls: [
+          {
+            status: 'succeeded',
+            inputTokens: 2700,
+            outputTokens: 0,
+            latencyMs: 240,
+            estimatedCostUsd: 0.00027,
+            pricingVersion: '2026-12-10',
+          },
+        ],
+        suggestions: [
+          {
+            extractionItemId: tile2.extractionItemId,
+            suggestedSlug: 'snack',
+            confidence: 0.91,
+            inputModality: 'text_and_crop',
+          },
+        ],
+      }),
+    })
+    expect(catRes.status).toBe(201)
+    const catBody = (await catRes.json()) as {
+      providerCallId: string
+      results: Array<{ suggestionId: string; inputModality: string }>
+    }
+    expect(catBody.results[0]?.inputModality).toBe('text_and_crop')
+
+    const [catRow, catProviderCalls] = await Promise.all([
+      db.readonly`
+        select input_modality from app.category_suggestions
+        where id = ${catBody.results[0]!.suggestionId}::uuid`,
+      db.readonly`
+        select pc.capability, cl.amount_usd
+        from app.provider_calls pc
+        join app.cost_ledger cl on cl.provider_call_id = pc.id
+        where pc.run_id = ${runId}::uuid
+          and pc.capability in ('categorize_decision', 'categorize_decision_multimodal')
+        order by pc.created_at asc`,
+    ])
+    expect((catRow[0] as { input_modality: string }).input_modality).toBe('text_and_crop')
+    expect(catProviderCalls.map((c) => (c as { capability: string }).capability)).toEqual([
+      'categorize_decision',
+      'categorize_decision_multimodal',
+    ])
   })
 })

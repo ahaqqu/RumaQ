@@ -12,6 +12,7 @@ export {
 export type { EvaluateItemMatchInput, EvaluateItemMatchResult } from './service'
 export {
   findExactActiveAlias,
+  hasIdentityMatchCandidatesForStage,
   insertIdentityMatchCandidate,
   insertProductAlias,
   listIdentityMatchCandidates,
@@ -20,6 +21,7 @@ export {
 } from './repository'
 export type {
   IdentityMatchCandidateRow,
+  IdentityMatchStage,
   MatchingSql,
   MatchingSqlOrTx,
   MatchingTx,

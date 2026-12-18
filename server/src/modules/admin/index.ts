@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { resolveSession, type ResolvedSession, type Sql } from '../../core/accounts'
 import {
   approvePublicationBatchAdmin,
+  batchApproveSelectedAdmin,
   bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
   completeCampaignRevisionAdmin,
@@ -14,8 +15,10 @@ import {
   draftPublicationBatchAdmin,
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
+  getCompactReviewQueue,
   listAdminReviewQueues,
   logAdminReviewTime,
+  recanonicalizeProductAdmin,
   reopenExtractionTask,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
@@ -36,6 +39,8 @@ import {
 import {
   approvePublicationBatchBodySchema,
   approvePublicationBatchResponseSchema,
+  batchApproveSelectedBodySchema,
+  batchApproveSelectedResponseSchema,
   batchIdParamSchema,
   bulkAcceptRevisionBodySchema,
   bulkAcceptRevisionResponseSchema,
@@ -44,6 +49,8 @@ import {
   categoryDecisionResponseSchema,
   commitPublicationBatchBodySchema,
   commitPublicationBatchResponseSchema,
+  compactQueueQuerySchema,
+  compactReviewQueueResponseSchema,
   completeRevisionBodySchema,
   completeRevisionResponseSchema,
   draftPublicationBatchBodySchema,
@@ -54,6 +61,8 @@ import {
   identityDecisionResponseSchema,
   manualProductImageMetaSchema,
   manualProductImageResponseSchema,
+  patchAdminProductBodySchema,
+  patchAdminProductResponseSchema,
   productIdParamSchema,
   reopenTaskBodySchema,
   reopenTaskResponseSchema,
@@ -523,6 +532,117 @@ export function adminRoutes({
           revisionId,
           actor: actorFromAdminSession(c.get('session')),
           maxTasks: body?.maxTasks,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/review/revisions/:revisionId/compact-queue',
+    describeRoute({
+      description:
+        'Hydrates the Compact Bulk-Approve Table for a campaign revision via batched SQL queries and deterministic server-side C1-C6 Clean/Ready evaluation.',
+      responses: {
+        200: {
+          description: 'Clean/Ready rows, Needs Attention count, and open queue counts.',
+          content: {
+            'application/json': { schema: resolver(compactReviewQueueResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or query.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('query', compactQueueQuerySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const query = c.req.valid('query')
+      try {
+        const res = await getCompactReviewQueue(sql, {
+          revisionId,
+          limit: query.limit !== undefined ? Number(query.limit) : undefined,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/revisions/:revisionId/batch-approve',
+    describeRoute({
+      description:
+        'Processes 1..50 explicitly selected Clean/Ready identity tasks sequentially in per-item atomic transactions (re-checking C1-C6 + delegating to decideIdentityTask), tolerating partial failures and recording one summary audit event.',
+      responses: {
+        200: {
+          description: 'Batch-approve summary with approved[] and failed[] results.',
+          content: {
+            'application/json': { schema: resolver(batchApproveSelectedResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+        409: errorResponse('Campaign revision is already complete.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('json', batchApproveSelectedBodySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await batchApproveSelectedAdmin(sql, {
+          revisionId,
+          actor: actorFromAdminSession(c.get('session')),
+          items: body.items,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.patch(
+    '/api/admin/products/:productId',
+    describeRoute({
+      description:
+        'Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) on app.products with optimistic expectedVersion.',
+      responses: {
+        200: {
+          description: 'Updated canonical product row.',
+          content: {
+            'application/json': { schema: resolver(patchAdminProductResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid productId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Product not found.'),
+        409: errorResponse('Optimistic product version conflict.'),
+      },
+    }),
+    validator('param', productIdParamSchema, validationHook),
+    validator('json', patchAdminProductBodySchema, validationHook),
+    async (c) => {
+      const { productId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await recanonicalizeProductAdmin(sql, {
+          productId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+          publicEvidenceBaseUrl,
         })
         return c.json(res)
       } catch (error) {

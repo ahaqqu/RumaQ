@@ -1,4 +1,9 @@
 import * as v from 'valibot'
+import {
+  canonicalPackLabelSchema,
+  categoryInputModalitySchema,
+  suggestedSplitSkuSchema,
+} from '../../contract'
 import { isStrictIsoDate } from '../../core/publication'
 
 export const uuidSchema = v.pipe(v.string(), v.uuid())
@@ -63,6 +68,19 @@ export const reviewQueuesQuerySchema = v.object({
         const n = Number(val)
         return n >= 1 && n <= 200
       }, 'limit must be between 1 and 200')
+    )
+  ),
+})
+
+export const compactQueueQuerySchema = v.object({
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 100'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 100
+      }, 'limit must be between 1 and 100')
     )
   ),
 })
@@ -215,6 +233,11 @@ export const identityDecisionBodySchema = v.variant('decision', [
     reasonCode: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
     notes: v.optional(v.pipe(v.string(), v.maxLength(500))),
   }),
+  v.strictObject({
+    decision: v.literal('split_tile'),
+    expectedVersion: positiveIntVersionSchema,
+    lines: v.pipe(v.array(splitLineBodySchema), v.minLength(1), v.maxLength(50)),
+  }),
 ])
 
 export const categoryDecisionBodySchema = v.variant('decision', [
@@ -238,6 +261,36 @@ export const bulkAcceptRevisionBodySchema = v.optional(
     maxTasks: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
   })
 )
+
+export const batchApproveSelectedBodySchema = v.strictObject({
+  items: v.pipe(
+    v.array(
+      v.strictObject({
+        taskId: uuidSchema,
+        expectedVersion: positiveIntVersionSchema,
+        selectedImageCandidateId: v.optional(v.nullable(uuidSchema)),
+        categorySlug: v.optional(
+          v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+        ),
+      })
+    ),
+    v.minLength(1),
+    v.maxLength(50)
+  ),
+})
+
+export const patchAdminProductBodySchema = v.strictObject({
+  expectedVersion: positiveIntVersionSchema,
+  brand: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(200)))),
+  name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(300))),
+  variant: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(200)))),
+  sizeValue: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.gtValue(0)))),
+  sizeUnit: v.optional(v.nullable(sizeUnitSchema)),
+  packCount: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10000))),
+  sizeLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100)))),
+  packLabel: v.optional(v.nullable(canonicalPackLabelSchema)),
+  form: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100)))),
+})
 
 const manifestItemBodySchema = v.strictObject({
   offerId: uuidSchema,
@@ -482,6 +535,29 @@ export const reviewTaskDetailResponseSchema = v.object({
       payloadJson: v.unknown(),
     })
   ),
+  canonicalization: v.optional(
+    v.nullable(
+      v.object({
+        id: v.string(),
+        extractionItemId: v.string(),
+        providerCallId: v.string(),
+        promptVersionId: v.string(),
+        brand: v.nullable(v.string()),
+        name: v.string(),
+        variant: v.nullable(v.string()),
+        sizeValue: v.nullable(v.number()),
+        sizeUnit: v.nullable(sizeUnitSchema),
+        packCount: v.number(),
+        sizeLabel: v.nullable(v.string()),
+        packLabel: v.nullable(canonicalPackLabelSchema),
+        form: v.nullable(v.string()),
+        isMultiSizeBundle: v.boolean(),
+        suggestedSplitSkus: v.array(suggestedSplitSkuSchema),
+        notes: v.nullable(v.string()),
+        createdAt: v.string(),
+      })
+    )
+  ),
   offer: v.nullable(
     v.object({
       id: v.string(),
@@ -584,6 +660,7 @@ export const reviewTaskDetailResponseSchema = v.object({
       confidence: v.number(),
       lowConfidence: v.boolean(),
       probabilities: v.nullable(v.record(v.string(), v.number())),
+      inputModality: v.optional(categoryInputModalitySchema),
       status: v.picklist(['pending', 'accepted', 'overridden', 'rejected']),
     })
   ),
@@ -654,6 +731,16 @@ export const identityDecisionResponseSchema = v.object({
   productId: v.nullable(v.string()),
   offerVersionId: v.string(),
   offerAccepted: v.boolean(),
+  createdOffers: v.optional(
+    v.array(
+      v.object({
+        offerId: v.string(),
+        offerVersionId: v.string(),
+        identityTaskId: v.string(),
+        sourceLine: v.number(),
+      })
+    )
+  ),
 })
 
 export const manualProductImageResponseSchema = v.object({
@@ -825,5 +912,128 @@ export const campaignRevisionReportResponseSchema = v.object({
     reviewTimeSeconds: v.number(),
     reviewMinutes: v.number(),
     reviewTimeByQueue: v.record(v.string(), v.number()),
+  }),
+})
+
+export const compactReviewRowSchema = v.object({
+  taskId: v.string(),
+  subjectType: v.picklist(['extraction_item', 'offer_version']),
+  subjectId: v.string(),
+  expectedVersion: v.number(),
+  pageNo: v.number(),
+  tileNo: v.number(),
+  sourceLine: v.number(),
+  brochurePage: v.object({
+    pageId: v.string(),
+    pageNo: v.number(),
+    sha256Hex: v.string(),
+    publicUrl: v.nullable(v.string()),
+    mimeType: v.string(),
+  }),
+  evidenceBbox: v.nullable(v.array(v.number())),
+  rawName: v.string(),
+  canonical: v.object({
+    brand: v.nullable(v.string()),
+    name: v.string(),
+    variant: v.nullable(v.string()),
+    sizeValue: v.nullable(v.number()),
+    sizeUnit: v.nullable(sizeUnitSchema),
+    packCount: v.number(),
+    sizeLabel: v.nullable(v.string()),
+    packLabel: v.nullable(v.string()),
+    form: v.nullable(v.string()),
+  }),
+  prices: v.array(
+    v.object({
+      basis: priceBasisSchema,
+      amount: v.number(),
+      perUnitBasis: v.nullable(v.string()),
+    })
+  ),
+  referenceAmount: v.nullable(v.number()),
+  memberRequired: v.boolean(),
+  recommendedAction: v.picklist(['create_and_approve_product', 'attach_existing_product']),
+  recommendedProduct: v.nullable(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      brand: v.nullable(v.string()),
+      sizeLabel: v.nullable(v.string()),
+      packLabel: v.nullable(v.string()),
+      variant: v.nullable(v.string()),
+      form: v.nullable(v.string()),
+      categorySlug: v.nullable(v.string()),
+      imageSha256Hex: v.nullable(v.string()),
+      imageUrl: v.nullable(v.string()),
+      similarity: v.number(),
+    })
+  ),
+  recommendedImageCandidateId: v.nullable(v.string()),
+  imageCandidates: v.array(
+    v.object({
+      id: v.string(),
+      sha256Hex: v.string(),
+      url: v.nullable(v.string()),
+      brandMatchStatus: v.picklist(['matched', 'unverified', 'mismatch', 'unbranded_illustrative']),
+      imageKind: imageKindSchema,
+      source: v.picklist(['open_food_facts', 'gemini_search_grounding', 'manual_upload']),
+      width: v.number(),
+      height: v.number(),
+    })
+  ),
+  recommendedCategorySlug: v.nullable(v.string()),
+  categoryConfidence: v.nullable(v.number()),
+  categoryInputModality: v.nullable(categoryInputModalitySchema),
+  cleanReadyReasons: v.array(v.string()),
+})
+
+export const compactReviewQueueResponseSchema = v.object({
+  revisionId: v.string(),
+  cleanReady: v.array(compactReviewRowSchema),
+  needsAttentionCount: v.number(),
+  counts: queueCountsSchema,
+})
+
+export const batchApproveSelectedResponseSchema = v.object({
+  revisionId: v.string(),
+  approved: v.array(
+    v.object({
+      taskId: v.string(),
+      decisionId: v.string(),
+      productId: v.string(),
+      action: v.picklist(['created', 'attached']),
+      offerAccepted: v.boolean(),
+    })
+  ),
+  failed: v.array(
+    v.object({
+      taskId: v.string(),
+      code: v.string(),
+      message: v.string(),
+    })
+  ),
+  remainingCleanReady: v.number(),
+  remainingTotalOpen: v.number(),
+})
+
+export const patchAdminProductResponseSchema = v.object({
+  product: v.object({
+    id: v.string(),
+    name: v.string(),
+    brand: v.nullable(v.string()),
+    sizeLabel: v.nullable(v.string()),
+    sizeValue: v.nullable(v.number()),
+    sizeUnit: v.nullable(v.string()),
+    packCount: v.number(),
+    packLabel: v.nullable(v.string()),
+    form: v.nullable(v.string()),
+    variant: v.nullable(v.string()),
+    categorySlug: v.nullable(v.string()),
+    imageSha256Hex: v.nullable(v.string()),
+    imageUrl: v.nullable(v.string()),
+    imageKind: v.nullable(v.string()),
+    approvedBy: v.nullable(v.string()),
+    approvedAt: v.nullable(v.string()),
+    version: v.number(),
   }),
 })

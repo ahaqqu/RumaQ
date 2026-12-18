@@ -535,6 +535,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/review/revisions/{revisionId}/compact-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Hydrates the Compact Bulk-Approve Table for a campaign revision via batched SQL queries and deterministic server-side C1-C6 Clean/Ready evaluation. */
+        get: operations["getApiAdminReviewRevisionsByRevisionIdCompactQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/review/revisions/{revisionId}/batch-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Processes 1..50 explicitly selected Clean/Ready identity tasks sequentially in per-item atomic transactions (re-checking C1-C6 + delegating to decideIdentityTask), tolerating partial failures and recording one summary audit event. */
+        post: operations["postApiAdminReviewRevisionsByRevisionIdBatchApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) on app.products with optimistic expectedVersion. */
+        patch: operations["patchApiAdminProductsByProductId"];
+        trace?: never;
+    };
     "/api/admin/campaigns/revisions/{revisionId}/complete": {
         parameters: {
             query?: never;
@@ -3752,6 +3803,36 @@ export interface operations {
                             evidenceBbox: number[] | null;
                             payloadJson: unknown;
                         } | null;
+                        canonicalization?: {
+                            id: string;
+                            extractionItemId: string;
+                            providerCallId: string;
+                            promptVersionId: string;
+                            brand: string | null;
+                            name: string;
+                            variant: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: ("g" | "ml" | "pcs") | null;
+                            packCount: number;
+                            sizeLabel: string | null;
+                            packLabel: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
+                            form: string | null;
+                            isMultiSizeBundle: boolean;
+                            suggestedSplitSkus: {
+                                brand: string | null;
+                                name: string;
+                                variant: string | null;
+                                sizeValue: number | null;
+                                sizeUnit: ("g" | "ml" | "pcs") | null;
+                                packCount: number;
+                                packLabel: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
+                                form: string | null;
+                                shelfPriceIdr: number | null;
+                                memberPriceIdr: number | null;
+                            }[];
+                            notes: string | null;
+                            createdAt: string;
+                        } | null;
                         offer: {
                             id: string;
                             offerId: string;
@@ -3846,6 +3927,8 @@ export interface operations {
                             probabilities: {
                                 [key: string]: number;
                             } | null;
+                            /** @enum {string} */
+                            inputModality?: "text_only" | "text_and_crop";
                             /** @enum {string} */
                             status: "pending" | "accepted" | "overridden" | "rejected";
                         } | null;
@@ -4364,6 +4447,41 @@ export interface operations {
                     expectedVersion: number;
                     reasonCode: string;
                     notes?: string;
+                } | {
+                    /** @constant */
+                    decision: "split_tile";
+                    expectedVersion: number;
+                    lines: {
+                        name: string;
+                        brand?: string | null;
+                        sizeRaw?: string | null;
+                        sizeValue?: number | null;
+                        sizeUnit?: ("g" | "ml" | "pcs") | null;
+                        packCount?: number;
+                        packLabel?: string | null;
+                        form?: string | null;
+                        variant?: string | null;
+                        prices: {
+                            /** @enum {string} */
+                            basis: "shelf" | "member";
+                            amountIdr: number;
+                            perUnitBasis?: string | null;
+                        }[];
+                        memberRequired?: boolean;
+                        originalPrice?: {
+                            amountIdr: number;
+                            /** @enum {string} */
+                            referenceBasis?: "printed_original" | "dated_prior_approved";
+                        } | null;
+                        validFrom?: string;
+                        validUntilInclusive?: string;
+                        multiBuyQuantity?: number | null;
+                        multiBuyTotal?: boolean | null;
+                        quantityLimit?: number | null;
+                        promoLabels?: string[];
+                        paymentOrChannelCondition?: string | null;
+                        regionalNote?: string | null;
+                    }[];
                 };
             };
         };
@@ -4379,6 +4497,12 @@ export interface operations {
                         productId: string | null;
                         offerVersionId: string;
                         offerAccepted: boolean;
+                        createdOffers?: {
+                            offerId: string;
+                            offerVersionId: string;
+                            identityTaskId: string;
+                            sourceLine: number;
+                        }[];
                     };
                 };
             };
@@ -4863,6 +4987,444 @@ export interface operations {
                 };
             };
             /** @description Campaign revision is already complete. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminReviewRevisionsByRevisionIdCompactQueue: {
+        parameters: {
+            query?: {
+                limit?: string;
+            };
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clean/Ready rows, Needs Attention count, and open queue counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        cleanReady: {
+                            taskId: string;
+                            /** @enum {string} */
+                            subjectType: "extraction_item" | "offer_version";
+                            subjectId: string;
+                            expectedVersion: number;
+                            pageNo: number;
+                            tileNo: number;
+                            sourceLine: number;
+                            brochurePage: {
+                                pageId: string;
+                                pageNo: number;
+                                sha256Hex: string;
+                                publicUrl: string | null;
+                                mimeType: string;
+                            };
+                            evidenceBbox: number[] | null;
+                            rawName: string;
+                            canonical: {
+                                brand: string | null;
+                                name: string;
+                                variant: string | null;
+                                sizeValue: number | null;
+                                sizeUnit: ("g" | "ml" | "pcs") | null;
+                                packCount: number;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                form: string | null;
+                            };
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: number;
+                                perUnitBasis: string | null;
+                            }[];
+                            referenceAmount: number | null;
+                            memberRequired: boolean;
+                            /** @enum {string} */
+                            recommendedAction: "create_and_approve_product" | "attach_existing_product";
+                            recommendedProduct: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                form: string | null;
+                                categorySlug: string | null;
+                                imageSha256Hex: string | null;
+                                imageUrl: string | null;
+                                similarity: number;
+                            } | null;
+                            recommendedImageCandidateId: string | null;
+                            imageCandidates: {
+                                id: string;
+                                sha256Hex: string;
+                                url: string | null;
+                                /** @enum {string} */
+                                brandMatchStatus: "matched" | "unverified" | "mismatch" | "unbranded_illustrative";
+                                /** @enum {string} */
+                                imageKind: "exact_packshot" | "illustrative_placeholder";
+                                /** @enum {string} */
+                                source: "open_food_facts" | "gemini_search_grounding" | "manual_upload";
+                                width: number;
+                                height: number;
+                            }[];
+                            recommendedCategorySlug: string | null;
+                            categoryConfidence: number | null;
+                            categoryInputModality: ("text_only" | "text_and_crop") | null;
+                            cleanReadyReasons: string[];
+                        }[];
+                        needsAttentionCount: number;
+                        counts: {
+                            coverage: number;
+                            extraction: number;
+                            identity: number;
+                            category: number;
+                            publication: number;
+                            totalOpen: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid revisionId or query. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminReviewRevisionsByRevisionIdBatchApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        taskId: string;
+                        expectedVersion: number;
+                        selectedImageCandidateId?: string | null;
+                        categorySlug?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Batch-approve summary with approved[] and failed[] results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        approved: {
+                            taskId: string;
+                            decisionId: string;
+                            productId: string;
+                            /** @enum {string} */
+                            action: "created" | "attached";
+                            offerAccepted: boolean;
+                        }[];
+                        failed: {
+                            taskId: string;
+                            code: string;
+                            message: string;
+                        }[];
+                        remainingCleanReady: number;
+                        remainingTotalOpen: number;
+                    };
+                };
+            };
+            /** @description Invalid revisionId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision is already complete. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchApiAdminProductsByProductId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    brand?: string | null;
+                    name?: string;
+                    variant?: string | null;
+                    sizeValue?: number | null;
+                    sizeUnit?: ("g" | "ml" | "pcs") | null;
+                    packCount?: number;
+                    sizeLabel?: string | null;
+                    packLabel?: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
+                    form?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated canonical product row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        product: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            sizeLabel: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number;
+                            packLabel: string | null;
+                            form: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                            imageSha256Hex: string | null;
+                            imageUrl: string | null;
+                            imageKind: string | null;
+                            approvedBy: string | null;
+                            approvedAt: string | null;
+                            version: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid productId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic product version conflict. */
             409: {
                 headers: {
                     [name: string]: unknown;

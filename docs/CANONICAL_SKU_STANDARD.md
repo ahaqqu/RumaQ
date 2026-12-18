@@ -42,7 +42,7 @@ Because fields are concatenated directly in the UI, **no field may duplicate inf
    - `sizeUnit === 'g'`: if `sizeValue < 1000` → `"{v} g"`; if `sizeValue >= 1000` → `"{v / 1000} kg"`.
    - `sizeUnit === 'ml'`: if `sizeValue < 1000` → `"{v} ml"`; if `sizeValue >= 1000` → `"{v / 1000} L"`.
    - `sizeUnit === 'pcs'`: `"{v} pcs"`.
-3. Numbers are integer-clean with up to 3 decimal places and no trailing zeros (e.g., `2 L`, not `2.00 L`; `1.5 L`, not `1500 ml`; `1.25 kg`, not `1.250 kg`).
+3. Numbers are integer-clean with up to 6 decimal places and no trailing zeros (e.g., `2 L`, not `2.00 L`; `1.5 L`, not `1500 ml`; `1.25 kg`, not `1.250 kg`).
 4. If `packCount > 1`: return `"{packCount} × {perPackDisplay}"` (using the Unicode multiplication sign `×`). Otherwise return `perPackDisplay`.
 
 ---

@@ -600,6 +600,17 @@ export async function listHydratedIdentityCandidates(
   extractionItemId: string
 ): Promise<HydratedIdentityCandidateRow[]> {
   const rows = await sql`
+    with preferred_stage as (
+      select case
+        when exists (
+          select 1
+          from app.identity_match_candidates
+          where extraction_item_id = ${extractionItemId}::uuid
+            and match_stage = 'canonicalized'
+        ) then 'canonicalized'
+        else 'raw_ocr'
+      end as stage
+    )
     select
       imc.rank,
       p.id as product_id,
@@ -619,6 +630,7 @@ export async function listHydratedIdentityCandidates(
       imc.blocking_passed,
       imc.blocking_reasons
     from app.identity_match_candidates imc
+    join preferred_stage ps on ps.stage = imc.match_stage
     join app.products p on p.id = imc.candidate_product_id
     where imc.extraction_item_id = ${extractionItemId}::uuid
     order by imc.rank asc`
@@ -1029,4 +1041,507 @@ export type ExtractionHydrationRow = {
   matchedProductId: string | null
   evidenceBbox: EvidenceBbox | null
   payloadJson: unknown
+}
+
+export interface CompactIdentityCandidateRow extends HydratedIdentityCandidateRow {
+  imageSha256Hex: string | null
+  hasOpenCategoryTask: boolean
+}
+
+export interface CompactCategorySuggestionRow {
+  id: string
+  taxonomyVersion: string
+  suggestedSlug: string | null
+  confidence: number
+  lowConfidence: boolean
+  inputModality: 'text_only' | 'text_and_crop'
+  status: string
+}
+
+export interface CompactPendingImageCandidateRow {
+  id: string
+  sha256Hex: string
+  brandMatchStatus: 'matched' | 'unverified' | 'mismatch' | 'unbranded_illustrative'
+  imageKind: 'exact_packshot' | 'illustrative_placeholder'
+  source: 'open_food_facts' | 'gemini_search_grounding' | 'manual_upload'
+  width: number
+  height: number
+}
+
+export interface CompactOfferPriceRow {
+  basis: 'shelf' | 'member'
+  amount: number
+  perUnitBasis: string | null
+}
+
+export interface CompactIdentityTaskSeed {
+  taskId: string
+  subjectType: 'extraction_item' | 'offer_version'
+  subjectId: string
+  expectedVersion: number
+  pageId: string
+  pageNo: number
+  pageSha256Hex: string
+  pageMimeType: string
+  sourceTileId: string
+  tileNo: number
+  sourceTileDisposition: string | null
+  sourceTileReasonCode: string | null
+  evidenceBbox: EvidenceBbox | null
+  extractionItemId: string
+  rawName: string
+  identityDisposition: IdentityDisposition
+  validatorWarnings: string[]
+  hasOpenExtractionTask: boolean
+  hasOpenItemCategoryTask: boolean
+  offerVersionId: string | null
+  offerVersionState: string | null
+  sourceLine: number
+  validFrom: string | null
+  validUntilInclusive: string | null
+  memberRequired: boolean
+  referenceAmount: number | null
+  regionCount: number
+  evidenceCount: number
+  prices: CompactOfferPriceRow[]
+  splitLineItem: SplitLinePayload | null
+  identityCandidates: CompactIdentityCandidateRow[]
+  categorySuggestion: CompactCategorySuggestionRow | null
+  pendingImageCandidates: CompactPendingImageCandidateRow[]
+}
+
+export async function queryCompactIdentityTasks(
+  sql: AdminSqlOrTx,
+  input: { revisionId: string; taskId?: string }
+): Promise<CompactIdentityTaskSeed[]> {
+  const seedRows = await sql`
+    with base as (
+      select
+        rt.id as task_id,
+        rt.subject_type,
+        rt.subject_id,
+        rt.version as expected_version,
+        coalesce(st_ei.id, st_ov.id) as source_tile_id,
+        coalesce(st_ei.tile_no, st_ov.tile_no) as tile_no,
+        coalesce(st_ei.disposition::text, st_ov.disposition::text) as source_tile_disposition,
+        coalesce(st_ei.reason_code, st_ov.reason_code) as source_tile_reason_code,
+        coalesce(st_ei.evidence_bbox, st_ov.evidence_bbox, ei_direct.evidence_bbox, ei_ov.evidence_bbox) as evidence_bbox,
+        coalesce(cp_ei.id, cp_ov.id) as page_id,
+        coalesce(cp_ei.page_no, cp_ov.page_no) as page_no,
+        encode(coalesce(cp_ei.evidence_sha256, cp_ov.evidence_sha256), 'hex') as page_sha256_hex,
+        coalesce(ea_ei.mime_type, ea_ov.mime_type) as page_mime_type,
+        coalesce(ei_direct.id, ei_ov.id) as extraction_item_id,
+        coalesce(ei_direct.raw_name, ei_ov.raw_name) as raw_name,
+        coalesce(ei_direct.identity_disposition, ei_ov.identity_disposition) as identity_disposition,
+        coalesce(ei_direct.validator_warnings, ei_ov.validator_warnings, '{}'::text[]) as validator_warnings,
+        coalesce(ov_sub.id, ov_ei.id) as offer_version_id,
+        coalesce(ov_sub.state::text, ov_ei.state::text) as offer_version_state,
+        coalesce(o_sub.source_line, ov_ei.source_line, 1) as source_line,
+        case
+          when coalesce(ov_sub.valid_during, ov_ei.valid_during) is not null
+               and not isempty(coalesce(ov_sub.valid_during, ov_ei.valid_during))
+            then lower(coalesce(ov_sub.valid_during, ov_ei.valid_during))::text
+          else null
+        end as valid_from,
+        case
+          when coalesce(ov_sub.valid_during, ov_ei.valid_during) is not null
+               and not isempty(coalesce(ov_sub.valid_during, ov_ei.valid_during))
+               and not upper_inf(coalesce(ov_sub.valid_during, ov_ei.valid_during))
+            then (upper(coalesce(ov_sub.valid_during, ov_ei.valid_during)) - 1)::text
+          else null
+        end as valid_until_inclusive,
+        coalesce(ov_sub.member_required, ov_ei.member_required, false) as member_required,
+        coalesce(ov_sub.reference_amount, ov_ei.reference_amount) as reference_amount
+      from app.review_tasks rt
+      left join app.extraction_items ei_direct
+        on rt.subject_type = 'extraction_item' and ei_direct.id = rt.subject_id
+      left join app.campaign_pages cp_ei
+        on cp_ei.id = ei_direct.campaign_page_id
+      left join app.evidence_assets ea_ei
+        on ea_ei.sha256 = cp_ei.evidence_sha256
+      left join app.source_tiles st_ei
+        on st_ei.page_id = ei_direct.campaign_page_id and st_ei.tile_no = ei_direct.tile_no
+      left join lateral (
+        select ov.id, ov.state, ov.valid_during, ov.member_required, ov.reference_amount, o.source_line
+        from app.offers o
+        join app.offer_versions ov on ov.offer_id = o.id
+        where o.source_tile_id = st_ei.id
+        order by (ov.state = 'pending_review') desc, o.source_line asc, ov.offer_seq desc
+        limit 1
+      ) ov_ei on rt.subject_type = 'extraction_item'
+      left join app.offer_versions ov_sub
+        on rt.subject_type = 'offer_version' and ov_sub.id = rt.subject_id
+      left join app.offers o_sub
+        on o_sub.id = ov_sub.offer_id
+      left join app.source_tiles st_ov
+        on st_ov.id = o_sub.source_tile_id
+      left join app.campaign_pages cp_ov
+        on cp_ov.id = st_ov.page_id and cp_ov.campaign_revision_id = st_ov.campaign_revision_id
+      left join app.evidence_assets ea_ov
+        on ea_ov.sha256 = cp_ov.evidence_sha256
+      left join lateral (
+        select ei.id, ei.raw_name, ei.identity_disposition, ei.validator_warnings, ei.evidence_bbox
+        from app.extraction_items ei
+        join app.raw_extractions re on re.id = ei.raw_extraction_id
+        where ei.campaign_page_id = st_ov.page_id and ei.tile_no = st_ov.tile_no
+        order by re.created_at desc, ei.created_at desc
+        limit 1
+      ) ei_ov on rt.subject_type = 'offer_version'
+      where rt.state = 'open'
+        and rt.queue = 'identity'
+        and rt.subject_type in ('extraction_item', 'offer_version')
+        and (${input.taskId ?? null}::uuid is null or rt.id = ${input.taskId ?? null}::uuid)
+        and coalesce(cp_ei.campaign_revision_id, ov_sub.campaign_revision_id) = ${input.revisionId}::uuid
+    )
+    select
+      b.*,
+      exists (
+        select 1 from app.review_tasks rt_ext
+        where rt_ext.queue = 'extraction'
+          and rt_ext.subject_type = 'source_tile'
+          and rt_ext.subject_id = b.source_tile_id
+          and rt_ext.state = 'open'
+      ) as has_open_extraction_task,
+      exists (
+        select 1 from app.review_tasks rt_cat
+        where rt_cat.queue = 'category'
+          and rt_cat.subject_type = 'extraction_item'
+          and rt_cat.subject_id = b.extraction_item_id
+          and rt_cat.state = 'open'
+      ) as has_open_item_category_task,
+      coalesce(
+        (select count(*)::int from app.offer_version_regions ovr where ovr.offer_version_id = b.offer_version_id),
+        0
+      ) as region_count,
+      coalesce(
+        (select count(*)::int from app.offer_version_evidence ove where ove.offer_version_id = b.offer_version_id),
+        0
+      ) as evidence_count
+    from base b
+    where b.source_tile_id is not null
+      and b.extraction_item_id is not null
+    order by b.page_no asc, b.tile_no asc, b.source_line asc, b.task_id asc`
+
+  if (seedRows.length === 0) return []
+
+  const offerVersionIds = [
+    ...new Set(
+      seedRows
+        .map((r) => (r as { offer_version_id: string | null }).offer_version_id)
+        .filter((id): id is string => id !== null)
+    ),
+  ]
+  const extractionItemIds = [
+    ...new Set(seedRows.map((r) => (r as { extraction_item_id: string }).extraction_item_id)),
+  ]
+  const splitTileIds = [
+    ...new Set(
+      seedRows
+        .filter((r) => (r as { subject_type: string }).subject_type === 'offer_version')
+        .map((r) => (r as { source_tile_id: string }).source_tile_id)
+    ),
+  ]
+
+  const [priceRows, candidateRows, categoryRows, imageRows, splitDecisionRows] = await Promise.all([
+    offerVersionIds.length > 0
+      ? sql`
+          select offer_version_id, basis::text as basis, amount, per_unit_basis
+          from app.offer_version_prices
+          where offer_version_id = any(${offerVersionIds}::uuid[])
+          order by basis asc`
+      : Promise.resolve([]),
+    sql`
+      with item_stage as (
+        select
+          extraction_item_id,
+          case when bool_or(match_stage = 'canonicalized') then 'canonicalized' else 'raw_ocr' end as stage
+        from app.identity_match_candidates
+        where extraction_item_id = any(${extractionItemIds}::uuid[])
+        group by extraction_item_id
+      )
+      select
+        imc.extraction_item_id,
+        imc.rank,
+        p.id as product_id,
+        p.name,
+        p.brand,
+        p.size_label,
+        p.size_value,
+        p.size_unit,
+        p.pack_count,
+        p.pack_label,
+        p.form,
+        p.variant,
+        p.category_slug,
+        encode(p.image_sha256, 'hex') as image_sha256_hex,
+        (p.approved_by is not null) as approved,
+        imc.trgm_similarity,
+        imc.alias_similarity,
+        imc.blocking_passed,
+        imc.blocking_reasons,
+        exists (
+          select 1 from app.review_tasks rt_cat
+          where rt_cat.queue = 'category'
+            and rt_cat.subject_type = 'product'
+            and rt_cat.subject_id = p.id
+            and rt_cat.state = 'open'
+        ) as has_open_category_task
+      from app.identity_match_candidates imc
+      join item_stage ist
+        on ist.extraction_item_id = imc.extraction_item_id and ist.stage = imc.match_stage
+      join app.products p on p.id = imc.candidate_product_id
+      where imc.extraction_item_id = any(${extractionItemIds}::uuid[])
+      order by imc.extraction_item_id, imc.rank asc`,
+    sql`
+      select distinct on (extraction_item_id)
+        id,
+        extraction_item_id,
+        taxonomy_version,
+        suggested_slug,
+        confidence,
+        low_confidence,
+        input_modality,
+        status
+      from app.category_suggestions
+      where extraction_item_id = any(${extractionItemIds}::uuid[])
+        and taxonomy_version = 'v0.4'
+      order by extraction_item_id, created_at desc, id desc`,
+    sql`
+      select
+        id,
+        extraction_item_id,
+        encode(sha256, 'hex') as sha256_hex,
+        brand_match_status,
+        image_kind,
+        source,
+        width,
+        height
+      from app.product_image_candidates
+      where extraction_item_id = any(${extractionItemIds}::uuid[])
+        and status = 'pending'
+      order by
+        extraction_item_id,
+        case brand_match_status
+          when 'matched' then 0
+          when 'unbranded_illustrative' then 1
+          when 'unverified' then 2
+          else 3
+        end asc,
+        created_at asc,
+        id asc`,
+    splitTileIds.length > 0
+      ? sql`
+          select distinct on (rt.subject_id)
+            rt.subject_id as source_tile_id,
+            rd.after
+          from app.review_tasks rt
+          join app.review_decisions rd on rd.task_id = rt.id
+          where rt.subject_type = 'source_tile'
+            and rt.subject_id = any(${splitTileIds}::uuid[])
+            and rd.decision = 'split_tile'
+          order by rt.subject_id, rd.recorded_at desc`
+      : Promise.resolve([]),
+  ])
+
+  const pricesByOfferVersion = new Map<string, CompactOfferPriceRow[]>()
+  for (const raw of priceRows) {
+    const r = raw as {
+      offer_version_id: string
+      basis: 'shelf' | 'member'
+      amount: string | number
+      per_unit_basis: string | null
+    }
+    const list = pricesByOfferVersion.get(r.offer_version_id) ?? []
+    list.push({ basis: r.basis, amount: Number(r.amount), perUnitBasis: r.per_unit_basis })
+    pricesByOfferVersion.set(r.offer_version_id, list)
+  }
+
+  const candidatesByItem = new Map<string, CompactIdentityCandidateRow[]>()
+  for (const raw of candidateRows) {
+    const r = raw as {
+      extraction_item_id: string
+      rank: number
+      product_id: string
+      name: string
+      brand: string | null
+      size_label: string | null
+      size_value: string | number | null
+      size_unit: CanonicalSizeUnit | null
+      pack_count: number
+      pack_label: string | null
+      form: string | null
+      variant: string | null
+      category_slug: string | null
+      image_sha256_hex: string | null
+      approved: boolean
+      trgm_similarity: number
+      alias_similarity: number | null
+      blocking_passed: boolean
+      blocking_reasons: string[] | null
+      has_open_category_task: boolean
+    }
+    const list = candidatesByItem.get(r.extraction_item_id) ?? []
+    list.push({
+      rank: Number(r.rank),
+      productId: r.product_id,
+      name: r.name,
+      brand: r.brand,
+      sizeLabel: r.size_label,
+      sizeValue: r.size_value === null ? null : Number(r.size_value),
+      sizeUnit: r.size_unit,
+      packCount: Number(r.pack_count),
+      packLabel: r.pack_label,
+      form: r.form,
+      variant: r.variant,
+      categorySlug: r.category_slug,
+      imageSha256Hex: r.image_sha256_hex,
+      approved: Boolean(r.approved),
+      trgmSimilarity: Number(r.trgm_similarity),
+      aliasSimilarity: r.alias_similarity === null ? null : Number(r.alias_similarity),
+      blockingPassed: Boolean(r.blocking_passed),
+      blockingReasons: r.blocking_reasons ?? [],
+      hasOpenCategoryTask: Boolean(r.has_open_category_task),
+    })
+    candidatesByItem.set(r.extraction_item_id, list)
+  }
+
+  const categoryByItem = new Map<string, CompactCategorySuggestionRow>()
+  for (const raw of categoryRows) {
+    const r = raw as {
+      id: string
+      extraction_item_id: string
+      taxonomy_version: string
+      suggested_slug: string | null
+      confidence: string | number
+      low_confidence: boolean
+      input_modality: 'text_only' | 'text_and_crop'
+      status: string
+    }
+    categoryByItem.set(r.extraction_item_id, {
+      id: r.id,
+      taxonomyVersion: r.taxonomy_version,
+      suggestedSlug: r.suggested_slug,
+      confidence: Number(r.confidence),
+      lowConfidence: Boolean(r.low_confidence),
+      inputModality: r.input_modality ?? 'text_only',
+      status: r.status,
+    })
+  }
+
+  const imagesByItem = new Map<string, CompactPendingImageCandidateRow[]>()
+  for (const raw of imageRows) {
+    const r = raw as {
+      id: string
+      extraction_item_id: string
+      sha256_hex: string
+      brand_match_status: 'matched' | 'unverified' | 'mismatch' | 'unbranded_illustrative'
+      image_kind: 'exact_packshot' | 'illustrative_placeholder'
+      source: 'open_food_facts' | 'gemini_search_grounding' | 'manual_upload'
+      width: number
+      height: number
+    }
+    const list = imagesByItem.get(r.extraction_item_id) ?? []
+    list.push({
+      id: r.id,
+      sha256Hex: r.sha256_hex,
+      brandMatchStatus: r.brand_match_status,
+      imageKind: r.image_kind,
+      source: r.source,
+      width: Number(r.width),
+      height: Number(r.height),
+    })
+    imagesByItem.set(r.extraction_item_id, list)
+  }
+
+  const splitLineByOfferVersion = new Map<string, SplitLinePayload>()
+  for (const raw of splitDecisionRows) {
+    const r = raw as { after: { splitLines?: SplitLinePayload[] } | null }
+    const lines = r.after?.splitLines
+    if (!Array.isArray(lines)) continue
+    for (const line of lines) {
+      if (line.offerVersionId) {
+        splitLineByOfferVersion.set(line.offerVersionId, line)
+      }
+    }
+  }
+
+  return seedRows.map((raw) => {
+    const r = raw as {
+      task_id: string
+      subject_type: 'extraction_item' | 'offer_version'
+      subject_id: string
+      expected_version: number
+      page_id: string
+      page_no: number
+      page_sha256_hex: string
+      page_mime_type: string
+      source_tile_id: string
+      tile_no: number
+      source_tile_disposition: string | null
+      source_tile_reason_code: string | null
+      evidence_bbox: number[] | null
+      extraction_item_id: string
+      raw_name: string
+      identity_disposition: IdentityDisposition
+      validator_warnings: string[] | null
+      has_open_extraction_task: boolean
+      has_open_item_category_task: boolean
+      offer_version_id: string | null
+      offer_version_state: string | null
+      source_line: number
+      valid_from: string | null
+      valid_until_inclusive: string | null
+      member_required: boolean
+      reference_amount: string | number | null
+      region_count: number
+      evidence_count: number
+    }
+    const bbox =
+      Array.isArray(r.evidence_bbox) && r.evidence_bbox.length === 4
+        ? ([
+            Number(r.evidence_bbox[0]),
+            Number(r.evidence_bbox[1]),
+            Number(r.evidence_bbox[2]),
+            Number(r.evidence_bbox[3]),
+          ] as EvidenceBbox)
+        : null
+    return {
+      taskId: r.task_id,
+      subjectType: r.subject_type,
+      subjectId: r.subject_id,
+      expectedVersion: Number(r.expected_version),
+      pageId: r.page_id,
+      pageNo: Number(r.page_no),
+      pageSha256Hex: r.page_sha256_hex,
+      pageMimeType: r.page_mime_type,
+      sourceTileId: r.source_tile_id,
+      tileNo: Number(r.tile_no),
+      sourceTileDisposition: r.source_tile_disposition,
+      sourceTileReasonCode: r.source_tile_reason_code,
+      evidenceBbox: bbox,
+      extractionItemId: r.extraction_item_id,
+      rawName: r.raw_name,
+      identityDisposition: r.identity_disposition,
+      validatorWarnings: r.validator_warnings ?? [],
+      hasOpenExtractionTask: Boolean(r.has_open_extraction_task),
+      hasOpenItemCategoryTask: Boolean(r.has_open_item_category_task),
+      offerVersionId: r.offer_version_id,
+      offerVersionState: r.offer_version_state,
+      sourceLine: Number(r.source_line),
+      validFrom: r.valid_from,
+      validUntilInclusive: r.valid_until_inclusive,
+      memberRequired: Boolean(r.member_required),
+      referenceAmount: r.reference_amount === null ? null : Number(r.reference_amount),
+      regionCount: Number(r.region_count),
+      evidenceCount: Number(r.evidence_count),
+      prices: r.offer_version_id ? (pricesByOfferVersion.get(r.offer_version_id) ?? []) : [],
+      splitLineItem:
+        r.subject_type === 'offer_version'
+          ? (splitLineByOfferVersion.get(r.subject_id) ?? null)
+          : null,
+      identityCandidates: candidatesByItem.get(r.extraction_item_id) ?? [],
+      categorySuggestion: categoryByItem.get(r.extraction_item_id) ?? null,
+      pendingImageCandidates: imagesByItem.get(r.extraction_item_id) ?? [],
+    }
+  })
 }

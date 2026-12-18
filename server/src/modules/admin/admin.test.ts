@@ -10,6 +10,7 @@ import {
 import { makeSource, syntheticEvidenceBytes } from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity, grantPlatformRole } from '../../core/accounts'
 import { capturePage, insertSourceTile, registerCampaign } from '../../core/campaigns'
+import { recordCanonicalizationsIdempotent } from '../../core/canonicalizations'
 import { recordCategorySuggestion } from '../../core/categorization'
 import { ingestPageExtraction } from '../../core/extractions'
 import { ingestProductImageCandidate } from '../../core/product-images'
@@ -208,6 +209,9 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       { method: 'POST', path: `/api/admin/sources/${randomUuid}/visibility` },
       { method: 'POST', path: '/api/admin/review/time' },
       { method: 'GET', path: `/api/admin/campaigns/revisions/${randomUuid}/report` },
+      { method: 'GET', path: `/api/admin/review/revisions/${randomUuid}/compact-queue` },
+      { method: 'POST', path: `/api/admin/review/revisions/${randomUuid}/batch-approve` },
+      { method: 'PATCH', path: `/api/admin/products/${randomUuid}` },
     ]
 
     // 1. Unauthenticated -> 401 + no-store
@@ -2095,5 +2099,823 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       }
     )
     expect(completeBulkRes.status).toBe(409)
+  })
+
+  test('identity-tab split_tile, sibling split image reuse, Title-Case form, task detail canonicalization, C1-C6 compact-queue, batch-approve partial failure, and PATCH /api/admin/products/:productId (#932)', async () => {
+    const db = pgDb()
+    const tag = newId().slice(0, 8)
+    const admin = await signInUser(db, `admin-932-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, tag)
+
+    // Seed existing approved product with photo + category for clean attach & PATCH repair
+    const attachProdId = newId()
+    const attachImgBytes = makeSyntheticPng(40, 40)
+    const { sha256Hex: attachImgSha } = await storage.putIfAbsent({
+      visibility: 'public',
+      bytes: attachImgBytes,
+      mimeType: 'image/png',
+    })
+    await db.app`
+      insert into app.evidence_assets (sha256, mime_type, size_bytes, kind, visibility, source_url, first_seen_at, verified_at)
+      values (${Buffer.from(attachImgSha, 'hex')}::bytea, 'image/png', ${attachImgBytes.byteLength}::bigint, 'product_image', 'public', ${`https://example.test/attach-${tag}.png`}, now(), now())
+      on conflict do nothing`
+    await insertProduct(db.app, {
+      id: attachProdId,
+      name: `KERUPUK UDANG ${tag}`,
+      brand: 'FINNA',
+      normalizedName: `kerupuk udang ${tag}`,
+      normalizedBrand: 'finna',
+      sizeLabel: '380 g',
+      sizeValue: 380,
+      sizeUnit: 'g',
+      packCount: 1,
+      packLabel: 'Bag',
+      categorySlug: 'snack',
+      imageSha256Hex: attachImgSha,
+      imageKind: 'exact_packshot',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    // Seed another product with an active alias to trigger alias_conflict on batch-approve,
+    // plus an attach target product for tile 8
+    const conflictProdId = newId()
+    await insertProduct(db.app, {
+      id: conflictProdId,
+      name: `Minyak Conflict ${tag}`,
+      brand: 'ConflictBrand',
+      normalizedName: `minyak conflict ${tag}`,
+      normalizedBrand: 'conflictbrand',
+      sizeLabel: '1 L',
+      sizeValue: 1000,
+      sizeUnit: 'ml',
+      packCount: 1,
+      packLabel: 'Pouch',
+      categorySlug: 'minyak-goreng',
+      imageSha256Hex: attachImgSha,
+      imageKind: 'exact_packshot',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    const tile8AttachTargetId = newId()
+    await insertProduct(db.app, {
+      id: tile8AttachTargetId,
+      name: `Alias Conflict Item ${tag}`,
+      brand: 'ConflictBrand',
+      normalizedName: `alias conflict item ${tag}`,
+      normalizedBrand: 'conflictbrand',
+      sizeLabel: '1 L',
+      sizeValue: 1000,
+      sizeUnit: 'ml',
+      packCount: 1,
+      packLabel: 'Pouch',
+      categorySlug: 'minyak-goreng',
+      imageSha256Hex: attachImgSha,
+      imageKind: 'exact_packshot',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `compact-932-${newId()}`,
+      revisionManifest: { source: 'compact-932', pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 8,
+      title: 'Katalog 932 Compact Review',
+      validDuring: { lower: '2026-12-03', upper: '2026-12-10' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7301),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/932-p1.webp',
+      attribution: 'Official Promo',
+    })
+
+    const makeTile = (
+      name: string,
+      brand: string | null,
+      size: { raw: string; value: number | null; unit: 'g' | 'ml' | 'L' | 'pcs' } | null,
+      pack: string | null,
+      form: string | null,
+      variant: string | null,
+      price: number,
+      opts: { expectedDisposition?: 'accepted' | 'quarantined'; reasonCode?: string | null } = {}
+    ) => ({
+      name,
+      brand,
+      size,
+      pack,
+      form,
+      variant,
+      priceRoles: [
+        {
+          basis: 'shelf' as const,
+          amountIdr: price,
+          literalPriceText: String(price),
+          perUnitBasis: null,
+        },
+      ],
+      memberPrice: null,
+      originalPrice: {
+        amountIdr: price + 5000,
+        literalPriceText: String(price + 5000),
+        referenceBasis: 'printed_original' as const,
+      },
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: null,
+      expectedDisposition: opts.expectedDisposition ?? ('accepted' as const),
+      expectedReasonCode: opts.reasonCode ?? null,
+      notes: null,
+      evidenceBbox: [0.1, 0.1, 0.4, 0.4] as [number, number, number, number],
+    })
+
+    const ocrPayload = {
+      printedPageValidity: {
+        rawText: '3 - 9 Des 2026',
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          // 1: Clean new product (canonicalized + >=0.80 cat + matched photo) -> IN cleanReady
+          makeTile(
+            `DETERGEN BUBUK CLEAN ${tag} 800G`,
+            'RINSO',
+            { raw: '800g', value: 800, unit: 'g' },
+            'bag',
+            'bubuk',
+            null,
+            19900
+          ),
+          // 2: Clean attach existing product (canonicalized re-match >= 0.92 to attachProdId) -> IN cleanReady
+          makeTile(
+            `FINNA KRP UDANG SPESIAL ${tag} 380G`,
+            'FINNA',
+            { raw: '380g', value: 380, unit: 'g' },
+            'bag',
+            null,
+            null,
+            22900
+          ),
+          // 3: Missing photo / only mismatch photo (OD3=A) -> EXCLUDED from cleanReady
+          makeTile(
+            `PRODUK TANPA FOTO ${tag} 200ML`,
+            'ABC',
+            { raw: '200ml', value: 200, unit: 'ml' },
+            'btl',
+            null,
+            null,
+            9900
+          ),
+          // 4: Low-confidence category (< 0.80) -> EXCLUDED from cleanReady
+          makeTile(
+            `KATEGORI RENDAH ${tag} 150G`,
+            'XYZ',
+            { raw: '150g', value: 150, unit: 'g' },
+            'bag',
+            null,
+            null,
+            12500
+          ),
+          // 5: Uncanonicalized item -> EXCLUDED from cleanReady
+          makeTile(
+            `BELUM KANONIK ${tag} 500G`,
+            'QRS',
+            { raw: '500g', value: 500, unit: 'g' },
+            'bag',
+            null,
+            null,
+            15000
+          ),
+          // 6: Multi-size bundle -> split from identity tab!
+          makeTile(
+            `MAMY POKO PANTS ${tag} L52 XL46`,
+            'MAMYPOKO',
+            null,
+            'bag',
+            'celana',
+            null,
+            129900
+          ),
+          // 7: Will become stale version before batch-approve -> partial failure 'version_conflict'
+          makeTile(
+            `STALE VERSION ITEM ${tag} 250ML`,
+            'ULTRA',
+            { raw: '250ml', value: 250, unit: 'ml' },
+            'tpk',
+            null,
+            null,
+            6900
+          ),
+          // 8: Will have alias conflict on batch-approve -> partial failure 'alias_conflict'
+          makeTile(
+            `ALIAS CONFLICT ITEM ${tag} 1L`,
+            'CONFLICT',
+            { raw: '1L', value: 1, unit: 'L' },
+            'pch',
+            null,
+            null,
+            18900
+          ),
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingestRes = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(ocrPayload),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 1000,
+        outputTokens: 500,
+        latencyMs: 500,
+        estimatedCostUsd: 0.005,
+        pricingVersion: '2026-12-10',
+      },
+    })
+    const itemByTile = (tileNo: number) =>
+      ingestRes.items.find((i) => i.tileNo === tileNo)!.extractionItemId
+
+    // Canonicalize tiles 1, 2, 3, 4, 6, 7, 8 (leaving tile 5 uncanonicalized!)
+    await recordCanonicalizationsIdempotent(db.app, {
+      idempotencyKey: `admin-canon-${tag}`,
+      route: '/internal/v1/extraction-items/canonicalizations',
+      requestBody: { tag },
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 1200,
+        outputTokens: 400,
+        latencyMs: 600,
+        estimatedCostUsd: 0.005,
+        pricingVersion: '2026-12-10',
+      },
+      items: [
+        {
+          extractionItemId: itemByTile(1),
+          brand: 'Rinso',
+          name: `Detergen Bubuk Clean ${tag}`,
+          variant: null,
+          sizeValue: 800,
+          sizeUnit: 'g',
+          packCount: 1,
+          sizeLabel: '800 g',
+          packLabel: 'Bag',
+          form: 'Bubuk',
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(2),
+          brand: 'Finna',
+          name: `Kerupuk Udang ${tag}`,
+          variant: null,
+          sizeValue: 380,
+          sizeUnit: 'g',
+          packCount: 1,
+          sizeLabel: '380 g',
+          packLabel: 'Bag',
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(3),
+          brand: 'ABC',
+          name: `Produk Tanpa Foto ${tag}`,
+          variant: null,
+          sizeValue: 200,
+          sizeUnit: 'ml',
+          packCount: 1,
+          sizeLabel: '200 ml',
+          packLabel: 'Botol',
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(4),
+          brand: 'XYZ',
+          name: `Kategori Rendah ${tag}`,
+          variant: null,
+          sizeValue: 150,
+          sizeUnit: 'g',
+          packCount: 1,
+          sizeLabel: '150 g',
+          packLabel: 'Bag',
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(6),
+          brand: 'MamyPoko',
+          name: `Pants Boy & Girl ${tag}`,
+          variant: 'L / XL',
+          sizeValue: null,
+          sizeUnit: null,
+          packCount: 1,
+          sizeLabel: null,
+          packLabel: 'Bag',
+          form: 'Celana',
+          isMultiSizeBundle: true,
+          suggestedSplitSkus: [
+            {
+              brand: 'MamyPoko',
+              name: `Pants Boy & Girl ${tag}`,
+              variant: 'L',
+              sizeValue: 52,
+              sizeUnit: 'pcs',
+              packCount: 1,
+              packLabel: 'Bag',
+              form: 'Celana',
+              shelfPriceIdr: 129900,
+              memberPriceIdr: null,
+            },
+            {
+              brand: 'MamyPoko',
+              name: `Pants Boy & Girl ${tag}`,
+              variant: 'XL',
+              sizeValue: 46,
+              sizeUnit: 'pcs',
+              packCount: 1,
+              packLabel: 'Bag',
+              form: 'Celana',
+              shelfPriceIdr: 129900,
+              memberPriceIdr: null,
+            },
+          ],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(7),
+          brand: 'Ultra Milk',
+          name: `Stale Version Item ${tag}`,
+          variant: null,
+          sizeValue: 250,
+          sizeUnit: 'ml',
+          packCount: 1,
+          sizeLabel: '250 ml',
+          packLabel: 'Tepak',
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+        {
+          extractionItemId: itemByTile(8),
+          brand: 'ConflictBrand',
+          name: `Alias Conflict Item ${tag}`,
+          variant: null,
+          sizeValue: 1000,
+          sizeUnit: 'ml',
+          packCount: 1,
+          sizeLabel: '1 L',
+          packLabel: 'Pouch',
+          form: null,
+          isMultiSizeBundle: false,
+          suggestedSplitSkus: [],
+          notes: null,
+        },
+      ],
+    })
+
+    // Seed category suggestions (tile 1 multimodal >= 0.80, tile 3 >= 0.80, tile 4 < 0.80, tile 5 >= 0.80, tile 6 >= 0.80, tile 7 >= 0.80, tile 8 >= 0.80)
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(1),
+      suggestedSlug: 'cuci-baju',
+      confidence: 0.93,
+      inputModality: 'text_and_crop',
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(3),
+      suggestedSlug: 'saus-kecap',
+      confidence: 0.88,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(4),
+      suggestedSlug: 'snack',
+      confidence: 0.61,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(5),
+      suggestedSlug: 'snack',
+      confidence: 0.9,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(6),
+      suggestedSlug: 'popok-perlengkapan-bayi',
+      confidence: 0.95,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(7),
+      suggestedSlug: 'susu-uht',
+      confidence: 0.92,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: itemByTile(8),
+      suggestedSlug: 'minyak-goreng',
+      confidence: 0.91,
+    })
+
+    // Seed verified photos for tiles 1, 5, 6, 7, 8; mismatch-only photo for tile 3
+    const seedPhoto = async (tileNo: number, brandMatchStatus: 'matched' | 'mismatch') =>
+      ingestProductImageCandidate(db.app, storage, {
+        targetType: 'extraction_item',
+        extractionItemId: itemByTile(tileNo),
+        bytes: makeSyntheticPng(32 + tileNo, 32 + tileNo),
+        mimeType: 'image/png',
+        source: 'open_food_facts',
+        sourceUrl: `https://off.example.test/${tag}-${tileNo}.png`,
+        attribution: 'Open Food Facts',
+        sourceBrand: 'Brand',
+        brandMatchStatus,
+        imageKind: brandMatchStatus === 'matched' ? 'exact_packshot' : 'illustrative_placeholder',
+        width: 32 + tileNo,
+        height: 32 + tileNo,
+      })
+
+    const tile1Img = await seedPhoto(1, 'matched')
+    await seedPhoto(3, 'mismatch')
+    await seedPhoto(5, 'matched')
+    const tile6Img = await seedPhoto(6, 'matched')
+    await seedPhoto(7, 'matched')
+    await seedPhoto(8, 'matched')
+
+    // Fetch identity tasks for tiles 1..8
+    const queuesRes = await app.request(
+      `${ORIGIN}/api/admin/review/queues?revisionId=${campaign.revisionId}&queue=identity&limit=50`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(queuesRes.status).toBe(200)
+    const queuesBody = (await queuesRes.json()) as {
+      tasks: Array<{ id: string; subjectId: string; version: number }>
+    }
+    const taskForTile = (tileNo: number) =>
+      queuesBody.tasks.find((t) => t.subjectId === itemByTile(tileNo))!
+
+    // 1. Verify GET /api/admin/review/tasks/:taskId exposes canonicalization, inputModality, and canonicalized candidates
+    const tile1DetailRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${taskForTile(1).id}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(tile1DetailRes.status).toBe(200)
+    const tile1Detail = (await tile1DetailRes.json()) as {
+      canonicalization: {
+        brand: string
+        name: string
+        form: string
+        isMultiSizeBundle: boolean
+      } | null
+      categorySuggestion: { inputModality: string } | null
+    }
+    expect(tile1Detail.canonicalization).toMatchObject({
+      brand: 'Rinso',
+      name: `Detergen Bubuk Clean ${tag}`,
+      form: 'Bubuk',
+      isMultiSizeBundle: false,
+    })
+    expect(tile1Detail.categorySuggestion?.inputModality).toBe('text_and_crop')
+
+    const tile2DetailRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${taskForTile(2).id}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    const tile2Detail = (await tile2DetailRes.json()) as {
+      identityCandidates: Array<{ productId: string; trgmSimilarity: number }>
+    }
+    expect(tile2Detail.identityCandidates[0]?.productId).toBe(attachProdId)
+    expect(tile2Detail.identityCandidates[0]?.trgmSimilarity).toBeGreaterThanOrEqual(0.92)
+
+    // 2. Verify GET compact-queue C1-C6 filtering BEFORE splitting tile 6
+    const compact1Res = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/compact-queue`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(compact1Res.status).toBe(200)
+    const compact1 = (await compact1Res.json()) as {
+      cleanReady: Array<{
+        taskId: string
+        recommendedAction: string
+        canonical: { brand: string | null; name: string; form: string | null }
+      }>
+      needsAttentionCount: number
+      counts: { totalOpen: number }
+    }
+    // Only tiles 1 (new), 2 (attach), 7 (new), 8 (new) pass C1-C6! Tiles 3, 4, 5, 6 fail C5/C4/C2!
+    const cleanIds1 = new Set(compact1.cleanReady.map((r) => r.taskId))
+    expect(cleanIds1.has(taskForTile(1).id)).toBe(true)
+    expect(cleanIds1.has(taskForTile(2).id)).toBe(true)
+    expect(cleanIds1.has(taskForTile(7).id)).toBe(true)
+    expect(cleanIds1.has(taskForTile(8).id)).toBe(true)
+    expect(cleanIds1.has(taskForTile(3).id)).toBe(false) // OD3=A: mismatch photo
+    expect(cleanIds1.has(taskForTile(4).id)).toBe(false) // C4: low-confidence category
+    expect(cleanIds1.has(taskForTile(5).id)).toBe(false) // C2: not canonicalized
+    expect(cleanIds1.has(taskForTile(6).id)).toBe(false) // C2: multi-size bundle
+    expect(compact1.cleanReady.find((r) => r.taskId === taskForTile(2).id)?.recommendedAction).toBe(
+      'attach_existing_product'
+    )
+    expect(compact1.needsAttentionCount).toBe(compact1.counts.totalOpen - 4)
+
+    // 3. Trigger split_tile from the IDENTITY tab (tile 6), verify findSplitLineMetadata + sibling split image reuse + Title-Case form!
+    const tile6IdentTask = taskForTile(6)
+    const splitFromIdentityRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${tile6IdentTask.id}/identity-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'split_tile',
+          expectedVersion: tile6IdentTask.version,
+          lines: [
+            {
+              name: `Pants Boy & Girl ${tag}`,
+              brand: 'MamyPoko',
+              sizeValue: 52,
+              sizeUnit: 'pcs',
+              packCount: 1,
+              packLabel: 'Bag',
+              form: 'Celana',
+              variant: 'L',
+              prices: [{ basis: 'shelf', amountIdr: 129900 }],
+            },
+            {
+              name: `Pants Boy & Girl ${tag}`,
+              brand: 'MamyPoko',
+              sizeValue: 46,
+              sizeUnit: 'pcs',
+              packCount: 1,
+              packLabel: 'Bag',
+              form: 'Celana',
+              variant: 'XL',
+              prices: [{ basis: 'shelf', amountIdr: 129900 }],
+            },
+          ],
+        }),
+      }
+    )
+    expect(splitFromIdentityRes.status).toBe(200)
+    const splitBody = (await splitFromIdentityRes.json()) as {
+      createdOffers: Array<{ offerVersionId: string; identityTaskId: string; sourceLine: number }>
+    }
+    expect(splitBody.createdOffers).toHaveLength(2)
+
+    // Both split tasks resolve splitLineItem cleanly and reuse tile6Img without ImageCandidateAlreadyDecidedError!
+    const splitCreatedProductIds: string[] = []
+    for (let i = 0; i < splitBody.createdOffers.length; i++) {
+      const child = splitBody.createdOffers[i]!
+      const childDetailRes = await app.request(
+        `${ORIGIN}/api/admin/review/tasks/${child.identityTaskId}`,
+        { headers: adminHeaders(admin.token) }
+      )
+      expect(childDetailRes.status).toBe(200)
+      const childDetail = (await childDetailRes.json()) as {
+        splitLineItem: { name: string; form: string | null; variant: string | null } | null
+        imageCandidates: Array<{ id: string; status: string }>
+        categorySuggestion: { suggestedSlug: string } | null
+      }
+      expect(childDetail.splitLineItem?.form).toBe('Celana')
+      expect(childDetail.splitLineItem?.variant).toBe(i === 0 ? 'L' : 'XL')
+      expect(
+        childDetail.imageCandidates.some((c) => c.id === tile6Img.id && c.status === 'pending')
+      ).toBe(true)
+
+      const decideChildRes = await app.request(
+        `${ORIGIN}/api/admin/review/tasks/${child.identityTaskId}/identity-decision`,
+        {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            decision: 'create_and_approve_product',
+            expectedVersion: 1,
+            product: {
+              name: `Pants Boy & Girl ${tag}`,
+              brand: 'MamyPoko',
+              sizeValue: i === 0 ? 52 : 46,
+              sizeUnit: 'pcs',
+              packCount: 1,
+              packLabel: 'Bag',
+              form: 'Celana',
+              variant: i === 0 ? 'L' : 'XL',
+            },
+            selectedImageCandidateId: tile6Img.id,
+            categoryDecision: { action: 'accept_suggested' },
+            createAlias: true,
+          }),
+        }
+      )
+      expect(decideChildRes.status).toBe(200)
+      const childOut = (await decideChildRes.json()) as {
+        productId: string
+        offerAccepted: boolean
+      }
+      expect(childOut.offerAccepted).toBe(true)
+      splitCreatedProductIds.push(childOut.productId)
+
+      const prod = await findProductById(db.readonly, childOut.productId)
+      expect(prod?.form).toBe('Celana')
+      expect(prod?.variant).toBe(i === 0 ? 'L' : 'XL')
+      expect(prod?.sizeLabel).toBe(i === 0 ? '52 pcs' : '46 pcs')
+      expect(prod?.categorySlug).toBe('popok-perlengkapan-bayi')
+      expect(prod?.imageSha256Hex).toBe(tile6Img.sha256Hex)
+    }
+
+    // Verify parent extraction_item image candidate remained pending while both products got product-scoped selected rows
+    const [parentCandRows, childCandRows] = await Promise.all([
+      db.readonly`select status from app.product_image_candidates where id = ${tile6Img.id}::uuid`,
+      db.readonly`select product_id, target_type, status from app.product_image_candidates where product_id = any(${splitCreatedProductIds}::uuid[])`,
+    ])
+    expect((parentCandRows[0] as { status: string }).status).toBe('pending')
+    expect(childCandRows).toHaveLength(2)
+    expect(
+      childCandRows.every(
+        (r) =>
+          (r as { target_type: string; status: string }).target_type === 'product' &&
+          (r as { status: string }).status === 'selected'
+      )
+    ).toBe(true)
+
+    // 4. Test POST batch-approve with partial failures:
+    // - tile 1: clean create_and_approve_product
+    // - tile 2: clean attach_existing_product
+    // - tile 7: stale expectedVersion (999) -> version_conflict
+    // - tile 3: fails C5 (OD3=A) -> not_clean_ready
+    // - tile 8: concurrent active alias on conflictProdId -> alias_conflict
+    await db.app`
+      insert into app.product_aliases (
+        id, product_id, retailer_id, raw_alias, normalized_alias,
+        size_value, size_unit, pack_count, approved_by
+      ) values (
+        ${newId()}::uuid,
+        ${conflictProdId}::uuid,
+        ${source.retailerId}::uuid,
+        ${`ALIAS CONFLICT ITEM ${tag} 1L`},
+        ${`alias conflict item ${tag}`},
+        1000,
+        'ml',
+        1,
+        ${admin.userId}::uuid
+      )`
+    const batchRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/batch-approve`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          items: [
+            {
+              taskId: taskForTile(1).id,
+              expectedVersion: taskForTile(1).version,
+              selectedImageCandidateId: tile1Img.id,
+              categorySlug: 'cuci-baju',
+            },
+            {
+              taskId: taskForTile(2).id,
+              expectedVersion: taskForTile(2).version,
+            },
+            {
+              taskId: taskForTile(7).id,
+              expectedVersion: 999,
+            },
+            {
+              taskId: taskForTile(3).id,
+              expectedVersion: taskForTile(3).version,
+            },
+            {
+              taskId: taskForTile(8).id,
+              expectedVersion: taskForTile(8).version,
+            },
+          ],
+        }),
+      }
+    )
+    expect(batchRes.status).toBe(200)
+    const batchBody = (await batchRes.json()) as {
+      approved: Array<{ taskId: string; productId: string; action: string; offerAccepted: boolean }>
+      failed: Array<{ taskId: string; code: string; message: string }>
+      remainingCleanReady: number
+    }
+    expect(batchBody.approved).toHaveLength(2)
+    expect(batchBody.approved[0]).toMatchObject({
+      taskId: taskForTile(1).id,
+      action: 'created',
+      offerAccepted: true,
+    })
+    expect(batchBody.approved[1]).toMatchObject({
+      taskId: taskForTile(2).id,
+      productId: attachProdId,
+      action: 'attached',
+      offerAccepted: true,
+    })
+    expect(batchBody.failed).toMatchObject([
+      { taskId: taskForTile(7).id, code: 'version_conflict' },
+      { taskId: taskForTile(3).id, code: 'not_clean_ready' },
+      { taskId: taskForTile(8).id, code: 'alias_conflict' },
+    ])
+
+    const tile1CreatedProd = await findProductById(db.readonly, batchBody.approved[0]!.productId)
+    expect(tile1CreatedProd?.form).toBe('Bubuk')
+    expect(tile1CreatedProd?.categorySlug).toBe('cuci-baju')
+
+    const batchAuditRows = await db.app`
+      select action, after from private.audit_events
+      where action = 'review.batch_approve_selected' and subject_id = ${campaign.revisionId}::uuid`
+    expect(batchAuditRows).toHaveLength(1)
+
+    // 5. Test PATCH /api/admin/products/:productId (OD1=A)
+    const prodBefore = await findProductById(db.readonly, attachProdId)
+    // Stale expectedVersion -> 409
+    const stalePatchRes = await app.request(`${ORIGIN}/api/admin/products/${attachProdId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        expectedVersion: prodBefore!.version + 5,
+        name: 'Updated',
+      }),
+    })
+    expect(stalePatchRes.status).toBe(409)
+
+    // Mismatched sizeValue/sizeUnit -> 400
+    const badSizePatchRes = await app.request(`${ORIGIN}/api/admin/products/${attachProdId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        expectedVersion: prodBefore!.version,
+        sizeUnit: null,
+      }),
+    })
+    expect(badSizePatchRes.status).toBe(400)
+
+    // Valid repair -> 200, derives sizeLabel, bumps version, preserves approvedBy, records product.recanonicalized audit event
+    const patchRes = await app.request(`${ORIGIN}/api/admin/products/${attachProdId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        expectedVersion: prodBefore!.version,
+        brand: 'Finna',
+        name: `Kerupuk Udang Spesial ${tag}`,
+        sizeValue: 1500,
+        sizeUnit: 'g',
+        packCount: 1,
+        packLabel: 'Bag',
+        form: 'Kering',
+        variant: 'Original',
+      }),
+    })
+    expect(patchRes.status).toBe(200)
+    const patchBody = (await patchRes.json()) as {
+      product: {
+        brand: string | null
+        name: string
+        sizeLabel: string | null
+        form: string | null
+        variant: string | null
+        approvedBy: string | null
+        version: number
+      }
+    }
+    expect(patchBody.product).toMatchObject({
+      brand: 'Finna',
+      name: `Kerupuk Udang Spesial ${tag}`,
+      sizeLabel: '1.5 kg',
+      form: 'Kering',
+      variant: 'Original',
+      approvedBy: admin.userId,
+      version: prodBefore!.version + 1,
+    })
+
+    const patchAuditRows = await db.app`
+      select action from private.audit_events
+      where action = 'product.recanonicalized' and subject_id = ${attachProdId}::uuid`
+    expect(patchAuditRows).toHaveLength(1)
   })
 })
