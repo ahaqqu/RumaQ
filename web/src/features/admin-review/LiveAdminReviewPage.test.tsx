@@ -15,6 +15,7 @@ import { createAppRouter } from '../../router'
 import { LiveAdminReviewPage } from './LiveAdminReviewPage'
 
 const REV_ID = '01930000-0000-7000-8000-000000008001'
+const REV_2_ID = '01930000-0000-7000-8000-000000008002'
 const TASK_EXT_ID = '01930000-0000-7000-8000-000000008101'
 const TASK_ID_ID = '01930000-0000-7000-8000-000000008102'
 const TASK_CAT_ID = '01930000-0000-7000-8000-000000008103'
@@ -134,6 +135,30 @@ function makeBaseQueues(): AdminReviewQueuesDto {
           suggestedCategorySlug: null,
           suggestedCategoryConfidence: null,
         },
+      },
+    ],
+    revisions: [
+      {
+        id: REV_ID,
+        campaignId: '01930000-0000-7000-8000-000000000401',
+        sourceCampaignRef: 'katalog-super-hemat',
+        title: 'Katalog Mingguan Superindo',
+        storeName: 'Superindo',
+        coverageState: 'capturing',
+        version: 3,
+        pageCount: 13,
+        openTaskCount: 4,
+      },
+      {
+        id: REV_2_ID,
+        campaignId: '01930000-0000-7000-8000-000000000402',
+        sourceCampaignRef: 'promo-koran',
+        title: 'Promo Koran Superindo',
+        storeName: 'Superindo',
+        coverageState: 'capturing',
+        version: 1,
+        pageCount: 2,
+        openTaskCount: 1,
       },
     ],
   }
@@ -421,11 +446,11 @@ function makeTaskDetail(taskId: string): AdminTaskDetailDto {
   return common
 }
 
-async function renderLiveAdmin() {
-  window.history.replaceState({}, '', '/admin/review')
+async function renderLiveAdmin(initialUrl = '/admin/review') {
+  window.history.replaceState({}, '', initialUrl)
   const queryClient = createWebQueryClient()
   const i18n = createI18nInstance('id')
-  const history = createMemoryHistory({ initialEntries: ['/admin/review'] })
+  const history = createMemoryHistory({ initialEntries: [initialUrl] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
 
@@ -1528,5 +1553,202 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Berikutnya/i }))
     await waitFor(() => expect(screen.getByTestId('queue-task-counter')).toHaveTextContent('2 / 2'))
     expect(screen.queryByTestId('admin-mutation-error')).toBeNull()
+  })
+
+  it('reads initial ?revisionId= from URL, requests limit=200, and updates URL + query when changing revision filter', async () => {
+    const base = makeBaseQueues()
+    const rev2TaskId = '01930000-0000-7000-8000-000000008199'
+    const rev2Task: AdminReviewQueuesDto['tasks'][number] = {
+      ...base.tasks[0],
+      id: rev2TaskId,
+      summary: {
+        ...base.tasks[0].summary,
+        title: 'SUSU UHT PROMO KORAN',
+        campaignRevisionId: REV_2_ID,
+        pageNo: 1,
+        tileNo: 2,
+      },
+    }
+
+    const capturedQueueRequests: Array<{ revisionId: string | null; limit: string | null }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          const revisionId = parsed.searchParams.get('revisionId')
+          const limit = parsed.searchParams.get('limit')
+          capturedQueueRequests.push({ revisionId, limit })
+
+          const allTasks = revisionId === REV_2_ID ? [rev2Task] : base.tasks
+          const filteredTasks = q ? allTasks.filter((t) => t.queue === q) : allTasks
+          const counts =
+            revisionId === REV_2_ID
+              ? {
+                  coverage: 0,
+                  extraction: 1,
+                  identity: 0,
+                  category: 0,
+                  publication: 0,
+                  totalOpen: 1,
+                }
+              : base.counts
+
+          return new Response(
+            JSON.stringify({
+              counts,
+              tasks: filteredTasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          const detail = makeTaskDetail(id)
+          if (id === rev2TaskId) {
+            detail.campaignContext = {
+              ...detail.campaignContext!,
+              campaignRevisionId: REV_2_ID,
+              title: 'Promo Koran Superindo',
+              discoveredPages: 2,
+            }
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
+
+    const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe(REV_2_ID))
+    expect(capturedQueueRequests[0]).toEqual({ revisionId: REV_2_ID, limit: '200' })
+    expect((await screen.findAllByText('SUSU UHT PROMO KORAN')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByTestId('queue-count-identity')).toHaveTextContent('0')
+
+    // Switch back to all revisions ("")
+    fireEvent.change(select, { target: { value: '' } })
+    await waitFor(() => expect(select.value).toBe(''))
+    expect(window.location.search).toBe('')
+    await waitFor(() =>
+      expect(capturedQueueRequests).toContainEqual({ revisionId: null, limit: '200' })
+    )
+    expect(
+      (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
+    ).toBeGreaterThanOrEqual(1)
+    expect(screen.getByTestId('queue-count-identity')).toHaveTextContent('1')
+  })
+
+  it('passes selected revisionId & limit=200 on change, resets taskFilter, and syncs ?revisionId= in URL', async () => {
+    const base = makeBaseQueues()
+    const rev2TaskId = '01930000-0000-7000-8000-000000008199'
+    const rev2Task: AdminReviewQueuesDto['tasks'][number] = {
+      ...base.tasks[0],
+      id: rev2TaskId,
+      summary: {
+        ...base.tasks[0].summary,
+        title: 'SUSU UHT PROMO KORAN',
+        campaignRevisionId: REV_2_ID,
+        pageNo: 1,
+        tileNo: 2,
+      },
+    }
+
+    const capturedQueueRequests: Array<{ revisionId: string | null; limit: string | null }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          const revisionId = parsed.searchParams.get('revisionId')
+          const limit = parsed.searchParams.get('limit')
+          capturedQueueRequests.push({ revisionId, limit })
+
+          const allTasks = revisionId === REV_2_ID ? [rev2Task] : base.tasks
+          const filteredTasks = q ? allTasks.filter((t) => t.queue === q) : allTasks
+          const counts =
+            revisionId === REV_2_ID
+              ? {
+                  coverage: 0,
+                  extraction: 1,
+                  identity: 0,
+                  category: 0,
+                  publication: 0,
+                  totalOpen: 1,
+                }
+              : base.counts
+
+          return new Response(
+            JSON.stringify({
+              counts,
+              tasks: filteredTasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(capturedQueueRequests[0]).toEqual({ revisionId: null, limit: '200' })
+    expect(
+      (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
+    ).toBeGreaterThanOrEqual(1)
+
+    // Type a taskFilter so we verify changing revision resets it
+    const filterInput = screen.getByPlaceholderText(/Cari judul/i) as HTMLInputElement
+    fireEvent.change(filterInput, { target: { value: 'IKAN' } })
+    expect(filterInput.value).toBe('IKAN')
+
+    fireEvent.change(select, { target: { value: REV_2_ID } })
+    await waitFor(() => expect(select.value).toBe(REV_2_ID))
+    expect(window.location.search).toBe(`?revisionId=${REV_2_ID}`)
+    await waitFor(() =>
+      expect(capturedQueueRequests).toContainEqual({ revisionId: REV_2_ID, limit: '200' })
+    )
+    expect((await screen.findAllByText('SUSU UHT PROMO KORAN')).length).toBeGreaterThanOrEqual(1)
+    expect((screen.getByPlaceholderText(/Cari judul/i) as HTMLInputElement).value).toBe('')
+    expect(screen.getByTestId('queue-count-identity')).toHaveTextContent('0')
   })
 })

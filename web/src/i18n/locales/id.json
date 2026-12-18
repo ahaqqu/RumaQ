@@ -337,6 +337,8 @@
     "acceptedOffersLabel": "Penawaran diterima",
     "exclusionsLabel": "Produk dikecualikan",
     "queueEmpty": "Tidak ada tugas di antrean ini.",
+    "revisionFilterLabel": "Revisi kampanye",
+    "allRevisionsOption": "Semua revisi",
     "queueStateLabel": "Status antrean",
     "stateOpen": "Terbuka",
     "stateDecided": "Selesai",

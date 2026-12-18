@@ -10897,11 +10897,65 @@
                           "summary"
                         ]
                       }
+                    },
+                    "revisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "campaignId": {
+                            "type": "string"
+                          },
+                          "sourceCampaignRef": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "coverageState": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "number"
+                          },
+                          "pageCount": {
+                            "type": "number"
+                          },
+                          "openTaskCount": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "campaignId",
+                          "sourceCampaignRef",
+                          "title",
+                          "storeName",
+                          "coverageState",
+                          "version",
+                          "pageCount",
+                          "openTaskCount"
+                        ]
+                      }
                     }
                   },
                   "required": [
                     "counts",
-                    "tasks"
+                    "tasks",
+                    "revisions"
                   ]
                 }
               }

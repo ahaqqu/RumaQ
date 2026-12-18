@@ -6,6 +6,7 @@ import type {
   IdentityDisposition,
 } from '../../domain'
 import type { ReviewQueue } from '../costs'
+import type { ReviewQueueCounts } from '../review'
 
 // The admin read-projections' SQL home (architecture rule R3).
 // All current-offer pointer reads live in `core/publication/repository.ts` (R15).
@@ -13,6 +14,58 @@ export type AdminSql = Sql
 export type AdminTx = TransactionSql
 export type AdminSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
+
+export interface AdminReviewRevisionSummary {
+  id: string
+  campaignId: string
+  sourceCampaignRef: string
+  title: string
+  storeName: string | null
+  coverageState: string
+  version: number
+  pageCount: number
+  openTaskCount: number
+}
+
+function taskRevisionJoinsSql(sql: AdminSqlOrTx) {
+  return sql`
+    left join app.source_tiles st
+      on rt.subject_type = 'source_tile' and st.id = rt.subject_id
+    left join app.raw_extractions re_raw
+      on rt.subject_type = 'raw_extraction' and re_raw.id = rt.subject_id
+    left join app.extraction_items ei_direct
+      on rt.subject_type = 'extraction_item' and ei_direct.id = rt.subject_id
+    left join app.campaign_pages cp_ei
+      on cp_ei.id = ei_direct.campaign_page_id
+    left join app.offer_versions ov_sub
+      on rt.subject_type = 'offer_version' and ov_sub.id = rt.subject_id
+    left join app.campaign_revisions cr_direct
+      on rt.subject_type = 'campaign_revision' and cr_direct.id = rt.subject_id
+  `
+}
+
+function resolvedTaskRevisionIdExpr(sql: AdminSqlOrTx) {
+  return sql`coalesce(
+    st.campaign_revision_id,
+    re_raw.revision_id,
+    cp_ei.campaign_revision_id,
+    ov_sub.campaign_revision_id,
+    cr_direct.id
+  )`
+}
+
+function openReviewTaskRevisionsCte(sql: AdminSqlOrTx) {
+  return sql`
+    select
+      rt.id as task_id,
+      rt.queue,
+      ${resolvedTaskRevisionIdExpr(sql)} as resolved_revision_id
+    from app.review_tasks rt
+    ${taskRevisionJoinsSql(sql)}
+    where rt.state = 'open'
+      and rt.queue in ('coverage', 'extraction', 'identity', 'category', 'publication')
+  `
+}
 
 export interface QueueTaskSummaryRow {
   id: string
@@ -58,13 +111,7 @@ export async function queryAdminQueueTasks(
       rt.version,
       rt.created_at,
       -- Resolve campaign revision context across subject types
-      coalesce(
-        st.campaign_revision_id,
-        re_raw.revision_id,
-        cp_ei.campaign_revision_id,
-        ov_sub.campaign_revision_id,
-        cr_direct.id
-      ) as resolved_revision_id,
+      ${resolvedTaskRevisionIdExpr(sql)} as resolved_revision_id,
       ss.id as store_source_id,
       ss.name as store_name,
       coalesce(cp_st.page_no, cp_raw.page_no, cp_ei.page_no, cp_ov.page_no) as page_no,
@@ -91,9 +138,8 @@ export async function queryAdminQueueTasks(
         pb.state::text
       ) as subtitle
     from app.review_tasks rt
-    -- source_tile subject
-    left join app.source_tiles st
-      on rt.subject_type = 'source_tile' and st.id = rt.subject_id
+    ${taskRevisionJoinsSql(sql)}
+    -- source_tile context
     left join app.campaign_pages cp_st
       on cp_st.id = st.page_id and cp_st.campaign_revision_id = st.campaign_revision_id
     left join lateral (
@@ -104,21 +150,13 @@ export async function queryAdminQueueTasks(
       order by re2.created_at desc, ei.created_at desc
       limit 1
     ) ei_st on rt.subject_type = 'source_tile'
-    -- raw_extraction subject
-    left join app.raw_extractions re_raw
-      on rt.subject_type = 'raw_extraction' and re_raw.id = rt.subject_id
+    -- raw_extraction context
     left join app.campaign_pages cp_raw
       on cp_raw.id = re_raw.campaign_page_id and cp_raw.campaign_revision_id = re_raw.revision_id
-    -- extraction_item subject
-    left join app.extraction_items ei_direct
-      on rt.subject_type = 'extraction_item' and ei_direct.id = rt.subject_id
-    left join app.campaign_pages cp_ei
-      on cp_ei.id = ei_direct.campaign_page_id
+    -- extraction_item context
     left join app.source_tiles st_ei
       on st_ei.page_id = ei_direct.campaign_page_id and st_ei.tile_no = ei_direct.tile_no
-    -- offer_version subject (e.g. split_tile identity tasks)
-    left join app.offer_versions ov_sub
-      on rt.subject_type = 'offer_version' and ov_sub.id = rt.subject_id
+    -- offer_version context (e.g. split_tile identity tasks)
     left join app.offers o_sub
       on o_sub.id = ov_sub.offer_id
     left join app.source_tiles st_ov
@@ -130,9 +168,6 @@ export async function queryAdminQueueTasks(
     -- product subject
     left join app.products prod_sub
       on rt.subject_type = 'product' and prod_sub.id = rt.subject_id
-    -- campaign_revision subject
-    left join app.campaign_revisions cr_direct
-      on rt.subject_type = 'campaign_revision' and cr_direct.id = rt.subject_id
     -- publication_batch subject
     left join app.publication_batches pb
       on rt.subject_type = 'publication_batch' and pb.id = rt.subject_id
@@ -150,13 +185,7 @@ export async function queryAdminQueueTasks(
     ) cs on true
     -- campaign + store source metadata
     left join app.campaign_revisions cr
-      on cr.id = coalesce(
-        st.campaign_revision_id,
-        re_raw.revision_id,
-        cp_ei.campaign_revision_id,
-        ov_sub.campaign_revision_id,
-        cr_direct.id
-      )
+      on cr.id = ${resolvedTaskRevisionIdExpr(sql)}
     left join app.campaigns c on c.id = cr.campaign_id
     left join app.store_sources ss on ss.id = c.store_source_id
     where rt.queue in ('coverage', 'extraction', 'identity', 'category', 'publication')
@@ -214,6 +243,113 @@ export async function queryAdminQueueTasks(
       suggestedCategorySlug: r.suggested_category_slug,
       suggestedCategoryConfidence:
         r.suggested_category_confidence === null ? null : Number(r.suggested_category_confidence),
+    }
+  })
+}
+
+export async function queryOpenReviewQueueCountsByRevision(
+  sql: AdminSqlOrTx,
+  revisionId: string
+): Promise<ReviewQueueCounts> {
+  const rows = await sql`
+    with open_task_revisions as (
+      ${openReviewTaskRevisionsCte(sql)}
+    )
+    select queue, count(*)::int as cnt
+    from open_task_revisions
+    where resolved_revision_id = ${revisionId}::uuid
+    group by queue`
+  const counts: ReviewQueueCounts = {
+    coverage: 0,
+    extraction: 0,
+    identity: 0,
+    category: 0,
+    publication: 0,
+    totalOpen: 0,
+  }
+  for (const raw of rows) {
+    const r = raw as { queue: keyof Omit<ReviewQueueCounts, 'totalOpen'>; cnt: number }
+    const n = Number(r.cnt)
+    counts[r.queue] = n
+    counts.totalOpen += n
+  }
+  return counts
+}
+
+export async function listAdminReviewRevisions(
+  sql: AdminSqlOrTx
+): Promise<AdminReviewRevisionSummary[]> {
+  const rows = await sql`
+    with recent_revisions as (
+      select
+        cr.id,
+        cr.campaign_id,
+        c.source_campaign_ref,
+        coalesce(cr.title, c.source_campaign_ref) as title,
+        ss.name as store_name,
+        cr.coverage_state::text as coverage_state,
+        cr.version,
+        cr.created_at
+      from app.campaign_revisions cr
+      join app.campaigns c on c.id = cr.campaign_id
+      left join app.store_sources ss on ss.id = c.store_source_id
+      order by cr.created_at desc, cr.id desc
+      limit 50
+    ),
+    page_counts as (
+      select cp.campaign_revision_id as revision_id, count(*)::int as page_count
+      from app.campaign_pages cp
+      where cp.campaign_revision_id in (select id from recent_revisions)
+      group by cp.campaign_revision_id
+    ),
+    open_task_revisions as (
+      ${openReviewTaskRevisionsCte(sql)}
+    ),
+    open_task_counts as (
+      select
+        otr.resolved_revision_id as revision_id,
+        count(*)::int as open_task_count
+      from open_task_revisions otr
+      where otr.resolved_revision_id in (select id from recent_revisions)
+      group by otr.resolved_revision_id
+    )
+    select
+      rr.id,
+      rr.campaign_id,
+      rr.source_campaign_ref,
+      rr.title,
+      rr.store_name,
+      rr.coverage_state,
+      rr.version,
+      coalesce(pc.page_count, 0)::int as page_count,
+      coalesce(otc.open_task_count, 0)::int as open_task_count
+    from recent_revisions rr
+    left join page_counts pc on pc.revision_id = rr.id
+    left join open_task_counts otc on otc.revision_id = rr.id
+    order by rr.created_at desc, rr.id desc`
+
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      campaign_id: string
+      source_campaign_ref: string
+      title: string
+      store_name: string | null
+      coverage_state: string
+      version: number
+      page_count: number
+      open_task_count: number
+    }
+    return {
+      id: r.id,
+      campaignId: r.campaign_id,
+      sourceCampaignRef: r.source_campaign_ref,
+      title: r.title,
+      storeName: r.store_name,
+      coverageState: r.coverage_state,
+      version: Number(r.version),
+      pageCount: Number(r.page_count),
+      openTaskCount: Number(r.open_task_count),
     }
   })
 }

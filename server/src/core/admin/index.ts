@@ -34,4 +34,10 @@ export type {
   PublicationPreviewResult,
   SplitLineInput,
 } from './service'
-export type { AdminSql, AdminSqlOrTx, AdminTx, QueueTaskSummaryRow } from './repository'
+export type {
+  AdminReviewRevisionSummary,
+  AdminSql,
+  AdminSqlOrTx,
+  AdminTx,
+  QueueTaskSummaryRow,
+} from './repository'

@@ -54,6 +54,11 @@ function AdminReviewWorkbenchLive() {
 
   const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
   const [queueState, setQueueState] = useState<AdminQueueState>('open')
+  const [selectedRevisionId, setSelectedRevisionId] = useState<string>(() =>
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('revisionId') ?? '')
+      : ''
+  )
   const [taskFilter, setTaskFilter] = useState('')
   const [selectedTaskByQueue, setSelectedTaskByQueue] = useState<
     Partial<Record<AdminReviewQueue, string>>
@@ -74,10 +79,18 @@ function AdminReviewWorkbenchLive() {
     return () => window.clearInterval(id)
   }, [timerRunning])
 
-  const queuesQuery = useQuery(adminQueuesQueryOptions({ queue: activeQueue, state: queueState }))
+  const queuesQuery = useQuery(
+    adminQueuesQueryOptions({
+      queue: activeQueue,
+      state: queueState,
+      revisionId: selectedRevisionId || undefined,
+      limit: 200,
+    })
+  )
 
   const tasks = queuesQuery.data?.tasks ?? []
   const counts = queuesQuery.data?.counts
+  const revisions = queuesQuery.data?.revisions ?? []
   const normalizedFilter = taskFilter.trim().toLowerCase()
   const filteredTasks = normalizedFilter
     ? tasks.filter((entry) => {
@@ -342,7 +355,41 @@ function AdminReviewWorkbenchLive() {
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs">
+            <span className="font-bold text-ink-2">{t('admin.revisionFilterLabel')}</span>
+            <select
+              data-testid="admin-revision-filter"
+              value={selectedRevisionId}
+              onChange={(e) => {
+                const nextRevisionId = e.target.value
+                resetTaskMutations()
+                setSelectedRevisionId(nextRevisionId)
+                setTaskFilter('')
+                setSelectedTaskByQueue({})
+                if (typeof window !== 'undefined') {
+                  const url = new URL(window.location.href)
+                  if (nextRevisionId) {
+                    url.searchParams.set('revisionId', nextRevisionId)
+                  } else {
+                    url.searchParams.delete('revisionId')
+                  }
+                  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+                }
+              }}
+              className="min-h-[44px] max-w-[280px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
+            >
+              <option value="">{t('admin.allRevisionsOption')}</option>
+              {revisions.map((rev) => {
+                const storePrefix = rev.storeName ? `${rev.storeName} · ` : ''
+                return (
+                  <option key={rev.id} value={rev.id}>
+                    {`${rev.title} (${storePrefix}${rev.pageCount}p · ${rev.openTaskCount})`}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
           <label className="flex items-center gap-1.5 text-xs">
             <span className="font-bold text-ink-2">{t('admin.queueStateLabel')}</span>
             <select
@@ -769,7 +816,7 @@ function AdminReviewWorkbenchLive() {
         {/* Operations, Revisions, Publication Batch & Report Panel */}
         <PublicationAndOpsPanel
           detail={detail}
-          fallbackRevisionId={activeRevisionId}
+          fallbackRevisionId={selectedRevisionId || activeRevisionId}
           onConflictReload={() => void detailQuery.refetch()}
         />
       </div>

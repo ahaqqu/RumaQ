@@ -126,6 +126,19 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
             totalOpen: 3,
           },
           tasks: queue ? tasks.filter((t) => t.queue === queue) : tasks,
+          revisions: [
+            {
+              id: REV_ID,
+              campaignId: '01930000-0000-7000-8000-000000000401',
+              sourceCampaignRef: 'katalog-mingguan-superindo',
+              title: 'Katalog Mingguan Superindo',
+              storeName: 'Superindo',
+              coverageState: 'capturing',
+              version: 1,
+              pageCount: 13,
+              openTaskCount: 3,
+            },
+          ],
         }),
       })
     })
