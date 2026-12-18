@@ -1,8 +1,14 @@
 import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AdminExtractionDecisionBody, AdminTaskDetailDto } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
+import {
+  SplitLinesEditor,
+  SuggestedSkuSplitCard,
+  buildSplitLinesPayload,
+  makeDefaultSplitLine,
+  type SplitLineDraft,
+} from './SuggestedSkuSplitCard'
 
 export interface ExtractionDecisionPanelProps {
   detail: AdminTaskDetailDto
@@ -10,19 +16,6 @@ export interface ExtractionDecisionPanelProps {
   clearBbox: boolean
   onClearBboxChange: (next: boolean) => void
   onSubmit: (body: AdminExtractionDecisionBody) => void
-}
-
-interface SplitLineDraft {
-  name: string
-  brand: string
-  sizeRaw: string
-  sizeValue: string
-  sizeUnit: '' | 'g' | 'ml' | 'pcs'
-  packCount: string
-  packLabel: string
-  variant: string
-  shelfAmount: string
-  memberAmount: string
 }
 
 function buildInitialDraft(detail: AdminTaskDetailDto) {
@@ -70,29 +63,6 @@ function buildInitialDraft(detail: AdminTaskDetailDto) {
     promoLabels: offer?.promoLabels?.join(', ') ?? '',
     paymentOrChannelCondition: offer?.paymentOrChannelCondition ?? '',
     regionalNote: offer?.regionalNote ?? '',
-  }
-}
-
-function makeDefaultSplitLine(detail: AdminTaskDetailDto): SplitLineDraft {
-  const item = detail.extractionItem
-  return {
-    name: item?.rawName ?? '',
-    brand: item?.rawBrand ?? '',
-    sizeRaw: item?.sizeRaw ?? '',
-    sizeValue:
-      item?.sizeValue !== null && item?.sizeValue !== undefined ? String(item.sizeValue) : '',
-    sizeUnit: item?.sizeUnit ?? '',
-    packCount: String(item?.packCount ?? 1),
-    packLabel: item?.packLabel ?? '',
-    variant: item?.variant ?? '',
-    shelfAmount:
-      item?.shelfPriceIdr !== null && item?.shelfPriceIdr !== undefined
-        ? String(item.shelfPriceIdr)
-        : '',
-    memberAmount:
-      item?.memberPriceIdr !== null && item?.memberPriceIdr !== undefined
-        ? String(item.memberPriceIdr)
-        : '',
   }
 }
 
@@ -238,68 +208,15 @@ export function ExtractionDecisionPanel({
 
   const handleSplitSubmit = () => {
     setValidationError(null)
-    const activeLines = splitLines.filter((line) => line.name.trim().length > 0)
-    const lines: Extract<AdminExtractionDecisionBody, { decision: 'split_tile' }>['lines'] = []
-
-    for (const line of activeLines) {
-      const prices: Array<{ basis: 'shelf' | 'member'; amountIdr: number }> = []
-      if (line.shelfAmount.trim() !== '') {
-        const shelf = Number(line.shelfAmount)
-        if (!Number.isInteger(shelf) || shelf < 0) {
-          setValidationError('Split shelf price must be a non-negative integer.')
-          return
-        }
-        prices.push({ basis: 'shelf', amountIdr: shelf })
-      }
-      if (line.memberAmount.trim() !== '') {
-        const member = Number(line.memberAmount)
-        if (!Number.isInteger(member) || member < 0) {
-          setValidationError('Split member price must be a non-negative integer.')
-          return
-        }
-        prices.push({ basis: 'member', amountIdr: member })
-      }
-      let sizeValue: number | null = null
-      if (line.sizeValue.trim() !== '') {
-        const parsedSize = Number(line.sizeValue)
-        if (!Number.isFinite(parsedSize) || parsedSize <= 0) {
-          setValidationError('Split size value must be a positive number.')
-          return
-        }
-        sizeValue = parsedSize
-      }
-      let packCount = 1
-      if (line.packCount.trim() !== '') {
-        const parsedPack = Number(line.packCount)
-        if (!Number.isInteger(parsedPack) || parsedPack < 1) {
-          setValidationError('Split pack count must be an integer >= 1.')
-          return
-        }
-        packCount = parsedPack
-      }
-
-      lines.push({
-        name: line.name.trim(),
-        brand: line.brand.trim() || null,
-        sizeRaw: line.sizeRaw.trim() || null,
-        sizeValue,
-        sizeUnit: line.sizeUnit || null,
-        packCount,
-        packLabel: line.packLabel.trim() || null,
-        variant: line.variant.trim() || null,
-        prices,
-      })
-    }
-
-    if (lines.length === 0 || lines.some((l) => l.prices.length === 0)) {
-      setValidationError('Every split line requires a name and at least one price.')
+    const result = buildSplitLinesPayload(splitLines)
+    if (!result.ok) {
+      setValidationError(result.error)
       return
     }
-
     onSubmit({
       decision: 'split_tile',
       expectedVersion: detail.task.version,
-      lines,
+      lines: result.lines,
     })
   }
 
@@ -329,6 +246,24 @@ export function ExtractionDecisionPanel({
 
   return (
     <div className="space-y-4 border-t border-line pt-4">
+      <SuggestedSkuSplitCard
+        detail={detail}
+        isPending={isPending}
+        onApplyOneClick={(lines) => {
+          setValidationError(null)
+          onSubmit({
+            decision: 'split_tile',
+            expectedVersion: detail.task.version,
+            lines,
+          })
+        }}
+        onEditInSplitForm={(drafts) => {
+          setValidationError(null)
+          setSplitLines(drafts)
+          setMode('split')
+        }}
+      />
+
       <div className="flex flex-wrap gap-2">
         {(['accept', 'split', 'reject', 'reextract'] as const).map((tabMode) => (
           <button
@@ -488,112 +423,13 @@ export function ExtractionDecisionPanel({
       ) : null}
 
       {mode === 'split' ? (
-        <div className="space-y-3 rounded-xl border border-line bg-surface-2/50 p-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
-              {t('admin.splitLinesHeading')}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSplitLines((prev) => [...prev, makeDefaultSplitLine(detail)])}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('admin.addSplitLine')}</span>
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            {splitLines.map((line, idx) => (
-              <div
-                key={idx}
-                className="space-y-2 rounded-xl border border-line bg-surface p-3 text-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-ink-2">#{idx + 1}</span>
-                  {splitLines.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSplitLines((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
-                      }
-                      aria-label={t('admin.removeSplitLine')}
-                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-danger hover:bg-danger-soft"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    aria-label={`${t('admin.identityNameLabel')} #${idx + 1}`}
-                    placeholder={t('admin.identityNameLabel')}
-                    value={line.name}
-                    onChange={(e) =>
-                      setSplitLines((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
-                      )
-                    }
-                    className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
-                  />
-                  <input
-                    type="text"
-                    aria-label={`${t('admin.identityVariantLabel')} #${idx + 1}`}
-                    placeholder={t('admin.identityVariantLabel')}
-                    value={line.variant}
-                    onChange={(e) =>
-                      setSplitLines((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, variant: e.target.value } : row
-                        )
-                      )
-                    }
-                    className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    aria-label={`${t('admin.shelfPriceLabel')} #${idx + 1}`}
-                    placeholder={t('admin.shelfPriceLabel')}
-                    value={line.shelfAmount}
-                    onChange={(e) =>
-                      setSplitLines((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, shelfAmount: e.target.value } : row
-                        )
-                      )
-                    }
-                    className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
-                  />
-                  <input
-                    type="text"
-                    aria-label={`${t('admin.identitySizeLabel')} #${idx + 1}`}
-                    placeholder={t('admin.identitySizeLabel')}
-                    value={line.sizeRaw}
-                    onChange={(e) =>
-                      setSplitLines((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, sizeRaw: e.target.value } : row
-                        )
-                      )
-                    }
-                    className="min-h-[44px] rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleSplitSubmit}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
-          >
-            {t('admin.actionSplit')}
-          </button>
-        </div>
+        <SplitLinesEditor
+          splitLines={splitLines}
+          onChange={setSplitLines}
+          onAddLine={() => setSplitLines((prev) => [...prev, makeDefaultSplitLine(detail)])}
+          onSubmit={handleSplitSubmit}
+          isPending={isPending}
+        />
       ) : null}
 
       {mode === 'reject' ? (

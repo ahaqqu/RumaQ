@@ -1,5 +1,9 @@
 export { CategoryDecisionPanel, type CategoryDecisionPanelProps } from './CategoryDecisionPanel'
 export {
+  CompactBulkApproveTable,
+  type CompactBulkApproveTableProps,
+} from './CompactBulkApproveTable'
+export {
   ExtractionDecisionPanel,
   type ExtractionDecisionPanelProps,
 } from './ExtractionDecisionPanel'
@@ -13,3 +17,10 @@ export {
   type LivePublicationPreviewCardProps,
   type PublicationAndOpsPanelProps,
 } from './PublicationAndOpsPanel'
+export {
+  SplitLinesEditor,
+  SuggestedSkuSplitCard,
+  type SplitLineDraft,
+  type SplitLinesEditorProps,
+  type SuggestedSkuSplitCardProps,
+} from './SuggestedSkuSplitCard'

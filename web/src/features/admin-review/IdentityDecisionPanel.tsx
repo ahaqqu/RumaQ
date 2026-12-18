@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ExternalLink, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, ExternalLink, ScanEye, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import type {
@@ -11,7 +11,19 @@ import type {
 import { cn } from '../../lib/cn'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { ManualProductImageCard } from './ManualProductImageCard'
-import { AppCardPhotoSlot, type ImagePreviewFit } from './ProductPhotoPreview'
+import {
+  AppCardPhotoSlot,
+  formatBrandMatchLabel,
+  type ImagePreviewFit,
+} from './ProductPhotoPreview'
+import {
+  SplitLinesEditor,
+  SuggestedSkuSplitCard,
+  buildSplitLinesPayload,
+  formatCanonicalSizeDisplay,
+  makeDefaultSplitLine,
+  type SplitLineDraft,
+} from './SuggestedSkuSplitCard'
 
 export interface IdentityDecisionPanelProps {
   detail: AdminTaskDetailDto
@@ -21,37 +33,56 @@ export interface IdentityDecisionPanelProps {
 
 function buildProductDraft(detail: AdminTaskDetailDto) {
   const split = detail.splitLineItem
+  const canon = split === null ? (detail.canonicalization ?? null) : null
   const item = detail.extractionItem
-  const sizeValue = split?.sizeValue ?? item?.sizeValue ?? null
-  const sizeUnit = split?.sizeUnit ?? item?.sizeUnit ?? null
-  const sizeRaw = split?.sizeRaw ?? item?.sizeRaw ?? null
+
+  if (split !== null) {
+    const sizeValue = split.sizeValue ?? null
+    const sizeUnit = split.sizeUnit ?? null
+    const sizeRaw = split.sizeRaw ?? null
+    return {
+      name: split.name,
+      brand: split.brand ?? '',
+      sizeLabel: sizeRaw ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, split.packCount) ?? '',
+      sizeValue: sizeValue !== null ? String(sizeValue) : '',
+      sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
+      packCount: String(split.packCount ?? 1),
+      packLabel: split.packLabel ?? '',
+      form: split.form ?? '',
+      variant: split.variant ?? '',
+    }
+  }
+
+  if (canon !== null) {
+    const sizeValue = canon.sizeValue ?? null
+    const sizeUnit = canon.sizeUnit ?? null
+    return {
+      name: canon.name,
+      brand: canon.brand ?? '',
+      sizeLabel:
+        canon.sizeLabel ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, canon.packCount) ?? '',
+      sizeValue: sizeValue !== null ? String(sizeValue) : '',
+      sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
+      packCount: String(canon.packCount ?? 1),
+      packLabel: canon.packLabel ?? '',
+      form: canon.form ?? '',
+      variant: canon.variant ?? '',
+    }
+  }
+
+  const sizeValue = item?.sizeValue ?? null
+  const sizeUnit = item?.sizeUnit ?? null
+  const sizeRaw = item?.sizeRaw ?? null
   return {
-    name: split?.name ?? item?.normalizedName ?? item?.rawName ?? '',
-    brand: split?.brand ?? item?.rawBrand ?? item?.normalizedBrand ?? '',
+    name: item?.normalizedName ?? item?.rawName ?? '',
+    brand: item?.rawBrand ?? item?.normalizedBrand ?? '',
     sizeLabel: sizeRaw ?? (sizeValue !== null && sizeUnit ? `${sizeValue} ${sizeUnit}` : ''),
     sizeValue: sizeValue !== null ? String(sizeValue) : '',
     sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
-    packCount: String(split?.packCount ?? item?.packCount ?? 1),
-    packLabel: split?.packLabel ?? item?.packLabel ?? '',
-    form: split?.form ?? item?.form ?? '',
-    variant: split?.variant ?? item?.variant ?? '',
-  }
-}
-
-function formatBrandMatchLabel(
-  status: AdminImageCandidateDto['brandMatchStatus'],
-  t: (key: string) => string
-): { label: string; toneClass: string } {
-  switch (status) {
-    case 'matched':
-      return { label: t('admin.brandMatchMatched'), toneClass: 'bg-emerald-soft text-emerald-ink' }
-    case 'mismatch':
-      return { label: t('admin.brandMatchMismatch'), toneClass: 'bg-danger-soft text-danger' }
-    case 'unbranded_illustrative':
-      return { label: t('admin.brandMatchUnbranded'), toneClass: 'bg-gold-soft text-gold-ink' }
-    case 'unverified':
-    default:
-      return { label: t('admin.brandMatchUnverified'), toneClass: 'bg-warn-soft text-warn-ink' }
+    packCount: String(item?.packCount ?? 1),
+    packLabel: item?.packLabel ?? '',
+    form: item?.form ?? '',
+    variant: item?.variant ?? '',
   }
 }
 
@@ -90,6 +121,12 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
   const [showRejectBox, setShowRejectBox] = useState(false)
   const [imagePreviewFit, setImagePreviewFit] = useState<ImagePreviewFit>('app_card')
   const [inspectedImage, setInspectedImage] = useState<AdminImageCandidateDto | null>(null)
+  const [showSplitEditor, setShowSplitEditor] = useState(false)
+  const [splitLines, setSplitLines] = useState<SplitLineDraft[]>(() => [
+    makeDefaultSplitLine(detail),
+    makeDefaultSplitLine(detail),
+  ])
+  const [splitValidationError, setSplitValidationError] = useState<string | null>(null)
 
   if (taskKey !== mirroredKey) {
     setMirroredKey(taskKey)
@@ -104,6 +141,23 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
     setShowRejectBox(false)
     setImagePreviewFit('app_card')
     setInspectedImage(null)
+    setShowSplitEditor(false)
+    setSplitLines([makeDefaultSplitLine(detail), makeDefaultSplitLine(detail)])
+    setSplitValidationError(null)
+  }
+
+  const handleSplitSubmit = () => {
+    setSplitValidationError(null)
+    const result = buildSplitLinesPayload(splitLines)
+    if (!result.ok) {
+      setSplitValidationError(result.error)
+      return
+    }
+    onSubmit({
+      decision: 'split_tile',
+      expectedVersion: detail.task.version,
+      lines: result.lines,
+    })
   }
 
   const topImageCandidates = detail.imageCandidates.slice(0, 3)
@@ -160,6 +214,48 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
 
   return (
     <div className="space-y-5 border-t border-line pt-4">
+      <SuggestedSkuSplitCard
+        detail={detail}
+        isPending={isPending}
+        onApplyOneClick={(lines) => {
+          setSplitValidationError(null)
+          onSubmit({
+            decision: 'split_tile',
+            expectedVersion: detail.task.version,
+            lines,
+          })
+        }}
+        onEditInSplitForm={(drafts) => {
+          setSplitValidationError(null)
+          setSplitLines(drafts)
+          setShowSplitEditor(true)
+        }}
+      />
+
+      {showSplitEditor ? (
+        <div className="space-y-2">
+          {splitValidationError ? (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+            >
+              {splitValidationError}
+            </p>
+          ) : null}
+          <SplitLinesEditor
+            splitLines={splitLines}
+            onChange={setSplitLines}
+            onAddLine={() => setSplitLines((prev) => [...prev, makeDefaultSplitLine(detail)])}
+            onSubmit={handleSplitSubmit}
+            onCancel={() => {
+              setShowSplitEditor(false)
+              setSplitValidationError(null)
+            }}
+            isPending={isPending}
+          />
+        </div>
+      ) : null}
+
       {/* 1. Ranked pg_trgm Candidates */}
       {detail.identityCandidates.length > 0 ? (
         <div className="space-y-2.5">
@@ -257,9 +353,32 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
 
       {/* 2. Create & Approve Product + D3 Inline Category + D2 Image Candidates */}
       <div className="space-y-4 rounded-xl border border-line-2 bg-surface-2/40 p-3">
-        <h3 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
-          {t('admin.identityCreateHeading')}
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
+            {t('admin.identityCreateHeading')}
+          </h3>
+          {detail.canonicalization && !detail.splitLineItem ? (
+            <span
+              data-testid="canonical-prefill-badge"
+              className="rounded-md bg-emerald-soft px-2 py-0.5 text-[11px] font-bold text-emerald-ink"
+            >
+              {t('admin.canonicalPrefillBadge')}
+            </span>
+          ) : null}
+        </div>
+
+        {detail.extractionItem ? (
+          <div
+            data-testid="identity-raw-ocr-comparison"
+            className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink-2"
+          >
+            <span className="font-bold text-ink">{t('admin.rawOcrProofLabel')}: </span>
+            <span className="font-mono">{detail.extractionItem.rawName}</span>
+            {detail.extractionItem.sizeRaw ? (
+              <span className="font-mono text-ink-3"> · {detail.extractionItem.sizeRaw}</span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <label className="block space-y-1 text-xs sm:col-span-2">
@@ -355,9 +474,20 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
 
         {/* D3 Inline Category Confirmation */}
         <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
-            {t('admin.inlineCategoryHeading')}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
+              {t('admin.inlineCategoryHeading')}
+            </p>
+            {suggestion?.inputModality === 'text_and_crop' ? (
+              <span
+                data-testid="identity-category-multimodal-badge"
+                className="inline-flex items-center gap-1 rounded-md bg-gold-soft px-2 py-0.5 text-[11px] font-bold text-gold-ink"
+              >
+                <ScanEye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('admin.multimodalCropBadge')}</span>
+              </span>
+            ) : null}
+          </div>
 
           {suggestion && !hasHighConfSuggestion ? (
             <p className="rounded-lg bg-warn-soft px-2.5 py-1.5 text-xs font-semibold text-warn-ink">
@@ -517,7 +647,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
                     >
                       <AppCardPhotoSlot
                         url={img.url}
-                        alt={img.attribution}
+                        alt={img.attribution || img.source}
                         imageKind={img.imageKind}
                         fit={imagePreviewFit}
                         onInspect={img.url ? () => setInspectedImage(img) : undefined}

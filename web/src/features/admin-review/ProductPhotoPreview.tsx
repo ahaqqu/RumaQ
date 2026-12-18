@@ -3,6 +3,24 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 
 export type ImagePreviewFit = 'app_card' | 'full_photo'
+export type BrandMatchStatus = 'matched' | 'unverified' | 'mismatch' | 'unbranded_illustrative'
+
+export function formatBrandMatchLabel(
+  status: BrandMatchStatus,
+  t: (key: string) => string
+): { label: string; toneClass: string } {
+  switch (status) {
+    case 'matched':
+      return { label: t('admin.brandMatchMatched'), toneClass: 'bg-emerald-soft text-emerald-ink' }
+    case 'mismatch':
+      return { label: t('admin.brandMatchMismatch'), toneClass: 'bg-danger-soft text-danger' }
+    case 'unbranded_illustrative':
+      return { label: t('admin.brandMatchUnbranded'), toneClass: 'bg-gold-soft text-gold-ink' }
+    case 'unverified':
+    default:
+      return { label: t('admin.brandMatchUnverified'), toneClass: 'bg-warn-soft text-warn-ink' }
+  }
+}
 
 export interface AppCardPhotoSlotProps {
   url: string | null | undefined

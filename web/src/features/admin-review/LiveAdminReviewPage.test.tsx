@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { createI18nInstance } from '../../i18n'
 import type {
+  AdminCompactQueueDto,
   AdminReviewQueuesDto,
   AdminRevisionReportDto,
   AdminTaskDetailDto,
@@ -1810,10 +1811,143 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     ).toBeGreaterThanOrEqual(1)
   })
 
-  it('requires 2-step confirmation for bulk-accepting a revision and resets banner on revision switch', async () => {
+  it('retires blind whole-revision bulk-accept UI (OD2=A) and defaults to Siap Disetujui when cleanReady > 0, or Perlu Perhatian when cleanReady === 0', async () => {
     const base = makeBaseQueues()
-    let bulkAccepted = false
-    const bulkPosts: Array<{ url: string; body: string }> = []
+    const TASK_COMPACT_1 = '01930000-0000-7000-8000-000000008201'
+    const TASK_COMPACT_2 = '01930000-0000-7000-8000-000000008202'
+
+    const makeCompactQueue = (revId: string): AdminCompactQueueDto =>
+      revId === REV_ID
+        ? {
+            revisionId: REV_ID,
+            needsAttentionCount: 2,
+            counts: {
+              coverage: 0,
+              extraction: 1,
+              identity: 3,
+              category: 0,
+              publication: 0,
+              totalOpen: 4,
+            },
+            cleanReady: [
+              {
+                taskId: TASK_COMPACT_1,
+                subjectType: 'extraction_item',
+                subjectId: '01930000-0000-7000-8000-000000005201',
+                expectedVersion: 1,
+                pageNo: 1,
+                tileNo: 3,
+                sourceLine: 1,
+                brochurePage: {
+                  pageId: '01930000-0000-7000-8000-000000009001',
+                  pageNo: 1,
+                  sha256Hex: 'a'.repeat(64),
+                  publicUrl: PAGE_SVG,
+                  mimeType: 'image/svg+xml',
+                },
+                evidenceBbox: [0.1, 0.2, 0.4, 0.5],
+                rawName: 'BANGO KECAP MANIS PCH 520ML',
+                canonical: {
+                  brand: 'Bango',
+                  name: 'Kecap Manis',
+                  variant: null,
+                  sizeValue: 520,
+                  sizeUnit: 'ml',
+                  packCount: 1,
+                  sizeLabel: '520 ml',
+                  packLabel: 'Pouch',
+                  form: null,
+                },
+                prices: [{ basis: 'shelf', amount: 21900, perUnitBasis: null }],
+                referenceAmount: 27900,
+                memberRequired: false,
+                recommendedAction: 'create_and_approve_product',
+                recommendedProduct: null,
+                recommendedImageCandidateId: IMG_CAND_1,
+                imageCandidates: [
+                  {
+                    id: IMG_CAND_1,
+                    sha256Hex: 'c'.repeat(64),
+                    url: PAGE_SVG,
+                    brandMatchStatus: 'matched',
+                    imageKind: 'exact_packshot',
+                    source: 'open_food_facts',
+                    width: 400,
+                    height: 400,
+                  },
+                ],
+                recommendedCategorySlug: 'bumbu-masak',
+                categoryConfidence: 0.96,
+                categoryInputModality: 'text_and_crop',
+                cleanReadyReasons: ['C1_ACCEPTED', 'C2_CANONICAL_SINGLE'],
+              },
+              {
+                taskId: TASK_COMPACT_2,
+                subjectType: 'extraction_item',
+                subjectId: '01930000-0000-7000-8000-000000005202',
+                expectedVersion: 2,
+                pageNo: 2,
+                tileNo: 7,
+                sourceLine: 1,
+                brochurePage: {
+                  pageId: '01930000-0000-7000-8000-000000009002',
+                  pageNo: 2,
+                  sha256Hex: 'b'.repeat(64),
+                  publicUrl: PAGE_SVG,
+                  mimeType: 'image/svg+xml',
+                },
+                evidenceBbox: [0.2, 0.2, 0.6, 0.6],
+                rawName: 'SANIA MINYAK GORENG PCH 2L',
+                canonical: {
+                  brand: 'Sania',
+                  name: 'Minyak Goreng',
+                  variant: null,
+                  sizeValue: 2000,
+                  sizeUnit: 'ml',
+                  packCount: 1,
+                  sizeLabel: '2 L',
+                  packLabel: 'Pouch',
+                  form: null,
+                },
+                prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: null }],
+                referenceAmount: null,
+                memberRequired: false,
+                recommendedAction: 'attach_existing_product',
+                recommendedProduct: {
+                  id: PROD_EXISTING_ID,
+                  name: 'Minyak Goreng',
+                  brand: 'Sania',
+                  sizeLabel: '2 L',
+                  packLabel: 'Pouch',
+                  variant: null,
+                  form: null,
+                  categorySlug: 'minyak-goreng',
+                  imageSha256Hex: 'e'.repeat(64),
+                  imageUrl: PAGE_SVG,
+                  similarity: 0.96,
+                },
+                recommendedImageCandidateId: null,
+                imageCandidates: [],
+                recommendedCategorySlug: 'minyak-goreng',
+                categoryConfidence: 0.94,
+                categoryInputModality: 'text_only',
+                cleanReadyReasons: ['C3_CLEAN_ATTACH'],
+              },
+            ],
+          }
+        : {
+            revisionId: REV_2_ID,
+            needsAttentionCount: 1,
+            counts: {
+              coverage: 0,
+              extraction: 1,
+              identity: 0,
+              category: 0,
+              publication: 0,
+              totalOpen: 1,
+            },
+            cleanReady: [],
+          }
 
     vi.stubGlobal(
       'fetch',
@@ -1825,37 +1959,21 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             { status: 200, headers: { 'content-type': 'application/json' } }
           )
         }
+        if (url.startsWith(`/api/admin/review/revisions/${REV_ID}/compact-queue`)) {
+          return new Response(JSON.stringify(makeCompactQueue(REV_ID)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith(`/api/admin/review/revisions/${REV_2_ID}/compact-queue`)) {
+          return new Response(JSON.stringify(makeCompactQueue(REV_2_ID)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
         if (url.startsWith('/api/admin/review/queues')) {
           const parsed = new URL(url, 'http://localhost')
           const q = parsed.searchParams.get('queue')
-          const revisionId = parsed.searchParams.get('revisionId')
-          if (revisionId === REV_2_ID) {
-            const counts = bulkAccepted
-              ? {
-                  coverage: 0,
-                  extraction: 0,
-                  identity: 0,
-                  category: 0,
-                  publication: 0,
-                  totalOpen: 0,
-                }
-              : {
-                  coverage: 0,
-                  extraction: 1,
-                  identity: 0,
-                  category: 0,
-                  publication: 0,
-                  totalOpen: 1,
-                }
-            return new Response(
-              JSON.stringify({
-                counts,
-                tasks: bulkAccepted || q !== 'extraction' ? [] : [base.tasks[0]],
-                revisions: base.revisions,
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } }
-            )
-          }
           return new Response(
             JSON.stringify({
               counts: base.counts,
@@ -1875,20 +1993,468 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             headers: { 'content-type': 'application/json' },
           })
         }
-        if (url === `/api/admin/review/revisions/${REV_2_ID}/bulk-accept`) {
-          bulkPosts.push({ url, body: String(init?.body ?? '') })
-          bulkAccepted = true
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    // 1. REV_ID has 2 Clean/Ready rows -> Siap Disetujui is default active tab, blind bulk-accept absent
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+
+    const compactTab = await screen.findByTestId('revision-tab-compact')
+    await waitFor(() => expect(compactTab).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.getByTestId('compact-ready-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('needs-attention-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('compact-bulk-approve-section')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-accept-revision-open')).toBeNull()
+    expect(screen.queryByText(/Terima semua tugas revisi ini/i)).toBeNull()
+
+    // Check compact row rendering: canonical SKU, muted OCR, Produk Baru vs Tautkan ke Produk Ada, multimodal badge
+    expect(screen.getByText('Bango Kecap Manis')).toBeInTheDocument()
+    expect(screen.getByText(/OCR: BANGO KECAP MANIS PCH 520ML/)).toBeInTheDocument()
+    expect(screen.getByText('Produk Baru')).toBeInTheDocument()
+    expect(screen.getByText('Tautkan ke Produk Ada (96%)')).toBeInTheDocument()
+    expect(screen.getByTestId(`compact-multimodal-badge-${TASK_COMPACT_1}`)).toBeInTheDocument()
+
+    // Switch to Perlu Perhatian -> renders 5-queue workbench + Needs Attention chips
+    const workbenchTab = screen.getByTestId('revision-tab-workbench')
+    fireEvent.click(workbenchTab)
+    expect(workbenchTab).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('needs-attention-reasons')).toBeInTheDocument()
+    expect(
+      screen.getByTestId('needs-attention-chip-extraction_open_or_warnings')
+    ).toBeInTheDocument()
+
+    // Switch to REV_2_ID (cleanReady === 0) -> defaults to Perlu Perhatian
+    fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_2_ID } })
+    await waitFor(() =>
+      expect(screen.getByTestId('revision-tab-workbench')).toHaveAttribute('aria-selected', 'true')
+    )
+    expect(screen.getByTestId('compact-ready-count')).toHaveTextContent('0')
+    expect(screen.queryByTestId('bulk-accept-revision-open')).toBeNull()
+  })
+
+  it('supports Compact Bulk-Approve selection, photo switcher, modals, batch-approve with partial failure, and Periksa jump', async () => {
+    const base = makeBaseQueues()
+    const TASK_A = '01930000-0000-7000-8000-000000008301'
+    const TASK_B = '01930000-0000-7000-8000-000000008302'
+    const IMG_A1 = '01930000-0000-7000-8000-000000009301'
+    const IMG_A2 = '01930000-0000-7000-8000-000000009302'
+    let approvedTaskA = false
+    const postedBatchPayloads: unknown[] = []
+
+    const rowA: AdminCompactQueueDto['cleanReady'][number] = {
+      taskId: TASK_A,
+      subjectType: 'extraction_item',
+      subjectId: '01930000-0000-7000-8000-000000005301',
+      expectedVersion: 3,
+      pageNo: 4,
+      tileNo: 2,
+      sourceLine: 1,
+      brochurePage: {
+        pageId: '01930000-0000-7000-8000-000000009004',
+        pageNo: 4,
+        sha256Hex: 'a'.repeat(64),
+        publicUrl: PAGE_SVG,
+        mimeType: 'image/svg+xml',
+      },
+      evidenceBbox: [0.1, 0.1, 0.4, 0.4],
+      rawName: 'MAMY POKO PANTS BOY & GIRL L52',
+      canonical: {
+        brand: 'MamyPoko',
+        name: 'Pants Boy & Girl',
+        variant: 'L',
+        sizeValue: 52,
+        sizeUnit: 'pcs',
+        packCount: 1,
+        sizeLabel: '52 pcs',
+        packLabel: 'Bag',
+        form: 'Celana',
+      },
+      prices: [
+        { basis: 'shelf', amount: 129900, perUnitBasis: null },
+        { basis: 'member', amount: 119900, perUnitBasis: null },
+      ],
+      referenceAmount: 149900,
+      memberRequired: false,
+      recommendedAction: 'create_and_approve_product',
+      recommendedProduct: null,
+      recommendedImageCandidateId: IMG_A1,
+      imageCandidates: [
+        {
+          id: IMG_A1,
+          sha256Hex: 'c'.repeat(64),
+          url: PAGE_SVG,
+          brandMatchStatus: 'matched',
+          imageKind: 'exact_packshot',
+          source: 'open_food_facts',
+          width: 400,
+          height: 400,
+        },
+        {
+          id: IMG_A2,
+          sha256Hex: 'd'.repeat(64),
+          url: PAGE_SVG,
+          brandMatchStatus: 'unbranded_illustrative',
+          imageKind: 'illustrative_placeholder',
+          source: 'gemini_search_grounding',
+          width: 500,
+          height: 500,
+        },
+      ],
+      recommendedCategorySlug: 'minyak-goreng',
+      categoryConfidence: 0.91,
+      categoryInputModality: 'text_only',
+      cleanReadyReasons: ['C1_ACCEPTED'],
+    }
+
+    const rowB: AdminCompactQueueDto['cleanReady'][number] = {
+      ...rowA,
+      taskId: TASK_B,
+      subjectId: '01930000-0000-7000-8000-000000005302',
+      expectedVersion: 1,
+      pageNo: 5,
+      tileNo: 9,
+      rawName: 'INDOMIE MI GORENG 85G',
+      canonical: {
+        brand: 'Indomie',
+        name: 'Mi Goreng',
+        variant: 'Original',
+        sizeValue: 85,
+        sizeUnit: 'g',
+        packCount: 1,
+        sizeLabel: '85 g',
+        packLabel: 'Pack',
+        form: null,
+      },
+      prices: [{ basis: 'shelf', amount: 3100, perUnitBasis: null }],
+      referenceAmount: null,
+      recommendedImageCandidateId: IMG_CAND_1,
+      imageCandidates: [
+        {
+          id: IMG_CAND_1,
+          sha256Hex: 'e'.repeat(64),
+          url: PAGE_SVG,
+          brandMatchStatus: 'matched',
+          imageKind: 'exact_packshot',
+          source: 'open_food_facts',
+          width: 300,
+          height: 300,
+        },
+      ],
+    }
+
+    const taskBSummary: AdminReviewQueuesDto['tasks'][number] = {
+      id: TASK_B,
+      queue: 'identity',
+      subjectType: 'extraction_item',
+      subjectId: '01930000-0000-7000-8000-000000005302',
+      state: 'open',
+      version: 1,
+      createdAt: '2026-12-12T00:00:00.000Z',
+      summary: {
+        title: 'Indomie Mi Goreng',
+        subtitle: 'Page 5 · Tile 9',
+        campaignRevisionId: REV_ID,
+        storeSourceId: '01930000-0000-7000-8000-000000000301',
+        storeName: 'Superindo',
+        pageNo: 5,
+        tileNo: 9,
+        disposition: 'accepted',
+        reasonCode: null,
+        identityDisposition: 'new_product_requires_approval',
+        warnings: [],
+        suggestedCategorySlug: 'minyak-goreng',
+        suggestedCategoryConfidence: 0.91,
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith(`/api/admin/review/revisions/${REV_ID}/compact-queue`)) {
           return new Response(
             JSON.stringify({
-              revisionId: REV_2_ID,
-              extractionAccepted: 1,
-              extractionRejected: 0,
-              identityCreated: 1,
-              identityAttached: 0,
-              categoryDecided: 0,
-              skipped: [],
-              remainingOpen: 0,
+              revisionId: REV_ID,
+              cleanReady: approvedTaskA ? [rowB] : [rowA, rowB],
+              needsAttentionCount: 1,
+              counts: base.counts,
             }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/review/revisions/${REV_ID}/batch-approve`) {
+          const parsedBody = JSON.parse(String(init?.body ?? '{}'))
+          postedBatchPayloads.push(parsedBody)
+          approvedTaskA = true
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              approved: [
+                {
+                  taskId: TASK_A,
+                  decisionId: 'dec-a',
+                  productId: 'prod-a',
+                  action: 'created',
+                  offerAccepted: true,
+                },
+              ],
+              failed: [
+                {
+                  taskId: TASK_B,
+                  code: 'alias_conflict',
+                  message: 'Active alias already exists on another product',
+                },
+              ],
+              remainingCleanReady: 1,
+              remainingTotalOpen: 2,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          const allTasks = [...base.tasks, taskBSummary]
+          return new Response(
+            JSON.stringify({
+              counts: base.counts,
+              tasks: q ? allTasks.filter((t) => t.queue === q) : allTasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          if (id === TASK_B) {
+            const detailB = makeTaskDetail(TASK_ID_ID)
+            detailB.task.id = TASK_B
+            detailB.extractionItem!.rawName = 'INDOMIE MI GORENG 85G'
+            return new Response(JSON.stringify(detailB), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+
+    // Wait for compact table rows
+    expect(await screen.findByTestId(`compact-row-${TASK_A}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('compact-batch-action-bar')).toBeNull()
+
+    // Photo candidate switcher 1/2 -> cycles to 2/2 (IMG_A2)
+    const cycleBtn = screen.getByTestId(`compact-photo-cycle-${TASK_A}`)
+    expect(cycleBtn).toHaveTextContent('1/2')
+    fireEvent.click(cycleBtn)
+    expect(cycleBtn).toHaveTextContent('2/2')
+
+    // Brochure proof modal opens & closes
+    fireEvent.click(screen.getByTestId(`compact-brochure-proof-${TASK_A}`))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Bukti halaman penuh · P4·T2')
+    fireEvent.click(screen.getByRole('button', { name: /Tutup/i }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Product photo lightbox opens & closes
+    fireEvent.click(
+      screen.getByRole('button', { name: /Perbesar foto produk untuk MamyPoko Pants Boy & Girl/i })
+    )
+    expect(await screen.findByRole('dialog')).toHaveTextContent('500 × 500')
+    fireEvent.click(screen.getByRole('button', { name: /Tutup/i }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Select all on page -> Sticky Batch Action Bar appears
+    fireEvent.click(screen.getByTestId('compact-select-all'))
+    const actionBar = await screen.findByTestId('compact-batch-action-bar')
+    expect(actionBar).toHaveTextContent('Terpilih: 2 dari 2 produk bersih')
+
+    // Clear selection hides bar, then select all again and submit
+    fireEvent.click(screen.getByTestId('compact-batch-clear'))
+    expect(screen.queryByTestId('compact-batch-action-bar')).toBeNull()
+    fireEvent.click(screen.getByTestId('compact-select-all'))
+
+    fireEvent.click(screen.getByTestId('compact-batch-approve-submit'))
+
+    await waitFor(() => expect(postedBatchPayloads).toHaveLength(1))
+    expect(postedBatchPayloads[0]).toEqual({
+      items: [
+        {
+          taskId: TASK_A,
+          expectedVersion: 3,
+          selectedImageCandidateId: IMG_A2,
+          categorySlug: 'minyak-goreng',
+        },
+        {
+          taskId: TASK_B,
+          expectedVersion: 1,
+          selectedImageCandidateId: IMG_CAND_1,
+          categorySlug: 'minyak-goreng',
+        },
+      ],
+    })
+
+    // Summary banner + partial-failure banner + per-row failure + failed selection preserved
+    const summaryBanner = await screen.findByTestId('batch-approve-summary')
+    expect(summaryBanner).toHaveTextContent('1 disetujui (1 produk baru, 0 tertaut)')
+    const failBanner = screen.getByTestId('batch-approve-partial-failures')
+    expect(failBanner).toHaveTextContent('alias_conflict')
+    expect(screen.getByTestId(`compact-row-error-${TASK_B}`)).toHaveTextContent(
+      'Active alias already exists on another product'
+    )
+    expect((screen.getByTestId(`compact-select-${TASK_B}`) as HTMLInputElement).checked).toBe(true)
+
+    // Clicking "Periksa" on TASK_B jumps straight to TASK_B in Perlu Perhatian -> Identity workbench
+    fireEvent.click(screen.getByTestId(`compact-inspect-${TASK_B}`))
+    expect(screen.getByTestId('revision-tab-workbench')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /Identitas/i })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('identity-raw-ocr-comparison')).toHaveTextContent(
+      'INDOMIE MI GORENG 85G'
+    )
+  })
+
+  it('supports 1-click SKU split from Extraction & Identity tabs, missing-price guard, canonical pre-fill, and multimodal badge', async () => {
+    const base = makeBaseQueues()
+    const splitPosts: Array<{ url: string; body: unknown }> = []
+
+    const canonicalizationWithSplit: NonNullable<AdminTaskDetailDto['canonicalization']> = {
+      id: '01930000-0000-7000-8000-000000006201',
+      extractionItemId: '01930000-0000-7000-8000-000000005101',
+      providerCallId: '01930000-0000-7000-8000-000000006202',
+      promptVersionId: '01930000-0000-7000-8000-000000006203',
+      brand: 'MamyPoko',
+      name: 'Pants Boy & Girl',
+      variant: null,
+      sizeValue: null,
+      sizeUnit: null,
+      packCount: 1,
+      sizeLabel: null,
+      packLabel: 'Bag',
+      form: 'Celana',
+      isMultiSizeBundle: true,
+      suggestedSplitSkus: [
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'L',
+          sizeValue: 52,
+          sizeUnit: 'pcs',
+          packCount: 1,
+          packLabel: 'Bag',
+          form: 'Celana',
+          shelfPriceIdr: 129900,
+          memberPriceIdr: null,
+        },
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'XL',
+          sizeValue: 46,
+          sizeUnit: 'pcs',
+          packCount: 1,
+          packLabel: 'Bag',
+          form: 'Celana',
+          shelfPriceIdr: 129900,
+          memberPriceIdr: null,
+        },
+      ],
+      notes: 'Multi-size diaper bundle',
+      createdAt: '2026-12-12T00:00:00.000Z',
+    }
+
+    let missingPriceMode = false
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          return new Response(
+            JSON.stringify({
+              counts: base.counts,
+              tasks: q ? base.tasks.filter((t) => t.queue === q) : base.tasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          const detail = makeTaskDetail(id)
+          if (id === TASK_EXT_ID) {
+            detail.canonicalization = missingPriceMode
+              ? {
+                  ...canonicalizationWithSplit,
+                  suggestedSplitSkus: [
+                    canonicalizationWithSplit.suggestedSplitSkus[0],
+                    {
+                      ...canonicalizationWithSplit.suggestedSplitSkus[1],
+                      shelfPriceIdr: null,
+                      memberPriceIdr: null,
+                    },
+                  ],
+                }
+              : canonicalizationWithSplit
+          } else if (id === TASK_ID_ID) {
+            detail.canonicalization = {
+              ...canonicalizationWithSplit,
+              brand: 'Sania',
+              name: 'Minyak Goreng Premium',
+              variant: 'Refill',
+              sizeValue: 2000,
+              sizeUnit: 'ml',
+              packCount: 1,
+              sizeLabel: '2 L',
+              packLabel: 'Pouch',
+              form: 'Cair',
+              isMultiSizeBundle: false,
+            }
+            detail.categorySuggestion = {
+              ...detail.categorySuggestion!,
+              inputModality: 'text_and_crop',
+            }
+          } else if (id === TASK_CAT_ID) {
+            detail.categorySuggestion = {
+              ...detail.categorySuggestion!,
+              inputModality: 'text_and_crop',
+            }
+          }
+          return new Response(JSON.stringify(detail), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.endsWith('/extraction-decision') || url.endsWith('/identity-decision')) {
+          splitPosts.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
+          return new Response(
+            JSON.stringify({ decisionId: 'dec-split', disposition: 'accepted', createdOffers: [] }),
             { status: 200, headers: { 'content-type': 'application/json' } }
           )
         }
@@ -1898,38 +2464,74 @@ describe('LiveAdminReviewPage (P5-5)', () => {
 
     await renderLiveAdmin()
 
-    // Not shown before a specific revision is selected
-    await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')
-    expect(screen.queryByTestId('bulk-accept-revision-open')).toBeNull()
+    // 1. Extraction tab: 1-click SKU split applies cleanly
+    const splitCard = await screen.findByTestId('suggested-sku-split-card')
+    expect(splitCard).toHaveTextContent('Saran Pemisahan SKU (2 SKU konkret)')
+    fireEvent.click(screen.getByTestId('apply-suggested-split-btn'))
 
-    // Select REV_2_ID
-    fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_2_ID } })
-    const openBtn = await screen.findByTestId('bulk-accept-revision-open')
+    await waitFor(() => expect(splitPosts).toHaveLength(1))
+    expect(splitPosts[0].url).toContain(
+      `/api/admin/review/tasks/${TASK_EXT_ID}/extraction-decision`
+    )
+    expect(splitPosts[0].body).toMatchObject({
+      decision: 'split_tile',
+      expectedVersion: 2,
+      lines: [
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'L',
+          sizeValue: 52,
+          sizeUnit: 'pcs',
+        },
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'XL',
+          sizeValue: 46,
+          sizeUnit: 'pcs',
+        },
+      ],
+    })
 
-    // First click opens confirm panel without posting
-    fireEvent.click(openBtn)
-    const confirmPanel = await screen.findByTestId('bulk-accept-revision-confirm-panel')
-    expect(confirmPanel).toHaveTextContent('Promo Koran Superindo')
-    expect(bulkPosts).toHaveLength(0)
+    // 2. Identity tab: canonical pre-fill (instead of noisy normalizedName), raw OCR comparison, multimodal badge, and 1-click split + edit-first
+    fireEvent.click(screen.getByRole('tab', { name: /Identitas/i }))
+    expect(await screen.findByTestId('canonical-prefill-badge')).toBeInTheDocument()
+    expect(screen.getByTestId('identity-raw-ocr-comparison')).toHaveTextContent(
+      'SANIA MINYAK GORENG PCH 2L'
+    )
+    expect(screen.getByTestId('identity-category-multimodal-badge')).toBeInTheDocument()
+    expect((screen.getByLabelText(/Nama produk kanonik/i) as HTMLInputElement).value).toBe(
+      'Minyak Goreng Premium'
+    )
+    expect((screen.getByLabelText(/Bentuk produk/i) as HTMLInputElement).value).toBe('Cair')
 
-    // Cancel closes confirm panel without posting
-    fireEvent.click(within(confirmPanel).getByRole('button', { name: /Batal/i }))
-    expect(screen.queryByTestId('bulk-accept-revision-confirm-panel')).toBeNull()
-    expect(bulkPosts).toHaveLength(0)
+    // 1-click split from Identity tab posts to /identity-decision
+    fireEvent.click(screen.getByTestId('apply-suggested-split-btn'))
+    await waitFor(() => expect(splitPosts).toHaveLength(2))
+    expect(splitPosts[1].url).toContain(`/api/admin/review/tasks/${TASK_ID_ID}/identity-decision`)
 
-    // Confirm triggers POST and renders summary banner (even after totalOpen becomes 0)
-    fireEvent.click(screen.getByTestId('bulk-accept-revision-open'))
-    fireEvent.click(await screen.findByTestId('bulk-accept-revision-confirm'))
+    // "Ubah dulu di form pemisahan" opens pre-filled SplitLinesEditor
+    fireEvent.click(screen.getByTestId('edit-suggested-split-btn'))
+    await screen.findByTestId('split-lines-editor')
+    const splitRow0 = screen.getByTestId('split-line-row-0')
+    const splitRow1 = screen.getByTestId('split-line-row-1')
+    expect(within(splitRow0).getByDisplayValue('MamyPoko')).toBeInTheDocument()
+    expect(within(splitRow1).getByDisplayValue('XL')).toBeInTheDocument()
+    expect(within(splitRow0).getByDisplayValue('Celana')).toBeInTheDocument()
 
-    const resultBanner = await screen.findByTestId('bulk-accept-result')
-    expect(bulkPosts).toHaveLength(1)
-    expect(resultBanner).toHaveTextContent('Ekstraksi diterima: 1')
-    expect(resultBanner).toHaveTextContent('Produk baru dibuat: 1')
-    expect(resultBanner).toHaveTextContent('Sisa terbuka: 0')
+    // 3. Category tab: multimodal crop badge
+    fireEvent.click(screen.getByRole('tab', { name: /Kategori/i }))
+    expect(await screen.findByTestId('category-multimodal-badge')).toBeInTheDocument()
 
-    // Switching revision clears bulk result banner
-    fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_ID } })
-    await waitFor(() => expect(screen.queryByTestId('bulk-accept-result')).toBeNull())
+    // 4. Extraction tab with missing price disables 1-click button with clear note
+    missingPriceMode = true
+    fireEvent.click(screen.getByRole('tab', { name: /Ekstraksi/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Muat ulang antrean/i }))
+    await waitFor(() =>
+      expect(screen.getByTestId('suggested-split-missing-price-note')).toBeInTheDocument()
+    )
+    expect(screen.getByTestId('apply-suggested-split-btn')).toBeDisabled()
   })
 
   it('populates PublicationAndOpsPanel from revision fallback props when queue has zero tasks (detail === null)', async () => {

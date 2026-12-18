@@ -22,6 +22,22 @@ export type AdminPublicationPreviewDto = NonNullable<
 export type AdminImageCandidateDto = AdminTaskDetailDto['imageCandidates'][number]
 export type AdminIdentityCandidateDto = AdminTaskDetailDto['identityCandidates'][number]
 export type AdminAvailableCategoryDto = AdminTaskDetailDto['availableCategories'][number]
+export type AdminCanonicalizationDto = NonNullable<AdminTaskDetailDto['canonicalization']>
+export type AdminSuggestedSplitSkuDto = AdminCanonicalizationDto['suggestedSplitSkus'][number]
+
+export type AdminCompactQueueDto = JsonSuccessResponse<
+  '/api/admin/review/revisions/{revisionId}/compact-queue',
+  'get'
+>
+export type AdminCompactReviewRowDto = AdminCompactQueueDto['cleanReady'][number]
+export type AdminBatchApproveBody = JsonRequestBody<
+  '/api/admin/review/revisions/{revisionId}/batch-approve',
+  'post'
+>
+export type AdminBatchApproveResponse = JsonSuccessResponse<
+  '/api/admin/review/revisions/{revisionId}/batch-approve',
+  'post'
+>
 
 export type AdminExtractionDecisionBody = JsonRequestBody<
   '/api/admin/review/tasks/{taskId}/extraction-decision',
@@ -196,6 +212,26 @@ export function adminRevisionReportQueryOptions(revisionId: string) {
   })
 }
 
+export function adminCompactQueueQueryKey(revisionId: string, limit?: number) {
+  return ['admin', 'compact-queue', { revisionId, limit: limit ?? null }] as const
+}
+
+export function adminCompactQueueQueryOptions(revisionId: string, params?: { limit?: number }) {
+  return queryOptions<AdminCompactQueueDto>({
+    queryKey: adminCompactQueueQueryKey(revisionId, params?.limit),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/review/revisions/{revisionId}/compact-queue',
+        pathParams: { revisionId },
+        query: {
+          limit: params?.limit !== undefined ? String(params.limit) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
 export async function uploadManualProductImage(input: {
   productId: string
   file: File
@@ -262,6 +298,7 @@ export function useAdminInvalidate() {
   const queryClient = useQueryClient()
   return async (opts?: { taskId?: string; revisionId?: string }) => {
     await queryClient.invalidateQueries({ queryKey: ['admin', 'queues'] })
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'compact-queue'] })
     if (opts?.taskId) {
       await queryClient.invalidateQueries({ queryKey: adminTaskDetailQueryKey(opts.taskId) })
     }
@@ -391,6 +428,24 @@ export function useBulkAcceptRevisionMutation(revisionId: string | null | undefi
         path: '/api/admin/review/revisions/{revisionId}/bulk-accept',
         pathParams: { revisionId: revisionId ?? '' },
         body: body ?? {},
+      }),
+    onSuccess: async () => {
+      await invalidate({ revisionId: revisionId ?? undefined })
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'task'] })
+    },
+  })
+}
+
+export function useBatchApproveSelectedMutation(revisionId: string | null | undefined) {
+  const queryClient = useQueryClient()
+  const invalidate = useAdminInvalidate()
+  return useMutation<AdminBatchApproveResponse, ApiError, AdminBatchApproveBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/revisions/{revisionId}/batch-approve',
+        pathParams: { revisionId: revisionId ?? '' },
+        body,
       }),
     onSuccess: async () => {
       await invalidate({ revisionId: revisionId ?? undefined })

@@ -460,4 +460,491 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await expect(page.getByTestId('live-admin-provider-cost')).toContainText(/Unknown/i)
     await expect(page.getByTestId('live-admin-provider-cost')).not.toContainText(/\$0\.00/)
   })
+
+  test('Slice 932-4 Compact Bulk-Approve Table, 1-click SKU split, canonical pre-fill, and 0 axe critical/serious violations', async ({
+    page,
+  }) => {
+    const TASK_COMPACT_1 = '01930000-0000-7000-8000-000000008401'
+    const TASK_COMPACT_2 = '01930000-0000-7000-8000-000000008402'
+    const IMG_E2E_1 = '01930000-0000-7000-8000-000000009401'
+    const IMG_E2E_2 = '01930000-0000-7000-8000-000000009402'
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    await page.route('**/account/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009999',
+          email: 'admin@rumaq.test',
+          roles: ['admin'],
+        }),
+      })
+    })
+
+    let approvedFirst = false
+    let capturedBatchPayload: unknown = null
+
+    const compactRow1 = {
+      taskId: TASK_COMPACT_1,
+      subjectType: 'extraction_item',
+      subjectId: '01930000-0000-7000-8000-000000005401',
+      expectedVersion: 1,
+      pageNo: 1,
+      tileNo: 2,
+      sourceLine: 1,
+      brochurePage: {
+        pageId: '01930000-0000-7000-8000-000000009001',
+        pageNo: 1,
+        sha256Hex: 'a'.repeat(64),
+        publicUrl: PAGE_SVG,
+        mimeType: 'image/svg+xml',
+      },
+      evidenceBbox: [0.1, 0.2, 0.5, 0.6],
+      rawName: 'BANGO KECAP MANIS PCH 520ML',
+      canonical: {
+        brand: 'Bango',
+        name: 'Kecap Manis',
+        variant: null,
+        sizeValue: 520,
+        sizeUnit: 'ml',
+        packCount: 1,
+        sizeLabel: '520 ml',
+        packLabel: 'Pouch',
+        form: null,
+      },
+      prices: [{ basis: 'shelf', amount: 21900, perUnitBasis: null }],
+      referenceAmount: 27900,
+      memberRequired: false,
+      recommendedAction: 'create_and_approve_product',
+      recommendedProduct: null,
+      recommendedImageCandidateId: IMG_E2E_1,
+      imageCandidates: [
+        {
+          id: IMG_E2E_1,
+          sha256Hex: 'c'.repeat(64),
+          url: PAGE_SVG,
+          brandMatchStatus: 'matched',
+          imageKind: 'exact_packshot',
+          source: 'open_food_facts',
+          width: 400,
+          height: 400,
+        },
+        {
+          id: IMG_E2E_2,
+          sha256Hex: 'd'.repeat(64),
+          url: PAGE_SVG,
+          brandMatchStatus: 'unbranded_illustrative',
+          imageKind: 'illustrative_placeholder',
+          source: 'gemini_search_grounding',
+          width: 500,
+          height: 500,
+        },
+      ],
+      recommendedCategorySlug: 'bumbu-masak',
+      categoryConfidence: 0.96,
+      categoryInputModality: 'text_and_crop',
+      cleanReadyReasons: ['C1_ACCEPTED'],
+    }
+
+    const compactRow2 = {
+      ...compactRow1,
+      taskId: TASK_COMPACT_2,
+      subjectId: '01930000-0000-7000-8000-000000005402',
+      pageNo: 3,
+      tileNo: 4,
+      rawName: 'MAMY POKO PANTS L52',
+      canonical: {
+        brand: 'MamyPoko',
+        name: 'Pants Boy & Girl',
+        variant: 'L',
+        sizeValue: 52,
+        sizeUnit: 'pcs',
+        packCount: 1,
+        sizeLabel: '52 pcs',
+        packLabel: 'Bag',
+        form: 'Celana',
+      },
+      prices: [{ basis: 'shelf', amount: 129900, perUnitBasis: null }],
+      referenceAmount: null,
+      recommendedImageCandidateId: IMG_E2E_1,
+      imageCandidates: [compactRow1.imageCandidates[0]],
+      categoryInputModality: 'text_only',
+    }
+
+    const attentionTasks = [
+      {
+        id: TASK_ID_ID,
+        queue: 'identity',
+        subjectType: 'extraction_item',
+        subjectId: '01930000-0000-7000-8000-000000005002',
+        state: 'open',
+        version: 1,
+        createdAt: '2026-12-12T00:00:00.000Z',
+        summary: {
+          title: 'MamyPoko Pants Multi-Size',
+          subtitle: 'Page 4 · Tile 6',
+          campaignRevisionId: REV_ID,
+          storeSourceId: '01930000-0000-7000-8000-000000000301',
+          storeName: 'Superindo',
+          pageNo: 4,
+          tileNo: 6,
+          disposition: 'accepted',
+          reasonCode: null,
+          identityDisposition: 'multi_variant_quarantine',
+          warnings: [],
+          suggestedCategorySlug: 'minyak-goreng',
+          suggestedCategoryConfidence: 0.91,
+        },
+      },
+      {
+        id: TASK_COMPACT_2,
+        queue: 'identity',
+        subjectType: 'extraction_item',
+        subjectId: '01930000-0000-7000-8000-000000005402',
+        state: 'open',
+        version: 1,
+        createdAt: '2026-12-12T00:00:00.000Z',
+        summary: {
+          title: 'MamyPoko Pants Boy & Girl',
+          subtitle: 'Page 3 · Tile 4',
+          campaignRevisionId: REV_ID,
+          storeSourceId: '01930000-0000-7000-8000-000000000301',
+          storeName: 'Superindo',
+          pageNo: 3,
+          tileNo: 4,
+          disposition: 'accepted',
+          reasonCode: null,
+          identityDisposition: 'new_product_requires_approval',
+          warnings: [],
+          suggestedCategorySlug: 'bumbu-masak',
+          suggestedCategoryConfidence: 0.96,
+        },
+      },
+    ]
+
+    await page.route(`**/api/admin/review/revisions/${REV_ID}/compact-queue*`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revisionId: REV_ID,
+          cleanReady: approvedFirst ? [compactRow2] : [compactRow1, compactRow2],
+          needsAttentionCount: 1,
+          counts: {
+            coverage: 0,
+            extraction: 0,
+            identity: approvedFirst ? 2 : 3,
+            category: 0,
+            publication: 0,
+            totalOpen: approvedFirst ? 2 : 3,
+          },
+        }),
+      })
+    })
+
+    await page.route(`**/api/admin/review/revisions/${REV_ID}/batch-approve`, async (route) => {
+      capturedBatchPayload = route.request().postDataJSON()
+      approvedFirst = true
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revisionId: REV_ID,
+          approved: [
+            {
+              taskId: TASK_COMPACT_1,
+              decisionId: 'dec-e2e-1',
+              productId: 'prod-e2e-1',
+              action: 'created',
+              offerAccepted: true,
+            },
+          ],
+          failed: [
+            {
+              taskId: TASK_COMPACT_2,
+              code: 'alias_conflict',
+              message: 'Alias already claimed',
+            },
+          ],
+          remainingCleanReady: 1,
+          remainingTotalOpen: 2,
+        }),
+      })
+    })
+
+    await page.route('**/api/admin/review/queues*', async (route) => {
+      const url = new URL(route.request().url())
+      const queue = url.searchParams.get('queue')
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          counts: {
+            coverage: 0,
+            extraction: 0,
+            identity: 2,
+            category: 0,
+            publication: 0,
+            totalOpen: 2,
+          },
+          tasks: queue ? attentionTasks.filter((t) => t.queue === queue) : attentionTasks,
+          revisions: [
+            {
+              id: REV_ID,
+              campaignId: '01930000-0000-7000-8000-000000000401',
+              sourceCampaignRef: 'katalog-mingguan-superindo',
+              title: 'Katalog Mingguan Superindo',
+              storeSourceId: '01930000-0000-7000-8000-000000000301',
+              storeName: 'Superindo',
+              storeSourceVersion: 1,
+              coverageState: 'capturing',
+              version: 1,
+              pageCount: 13,
+              openTaskCount: 2,
+            },
+          ],
+        }),
+      })
+    })
+
+    await page.route('**/api/admin/review/tasks/*', async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.abort()
+        return
+      }
+      const taskId = route.request().url().split('/').pop()!
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          task: {
+            id: taskId,
+            queue: 'identity',
+            subjectType: 'extraction_item',
+            subjectId: '01930000-0000-7000-8000-000000005002',
+            state: 'open',
+            version: 1,
+          },
+          decisions: [],
+          campaignContext: {
+            campaignId: '01930000-0000-7000-8000-000000000401',
+            campaignRevisionId: REV_ID,
+            revisionNo: 1,
+            revisionVersion: 1,
+            coverageState: 'capturing',
+            discoveredPages: 13,
+            discoveredTiles: 163,
+            title: 'Katalog Mingguan Superindo',
+            validFrom: '2026-12-10',
+            validUntilInclusive: '2026-12-16',
+            storeSourceId: '01930000-0000-7000-8000-000000000301',
+            storeCode: 'superindo-jkt',
+            storeName: 'Superindo',
+            retailerId: '01930000-0000-7000-8000-000000000201',
+            retailerSlug: 'superindo',
+            retailerName: 'Superindo',
+            defaultRegionId: '01930000-0000-7000-8000-000000000101',
+          },
+          brochurePage: {
+            pageId: '01930000-0000-7000-8000-000000009001',
+            pageNo: 3,
+            sha256Hex: 'a'.repeat(64),
+            publicUrl: PAGE_SVG,
+            sourceUrl: 'https://www.superindo.co.id/promosi/promo-mingguan',
+            mimeType: 'image/svg+xml',
+            attribution: 'Superindo Indonesia',
+          },
+          rawExtraction: null,
+          sourceTile: {
+            id: '01930000-0000-7000-8000-000000005001',
+            campaignRevisionId: REV_ID,
+            pageId: '01930000-0000-7000-8000-000000009001',
+            tileNo: 4,
+            disposition: 'accepted',
+            reasonCode: null,
+            evidenceBbox: [0.1, 0.2, 0.5, 0.6],
+            decisionId: null,
+            decidedBy: null,
+          },
+          extractionItem: {
+            id: '01930000-0000-7000-8000-000000005402',
+            rawExtractionId: '01930000-0000-7000-8000-000000006001',
+            campaignPageId: '01930000-0000-7000-8000-000000009001',
+            tileNo: 4,
+            rawName: 'MAMY POKO PANTS BOY & GIRL BAG L52, XL46',
+            normalizedName: 'mamy poko pants noisy',
+            rawBrand: 'MAMY POKO',
+            normalizedBrand: 'mamy poko',
+            sizeRaw: '52 pcs',
+            sizeValue: 52,
+            sizeUnit: 'pcs',
+            packCount: 1,
+            packLabel: 'Bag',
+            form: 'Celana',
+            variant: 'L',
+            shelfPriceIdr: 129900,
+            originalPriceIdr: null,
+            memberPriceIdr: null,
+            validFrom: '2026-12-10',
+            validUntil: '2026-12-16',
+            expectedDisposition: 'accepted',
+            validatorWarnings: [],
+            identityDisposition: 'multi_variant_quarantine',
+            matchedProductId: null,
+            evidenceBbox: [0.1, 0.2, 0.5, 0.6],
+            payloadJson: {},
+          },
+          canonicalization: {
+            id: '01930000-0000-7000-8000-000000006401',
+            extractionItemId: '01930000-0000-7000-8000-000000005402',
+            providerCallId: '01930000-0000-7000-8000-000000006402',
+            promptVersionId: '01930000-0000-7000-8000-000000006403',
+            brand: 'MamyPoko',
+            name: 'Pants Boy & Girl',
+            variant: null,
+            sizeValue: null,
+            sizeUnit: null,
+            packCount: 1,
+            sizeLabel: null,
+            packLabel: 'Bag',
+            form: 'Celana',
+            isMultiSizeBundle: true,
+            suggestedSplitSkus: [
+              {
+                brand: 'MamyPoko',
+                name: 'Pants Boy & Girl',
+                variant: 'L',
+                sizeValue: 52,
+                sizeUnit: 'pcs',
+                packCount: 1,
+                packLabel: 'Bag',
+                form: 'Celana',
+                shelfPriceIdr: 129900,
+                memberPriceIdr: null,
+              },
+              {
+                brand: 'MamyPoko',
+                name: 'Pants Boy & Girl',
+                variant: 'XL',
+                sizeValue: 46,
+                sizeUnit: 'pcs',
+                packCount: 1,
+                packLabel: 'Bag',
+                form: 'Celana',
+                shelfPriceIdr: 129900,
+                memberPriceIdr: null,
+              },
+            ],
+            notes: null,
+            createdAt: '2026-12-12T00:00:00.000Z',
+          },
+          offer: null,
+          splitLineItem: null,
+          identityCandidates: [],
+          product: null,
+          categorySuggestion: {
+            id: '01930000-0000-7000-8000-000000009501',
+            taxonomyVersion: 'v0.4',
+            suggestedSlug: 'bumbu-masak',
+            confidence: 0.96,
+            lowConfidence: false,
+            probabilities: { 'bumbu-masak': 0.96 },
+            inputModality: 'text_and_crop',
+            status: 'pending',
+          },
+          imageCandidates: [
+            {
+              ...compactRow1.imageCandidates[0],
+              targetType: 'extraction_item',
+              productId: null,
+              extractionItemId: '01930000-0000-7000-8000-000000005402',
+              sourceUrl: 'https://world.openfoodfacts.org/product/1',
+              attribution: 'Open Food Facts',
+              sourceBrand: 'MamyPoko',
+              status: 'pending',
+            },
+          ],
+          availableCategories: [
+            {
+              taxonomyVersion: 'v0.4',
+              slug: 'bumbu-masak',
+              criteria: 'Seasonings',
+              displayOrder: 1,
+            },
+          ],
+          publicationBatch: null,
+        }),
+      })
+    })
+
+    await gotoWithLocale(page, `/admin/review?revisionId=${REV_ID}`, 'id')
+
+    // Top-level switcher defaults to Siap Disetujui (2) and blind bulk-accept button is absent
+    await expect(page.getByTestId('revision-tab-compact')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('bulk-accept-revision-open')).toHaveCount(0)
+    await expect(page.getByText('Bango Kecap Manis', { exact: true })).toBeVisible()
+    await expect(page.getByTestId(`compact-multimodal-badge-${TASK_COMPACT_1}`)).toBeVisible()
+
+    // Axe WCAG 2.2 AA check on Compact Bulk-Approve Table
+    const compactAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(
+      compactAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    ).toEqual([])
+
+    // Cycle photo candidate 1/2 -> 2/2, select all, and batch-approve
+    await page.getByTestId(`compact-photo-cycle-${TASK_COMPACT_1}`).click()
+    await expect(page.getByTestId(`compact-photo-cycle-${TASK_COMPACT_1}`)).toHaveText('2/2')
+
+    await page.getByTestId('compact-select-all').click()
+    await expect(page.getByTestId('compact-batch-action-bar')).toContainText(
+      'Terpilih: 2 dari 2 produk bersih'
+    )
+    await page.getByTestId('compact-batch-approve-submit').click()
+
+    await expect(page.getByTestId('batch-approve-summary')).toContainText(
+      '1 disetujui (1 produk baru, 0 tertaut)'
+    )
+    await expect(page.getByTestId('batch-approve-partial-failures')).toContainText('alias_conflict')
+    expect(capturedBatchPayload).toEqual({
+      items: [
+        {
+          taskId: TASK_COMPACT_1,
+          expectedVersion: 1,
+          selectedImageCandidateId: IMG_E2E_2,
+          categorySlug: 'bumbu-masak',
+        },
+        {
+          taskId: TASK_COMPACT_2,
+          expectedVersion: 1,
+          selectedImageCandidateId: IMG_E2E_1,
+          categorySlug: 'bumbu-masak',
+        },
+      ],
+    })
+
+    // Click "Periksa" to jump to TASK_COMPACT_2 in Perlu Perhatian workbench
+    await page.getByTestId(`compact-inspect-${TASK_COMPACT_2}`).click()
+    await expect(page.getByTestId('revision-tab-workbench')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await expect(page.getByTestId('needs-attention-reasons')).toBeVisible()
+    await expect(page.getByTestId('suggested-sku-split-card')).toContainText(
+      'Saran Pemisahan SKU (2 SKU konkret)'
+    )
+    await expect(page.getByTestId('identity-category-multimodal-badge')).toBeVisible()
+    await expect(page.getByLabel(/Nama produk kanonik/i)).toHaveValue('Pants Boy & Girl')
+
+    // Axe WCAG 2.2 AA check on Perlu Perhatian workbench with split suggestion card
+    const workbenchAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(
+      workbenchAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    ).toEqual([])
+  })
 })
