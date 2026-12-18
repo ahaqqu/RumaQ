@@ -312,9 +312,22 @@ export const queueTaskSummarySchema = v.object({
   }),
 })
 
+export const adminReviewRevisionSummarySchema = v.object({
+  id: v.string(),
+  campaignId: v.string(),
+  sourceCampaignRef: v.string(),
+  title: v.string(),
+  storeName: v.nullable(v.string()),
+  coverageState: v.string(),
+  version: v.number(),
+  pageCount: v.number(),
+  openTaskCount: v.number(),
+})
+
 export const reviewQueuesResponseSchema = v.object({
   counts: queueCountsSchema,
   tasks: v.array(queueTaskSummarySchema),
+  revisions: v.array(adminReviewRevisionSummarySchema),
 })
 
 const publicationDiffEntrySchema = v.object({

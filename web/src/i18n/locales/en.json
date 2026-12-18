@@ -337,6 +337,8 @@
     "acceptedOffersLabel": "Accepted offers",
     "exclusionsLabel": "Excluded products",
     "queueEmpty": "No tasks in this queue.",
+    "revisionFilterLabel": "Campaign revision",
+    "allRevisionsOption": "All revisions",
     "queueStateLabel": "Queue state",
     "stateOpen": "Open",
     "stateDecided": "Decided",

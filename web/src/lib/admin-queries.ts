@@ -14,6 +14,7 @@ export type AdminQueueState = NonNullable<AdminReviewQueuesQuery['state']>
 export type AdminReviewQueuesDto = JsonSuccessResponse<'/api/admin/review/queues', 'get'>
 export type AdminQueueCountsDto = AdminReviewQueuesDto['counts']
 export type AdminQueueTaskSummaryDto = AdminReviewQueuesDto['tasks'][number]
+export type AdminReviewRevisionSummaryDto = AdminReviewQueuesDto['revisions'][number]
 export type AdminTaskDetailDto = JsonSuccessResponse<'/api/admin/review/tasks/{taskId}', 'get'>
 export type AdminPublicationPreviewDto = NonNullable<
   AdminTaskDetailDto['publicationBatch']

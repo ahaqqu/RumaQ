@@ -1576,4 +1576,194 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(reopenCompleteRes.status).toBe(409)
     expect(((await reopenCompleteRes.json()) as { error: string }).error).toBe('conflict')
   })
+
+  test('GET /api/admin/review/queues?revisionId=<rev> scopes counts & tasks to that revision and lists recent revisions', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-rev-filter-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+
+    const campaignA = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `katalog-super-hemat-${newId()}`,
+      revisionManifest: { source: 'rev-a', pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      title: 'Katalog Super Hemat',
+    })
+    const pageA = await capturePage(db.app, storage, {
+      revisionId: campaignA.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7101),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/rev-a-p1.webp',
+      attribution: 'Official Promo',
+    })
+
+    const campaignB = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `promo-koran-${newId()}`,
+      revisionManifest: { source: 'rev-b', pages: 2 },
+      discoveredPages: 2,
+      discoveredTiles: 1,
+      title: 'Promo Koran',
+    })
+    const pageB1 = await capturePage(db.app, storage, {
+      revisionId: campaignB.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7102),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/rev-b-p1.webp',
+      attribution: 'Official Promo',
+    })
+    await capturePage(db.app, storage, {
+      revisionId: campaignB.revisionId,
+      pageNo: 2,
+      bytes: syntheticEvidenceBytes(7103),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/rev-b-p2.webp',
+      attribution: 'Official Promo',
+    })
+
+    const makeOcr = (itemName: string, expectedDisposition: 'accepted' | 'quarantined') => ({
+      printedPageValidity: {
+        rawText: '10 - 16 Des 2026',
+        validFrom: '2026-12-10',
+        validUntilInclusive: '2026-12-16',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: itemName,
+            brand: 'SANIA',
+            size: { raw: '2L', value: 2, unit: 'L' },
+            pack: 'pch',
+            form: 'liquid',
+            variant: 'refill',
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 34900, literalPriceText: '34.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition,
+            expectedReasonCode:
+              expectedDisposition === 'quarantined' ? 'unit_basis_conflict' : null,
+            notes: null,
+            evidenceBbox: [0.1, 0.1, 0.4, 0.4],
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    })
+
+    await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaignA.revisionId,
+      campaignPageId: pageA.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(makeOcr('ITEM REV A QUARANTINED', 'quarantined')),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaignB.revisionId,
+      campaignPageId: pageB1.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(makeOcr('ITEM REV B ACCEPTED', 'accepted')),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const scopedRes = await app.request(
+      `${ORIGIN}/api/admin/review/queues?revisionId=${campaignB.revisionId}&limit=200`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(scopedRes.status).toBe(200)
+    const scopedBody = (await scopedRes.json()) as {
+      counts: {
+        coverage: number
+        extraction: number
+        identity: number
+        category: number
+        publication: number
+        totalOpen: number
+      }
+      tasks: Array<{
+        id: string
+        queue: string
+        summary: { title: string; campaignRevisionId: string | null }
+      }>
+      revisions: Array<{
+        id: string
+        campaignId: string
+        sourceCampaignRef: string
+        title: string
+        storeName: string | null
+        coverageState: string
+        version: number
+        pageCount: number
+        openTaskCount: number
+      }>
+    }
+
+    // campaignB only had 1 accepted tile -> 0 extraction tasks, 1 identity task
+    expect(scopedBody.counts).toEqual({
+      coverage: 0,
+      extraction: 0,
+      identity: 1,
+      category: 0,
+      publication: 0,
+      totalOpen: 1,
+    })
+    expect(scopedBody.tasks.length).toBe(1)
+    expect(scopedBody.tasks[0]!.queue).toBe('identity')
+    expect(scopedBody.tasks[0]!.summary.campaignRevisionId).toBe(campaignB.revisionId)
+    expect(scopedBody.tasks[0]!.summary.title).toContain('ITEM REV B ACCEPTED')
+
+    const revAEntry = scopedBody.revisions.find((r) => r.id === campaignA.revisionId)
+    const revBEntry = scopedBody.revisions.find((r) => r.id === campaignB.revisionId)
+    expect(revAEntry).toMatchObject({
+      id: campaignA.revisionId,
+      title: 'Katalog Super Hemat',
+      pageCount: 1,
+      openTaskCount: 2,
+    })
+    expect(revBEntry).toMatchObject({
+      id: campaignB.revisionId,
+      title: 'Promo Koran',
+      pageCount: 2,
+      openTaskCount: 1,
+    })
+  })
 })

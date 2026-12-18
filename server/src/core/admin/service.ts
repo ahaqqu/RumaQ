@@ -100,11 +100,14 @@ import {
   findRawExtractionById,
   findSourceTileForExtractionItem,
   findSplitLineMetadata,
+  listAdminReviewRevisions,
   listHydratedIdentityCandidates,
   listPagesForRevision,
   queryAdminQueueTasks,
   queryCampaignRevisionQualityMetrics,
+  queryOpenReviewQueueCountsByRevision,
   queryRevisionExclusions,
+  type AdminReviewRevisionSummary,
   type AdminSql,
   type AdminTx,
   type QueueTaskSummaryRow,
@@ -205,12 +208,19 @@ export async function listAdminReviewQueues(
     revisionId?: string
     limit?: number
   }
-): Promise<{ counts: ReviewQueueCounts; tasks: QueueTaskSummaryRow[] }> {
-  const [counts, tasks] = await Promise.all([
-    listOpenReviewQueueCounts(sql),
+): Promise<{
+  counts: ReviewQueueCounts
+  tasks: QueueTaskSummaryRow[]
+  revisions: AdminReviewRevisionSummary[]
+}> {
+  const [counts, tasks, revisions] = await Promise.all([
+    input.revisionId
+      ? queryOpenReviewQueueCountsByRevision(sql, input.revisionId)
+      : listOpenReviewQueueCounts(sql),
     queryAdminQueueTasks(sql, input),
+    listAdminReviewRevisions(sql),
   ])
-  return { counts, tasks }
+  return { counts, tasks, revisions }
 }
 
 export async function getAdminReviewTaskDetail(

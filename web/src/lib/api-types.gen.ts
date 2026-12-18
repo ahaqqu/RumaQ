@@ -3555,6 +3555,17 @@ export interface operations {
                                 suggestedCategoryConfidence: number | null;
                             };
                         }[];
+                        revisions: {
+                            id: string;
+                            campaignId: string;
+                            sourceCampaignRef: string;
+                            title: string;
+                            storeName: string | null;
+                            coverageState: string;
+                            version: number;
+                            pageCount: number;
+                            openTaskCount: number;
+                        }[];
                     };
                 };
             };

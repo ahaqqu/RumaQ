@@ -148,6 +148,7 @@ export function adminRoutes({
             suggestedCategoryConfidence: t.suggestedCategoryConfidence,
           },
         })),
+        revisions: res.revisions,
       })
     }
   )
