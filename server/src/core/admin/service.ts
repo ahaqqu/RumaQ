@@ -24,6 +24,7 @@ import {
   updateSourceTileReview,
 } from '../campaigns'
 import {
+  InvalidCategorySlugError,
   attachSuggestionToProduct,
   findSuggestionByExtractionItem,
   findSuggestionByProduct,
@@ -40,6 +41,9 @@ import {
 import { findExtractionItemById, findExtractionItemByPageAndTile } from '../extractions'
 import { createProductAlias, evaluateItemMatch } from '../matching'
 import {
+  AcceptanceIncompleteError,
+  IllegalOfferTransitionError,
+  OfferVersionConflictError,
   acceptOfferVersion,
   attachProductToOfferVersion,
   countNonRejectedOffersForTile,
@@ -61,7 +65,13 @@ import {
   type PriceBasis,
   type ReferenceBasis,
 } from '../offers'
-import { listImageCandidates, selectProductImageCandidateTx } from '../product-images'
+import {
+  ImageCandidateAlreadyDecidedError,
+  ImageCandidateNotFoundError,
+  ProductImageCandidateMismatchError,
+  listImageCandidates,
+  selectProductImageCandidateTx,
+} from '../product-images'
 import { findProductById, insertProduct, lockProductForUpdate } from '../products'
 import {
   BatchNotFoundError,
@@ -2659,4 +2669,317 @@ export async function commitPublicationBatchAdmin(
   )
 
   return { ...result, version: nextVersion, decisionId }
+}
+
+// --- 8. Audited Bulk-Accept Revision ---
+
+export interface BulkAcceptSkippedTask {
+  taskId: string
+  queue: string
+  reason: string
+}
+
+export interface BulkAcceptRevisionResult {
+  revisionId: string
+  extractionAccepted: number
+  extractionRejected: number
+  identityCreated: number
+  identityAttached: number
+  categoryDecided: number
+  skipped: BulkAcceptSkippedTask[]
+  remainingOpen: number
+}
+
+function isExtractionBulkConflict(err: unknown): err is Error {
+  return (
+    err instanceof InvalidAdminInputError ||
+    err instanceof InvalidTaskSubjectError ||
+    err instanceof TaskVersionConflictError ||
+    err instanceof AcceptanceIncompleteError ||
+    err instanceof IllegalOfferTransitionError ||
+    err instanceof OfferVersionConflictError
+  )
+}
+
+function isIdentityBulkConflict(err: unknown): err is Error {
+  return (
+    err instanceof InvalidAdminInputError ||
+    err instanceof InvalidTaskSubjectError ||
+    err instanceof AliasConflictError ||
+    err instanceof TaskVersionConflictError ||
+    err instanceof ProductNotFoundError ||
+    err instanceof InvalidCategorySlugError ||
+    err instanceof AcceptanceIncompleteError ||
+    err instanceof IllegalOfferTransitionError ||
+    err instanceof OfferVersionConflictError ||
+    err instanceof ImageCandidateAlreadyDecidedError ||
+    err instanceof ImageCandidateNotFoundError ||
+    err instanceof ProductImageCandidateMismatchError
+  )
+}
+
+function isCategoryBulkConflict(err: unknown): err is Error {
+  return (
+    err instanceof ProductNotResolvedError ||
+    err instanceof InvalidAdminInputError ||
+    err instanceof InvalidTaskSubjectError ||
+    err instanceof TaskVersionConflictError ||
+    err instanceof InvalidCategorySlugError
+  )
+}
+
+/**
+ * Audited bulk-accept for a single campaign revision across open extraction,
+ * identity, and category tasks (capped at maxTasks <= 100 to stay well under
+ * nginx 60s timeout). Each item still executes through the existing atomic
+ * per-task decision services, followed by one summary audit_events row.
+ */
+export async function bulkAcceptRevisionAdmin(
+  sql: AdminSql,
+  input: { revisionId: string; actor: ReviewActor; maxTasks?: number }
+): Promise<BulkAcceptRevisionResult> {
+  const rev = await getCampaignRevision(sql, input.revisionId)
+  if (rev === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  if (rev.coverageState === 'complete') {
+    throw new RevisionAlreadyCompleteError(input.revisionId)
+  }
+
+  let budget = Math.max(1, Math.min(100, input.maxTasks ?? 100))
+  let extractionAccepted = 0
+  let extractionRejected = 0
+  let identityCreated = 0
+  let identityAttached = 0
+  let categoryDecided = 0
+  const skipped: BulkAcceptSkippedTask[] = []
+
+  // Pass 1: extraction
+  const extractionTasks = await queryAdminQueueTasks(sql, {
+    queue: 'extraction',
+    state: 'open',
+    revisionId: input.revisionId,
+    limit: Math.min(200, budget),
+  })
+  for (const task of extractionTasks) {
+    if (budget <= 0) break
+    if (task.subjectType !== 'source_tile') {
+      skipped.push({
+        taskId: task.id,
+        queue: 'extraction',
+        reason: `unsupported extraction subjectType '${task.subjectType}'`,
+      })
+      continue
+    }
+    try {
+      const [tile, pendingOffer] = await Promise.all([
+        findSourceTileById(sql, task.subjectId),
+        findLatestPendingOfferVersionForTile(sql, task.subjectId),
+      ])
+      if (pendingOffer === null) {
+        await decideExtractionTask(sql, {
+          taskId: task.id,
+          actor: input.actor,
+          body: {
+            decision: 'reject_tile',
+            expectedVersion: task.version,
+            reasonCode: tile?.reasonCode?.trim() || 'excluded_no_offer',
+          },
+        })
+        extractionRejected += 1
+      } else {
+        await decideExtractionTask(sql, {
+          taskId: task.id,
+          actor: input.actor,
+          body: {
+            decision: 'accept_tile',
+            expectedVersion: task.version,
+          },
+        })
+        extractionAccepted += 1
+      }
+      budget -= 1
+    } catch (err) {
+      if (isExtractionBulkConflict(err)) {
+        skipped.push({ taskId: task.id, queue: 'extraction', reason: err.message })
+      } else {
+        throw err
+      }
+    }
+  }
+
+  // Pass 2: identity
+  if (budget > 0) {
+    const identityTasks = await queryAdminQueueTasks(sql, {
+      queue: 'identity',
+      state: 'open',
+      revisionId: input.revisionId,
+      limit: Math.min(200, budget),
+    })
+    for (const task of identityTasks) {
+      if (budget <= 0) break
+      try {
+        const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
+        const pendingImages = detail.imageCandidates.filter((c) => c.status === 'pending')
+        const selectedImageCandidateId =
+          pendingImages.find(
+            (c) =>
+              c.brandMatchStatus === 'matched' || c.brandMatchStatus === 'unbranded_illustrative'
+          )?.id ?? pendingImages[0]?.id
+
+        const categoryDecision = detail.categorySuggestion?.suggestedSlug
+          ? {
+              action: 'accept_suggested' as const,
+              categorySlug: detail.categorySuggestion.suggestedSlug,
+            }
+          : { action: 'leave_uncategorized' as const }
+
+        const top = detail.identityCandidates[0]
+        if (
+          top &&
+          top.approved &&
+          top.blockingPassed &&
+          (top.trgmSimilarity >= 0.92 || (top.aliasSimilarity ?? 0) >= 0.92)
+        ) {
+          await decideIdentityTask(sql, {
+            taskId: task.id,
+            actor: input.actor,
+            body: {
+              decision: 'attach_existing_product',
+              expectedVersion: detail.task.version,
+              productId: top.productId,
+              createAlias: true,
+            },
+          })
+          identityAttached += 1
+          budget -= 1
+          continue
+        }
+
+        const split = detail.splitLineItem
+        const ext = detail.extractionItem
+        const name = (split ? split.name : ext?.normalizedName || ext?.rawName || '').trim()
+        if (!name) {
+          skipped.push({ taskId: task.id, queue: 'identity', reason: 'missing_product_name' })
+          continue
+        }
+        const brand =
+          (split ? split.brand : ext?.normalizedBrand || ext?.rawBrand || null)?.trim() || null
+        const src = split ?? ext
+        const sizeValue = src?.sizeValue ?? null
+        const sizeUnit = src?.sizeUnit ?? null
+        const sizeLabel =
+          src?.sizeRaw?.trim() ||
+          (sizeValue !== null && sizeUnit ? `${sizeValue} ${sizeUnit}` : null)
+        const product = {
+          name,
+          brand,
+          sizeValue,
+          sizeUnit,
+          sizeLabel,
+          packCount: src?.packCount ?? 1,
+          packLabel: src?.packLabel?.trim() || null,
+          form: src?.form?.trim() || null,
+          variant: src?.variant?.trim() || null,
+        }
+
+        await decideIdentityTask(sql, {
+          taskId: task.id,
+          actor: input.actor,
+          body: {
+            decision: 'create_and_approve_product',
+            expectedVersion: detail.task.version,
+            product,
+            createAlias: true,
+            ...(selectedImageCandidateId ? { selectedImageCandidateId } : {}),
+            categoryDecision,
+          },
+        })
+        identityCreated += 1
+        budget -= 1
+      } catch (err) {
+        if (isIdentityBulkConflict(err)) {
+          skipped.push({ taskId: task.id, queue: 'identity', reason: err.message })
+        } else {
+          throw err
+        }
+      }
+    }
+  }
+
+  // Pass 3: category
+  if (budget > 0) {
+    const categoryTasks = await queryAdminQueueTasks(sql, {
+      queue: 'category',
+      state: 'open',
+      revisionId: input.revisionId,
+      limit: Math.min(200, budget),
+    })
+    for (const task of categoryTasks) {
+      if (budget <= 0) break
+      try {
+        const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
+        if (detail.product === null) {
+          skipped.push({ taskId: task.id, queue: 'category', reason: 'unresolved_product' })
+          continue
+        }
+        if (detail.categorySuggestion?.suggestedSlug) {
+          await decideCategoryTask(sql, {
+            taskId: task.id,
+            actor: input.actor,
+            body: {
+              decision: 'set_category',
+              categorySlug: detail.categorySuggestion.suggestedSlug,
+              expectedVersion: detail.task.version,
+            },
+          })
+        } else {
+          await decideCategoryTask(sql, {
+            taskId: task.id,
+            actor: input.actor,
+            body: {
+              decision: 'leave_uncategorized',
+              expectedVersion: detail.task.version,
+            },
+          })
+        }
+        categoryDecided += 1
+        budget -= 1
+      } catch (err) {
+        if (isCategoryBulkConflict(err)) {
+          skipped.push({ taskId: task.id, queue: 'category', reason: err.message })
+        } else {
+          throw err
+        }
+      }
+    }
+  }
+
+  const remainingOpen = (await queryOpenReviewQueueCountsByRevision(sql, input.revisionId))
+    .totalOpen
+
+  const result: BulkAcceptRevisionResult = {
+    revisionId: input.revisionId,
+    extractionAccepted,
+    extractionRejected,
+    identityCreated,
+    identityAttached,
+    categoryDecided,
+    skipped,
+    remainingOpen,
+  }
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      await insertAuditEvent(tx2, {
+        action: 'review.revision_bulk_accept',
+        subjectType: 'campaign_revision',
+        subjectId: input.revisionId,
+        requestId: input.actor.requestId,
+        after: result,
+      })
+    })
+  )
+
+  return result
 }

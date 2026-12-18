@@ -10915,6 +10915,9 @@
                           "title": {
                             "type": "string"
                           },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
                           "storeName": {
                             "anyOf": [
                               {
@@ -10924,6 +10927,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "storeSourceVersion": {
+                            "type": "number"
                           },
                           "coverageState": {
                             "type": "string"
@@ -10943,7 +10949,9 @@
                           "campaignId",
                           "sourceCampaignRef",
                           "title",
+                          "storeSourceId",
                           "storeName",
+                          "storeSourceVersion",
                           "coverageState",
                           "version",
                           "pageCount",
@@ -15462,6 +15470,298 @@
                     "additionalProperties": false
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/review/revisions/{revisionId}/bulk-accept": {
+      "post": {
+        "operationId": "postApiAdminReviewRevisionsByRevisionIdBulkAccept",
+        "description": "Audited bulk-accept across open extraction, identity, and category review tasks for a single campaign revision (capped at maxTasks <= 100 per call). Writes one summary private.audit_events row.",
+        "responses": {
+          "200": {
+            "description": "Bulk-accept pass summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revisionId": {
+                      "type": "string"
+                    },
+                    "extractionAccepted": {
+                      "type": "number"
+                    },
+                    "extractionRejected": {
+                      "type": "number"
+                    },
+                    "identityCreated": {
+                      "type": "number"
+                    },
+                    "identityAttached": {
+                      "type": "number"
+                    },
+                    "categoryDecided": {
+                      "type": "number"
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "taskId": {
+                            "type": "string"
+                          },
+                          "queue": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "taskId",
+                          "queue",
+                          "reason"
+                        ]
+                      }
+                    },
+                    "remainingOpen": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "revisionId",
+                    "extractionAccepted",
+                    "extractionRejected",
+                    "identityCreated",
+                    "identityAttached",
+                    "categoryDecided",
+                    "skipped",
+                    "remainingOpen"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revisionId or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required) or cross-origin mutation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campaign revision not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Campaign revision is already complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revisionId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "maxTasks": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
               }
             }
           }

@@ -518,6 +518,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/review/revisions/{revisionId}/bulk-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Audited bulk-accept across open extraction, identity, and category review tasks for a single campaign revision (capped at maxTasks <= 100 per call). Writes one summary private.audit_events row. */
+        post: operations["postApiAdminReviewRevisionsByRevisionIdBulkAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/campaigns/revisions/{revisionId}/complete": {
         parameters: {
             query?: never;
@@ -3560,7 +3577,9 @@ export interface operations {
                             campaignId: string;
                             sourceCampaignRef: string;
                             title: string;
+                            storeSourceId: string;
                             storeName: string | null;
+                            storeSourceVersion: number;
                             coverageState: string;
                             version: number;
                             pageCount: number;
@@ -4723,6 +4742,127 @@ export interface operations {
                 };
             };
             /** @description Optimistic version conflict or product not yet resolved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminReviewRevisionsByRevisionIdBulkAccept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    maxTasks?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Bulk-accept pass summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        extractionAccepted: number;
+                        extractionRejected: number;
+                        identityCreated: number;
+                        identityAttached: number;
+                        categoryDecided: number;
+                        skipped: {
+                            taskId: string;
+                            queue: string;
+                            reason: string;
+                        }[];
+                        remainingOpen: number;
+                    };
+                };
+            };
+            /** @description Invalid revisionId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision is already complete. */
             409: {
                 headers: {
                     [name: string]: unknown;

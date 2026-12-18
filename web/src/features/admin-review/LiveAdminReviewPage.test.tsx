@@ -143,7 +143,9 @@ function makeBaseQueues(): AdminReviewQueuesDto {
         campaignId: '01930000-0000-7000-8000-000000000401',
         sourceCampaignRef: 'katalog-super-hemat',
         title: 'Katalog Mingguan Superindo',
+        storeSourceId: '01930000-0000-7000-8000-000000000301',
         storeName: 'Superindo',
+        storeSourceVersion: 2,
         coverageState: 'capturing',
         version: 3,
         pageCount: 13,
@@ -154,9 +156,11 @@ function makeBaseQueues(): AdminReviewQueuesDto {
         campaignId: '01930000-0000-7000-8000-000000000402',
         sourceCampaignRef: 'promo-koran',
         title: 'Promo Koran Superindo',
+        storeSourceId: '01930000-0000-7000-8000-000000000301',
         storeName: 'Superindo',
+        storeSourceVersion: 5,
         coverageState: 'capturing',
-        version: 1,
+        version: 4,
         pageCount: 2,
         openTaskCount: 1,
       },
@@ -1804,5 +1808,212 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(
       (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
     ).toBeGreaterThanOrEqual(1)
+  })
+
+  it('requires 2-step confirmation for bulk-accepting a revision and resets banner on revision switch', async () => {
+    const base = makeBaseQueues()
+    let bulkAccepted = false
+    const bulkPosts: Array<{ url: string; body: string }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          const parsed = new URL(url, 'http://localhost')
+          const q = parsed.searchParams.get('queue')
+          const revisionId = parsed.searchParams.get('revisionId')
+          if (revisionId === REV_2_ID) {
+            const counts = bulkAccepted
+              ? {
+                  coverage: 0,
+                  extraction: 0,
+                  identity: 0,
+                  category: 0,
+                  publication: 0,
+                  totalOpen: 0,
+                }
+              : {
+                  coverage: 0,
+                  extraction: 1,
+                  identity: 0,
+                  category: 0,
+                  publication: 0,
+                  totalOpen: 1,
+                }
+            return new Response(
+              JSON.stringify({
+                counts,
+                tasks: bulkAccepted || q !== 'extraction' ? [] : [base.tasks[0]],
+                revisions: base.revisions,
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              counts: base.counts,
+              tasks: q ? base.tasks.filter((t) => t.queue === q) : base.tasks,
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (
+          url.startsWith('/api/admin/review/tasks/') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === `/api/admin/review/revisions/${REV_2_ID}/bulk-accept`) {
+          bulkPosts.push({ url, body: String(init?.body ?? '') })
+          bulkAccepted = true
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_2_ID,
+              extractionAccepted: 1,
+              extractionRejected: 0,
+              identityCreated: 1,
+              identityAttached: 0,
+              categoryDecided: 0,
+              skipped: [],
+              remainingOpen: 0,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    // Not shown before a specific revision is selected
+    await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')
+    expect(screen.queryByTestId('bulk-accept-revision-open')).toBeNull()
+
+    // Select REV_2_ID
+    fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_2_ID } })
+    const openBtn = await screen.findByTestId('bulk-accept-revision-open')
+
+    // First click opens confirm panel without posting
+    fireEvent.click(openBtn)
+    const confirmPanel = await screen.findByTestId('bulk-accept-revision-confirm-panel')
+    expect(confirmPanel).toHaveTextContent('Promo Koran Superindo')
+    expect(bulkPosts).toHaveLength(0)
+
+    // Cancel closes confirm panel without posting
+    fireEvent.click(within(confirmPanel).getByRole('button', { name: /Batal/i }))
+    expect(screen.queryByTestId('bulk-accept-revision-confirm-panel')).toBeNull()
+    expect(bulkPosts).toHaveLength(0)
+
+    // Confirm triggers POST and renders summary banner (even after totalOpen becomes 0)
+    fireEvent.click(screen.getByTestId('bulk-accept-revision-open'))
+    fireEvent.click(await screen.findByTestId('bulk-accept-revision-confirm'))
+
+    const resultBanner = await screen.findByTestId('bulk-accept-result')
+    expect(bulkPosts).toHaveLength(1)
+    expect(resultBanner).toHaveTextContent('Ekstraksi diterima: 1')
+    expect(resultBanner).toHaveTextContent('Produk baru dibuat: 1')
+    expect(resultBanner).toHaveTextContent('Sisa terbuka: 0')
+
+    // Switching revision clears bulk result banner
+    fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_ID } })
+    await waitFor(() => expect(screen.queryByTestId('bulk-accept-result')).toBeNull())
+  })
+
+  it('populates PublicationAndOpsPanel from revision fallback props when queue has zero tasks (detail === null)', async () => {
+    const base = makeBaseQueues()
+    const postedOps: Array<{ url: string; body: unknown }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(
+            JSON.stringify({
+              counts: {
+                coverage: 0,
+                extraction: 0,
+                identity: 0,
+                category: 0,
+                publication: 0,
+                totalOpen: 0,
+              },
+              tasks: [],
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/campaigns/revisions/${REV_2_ID}/complete`) {
+          postedOps.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_2_ID,
+              coverageState: 'complete',
+              version: 5,
+              decisionId: 'dec-1',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/api/admin/sources/01930000-0000-7000-8000-000000000301/visibility') {
+          postedOps.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
+          return new Response(
+            JSON.stringify({
+              storeSourceId: '01930000-0000-7000-8000-000000000301',
+              publicVisibility: 'public',
+              version: 6,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
+
+    expect(await screen.findByText(/Tidak ada tugas di antrean ini/i)).toBeInTheDocument()
+
+    // Fallback revision version (4) & source version (5) are mirrored even when detail === null
+    const revVerInput = screen.getByLabelText(/Revision expectedVersion/i) as HTMLInputElement
+    const srcVerInput = screen.getByLabelText(/Source visibility version/i) as HTMLInputElement
+    expect(revVerInput.value).toBe('4')
+    expect(srcVerInput.value).toBe('5')
+
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan revisi kampanye/i }))
+    await waitFor(() =>
+      expect(postedOps).toContainEqual({
+        url: `/api/admin/campaigns/revisions/${REV_2_ID}/complete`,
+        body: { expectedVersion: 4 },
+      })
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Tampilkan sumber \(public\)/i }))
+    await waitFor(() =>
+      expect(postedOps).toContainEqual({
+        url: '/api/admin/sources/01930000-0000-7000-8000-000000000301/visibility',
+        body: { publicVisibility: 'public', expectedVersion: 5 },
+      })
+    )
   })
 })

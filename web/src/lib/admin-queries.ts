@@ -66,6 +66,15 @@ export type AdminCompleteRevisionResponse = JsonSuccessResponse<
   'post'
 >
 
+export type AdminBulkAcceptRevisionBody = JsonRequestBody<
+  '/api/admin/review/revisions/{revisionId}/bulk-accept',
+  'post'
+>
+export type AdminBulkAcceptRevisionResponse = JsonSuccessResponse<
+  '/api/admin/review/revisions/{revisionId}/bulk-accept',
+  'post'
+>
+
 export type AdminDraftBatchBody = JsonRequestBody<'/api/admin/publication-batches', 'post'>
 export type AdminDraftBatchResponse = JsonSuccessResponse<'/api/admin/publication-batches', 'post'>
 export type AdminApproveBatchResponse = JsonSuccessResponse<
@@ -364,6 +373,28 @@ export function useCompleteRevisionMutation(taskId?: string | null) {
       }),
     onSuccess: async (_, vars) => {
       await invalidate({ taskId: taskId ?? undefined, revisionId: vars.revisionId })
+    },
+  })
+}
+
+export function useBulkAcceptRevisionMutation(revisionId: string | null | undefined) {
+  const queryClient = useQueryClient()
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminBulkAcceptRevisionResponse,
+    ApiError,
+    AdminBulkAcceptRevisionBody | undefined
+  >({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/revisions/{revisionId}/bulk-accept',
+        pathParams: { revisionId: revisionId ?? '' },
+        body: body ?? {},
+      }),
+    onSuccess: async () => {
+      await invalidate({ revisionId: revisionId ?? undefined })
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'task'] })
     },
   })
 }

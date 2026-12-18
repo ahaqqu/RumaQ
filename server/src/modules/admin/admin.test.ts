@@ -9,7 +9,7 @@ import {
 } from '../../../test-support/fake-oidc-issuer'
 import { makeSource, syntheticEvidenceBytes } from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity, grantPlatformRole } from '../../core/accounts'
-import { capturePage, registerCampaign } from '../../core/campaigns'
+import { capturePage, insertSourceTile, registerCampaign } from '../../core/campaigns'
 import { recordCategorySuggestion } from '../../core/categorization'
 import { ingestPageExtraction } from '../../core/extractions'
 import { ingestProductImageCandidate } from '../../core/product-images'
@@ -20,6 +20,7 @@ import {
   registerPipelineRelease,
   registerPromptVersion,
 } from '../../core/releases'
+import { openReviewTask } from '../../core/review'
 import { insertRun } from '../../core/runs'
 import { getStoreSource } from '../../core/sources'
 import { newId, validateManualProductImage } from '../../domain'
@@ -1762,8 +1763,337 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(revBEntry).toMatchObject({
       id: campaignB.revisionId,
       title: 'Promo Koran',
+      storeSourceId: source.storeSourceId,
+      storeSourceVersion: 1,
       pageCount: 2,
       openTaskCount: 1,
     })
+  })
+
+  test('POST /api/admin/review/revisions/:revisionId/bulk-accept resolves extraction, identity (create+attach), and category tasks with audit trail and 409 on complete revision', async () => {
+    const db = pgDb()
+    const bulkTag = newId().slice(0, 8)
+    const admin = await signInUser(db, `admin-bulk-${newId()}`, { admin: true })
+    const viewer = await signInUser(db, `viewer-bulk-${newId()}`, { admin: false })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+
+    // Seed an existing approved product (for attach_existing_product >= 0.92) + another approved product with low-confidence category task
+    const existingAttachProdId = newId()
+    await insertProduct(db.app, {
+      id: existingAttachProdId,
+      name: `Biskuit Cokelat Kelapa Panggang Klasik ${bulkTag} Pilihan`,
+      brand: 'RomaBulk',
+      normalizedName: `biskuit cokelat kelapa panggang klasik ${bulkTag} pilihan`,
+      normalizedBrand: 'romabulk',
+      sizeLabel: '150 g',
+      sizeValue: 150,
+      sizeUnit: 'g',
+      packCount: 1,
+      packLabel: 'pck',
+      categorySlug: 'snack',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    const uncategorizedProdId = newId()
+    await insertProduct(db.app, {
+      id: uncategorizedProdId,
+      name: `Kecap Manis Bulk ${bulkTag}`,
+      brand: 'BangoBulk',
+      normalizedName: `kecap manis bulk ${bulkTag}`,
+      normalizedBrand: 'bangobulk',
+      sizeLabel: '520 ml',
+      sizeValue: 520,
+      sizeUnit: 'ml',
+      packCount: 1,
+      packLabel: 'pouch',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `bulk-accept-${newId()}`,
+      revisionManifest: { source: 'bulk-accept', pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 4, // 3 priced tiles + 1 excluded no-offer tile
+      title: 'Promo Koran Bulk Test',
+      validDuring: { lower: '2026-12-03', upper: '2026-12-10' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7201),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://official.example.test/bulk-p1.webp',
+      attribution: 'Official Promo',
+    })
+
+    const ocrPayload = {
+      printedPageValidity: {
+        rawText: '3 - 9 Des 2026',
+        validFrom: '2026-12-03',
+        validUntilInclusive: '2026-12-09',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            // Tile 1: quarantined extraction -> Pass 1 accepts, Pass 2 creates product w/ photo + category
+            name: `SUSU UHT COKELAT BARU ${bulkTag}`,
+            brand: 'ULTRA',
+            size: { raw: '250ml', value: 250, unit: 'ml' },
+            pack: 'kotak',
+            form: 'liquid',
+            variant: 'cokelat',
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 6500, literalPriceText: '6.500', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'quarantined',
+            expectedReasonCode: 'unit_basis_conflict',
+            notes: null,
+          },
+          {
+            // Tile 2: accepted extraction, near-exact match to existingAttachProdId (>= 0.92 & blockingPassed, !exactIdentity) -> Pass 2 attaches
+            name: `Biskuit Cokelat Kelapa Panggang Klasik ${bulkTag}`,
+            brand: 'RomaBulk',
+            size: { raw: '150 g', value: 150, unit: 'g' },
+            pack: 'pck',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 9100, literalPriceText: '9.100', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            // Tile 3: accepted extraction, attached to uncategorizedProdId -> resolves pending category task in Pass 3
+            name: `Kecap Manis Bulk ${bulkTag}`,
+            brand: 'BangoBulk',
+            size: { raw: '520 ml', value: 520, unit: 'ml' },
+            pack: 'pouch',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 21900, literalPriceText: '21.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(ocrPayload),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 120,
+        outputTokens: 60,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    // Seed category + image candidate on Tile 1's extraction item, and low-confidence category task on Tile 3's extraction item
+    const item1Id = ingested.items[0]!.extractionItemId
+    const item3Id = ingested.items[2]!.extractionItemId
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: item1Id,
+      suggestedSlug: 'susu-uht',
+      confidence: 0.91,
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: item3Id,
+      suggestedSlug: 'saus-kecap',
+      confidence: 0.62, // < 0.80 opens revision-scoped extraction_item category task
+    })
+    const imgCand = await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: item1Id,
+      bytes: makeSyntheticPng(32, 32),
+      mimeType: 'image/png',
+      source: 'open_food_facts',
+      sourceUrl: 'https://off.example.test/susu-uht.png',
+      attribution: 'Open Food Facts',
+      sourceBrand: 'ULTRA',
+      brandMatchStatus: 'matched',
+      imageKind: 'exact_packshot',
+      width: 32,
+      height: 32,
+    })
+
+    // Tile 4: quarantined source_tile with NO offer (excluded non-grocery tile) -> Pass 1 rejects
+    const excludedTileId = newId()
+    await insertSourceTile(db.app, {
+      id: excludedTileId,
+      revisionId: campaign.revisionId,
+      pageId: page.pageId,
+      tileNo: 4,
+      disposition: 'quarantined',
+      reasonCode: 'non_grocery_service',
+    })
+    await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: excludedTileId,
+    })
+
+    // Auth / RBAC / CSRF checks
+    const unauthRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/bulk-accept`,
+      {
+        method: 'POST',
+        headers: { origin: ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }
+    )
+    expect(unauthRes.status).toBe(401)
+
+    const viewerRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/bulk-accept`,
+      {
+        method: 'POST',
+        headers: adminHeaders(viewer.token, true),
+        body: '{}',
+      }
+    )
+    expect(viewerRes.status).toBe(403)
+
+    const csrfRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/bulk-accept`,
+      {
+        method: 'POST',
+        headers: {
+          cookie: `${ADMIN_SESSION_COOKIE}=${admin.token}`,
+          origin: 'https://evil.invalid',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      }
+    )
+    expect(csrfRes.status).toBe(403)
+
+    // Execute bulk-accept
+    const bulkRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/bulk-accept`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: '{}',
+      }
+    )
+    expect(bulkRes.status).toBe(200)
+    const bulkBody = (await bulkRes.json()) as {
+      revisionId: string
+      extractionAccepted: number
+      extractionRejected: number
+      identityCreated: number
+      identityAttached: number
+      categoryDecided: number
+      skipped: Array<{ taskId: string; queue: string; reason: string }>
+      remainingOpen: number
+    }
+    expect(bulkBody).toEqual({
+      revisionId: campaign.revisionId,
+      extractionAccepted: 1,
+      extractionRejected: 1,
+      identityCreated: 1,
+      identityAttached: 1,
+      categoryDecided: 1,
+      skipped: [],
+      remainingOpen: 0,
+    })
+
+    // Verify created product received photo + category and uncategorizedProd received category
+    const item1ProdRows = await db.app`
+      select p.id, p.category_slug, p.image_sha256
+      from app.offer_versions ov
+      join app.products p on p.id = ov.product_id
+      where ov.campaign_revision_id = ${campaign.revisionId}::uuid
+        and p.normalized_name like '%susu uht cokelat%'`
+    expect(item1ProdRows.length).toBe(1)
+    expect((item1ProdRows[0] as { category_slug: string | null }).category_slug).toBe('susu-uht')
+    expect((item1ProdRows[0] as { image_sha256: Uint8Array | null }).image_sha256).not.toBeNull()
+    expect(imgCand.id).toBeDefined()
+
+    const uncatProdAfter = await findProductById(db.readonly, uncategorizedProdId)
+    expect(uncatProdAfter?.categorySlug).toBe('saus-kecap')
+
+    // Verify audit_events row written
+    const auditRows = await db.app`
+      select action, subject_type, subject_id, after
+      from private.audit_events
+      where action = 'review.revision_bulk_accept'
+        and subject_id = ${campaign.revisionId}::uuid`
+    expect(auditRows.length).toBe(1)
+    expect((auditRows[0] as { subject_type: string }).subject_type).toBe('campaign_revision')
+
+    // Complete revision & verify 409 on complete revision
+    const completeRes = await app.request(
+      `${ORIGIN}/api/admin/campaigns/revisions/${campaign.revisionId}/complete`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: 1 }),
+      }
+    )
+    expect(completeRes.status).toBe(200)
+
+    const completeBulkRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/bulk-accept`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: '{}',
+      }
+    )
+    expect(completeBulkRes.status).toBe(409)
   })
 })

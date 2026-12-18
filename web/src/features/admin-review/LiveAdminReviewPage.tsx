@@ -15,11 +15,13 @@ import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import {
   adminQueuesQueryOptions,
   adminTaskDetailQueryOptions,
+  useBulkAcceptRevisionMutation,
   useCategoryDecisionMutation,
   useExtractionDecisionMutation,
   useIdentityDecisionMutation,
   useLogReviewTimeMutation,
   useReopenTaskMutation,
+  type AdminBulkAcceptRevisionResponse,
   type AdminQueueState,
   type AdminReviewQueue,
 } from '../../lib/admin-queries'
@@ -95,6 +97,7 @@ function AdminReviewWorkbenchLive() {
   const tasks = queuesQuery.data?.tasks ?? []
   const counts = queuesQuery.data?.counts
   const revisions = queuesQuery.data?.revisions ?? []
+  const selectedRevision = revisions.find((r) => r.id === selectedRevisionId) ?? null
   const normalizedFilter = taskFilter.trim().toLowerCase()
   const filteredTasks = normalizedFilter
     ? tasks.filter((entry) => {
@@ -144,10 +147,20 @@ function AdminReviewWorkbenchLive() {
     setShowRawJson(false)
   }
 
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [bulkResult, setBulkResult] = useState<AdminBulkAcceptRevisionResponse | null>(null)
+  const [mirroredBulkRevisionId, setMirroredBulkRevisionId] = useState(selectedRevisionId)
+  if (selectedRevisionId !== mirroredBulkRevisionId) {
+    setMirroredBulkRevisionId(selectedRevisionId)
+    setBulkConfirmOpen(false)
+    setBulkResult(null)
+  }
+
   const extractionMutation = useExtractionDecisionMutation(activeTaskId, activeRevisionId)
   const identityMutation = useIdentityDecisionMutation(activeTaskId, activeRevisionId)
   const categoryMutation = useCategoryDecisionMutation(activeTaskId, activeRevisionId)
   const reopenMutation = useReopenTaskMutation(activeTaskId, activeRevisionId)
+  const bulkAcceptMutation = useBulkAcceptRevisionMutation(selectedRevisionId || null)
   const reviewTimeMutation = useLogReviewTimeMutation()
 
   const activeMutationError =
@@ -161,6 +174,17 @@ function AdminReviewWorkbenchLive() {
     identityMutation.reset()
     categoryMutation.reset()
     reopenMutation.reset()
+  }
+
+  const handleBulkAcceptConfirm = async () => {
+    if (!selectedRevision) return
+    try {
+      const res = await bulkAcceptMutation.mutateAsync({})
+      setBulkResult(res)
+      setBulkConfirmOpen(false)
+    } catch {
+      // Error surfaced on bulkAcceptMutation.error
+    }
   }
 
   const selectTask = (taskId: string) => {
@@ -368,6 +392,7 @@ function AdminReviewWorkbenchLive() {
               onChange={(e) => {
                 const nextRevisionId = e.target.value
                 resetTaskMutations()
+                bulkAcceptMutation.reset()
                 setSelectedRevisionId(nextRevisionId)
                 setTaskFilter('')
                 setSelectedTaskByQueue({})
@@ -421,8 +446,101 @@ function AdminReviewWorkbenchLive() {
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
+          {selectedRevision !== null && counts && counts.totalOpen > 0 ? (
+            <button
+              type="button"
+              data-testid="bulk-accept-revision-open"
+              onClick={() => {
+                bulkAcceptMutation.reset()
+                setBulkConfirmOpen(true)
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-berry bg-berry-soft px-3.5 text-xs font-bold text-berry-deep hover:bg-berry hover:text-white"
+            >
+              {t('admin.bulkAcceptButton')}
+            </button>
+          ) : null}
         </div>
       </div>
+
+      {selectedRevision !== null && counts && counts.totalOpen > 0 && bulkConfirmOpen ? (
+        <section
+          data-testid="bulk-accept-revision-confirm-panel"
+          className="space-y-3 rounded-2xl border border-berry/30 bg-berry-soft/30 p-4"
+        >
+          <div className="space-y-1">
+            <h2 className="font-display text-base font-bold text-ink">
+              {t('admin.bulkAcceptConfirmTitle')}
+            </h2>
+            <p className="text-xs font-semibold text-ink-2">
+              {t('admin.bulkAcceptConfirmBody', {
+                title: selectedRevision.title,
+                totalOpen: counts.totalOpen,
+                extraction: counts.extraction,
+                identity: counts.identity,
+                category: counts.category,
+              })}
+            </p>
+          </div>
+          {bulkAcceptMutation.error ? (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+            >
+              {bulkAcceptMutation.error.message}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="bulk-accept-revision-confirm"
+              disabled={bulkAcceptMutation.isPending}
+              onClick={() => void handleBulkAcceptConfirm()}
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+            >
+              {t('admin.bulkAcceptConfirmSubmit')}
+            </button>
+            <button
+              type="button"
+              disabled={bulkAcceptMutation.isPending}
+              onClick={() => {
+                setBulkConfirmOpen(false)
+                bulkAcceptMutation.reset()
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
+            >
+              {t('admin.bulkAcceptCancel')}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {bulkResult !== null ? (
+        <div
+          role="status"
+          data-testid="bulk-accept-result"
+          className="space-y-1 rounded-2xl border border-emerald-ink/25 bg-emerald-soft px-4 py-3 text-xs font-bold text-emerald-ink"
+        >
+          <p>
+            {t('admin.bulkAcceptResultSummary', {
+              extractionAccepted: bulkResult.extractionAccepted,
+              extractionRejected: bulkResult.extractionRejected,
+              identityCreated: bulkResult.identityCreated,
+              identityAttached: bulkResult.identityAttached,
+              categoryDecided: bulkResult.categoryDecided,
+              remainingOpen: bulkResult.remainingOpen,
+            })}
+          </p>
+          {bulkResult.skipped.length > 0 ? (
+            <ul className="list-disc pl-5 font-semibold text-warn-ink">
+              {bulkResult.skipped.map((entry) => (
+                <li key={entry.taskId}>
+                  {entry.queue} ({entry.taskId.slice(0, 8)}): {entry.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Main Queue Panel */}
       <div
@@ -821,6 +939,10 @@ function AdminReviewWorkbenchLive() {
         <PublicationAndOpsPanel
           detail={detail}
           fallbackRevisionId={selectedRevisionId || activeRevisionId}
+          fallbackRevisionVersion={selectedRevision?.version ?? null}
+          fallbackStoreSourceId={selectedRevision?.storeSourceId ?? null}
+          fallbackStoreSourceVersion={selectedRevision?.storeSourceVersion ?? null}
+          fallbackStoreName={selectedRevision?.storeName ?? null}
           onConflictReload={() => void detailQuery.refetch()}
         />
       </div>
