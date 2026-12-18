@@ -6,7 +6,12 @@ export type CostsTx = TransactionSql
 export type CostsSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
 
-export type ProviderCapability = 'ocr_extract' | 'categorize_decision' | 'image_search_grounding'
+export type ProviderCapability =
+  | 'ocr_extract'
+  | 'canonicalize_sku'
+  | 'categorize_decision'
+  | 'categorize_decision_multimodal'
+  | 'image_search_grounding'
 export type ProviderCallStatus = 'succeeded' | 'failed'
 export type ReviewQueue = 'coverage' | 'extraction' | 'identity' | 'category' | 'publication'
 

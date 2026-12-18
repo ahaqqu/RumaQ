@@ -45,10 +45,13 @@ export interface ProductAliasRow {
   createdAt: Date
 }
 
+export type IdentityMatchStage = 'raw_ocr' | 'canonicalized'
+
 export interface IdentityMatchCandidateRow {
   id: string
   extractionItemId: string
   candidateProductId: string
+  matchStage: IdentityMatchStage
   rank: number
   trgmSimilarity: number
   aliasSimilarity: number | null
@@ -263,6 +266,7 @@ export async function insertIdentityMatchCandidate(
     id: string
     extractionItemId: string
     candidateProductId: string
+    matchStage?: IdentityMatchStage
     rank: number
     trgmSimilarity: number
     aliasSimilarity: number | null
@@ -270,26 +274,29 @@ export async function insertIdentityMatchCandidate(
     blockingReasons: HardBlockReason[]
   }
 ): Promise<IdentityMatchCandidateRow> {
+  const matchStage = row.matchStage ?? 'raw_ocr'
   const rows = await sql`
     insert into app.identity_match_candidates (
-      id, extraction_item_id, candidate_product_id, rank,
+      id, extraction_item_id, candidate_product_id, match_stage, rank,
       trgm_similarity, alias_similarity, blocking_passed, blocking_reasons
     ) values (
       ${row.id}::uuid,
       ${row.extractionItemId}::uuid,
       ${row.candidateProductId}::uuid,
+      ${matchStage},
       ${row.rank}::int,
       ${row.trgmSimilarity}::real,
       ${row.aliasSimilarity}::real,
       ${row.blockingPassed},
       ${row.blockingReasons}::text[]
     )
-    returning id, extraction_item_id, candidate_product_id, rank,
+    returning id, extraction_item_id, candidate_product_id, match_stage, rank,
               trgm_similarity, alias_similarity, blocking_passed, blocking_reasons, created_at`
   const r = rows[0] as {
     id: string
     extraction_item_id: string
     candidate_product_id: string
+    match_stage: IdentityMatchStage
     rank: number
     trgm_similarity: number
     alias_similarity: number | null
@@ -301,6 +308,7 @@ export async function insertIdentityMatchCandidate(
     id: r.id,
     extractionItemId: r.extraction_item_id,
     candidateProductId: r.candidate_product_id,
+    matchStage: r.match_stage,
     rank: Number(r.rank),
     trgmSimilarity: Number(r.trgm_similarity),
     aliasSimilarity: r.alias_similarity === null ? null : Number(r.alias_similarity),
@@ -310,21 +318,47 @@ export async function insertIdentityMatchCandidate(
   }
 }
 
+export async function hasIdentityMatchCandidatesForStage(
+  sql: MatchingSqlOrTx,
+  extractionItemId: string,
+  matchStage: IdentityMatchStage
+): Promise<boolean> {
+  const rows = await sql`
+    select exists (
+      select 1
+      from app.identity_match_candidates
+      where extraction_item_id = ${extractionItemId}::uuid
+        and match_stage = ${matchStage}
+    ) as exists_flag`
+  return (rows[0] as { exists_flag: boolean } | undefined)?.exists_flag === true
+}
+
 export async function listIdentityMatchCandidates(
   sql: MatchingSqlOrTx,
-  extractionItemId: string
+  extractionItemId: string,
+  matchStage?: IdentityMatchStage
 ): Promise<IdentityMatchCandidateRow[]> {
-  const rows = await sql`
-    select id, extraction_item_id, candidate_product_id, rank,
-           trgm_similarity, alias_similarity, blocking_passed, blocking_reasons, created_at
-    from app.identity_match_candidates
-    where extraction_item_id = ${extractionItemId}::uuid
-    order by rank asc`
+  const rows =
+    matchStage === undefined
+      ? await sql`
+          select id, extraction_item_id, candidate_product_id, match_stage, rank,
+                 trgm_similarity, alias_similarity, blocking_passed, blocking_reasons, created_at
+          from app.identity_match_candidates
+          where extraction_item_id = ${extractionItemId}::uuid
+          order by match_stage asc, rank asc`
+      : await sql`
+          select id, extraction_item_id, candidate_product_id, match_stage, rank,
+                 trgm_similarity, alias_similarity, blocking_passed, blocking_reasons, created_at
+          from app.identity_match_candidates
+          where extraction_item_id = ${extractionItemId}::uuid
+            and match_stage = ${matchStage}
+          order by rank asc`
   return rows.map((raw) => {
     const r = raw as {
       id: string
       extraction_item_id: string
       candidate_product_id: string
+      match_stage: IdentityMatchStage
       rank: number
       trgm_similarity: number
       alias_similarity: number | null
@@ -336,6 +370,7 @@ export async function listIdentityMatchCandidates(
       id: r.id,
       extractionItemId: r.extraction_item_id,
       candidateProductId: r.candidate_product_id,
+      matchStage: r.match_stage,
       rank: Number(r.rank),
       trgmSimilarity: Number(r.trgm_similarity),
       aliasSimilarity: r.alias_similarity === null ? null : Number(r.alias_similarity),

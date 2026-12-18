@@ -136,12 +136,14 @@ const PACKAGING_CLASSES: Readonly<Record<string, string>> = {
   tpk: 'tetrapak',
   tp: 'tetrapak',
   tepak: 'tetrapak',
+  tetrapak: 'tetrapak',
   pch: 'pouch',
   pouch: 'pouch',
   sachet: 'sachet',
   satchet: 'sachet',
   btl: 'bottle',
   botol: 'bottle',
+  bottle: 'bottle',
   kaleng: 'can',
   klg: 'can',
   can: 'can',
@@ -149,6 +151,7 @@ const PACKAGING_CLASSES: Readonly<Record<string, string>> = {
   cup: 'cup',
   tub: 'tub',
   toples: 'jar',
+  jar: 'jar',
   refill: 'bag',
   bag: 'bag',
   kantung: 'bag',
@@ -184,7 +187,9 @@ const FORM_CLASSES: Readonly<Record<string, string>> = {
   utuh: 'whole',
   whl: 'whole',
   celana: 'pants',
+  pants: 'pants',
   perekat: 'tape',
+  tape: 'tape',
 }
 
 const STOPWORDS: ReadonlySet<string> = new Set([

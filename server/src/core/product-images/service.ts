@@ -231,6 +231,7 @@ export async function selectProductImageCandidateTx(
     candidateId: string
     productId?: string
     expectedExtractionItemId?: string
+    cloneForProduct?: boolean
     actor: ReviewActor
     explicitDecisionId?: string
   }
@@ -265,6 +266,9 @@ export async function selectProductImageCandidateTx(
     throw new Error(`candidate ${input.candidateId} has no productId; pass input.productId`)
   }
 
+  const shouldCloneFromExtractionItem =
+    input.cloneForProduct === true && cand.targetType === 'extraction_item'
+
   const decisionId =
     input.explicitDecisionId ??
     (await resolveImageDecisionId(tx, {
@@ -279,23 +283,48 @@ export async function selectProductImageCandidateTx(
       },
     }))
 
-  const updated = await decideImageCandidateRow(tx, {
-    candidateId: cand.id,
-    status: 'selected',
-    decidedBy: input.actor.userId,
-    decisionId,
-  })
-  if (updated === null) {
-    throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
-  }
+  let selectedCandidate: ProductImageCandidateRow
+  if (shouldCloneFromExtractionItem) {
+    selectedCandidate = await insertImageCandidate(tx, {
+      id: newId(),
+      targetType: 'product',
+      productId: targetProductId,
+      extractionItemId: null,
+      sha256Hex: cand.sha256Hex,
+      source: cand.source,
+      sourceUrl: cand.sourceUrl,
+      attribution: cand.attribution,
+      sourceBrand: cand.sourceBrand,
+      brandMatchStatus: cand.brandMatchStatus,
+      imageKind: cand.imageKind,
+      width: cand.width,
+      height: cand.height,
+      status: 'selected',
+      providerCallId: cand.providerCallId,
+      decidedBy: input.actor.userId,
+      decidedAt: new Date(),
+      decisionId,
+    })
+  } else {
+    const updated = await decideImageCandidateRow(tx, {
+      candidateId: cand.id,
+      status: 'selected',
+      decidedBy: input.actor.userId,
+      decisionId,
+    })
+    if (updated === null) {
+      throw new ImageCandidateAlreadyDecidedError(input.candidateId, cand.status)
+    }
+    selectedCandidate = updated
 
-  await rejectOtherPendingCandidates(tx, {
-    productId: cand.productId,
-    extractionItemId: cand.extractionItemId,
-    excludeCandidateId: cand.id,
-    decidedBy: input.actor.userId,
-    decisionId,
-  })
+    await rejectOtherPendingCandidates(tx, {
+      productId: cand.productId,
+      extractionItemId: cand.extractionItemId,
+      excludeCandidateId: cand.id,
+      decidedBy: input.actor.userId,
+      decisionId,
+    })
+  }
 
   const priorProduct = await lockProductForUpdate(tx, targetProductId)
   if (priorProduct === null) {
@@ -321,7 +350,8 @@ export async function selectProductImageCandidateTx(
       imageKind: priorProduct.imageKind,
     },
     after: {
-      candidateId: cand.id,
+      candidateId: selectedCandidate.id,
+      ...(shouldCloneFromExtractionItem ? { clonedFromCandidateId: cand.id } : {}),
       imageSha256Hex: cand.sha256Hex,
       imageKind: cand.imageKind,
       decisionId,
@@ -331,7 +361,7 @@ export async function selectProductImageCandidateTx(
   return {
     decisionId,
     productId: targetProductId,
-    candidate: updated,
+    candidate: selectedCandidate,
   }
 }
 

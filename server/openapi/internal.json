@@ -2109,7 +2109,8 @@
                     "uncategorizedProductIds",
                     "proposalItemIdsNeedingCategorization",
                     "productIdsNeedingImageEnrichment",
-                    "proposalItemIdsNeedingImageEnrichment"
+                    "proposalItemIdsNeedingImageEnrichment",
+                    "itemIdsNeedingCanonicalization"
                   ]
                 }
               }
@@ -3585,6 +3586,193 @@
             "required": true
           }
         ]
+      }
+    },
+    "/internal/v1/extraction-items/canonicalizations": {
+      "post": {
+        "operationId": "postInternalV1ExtractionItemsCanonicalizations",
+        "description": "Idempotently append post-OCR canonicalized SKU drafts & split suggestions, re-run pg_trgm matching under match_stage=canonicalized, record provider telemetry/cost, and emit enrichment.canonicalized.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Canonicalizations and re-match candidates persisted (or replayed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providerCallId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "canonicalizationId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "extractionItemId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "reMatchedIdentityDisposition": {
+                            "enum": [
+                              "attach_existing_approved",
+                              "new_product_requires_approval",
+                              "ambiguous_requires_review",
+                              "multi_variant_quarantine"
+                            ],
+                            "type": "string"
+                          },
+                          "reMatchedProductId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "topCandidateSimilarity": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "splitSuggestionCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "extractionTaskOpened": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "canonicalizationId",
+                          "extractionItemId",
+                          "reMatchedIdentityDisposition",
+                          "reMatchedProductId",
+                          "topCandidateSimilarity",
+                          "splitSuggestionCount",
+                          "extractionTaskOpened"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "providerCallId",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing Idempotency-Key, invalid payload, or duplicate item IDs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run, revision, release ID, or extraction item not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict or quarantined run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

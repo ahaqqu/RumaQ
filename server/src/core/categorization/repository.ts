@@ -7,6 +7,7 @@ export type CategorizationSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
 
 export type CategorySuggestionStatus = 'pending' | 'accepted' | 'overridden' | 'rejected'
+export type CategoryInputModality = 'text_only' | 'text_and_crop'
 
 export interface TaxonomyVersionRow {
   version: string
@@ -31,6 +32,7 @@ export interface CategorySuggestionRow {
   confidence: number
   lowConfidence: boolean
   probabilities: Record<string, number> | null
+  inputModality: CategoryInputModality
   providerCallId: string | null
   status: CategorySuggestionStatus
   decidedBy: string | null
@@ -49,6 +51,7 @@ function mapSuggestionRow(row: unknown): CategorySuggestionRow {
     confidence: string | number
     low_confidence: boolean
     probabilities: Record<string, number> | null
+    input_modality: CategoryInputModality
     provider_call_id: string | null
     status: CategorySuggestionStatus
     decided_by: string | null
@@ -65,6 +68,7 @@ function mapSuggestionRow(row: unknown): CategorySuggestionRow {
     confidence: Number(r.confidence),
     lowConfidence: Boolean(r.low_confidence),
     probabilities: r.probabilities,
+    inputModality: r.input_modality ?? 'text_only',
     providerCallId: r.provider_call_id,
     status: r.status,
     decidedBy: r.decided_by,
@@ -154,7 +158,7 @@ export async function findProductCategoryState(
 
   const sugRows = await sql`
     select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-           confidence, low_confidence, probabilities, provider_call_id,
+           confidence, low_confidence, probabilities, input_modality, provider_call_id,
            status, decided_by, decided_at, decision_id, created_at
     from app.category_suggestions
     where product_id = ${productId}::uuid
@@ -171,7 +175,7 @@ export async function findSuggestionByProduct(
 ): Promise<CategorySuggestionRow | null> {
   const rows = await sql`
     select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-           confidence, low_confidence, probabilities, provider_call_id,
+           confidence, low_confidence, probabilities, input_modality, provider_call_id,
            status, decided_by, decided_at, decision_id, created_at
     from app.category_suggestions
     where product_id = ${productId}::uuid
@@ -188,7 +192,7 @@ export async function findSuggestionByExtractionItem(
 ): Promise<CategorySuggestionRow | null> {
   const rows = await sql`
     select id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-           confidence, low_confidence, probabilities, provider_call_id,
+           confidence, low_confidence, probabilities, input_modality, provider_call_id,
            status, decided_by, decided_at, decision_id, created_at
     from app.category_suggestions
     where extraction_item_id = ${extractionItemId}::uuid
@@ -208,14 +212,16 @@ export async function insertCategorySuggestionIfAbsent(
     suggestedSlug: string
     confidence: number
     probabilities: Record<string, number> | null
+    inputModality?: CategoryInputModality
     providerCallId: string | null
   }
 ): Promise<CategorySuggestionRow | null> {
+  const inputModality = row.inputModality ?? 'text_only'
   if (row.productId !== null) {
     const rows = await sql`
       insert into app.category_suggestions (
         id, product_id, extraction_item_id, taxonomy_version,
-        suggested_slug, confidence, probabilities, provider_call_id, status
+        suggested_slug, confidence, probabilities, input_modality, provider_call_id, status
       ) values (
         ${row.id}::uuid,
         ${row.productId}::uuid,
@@ -224,12 +230,13 @@ export async function insertCategorySuggestionIfAbsent(
         ${row.suggestedSlug},
         ${row.confidence.toFixed(4)}::numeric,
         ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+        ${inputModality},
         ${row.providerCallId}::uuid,
         'pending'
       )
       on conflict (product_id, taxonomy_version) where product_id is not null do nothing
       returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-                confidence, low_confidence, probabilities, provider_call_id,
+                confidence, low_confidence, probabilities, input_modality, provider_call_id,
                 status, decided_by, decided_at, decision_id, created_at`
     return rows[0] ? mapSuggestionRow(rows[0]) : null
   }
@@ -237,7 +244,7 @@ export async function insertCategorySuggestionIfAbsent(
   const rows = await sql`
     insert into app.category_suggestions (
       id, product_id, extraction_item_id, taxonomy_version,
-      suggested_slug, confidence, probabilities, provider_call_id, status
+      suggested_slug, confidence, probabilities, input_modality, provider_call_id, status
     ) values (
       ${row.id}::uuid,
       null,
@@ -246,11 +253,12 @@ export async function insertCategorySuggestionIfAbsent(
       ${row.suggestedSlug},
       ${row.confidence.toFixed(4)}::numeric,
       ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+      ${inputModality},
       ${row.providerCallId}::uuid,
       'pending'
     )
     returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-              confidence, low_confidence, probabilities, provider_call_id,
+              confidence, low_confidence, probabilities, input_modality, provider_call_id,
               status, decided_by, decided_at, decision_id, created_at`
   return mapSuggestionRow(rows[0])
 }
@@ -275,7 +283,7 @@ export async function decideSuggestionRow(
     where id = ${input.suggestionId}::uuid
       and status = 'pending'
     returning id, product_id, extraction_item_id, taxonomy_version, suggested_slug,
-              confidence, low_confidence, probabilities, provider_call_id,
+              confidence, low_confidence, probabilities, input_modality, provider_call_id,
               status, decided_by, decided_at, decision_id, created_at`
   return rows[0] ? mapSuggestionRow(rows[0]) : null
 }

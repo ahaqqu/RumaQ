@@ -17,6 +17,7 @@ export {
   setCategoryDecisionTx,
 } from './service'
 export type {
+  CategoryProviderCallTelemetryInput,
   RecordCategorySuggestionsBatchResult,
   RecordCategorySuggestionsIdempotentInput,
   RecordedCategorySuggestionResult,
@@ -34,6 +35,7 @@ export type {
   CategorizationSql,
   CategorizationSqlOrTx,
   CategorizationTx,
+  CategoryInputModality,
   CategoryRow,
   CategorySuggestionRow,
   CategorySuggestionStatus,

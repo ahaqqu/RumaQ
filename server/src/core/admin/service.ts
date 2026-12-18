@@ -1,4 +1,5 @@
 import {
+  formatCanonicalSizeLabel,
   newId,
   normalizeBrand,
   normalizeForm,
@@ -23,6 +24,11 @@ import {
   updateCoverageState,
   updateSourceTileReview,
 } from '../campaigns'
+import {
+  findLatestCanonicalizationByExtractionItem,
+  listLatestCanonicalizationsByExtractionItems,
+  type ExtractionItemCanonicalizationRow,
+} from '../canonicalizations'
 import {
   InvalidCategorySlugError,
   attachSuggestionToProduct,
@@ -69,10 +75,16 @@ import {
   ImageCandidateAlreadyDecidedError,
   ImageCandidateNotFoundError,
   ProductImageCandidateMismatchError,
+  ProductVersionConflictError,
   listImageCandidates,
   selectProductImageCandidateTx,
 } from '../product-images'
-import { findProductById, insertProduct, lockProductForUpdate } from '../products'
+import {
+  findProductById,
+  insertProduct,
+  lockProductForUpdate,
+  updateProductDisplayFieldsTx,
+} from '../products'
 import {
   BatchNotFoundError,
   approvePublicationBatchTx,
@@ -115,11 +127,14 @@ import {
   listPagesForRevision,
   queryAdminQueueTasks,
   queryCampaignRevisionQualityMetrics,
+  queryCompactIdentityTasks,
   queryOpenReviewQueueCountsByRevision,
   queryRevisionExclusions,
   type AdminReviewRevisionSummary,
   type AdminSql,
   type AdminTx,
+  type CompactIdentityCandidateRow,
+  type CompactIdentityTaskSeed,
   type QueueTaskSummaryRow,
 } from './repository'
 
@@ -198,14 +213,27 @@ function addOneDayIso(isoDate: string): string {
   return dt.toISOString().slice(0, 10)
 }
 
-function formatSizeLabel(
-  sizeValue: number | null,
-  sizeUnit: CanonicalSizeUnit | null,
-  sizeRaw: string | null
-): string | null {
-  if (sizeRaw && sizeRaw.trim()) return sizeRaw.trim()
-  if (sizeValue !== null && sizeUnit !== null) return `${sizeValue} ${sizeUnit}`
-  return null
+function formatCanonicalizationDto(row: ExtractionItemCanonicalizationRow | null) {
+  if (row === null) return null
+  return {
+    id: row.id,
+    extractionItemId: row.extractionItemId,
+    providerCallId: row.providerCallId,
+    promptVersionId: row.promptVersionId,
+    brand: row.canonicalBrand,
+    name: row.canonicalName,
+    variant: row.canonicalVariant,
+    sizeValue: row.sizeValue,
+    sizeUnit: row.sizeUnit,
+    packCount: row.packCount,
+    sizeLabel: row.sizeLabel,
+    packLabel: row.packLabel,
+    form: row.form,
+    isMultiSizeBundle: row.isMultiSizeBundle,
+    suggestedSplitSkus: row.suggestedSplitSkus,
+    notes: row.notes,
+    createdAt: row.createdAt.toISOString(),
+  }
 }
 
 // --- 1. Review Queues & Single-Task Workbench Hydration ---
@@ -543,13 +571,16 @@ export async function getAdminReviewTaskDetail(
     })
   }
 
-  const [prodImages, itemImages] = await Promise.all([
+  const [prodImages, itemImages, canonicalizationRow] = await Promise.all([
     resolvedProductId !== null
       ? listImageCandidates(sql, { productId: resolvedProductId })
       : Promise.resolve([]),
     extractionItem !== null
       ? listImageCandidates(sql, { extractionItemId: extractionItem.id })
       : Promise.resolve([]),
+    extractionItem !== null
+      ? findLatestCanonicalizationByExtractionItem(sql, extractionItem.id)
+      : Promise.resolve(null),
   ])
   const seenImgIds = new Set<string>()
   const mergedImages = [...prodImages, ...itemImages].filter((c) => {
@@ -587,6 +618,7 @@ export async function getAdminReviewTaskDetail(
       : null,
     sourceTile,
     extractionItem,
+    canonicalization: formatCanonicalizationDto(canonicalizationRow),
     offer,
     splitLineItem,
     identityCandidates,
@@ -621,6 +653,7 @@ export async function getAdminReviewTaskDetail(
           confidence: categorySuggestion.confidence,
           lowConfidence: categorySuggestion.lowConfidence,
           probabilities: categorySuggestion.probabilities,
+          inputModality: categorySuggestion.inputModality,
           status: categorySuggestion.status,
         }
       : null,
@@ -739,6 +772,340 @@ function resolveValidDuringForEdit(
   return { lower: from, upper: addOneDayIso(until) }
 }
 
+export interface CreatedSplitOffer {
+  offerId: string
+  offerVersionId: string
+  identityTaskId: string
+  sourceLine: number
+}
+
+async function splitSourceTileTx(
+  tx2: AdminTx,
+  input: {
+    triggerTask: { id: string; queue: string; subjectType: string; subjectId: string }
+    tileId: string
+    expectedVersion: number
+    lines: SplitLineInput[]
+    actor: ReviewActor
+    decisionId: string
+  }
+): Promise<CreatedSplitOffer[]> {
+  if (input.lines.length === 0) {
+    throw new InvalidAdminInputError('split_tile requires at least 1 line item')
+  }
+
+  const tile = await findSourceTileById(tx2, input.tileId)
+  if (tile === null) {
+    throw new InvalidTaskSubjectError(`source tile ${input.tileId} not found`)
+  }
+  const revCtx = await findCampaignRevisionContext(tx2, tile.campaignRevisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(tile.campaignRevisionId)
+  }
+  if (revCtx.coverageState === 'complete') {
+    throw new RevisionAlreadyCompleteError(revCtx.campaignRevisionId)
+  }
+
+  const [latestOffer, pageRow, itemRow] = await Promise.all([
+    findLatestOfferVersionForTile(tx2, input.tileId),
+    findBrochurePageById(tx2, tile.pageId),
+    findExtractionItemByPageAndTile(tx2, {
+      campaignPageId: tile.pageId,
+      tileNo: tile.tileNo,
+    }),
+  ])
+  let nextLine = await nextSourceLine(tx2, input.tileId)
+
+  const splitLinesMeta: Array<{
+    offerId: string
+    offerVersionId: string
+    identityTaskId: string
+    sourceLine: number
+    name: string
+    brand: string | null
+    sizeRaw: string | null
+    sizeValue: number | null
+    sizeUnit: CanonicalSizeUnit | null
+    packCount: number
+    packLabel: string | null
+    form: string | null
+    variant: string | null
+  }> = []
+
+  for (const line of input.lines) {
+    const offerId = newId()
+    const offerVersionId = newId()
+    const identityTaskId = newId()
+    const sourceLine = nextLine++
+    const parsedSize = parseSizeTuple(
+      {
+        raw: line.sizeRaw ?? null,
+        value: line.sizeValue ?? null,
+        unit: line.sizeUnit ?? null,
+        packCount: line.packCount ?? 1,
+      },
+      line.name
+    )
+    const finalSizeValue = line.sizeValue ?? parsedSize?.sizeValue ?? null
+    const finalSizeUnit = line.sizeUnit ?? parsedSize?.sizeUnit ?? null
+    const finalPackCount = line.packCount ?? parsedSize?.packCount ?? 1
+    splitLinesMeta.push({
+      offerId,
+      offerVersionId,
+      identityTaskId,
+      sourceLine,
+      name: line.name.trim(),
+      brand: line.brand?.trim() || null,
+      sizeRaw:
+        line.sizeRaw?.trim() ||
+        formatCanonicalSizeLabel(finalSizeValue, finalSizeUnit, finalPackCount),
+      sizeValue: finalSizeValue,
+      sizeUnit: finalSizeUnit,
+      packCount: finalPackCount,
+      packLabel: line.packLabel?.trim() || null,
+      form: line.form?.trim() || null,
+      variant: line.variant?.trim() || null,
+    })
+  }
+
+  const createdOffers: CreatedSplitOffer[] = []
+
+  const applySplitEffect = async (etx: AdminTx): Promise<void> => {
+    await updateSourceTileReview(etx, {
+      tileId: input.tileId,
+      disposition: 'accepted',
+      reasonCode: null,
+      decisionId: input.decisionId,
+      decidedBy: input.actor.userId,
+    })
+
+    const pendingIds = await listPendingOfferVersionIdsForTile(etx, input.tileId)
+    for (const ovId of pendingIds) {
+      await rejectOfferVersion(etx, {
+        offerVersionId: ovId,
+        decidedBy: input.actor.userId,
+        decisionId: input.decisionId,
+      })
+    }
+
+    if (itemRow !== null) {
+      const openIdentity = await findOpenReviewTask(etx, {
+        queue: 'identity',
+        subjectType: 'extraction_item',
+        subjectId: itemRow.id,
+      })
+      if (openIdentity !== null && openIdentity.id !== input.triggerTask.id) {
+        const closed = await closeReviewTask(etx, {
+          taskId: openIdentity.id,
+          expectedVersion: openIdentity.version,
+        })
+        if (closed) {
+          await insertReviewDecision(etx, {
+            id: newId(),
+            taskId: openIdentity.id,
+            decision: 'superseded_by_tile_split',
+            actorUserId: input.actor.userId,
+            expectedVersion: openIdentity.version,
+            before: { state: 'open' },
+            after: { splitDecisionId: input.decisionId },
+          })
+        }
+      }
+    }
+
+    const defaultRegions =
+      latestOffer && latestOffer.regionIds.length > 0
+        ? latestOffer.regionIds
+        : revCtx.defaultRegionId !== null
+          ? [revCtx.defaultRegionId]
+          : []
+    const defaultEvidence =
+      latestOffer && latestOffer.evidenceSha256s.length > 0
+        ? latestOffer.evidenceSha256s
+        : pageRow !== null
+          ? [pageRow.sha256Hex]
+          : []
+
+    for (let i = 0; i < input.lines.length; i++) {
+      const line = input.lines[i]!
+      const meta = splitLinesMeta[i]!
+      if (line.prices.length === 0) {
+        throw new InvalidAdminInputError(`split line ${i + 1} requires at least one price`)
+      }
+
+      const validDuring = resolveValidDuringForEdit(
+        line.validFrom,
+        line.validUntilInclusive,
+        latestOffer?.validFrom ?? revCtx.validFrom,
+        latestOffer?.validUntilInclusive ?? revCtx.validUntilInclusive
+      )
+      const hasShelf = line.prices.some((p) => p.basis === 'shelf')
+      const hasMember = line.prices.some((p) => p.basis === 'member')
+      const memberRequired = line.memberRequired ?? (hasMember && !hasShelf)
+
+      await insertOffer(etx, {
+        id: meta.offerId,
+        sourceTileId: input.tileId,
+        sourceLine: meta.sourceLine,
+      })
+      await insertOfferVersion(etx, {
+        id: meta.offerVersionId,
+        offerId: meta.offerId,
+        offerSeq: 1,
+        campaignRevisionId: tile.campaignRevisionId,
+        productId: null,
+        validDuring,
+        memberRequired,
+        multiBuyQuantity: line.multiBuyQuantity ?? null,
+        multiBuyTotal: line.multiBuyTotal ?? null,
+        quantityLimit: line.quantityLimit ?? null,
+        referenceBasis: line.originalPrice
+          ? (line.originalPrice.referenceBasis ?? 'printed_original')
+          : null,
+        referenceAmount: line.originalPrice ? line.originalPrice.amountIdr : null,
+        promoLabels: line.promoLabels ?? [],
+        paymentOrChannelCondition: line.paymentOrChannelCondition ?? null,
+        regionalNote: line.regionalNote ?? null,
+      })
+      const seenBases = new Set<PriceBasis>()
+      for (const price of line.prices) {
+        if (seenBases.has(price.basis)) continue
+        seenBases.add(price.basis)
+        await insertOfferVersionPrice(etx, {
+          offerVersionId: meta.offerVersionId,
+          basis: price.basis,
+          amount: price.amountIdr,
+          perUnitBasis: price.perUnitBasis ?? null,
+        })
+      }
+      for (const regionId of defaultRegions) {
+        await insertOfferVersionRegion(etx, {
+          offerVersionId: meta.offerVersionId,
+          retailerRegionId: regionId,
+        })
+      }
+      for (const sha of defaultEvidence) {
+        await insertOfferVersionEvidence(etx, {
+          offerVersionId: meta.offerVersionId,
+          sha256: sha,
+        })
+      }
+      await submitOfferVersionForReview(etx, {
+        offerVersionId: meta.offerVersionId,
+        expectedVersion: 1,
+      })
+      await insertReviewTask(etx, {
+        id: meta.identityTaskId,
+        queue: 'identity',
+        subjectType: 'offer_version',
+        subjectId: meta.offerVersionId,
+        createdBy: input.actor.userId,
+      })
+
+      createdOffers.push({
+        offerId: meta.offerId,
+        offerVersionId: meta.offerVersionId,
+        identityTaskId: meta.identityTaskId,
+        sourceLine: meta.sourceLine,
+      })
+    }
+
+    await insertAuditEvent(etx, {
+      action: 'review.extraction_split_tile',
+      subjectType: 'source_tile',
+      subjectId: input.tileId,
+      requestId: input.actor.requestId,
+      before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
+      after: {
+        decisionId: input.decisionId,
+        triggeredFromQueue: input.triggerTask.queue,
+        triggeredTaskId: input.triggerTask.id,
+        createdOffers,
+      },
+    })
+  }
+
+  if (input.triggerTask.queue === 'extraction') {
+    await decideReviewTaskTx(tx2, {
+      taskId: input.triggerTask.id,
+      decision: 'split_tile',
+      expectedVersion: input.expectedVersion,
+      actor: input.actor,
+      decisionId: input.decisionId,
+      before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
+      after: { disposition: 'accepted', splitLines: splitLinesMeta },
+      effect: applySplitEffect,
+    })
+  } else {
+    const closedTrigger = await closeReviewTask(tx2, {
+      taskId: input.triggerTask.id,
+      expectedVersion: input.expectedVersion,
+    })
+    if (!closedTrigger) {
+      throw new TaskVersionConflictError(input.triggerTask.id, input.expectedVersion)
+    }
+    await insertReviewDecision(tx2, {
+      id: newId(),
+      taskId: input.triggerTask.id,
+      decision: 'superseded_by_tile_split',
+      actorUserId: input.actor.userId,
+      expectedVersion: input.expectedVersion,
+      before: { state: 'open' },
+      after: { splitDecisionId: input.decisionId },
+    })
+
+    // Always anchor the split_tile review_decisions row on the source_tile task
+    // (reusing an open extraction task or creating+closing one inside the same tx)
+    // so findSplitLineMetadata always resolves split line metadata cleanly.
+    const openTileTask = await findOpenReviewTask(tx2, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: input.tileId,
+    })
+    if (openTileTask !== null) {
+      const closedTileTask = await closeReviewTask(tx2, {
+        taskId: openTileTask.id,
+        expectedVersion: openTileTask.version,
+      })
+      if (!closedTileTask) {
+        throw new TaskVersionConflictError(openTileTask.id, openTileTask.version)
+      }
+      await insertReviewDecision(tx2, {
+        id: input.decisionId,
+        taskId: openTileTask.id,
+        decision: 'split_tile',
+        actorUserId: input.actor.userId,
+        expectedVersion: openTileTask.version,
+        before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
+        after: { disposition: 'accepted', splitLines: splitLinesMeta },
+      })
+    } else {
+      const syntheticTileTaskId = newId()
+      await insertReviewTask(tx2, {
+        id: syntheticTileTaskId,
+        queue: 'extraction',
+        subjectType: 'source_tile',
+        subjectId: input.tileId,
+        createdBy: input.actor.userId,
+      })
+      await closeReviewTask(tx2, { taskId: syntheticTileTaskId, expectedVersion: 1 })
+      await insertReviewDecision(tx2, {
+        id: input.decisionId,
+        taskId: syntheticTileTaskId,
+        decision: 'split_tile',
+        actorUserId: input.actor.userId,
+        expectedVersion: 1,
+        before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
+        after: { disposition: 'accepted', splitLines: splitLinesMeta },
+      })
+    }
+
+    await applySplitEffect(tx2)
+  }
+
+  return createdOffers
+}
+
 export async function decideExtractionTask(
   sql: AdminSql,
   input: {
@@ -749,12 +1116,7 @@ export async function decideExtractionTask(
 ): Promise<{
   decisionId: string
   disposition: 'accepted' | 'rejected' | 'blocker'
-  createdOffers?: Array<{
-    offerId: string
-    offerVersionId: string
-    identityTaskId: string
-    sourceLine: number
-  }>
+  createdOffers?: CreatedSplitOffer[]
 }> {
   const decisionId = newId()
   const preTask = await findReviewTaskById(sql, input.taskId)
@@ -830,249 +1192,23 @@ export async function decideExtractionTask(
   const tileId = preTask.subjectId
 
   if (input.body.decision === 'split_tile') {
-    const lines = input.body.lines
-    if (lines.length === 0) {
+    const splitBody = input.body
+    if (splitBody.lines.length === 0) {
       throw new InvalidAdminInputError('split_tile requires at least 1 line item')
     }
-    const createdOffers: Array<{
-      offerId: string
-      offerVersionId: string
-      identityTaskId: string
-      sourceLine: number
-    }> = []
-
+    let createdOffers: CreatedSplitOffer[] = []
     await sql.begin((tx) =>
       withTenant(tx, input.actor, async (tx2) => {
-        const tile = await findSourceTileById(tx2, tileId)
-        if (tile === null) {
-          throw new InvalidTaskSubjectError(`source tile ${tileId} not found`)
-        }
-        const revCtx = await findCampaignRevisionContext(tx2, tile.campaignRevisionId)
-        if (revCtx === null) {
-          throw new CampaignRevisionNotFoundError(tile.campaignRevisionId)
-        }
-        if (revCtx.coverageState === 'complete') {
-          throw new RevisionAlreadyCompleteError(revCtx.campaignRevisionId)
-        }
-
-        const [latestOffer, pageRow, itemRow] = await Promise.all([
-          findLatestOfferVersionForTile(tx2, tileId),
-          findBrochurePageById(tx2, tile.pageId),
-          findExtractionItemByPageAndTile(tx2, {
-            campaignPageId: tile.pageId,
-            tileNo: tile.tileNo,
-          }),
-        ])
-        let nextLine = await nextSourceLine(tx2, tileId)
-
-        const splitLinesMeta: Array<{
-          offerId: string
-          offerVersionId: string
-          identityTaskId: string
-          sourceLine: number
-          name: string
-          brand: string | null
-          sizeRaw: string | null
-          sizeValue: number | null
-          sizeUnit: CanonicalSizeUnit | null
-          packCount: number
-          packLabel: string | null
-          form: string | null
-          variant: string | null
-        }> = []
-
-        for (const line of lines) {
-          const offerId = newId()
-          const offerVersionId = newId()
-          const identityTaskId = newId()
-          const sourceLine = nextLine++
-          const parsedSize = parseSizeTuple(
-            {
-              raw: line.sizeRaw ?? null,
-              value: line.sizeValue ?? null,
-              unit: line.sizeUnit ?? null,
-              packCount: line.packCount ?? 1,
-            },
-            line.name
-          )
-          splitLinesMeta.push({
-            offerId,
-            offerVersionId,
-            identityTaskId,
-            sourceLine,
-            name: line.name.trim(),
-            brand: line.brand ?? null,
-            sizeRaw: line.sizeRaw ?? null,
-            sizeValue: line.sizeValue ?? parsedSize?.sizeValue ?? null,
-            sizeUnit: line.sizeUnit ?? parsedSize?.sizeUnit ?? null,
-            packCount: line.packCount ?? parsedSize?.packCount ?? 1,
-            packLabel: line.packLabel ?? null,
-            form: normalizeForm(line.form, line.name),
-            variant: normalizeVariant(line.variant),
-          })
-        }
-
-        await decideReviewTaskTx(tx2, {
-          taskId: input.taskId,
-          decision: 'split_tile',
-          expectedVersion: input.body.expectedVersion,
+        createdOffers = await splitSourceTileTx(tx2, {
+          triggerTask: preTask,
+          tileId,
+          expectedVersion: splitBody.expectedVersion,
+          lines: splitBody.lines,
           actor: input.actor,
           decisionId,
-          before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
-          after: { disposition: 'accepted', splitLines: splitLinesMeta },
-          effect: async (etx) => {
-            await updateSourceTileReview(etx, {
-              tileId,
-              disposition: 'accepted',
-              reasonCode: null,
-              decisionId,
-              decidedBy: input.actor.userId,
-            })
-
-            const pendingIds = await listPendingOfferVersionIdsForTile(etx, tileId)
-            for (const ovId of pendingIds) {
-              await rejectOfferVersion(etx, {
-                offerVersionId: ovId,
-                decidedBy: input.actor.userId,
-                decisionId,
-              })
-            }
-
-            if (itemRow !== null) {
-              const openIdentity = await findOpenReviewTask(etx, {
-                queue: 'identity',
-                subjectType: 'extraction_item',
-                subjectId: itemRow.id,
-              })
-              if (openIdentity !== null) {
-                const closed = await closeReviewTask(etx, {
-                  taskId: openIdentity.id,
-                  expectedVersion: openIdentity.version,
-                })
-                if (closed) {
-                  await insertReviewDecision(etx, {
-                    id: newId(),
-                    taskId: openIdentity.id,
-                    decision: 'superseded_by_tile_split',
-                    actorUserId: input.actor.userId,
-                    expectedVersion: openIdentity.version,
-                    before: { state: 'open' },
-                    after: { splitDecisionId: decisionId },
-                  })
-                }
-              }
-            }
-
-            const defaultRegions =
-              latestOffer && latestOffer.regionIds.length > 0
-                ? latestOffer.regionIds
-                : revCtx.defaultRegionId !== null
-                  ? [revCtx.defaultRegionId]
-                  : []
-            const defaultEvidence =
-              latestOffer && latestOffer.evidenceSha256s.length > 0
-                ? latestOffer.evidenceSha256s
-                : pageRow !== null
-                  ? [pageRow.sha256Hex]
-                  : []
-
-            for (let i = 0; i < lines.length; i++) {
-              const line = lines[i]!
-              const meta = splitLinesMeta[i]!
-              if (line.prices.length === 0) {
-                throw new InvalidAdminInputError(`split line ${i + 1} requires at least one price`)
-              }
-
-              const validDuring = resolveValidDuringForEdit(
-                line.validFrom,
-                line.validUntilInclusive,
-                latestOffer?.validFrom ?? revCtx.validFrom,
-                latestOffer?.validUntilInclusive ?? revCtx.validUntilInclusive
-              )
-              const hasShelf = line.prices.some((p) => p.basis === 'shelf')
-              const hasMember = line.prices.some((p) => p.basis === 'member')
-              const memberRequired = line.memberRequired ?? (hasMember && !hasShelf)
-
-              await insertOffer(etx, {
-                id: meta.offerId,
-                sourceTileId: tileId,
-                sourceLine: meta.sourceLine,
-              })
-              await insertOfferVersion(etx, {
-                id: meta.offerVersionId,
-                offerId: meta.offerId,
-                offerSeq: 1,
-                campaignRevisionId: tile.campaignRevisionId,
-                productId: null,
-                validDuring,
-                memberRequired,
-                multiBuyQuantity: line.multiBuyQuantity ?? null,
-                multiBuyTotal: line.multiBuyTotal ?? null,
-                quantityLimit: line.quantityLimit ?? null,
-                referenceBasis: line.originalPrice
-                  ? (line.originalPrice.referenceBasis ?? 'printed_original')
-                  : null,
-                referenceAmount: line.originalPrice ? line.originalPrice.amountIdr : null,
-                promoLabels: line.promoLabels ?? [],
-                paymentOrChannelCondition: line.paymentOrChannelCondition ?? null,
-                regionalNote: line.regionalNote ?? null,
-              })
-              const seenBases = new Set<PriceBasis>()
-              for (const price of line.prices) {
-                if (seenBases.has(price.basis)) continue
-                seenBases.add(price.basis)
-                await insertOfferVersionPrice(etx, {
-                  offerVersionId: meta.offerVersionId,
-                  basis: price.basis,
-                  amount: price.amountIdr,
-                  perUnitBasis: price.perUnitBasis ?? null,
-                })
-              }
-              for (const regionId of defaultRegions) {
-                await insertOfferVersionRegion(etx, {
-                  offerVersionId: meta.offerVersionId,
-                  retailerRegionId: regionId,
-                })
-              }
-              for (const sha of defaultEvidence) {
-                await insertOfferVersionEvidence(etx, {
-                  offerVersionId: meta.offerVersionId,
-                  sha256: sha,
-                })
-              }
-              await submitOfferVersionForReview(etx, {
-                offerVersionId: meta.offerVersionId,
-                expectedVersion: 1,
-              })
-              await insertReviewTask(etx, {
-                id: meta.identityTaskId,
-                queue: 'identity',
-                subjectType: 'offer_version',
-                subjectId: meta.offerVersionId,
-                createdBy: input.actor.userId,
-              })
-
-              createdOffers.push({
-                offerId: meta.offerId,
-                offerVersionId: meta.offerVersionId,
-                identityTaskId: meta.identityTaskId,
-                sourceLine: meta.sourceLine,
-              })
-            }
-
-            await insertAuditEvent(etx, {
-              action: 'review.extraction_split_tile',
-              subjectType: 'source_tile',
-              subjectId: tileId,
-              requestId: input.actor.requestId,
-              before: { disposition: tile.disposition, reasonCode: tile.reasonCode },
-              after: { decisionId, createdOffers },
-            })
-          },
         })
       })
     )
-
     return { decisionId, disposition: 'accepted', createdOffers }
   }
 
@@ -1561,6 +1697,469 @@ export type IdentityDecisionInput =
       reasonCode: string
       notes?: string
     }
+  | {
+      decision: 'split_tile'
+      expectedVersion: number
+      lines: SplitLineInput[]
+    }
+
+export interface DecideIdentityTaskResult {
+  decisionId: string
+  productId: string | null
+  offerVersionId: string
+  offerAccepted: boolean
+  createdOffers?: CreatedSplitOffer[]
+}
+
+async function decideIdentityTaskTx(
+  tx2: AdminTx,
+  input: {
+    preTask: { id: string; queue: string; subjectType: string; subjectId: string }
+    actor: ReviewActor
+    body: IdentityDecisionInput
+    decisionId: string
+  }
+): Promise<DecideIdentityTaskResult> {
+  const { preTask, decisionId } = input
+
+  if (input.body.decision === 'split_tile') {
+    const splitBody = input.body
+    if (splitBody.lines.length === 0) {
+      throw new InvalidAdminInputError('split_tile requires at least 1 line item')
+    }
+    let tileId: string | null = null
+    if (preTask.subjectType === 'extraction_item') {
+      const item = await findExtractionItemById(tx2, preTask.subjectId)
+      if (item === null) {
+        throw new InvalidTaskSubjectError(`extraction_item ${preTask.subjectId} not found`)
+      }
+      tileId = await findSourceTileForExtractionItem(tx2, {
+        campaignPageId: item.campaignPageId,
+        tileNo: item.tileNo,
+      })
+    } else {
+      const ov = await findOfferVersionDetail(tx2, preTask.subjectId)
+      if (ov === null) {
+        throw new InvalidTaskSubjectError(`offer_version ${preTask.subjectId} not found`)
+      }
+      tileId = ov.sourceTileId
+    }
+    if (tileId === null) {
+      throw new InvalidTaskSubjectError(
+        `source_tile for ${preTask.subjectType} ${preTask.subjectId} not found`
+      )
+    }
+
+    const createdOffers = await splitSourceTileTx(tx2, {
+      triggerTask: preTask,
+      tileId,
+      expectedVersion: splitBody.expectedVersion,
+      lines: splitBody.lines,
+      actor: input.actor,
+      decisionId,
+    })
+
+    return {
+      decisionId,
+      productId: null,
+      offerVersionId: createdOffers[0]?.offerVersionId ?? '',
+      offerAccepted: false,
+      createdOffers,
+    }
+  }
+
+  let resolvedProductId: string | null = null
+  let resolvedOfferVersionId = ''
+  let offerAccepted = false
+
+  let extractionItemId: string | null = null
+  let rawAliasName = ''
+  let aliasSizeValue: number | null = null
+  let aliasSizeUnit: CanonicalSizeUnit | null = null
+  let aliasPackCount = 1
+  let aliasForm: string | null = null
+  let aliasVariant: string | null = null
+  let sourceTileId: string | null = null
+  let offerVersion: OfferVersionDetail | null = null
+
+  if (preTask.subjectType === 'extraction_item') {
+    const item = await findExtractionItemById(tx2, preTask.subjectId)
+    if (item === null) {
+      throw new InvalidTaskSubjectError(`extraction_item ${preTask.subjectId} not found`)
+    }
+    extractionItemId = item.id
+    rawAliasName = item.rawName
+    aliasSizeValue = item.sizeValue
+    aliasSizeUnit = item.sizeUnit
+    aliasPackCount = item.packCount
+    aliasForm = item.form
+    aliasVariant = item.variant
+    sourceTileId = await findSourceTileForExtractionItem(tx2, {
+      campaignPageId: item.campaignPageId,
+      tileNo: item.tileNo,
+    })
+    if (sourceTileId === null) {
+      throw new InvalidTaskSubjectError(`source_tile for extraction_item ${item.id} not found`)
+    }
+    offerVersion = await findLatestPendingOfferVersionForTile(tx2, sourceTileId)
+  } else {
+    offerVersion = await findOfferVersionDetail(tx2, preTask.subjectId)
+    if (offerVersion === null) {
+      throw new InvalidTaskSubjectError(`offer_version ${preTask.subjectId} not found`)
+    }
+    sourceTileId = offerVersion.sourceTileId
+    const splitMeta = await findSplitLineMetadata(tx2, offerVersion.id)
+    if (splitMeta !== null) {
+      rawAliasName = splitMeta.name
+      aliasSizeValue = splitMeta.sizeValue
+      aliasSizeUnit = splitMeta.sizeUnit
+      aliasPackCount = splitMeta.packCount
+      aliasForm = splitMeta.form
+      aliasVariant = splitMeta.variant
+    }
+  }
+
+  if (offerVersion === null || offerVersion.state !== 'pending_review') {
+    throw new InvalidTaskSubjectError(
+      `task ${preTask.id} has no pending_review offer_version to decide`
+    )
+  }
+  resolvedOfferVersionId = offerVersion.id
+
+  const tile = await findSourceTileById(tx2, sourceTileId)
+  if (tile === null) {
+    throw new InvalidTaskSubjectError(`source_tile ${sourceTileId} not found`)
+  }
+  if (extractionItemId === null) {
+    const parentItem = await findExtractionItemByPageAndTile(tx2, {
+      campaignPageId: tile.pageId,
+      tileNo: tile.tileNo,
+    })
+    extractionItemId = parentItem?.id ?? null
+  }
+  const revCtx = await findCampaignRevisionContext(tx2, offerVersion.campaignRevisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(offerVersion.campaignRevisionId)
+  }
+
+  if (input.body.decision === 'reject_identity') {
+    const reasonCode = input.body.reasonCode.trim()
+    if (!reasonCode) {
+      throw new InvalidAdminInputError('reject_identity requires a non-empty reasonCode')
+    }
+    await decideReviewTaskTx(tx2, {
+      taskId: preTask.id,
+      decision: 'reject_identity',
+      expectedVersion: input.body.expectedVersion,
+      actor: input.actor,
+      decisionId,
+      before: { productId: offerVersion.productId, state: offerVersion.state },
+      after: { reasonCode, notes: input.body.notes ?? null },
+      effect: async (etx) => {
+        await rejectOfferVersion(etx, {
+          offerVersionId: offerVersion!.id,
+          decidedBy: input.actor.userId,
+          decisionId,
+        })
+        const remaining = await countNonRejectedOffersForTile(etx, tile.id)
+        if (remaining === 0 && revCtx.coverageState !== 'complete') {
+          await updateSourceTileReview(etx, {
+            tileId: tile.id,
+            disposition: 'rejected',
+            reasonCode,
+            decisionId,
+            decidedBy: input.actor.userId,
+          })
+        }
+        await insertAuditEvent(etx, {
+          action: 'review.identity_reject',
+          subjectType: preTask.subjectType,
+          subjectId: preTask.subjectId,
+          requestId: input.actor.requestId,
+          before: { offerVersionId: offerVersion!.id, productId: offerVersion!.productId },
+          after: { offerState: 'rejected', reasonCode, decisionId },
+        })
+      },
+    })
+    return {
+      decisionId,
+      productId: resolvedProductId,
+      offerVersionId: resolvedOfferVersionId,
+      offerAccepted,
+    }
+  }
+
+  if (input.body.decision === 'attach_existing_product') {
+    const targetProductId = input.body.productId
+    const createAlias = input.body.createAlias === true
+    const retailerScoped = input.body.retailerScopedAlias !== false
+    const bodyData = input.body
+
+    await decideReviewTaskTx(tx2, {
+      taskId: preTask.id,
+      decision: 'attach_existing_product',
+      expectedVersion: bodyData.expectedVersion,
+      actor: input.actor,
+      decisionId,
+      before: { productId: offerVersion.productId },
+      after: { productId: targetProductId, createAlias },
+      effect: async (etx) => {
+        const targetProd = await lockProductForUpdate(etx, targetProductId)
+        if (targetProd === null) {
+          throw new ProductNotFoundError(targetProductId)
+        }
+        if (createAlias && rawAliasName.trim() !== '') {
+          const retailerIdForAlias = retailerScoped ? revCtx.retailerId : null
+          const normalizedAlias = normalizeName(rawAliasName)
+          const existingAlias = await checkActiveAliasConflict(etx, {
+            retailerId: retailerIdForAlias,
+            normalizedAlias,
+            sizeValue: aliasSizeValue,
+            sizeUnit: aliasSizeUnit,
+            packCount: aliasPackCount,
+            form: normalizeForm(aliasForm),
+            variant: normalizeVariant(aliasVariant),
+          })
+          if (existingAlias !== null && existingAlias.productId !== targetProductId) {
+            throw new AliasConflictError(
+              `alias '${normalizedAlias}' is already active for product ${existingAlias.productId}`
+            )
+          }
+          if (existingAlias === null) {
+            await createProductAlias(etx, {
+              productId: targetProductId,
+              retailerId: retailerIdForAlias,
+              rawAlias: rawAliasName,
+              sizeValue: aliasSizeValue,
+              sizeUnit: aliasSizeUnit,
+              packCount: aliasPackCount,
+              form: aliasForm,
+              variant: aliasVariant,
+              approvedBy: input.actor.userId,
+              decisionId,
+            })
+          }
+        }
+
+        await attachProductToOfferVersion(etx, {
+          offerVersionId: offerVersion!.id,
+          productId: targetProductId,
+        })
+        if (tile.disposition === 'accepted') {
+          await acceptOfferVersion(etx, {
+            offerVersionId: offerVersion!.id,
+            decidedBy: input.actor.userId,
+          })
+          offerAccepted = true
+        }
+        resolvedProductId = targetProductId
+
+        await insertAuditEvent(etx, {
+          action: 'review.identity_attach_existing_product',
+          subjectType: preTask.subjectType,
+          subjectId: preTask.subjectId,
+          requestId: input.actor.requestId,
+          before: { offerVersionId: offerVersion!.id, productId: offerVersion!.productId },
+          after: {
+            productId: targetProductId,
+            createAlias,
+            offerAccepted,
+            decisionId,
+          },
+        })
+      },
+    })
+    return {
+      decisionId,
+      productId: resolvedProductId,
+      offerVersionId: resolvedOfferVersionId,
+      offerAccepted,
+    }
+  }
+
+  // create_and_approve_product (strictly single-item)
+  const bodyData = input.body
+  const newProductId = newId()
+  const cleanName = bodyData.product.name.trim()
+  if (!cleanName) {
+    throw new InvalidAdminInputError('product.name must not be empty')
+  }
+  const cleanBrand = bodyData.product.brand?.trim() || null
+  const normName = normalizeName(cleanName)
+  const normBrand = normalizeBrand(cleanBrand)
+  const sizeTuple = parseSizeTuple(
+    {
+      raw: bodyData.product.sizeLabel ?? null,
+      value: bodyData.product.sizeValue ?? null,
+      unit: bodyData.product.sizeUnit ?? null,
+      packCount: bodyData.product.packCount ?? 1,
+    },
+    cleanName
+  )
+  const finalSizeValue = bodyData.product.sizeValue ?? sizeTuple?.sizeValue ?? null
+  const finalSizeUnit = bodyData.product.sizeUnit ?? sizeTuple?.sizeUnit ?? null
+  const finalPackCount = bodyData.product.packCount ?? sizeTuple?.packCount ?? 1
+  const finalSizeLabel =
+    bodyData.product.sizeLabel?.trim() ||
+    formatCanonicalSizeLabel(finalSizeValue, finalSizeUnit, finalPackCount)
+  const finalForm = bodyData.product.form?.trim() || null
+  const finalVariant = bodyData.product.variant?.trim() || null
+
+  await decideReviewTaskTx(tx2, {
+    taskId: preTask.id,
+    decision: 'create_and_approve_product',
+    expectedVersion: bodyData.expectedVersion,
+    actor: input.actor,
+    decisionId,
+    before: { productId: offerVersion.productId },
+    after: {
+      productId: newProductId,
+      productName: cleanName,
+      selectedImageCandidateId: bodyData.selectedImageCandidateId ?? null,
+      categoryDecision: bodyData.categoryDecision ?? null,
+    },
+    effect: async (etx) => {
+      await insertProduct(etx, {
+        id: newProductId,
+        name: cleanName,
+        brand: cleanBrand,
+        normalizedName: normName,
+        normalizedBrand: normBrand,
+        sizeLabel: finalSizeLabel,
+        sizeValue: finalSizeValue,
+        sizeUnit: finalSizeUnit,
+        packCount: finalPackCount,
+        packLabel: bodyData.product.packLabel?.trim() || null,
+        form: finalForm,
+        variant: finalVariant,
+        categorySlug: null,
+        approvedBy: input.actor.userId,
+        approvedAt: new Date(),
+      })
+
+      if (bodyData.selectedImageCandidateId) {
+        await selectProductImageCandidateTx(etx, {
+          candidateId: bodyData.selectedImageCandidateId,
+          productId: newProductId,
+          expectedExtractionItemId: extractionItemId ?? undefined,
+          cloneForProduct: preTask.subjectType === 'offer_version',
+          actor: input.actor,
+          explicitDecisionId: decisionId,
+        })
+      }
+
+      if (bodyData.categoryDecision) {
+        const cd = bodyData.categoryDecision
+        if (cd.action === 'leave_uncategorized') {
+          await leaveUncategorizedDecisionTx(etx, {
+            productId: newProductId,
+            actor: input.actor,
+            explicitDecisionId: decisionId,
+            extractionItemId,
+          })
+        } else if (cd.action === 'set_category') {
+          await setCategoryDecisionTx(etx, {
+            productId: newProductId,
+            categorySlug: cd.categorySlug,
+            actor: input.actor,
+            explicitDecisionId: decisionId,
+            extractionItemId,
+          })
+        } else {
+          // accept_suggested
+          let slug = cd.categorySlug?.trim() || null
+          if (!slug && extractionItemId !== null) {
+            const sug = await findSuggestionByExtractionItem(etx, { extractionItemId })
+            slug = sug?.suggestedSlug ?? null
+          }
+          if (!slug) {
+            throw new InvalidAdminInputError(
+              'categoryDecision.action=accept_suggested requires a pending category suggestion or categorySlug'
+            )
+          }
+          await setCategoryDecisionTx(etx, {
+            productId: newProductId,
+            categorySlug: slug,
+            actor: input.actor,
+            explicitDecisionId: decisionId,
+            extractionItemId,
+          })
+        }
+      } else if (extractionItemId !== null) {
+        const sug = await findSuggestionByExtractionItem(etx, { extractionItemId })
+        if (sug && sug.productId === null) {
+          await attachSuggestionToProduct(etx, {
+            suggestionId: sug.id,
+            productId: newProductId,
+          })
+        }
+      }
+
+      if (bodyData.createAlias && rawAliasName.trim() !== '') {
+        const normalizedAlias = normalizeName(rawAliasName)
+        const existingAlias = await checkActiveAliasConflict(etx, {
+          retailerId: revCtx.retailerId,
+          normalizedAlias,
+          sizeValue: aliasSizeValue,
+          sizeUnit: aliasSizeUnit,
+          packCount: aliasPackCount,
+          form: normalizeForm(aliasForm),
+          variant: normalizeVariant(aliasVariant),
+        })
+        if (existingAlias === null) {
+          await createProductAlias(etx, {
+            productId: newProductId,
+            retailerId: revCtx.retailerId,
+            rawAlias: rawAliasName,
+            sizeValue: aliasSizeValue,
+            sizeUnit: aliasSizeUnit,
+            packCount: aliasPackCount,
+            form: aliasForm,
+            variant: aliasVariant,
+            approvedBy: input.actor.userId,
+            decisionId,
+          })
+        }
+      }
+
+      await attachProductToOfferVersion(etx, {
+        offerVersionId: offerVersion!.id,
+        productId: newProductId,
+      })
+      if (tile.disposition === 'accepted') {
+        await acceptOfferVersion(etx, {
+          offerVersionId: offerVersion!.id,
+          decidedBy: input.actor.userId,
+        })
+        offerAccepted = true
+      }
+      resolvedProductId = newProductId
+
+      await insertAuditEvent(etx, {
+        action: 'review.identity_create_and_approve_product',
+        subjectType: 'product',
+        subjectId: newProductId,
+        requestId: input.actor.requestId,
+        before: { offerVersionId: offerVersion!.id, productId: null },
+        after: {
+          productId: newProductId,
+          name: cleanName,
+          selectedImageCandidateId: bodyData.selectedImageCandidateId ?? null,
+          categoryDecision: bodyData.categoryDecision ?? null,
+          offerAccepted,
+          decisionId,
+        },
+      })
+    },
+  })
+
+  return {
+    decisionId,
+    productId: resolvedProductId,
+    offerVersionId: resolvedOfferVersionId,
+    offerAccepted,
+  }
+}
 
 export async function decideIdentityTask(
   sql: AdminSql,
@@ -1569,12 +2168,7 @@ export async function decideIdentityTask(
     actor: ReviewActor
     body: IdentityDecisionInput
   }
-): Promise<{
-  decisionId: string
-  productId: string | null
-  offerVersionId: string
-  offerAccepted: boolean
-}> {
+): Promise<DecideIdentityTaskResult> {
   const preTask = await findReviewTaskById(sql, input.taskId)
   if (preTask === null) {
     throw new TaskNotFoundError(input.taskId)
@@ -1591,385 +2185,18 @@ export async function decideIdentityTask(
   }
 
   const decisionId = newId()
-  let resolvedProductId: string | null = null
-  let resolvedOfferVersionId = ''
-  let offerAccepted = false
-
+  let result!: DecideIdentityTaskResult
   await sql.begin((tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      let extractionItemId: string | null = null
-      let rawAliasName = ''
-      let aliasSizeValue: number | null = null
-      let aliasSizeUnit: CanonicalSizeUnit | null = null
-      let aliasPackCount = 1
-      let aliasForm: string | null = null
-      let aliasVariant: string | null = null
-      let sourceTileId: string | null = null
-      let offerVersion: OfferVersionDetail | null = null
-
-      if (preTask.subjectType === 'extraction_item') {
-        const item = await findExtractionItemById(tx2, preTask.subjectId)
-        if (item === null) {
-          throw new InvalidTaskSubjectError(`extraction_item ${preTask.subjectId} not found`)
-        }
-        extractionItemId = item.id
-        rawAliasName = item.rawName
-        aliasSizeValue = item.sizeValue
-        aliasSizeUnit = item.sizeUnit
-        aliasPackCount = item.packCount
-        aliasForm = item.form
-        aliasVariant = item.variant
-        sourceTileId = await findSourceTileForExtractionItem(tx2, {
-          campaignPageId: item.campaignPageId,
-          tileNo: item.tileNo,
-        })
-        if (sourceTileId === null) {
-          throw new InvalidTaskSubjectError(`source_tile for extraction_item ${item.id} not found`)
-        }
-        offerVersion = await findLatestPendingOfferVersionForTile(tx2, sourceTileId)
-      } else {
-        offerVersion = await findOfferVersionDetail(tx2, preTask.subjectId)
-        if (offerVersion === null) {
-          throw new InvalidTaskSubjectError(`offer_version ${preTask.subjectId} not found`)
-        }
-        sourceTileId = offerVersion.sourceTileId
-        const splitMeta = await findSplitLineMetadata(tx2, offerVersion.id)
-        if (splitMeta !== null) {
-          rawAliasName = splitMeta.name
-          aliasSizeValue = splitMeta.sizeValue
-          aliasSizeUnit = splitMeta.sizeUnit
-          aliasPackCount = splitMeta.packCount
-          aliasForm = splitMeta.form
-          aliasVariant = splitMeta.variant
-        }
-      }
-
-      if (offerVersion === null || offerVersion.state !== 'pending_review') {
-        throw new InvalidTaskSubjectError(
-          `task ${input.taskId} has no pending_review offer_version to decide`
-        )
-      }
-      resolvedOfferVersionId = offerVersion.id
-
-      const tile = await findSourceTileById(tx2, sourceTileId)
-      if (tile === null) {
-        throw new InvalidTaskSubjectError(`source_tile ${sourceTileId} not found`)
-      }
-      const revCtx = await findCampaignRevisionContext(tx2, offerVersion.campaignRevisionId)
-      if (revCtx === null) {
-        throw new CampaignRevisionNotFoundError(offerVersion.campaignRevisionId)
-      }
-
-      if (input.body.decision === 'reject_identity') {
-        const reasonCode = input.body.reasonCode.trim()
-        if (!reasonCode) {
-          throw new InvalidAdminInputError('reject_identity requires a non-empty reasonCode')
-        }
-        await decideReviewTaskTx(tx2, {
-          taskId: input.taskId,
-          decision: 'reject_identity',
-          expectedVersion: input.body.expectedVersion,
-          actor: input.actor,
-          decisionId,
-          before: { productId: offerVersion.productId, state: offerVersion.state },
-          after: { reasonCode, notes: input.body.notes ?? null },
-          effect: async (etx) => {
-            await rejectOfferVersion(etx, {
-              offerVersionId: offerVersion!.id,
-              decidedBy: input.actor.userId,
-              decisionId,
-            })
-            const remaining = await countNonRejectedOffersForTile(etx, tile.id)
-            if (remaining === 0 && revCtx.coverageState !== 'complete') {
-              await updateSourceTileReview(etx, {
-                tileId: tile.id,
-                disposition: 'rejected',
-                reasonCode,
-                decisionId,
-                decidedBy: input.actor.userId,
-              })
-            }
-            await insertAuditEvent(etx, {
-              action: 'review.identity_reject',
-              subjectType: preTask.subjectType,
-              subjectId: preTask.subjectId,
-              requestId: input.actor.requestId,
-              before: { offerVersionId: offerVersion!.id, productId: offerVersion!.productId },
-              after: { offerState: 'rejected', reasonCode, decisionId },
-            })
-          },
-        })
-        return
-      }
-
-      if (input.body.decision === 'attach_existing_product') {
-        const targetProductId = input.body.productId
-        const createAlias = input.body.createAlias === true
-        const retailerScoped = input.body.retailerScopedAlias !== false
-        const bodyData = input.body
-
-        await decideReviewTaskTx(tx2, {
-          taskId: input.taskId,
-          decision: 'attach_existing_product',
-          expectedVersion: bodyData.expectedVersion,
-          actor: input.actor,
-          decisionId,
-          before: { productId: offerVersion.productId },
-          after: { productId: targetProductId, createAlias },
-          effect: async (etx) => {
-            const targetProd = await lockProductForUpdate(etx, targetProductId)
-            if (targetProd === null) {
-              throw new ProductNotFoundError(targetProductId)
-            }
-            if (createAlias && rawAliasName.trim() !== '') {
-              const retailerIdForAlias = retailerScoped ? revCtx.retailerId : null
-              const normalizedAlias = normalizeName(rawAliasName)
-              const existingAlias = await checkActiveAliasConflict(etx, {
-                retailerId: retailerIdForAlias,
-                normalizedAlias,
-                sizeValue: aliasSizeValue,
-                sizeUnit: aliasSizeUnit,
-                packCount: aliasPackCount,
-                form: normalizeForm(aliasForm),
-                variant: normalizeVariant(aliasVariant),
-              })
-              if (existingAlias !== null && existingAlias.productId !== targetProductId) {
-                throw new AliasConflictError(
-                  `alias '${normalizedAlias}' is already active for product ${existingAlias.productId}`
-                )
-              }
-              if (existingAlias === null) {
-                await createProductAlias(etx, {
-                  productId: targetProductId,
-                  retailerId: retailerIdForAlias,
-                  rawAlias: rawAliasName,
-                  sizeValue: aliasSizeValue,
-                  sizeUnit: aliasSizeUnit,
-                  packCount: aliasPackCount,
-                  form: aliasForm,
-                  variant: aliasVariant,
-                  approvedBy: input.actor.userId,
-                  decisionId,
-                })
-              }
-            }
-
-            await attachProductToOfferVersion(etx, {
-              offerVersionId: offerVersion!.id,
-              productId: targetProductId,
-            })
-            if (tile.disposition === 'accepted') {
-              await acceptOfferVersion(etx, {
-                offerVersionId: offerVersion!.id,
-                decidedBy: input.actor.userId,
-              })
-              offerAccepted = true
-            }
-            resolvedProductId = targetProductId
-
-            await insertAuditEvent(etx, {
-              action: 'review.identity_attach_existing_product',
-              subjectType: preTask.subjectType,
-              subjectId: preTask.subjectId,
-              requestId: input.actor.requestId,
-              before: { offerVersionId: offerVersion!.id, productId: offerVersion!.productId },
-              after: {
-                productId: targetProductId,
-                createAlias,
-                offerAccepted,
-                decisionId,
-              },
-            })
-          },
-        })
-        return
-      }
-
-      // create_and_approve_product (strictly single-item)
-      const bodyData = input.body
-      const newProductId = newId()
-      const cleanName = bodyData.product.name.trim()
-      if (!cleanName) {
-        throw new InvalidAdminInputError('product.name must not be empty')
-      }
-      const cleanBrand = bodyData.product.brand?.trim() || null
-      const normName = normalizeName(cleanName)
-      const normBrand = normalizeBrand(cleanBrand)
-      const sizeTuple = parseSizeTuple(
-        {
-          raw: bodyData.product.sizeLabel ?? null,
-          value: bodyData.product.sizeValue ?? null,
-          unit: bodyData.product.sizeUnit ?? null,
-          packCount: bodyData.product.packCount ?? 1,
-        },
-        cleanName
-      )
-      const finalSizeValue = bodyData.product.sizeValue ?? sizeTuple?.sizeValue ?? null
-      const finalSizeUnit = bodyData.product.sizeUnit ?? sizeTuple?.sizeUnit ?? null
-      const finalPackCount = bodyData.product.packCount ?? sizeTuple?.packCount ?? 1
-      const finalSizeLabel = formatSizeLabel(
-        finalSizeValue,
-        finalSizeUnit,
-        bodyData.product.sizeLabel ?? null
-      )
-      const finalForm = normalizeForm(bodyData.product.form, cleanName)
-      const finalVariant = normalizeVariant(bodyData.product.variant)
-
-      await decideReviewTaskTx(tx2, {
-        taskId: input.taskId,
-        decision: 'create_and_approve_product',
-        expectedVersion: bodyData.expectedVersion,
+      result = await decideIdentityTaskTx(tx2, {
+        preTask,
         actor: input.actor,
+        body: input.body,
         decisionId,
-        before: { productId: offerVersion.productId },
-        after: {
-          productId: newProductId,
-          productName: cleanName,
-          selectedImageCandidateId: bodyData.selectedImageCandidateId ?? null,
-          categoryDecision: bodyData.categoryDecision ?? null,
-        },
-        effect: async (etx) => {
-          await insertProduct(etx, {
-            id: newProductId,
-            name: cleanName,
-            brand: cleanBrand,
-            normalizedName: normName,
-            normalizedBrand: normBrand,
-            sizeLabel: finalSizeLabel,
-            sizeValue: finalSizeValue,
-            sizeUnit: finalSizeUnit,
-            packCount: finalPackCount,
-            packLabel: bodyData.product.packLabel?.trim() || null,
-            form: finalForm,
-            variant: finalVariant,
-            categorySlug: null,
-            approvedBy: input.actor.userId,
-            approvedAt: new Date(),
-          })
-
-          if (bodyData.selectedImageCandidateId) {
-            await selectProductImageCandidateTx(etx, {
-              candidateId: bodyData.selectedImageCandidateId,
-              productId: newProductId,
-              expectedExtractionItemId: extractionItemId ?? undefined,
-              actor: input.actor,
-              explicitDecisionId: decisionId,
-            })
-          }
-
-          if (bodyData.categoryDecision) {
-            const cd = bodyData.categoryDecision
-            if (cd.action === 'leave_uncategorized') {
-              await leaveUncategorizedDecisionTx(etx, {
-                productId: newProductId,
-                actor: input.actor,
-                explicitDecisionId: decisionId,
-                extractionItemId,
-              })
-            } else if (cd.action === 'set_category') {
-              await setCategoryDecisionTx(etx, {
-                productId: newProductId,
-                categorySlug: cd.categorySlug,
-                actor: input.actor,
-                explicitDecisionId: decisionId,
-                extractionItemId,
-              })
-            } else {
-              // accept_suggested
-              let slug = cd.categorySlug?.trim() || null
-              if (!slug && extractionItemId !== null) {
-                const sug = await findSuggestionByExtractionItem(etx, { extractionItemId })
-                slug = sug?.suggestedSlug ?? null
-              }
-              if (!slug) {
-                throw new InvalidAdminInputError(
-                  'categoryDecision.action=accept_suggested requires a pending category suggestion or categorySlug'
-                )
-              }
-              await setCategoryDecisionTx(etx, {
-                productId: newProductId,
-                categorySlug: slug,
-                actor: input.actor,
-                explicitDecisionId: decisionId,
-                extractionItemId,
-              })
-            }
-          } else if (extractionItemId !== null) {
-            const sug = await findSuggestionByExtractionItem(etx, { extractionItemId })
-            if (sug && sug.productId === null) {
-              await attachSuggestionToProduct(etx, {
-                suggestionId: sug.id,
-                productId: newProductId,
-              })
-            }
-          }
-
-          if (bodyData.createAlias && rawAliasName.trim() !== '') {
-            const normalizedAlias = normalizeName(rawAliasName)
-            const existingAlias = await checkActiveAliasConflict(etx, {
-              retailerId: revCtx.retailerId,
-              normalizedAlias,
-              sizeValue: aliasSizeValue,
-              sizeUnit: aliasSizeUnit,
-              packCount: aliasPackCount,
-              form: normalizeForm(aliasForm),
-              variant: normalizeVariant(aliasVariant),
-            })
-            if (existingAlias === null) {
-              await createProductAlias(etx, {
-                productId: newProductId,
-                retailerId: revCtx.retailerId,
-                rawAlias: rawAliasName,
-                sizeValue: aliasSizeValue,
-                sizeUnit: aliasSizeUnit,
-                packCount: aliasPackCount,
-                form: aliasForm,
-                variant: aliasVariant,
-                approvedBy: input.actor.userId,
-                decisionId,
-              })
-            }
-          }
-
-          await attachProductToOfferVersion(etx, {
-            offerVersionId: offerVersion!.id,
-            productId: newProductId,
-          })
-          if (tile.disposition === 'accepted') {
-            await acceptOfferVersion(etx, {
-              offerVersionId: offerVersion!.id,
-              decidedBy: input.actor.userId,
-            })
-            offerAccepted = true
-          }
-          resolvedProductId = newProductId
-
-          await insertAuditEvent(etx, {
-            action: 'review.identity_create_and_approve_product',
-            subjectType: 'product',
-            subjectId: newProductId,
-            requestId: input.actor.requestId,
-            before: { offerVersionId: offerVersion!.id, productId: null },
-            after: {
-              productId: newProductId,
-              name: cleanName,
-              selectedImageCandidateId: bodyData.selectedImageCandidateId ?? null,
-              categoryDecision: bodyData.categoryDecision ?? null,
-              offerAccepted,
-              decisionId,
-            },
-          })
-        },
       })
     })
   )
-
-  return {
-    decisionId,
-    productId: resolvedProductId,
-    offerVersionId: resolvedOfferVersionId,
-    offerAccepted,
-  }
+  return result
 }
 
 // --- 4. Category Decisions ---
@@ -2982,4 +3209,937 @@ export async function bulkAcceptRevisionAdmin(
   )
 
   return result
+}
+
+// --- 9. Compact Bulk-Approve Queue, Batch Approve & Product Repair (#932) ---
+
+export type CleanReadyFailureCode =
+  | 'extraction_open_or_warnings'
+  | 'not_canonicalized'
+  | 'needs_sku_split'
+  | 'identity_ambiguous'
+  | 'category_low_confidence'
+  | 'photo_missing_or_unverified'
+  | 'offer_incomplete'
+
+export interface CompactCanonicalSummary {
+  brand: string | null
+  name: string
+  variant: string | null
+  sizeValue: number | null
+  sizeUnit: CanonicalSizeUnit | null
+  packCount: number
+  sizeLabel: string | null
+  packLabel: string | null
+  form: string | null
+}
+
+export interface CompactReviewRow {
+  taskId: string
+  subjectType: 'extraction_item' | 'offer_version'
+  subjectId: string
+  expectedVersion: number
+  pageNo: number
+  tileNo: number
+  sourceLine: number
+  brochurePage: {
+    pageId: string
+    pageNo: number
+    sha256Hex: string
+    publicUrl: string | null
+    mimeType: string
+  }
+  evidenceBbox: EvidenceBbox | null
+  rawName: string
+  canonical: CompactCanonicalSummary
+  prices: Array<{ basis: 'shelf' | 'member'; amount: number; perUnitBasis: string | null }>
+  referenceAmount: number | null
+  memberRequired: boolean
+  recommendedAction: 'create_and_approve_product' | 'attach_existing_product'
+  recommendedProduct: {
+    id: string
+    name: string
+    brand: string | null
+    sizeLabel: string | null
+    packLabel: string | null
+    variant: string | null
+    form: string | null
+    categorySlug: string | null
+    imageSha256Hex: string | null
+    imageUrl: string | null
+    similarity: number
+  } | null
+  recommendedImageCandidateId: string | null
+  imageCandidates: Array<{
+    id: string
+    sha256Hex: string
+    url: string | null
+    brandMatchStatus: 'matched' | 'unverified' | 'mismatch' | 'unbranded_illustrative'
+    imageKind: 'exact_packshot' | 'illustrative_placeholder'
+    source: 'open_food_facts' | 'gemini_search_grounding' | 'manual_upload'
+    width: number
+    height: number
+  }>
+  recommendedCategorySlug: string | null
+  categoryConfidence: number | null
+  categoryInputModality: 'text_only' | 'text_and_crop' | null
+  cleanReadyReasons: string[]
+}
+
+interface CleanReadyEvaluationResult {
+  cleanReady: boolean
+  failureReasons: CleanReadyFailureCode[]
+  cleanReadyReasons: string[]
+  recommendedAction: 'create_and_approve_product' | 'attach_existing_product'
+  recommendedProduct: CompactIdentityCandidateRow | null
+  recommendedProductSimilarity: number | null
+  verifiedImages: CompactIdentityTaskSeed['pendingImageCandidates']
+  recommendedCategorySlug: string | null
+  canonical: CompactCanonicalSummary | null
+}
+
+function candidateEffectiveScore(c: CompactIdentityCandidateRow): number {
+  return Math.max(c.trgmSimilarity, c.aliasSimilarity ?? 0)
+}
+
+function evaluateCompactCleanReady(input: {
+  seed: CompactIdentityTaskSeed
+  canonicalization: ExtractionItemCanonicalizationRow | null
+  effectiveIdentityDisposition: string
+  candidates: CompactIdentityCandidateRow[]
+}): CleanReadyEvaluationResult {
+  const { seed, canonicalization, effectiveIdentityDisposition, candidates } = input
+  const failureReasons: CleanReadyFailureCode[] = []
+  const cleanReadyReasons: string[] = []
+
+  // C1: Zero OCR / extraction warnings
+  if (
+    seed.sourceTileDisposition === 'accepted' &&
+    !seed.hasOpenExtractionTask &&
+    seed.sourceTileReasonCode === null &&
+    seed.validatorWarnings.length === 0
+  ) {
+    cleanReadyReasons.push('C1_ACCEPTED')
+  } else {
+    failureReasons.push('extraction_open_or_warnings')
+  }
+
+  // C2: Canonicalized and not a multi-size split candidate
+  let canonical: CompactCanonicalSummary | null = null
+  if (seed.subjectType === 'offer_version') {
+    if (seed.splitLineItem !== null && seed.splitLineItem.name.trim() !== '') {
+      const sl = seed.splitLineItem
+      canonical = {
+        brand: sl.brand,
+        name: sl.name.trim(),
+        variant: sl.variant,
+        sizeValue: sl.sizeValue,
+        sizeUnit: sl.sizeUnit,
+        packCount: sl.packCount,
+        sizeLabel:
+          sl.sizeRaw?.trim() || formatCanonicalSizeLabel(sl.sizeValue, sl.sizeUnit, sl.packCount),
+        packLabel: sl.packLabel,
+        form: sl.form,
+      }
+      cleanReadyReasons.push('C2_SPLIT_CONCRETE_SKU')
+    } else {
+      failureReasons.push('not_canonicalized')
+    }
+  } else {
+    if (canonicalization === null || canonicalization.canonicalName.trim() === '') {
+      failureReasons.push('not_canonicalized')
+    } else if (
+      canonicalization.isMultiSizeBundle ||
+      canonicalization.suggestedSplitSkus.length > 0 ||
+      seed.identityDisposition === 'multi_variant_quarantine'
+    ) {
+      failureReasons.push('needs_sku_split')
+    } else {
+      canonical = {
+        brand: canonicalization.canonicalBrand,
+        name: canonicalization.canonicalName.trim(),
+        variant: canonicalization.canonicalVariant,
+        sizeValue: canonicalization.sizeValue,
+        sizeUnit: canonicalization.sizeUnit,
+        packCount: canonicalization.packCount,
+        sizeLabel:
+          canonicalization.sizeLabel?.trim() ||
+          formatCanonicalSizeLabel(
+            canonicalization.sizeValue,
+            canonicalization.sizeUnit,
+            canonicalization.packCount
+          ),
+        packLabel: canonicalization.packLabel,
+        form: canonicalization.form,
+      }
+      cleanReadyReasons.push('C2_CANONICAL_SINGLE')
+    }
+  }
+
+  // C3: Unambiguous identity
+  let recommendedAction: 'create_and_approve_product' | 'attach_existing_product' =
+    'create_and_approve_product'
+  let recommendedProduct: CompactIdentityCandidateRow | null = null
+  let recommendedProductSimilarity: number | null = null
+
+  const sortedCandidates = [...candidates].sort((a, b) => a.rank - b.rank)
+  const top = sortedCandidates[0]
+  const topScore = top ? candidateEffectiveScore(top) : 0
+  const hasCompetingSecond =
+    top !== undefined &&
+    sortedCandidates.some(
+      (c) =>
+        c.productId !== top.productId &&
+        c.blockingPassed &&
+        topScore - candidateEffectiveScore(c) <= 0.05 + 1e-9
+    )
+
+  if (
+    top !== undefined &&
+    top.approved &&
+    top.blockingPassed &&
+    topScore >= 0.92 &&
+    !hasCompetingSecond
+  ) {
+    recommendedAction = 'attach_existing_product'
+    recommendedProduct = top
+    recommendedProductSimilarity = Number(topScore.toFixed(6))
+    cleanReadyReasons.push('C3_CLEAN_ATTACH')
+  } else if (
+    effectiveIdentityDisposition === 'new_product_requires_approval' &&
+    !sortedCandidates.some((c) => c.blockingPassed && candidateEffectiveScore(c) >= 0.7)
+  ) {
+    recommendedAction = 'create_and_approve_product'
+    cleanReadyReasons.push('C3_CLEAN_NEW_PRODUCT')
+  } else {
+    failureReasons.push('identity_ambiguous')
+  }
+
+  // C4: High-confidence category (>= 0.80) or existing product already categorized
+  let recommendedCategorySlug: string | null = null
+  if (recommendedAction === 'attach_existing_product' && recommendedProduct !== null) {
+    if (
+      recommendedProduct.categorySlug !== null &&
+      !seed.hasOpenItemCategoryTask &&
+      !recommendedProduct.hasOpenCategoryTask
+    ) {
+      recommendedCategorySlug = recommendedProduct.categorySlug
+      cleanReadyReasons.push('C4_PRODUCT_CATEGORIZED')
+    } else {
+      failureReasons.push('category_low_confidence')
+    }
+  } else {
+    if (
+      seed.categorySuggestion !== null &&
+      !seed.categorySuggestion.lowConfidence &&
+      seed.categorySuggestion.suggestedSlug !== null &&
+      !seed.hasOpenItemCategoryTask
+    ) {
+      recommendedCategorySlug = seed.categorySuggestion.suggestedSlug
+      cleanReadyReasons.push('C4_HIGH_CONF_CATEGORY')
+    } else {
+      failureReasons.push('category_low_confidence')
+    }
+  }
+
+  // C5: Verified photo candidate present (OD3=A)
+  const verifiedImages = seed.pendingImageCandidates.filter(
+    (img) => img.brandMatchStatus === 'matched' || img.brandMatchStatus === 'unbranded_illustrative'
+  )
+  if (recommendedAction === 'attach_existing_product' && recommendedProduct !== null) {
+    if (recommendedProduct.imageSha256Hex !== null) {
+      cleanReadyReasons.push('C5_PRODUCT_HAS_PHOTO')
+    } else {
+      failureReasons.push('photo_missing_or_unverified')
+    }
+  } else {
+    if (verifiedImages.length >= 1) {
+      cleanReadyReasons.push('C5_VERIFIED_PHOTO')
+    } else {
+      failureReasons.push('photo_missing_or_unverified')
+    }
+  }
+
+  // C6: Valid bounded offer prerequisites
+  if (
+    seed.offerVersionId !== null &&
+    seed.offerVersionState === 'pending_review' &&
+    seed.validFrom !== null &&
+    seed.validUntilInclusive !== null &&
+    seed.prices.length >= 1 &&
+    seed.regionCount >= 1 &&
+    seed.evidenceCount >= 1
+  ) {
+    cleanReadyReasons.push('C6_OFFER_COMPLETE')
+  } else {
+    failureReasons.push('offer_incomplete')
+  }
+
+  return {
+    cleanReady: failureReasons.length === 0,
+    failureReasons,
+    cleanReadyReasons,
+    recommendedAction,
+    recommendedProduct,
+    recommendedProductSimilarity,
+    verifiedImages,
+    recommendedCategorySlug,
+    canonical,
+  }
+}
+
+async function resolveCompactCandidatesForSeed(
+  sql: AdminSql | AdminTx,
+  seed: CompactIdentityTaskSeed,
+  retailerId: string
+): Promise<{
+  effectiveIdentityDisposition: string
+  candidates: CompactIdentityCandidateRow[]
+}> {
+  if (seed.subjectType !== 'offer_version' || seed.splitLineItem === null) {
+    return {
+      effectiveIdentityDisposition: seed.identityDisposition,
+      candidates: seed.identityCandidates,
+    }
+  }
+
+  const sl = seed.splitLineItem
+  const evalMatch = await evaluateItemMatch(sql, {
+    rawName: sl.name,
+    rawBrand: sl.brand,
+    sizeRaw: sl.sizeRaw,
+    sizeValue: sl.sizeValue,
+    sizeUnit: sl.sizeUnit,
+    packCount: sl.packCount,
+    packLabel: sl.packLabel,
+    form: sl.form,
+    variant: sl.variant,
+    retailerId,
+  })
+
+  const candidates = await Promise.all(
+    evalMatch.evaluatedCandidates.map(async (c, idx) => {
+      const [prod, openCat] = await Promise.all([
+        findProductById(sql, c.productId),
+        findOpenReviewTask(sql, {
+          queue: 'category',
+          subjectType: 'product',
+          subjectId: c.productId,
+        }),
+      ])
+      return {
+        rank: idx + 1,
+        productId: c.productId,
+        name: prod?.name ?? '',
+        brand: prod?.brand ?? null,
+        sizeLabel: prod?.sizeLabel ?? null,
+        sizeValue: prod?.sizeValue ?? null,
+        sizeUnit: (prod?.sizeUnit as CanonicalSizeUnit | null) ?? null,
+        packCount: prod?.packCount ?? 1,
+        packLabel: prod?.packLabel ?? null,
+        form: prod?.form ?? null,
+        variant: prod?.variant ?? null,
+        categorySlug: prod?.categorySlug ?? null,
+        imageSha256Hex: prod?.imageSha256Hex ?? null,
+        approved: prod?.approvedBy !== null,
+        trgmSimilarity: c.trgmSimilarity,
+        aliasSimilarity: c.aliasSimilarity,
+        blockingPassed: c.blockingPassed,
+        blockingReasons: c.blockingReasons,
+        hasOpenCategoryTask: openCat !== null,
+      } satisfies CompactIdentityCandidateRow
+    })
+  )
+
+  const effectiveDisposition =
+    evalMatch.identityDisposition === 'attach_existing_approved'
+      ? 'attach_existing_approved'
+      : evalMatch.identityDisposition
+
+  return { effectiveIdentityDisposition: effectiveDisposition, candidates }
+}
+
+export async function getCompactReviewQueue(
+  sql: AdminSql | AdminTx,
+  input: { revisionId: string; limit?: number; publicEvidenceBaseUrl?: string | null }
+): Promise<{
+  revisionId: string
+  cleanReady: CompactReviewRow[]
+  needsAttentionCount: number
+  counts: ReviewQueueCounts
+}> {
+  const revCtx = await findCampaignRevisionContext(sql, input.revisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+
+  const limit = Math.max(1, Math.min(100, input.limit ?? 100))
+  const [counts, seeds] = await Promise.all([
+    queryOpenReviewQueueCountsByRevision(sql, input.revisionId),
+    queryCompactIdentityTasks(sql, { revisionId: input.revisionId }),
+  ])
+
+  const extractionItemIds = [...new Set(seeds.map((s) => s.extractionItemId))]
+  const canonRows = await listLatestCanonicalizationsByExtractionItems(sql, extractionItemIds)
+  const canonByItemId = new Map<string, ExtractionItemCanonicalizationRow>()
+  for (const row of canonRows) {
+    canonByItemId.set(row.extractionItemId, row)
+  }
+
+  const cleanReadyAll: CompactReviewRow[] = []
+
+  for (const seed of seeds) {
+    const canon = canonByItemId.get(seed.extractionItemId) ?? null
+    const { effectiveIdentityDisposition, candidates } = await resolveCompactCandidatesForSeed(
+      sql,
+      seed,
+      revCtx.retailerId
+    )
+    const evalRes = evaluateCompactCleanReady({
+      seed,
+      canonicalization: canon,
+      effectiveIdentityDisposition,
+      candidates,
+    })
+
+    if (!evalRes.cleanReady || evalRes.canonical === null) {
+      continue
+    }
+
+    const topImages = evalRes.verifiedImages.slice(0, 3)
+    cleanReadyAll.push({
+      taskId: seed.taskId,
+      subjectType: seed.subjectType,
+      subjectId: seed.subjectId,
+      expectedVersion: seed.expectedVersion,
+      pageNo: seed.pageNo,
+      tileNo: seed.tileNo,
+      sourceLine: seed.sourceLine,
+      brochurePage: {
+        pageId: seed.pageId,
+        pageNo: seed.pageNo,
+        sha256Hex: seed.pageSha256Hex,
+        publicUrl: buildEvidenceUrl(input.publicEvidenceBaseUrl, seed.pageSha256Hex),
+        mimeType: seed.pageMimeType,
+      },
+      evidenceBbox: seed.evidenceBbox,
+      rawName: seed.rawName,
+      canonical: evalRes.canonical,
+      prices: seed.prices,
+      referenceAmount: seed.referenceAmount,
+      memberRequired: seed.memberRequired,
+      recommendedAction: evalRes.recommendedAction,
+      recommendedProduct: evalRes.recommendedProduct
+        ? {
+            id: evalRes.recommendedProduct.productId,
+            name: evalRes.recommendedProduct.name,
+            brand: evalRes.recommendedProduct.brand,
+            sizeLabel: evalRes.recommendedProduct.sizeLabel,
+            packLabel: evalRes.recommendedProduct.packLabel,
+            variant: evalRes.recommendedProduct.variant,
+            form: evalRes.recommendedProduct.form,
+            categorySlug: evalRes.recommendedProduct.categorySlug,
+            imageSha256Hex: evalRes.recommendedProduct.imageSha256Hex,
+            imageUrl: evalRes.recommendedProduct.imageSha256Hex
+              ? buildEvidenceUrl(
+                  input.publicEvidenceBaseUrl,
+                  evalRes.recommendedProduct.imageSha256Hex
+                )
+              : null,
+            similarity: evalRes.recommendedProductSimilarity ?? 0,
+          }
+        : null,
+      recommendedImageCandidateId: topImages[0]?.id ?? null,
+      imageCandidates: topImages.map((img) => ({
+        id: img.id,
+        sha256Hex: img.sha256Hex,
+        url: buildEvidenceUrl(input.publicEvidenceBaseUrl, img.sha256Hex),
+        brandMatchStatus: img.brandMatchStatus,
+        imageKind: img.imageKind,
+        source: img.source,
+        width: img.width,
+        height: img.height,
+      })),
+      recommendedCategorySlug: evalRes.recommendedCategorySlug,
+      categoryConfidence: seed.categorySuggestion?.confidence ?? null,
+      categoryInputModality: seed.categorySuggestion?.inputModality ?? null,
+      cleanReadyReasons: evalRes.cleanReadyReasons,
+    })
+  }
+
+  const needsAttentionCount = Math.max(0, counts.totalOpen - cleanReadyAll.length)
+
+  return {
+    revisionId: input.revisionId,
+    cleanReady: cleanReadyAll.slice(0, limit),
+    needsAttentionCount,
+    counts,
+  }
+}
+
+export interface BatchApproveSelectedItemInput {
+  taskId: string
+  expectedVersion: number
+  selectedImageCandidateId?: string | null
+  categorySlug?: string | null
+}
+
+export interface BatchApproveSelectedResult {
+  revisionId: string
+  approved: Array<{
+    taskId: string
+    decisionId: string
+    productId: string
+    action: 'created' | 'attached'
+    offerAccepted: boolean
+  }>
+  failed: Array<{
+    taskId: string
+    code: string
+    message: string
+  }>
+  remainingCleanReady: number
+  remainingTotalOpen: number
+}
+
+class BatchItemValidationError extends Error {
+  readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+function classifyBatchApproveError(err: unknown): { code: string; message: string } {
+  if (err instanceof BatchItemValidationError) {
+    return { code: err.code, message: err.message }
+  }
+  if (err instanceof TaskNotFoundError) {
+    return { code: 'task_not_found', message: err.message }
+  }
+  if (err instanceof TaskVersionConflictError) {
+    return { code: 'version_conflict', message: err.message }
+  }
+  if (err instanceof AliasConflictError) {
+    return { code: 'alias_conflict', message: err.message }
+  }
+  if (err instanceof InvalidCategorySlugError) {
+    return { code: 'invalid_category_slug', message: err.message }
+  }
+  if (err instanceof ImageCandidateAlreadyDecidedError) {
+    return { code: 'image_candidate_already_decided', message: err.message }
+  }
+  if (err instanceof ImageCandidateNotFoundError) {
+    return { code: 'image_candidate_not_found', message: err.message }
+  }
+  if (err instanceof ProductImageCandidateMismatchError) {
+    return { code: 'image_candidate_mismatch', message: err.message }
+  }
+  if (err instanceof ProductNotFoundError) {
+    return { code: 'product_not_found', message: err.message }
+  }
+  if (
+    err instanceof InvalidTaskSubjectError ||
+    err instanceof InvalidAdminInputError ||
+    err instanceof AcceptanceIncompleteError ||
+    err instanceof IllegalOfferTransitionError ||
+    err instanceof OfferVersionConflictError
+  ) {
+    return { code: 'invalid_state', message: err.message }
+  }
+  throw err
+}
+
+/**
+ * Audited, partial-failure-tolerant batch approval of explicitly selected
+ * Clean / Ready identity tasks (`1..50` items). Each item runs in its own
+ * atomic transaction that re-checks C1–C6 before delegating to `decideIdentityTaskTx`.
+ */
+export async function batchApproveSelectedAdmin(
+  sql: AdminSql,
+  input: {
+    revisionId: string
+    actor: ReviewActor
+    items: BatchApproveSelectedItemInput[]
+  }
+): Promise<BatchApproveSelectedResult> {
+  if (input.items.length === 0 || input.items.length > 50) {
+    throw new InvalidAdminInputError('batch-approve items must contain between 1 and 50 entries')
+  }
+
+  const revCtx = await findCampaignRevisionContext(sql, input.revisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  if (revCtx.coverageState === 'complete') {
+    throw new RevisionAlreadyCompleteError(input.revisionId)
+  }
+
+  const approved: BatchApproveSelectedResult['approved'] = []
+  const failed: BatchApproveSelectedResult['failed'] = []
+  const seenTaskIds = new Set<string>()
+
+  for (const item of input.items) {
+    if (seenTaskIds.has(item.taskId)) {
+      failed.push({
+        taskId: item.taskId,
+        code: 'duplicate_task_id',
+        message: `duplicate taskId ${item.taskId} in batch-approve payload`,
+      })
+      continue
+    }
+    seenTaskIds.add(item.taskId)
+
+    try {
+      const outcome = await sql.begin((tx) =>
+        withTenant(tx, input.actor, async (tx2) => {
+          const preTask = await findReviewTaskById(tx2, item.taskId)
+          if (preTask === null) {
+            throw new TaskNotFoundError(item.taskId)
+          }
+          if (preTask.queue !== 'identity') {
+            throw new InvalidTaskSubjectError(
+              `task ${item.taskId} is in queue '${preTask.queue}', expected 'identity'`
+            )
+          }
+          if (
+            preTask.subjectType !== 'extraction_item' &&
+            preTask.subjectType !== 'offer_version'
+          ) {
+            throw new InvalidTaskSubjectError(
+              `identity task ${item.taskId} has unsupported subject_type '${preTask.subjectType}'`
+            )
+          }
+          if (preTask.state !== 'open' || preTask.version !== item.expectedVersion) {
+            throw new TaskVersionConflictError(item.taskId, item.expectedVersion)
+          }
+
+          const seeds = await queryCompactIdentityTasks(tx2, {
+            revisionId: input.revisionId,
+            taskId: item.taskId,
+          })
+          const seed = seeds[0]
+          if (seed === undefined) {
+            throw new BatchItemValidationError(
+              'wrong_revision',
+              `task ${item.taskId} does not belong to revision ${input.revisionId}`
+            )
+          }
+
+          const canon = await findLatestCanonicalizationByExtractionItem(tx2, seed.extractionItemId)
+          const { effectiveIdentityDisposition, candidates } =
+            await resolveCompactCandidatesForSeed(tx2, seed, revCtx.retailerId)
+          const evalRes = evaluateCompactCleanReady({
+            seed,
+            canonicalization: canon,
+            effectiveIdentityDisposition,
+            candidates,
+          })
+          if (!evalRes.cleanReady || evalRes.canonical === null) {
+            throw new BatchItemValidationError(
+              'not_clean_ready',
+              `task ${item.taskId} failed Clean/Ready check: ${evalRes.failureReasons.join(', ')}`
+            )
+          }
+
+          const decisionId = newId()
+          if (evalRes.recommendedAction === 'attach_existing_product') {
+            if (evalRes.recommendedProduct === null) {
+              throw new BatchItemValidationError(
+                'not_clean_ready',
+                `task ${item.taskId} has no recommended product to attach`
+              )
+            }
+            const res = await decideIdentityTaskTx(tx2, {
+              preTask,
+              actor: input.actor,
+              decisionId,
+              body: {
+                decision: 'attach_existing_product',
+                expectedVersion: item.expectedVersion,
+                productId: evalRes.recommendedProduct.productId,
+                createAlias: true,
+              },
+            })
+            return {
+              taskId: item.taskId,
+              decisionId: res.decisionId,
+              productId: res.productId!,
+              action: 'attached' as const,
+              offerAccepted: res.offerAccepted,
+            }
+          }
+
+          let selectedImageCandidateId = evalRes.verifiedImages[0]?.id ?? null
+          if (item.selectedImageCandidateId) {
+            const matchedCand = evalRes.verifiedImages.find(
+              (c) => c.id === item.selectedImageCandidateId
+            )
+            if (!matchedCand) {
+              throw new BatchItemValidationError(
+                'invalid_image_candidate',
+                `image candidate ${item.selectedImageCandidateId} is not a verified pending candidate for task ${item.taskId}`
+              )
+            }
+            selectedImageCandidateId = matchedCand.id
+          }
+          if (!selectedImageCandidateId) {
+            throw new BatchItemValidationError(
+              'not_clean_ready',
+              `task ${item.taskId} has no verified photo candidate`
+            )
+          }
+
+          const categorySlug = item.categorySlug?.trim() || evalRes.recommendedCategorySlug
+          if (!categorySlug) {
+            throw new BatchItemValidationError(
+              'not_clean_ready',
+              `task ${item.taskId} has no resolved categorySlug`
+            )
+          }
+
+          const res = await decideIdentityTaskTx(tx2, {
+            preTask,
+            actor: input.actor,
+            decisionId,
+            body: {
+              decision: 'create_and_approve_product',
+              expectedVersion: item.expectedVersion,
+              product: {
+                name: evalRes.canonical.name,
+                brand: evalRes.canonical.brand,
+                sizeLabel: evalRes.canonical.sizeLabel,
+                sizeValue: evalRes.canonical.sizeValue,
+                sizeUnit: evalRes.canonical.sizeUnit,
+                packCount: evalRes.canonical.packCount,
+                packLabel: evalRes.canonical.packLabel,
+                form: evalRes.canonical.form,
+                variant: evalRes.canonical.variant,
+              },
+              selectedImageCandidateId,
+              categoryDecision: {
+                action: 'accept_suggested',
+                categorySlug,
+              },
+              createAlias: true,
+            },
+          })
+          return {
+            taskId: item.taskId,
+            decisionId: res.decisionId,
+            productId: res.productId!,
+            action: 'created' as const,
+            offerAccepted: res.offerAccepted,
+          }
+        })
+      )
+      approved.push(outcome)
+    } catch (err) {
+      const classified = classifyBatchApproveError(err)
+      failed.push({ taskId: item.taskId, ...classified })
+    }
+  }
+
+  const remainingSummary = await getCompactReviewQueue(sql, { revisionId: input.revisionId })
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      await insertAuditEvent(tx2, {
+        action: 'review.batch_approve_selected',
+        subjectType: 'campaign_revision',
+        subjectId: input.revisionId,
+        requestId: input.actor.requestId,
+        after: {
+          requestedCount: input.items.length,
+          approvedCount: approved.length,
+          failedCount: failed.length,
+          approvedTaskIds: approved.map((a) => a.taskId),
+          failed,
+        },
+      })
+    })
+  )
+
+  return {
+    revisionId: input.revisionId,
+    approved,
+    failed,
+    remainingCleanReady: remainingSummary.cleanReady.length,
+    remainingTotalOpen: remainingSummary.counts.totalOpen,
+  }
+}
+
+export interface RecanonicalizeProductInput {
+  expectedVersion: number
+  brand?: string | null
+  name?: string
+  variant?: string | null
+  sizeValue?: number | null
+  sizeUnit?: CanonicalSizeUnit | null
+  packCount?: number
+  sizeLabel?: string | null
+  packLabel?: string | null
+  form?: string | null
+}
+
+/**
+ * Audited admin repair of mutable canonical display fields on `app.products`
+ * (`PATCH /api/admin/products/:productId`, OD1=A). Preserves `product_aliases`,
+ * `approved_by`, and photos while updating `normalized_name` / `normalized_brand`
+ * and bumping `version` via `products_guard()`.
+ */
+export async function recanonicalizeProductAdmin(
+  sql: AdminSql,
+  input: {
+    productId: string
+    actor: ReviewActor
+    body: RecanonicalizeProductInput
+    publicEvidenceBaseUrl?: string | null
+  }
+) {
+  const { body } = input
+  const hasAnyEdit =
+    body.brand !== undefined ||
+    body.name !== undefined ||
+    body.variant !== undefined ||
+    body.sizeValue !== undefined ||
+    body.sizeUnit !== undefined ||
+    body.packCount !== undefined ||
+    body.sizeLabel !== undefined ||
+    body.packLabel !== undefined ||
+    body.form !== undefined
+  if (!hasAnyEdit) {
+    throw new InvalidAdminInputError('at least one mutable product field must be provided')
+  }
+
+  let updatedProduct!: NonNullable<Awaited<ReturnType<typeof updateProductDisplayFieldsTx>>>
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const existing = await lockProductForUpdate(tx2, input.productId)
+      if (existing === null) {
+        throw new ProductNotFoundError(input.productId)
+      }
+      if (existing.version !== body.expectedVersion) {
+        throw new ProductVersionConflictError(input.productId, body.expectedVersion)
+      }
+
+      const nextName = body.name !== undefined ? body.name.trim() : existing.name
+      if (!nextName) {
+        throw new InvalidAdminInputError('product.name must not be empty')
+      }
+      const nextBrand = body.brand !== undefined ? body.brand?.trim() || null : existing.brand
+      const nextVariant =
+        body.variant !== undefined ? body.variant?.trim() || null : existing.variant
+      const nextSizeValue = body.sizeValue !== undefined ? body.sizeValue : existing.sizeValue
+      const nextSizeUnit =
+        body.sizeUnit !== undefined
+          ? body.sizeUnit
+          : (existing.sizeUnit as CanonicalSizeUnit | null)
+      const nextPackCount = body.packCount !== undefined ? body.packCount : existing.packCount
+      const nextPackLabel =
+        body.packLabel !== undefined ? body.packLabel?.trim() || null : existing.packLabel
+      const nextForm = body.form !== undefined ? body.form?.trim() || null : existing.form
+
+      if ((nextSizeValue === null) !== (nextSizeUnit === null)) {
+        throw new InvalidAdminInputError(
+          'sizeValue and sizeUnit must be both null or both non-null'
+        )
+      }
+      if (nextSizeValue !== null && (!Number.isFinite(nextSizeValue) || nextSizeValue <= 0)) {
+        throw new InvalidAdminInputError('sizeValue must be > 0')
+      }
+      if (!Number.isInteger(nextPackCount) || nextPackCount < 1) {
+        throw new InvalidAdminInputError('packCount must be an integer >= 1')
+      }
+
+      const sizeChanged =
+        body.sizeValue !== undefined || body.sizeUnit !== undefined || body.packCount !== undefined
+      const nextSizeLabel =
+        body.sizeLabel !== undefined
+          ? body.sizeLabel?.trim() || null
+          : sizeChanged
+            ? formatCanonicalSizeLabel(nextSizeValue, nextSizeUnit, nextPackCount)
+            : existing.sizeLabel
+
+      const nextNormName = normalizeName(nextName)
+      const nextNormBrand = normalizeBrand(nextBrand)
+
+      const updated = await updateProductDisplayFieldsTx(tx2, {
+        id: input.productId,
+        expectedVersion: body.expectedVersion,
+        brand: nextBrand,
+        name: nextName,
+        normalizedName: nextNormName,
+        normalizedBrand: nextNormBrand,
+        variant: nextVariant,
+        sizeValue: nextSizeValue,
+        sizeUnit: nextSizeUnit,
+        packCount: nextPackCount,
+        sizeLabel: nextSizeLabel,
+        packLabel: nextPackLabel,
+        form: nextForm,
+      })
+      if (updated === null) {
+        throw new ProductVersionConflictError(input.productId, body.expectedVersion)
+      }
+      updatedProduct = updated
+
+      await insertAuditEvent(tx2, {
+        action: 'product.recanonicalized',
+        subjectType: 'product',
+        subjectId: input.productId,
+        requestId: input.actor.requestId,
+        before: {
+          version: existing.version,
+          brand: existing.brand,
+          name: existing.name,
+          variant: existing.variant,
+          sizeValue: existing.sizeValue,
+          sizeUnit: existing.sizeUnit,
+          packCount: existing.packCount,
+          sizeLabel: existing.sizeLabel,
+          packLabel: existing.packLabel,
+          form: existing.form,
+        },
+        after: {
+          version: updated.version,
+          brand: updated.brand,
+          name: updated.name,
+          variant: updated.variant,
+          sizeValue: updated.sizeValue,
+          sizeUnit: updated.sizeUnit,
+          packCount: updated.packCount,
+          sizeLabel: updated.sizeLabel,
+          packLabel: updated.packLabel,
+          form: updated.form,
+        },
+      })
+    })
+  )
+
+  return {
+    product: {
+      id: updatedProduct.id,
+      name: updatedProduct.name,
+      brand: updatedProduct.brand,
+      sizeLabel: updatedProduct.sizeLabel,
+      sizeValue: updatedProduct.sizeValue,
+      sizeUnit: updatedProduct.sizeUnit,
+      packCount: updatedProduct.packCount,
+      packLabel: updatedProduct.packLabel,
+      form: updatedProduct.form,
+      variant: updatedProduct.variant,
+      categorySlug: updatedProduct.categorySlug,
+      imageSha256Hex: updatedProduct.imageSha256Hex,
+      imageUrl: updatedProduct.imageSha256Hex
+        ? buildEvidenceUrl(input.publicEvidenceBaseUrl, updatedProduct.imageSha256Hex)
+        : null,
+      imageKind: updatedProduct.imageKind,
+      approvedBy: updatedProduct.approvedBy,
+      approvedAt: updatedProduct.approvedAt ? updatedProduct.approvedAt.toISOString() : null,
+      version: updatedProduct.version,
+    },
+  }
 }

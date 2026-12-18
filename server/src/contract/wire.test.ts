@@ -368,6 +368,8 @@ describe('the frozen internal wire fixtures', () => {
         itemIdsNeedingCanonicalization: ['01930000-0000-7000-8000-000000000504'],
       }).success
     ).toBe(true)
+    const { itemIdsNeedingCanonicalization: _omitted, ...withoutCanonIds } = extractRes
+    expect(v.safeParse(ingestPageExtractionResponseSchema, withoutCanonIds).success).toBe(false)
     expect(
       v.safeParse(ingestPageExtractionResponseSchema, {
         ...extractRes,
@@ -450,6 +452,20 @@ describe('the frozen internal wire fixtures', () => {
       v.safeParse(recordCategorySuggestionsRequestSchema, {
         ...multiCatReq,
         suggestions: [{ ...multiCatReq.suggestions[0]!, inputModality: 'image_only' }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordCategorySuggestionsRequestSchema, {
+        ...multiCatReq,
+        additionalProviderCalls: [
+          { ...multiCatReq.providerCall, capability: 'categorize_decision_multimodal' },
+        ],
+      }).success
+    ).toBe(true)
+    expect(
+      v.safeParse(recordCategorySuggestionsRequestSchema, {
+        ...multiCatReq,
+        additionalProviderCalls: [{ ...multiCatReq.providerCall, capability: 'ocr_extract' }],
       }).success
     ).toBe(false)
     expect(

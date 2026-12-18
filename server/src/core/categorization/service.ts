@@ -37,6 +37,7 @@ import {
   type CategorizationSql,
   type CategorizationSqlOrTx,
   type CategorizationTx,
+  type CategoryInputModality,
   type CategorySuggestionRow,
   type CategorySuggestionStatus,
 } from './repository'
@@ -98,6 +99,7 @@ export async function recordCategorySuggestion(
     suggestedSlug: string
     confidence: number
     probabilities?: Record<string, number> | null
+    inputModality?: CategoryInputModality
     providerCallId?: string | null
   }
 ): Promise<{ suggestion: CategorySuggestionRow; cached: boolean; reviewTaskOpened: boolean }> {
@@ -120,6 +122,7 @@ export async function recordCategorySuggestion(
     suggestedSlug: input.suggestedSlug,
     confidence: input.confidence,
     probabilities: input.probabilities ?? null,
+    inputModality: input.inputModality ?? 'text_only',
     providerCallId: input.providerCallId ?? null,
   })
 
@@ -546,6 +549,19 @@ export async function leaveUncategorizedDecision(
   return result
 }
 
+export interface CategoryProviderCallTelemetryInput {
+  capability?: 'categorize_decision' | 'categorize_decision_multimodal'
+  externalInteractionId?: string | null
+  status: ProviderCallStatus
+  inputTokens?: number
+  outputTokens?: number
+  thinkingTokens?: number
+  cachedInputTokens?: number
+  latencyMs?: number
+  estimatedCostUsd: number | null
+  pricingVersion: string
+}
+
 export interface RecordCategorySuggestionsIdempotentInput {
   idempotencyKey: string
   route: string
@@ -554,23 +570,15 @@ export interface RecordCategorySuggestionsIdempotentInput {
   revisionId?: string | null
   modelReleaseId: string
   taxonomyVersion?: string
-  providerCall: {
-    externalInteractionId?: string | null
-    status: ProviderCallStatus
-    inputTokens?: number
-    outputTokens?: number
-    thinkingTokens?: number
-    cachedInputTokens?: number
-    latencyMs?: number
-    estimatedCostUsd: number | null
-    pricingVersion: string
-  }
+  providerCall: CategoryProviderCallTelemetryInput
+  additionalProviderCalls?: CategoryProviderCallTelemetryInput[]
   suggestions: Array<{
     productId?: string | null
     extractionItemId?: string | null
     suggestedSlug: string
     confidence: number
     probabilities?: Record<string, number> | null
+    inputModality?: CategoryInputModality
   }>
 }
 
@@ -585,6 +593,7 @@ export interface RecordedCategorySuggestionResult {
   status: CategorySuggestionStatus
   cached: boolean
   reviewTaskOpened: boolean
+  inputModality: CategoryInputModality
 }
 
 export interface RecordCategorySuggestionsBatchResult {
@@ -705,6 +714,24 @@ export async function recordCategorySuggestionsIdempotent(
         pricingVersion: input.providerCall.pricingVersion,
       })
 
+      for (const extraCall of input.additionalProviderCalls ?? []) {
+        await recordProviderCallWithCost(tx, {
+          runId: input.runId,
+          revisionId: input.revisionId ?? null,
+          capability: extraCall.capability ?? 'categorize_decision_multimodal',
+          modelReleaseId: input.modelReleaseId,
+          externalInteractionId: extraCall.externalInteractionId ?? null,
+          status: extraCall.status,
+          inputTokens: extraCall.inputTokens,
+          outputTokens: extraCall.outputTokens,
+          thinkingTokens: extraCall.thinkingTokens,
+          cachedInputTokens: extraCall.cachedInputTokens,
+          latencyMs: extraCall.latencyMs,
+          estimatedCostUsd: extraCall.estimatedCostUsd,
+          pricingVersion: extraCall.pricingVersion,
+        })
+      }
+
       const results: RecordedCategorySuggestionResult[] = []
       for (const s of input.suggestions) {
         const productId = s.productId ?? null
@@ -731,6 +758,7 @@ export async function recordCategorySuggestionsIdempotent(
             suggestedSlug: s.suggestedSlug,
             confidence: s.confidence,
             probabilities: s.probabilities ?? null,
+            inputModality: s.inputModality ?? 'text_only',
             providerCallId: call.id,
           })
 
@@ -788,6 +816,7 @@ export async function recordCategorySuggestionsIdempotent(
           status: suggestion.status,
           cached,
           reviewTaskOpened,
+          inputModality: suggestion.inputModality,
         })
       }
 

@@ -446,7 +446,7 @@ export const ingestPageExtractionResponseSchema = v.object({
   proposalItemIdsNeedingCategorization: v.array(uuidSchema),
   productIdsNeedingImageEnrichment: v.array(uuidSchema),
   proposalItemIdsNeedingImageEnrichment: v.array(uuidSchema),
-  itemIdsNeedingCanonicalization: v.optional(v.array(uuidSchema)),
+  itemIdsNeedingCanonicalization: v.array(uuidSchema),
 })
 export type IngestPageExtractionResponse = v.InferOutput<typeof ingestPageExtractionResponseSchema>
 
@@ -494,6 +494,14 @@ export const categorySuggestionInputSchema = v.strictObject({
 })
 export type CategorySuggestionInput = v.InferOutput<typeof categorySuggestionInputSchema>
 
+export const categoryAdditionalProviderCallSchema = v.strictObject({
+  ...providerCallTelemetrySchema.entries,
+  capability: v.optional(v.picklist(['categorize_decision', 'categorize_decision_multimodal'])),
+})
+export type CategoryAdditionalProviderCallTelemetry = v.InferOutput<
+  typeof categoryAdditionalProviderCallSchema
+>
+
 export const recordCategorySuggestionsRequestSchema = v.strictObject({
   runId: uuidSchema,
   revisionId: v.optional(v.nullable(uuidSchema)),
@@ -504,7 +512,7 @@ export const recordCategorySuggestionsRequestSchema = v.strictObject({
   ),
   providerCall: providerCallTelemetrySchema,
   additionalProviderCalls: v.optional(
-    v.pipe(v.array(providerCallTelemetrySchema), v.maxLength(500))
+    v.pipe(v.array(categoryAdditionalProviderCallSchema), v.maxLength(500))
   ),
   suggestions: v.pipe(v.array(categorySuggestionInputSchema), v.maxLength(500)),
 })

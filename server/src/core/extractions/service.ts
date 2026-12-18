@@ -139,6 +139,7 @@ export interface IngestPageExtractionResult {
   proposalItemIdsNeedingCategorization: string[]
   productIdsNeedingImageEnrichment: string[]
   proposalItemIdsNeedingImageEnrichment: string[]
+  itemIdsNeedingCanonicalization: string[]
 }
 
 function addOneDayIso(isoDate: string): string {
@@ -231,12 +232,14 @@ async function persistExtractionInTx(
       proposalItemIdsNeedingCategorization: [],
       productIdsNeedingImageEnrichment: [],
       proposalItemIdsNeedingImageEnrichment: [],
+      itemIdsNeedingCanonicalization: [],
     }
   }
 
   const tileSummaries: IngestedTileSummary[] = []
   const attachedProductIds: string[] = []
   const proposalItemIds: string[] = []
+  const itemIdsNeedingCanonicalization: string[] = []
 
   const regionIds =
     input.defaultRegionIds && input.defaultRegionIds.length > 0
@@ -437,8 +440,11 @@ async function persistExtractionInTx(
 
     if (matchResult.matchedProductId !== null) {
       attachedProductIds.push(matchResult.matchedProductId)
-    } else if (matchResult.identityDisposition === 'new_product_requires_approval') {
-      proposalItemIds.push(extractionItemId)
+    } else {
+      itemIdsNeedingCanonicalization.push(extractionItemId)
+      if (matchResult.identityDisposition === 'new_product_requires_approval') {
+        proposalItemIds.push(extractionItemId)
+      }
     }
 
     tileSummaries.push({
@@ -470,6 +476,7 @@ async function persistExtractionInTx(
     proposalItemIdsNeedingCategorization: proposalItemIds,
     productIdsNeedingImageEnrichment,
     proposalItemIdsNeedingImageEnrichment: proposalItemIds,
+    itemIdsNeedingCanonicalization,
   }
 }
 

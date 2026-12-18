@@ -14,11 +14,13 @@ import {
 } from '../../domain'
 import {
   findExactActiveAlias,
+  hasIdentityMatchCandidatesForStage,
   insertIdentityMatchCandidate,
   insertProductAlias,
   markProductAliasRevoked,
   searchTrigramCandidates,
   type IdentityMatchCandidateRow,
+  type IdentityMatchStage,
   type MatchingSqlOrTx,
   type ProductAliasRow,
 } from './repository'
@@ -40,6 +42,7 @@ export class AliasRevocationError extends Error {
 }
 
 export interface EvaluateItemMatchInput extends MatchItemInput {
+  aliasRawName?: string | null
   retailerId?: string | null
   minSimilarity?: number
   maxCandidates?: number
@@ -66,7 +69,8 @@ export async function evaluateItemMatch(
   sql: MatchingSqlOrTx,
   input: EvaluateItemMatchInput
 ): Promise<EvaluateItemMatchResult> {
-  const normalizedAlias = normalizeName(input.rawName)
+  const normalizedCanonicalName = normalizeName(input.rawName)
+  const normalizedAlias = normalizeName(input.aliasRawName ?? input.rawName)
   const parsedSize = parseSizeTuple(
     {
       raw: input.sizeRaw,
@@ -80,7 +84,7 @@ export async function evaluateItemMatch(
   const variant = normalizeVariant(input.variant)
   const retailerId = input.retailerId ?? null
 
-  const exactAlias = await findExactActiveAlias(sql, {
+  let exactAlias = await findExactActiveAlias(sql, {
     retailerId,
     normalizedAlias,
     sizeValue: parsedSize?.sizeValue ?? null,
@@ -89,6 +93,17 @@ export async function evaluateItemMatch(
     form,
     variant,
   })
+  if (exactAlias === null && input.aliasRawName && normalizedCanonicalName !== normalizedAlias) {
+    exactAlias = await findExactActiveAlias(sql, {
+      retailerId,
+      normalizedAlias: normalizedCanonicalName,
+      sizeValue: parsedSize?.sizeValue ?? null,
+      sizeUnit: parsedSize?.sizeUnit ?? null,
+      packCount: parsedSize?.packCount ?? 1,
+      form,
+      variant,
+    })
+  }
 
   const searchText = buildProductSearchText(input.rawName, input.rawBrand)
   const trgmRows = await searchTrigramCandidates(sql, {
@@ -123,8 +138,15 @@ export async function evaluateItemMatch(
 export async function recordIdentityMatchCandidates(
   sql: MatchingSqlOrTx,
   extractionItemId: string,
-  candidates: readonly EvaluatedMatchCandidate[]
+  candidates: readonly EvaluatedMatchCandidate[],
+  matchStage: IdentityMatchStage = 'raw_ocr'
 ): Promise<IdentityMatchCandidateRow[]> {
+  if (
+    matchStage === 'canonicalized' &&
+    (await hasIdentityMatchCandidatesForStage(sql, extractionItemId, matchStage))
+  ) {
+    return []
+  }
   const inserted: IdentityMatchCandidateRow[] = []
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i]!
@@ -132,6 +154,7 @@ export async function recordIdentityMatchCandidates(
       id: newId(),
       extractionItemId,
       candidateProductId: c.productId,
+      matchStage,
       rank: i + 1,
       trgmSimilarity: c.trgmSimilarity,
       aliasSimilarity: c.aliasSimilarity,

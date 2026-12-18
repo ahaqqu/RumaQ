@@ -161,3 +161,46 @@ export async function lockProductForUpdate(tx: ProductsTx, id: string): Promise<
     for update`
   return mapProductRow(rows[0])
 }
+
+export interface UpdateProductDisplayFieldsInput {
+  id: string
+  expectedVersion: number
+  brand: string | null
+  name: string
+  normalizedName: string
+  normalizedBrand: string
+  variant: string | null
+  sizeValue: number | null
+  sizeUnit: 'g' | 'ml' | 'pcs' | null
+  packCount: number
+  sizeLabel: string | null
+  packLabel: string | null
+  form: string | null
+}
+
+/** Update mutable canonical display fields on `app.products` with optimistic version lock. */
+export async function updateProductDisplayFieldsTx(
+  tx: ProductsTx,
+  input: UpdateProductDisplayFieldsInput
+): Promise<Product | null> {
+  const rows = await tx`
+    update app.products
+    set brand = ${input.brand},
+        name = ${input.name},
+        normalized_name = ${input.normalizedName},
+        normalized_brand = ${input.normalizedBrand},
+        variant = ${input.variant},
+        size_value = ${input.sizeValue}::numeric,
+        size_unit = ${input.sizeUnit},
+        pack_count = ${input.packCount}::int,
+        size_label = ${input.sizeLabel},
+        pack_label = ${input.packLabel},
+        form = ${input.form}
+    where id = ${input.id}::uuid
+      and version = ${input.expectedVersion}::int
+    returning id, name, brand, normalized_name, normalized_brand, size_label, size_value, size_unit,
+              pack_count, pack_label, form, variant, category_slug,
+              encode(image_sha256, 'hex') as image_sha256_hex, image_kind,
+              approved_by, approved_at, version, created_at, updated_at`
+  return mapProductRow(rows[0])
+}
