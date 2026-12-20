@@ -20,6 +20,7 @@
 - The plan is intents, direction, and guidelines, not strictly must be followed, you are allowed to be critical, verify, or provide better alternatives. Confirm to me first before deviate from plan.
 - Never commit and push directly to main branch, always use PR, except I asked it explicitly.
 - Before creating a PR, follow the `pr-creation` skill.
+- When reviewing temporary, one-off, or disposable code/tasks (e.g., export wrappers, benchmark scripts, migration/cleanup helpers), use normal code review instead of Thermos review.
 - When implementing a complex or unclear plan from a file, follow the `guided-implementation` skill.
 - When data or behaviour has no live users (unshipped features, internal-only tables), prefer the simplest destructive change — no backward-compatibility migration, dual-write window, or compatibility shim; breaking changes are acceptable.
 - When asked to implement a feature or plan, read the matching `docs/plan/*.md` first and check open GitHub Issues and the Delivery Kanban board for current status.

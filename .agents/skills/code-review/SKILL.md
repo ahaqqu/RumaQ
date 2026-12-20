@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use when reviewing a pull request after it is created. The single review entry point — sets the review depth (normal for docs/skill-only changes, thermos mandatory for anything touching code) and verifies philosophy and guardrail compliance.
+description: Use when reviewing a pull request after it is created. The single review entry point — sets the review depth (normal for docs/skill-only changes and temporary/one-off/disposable code/tasks, thermos mandatory for durable runtime/product/infra code) and verifies philosophy and guardrail compliance.
 ---
 
 # Code Review
@@ -9,10 +9,10 @@ Use this skill when reviewing a pull request after it has been created. It is th
 
 ## Review depth (determined by the change, not negotiated)
 
-- **Normal** — this skill's philosophy and guardrail review only. Allowed only when the PR touches **no code**: docs, skills, agent-instruction files, plans/ADRs, specs, and similar non-runtime surfaces.
-- **Thermos (mandatory for code)** — if the diff touches any runtime code (`frontend/`, `backend/`, `automation/`, `scripts/`, `backend/migrations/`, `.github/workflows/`), run `.agents/skills/thermos-with-comments/SKILL.md`: run both thermo-nuclear passes (security/correctness + maintainability) yourself in the same session — no subagents — and post the itemized findings as PR comments. This is not optional and not a recommendation — a PR that changes code is always reviewed at thermos depth.
+- **Normal** — this skill's philosophy and guardrail review only. Allowed when the PR touches **no durable code**: docs, skills, agent-instruction files, plans/ADRs, specs, and similar non-runtime surfaces, **or** temporary, one-off, or disposable code/tasks (e.g., export wrappers, benchmark scripts, one-off migration/cleanup helpers).
+- **Thermos (mandatory for durable code)** — if the diff touches any durable runtime, product, or infrastructure code (`frontend/`, `backend/`, `automation/`, `scripts/`, `backend/migrations/`, `.github/workflows/`) outside the temporary/one-off/disposable exemption above, run `.agents/skills/thermos-with-comments/SKILL.md`: run both thermo-nuclear passes (security/correctness + maintainability) yourself in the same session — no subagents — and post the itemized findings as PR comments. This is not optional and not a recommendation — a PR that changes durable code is always reviewed at thermos depth.
 
-There is no third depth. If a PR mixes code and docs, thermos applies to the whole PR.
+There is no third depth. If a PR mixes durable code and docs (or temporary helpers), thermos applies to the whole PR.
 
 Findings land on the PR as itemized comments via `thermos-with-comments`. Per `AGENTS.md`, never merge the PR yourself — request human review, and the CI gate (`scripts/github/ci.sh`) must be green before merge.
 
