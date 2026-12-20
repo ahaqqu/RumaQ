@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import type { CampaignRevisionState } from '../../contract'
 
 // The campaign tables' only SQL home (architecture rule R3). No tenant
@@ -364,7 +364,7 @@ export async function insertCampaignRevision(
       ${id}::uuid,
       ${campaignId}::uuid,
       ${revisionNo}::int,
-      ${sql.json(manifest as JSONValue)}::jsonb,
+      ${sql.json(manifest as postgres.JSONValue)}::jsonb,
       'discovered'::app.campaign_revision_state,
       ${discoveredPages}::int,
       ${discoveredTiles ?? null}::int,

@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import type { CommandKind } from '../../contract'
 
 // The runs tables' only SQL home (architecture rule R3). No R7 table carries
@@ -41,7 +41,7 @@ export async function insertRun(
       ${run.commandKind},
       'queued'::app.run_state,
       ${run.pipelineReleaseRef},
-      ${sql.json(run.config as JSONValue)}::jsonb
+      ${sql.json(run.config as postgres.JSONValue)}::jsonb
     )`
 }
 
@@ -108,7 +108,7 @@ export async function appendRunEvent(
 ): Promise<{ seq: number; recordedAt: Date }> {
   const rows = await sql`
     insert into app.run_events (run_id, event_type, payload)
-    values (${runId}::uuid, ${eventType}, ${sql.json(payload as JSONValue)}::jsonb)
+    values (${runId}::uuid, ${eventType}, ${sql.json(payload as postgres.JSONValue)}::jsonb)
     returning seq, recorded_at`
   const row = rows[0] as { seq: number; recorded_at: Date }
   return { seq: Number(row.seq), recordedAt: new Date(row.recorded_at) }

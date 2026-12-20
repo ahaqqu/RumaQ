@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 
 // The ingest and outbox tables' only SQL home (architecture rule R3). No
 // tenant key on either table, so no withTenant anywhere. `IngestSql` is a
@@ -44,9 +44,9 @@ export async function insertIngestRequest(
       ${row.idempotencyKey},
       ${Buffer.from(row.requestHash)}::bytea,
       ${row.route},
-      ${sql.json(row.body as JSONValue)}::jsonb,
+      ${sql.json(row.body as postgres.JSONValue)}::jsonb,
       ${row.responseStatus}::int,
-      ${sql.json(row.responseBody as JSONValue)}::jsonb,
+      ${sql.json(row.responseBody as postgres.JSONValue)}::jsonb,
       ${row.runId}::uuid
     )`
 }
@@ -92,7 +92,7 @@ export async function appendOutboxEvent(
 ): Promise<void> {
   await sql`
     insert into app.outbox_events (id, event_type, payload, available_at)
-    values (${id}::uuid, ${eventType}, ${sql.json(payload as JSONValue)}::jsonb, ${availableAt}::timestamptz)`
+    values (${id}::uuid, ${eventType}, ${sql.json(payload as postgres.JSONValue)}::jsonb, ${availableAt}::timestamptz)`
 }
 
 export interface ClaimedOutboxEvent {

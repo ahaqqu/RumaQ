@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 
 // The offers' only SQL home (architecture rule R3). `OffersSql` is a
 // re-exported `Sql` type so the service needs no `postgres` import (only
@@ -77,10 +77,10 @@ export async function insertOfferVersion(
       ${row.referenceBasis ?? null}::app.reference_basis,
       ${row.referenceAmount ?? null}::bigint,
       ${row.promoLabels ?? []}::text[],
-      ${row.multiBuy === undefined || row.multiBuy === null ? null : sql.json(row.multiBuy as JSONValue)}::jsonb,
+      ${row.multiBuy === undefined || row.multiBuy === null ? null : sql.json(row.multiBuy as postgres.JSONValue)}::jsonb,
       ${row.paymentOrChannelCondition ?? null},
       ${row.regionalNote ?? null},
-      ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as JSONValue)}::jsonb
+      ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as postgres.JSONValue)}::jsonb
     )`
 }
 

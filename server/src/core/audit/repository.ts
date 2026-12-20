@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import { newId } from '../../domain'
 
 // The audit ledger's only SQL home (architecture rule R3). The table lives
@@ -41,8 +41,8 @@ export async function insertAuditEvent(sql: AuditSqlOrTx, row: AuditEventInput):
       ${row.subjectId ?? null}::uuid,
       ${row.requestId ?? null},
       ${row.idempotencyKey ?? null},
-      ${row.before === undefined ? null : sql.json(row.before as JSONValue)}::jsonb,
-      ${row.after === undefined ? null : sql.json(row.after as JSONValue)}::jsonb,
+      ${row.before === undefined ? null : sql.json(row.before as postgres.JSONValue)}::jsonb,
+      ${row.after === undefined ? null : sql.json(row.after as postgres.JSONValue)}::jsonb,
       ${row.ip ?? null}
     )`
 }

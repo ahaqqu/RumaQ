@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import type {
   CanonicalPackLabelWire,
   CanonicalSizeUnitWire,
@@ -129,7 +129,7 @@ export async function insertExtractionItemCanonicalization(
       ${row.packLabel},
       ${row.form},
       ${row.isMultiSizeBundle},
-      ${sql.json(row.suggestedSplitSkus as unknown as JSONValue)}::jsonb,
+      ${sql.json(row.suggestedSplitSkus as unknown as postgres.JSONValue)}::jsonb,
       ${row.notes}
     )
     returning id, extraction_item_id, provider_call_id, prompt_version_id,
