@@ -59,7 +59,14 @@ export function Assistant({ open, onOpen, onClose, onNavigate }) {
   const { setAssistantProposal, assistantSeed, setAssistantSeed } = useApp()
   const { data: usage } = useUsage()
   const { data: settings } = useSettings()
-  const chat = useSendChatMessage()
+  // Reply state rides the mutation lifecycle (success / error callbacks)
+  // instead of a send() closure that calls setState: the seeded-send effect
+  // below then has no setState path at all (React Compiler
+  // set-state-in-effect, oxlint 1.97).
+  const chat = useSendChatMessage({
+    onSuccess: (result) => setReply(result?.reply || ''),
+    onError: (err) => setReply({ error: classifyError(err) }),
+  })
 
   // #523 P3: connectivity is the household's capability status, not the retired
   // `has_ai_key` / `server_ai_available` fields (the columns are gone and the
@@ -74,18 +81,12 @@ export function Assistant({ open, onOpen, onClose, onNavigate }) {
   // is ever fabricated: usage is recorded but never capped (#353).
   const meter = usageMeterModel(usage)
 
-  const send = async (text) => {
+  // A send does not clear `reply` up front: while the request is in flight
+  // the previous answer is hidden by deriving it from `chat.isPending` (see
+  // `shownReply`), and the mutation callbacks overwrite it either way.
+  const send = (text) => {
     if (!text.trim() || chat.isPending) return
-    setReply(null)
-    try {
-      const result = await chat.mutateAsync({
-        message: text.trim(),
-        history: [],
-      })
-      setReply(result?.reply || '')
-    } catch (err) {
-      setReply({ error: classifyError(err) })
-    }
+    chat.mutate({ message: text.trim(), history: [] })
   }
 
   const trigger = (q) => {
@@ -113,7 +114,11 @@ export function Assistant({ open, onOpen, onClose, onNavigate }) {
     onNavigate?.('plan')
   }
 
-  const errorState = reply && typeof reply === 'object' && reply.error ? reply.error : null
+  // The answer on screen: nothing while a request is in flight (the pending
+  // row stands in), otherwise the latest reply or error.
+  const shownReply = chat.isPending ? null : reply
+  const errorState =
+    shownReply && typeof shownReply === 'object' && shownReply.error ? shownReply.error : null
 
   return (
     <>
@@ -283,9 +288,9 @@ export function Assistant({ open, onOpen, onClose, onNavigate }) {
                   </div>
                 )}
 
-                {reply && typeof reply === 'string' && (
+                {shownReply && typeof shownReply === 'string' && (
                   <div className="bg-accent-soft border border-accent-soft-border rounded-md p-4">
-                    <p className="whitespace-pre-wrap">{reply}</p>
+                    <p className="whitespace-pre-wrap">{shownReply}</p>
                     <div className="flex gap-2 mt-4">
                       <Button size="sm" className="flex-1" onClick={accept}>
                         <IconCheck size={16} /> {t('assistant.applyToPlan')}
