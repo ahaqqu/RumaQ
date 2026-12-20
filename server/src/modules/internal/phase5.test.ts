@@ -25,6 +25,14 @@ const TEST_TOKEN = randomBytes(32).toString('hex')
 const TOKEN_HASH = sha256Hex(TEST_TOKEN)
 const AUTH_HEADER = { authorization: `Bearer ${TEST_TOKEN}` }
 
+// Tags land inside tile and product names that feed the identity matcher, so
+// they must never be all digits: normalizeName's unit-token regex strips a
+// '<digits> pck' pair from the tile name as a size expression while the
+// product name keeps the tag, and the differing token sets quarantine the
+// match (ambiguous_requires_review) — the ~2-in-60 flake this file hit in CI.
+// The letter prefix keeps the tag a mixed token whatever the bytes are.
+const testTag = (): string => `t${randomBytes(4).toString('hex')}`
+
 let fakeS3: FakeS3
 let storage: StoragePort
 const R2_PUBLIC_BUCKET = 'p5-internal-public-test'
@@ -183,7 +191,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
 
   test('POST /releases/register is idempotent and rejects metadata conflicts with 409', async () => {
     const app = appWithStorage(true)
-    const tag = randomBytes(4).toString('hex')
+    const tag = testTag()
     const first = await registerTestReleases(app, tag)
     const second = await registerTestReleases(app, tag)
     expect(second).toEqual(first)
@@ -217,7 +225,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
     const db = pgDb()
     const app = appWithStorage(true)
     const noStorageApp = appWithStorage(false)
-    const tag = randomBytes(4).toString('hex')
+    const tag = testTag()
     const releases = await registerTestReleases(app, tag)
     const runId = await createRun(app, 'discover')
 
@@ -602,7 +610,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
   test('category suggestions (idempotent, never mutates products.category_slug) & image candidates (magic-byte/dimension/hash guards)', async () => {
     const db = pgDb()
     const app = appWithStorage(true)
-    const tag = randomBytes(4).toString('hex')
+    const tag = testTag()
     const releases = await registerTestReleases(app, tag)
     const runId = await createRun(app, 'extract')
     const product = await makeProduct(db, {
@@ -823,7 +831,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
   test('run quarantine (409 on advanceRun), Phase 5 run events, publication batch preflight & commit', async () => {
     const db = pgDb()
     const app = appWithStorage(true)
-    const tag = randomBytes(4).toString('hex')
+    const tag = testTag()
     const actor = syntheticActor('000000000202')
 
     // 8. Quarantine + Phase 5 events
@@ -1019,7 +1027,7 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
     const db = pgDb()
     const actor = syntheticActor()
     const app = appWithStorage(true)
-    const tag = randomBytes(4).toString('hex')
+    const tag = testTag()
     const releases = await registerTestReleases(app, tag)
     const runId = await createRun(app, 'extract')
     const source = await makeSource(db, { publicVisibility: 'public' })
