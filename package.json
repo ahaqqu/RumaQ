@@ -52,13 +52,16 @@
   "overrides": {
     "cross-spawn": "^7.1.0",
     "deepmerge": "4.1.2",
-    "glob": "14.0.3",
+    "glob": "14.0.9",
     "js-yaml": "4.3.2",
-    "minimatch": "11.0.4",
+    "minimatch": "11.0.19",
+    "semver@<7": "6.3.2",
+    "semver@>=7 <7.8.6": "7.8.6",
     "sharp": "0.35.5",
     "undici": "7.30.1",
     "uuid": "^11.1.1",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+    "ws@<8.23.0": "8.23.4",
     "zod": "^4.6.7"
   },
   "devEngines": {
