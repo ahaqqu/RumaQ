@@ -56,6 +56,14 @@ updates:
       timezone: Asia/Jakarta
     open-pull-requests-limit: 10
     versioning-strategy: increase
+    # openapi-typescript drives the TS compiler API (ts.factory, ts.SyntaxKind),
+    # which the native TS 7 no longer ships — web/codegen must keep a 5.x
+    # compiler while the web tree itself rides 7.x (see web/codegen and the
+    # tools/codegen precedent in vite.config.ts). Without this ignore the
+    # daily run re-bumps the codegen pin and breaks the api:types gate.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6"]
     labels:
       - dependencies
       - security
