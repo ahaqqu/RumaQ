@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
 import {
   buildEvidenceUrl,
@@ -62,7 +62,7 @@ export async function insertPublicationBatch(
     values (
       ${id}::uuid,
       'draft'::app.publication_state,
-      ${sql.json(manifest as JSONValue)}::jsonb,
+      ${sql.json(manifest as postgres.JSONValue)}::jsonb,
       ${Buffer.from(manifestHashHex, 'hex')}::bytea
     )`
   return { manifestHashHex }
@@ -749,7 +749,7 @@ export async function insertPublicationEvent(
 ): Promise<void> {
   await tx`
     insert into app.publication_events (id, batch_id, event_type, payload)
-    values (${row.id}::uuid, ${row.batchId}::uuid, ${row.eventType}, ${tx.json(row.payload as JSONValue)}::jsonb)`
+    values (${row.id}::uuid, ${row.batchId}::uuid, ${row.eventType}, ${tx.json(row.payload as postgres.JSONValue)}::jsonb)`
 }
 
 // R9 (design §4.3, architecture §5.4 item 4): the only current-offer rule.

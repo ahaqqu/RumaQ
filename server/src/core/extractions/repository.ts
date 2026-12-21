@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 import type {
   CanonicalSizeUnit,
   EvidenceBbox,
@@ -223,7 +223,7 @@ export async function insertExtractionItem(
       ${row.identityDisposition},
       ${row.matchedProductId}::uuid,
       ${row.evidenceBbox}::real[],
-      ${sql.json(row.payloadJson as JSONValue)}::jsonb
+      ${sql.json(row.payloadJson as postgres.JSONValue)}::jsonb
     )
     returning id, raw_extraction_id, campaign_page_id, tile_no,
               raw_name, normalized_name, raw_brand, normalized_brand,

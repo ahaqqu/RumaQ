@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 
 // The categorization & taxonomy tables' only SQL home (architecture rule R3).
 export type CategorizationSql = Sql
@@ -229,7 +229,7 @@ export async function insertCategorySuggestionIfAbsent(
         ${row.taxonomyVersion},
         ${row.suggestedSlug},
         ${row.confidence.toFixed(4)}::numeric,
-        ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+        ${row.probabilities === null ? null : sql.json(row.probabilities as postgres.JSONValue)}::jsonb,
         ${inputModality},
         ${row.providerCallId}::uuid,
         'pending'
@@ -252,7 +252,7 @@ export async function insertCategorySuggestionIfAbsent(
       ${row.taxonomyVersion},
       ${row.suggestedSlug},
       ${row.confidence.toFixed(4)}::numeric,
-      ${row.probabilities === null ? null : sql.json(row.probabilities as JSONValue)}::jsonb,
+      ${row.probabilities === null ? null : sql.json(row.probabilities as postgres.JSONValue)}::jsonb,
       ${inputModality},
       ${row.providerCallId}::uuid,
       'pending'

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import postgres, { type Sql } from 'postgres'
+import postgres, { type ISql } from 'postgres'
 
 // The in-artifact migration runner (design §6): lock, checksum, order,
 // transaction, ledger — the five things this slice's tests prove against a
@@ -67,7 +67,7 @@ const LEDGER_SQL = `
   grant select on app.migrations to rumaq_app, rumaq_readonly;
 `
 
-async function ensureExtensions(sql: Sql): Promise<void> {
+async function ensureExtensions(sql: ISql): Promise<void> {
   const rows = await sql`select extname from pg_extension where extname in ('vector', 'pg_trgm')`
   const have = new Set(rows.map((row) => row.extname))
   const missing = ['vector', 'pg_trgm'].filter((name) => !have.has(name))
@@ -78,7 +78,7 @@ async function ensureExtensions(sql: Sql): Promise<void> {
   }
 }
 
-async function ensureSchemas(sql: Sql): Promise<void> {
+async function ensureSchemas(sql: ISql): Promise<void> {
   const rows = await sql`
     select nspname, pg_get_userbyid(nspowner) = current_user as owned
     from pg_namespace where nspname in ('app', 'private')
@@ -98,7 +98,7 @@ async function ensureSchemas(sql: Sql): Promise<void> {
   }
 }
 
-async function readLedger(sql: Sql): Promise<LedgerRow[]> {
+async function readLedger(sql: ISql): Promise<LedgerRow[]> {
   const rows = await sql`select name, checksum from app.migrations order by name`
   return rows.map((row) => ({ name: row.name, checksum: row.checksum }))
 }
@@ -224,7 +224,7 @@ export async function runMigrations(
 // The privilege shape the app role must have (design §5.4 item 6): not
 // superuser, no BYPASSRLS, owns no table, is not a member of the owner
 // role. Runs at every startup and in the tests; /readyz reports it.
-export async function assertPrivilegeShape(sql: Sql): Promise<void> {
+export async function assertPrivilegeShape(sql: ISql): Promise<void> {
   const [row] = await sql`
     select
       r.rolsuper as superuser,
@@ -265,7 +265,7 @@ export type ReadinessChecks = {
 }
 export type ReadinessReport = { ok: boolean; checks: ReadinessChecks }
 
-export async function readinessReport(sql: Sql, dir: string): Promise<ReadinessReport> {
+export async function readinessReport(sql: ISql, dir: string): Promise<ReadinessReport> {
   let database = false
   try {
     await sql`select 1`

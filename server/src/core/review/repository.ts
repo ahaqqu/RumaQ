@@ -1,4 +1,4 @@
-import type { JSONValue, Sql, TransactionSql } from 'postgres'
+import postgres, { type Sql, type TransactionSql } from 'postgres'
 
 // The review tables' only SQL home (architecture rule R3). The decision's
 // expected_version is the task's version at decision time (§5.4 item 7's
@@ -254,7 +254,7 @@ export async function insertReviewDecision(
       ${row.decision},
       ${row.actorUserId}::uuid,
       ${row.expectedVersion}::int,
-      ${row.before === undefined ? null : tx.json(row.before as JSONValue)}::jsonb,
-      ${row.after === undefined ? null : tx.json(row.after as JSONValue)}::jsonb
+      ${row.before === undefined ? null : tx.json(row.before as postgres.JSONValue)}::jsonb,
+      ${row.after === undefined ? null : tx.json(row.after as postgres.JSONValue)}::jsonb
     )`
 }
