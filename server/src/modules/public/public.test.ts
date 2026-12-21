@@ -1006,5 +1006,60 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       }
     )
     expect(throttledRes.status).toBe(429)
+
+    // Headerless requests store reporter_ip_hash = NULL and do not collide in a shared bucket
+    const noIpFirst = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', notes: 'Headerless 1' }),
+    })
+    expect(noIpFirst.status).toBe(201)
+    const noIpFirstBody = (await noIpFirst.json()) as { reportId: string }
+
+    const noIpSecond = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', notes: 'Headerless 2' }),
+    })
+    expect(noIpSecond.status).toBe(201)
+    const noIpSecondBody = (await noIpSecond.json()) as { reportId: string }
+
+    const nullIpRows = await db.readonly`
+      select id, reporter_ip_hash
+      from app.offer_issue_reports
+      where id in (${noIpFirstBody.reportId}::uuid, ${noIpSecondBody.reportId}::uuid)`
+    expect(nullIpRows).toHaveLength(2)
+    expect(nullIpRows[0]?.reporter_ip_hash).toBeNull()
+    expect(nullIpRows[1]?.reporter_ip_hash).toBeNull()
+
+    // x-real-ip takes precedence over cf-connecting-ip
+    const xRealFirst = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'x-real-ip': '198.51.100.77',
+        'cf-connecting-ip': '198.51.100.1',
+      },
+      body: JSON.stringify({ reason: 'other', notes: 'First' }),
+    })
+    expect(xRealFirst.status).toBe(201)
+    const xRealDup = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'x-real-ip': '198.51.100.77',
+        'cf-connecting-ip': '198.51.100.2',
+      },
+      body: JSON.stringify({ reason: 'other', notes: 'Second with spoofed cf header' }),
+    })
+    expect(xRealDup.status).toBe(429)
   })
 })

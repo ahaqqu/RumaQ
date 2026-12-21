@@ -115,6 +115,7 @@ const publicOfferSchema = v.object({
   quantityLimit: v.nullable(v.number()),
   referenceBasis: v.nullable(v.picklist(['printed_original', 'dated_prior_approved'])),
   referenceAmount: v.nullable(v.string()),
+  pwpMinSpendIdr: v.nullable(v.number()),
   prices: v.array(publicPriceSchema),
   regionIds: v.array(v.string()),
   evidence: v.array(publicEvidenceRefSchema),

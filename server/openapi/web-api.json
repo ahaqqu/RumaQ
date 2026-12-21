@@ -4967,6 +4967,16 @@
                                                   }
                                                 ]
                                               },
+                                              "pwpMinSpendIdr": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "prices": {
                                                 "type": "array",
                                                 "items": {
@@ -5105,6 +5115,7 @@
                                               "quantityLimit",
                                               "referenceBasis",
                                               "referenceAmount",
+                                              "pwpMinSpendIdr",
                                               "prices",
                                               "regionIds",
                                               "evidence",
@@ -5361,6 +5372,16 @@
                                                   }
                                                 ]
                                               },
+                                              "pwpMinSpendIdr": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "prices": {
                                                 "type": "array",
                                                 "items": {
@@ -5499,6 +5520,7 @@
                                               "quantityLimit",
                                               "referenceBasis",
                                               "referenceAmount",
+                                              "pwpMinSpendIdr",
                                               "prices",
                                               "regionIds",
                                               "evidence",
@@ -6596,6 +6618,16 @@
                                             }
                                           ]
                                         },
+                                        "pwpMinSpendIdr": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "prices": {
                                           "type": "array",
                                           "items": {
@@ -6734,6 +6766,7 @@
                                         "quantityLimit",
                                         "referenceBasis",
                                         "referenceAmount",
+                                        "pwpMinSpendIdr",
                                         "prices",
                                         "regionIds",
                                         "evidence",
@@ -7144,6 +7177,16 @@
                                                   }
                                                 ]
                                               },
+                                              "pwpMinSpendIdr": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "prices": {
                                                 "type": "array",
                                                 "items": {
@@ -7282,6 +7325,7 @@
                                               "quantityLimit",
                                               "referenceBasis",
                                               "referenceAmount",
+                                              "pwpMinSpendIdr",
                                               "prices",
                                               "regionIds",
                                               "evidence",

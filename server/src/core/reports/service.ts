@@ -69,7 +69,7 @@ export async function createPublicOfferIssueReport(
     reason: OfferIssueReason
     notes?: string | null
     reporterUserId?: string | null
-    clientIp: string
+    clientIp: string | null
   }
 ): Promise<OfferIssueReportRow> {
   const exists = await offerExists(sql, input.offerId)
@@ -86,28 +86,31 @@ export async function createPublicOfferIssueReport(
       throw new OfferVersionInvalidForReportError(input.offerId, offerVersionId)
     }
   }
-  const reporterIpHash = sha256Hex(input.clientIp || 'unknown')
-  const [recentCount, isDuplicate] = await Promise.all([
-    countRecentReportsByIp(sql, {
-      reporterIpHash,
-      windowMinutes: IP_RATE_LIMIT_WINDOW_MINUTES,
-    }),
-    hasRecentDuplicateOpenReport(sql, {
-      offerId: input.offerId,
-      reason: input.reason,
-      reporterIpHash,
-      windowMinutes: DUPLICATE_REPORT_WINDOW_MINUTES,
-    }),
-  ])
-  if (isDuplicate) {
-    throw new OfferIssueReportRateLimitedError(
-      'duplicate open report for this offer and reason was already submitted recently'
-    )
-  }
-  if (recentCount >= IP_RATE_LIMIT_MAX_REPORTS) {
-    throw new OfferIssueReportRateLimitedError(
-      'too many issue reports submitted recently; please try again later'
-    )
+  const cleanIp = input.clientIp?.trim() || null
+  const reporterIpHash = cleanIp !== null ? sha256Hex(cleanIp) : null
+  if (reporterIpHash !== null) {
+    const [recentCount, isDuplicate] = await Promise.all([
+      countRecentReportsByIp(sql, {
+        reporterIpHash,
+        windowMinutes: IP_RATE_LIMIT_WINDOW_MINUTES,
+      }),
+      hasRecentDuplicateOpenReport(sql, {
+        offerId: input.offerId,
+        reason: input.reason,
+        reporterIpHash,
+        windowMinutes: DUPLICATE_REPORT_WINDOW_MINUTES,
+      }),
+    ])
+    if (isDuplicate) {
+      throw new OfferIssueReportRateLimitedError(
+        'duplicate open report for this offer and reason was already submitted recently'
+      )
+    }
+    if (recentCount >= IP_RATE_LIMIT_MAX_REPORTS) {
+      throw new OfferIssueReportRateLimitedError(
+        'too many issue reports submitted recently; please try again later'
+      )
+    }
   }
   const cleanNotes = input.notes?.trim() || null
   return insertOfferIssueReport(sql, {

@@ -158,6 +158,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       quantityLimit: null,
       referenceBasis: null,
       referenceAmount: null,
+      pwpMinSpendIdr: null,
       prices: [],
       regionIds: [],
       evidence: [],

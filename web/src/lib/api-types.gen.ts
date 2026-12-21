@@ -140,6 +140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offers/{offerId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes client IP with SHA-256. */
+        post: operations["postApiV1OffersByOfferIdReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/me": {
         parameters: {
             query?: never;
@@ -705,6 +722,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/review/revisions/{revisionId}/auto-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete revision & atomic publication batch commit). */
+        post: operations["postApiAdminReviewRevisionsByRevisionIdAutoPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/offers/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paginated and searchable list of live published offers with product info, prices, dates, pwpMinSpendIdr, and open issue report counts. */
+        get: operations["getApiAdminOffersLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/offers/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Post-publish live offer edit: atomically creates offer_seq + 1, supersedes the previous accepted version, and commits a 1-item publication batch updating the live pointer. */
+        patch: operations["patchApiAdminOffersByOfferId"];
+        trace?: never;
+    };
+    "/api/admin/offers/{offerId}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Post-publish live offer hide: atomically commits a 1-item withdraw publication batch and records an audit event. */
+        post: operations["postApiAdminOffersByOfferIdHide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists public offer issue reports for admin triage. */
+        get: operations["getApiAdminReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reports/{reportId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Marks an open offer issue report as resolved or dismissed. */
+        post: operations["postApiAdminReportsByReportIdResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -920,6 +1039,7 @@ export interface operations {
                             quantityLimit: number | null;
                             referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                             referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
                             prices: {
                                 /** @enum {string} */
                                 basis: "shelf" | "member";
@@ -979,6 +1099,7 @@ export interface operations {
                             quantityLimit: number | null;
                             referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                             referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
                             prices: {
                                 /** @enum {string} */
                                 basis: "shelf" | "member";
@@ -1117,6 +1238,7 @@ export interface operations {
                             quantityLimit: number | null;
                             referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                             referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
                             prices: {
                                 /** @enum {string} */
                                 basis: "shelf" | "member";
@@ -1358,6 +1480,7 @@ export interface operations {
                             quantityLimit: number | null;
                             referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                             referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
                             prices: {
                                 /** @enum {string} */
                                 basis: "shelf" | "member";
@@ -1498,6 +1621,7 @@ export interface operations {
                             quantityLimit: number | null;
                             referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                             referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
                             prices: {
                                 /** @enum {string} */
                                 basis: "shelf" | "member";
@@ -1552,6 +1676,83 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         error: "not_found";
+                    };
+                };
+            };
+        };
+    };
+    postApiV1OffersByOfferIdReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "wrong_price" | "wrong_name" | "wrong_image" | "wrong_category" | "expired_or_unavailable" | "wrong_condition" | "other";
+                    notes?: string | null;
+                    offerVersionId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Offer issue report recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reportId: string;
+                        offerId: string;
+                        /** @constant */
+                        status: "open";
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Invalid offerId, offerVersionId, or request body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Offer not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "not_found";
+                    };
+                };
+            };
+            /** @description Duplicate open report or IP rate limit exceeded. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };
@@ -1925,6 +2126,7 @@ export interface operations {
                                         quantityLimit: number | null;
                                         referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                                         referenceAmount: string | null;
+                                        pwpMinSpendIdr: number | null;
                                         prices: {
                                             /** @enum {string} */
                                             basis: "shelf" | "member";
@@ -1987,6 +2189,7 @@ export interface operations {
                                         quantityLimit: number | null;
                                         referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                                         referenceAmount: string | null;
+                                        pwpMinSpendIdr: number | null;
                                         prices: {
                                             /** @enum {string} */
                                             basis: "shelf" | "member";
@@ -2354,6 +2557,7 @@ export interface operations {
                                     quantityLimit: number | null;
                                     referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                                     referenceAmount: string | null;
+                                    pwpMinSpendIdr: number | null;
                                     prices: {
                                         /** @enum {string} */
                                         basis: "shelf" | "member";
@@ -2440,6 +2644,7 @@ export interface operations {
                                         quantityLimit: number | null;
                                         referenceBasis: ("printed_original" | "dated_prior_approved") | null;
                                         referenceAmount: string | null;
+                                        pwpMinSpendIdr: number | null;
                                         prices: {
                                             /** @enum {string} */
                                             basis: "shelf" | "member";
@@ -3855,6 +4060,7 @@ export interface operations {
                             paymentOrChannelCondition: string | null;
                             regionalNote: string | null;
                             quantityLimitDetail: unknown;
+                            pwpMinSpendIdr?: number | null;
                             version: number;
                             prices: {
                                 /** @enum {string} */
@@ -6327,6 +6533,674 @@ export interface operations {
             };
             /** @description Campaign revision not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminReviewRevisionsByRevisionIdAutoPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    maxTasks?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Auto-publish pass summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        publishedCount: number;
+                        autoSplitCount: number;
+                        validityBackfilledCount: number;
+                        heldCount: number;
+                        remainingCount: number;
+                        batchId: string | null;
+                        revisionCompleted: boolean;
+                    };
+                };
+            };
+            /** @description Invalid revisionId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Coverage incomplete or store source precondition failed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminOffersLive: {
+        parameters: {
+            query?: {
+                q?: string;
+                storeSourceId?: string;
+                hasOpenReports?: "true" | "false";
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live offers page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerName: string;
+                            productId: string | null;
+                            productName: string | null;
+                            productBrand: string | null;
+                            productSizeLabel: string | null;
+                            productCategorySlug: string | null;
+                            validFrom: string | null;
+                            validUntilInclusive: string | null;
+                            memberRequired: boolean;
+                            pwpMinSpendIdr: number | null;
+                            promoLabels: string[];
+                            paymentOrChannelCondition: string | null;
+                            regionalNote: string | null;
+                            referenceBasis: string | null;
+                            referenceAmount: number | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: number;
+                                perUnitBasis: string | null;
+                            }[];
+                            openReportCount: number;
+                            version: number;
+                            decidedAt: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        limit: number;
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchApiAdminOffersByOfferId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    prices?: {
+                        /** @enum {string} */
+                        basis: "shelf" | "member";
+                        amountIdr: number;
+                        perUnitBasis?: string | null;
+                    }[];
+                    validFrom?: string;
+                    validUntilInclusive?: string;
+                    pwpMinSpendIdr?: number | null;
+                    promoLabels?: string[];
+                    paymentOrChannelCondition?: string | null;
+                    regionalNote?: string | null;
+                    memberRequired?: boolean;
+                    originalPrice?: {
+                        amountIdr: number;
+                        /** @enum {string} */
+                        referenceBasis?: "printed_original" | "dated_prior_approved";
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Live offer updated and republished. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offerId: string;
+                        previousOfferVersionId: string;
+                        offerVersionId: string;
+                        offerSeq: number;
+                        batchId: string;
+                    };
+                };
+            };
+            /** @description Invalid offerId or request body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Live offer not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Conflict or publication precondition failed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminOffersByOfferIdHide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Live offer withdrawn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offerId: string;
+                        batchId: string;
+                        /** @constant */
+                        withdrawn: true;
+                    };
+                };
+            };
+            /** @description Invalid offerId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Offer has no live pointer to withdraw. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminReports: {
+        parameters: {
+            query?: {
+                status?: "open" | "resolved" | "dismissed" | "all";
+                offerId?: string;
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated offer issue reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            offerId: string;
+                            offerVersionId: string | null;
+                            /** @enum {string} */
+                            reason: "wrong_price" | "wrong_name" | "wrong_image" | "wrong_category" | "expired_or_unavailable" | "wrong_condition" | "other";
+                            notes: string | null;
+                            reporterUserId: string | null;
+                            /** @enum {string} */
+                            status: "open" | "resolved" | "dismissed";
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            createdAt: string;
+                            productName: string | null;
+                            productBrand: string | null;
+                            storeName: string | null;
+                            campaignTitle: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        limit: number;
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminReportsByReportIdResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "resolved" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            /** @description Offer issue report updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        offerId: string;
+                        /** @enum {string} */
+                        status: "open" | "resolved" | "dismissed";
+                        resolvedBy: string | null;
+                        resolvedAt: string | null;
+                    };
+                };
+            };
+            /** @description Invalid reportId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Offer issue report not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Offer issue report is already resolved or dismissed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
