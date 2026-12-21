@@ -48,6 +48,7 @@ export {
   MAX_EXTRACTED_IDR,
   MIN_EXTRACTED_IDR,
   box2dToEvidenceBbox,
+  isSafeToAutoSplit,
   isStrictCalendarDate,
   isValidIdrAmount,
   parseExtractionResponse,
@@ -57,6 +58,8 @@ export {
   validateExtractionPayloadStructure,
 } from './extraction-validator'
 export type {
+  AutoSplitCanonicalizationInput,
+  AutoSplitTileContextInput,
   CoverValidityFallback,
   EvidenceBbox,
   ExtractedDeliberateOmission,
@@ -65,6 +68,7 @@ export type {
   ExtractedNoPriceRegion,
   ExtractedOriginalPrice,
   ExtractedPagePayload,
+  ExtractedPwp,
   ExtractionPageType,
   ExtractionPriceBasis,
   ExtractedPriceRole,

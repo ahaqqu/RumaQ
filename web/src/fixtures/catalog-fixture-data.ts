@@ -85,6 +85,7 @@ export function makeOffer(
     referenceBasis:
       overrides.referenceBasis !== undefined ? overrides.referenceBasis : 'printed_original',
     referenceAmount: overrides.referenceAmount !== undefined ? overrides.referenceAmount : '48900',
+    pwpMinSpendIdr: overrides.pwpMinSpendIdr ?? null,
     prices: overrides.prices ?? [{ basis: 'shelf', amount: '34900' }],
     regionIds: overrides.regionIds ?? [FIXTURE_REGION_JKT_ID],
     evidence: overrides.evidence ?? [makeEvidence('a1')],

@@ -248,13 +248,16 @@ async function persistExtractionInTx(
         ? [context.defaultRegionId]
         : []
 
+  const effectiveCoverValidity =
+    input.coverValidity ?? context.revisionCoverValidity ?? context.extractedCoverValidity
+
   const payload = input.parsed.payload
   for (let i = 0; i < payload.regions.pricedTiles.length; i++) {
     const tile = payload.regions.pricedTiles[i]!
     const tileNo = i + 1
     const validation = validateExtractedTile(tile, {
       printedPageValidity: payload.printedPageValidity,
-      coverValidity: input.coverValidity,
+      coverValidity: effectiveCoverValidity,
     })
 
     const normalizedName = normalizeName(tile.name)
@@ -389,6 +392,7 @@ async function persistExtractionInTx(
       paymentOrChannelCondition: tile.promoConditions.paymentOrChannelCondition,
       regionalNote: tile.promoConditions.regionalNote,
       quantityLimitDetail: quantityLimit,
+      pwpMinSpendIdr: validation.pwpMinSpendIdr,
     })
 
     const seenBases = new Set<'shelf' | 'member'>()

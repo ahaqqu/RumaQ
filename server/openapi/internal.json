@@ -3774,6 +3774,179 @@
           }
         }
       }
+    },
+    "/internal/v1/campaigns/revisions/{revisionId}/auto-publish": {
+      "post": {
+        "operationId": "postInternalV1CampaignsRevisionsByRevisionIdAutoPublish",
+        "description": "Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete & atomic publish batch).",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Auto-publish pass completed (or replayed idempotently).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revisionId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "publishedCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "autoSplitCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "validityBackfilledCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "heldCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "remainingCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "batchId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revisionCompleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revisionId",
+                    "publishedCount",
+                    "autoSplitCount",
+                    "validityBackfilledCount",
+                    "heldCount",
+                    "remainingCount",
+                    "batchId",
+                    "revisionCompleted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing Idempotency-Key, invalid revisionId, or invalid payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campaign revision does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict, coverage incomplete, or store source precondition failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "revisionId",
+            "required": true
+          }
+        ]
+      }
     }
   }
 }

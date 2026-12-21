@@ -77,6 +77,11 @@ export const notFoundErrorSchema = v.object({
   error: v.literal('not_found'),
 })
 
+export const tooManyRequestsErrorSchema = v.object({
+  error: v.literal('too_many_requests'),
+  message: v.optional(v.string()),
+})
+
 export const publicProductImageSchema = v.object({
   sha256Hex: v.string(),
   url: v.nullable(v.string()),
@@ -132,6 +137,7 @@ export const publicOfferSchema = v.object({
   quantityLimit: v.nullable(v.number()),
   referenceBasis: v.nullable(v.picklist(['printed_original', 'dated_prior_approved'])),
   referenceAmount: v.nullable(v.string()),
+  pwpMinSpendIdr: v.nullable(v.number()),
   prices: v.array(publicPriceSchema),
   regionIds: v.array(v.string()),
   evidence: v.array(publicEvidenceRefSchema),
@@ -258,4 +264,31 @@ export const publicProductDetailResponseSchema = v.object({
     nextTransitionAt: v.string(),
     enabledPublicStoreCount: v.number(),
   }),
+})
+
+export const offerIdParamSchema = v.object({
+  offerId: uuidSchema,
+})
+
+export const offerIssueReasonSchema = v.picklist([
+  'wrong_price',
+  'wrong_name',
+  'wrong_image',
+  'wrong_category',
+  'expired_or_unavailable',
+  'wrong_condition',
+  'other',
+])
+
+export const reportOfferIssueBodySchema = v.strictObject({
+  reason: offerIssueReasonSchema,
+  notes: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(500)))),
+  offerVersionId: v.optional(v.nullable(uuidSchema)),
+})
+
+export const reportOfferIssueResponseSchema = v.object({
+  reportId: v.string(),
+  offerId: v.string(),
+  status: v.literal('open'),
+  createdAt: v.string(),
 })

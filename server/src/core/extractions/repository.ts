@@ -62,6 +62,16 @@ export interface PageIngestContext {
   pageEvidenceSha256Hex: string
   retailerId: string
   defaultRegionId: string | null
+  revisionCoverValidity: {
+    rawText: string
+    validFrom: string
+    validUntilInclusive: string
+  } | null
+  extractedCoverValidity: {
+    rawText: string
+    validFrom: string
+    validUntilInclusive: string
+  } | null
 }
 
 export async function findPageIngestContext(
@@ -72,7 +82,12 @@ export async function findPageIngestContext(
     select
       encode(cp.evidence_sha256, 'hex') as page_evidence_sha256_hex,
       ss.retailer_id,
-      ss.region_id as default_region_id
+      ss.region_id as default_region_id,
+      cr.title as revision_title,
+      case when cr.valid_during is not null and not isempty(cr.valid_during) and not lower_inf(cr.valid_during)
+           then lower(cr.valid_during)::text else null end as revision_valid_from,
+      case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
+           then (upper(cr.valid_during) - 1)::text else null end as revision_valid_until_inclusive
     from app.campaign_pages cp
     join app.campaign_revisions cr on cr.id = cp.campaign_revision_id
     join app.campaigns c on c.id = cr.campaign_id
@@ -84,14 +99,152 @@ export async function findPageIngestContext(
         page_evidence_sha256_hex: string
         retailer_id: string
         default_region_id: string | null
+        revision_title: string | null
+        revision_valid_from: string | null
+        revision_valid_until_inclusive: string | null
       }
     | undefined
   if (!r) return null
+
+  const revisionCoverValidity =
+    r.revision_valid_from !== null &&
+    r.revision_valid_until_inclusive !== null &&
+    r.revision_valid_from <= r.revision_valid_until_inclusive
+      ? {
+          rawText: r.revision_title?.trim() || 'campaign_revision',
+          validFrom: r.revision_valid_from,
+          validUntilInclusive: r.revision_valid_until_inclusive,
+        }
+      : null
+
+  const priorRows = await sql`
+    select
+      ei.valid_from::text as valid_from,
+      ei.valid_until::text as valid_until,
+      coalesce(
+        nullif(btrim(ei.payload_json->'validDates'->>'literalText'), ''),
+        'page_' || cp.page_no::text
+      ) as raw_text
+    from app.extraction_items ei
+    join app.campaign_pages cp on cp.id = ei.campaign_page_id
+    where cp.campaign_revision_id = ${revisionId}::uuid
+      and ei.valid_from is not null
+      and ei.valid_until is not null
+      and ei.valid_from <= ei.valid_until
+    order by
+      (cp.page_no = 1) desc,
+      (ei.payload_json->'validDates'->>'source' = 'campaign_cover') desc,
+      (ei.payload_json->'validDates'->>'source' = 'page_header') desc,
+      cp.page_no asc,
+      ei.tile_no asc
+    limit 1`
+  const pr = priorRows[0] as
+    | {
+        valid_from: string
+        valid_until: string
+        raw_text: string
+      }
+    | undefined
+
+  const extractedCoverValidity = pr
+    ? {
+        rawText: pr.raw_text,
+        validFrom: pr.valid_from,
+        validUntilInclusive: pr.valid_until,
+      }
+    : null
+
   return {
     pageEvidenceSha256Hex: r.page_evidence_sha256_hex,
     retailerId: r.retailer_id,
     defaultRegionId: r.default_region_id,
+    revisionCoverValidity,
+    extractedCoverValidity,
   }
+}
+
+export async function findBestRevisionValidityWindow(
+  sql: ExtractionsSqlOrTx,
+  revisionId: string
+): Promise<{
+  validFrom: string
+  validUntilInclusive: string
+  source: 'campaign_revision' | 'cover_page' | 'most_common_item'
+} | null> {
+  // 1. campaign_revisions.valid_during
+  const revRows = await sql`
+    select
+      case when cr.valid_during is not null and not isempty(cr.valid_during) and not lower_inf(cr.valid_during)
+           then lower(cr.valid_during)::text else null end as valid_from,
+      case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
+           then (upper(cr.valid_during) - 1)::text else null end as valid_until
+    from app.campaign_revisions cr
+    where cr.id = ${revisionId}::uuid`
+  const rev = revRows[0] as { valid_from: string | null; valid_until: string | null } | undefined
+  if (rev?.valid_from && rev?.valid_until && rev.valid_from <= rev.valid_until) {
+    return {
+      validFrom: rev.valid_from,
+      validUntilInclusive: rev.valid_until,
+      source: 'campaign_revision',
+    }
+  }
+
+  // 2. Cover / page-1 printed validity
+  const coverRows = await sql`
+    select
+      ei.valid_from::text as valid_from,
+      ei.valid_until::text as valid_until
+    from app.extraction_items ei
+    join app.campaign_pages cp on cp.id = ei.campaign_page_id
+    where cp.campaign_revision_id = ${revisionId}::uuid
+      and ei.valid_from is not null
+      and ei.valid_until is not null
+      and ei.valid_from <= ei.valid_until
+      and (
+        cp.page_no = 1
+        or ei.payload_json->'validDates'->>'source' in ('campaign_cover', 'page_header')
+      )
+    order by
+      (cp.page_no = 1) desc,
+      (ei.payload_json->'validDates'->>'source' = 'campaign_cover') desc,
+      (ei.payload_json->'validDates'->>'source' = 'page_header') desc,
+      cp.page_no asc,
+      ei.tile_no asc
+    limit 1`
+  const cover = coverRows[0] as { valid_from: string; valid_until: string } | undefined
+  if (cover) {
+    return {
+      validFrom: cover.valid_from,
+      validUntilInclusive: cover.valid_until,
+      source: 'cover_page',
+    }
+  }
+
+  // 3. Most-common valid extraction_items date range in revision
+  const modeRows = await sql`
+    select
+      ei.valid_from::text as valid_from,
+      ei.valid_until::text as valid_until,
+      count(*)::int as cnt
+    from app.extraction_items ei
+    join app.campaign_pages cp on cp.id = ei.campaign_page_id
+    where cp.campaign_revision_id = ${revisionId}::uuid
+      and ei.valid_from is not null
+      and ei.valid_until is not null
+      and ei.valid_from <= ei.valid_until
+    group by ei.valid_from, ei.valid_until
+    order by cnt desc, ei.valid_from asc, ei.valid_until asc
+    limit 1`
+  const mode = modeRows[0] as { valid_from: string; valid_until: string; cnt: number } | undefined
+  if (mode) {
+    return {
+      validFrom: mode.valid_from,
+      validUntilInclusive: mode.valid_until,
+      source: 'most_common_item',
+    }
+  }
+
+  return null
 }
 
 export async function insertRawExtraction(

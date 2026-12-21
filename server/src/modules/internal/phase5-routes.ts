@@ -5,6 +5,8 @@ import {
   MAX_EVIDENCE_PAGE_BYTES,
   MAX_PRODUCT_IMAGE_CANDIDATE_BYTES,
   MIN_PRODUCT_IMAGE_CANDIDATE_BYTES,
+  autoPublishRevisionRequestSchema,
+  autoPublishRevisionResponseSchema,
   commitPublicationBatchRequestSchema,
   commitPublicationBatchResponseSchema,
   declareDiscoveredTilesRequestSchema,
@@ -27,8 +29,10 @@ import {
   uuidSchema,
   type UploadImageCandidateHeaders,
 } from '../../contract'
+import { AutoPublishPreconditionError, autoPublishRevisionIdempotent } from '../../core/admin'
 import {
   CampaignRevisionNotFoundError,
+  CoverageIncompleteError,
   DiscoveredTilesImmutableError,
   RevisionConflictError,
   declareDiscoveredTiles,
@@ -39,6 +43,7 @@ import {
   CanonicalizationItemNotFoundError,
   CanonicalizationReleaseNotFoundError,
   InvalidCanonicalizationInputError,
+  PIPELINE_SYSTEM_ACTOR,
   recordCanonicalizationsIdempotent,
 } from '../../core/canonicalizations'
 import {
@@ -1068,6 +1073,83 @@ export function mountPhase5Routes(
           error instanceof CanonicalizationItemNotFoundError
         ) {
           return c.json({ error: 'not_found' }, 404)
+        }
+        throw error
+      }
+    }
+  )
+
+  // 12. POST /internal/v1/campaigns/revisions/:revisionId/auto-publish
+  app.post(
+    '/internal/v1/campaigns/revisions/:revisionId/auto-publish',
+    describeRoute({
+      description:
+        'Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete & atomic publish batch).',
+      security: [{ bearer: [] }],
+      responses: {
+        200: {
+          description: 'Auto-publish pass completed (or replayed idempotently).',
+          content: {
+            'application/json': { schema: resolver(autoPublishRevisionResponseSchema) },
+          },
+        },
+        400: errorResponse('Missing Idempotency-Key, invalid revisionId, or invalid payload.'),
+        401: errorResponse('The bearer token is missing, malformed or wrong.'),
+        403: errorResponse('The socket peer is not loopback.'),
+        404: errorResponse('Campaign revision does not exist.'),
+        409: errorResponse(
+          'Idempotency conflict, coverage incomplete, or store source precondition failed.'
+        ),
+      },
+    }),
+    async (c) => {
+      const { sql } = requireDeps(deps)
+      const idempotencyKey = c.req.header('idempotency-key')
+      if (
+        idempotencyKey === undefined ||
+        !v.safeParse(idempotencyKeySchema, idempotencyKey).success
+      ) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      const revisionId = c.req.param('revisionId')
+      if (!v.safeParse(uuidSchema, revisionId).success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      let rawBody: unknown = {}
+      const rawText = await c.req.text()
+      if (rawText.trim().length > 0) {
+        try {
+          rawBody = JSON.parse(rawText)
+        } catch {
+          return c.json({ error: 'bad_request' }, 400)
+        }
+      }
+      const parsed = v.safeParse(autoPublishRevisionRequestSchema, rawBody)
+      if (!parsed.success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      try {
+        const result = await autoPublishRevisionIdempotent(sql, {
+          idempotencyKey,
+          route: `/internal/v1/campaigns/revisions/${revisionId}/auto-publish`,
+          requestBody: parsed.output,
+          revisionId,
+          actor: PIPELINE_SYSTEM_ACTOR,
+          maxTasks: parsed.output.maxTasks,
+        })
+        return c.json(result.body, result.status as 200)
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return c.json({ error: 'idempotency_conflict' }, 409)
+        }
+        if (error instanceof CampaignRevisionNotFoundError) {
+          return c.json({ error: 'not_found' }, 404)
+        }
+        if (
+          error instanceof AutoPublishPreconditionError ||
+          error instanceof CoverageIncompleteError
+        ) {
+          return c.json({ error: 'precondition_failed', message: error.message }, 409)
         }
         throw error
       }

@@ -5,14 +5,19 @@ export {
   CanonicalizationItemNotFoundError,
   CanonicalizationReleaseNotFoundError,
   InvalidCanonicalizationInputError,
+  PIPELINE_SYSTEM_ACTOR,
+  PIPELINE_SYSTEM_ACTOR_ID,
+  executeSafeSplitForTileTx,
   recordCanonicalizationsIdempotent,
 } from './service'
-export type { RecordCanonicalizationsIdempotentInput } from './service'
+export type { AutoSplitCreatedOffer, RecordCanonicalizationsIdempotentInput } from './service'
 export {
   findLatestCanonicalizationByExtractionItem,
+  findTileSplitContext,
   insertExtractionItemCanonicalization,
   listCanonicalizationItemContexts,
   listLatestCanonicalizationsByExtractionItems,
+  listMultiSizeCanonicalizationCandidatesForRevision,
 } from './repository'
 export type {
   CanonicalizationItemContextRow,
@@ -20,4 +25,6 @@ export type {
   CanonicalizationsSqlOrTx,
   CanonicalizationsTx,
   ExtractionItemCanonicalizationRow,
+  MultiSizeCanonicalizationCandidateRow,
+  TileSplitContextRow,
 } from './repository'

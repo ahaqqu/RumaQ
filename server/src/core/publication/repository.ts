@@ -779,6 +779,7 @@ export interface CurrentOfferRead {
   quantityLimit: number | null
   referenceBasis: string | null
   referenceAmount: string | null // IDR bigint as string
+  pwpMinSpendIdr: number | null
   priceBasis: string // 'member' | 'shelf', one row per basis
   priceAmount: string // IDR bigint as string
   regionIds: string[] // the version's full region scope
@@ -818,6 +819,7 @@ export async function listCurrentOffers(
         ov.quantity_limit               as quantity_limit,
         ov.reference_basis::text        as reference_basis,
         ov.reference_amount             as reference_amount,
+        ov.pwp_min_spend_idr            as pwp_min_spend_idr,
         p.basis::text                   as price_basis,
         p.amount                        as price_amount,
         coalesce(array_agg(distinct r.retailer_region_id)
@@ -852,6 +854,7 @@ export async function listCurrentOffers(
                ov.campaign_revision_id, c.store_source_id, ov.valid_during,
                ov.member_required, ov.multi_buy_quantity, ov.multi_buy_total,
                ov.quantity_limit, ov.reference_basis, ov.reference_amount,
+               ov.pwp_min_spend_idr,
                p.basis, p.amount
       order by pc.offer_id, p.basis`
     const [transition] = await tx`
@@ -875,6 +878,7 @@ export async function listCurrentOffers(
           quantity_limit: number | null
           reference_basis: string | null
           reference_amount: string | null
+          pwp_min_spend_idr: string | number | null
           price_basis: string
           price_amount: string
           region_ids: string[]
@@ -894,6 +898,7 @@ export async function listCurrentOffers(
           quantityLimit: row.quantity_limit,
           referenceBasis: row.reference_basis,
           referenceAmount: row.reference_amount,
+          pwpMinSpendIdr: row.pwp_min_spend_idr === null ? null : Number(row.pwp_min_spend_idr),
           priceBasis: row.price_basis,
           priceAmount: row.price_amount,
           regionIds: row.region_ids,
@@ -1058,6 +1063,7 @@ async function hydrateOffersByIds(
       ov.quantity_limit                        as quantity_limit,
       ov.reference_basis::text                 as reference_basis,
       ov.reference_amount                      as reference_amount,
+      ov.pwp_min_spend_idr                     as pwp_min_spend_idr,
       coalesce((
         select jsonb_agg(
           jsonb_build_object('basis', p.basis::text, 'amount', p.amount::text)
@@ -2351,4 +2357,261 @@ export async function countCurrentKeywordMatches(
     }
     return result
   })
+}
+
+// ---------------------------------------------------------------------------
+// Auto-Publish & Live Post-Publish Admin Queries (#961)
+// All references to app.published_current remain strictly in this file (R15).
+// ---------------------------------------------------------------------------
+
+export async function findAcceptedOfferItemsNotLiveForRevision(
+  sql: PublicationSqlOrTx,
+  revisionId: string
+): Promise<Array<{ offerId: string; offerVersionId: string; action: 'publish' }>> {
+  const rows = await sql`
+    select ov.offer_id, ov.id as offer_version_id
+    from app.offer_versions ov
+    left join app.published_current pc on pc.offer_id = ov.offer_id
+    where ov.campaign_revision_id = ${revisionId}::uuid
+      and ov.state = 'accepted'
+      and (
+        pc.offer_id is null
+        or pc.offer_version_id <> ov.id
+        or pc.withdrawn_at is not null
+      )
+    order by ov.offer_id asc`
+  return rows.map((raw) => {
+    const r = raw as { offer_id: string; offer_version_id: string }
+    return { offerId: r.offer_id, offerVersionId: r.offer_version_id, action: 'publish' as const }
+  })
+}
+
+export interface LiveOfferPointer {
+  offerId: string
+  offerVersionId: string
+  publishedByBatchId: string
+}
+
+export async function getLiveOfferPointer(
+  sql: PublicationSqlOrTx,
+  offerId: string
+): Promise<LiveOfferPointer | null> {
+  const rows = await sql`
+    select offer_id, offer_version_id, published_by_batch_id
+    from app.published_current
+    where offer_id = ${offerId}::uuid
+      and withdrawn_at is null`
+  const r = rows[0] as
+    | { offer_id: string; offer_version_id: string; published_by_batch_id: string }
+    | undefined
+  if (!r) return null
+  return {
+    offerId: r.offer_id,
+    offerVersionId: r.offer_version_id,
+    publishedByBatchId: r.published_by_batch_id,
+  }
+}
+
+export interface AdminLiveOfferRow {
+  offerId: string
+  offerVersionId: string
+  publishedByBatchId: string
+  campaignId: string
+  campaignRevisionId: string
+  campaignTitle: string
+  storeSourceId: string
+  storeName: string
+  retailerName: string
+  productId: string | null
+  productName: string | null
+  productBrand: string | null
+  productSizeLabel: string | null
+  productCategorySlug: string | null
+  validFrom: string | null
+  validUntilInclusive: string | null
+  memberRequired: boolean
+  pwpMinSpendIdr: number | null
+  promoLabels: string[]
+  paymentOrChannelCondition: string | null
+  regionalNote: string | null
+  referenceBasis: string | null
+  referenceAmount: number | null
+  prices: Array<{ basis: 'shelf' | 'member'; amount: number; perUnitBasis: string | null }>
+  openReportCount: number
+  version: number
+  decidedAt: string | null
+}
+
+export async function listLiveOffersForAdmin(
+  sql: PublicationSqlOrTx,
+  input: {
+    q?: string
+    storeSourceId?: string
+    hasOpenReports?: boolean
+    page?: number
+    limit?: number
+  }
+): Promise<{ items: AdminLiveOfferRow[]; total: number; page: number; limit: number }> {
+  const limit = Math.max(1, Math.min(100, input.limit ?? 50))
+  const page = Math.max(1, input.page ?? 1)
+  const offset = (page - 1) * limit
+  const tokens = tokenizeSearch(input.q)
+  const searchCond = tokens.reduce(
+    (acc, pat) =>
+      sql`${acc} and (coalesce(p.brand, '') || ' ' || coalesce(p.name, '') || ' ' || coalesce(p.variant, '') || ' ' || coalesce(p.size_label, '')) ilike ${pat} escape '\\'`,
+    sql``
+  )
+  const openReportFilter =
+    input.hasOpenReports === true
+      ? sql`and exists (select 1 from app.offer_issue_reports r where r.offer_id = pc.offer_id and r.status = 'open')`
+      : sql``
+
+  const [countRows, rows] = await Promise.all([
+    sql`
+      select count(*)::int as total
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      left join app.products p on p.id = ov.product_id
+      where pc.withdrawn_at is null
+        and ov.state = 'accepted'
+        and (${input.storeSourceId ?? null}::uuid is null or c.store_source_id = ${input.storeSourceId ?? null}::uuid)
+        ${openReportFilter}
+        ${searchCond}`,
+    sql`
+      select
+        pc.offer_id,
+        pc.offer_version_id,
+        pc.published_by_batch_id,
+        c.id as campaign_id,
+        ov.campaign_revision_id,
+        coalesce(cr.title, c.source_campaign_ref) as campaign_title,
+        ss.id as store_source_id,
+        ss.name as store_name,
+        ret.name as retailer_name,
+        ov.product_id,
+        p.name as product_name,
+        p.brand as product_brand,
+        p.size_label as product_size_label,
+        p.category_slug as product_category_slug,
+        case when ov.valid_during is not null and not isempty(ov.valid_during)
+             then lower(ov.valid_during)::text else null end as valid_from,
+        case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+             then (upper(ov.valid_during) - 1)::text else null end as valid_until_inclusive,
+        ov.member_required,
+        ov.pwp_min_spend_idr,
+        ov.promo_labels,
+        ov.payment_or_channel_condition,
+        ov.regional_note,
+        ov.reference_basis::text as reference_basis,
+        ov.reference_amount,
+        ov.version,
+        ov.decided_at,
+        coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'basis', pr.basis::text,
+              'amount', pr.amount::bigint,
+              'perUnitBasis', pr.per_unit_basis
+            )
+            order by pr.basis asc
+          )
+          from app.offer_version_prices pr
+          where pr.offer_version_id = ov.id
+        ), '[]'::jsonb) as prices,
+        coalesce((
+          select count(*)::int
+          from app.offer_issue_reports r
+          where r.offer_id = pc.offer_id
+            and r.status = 'open'
+        ), 0) as open_report_count
+      from app.published_current pc
+      join app.offer_versions ov on ov.id = pc.offer_version_id
+      join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      join app.store_sources ss on ss.id = c.store_source_id
+      join app.retailers ret on ret.id = ss.retailer_id
+      left join app.products p on p.id = ov.product_id
+      where pc.withdrawn_at is null
+        and ov.state = 'accepted'
+        and (${input.storeSourceId ?? null}::uuid is null or c.store_source_id = ${input.storeSourceId ?? null}::uuid)
+        ${openReportFilter}
+        ${searchCond}
+      order by open_report_count desc, coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc
+      limit ${limit}::int
+      offset ${offset}::int`,
+  ])
+
+  const total = Number((countRows[0] as { total: number }).total)
+  const items: AdminLiveOfferRow[] = rows.map((raw) => {
+    const r = raw as {
+      offer_id: string
+      offer_version_id: string
+      published_by_batch_id: string
+      campaign_id: string
+      campaign_revision_id: string
+      campaign_title: string
+      store_source_id: string
+      store_name: string
+      retailer_name: string
+      product_id: string | null
+      product_name: string | null
+      product_brand: string | null
+      product_size_label: string | null
+      product_category_slug: string | null
+      valid_from: string | null
+      valid_until_inclusive: string | null
+      member_required: boolean
+      pwp_min_spend_idr: string | number | null
+      promo_labels: string[] | null
+      payment_or_channel_condition: string | null
+      regional_note: string | null
+      reference_basis: string | null
+      reference_amount: string | number | null
+      version: number
+      decided_at: Date | null
+      prices: Array<{
+        basis: 'shelf' | 'member'
+        amount: number | string
+        perUnitBasis: string | null
+      }>
+      open_report_count: number
+    }
+    return {
+      offerId: r.offer_id,
+      offerVersionId: r.offer_version_id,
+      publishedByBatchId: r.published_by_batch_id,
+      campaignId: r.campaign_id,
+      campaignRevisionId: r.campaign_revision_id,
+      campaignTitle: r.campaign_title,
+      storeSourceId: r.store_source_id,
+      storeName: r.store_name,
+      retailerName: r.retailer_name,
+      productId: r.product_id,
+      productName: r.product_name,
+      productBrand: r.product_brand,
+      productSizeLabel: r.product_size_label,
+      productCategorySlug: r.product_category_slug,
+      validFrom: r.valid_from,
+      validUntilInclusive: r.valid_until_inclusive,
+      memberRequired: Boolean(r.member_required),
+      pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+      promoLabels: r.promo_labels ?? [],
+      paymentOrChannelCondition: r.payment_or_channel_condition,
+      regionalNote: r.regional_note,
+      referenceBasis: r.reference_basis,
+      referenceAmount: r.reference_amount === null ? null : Number(r.reference_amount),
+      prices: (r.prices ?? []).map((p) => ({
+        basis: p.basis,
+        amount: Number(p.amount),
+        perUnitBasis: p.perUnitBasis ?? null,
+      })),
+      openReportCount: Number(r.open_report_count),
+      version: Number(r.version),
+      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+    }
+  })
+
+  return { items, total, page, limit }
 }

@@ -3,10 +3,17 @@ import type {
   ProviderCallTelemetry,
   RecordCanonicalizationItemResult,
   RecordCanonicalizationsResponse,
+  SuggestedSplitSkuWire,
 } from '../../contract'
-import { formatCanonicalSizeLabel, newId } from '../../domain'
+import { formatCanonicalSizeLabel, isSafeToAutoSplit, newId, parseSizeTuple } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
-import { CampaignRevisionNotFoundError, getCampaignRevision } from '../campaigns'
+import { withTenant } from '../../platform/db'
+import { insertAuditEvent } from '../audit'
+import {
+  CampaignRevisionNotFoundError,
+  getCampaignRevision,
+  updateSourceTileReview,
+} from '../campaigns'
 import { recordProviderCallWithCost } from '../costs'
 import {
   CLIENT_ID_PIPELINE,
@@ -15,8 +22,27 @@ import {
   insertIngestRequest,
 } from '../ingest'
 import { evaluateItemMatch, recordIdentityMatchCandidates } from '../matching'
+import {
+  findLatestOfferVersionForTile,
+  insertOffer,
+  insertOfferVersion,
+  insertOfferVersionEvidence,
+  insertOfferVersionPrice,
+  insertOfferVersionRegion,
+  listPendingOfferVersionIdsForTile,
+  nextSourceLine,
+  rejectOfferVersion,
+  submitOfferVersionForReview,
+  type PriceBasis,
+} from '../offers'
 import { findModelReleaseById, findPipelineReleaseById, findPromptVersionById } from '../releases'
-import { findOpenReviewTask, insertReviewTask } from '../review'
+import {
+  closeReviewTask,
+  findOpenReviewTask,
+  insertReviewDecision,
+  insertReviewTask,
+  type ReviewActor,
+} from '../review'
 import {
   RunNotFoundError,
   RunQuarantinedError,
@@ -26,11 +52,333 @@ import {
   lockRun,
 } from '../runs'
 import {
+  findTileSplitContext,
   insertExtractionItemCanonicalization,
   listCanonicalizationItemContexts,
   type CanonicalizationItemContextRow,
   type CanonicalizationsSql,
+  type CanonicalizationsTx,
 } from './repository'
+
+export const PIPELINE_SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000001'
+export const PIPELINE_SYSTEM_ACTOR: ReviewActor = {
+  userId: PIPELINE_SYSTEM_ACTOR_ID,
+  role: 'system',
+  requestId: 'pipeline-auto',
+}
+
+function addOneDayIso(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(Date.UTC(y!, m! - 1, d! + 1))
+  return dt.toISOString().slice(0, 10)
+}
+
+export interface AutoSplitCreatedOffer {
+  offerId: string
+  offerVersionId: string
+  identityTaskId: string
+  sourceLine: number
+  identityDisposition: string
+  matchedProductId: string | null
+}
+
+/**
+ * Splits a multi-size source tile into concrete child offers/versions using
+ * canonicalized `suggestedSplitSkus` (matching `split_tile` semantics so
+ * `findSplitLineMetadata` resolves every child cleanly), runs `evaluateItemMatch`
+ * per child, closes parent extraction/identity tasks, and marks the parent tile
+ * accepted. Returns `null` if the tile is ineligible (complete revision or no
+ * pending parent offer version).
+ */
+export async function executeSafeSplitForTileTx(
+  tx: CanonicalizationsTx,
+  input: {
+    tileId: string
+    suggestedSplitSkus: SuggestedSplitSkuWire[]
+    actor: ReviewActor
+    actorKind?: 'user' | 'system'
+    fallbackValidFrom?: string | null
+    fallbackValidUntilInclusive?: string | null
+  }
+): Promise<{ decisionId: string; createdOffers: AutoSplitCreatedOffer[] } | null> {
+  const ctx = await findTileSplitContext(tx, input.tileId)
+  if (ctx === null || ctx.coverageState === 'complete') {
+    return null
+  }
+  const pendingIds = await listPendingOfferVersionIdsForTile(tx, input.tileId)
+  if (pendingIds.length === 0) {
+    return null
+  }
+
+  const latestOffer = await findLatestOfferVersionForTile(tx, input.tileId)
+  const validFrom =
+    latestOffer?.validFrom ?? input.fallbackValidFrom ?? ctx.revisionValidFrom ?? null
+  const validUntil =
+    latestOffer?.validUntilInclusive ??
+    input.fallbackValidUntilInclusive ??
+    ctx.revisionValidUntilInclusive ??
+    null
+  const validDuring =
+    validFrom !== null && validUntil !== null && validFrom <= validUntil
+      ? { lower: validFrom, upper: addOneDayIso(validUntil) }
+      : null
+
+  const defaultRegions =
+    latestOffer && latestOffer.regionIds.length > 0
+      ? latestOffer.regionIds
+      : ctx.defaultRegionId !== null
+        ? [ctx.defaultRegionId]
+        : []
+  const defaultEvidence =
+    latestOffer && latestOffer.evidenceSha256s.length > 0
+      ? latestOffer.evidenceSha256s
+      : [ctx.pageEvidenceSha256Hex]
+
+  const decisionId = newId()
+  let nextLine = await nextSourceLine(tx, input.tileId)
+
+  const splitLinesMeta: Array<{
+    offerId: string
+    offerVersionId: string
+    identityTaskId: string
+    sourceLine: number
+    name: string
+    brand: string | null
+    sizeRaw: string | null
+    sizeValue: number | null
+    sizeUnit: 'g' | 'ml' | 'pcs' | null
+    packCount: number
+    packLabel: string | null
+    form: string | null
+    variant: string | null
+    prices: Array<{ basis: PriceBasis; amountIdr: number }>
+  }> = []
+
+  for (const sku of input.suggestedSplitSkus) {
+    const prices: Array<{ basis: PriceBasis; amountIdr: number }> = []
+    if (sku.shelfPriceIdr !== null) {
+      prices.push({ basis: 'shelf', amountIdr: sku.shelfPriceIdr })
+    }
+    if (sku.memberPriceIdr !== null) {
+      prices.push({ basis: 'member', amountIdr: sku.memberPriceIdr })
+    }
+    if (prices.length === 0) {
+      continue
+    }
+    const parsedSize = parseSizeTuple(
+      {
+        raw: null,
+        value: sku.sizeValue ?? null,
+        unit: sku.sizeUnit ?? null,
+        packCount: sku.packCount ?? 1,
+      },
+      sku.name
+    )
+    const finalSizeValue = sku.sizeValue ?? parsedSize?.sizeValue ?? null
+    const finalSizeUnit = sku.sizeUnit ?? parsedSize?.sizeUnit ?? null
+    const finalPackCount = sku.packCount ?? parsedSize?.packCount ?? 1
+    splitLinesMeta.push({
+      offerId: newId(),
+      offerVersionId: newId(),
+      identityTaskId: newId(),
+      sourceLine: nextLine++,
+      name: sku.name.trim(),
+      brand: sku.brand?.trim() || null,
+      sizeRaw: formatCanonicalSizeLabel(finalSizeValue, finalSizeUnit, finalPackCount),
+      sizeValue: finalSizeValue,
+      sizeUnit: finalSizeUnit,
+      packCount: finalPackCount,
+      packLabel: sku.packLabel?.trim() || null,
+      form: sku.form?.trim() || null,
+      variant: sku.variant?.trim() || null,
+      prices,
+    })
+  }
+
+  if (splitLinesMeta.length < 2) {
+    return null
+  }
+
+  // Close/anchor split_tile decision on the source_tile extraction task so
+  // findSplitLineMetadata always resolves child SKU metadata cleanly.
+  const openTileTask = await findOpenReviewTask(tx, {
+    queue: 'extraction',
+    subjectType: 'source_tile',
+    subjectId: input.tileId,
+  })
+  const storedSplitLines = splitLinesMeta.map(({ prices: _prices, ...rest }) => rest)
+  if (openTileTask !== null) {
+    await closeReviewTask(tx, {
+      taskId: openTileTask.id,
+      expectedVersion: openTileTask.version,
+    })
+    await insertReviewDecision(tx, {
+      id: decisionId,
+      taskId: openTileTask.id,
+      decision: 'split_tile',
+      actorUserId: input.actor.userId,
+      expectedVersion: openTileTask.version,
+      before: { disposition: ctx.disposition, reasonCode: ctx.reasonCode },
+      after: { disposition: 'accepted', autoSplit: true, splitLines: storedSplitLines },
+    })
+  } else {
+    const syntheticTileTaskId = newId()
+    await insertReviewTask(tx, {
+      id: syntheticTileTaskId,
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: input.tileId,
+      createdBy: input.actor.userId,
+    })
+    await closeReviewTask(tx, { taskId: syntheticTileTaskId, expectedVersion: 1 })
+    await insertReviewDecision(tx, {
+      id: decisionId,
+      taskId: syntheticTileTaskId,
+      decision: 'split_tile',
+      actorUserId: input.actor.userId,
+      expectedVersion: 1,
+      before: { disposition: ctx.disposition, reasonCode: ctx.reasonCode },
+      after: { disposition: 'accepted', autoSplit: true, splitLines: storedSplitLines },
+    })
+  }
+
+  await updateSourceTileReview(tx, {
+    tileId: input.tileId,
+    disposition: 'accepted',
+    reasonCode: null,
+    decisionId,
+    decidedBy: input.actor.userId,
+  })
+
+  for (const ovId of pendingIds) {
+    await rejectOfferVersion(tx, {
+      offerVersionId: ovId,
+      decidedBy: input.actor.userId,
+      decisionId,
+    })
+  }
+
+  if (ctx.extractionItemId !== null) {
+    const openIdentity = await findOpenReviewTask(tx, {
+      queue: 'identity',
+      subjectType: 'extraction_item',
+      subjectId: ctx.extractionItemId,
+    })
+    if (openIdentity !== null) {
+      const closed = await closeReviewTask(tx, {
+        taskId: openIdentity.id,
+        expectedVersion: openIdentity.version,
+      })
+      if (closed) {
+        await insertReviewDecision(tx, {
+          id: newId(),
+          taskId: openIdentity.id,
+          decision: 'superseded_by_tile_split',
+          actorUserId: input.actor.userId,
+          expectedVersion: openIdentity.version,
+          before: { state: 'open' },
+          after: { splitDecisionId: decisionId, autoSplit: true },
+        })
+      }
+    }
+  }
+
+  const createdOffers: AutoSplitCreatedOffer[] = []
+  for (const meta of splitLinesMeta) {
+    const hasShelf = meta.prices.some((p) => p.basis === 'shelf')
+    const hasMember = meta.prices.some((p) => p.basis === 'member')
+    const memberRequired = hasMember && !hasShelf
+
+    await insertOffer(tx, {
+      id: meta.offerId,
+      sourceTileId: input.tileId,
+      sourceLine: meta.sourceLine,
+    })
+    await insertOfferVersion(tx, {
+      id: meta.offerVersionId,
+      offerId: meta.offerId,
+      offerSeq: 1,
+      campaignRevisionId: ctx.revisionId,
+      productId: null,
+      validDuring,
+      memberRequired,
+      promoLabels: latestOffer?.promoLabels ?? [],
+      paymentOrChannelCondition: latestOffer?.paymentOrChannelCondition ?? null,
+      regionalNote: latestOffer?.regionalNote ?? null,
+      pwpMinSpendIdr: latestOffer?.pwpMinSpendIdr ?? null,
+    })
+    for (const p of meta.prices) {
+      await insertOfferVersionPrice(tx, {
+        offerVersionId: meta.offerVersionId,
+        basis: p.basis,
+        amount: p.amountIdr,
+        perUnitBasis: null,
+      })
+    }
+    for (const regionId of defaultRegions) {
+      await insertOfferVersionRegion(tx, {
+        offerVersionId: meta.offerVersionId,
+        retailerRegionId: regionId,
+      })
+    }
+    for (const sha of defaultEvidence) {
+      await insertOfferVersionEvidence(tx, {
+        offerVersionId: meta.offerVersionId,
+        sha256: sha,
+      })
+    }
+    await submitOfferVersionForReview(tx, {
+      offerVersionId: meta.offerVersionId,
+      expectedVersion: 1,
+    })
+
+    const matchResult = await evaluateItemMatch(tx, {
+      rawName: meta.name,
+      rawBrand: meta.brand,
+      sizeRaw: meta.sizeRaw,
+      sizeValue: meta.sizeValue,
+      sizeUnit: meta.sizeUnit,
+      packCount: meta.packCount,
+      packLabel: meta.packLabel,
+      form: meta.form,
+      variant: meta.variant,
+      retailerId: ctx.retailerId,
+    })
+
+    await insertReviewTask(tx, {
+      id: meta.identityTaskId,
+      queue: 'identity',
+      subjectType: 'offer_version',
+      subjectId: meta.offerVersionId,
+      createdBy: input.actor.userId,
+    })
+
+    createdOffers.push({
+      offerId: meta.offerId,
+      offerVersionId: meta.offerVersionId,
+      identityTaskId: meta.identityTaskId,
+      sourceLine: meta.sourceLine,
+      identityDisposition: matchResult.identityDisposition,
+      matchedProductId: matchResult.matchedProductId,
+    })
+  }
+
+  await insertAuditEvent(tx, {
+    action: 'review.extraction_auto_split_tile',
+    actorKind: input.actorKind ?? 'system',
+    subjectType: 'source_tile',
+    subjectId: input.tileId,
+    requestId: input.actor.requestId,
+    before: { disposition: ctx.disposition, reasonCode: ctx.reasonCode },
+    after: {
+      decisionId,
+      autoSplit: true,
+      createdOffers,
+    },
+  })
+
+  return { decisionId, createdOffers }
+}
 
 export class CanonicalizationReleaseNotFoundError extends Error {
   readonly name = 'CanonicalizationReleaseNotFoundError'
@@ -216,25 +564,48 @@ export async function recordCanonicalizationsIdempotent(
           multiSizeCount += 1
           let extractionTaskOpened = false
           if (ctx.sourceTileId !== null) {
-            const existingExtTask = await findOpenReviewTask(tx, {
-              queue: 'extraction',
-              subjectType: 'source_tile',
-              subjectId: ctx.sourceTileId,
+            const safeSplit = isSafeToAutoSplit(item, {
+              reasonCode: ctx.sourceTileReasonCode,
+              warnings: ctx.validatorWarnings,
+              rawName: ctx.rawName,
+              notes: ctx.itemNotes,
             })
-            if (existingExtTask === null) {
-              try {
-                await tx.savepoint(async (sp) => {
-                  await insertReviewTask(sp, {
-                    id: newId(),
-                    queue: 'extraction',
-                    subjectType: 'source_tile',
-                    subjectId: ctx.sourceTileId!,
+            let autoSplitDone = false
+            if (safeSplit && ctx.coverageState !== 'complete') {
+              const splitResult = await tx.savepoint(async (sp) =>
+                withTenant(sp, PIPELINE_SYSTEM_ACTOR, (sptx) =>
+                  executeSafeSplitForTileTx(sptx, {
+                    tileId: ctx.sourceTileId!,
+                    suggestedSplitSkus: item.suggestedSplitSkus,
+                    actor: PIPELINE_SYSTEM_ACTOR,
+                    actorKind: 'system',
                   })
-                })
-                extractionTaskOpened = true
-              } catch (error) {
-                if ((error as { code?: string }).code !== '23505') {
-                  throw error
+                )
+              )
+              autoSplitDone = splitResult !== null
+            }
+
+            if (!autoSplitDone) {
+              const existingExtTask = await findOpenReviewTask(tx, {
+                queue: 'extraction',
+                subjectType: 'source_tile',
+                subjectId: ctx.sourceTileId,
+              })
+              if (existingExtTask === null) {
+                try {
+                  await tx.savepoint(async (sp) => {
+                    await insertReviewTask(sp, {
+                      id: newId(),
+                      queue: 'extraction',
+                      subjectType: 'source_tile',
+                      subjectId: ctx.sourceTileId!,
+                    })
+                  })
+                  extractionTaskOpened = true
+                } catch (error) {
+                  if ((error as { code?: string }).code !== '23505') {
+                    throw error
+                  }
                 }
               }
             }
