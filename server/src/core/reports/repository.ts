@@ -190,6 +190,39 @@ export async function listOfferIssueReports(
   return { items, total, page, limit }
 }
 
+export async function countRecentReportsByIp(
+  sql: ReportsSqlOrTx,
+  { reporterIpHash, windowMinutes }: { reporterIpHash: string; windowMinutes: number }
+): Promise<number> {
+  const rows = await sql`
+    select count(*)::int as cnt
+    from app.offer_issue_reports
+    where reporter_ip_hash = ${reporterIpHash}
+      and created_at >= now() - make_interval(mins => ${windowMinutes}::int)`
+  return Number((rows[0] as { cnt: number }).cnt)
+}
+
+export async function hasRecentDuplicateOpenReport(
+  sql: ReportsSqlOrTx,
+  {
+    offerId,
+    reason,
+    reporterIpHash,
+    windowMinutes,
+  }: { offerId: string; reason: OfferIssueReason; reporterIpHash: string; windowMinutes: number }
+): Promise<boolean> {
+  const rows = await sql`
+    select 1
+    from app.offer_issue_reports
+    where offer_id = ${offerId}::uuid
+      and reason = ${reason}
+      and reporter_ip_hash = ${reporterIpHash}
+      and status = 'open'
+      and created_at >= now() - make_interval(mins => ${windowMinutes}::int)
+    limit 1`
+  return rows.length > 0
+}
+
 export async function updateOfferIssueReportStatusTx(
   tx: ReportsTx,
   {

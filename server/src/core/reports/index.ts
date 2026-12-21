@@ -2,13 +2,17 @@
 export {
   OfferIssueReportAlreadyResolvedError,
   OfferIssueReportNotFoundError,
+  OfferIssueReportRateLimitedError,
   OfferNotFoundForReportError,
+  OfferVersionInvalidForReportError,
   createPublicOfferIssueReport,
   listAdminOfferIssueReports,
   resolveAdminOfferIssueReport,
 } from './service'
 export {
+  countRecentReportsByIp,
   findOfferIssueReportById,
+  hasRecentDuplicateOpenReport,
   insertOfferIssueReport,
   listOfferIssueReports,
   updateOfferIssueReportStatusTx,

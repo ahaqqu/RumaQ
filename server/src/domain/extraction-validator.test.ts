@@ -657,5 +657,29 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     expect(isSafeToAutoSplit({ ...validSplit, notes: 'harga_mulai_unresolved_variant' }, {})).toBe(
       false
     )
+    expect(
+      isSafeToAutoSplit(
+        {
+          ...validSplit,
+          suggestedSplitSkus: [
+            { name: '   ', shelfPriceIdr: 22900, memberPriceIdr: null },
+            { name: 'Rinso Molto 1.5kg', shelfPriceIdr: 42900, memberPriceIdr: null },
+          ],
+        },
+        {}
+      )
+    ).toBe(false)
+    expect(
+      isSafeToAutoSplit(
+        {
+          ...validSplit,
+          suggestedSplitSkus: [
+            { name: '', shelfPriceIdr: 22900, memberPriceIdr: null },
+            { name: 'Rinso Molto 1.5kg', shelfPriceIdr: 42900, memberPriceIdr: null },
+          ],
+        },
+        {}
+      )
+    ).toBe(false)
   })
 })

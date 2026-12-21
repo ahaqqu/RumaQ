@@ -12,7 +12,12 @@ import {
   queryPublicOffers,
   type PublicationSql,
 } from '../../core/publication'
-import { OfferNotFoundForReportError, createPublicOfferIssueReport } from '../../core/reports'
+import {
+  OfferIssueReportRateLimitedError,
+  OfferNotFoundForReportError,
+  OfferVersionInvalidForReportError,
+  createPublicOfferIssueReport,
+} from '../../core/reports'
 import type { ReadinessReport } from '../../platform/db/migrate'
 import { noStoreJson } from '../../platform/http'
 import { respondCachedJson } from './cache'
@@ -35,6 +40,7 @@ import {
   publicProductDetailResponseSchema,
   reportOfferIssueBodySchema,
   reportOfferIssueResponseSchema,
+  tooManyRequestsErrorSchema,
 } from './schemas'
 
 function formatIssuePath(
@@ -80,6 +86,13 @@ function notFoundResponse(description: string) {
   return {
     description,
     content: { 'application/json': { schema: resolver(notFoundErrorSchema) } },
+  }
+}
+
+function tooManyRequestsResponse(description: string) {
+  return {
+    description,
+    content: { 'application/json': { schema: resolver(tooManyRequestsErrorSchema) } },
   }
 }
 
@@ -402,8 +415,9 @@ export function publicRoutes({
             'application/json': { schema: resolver(reportOfferIssueResponseSchema) },
           },
         },
-        400: badRequestResponse('Invalid offerId or request body.'),
+        400: badRequestResponse('Invalid offerId, offerVersionId, or request body.'),
         404: notFoundResponse('Offer not found.'),
+        429: tooManyRequestsResponse('Duplicate open report or IP rate limit exceeded.'),
       },
     }),
     validator('param', offerIdParamSchema, validationHook),
@@ -437,6 +451,12 @@ export function publicRoutes({
       } catch (error) {
         if (error instanceof OfferNotFoundForReportError) {
           return noStoreJson(c, { error: 'not_found' }, 404)
+        }
+        if (error instanceof OfferVersionInvalidForReportError) {
+          return noStoreJson(c, { error: 'bad_request', message: error.message }, 400)
+        }
+        if (error instanceof OfferIssueReportRateLimitedError) {
+          return noStoreJson(c, { error: 'too_many_requests', message: error.message }, 429)
         }
         throw error
       }

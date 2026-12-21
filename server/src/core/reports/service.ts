@@ -2,9 +2,11 @@ import { newId } from '../../domain'
 import { sha256Hex } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
 import { insertAuditEvent } from '../audit'
-import { offerExists } from '../offers'
+import { offerExists, offerVersionBelongsToOffer } from '../offers'
 import {
+  countRecentReportsByIp,
   findOfferIssueReportById,
+  hasRecentDuplicateOpenReport,
   insertOfferIssueReport,
   listOfferIssueReports,
   updateOfferIssueReportStatusTx,
@@ -15,11 +17,31 @@ import {
   type ReportsSql,
 } from './repository'
 
+const IP_RATE_LIMIT_WINDOW_MINUTES = 10
+const IP_RATE_LIMIT_MAX_REPORTS = 10
+const DUPLICATE_REPORT_WINDOW_MINUTES = 60
+
 export class OfferNotFoundForReportError extends Error {
   readonly name = 'OfferNotFoundForReportError'
 
   constructor(offerId: string) {
     super(`offer ${offerId} was not found`)
+  }
+}
+
+export class OfferVersionInvalidForReportError extends Error {
+  readonly name = 'OfferVersionInvalidForReportError'
+
+  constructor(offerId: string, offerVersionId: string) {
+    super(`offer version ${offerVersionId} does not belong to offer ${offerId}`)
+  }
+}
+
+export class OfferIssueReportRateLimitedError extends Error {
+  readonly name = 'OfferIssueReportRateLimitedError'
+
+  constructor(message: string) {
+    super(message)
   }
 }
 
@@ -54,12 +76,44 @@ export async function createPublicOfferIssueReport(
   if (!exists) {
     throw new OfferNotFoundForReportError(input.offerId)
   }
-  const cleanNotes = input.notes?.trim() || null
+  const offerVersionId = input.offerVersionId ?? null
+  if (offerVersionId !== null) {
+    const validVersion = await offerVersionBelongsToOffer(sql, {
+      offerId: input.offerId,
+      offerVersionId,
+    })
+    if (!validVersion) {
+      throw new OfferVersionInvalidForReportError(input.offerId, offerVersionId)
+    }
+  }
   const reporterIpHash = sha256Hex(input.clientIp || 'unknown')
+  const [recentCount, isDuplicate] = await Promise.all([
+    countRecentReportsByIp(sql, {
+      reporterIpHash,
+      windowMinutes: IP_RATE_LIMIT_WINDOW_MINUTES,
+    }),
+    hasRecentDuplicateOpenReport(sql, {
+      offerId: input.offerId,
+      reason: input.reason,
+      reporterIpHash,
+      windowMinutes: DUPLICATE_REPORT_WINDOW_MINUTES,
+    }),
+  ])
+  if (isDuplicate) {
+    throw new OfferIssueReportRateLimitedError(
+      'duplicate open report for this offer and reason was already submitted recently'
+    )
+  }
+  if (recentCount >= IP_RATE_LIMIT_MAX_REPORTS) {
+    throw new OfferIssueReportRateLimitedError(
+      'too many issue reports submitted recently; please try again later'
+    )
+  }
+  const cleanNotes = input.notes?.trim() || null
   return insertOfferIssueReport(sql, {
     id: newId(),
     offerId: input.offerId,
-    offerVersionId: input.offerVersionId ?? null,
+    offerVersionId,
     reason: input.reason,
     notes: cleanNotes,
     reporterUserId: input.reporterUserId ?? null,

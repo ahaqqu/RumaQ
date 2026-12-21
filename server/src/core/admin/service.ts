@@ -78,6 +78,7 @@ import {
   insertOfferVersionRegion,
   listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
+  lockOfferVersion,
   nextOfferSeq,
   nextSourceLine,
   rejectOfferVersion,
@@ -4362,74 +4363,76 @@ export async function autoPublishRevision(
     }
 
     // 3 & 4a. Process open extraction tasks
-    const extractionTasks = await queryAdminQueueTasks(sql, {
-      queue: 'extraction',
-      state: 'open',
-      revisionId: input.revisionId,
-      limit: Math.min(200, budget),
-    })
-    for (const task of extractionTasks) {
-      if (budget <= 0) break
-      if (task.subjectType !== 'source_tile') {
-        heldCount += 1
-        continue
-      }
-      try {
-        const [tile, pendingOffer] = await Promise.all([
-          findSourceTileById(sql, task.subjectId),
-          findLatestPendingOfferVersionForTile(sql, task.subjectId),
-        ])
-        if (tile === null) {
+    if (budget > 0) {
+      const extractionTasks = await queryAdminQueueTasks(sql, {
+        queue: 'extraction',
+        state: 'open',
+        revisionId: input.revisionId,
+        limit: Math.min(200, budget),
+      })
+      for (const task of extractionTasks) {
+        if (budget <= 0) break
+        if (task.subjectType !== 'source_tile') {
           heldCount += 1
           continue
         }
-        const extItem = await findExtractionItemByPageAndTile(sql, {
-          campaignPageId: tile.pageId,
-          tileNo: tile.tileNo,
-        })
-        const canon = extItem
-          ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id)
-          : null
-
-        const blocker = detectHardBlockerForTile({
-          tileReasonCode: tile.reasonCode,
-          validatorWarnings: extItem?.validatorWarnings ?? [],
-          identityDisposition: extItem?.identityDisposition ?? null,
-          isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
-          isSplitChild: false,
-          prices: pendingOffer?.prices ?? [],
-          validFrom: pendingOffer?.validFrom ?? null,
-          validUntilInclusive: pendingOffer?.validUntilInclusive ?? null,
-        })
-
-        if (blocker !== null) {
-          await decideExtractionTask(sql, {
-            taskId: task.id,
-            actor: input.actor,
-            body: {
-              decision: 'reject_tile',
-              expectedVersion: task.version,
-              reasonCode: blocker,
-              notes: 'auto-publish safety floor',
-            },
+        try {
+          const [tile, pendingOffer] = await Promise.all([
+            findSourceTileById(sql, task.subjectId),
+            findLatestPendingOfferVersionForTile(sql, task.subjectId),
+          ])
+          if (tile === null) {
+            heldCount += 1
+            continue
+          }
+          const extItem = await findExtractionItemByPageAndTile(sql, {
+            campaignPageId: tile.pageId,
+            tileNo: tile.tileNo,
           })
-          heldCount += 1
-        } else {
-          await decideExtractionTask(sql, {
-            taskId: task.id,
-            actor: input.actor,
-            body: {
-              decision: 'accept_tile',
-              expectedVersion: task.version,
-            },
+          const canon = extItem
+            ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id)
+            : null
+
+          const blocker = detectHardBlockerForTile({
+            tileReasonCode: tile.reasonCode,
+            validatorWarnings: extItem?.validatorWarnings ?? [],
+            identityDisposition: extItem?.identityDisposition ?? null,
+            isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
+            isSplitChild: false,
+            prices: pendingOffer?.prices ?? [],
+            validFrom: pendingOffer?.validFrom ?? null,
+            validUntilInclusive: pendingOffer?.validUntilInclusive ?? null,
           })
-        }
-        budget -= 1
-      } catch (err) {
-        if (isExtractionBulkConflict(err)) {
-          heldCount += 1
-        } else {
-          throw err
+
+          if (blocker !== null) {
+            await decideExtractionTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'reject_tile',
+                expectedVersion: task.version,
+                reasonCode: blocker,
+                notes: 'auto-publish safety floor',
+              },
+            })
+            heldCount += 1
+          } else {
+            await decideExtractionTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'accept_tile',
+                expectedVersion: task.version,
+              },
+            })
+          }
+          budget -= 1
+        } catch (err) {
+          if (isExtractionBulkConflict(err)) {
+            heldCount += 1
+          } else {
+            throw err
+          }
         }
       }
     }
@@ -4915,6 +4918,10 @@ export async function editLiveOfferAdmin(
       if (livePtr === null) {
         throw new OfferNotFoundError(input.offerId)
       }
+      const locked = await lockOfferVersion(tx2, livePtr.offerVersionId)
+      if (locked === null || locked.state !== 'accepted') {
+        throw new OfferVersionConflictError(livePtr.offerVersionId, locked?.version ?? 0)
+      }
       previousOfferVersionId = livePtr.offerVersionId
       const current = await findOfferVersionDetail(tx2, livePtr.offerVersionId)
       if (current === null) {
@@ -5023,10 +5030,13 @@ export async function editLiveOfferAdmin(
 
       // Supersede prior accepted version BEFORE accepting offer_seq + 1 to satisfy
       // unique partial index offer_versions_one_accepted and offer_versions_guard().
-      await supersedeOfferVersionTx(tx2, {
+      const superseded = await supersedeOfferVersionTx(tx2, {
         offerVersionId: previousOfferVersionId,
         decidedAt: new Date(),
       })
+      if (!superseded) {
+        throw new OfferVersionConflictError(previousOfferVersionId, locked.version)
+      }
 
       await acceptOfferVersion(tx2, {
         offerVersionId: newOfferVersionId,

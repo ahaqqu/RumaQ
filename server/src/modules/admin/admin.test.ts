@@ -3367,5 +3367,40 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
 
     const currentAfterHide = await listCurrentOffers(db.app, { asOf: '2026-12-05' })
     expect(currentAfterHide.rows.some((r) => r.offerId === t1.offerId)).toBe(false)
+
+    // Concurrent live edit conflict: lock t2's live offer_version, supersede it while PATCH waits,
+    // and assert PATCH fails cleanly with HTTP 409 version_conflict (not 500 / 23505).
+    let markLocked!: () => void
+    const lockedReady = new Promise<void>((resolve) => {
+      markLocked = resolve
+    })
+    let releaseLock!: () => void
+    const canRelease = new Promise<void>((resolve) => {
+      releaseLock = resolve
+    })
+    const rivalTx = db.app.begin(async (tx) => {
+      await tx`select id from app.offer_versions where id = ${t2.offerVersionId}::uuid for update`
+      markLocked()
+      await canRelease
+      await tx`
+        update app.offer_versions
+        set state = 'superseded'::app.offer_version_state,
+            decided_at = now()
+        where id = ${t2.offerVersionId}::uuid`
+    })
+    await lockedReady
+    const conflictReq = app.request(`${ORIGIN}/api/admin/offers/${t2.offerId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        prices: [{ basis: 'shelf', amountIdr: 18500 }],
+      }),
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    releaseLock()
+    await rivalTx
+    const conflictRes = await conflictReq
+    expect(conflictRes.status).toBe(409)
+    expect(((await conflictRes.json()) as { error: string }).error).toBe('version_conflict')
   })
 })

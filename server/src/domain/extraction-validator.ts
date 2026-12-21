@@ -609,6 +609,7 @@ export function isSafeToAutoSplit(
   if (canonicalization.notes && UNSAFE_SPLIT_NOTE_RE.test(canonicalization.notes)) return false
   if (tileContext.notes && UNSAFE_SPLIT_NOTE_RE.test(tileContext.notes)) return false
   for (const sku of canonicalization.suggestedSplitSkus) {
+    if (sku.name.trim().length === 0) return false
     if (sku.shelfPriceIdr !== null && !isValidIdrAmount(sku.shelfPriceIdr)) return false
     if (sku.memberPriceIdr !== null && !isValidIdrAmount(sku.memberPriceIdr)) return false
     if (sku.shelfPriceIdr === null && sku.memberPriceIdr === null) return false

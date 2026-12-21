@@ -81,5 +81,8 @@ create index offer_issue_reports_status_created_idx
 create index offer_issue_reports_offer_created_idx
   on app.offer_issue_reports (offer_id, created_at desc);
 
+create index offer_issue_reports_ip_created_idx
+  on app.offer_issue_reports (reporter_ip_hash, created_at desc);
+
 grant select, insert, update on app.offer_issue_reports to rumaq_app;
 grant select on app.offer_issue_reports to rumaq_readonly;

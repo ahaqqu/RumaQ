@@ -31,6 +31,7 @@ export {
   supersedeOfferVersionTx,
   listPendingMissingValidityOffersForRevision,
   offerExists,
+  offerVersionBelongsToOffer,
 } from './repository'
 export type {
   OffersSql,

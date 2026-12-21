@@ -3854,7 +3854,7 @@
             }
           },
           "400": {
-            "description": "Invalid offerId or request body.",
+            "description": "Invalid offerId, offerVersionId, or request body.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3897,6 +3897,27 @@
                   "properties": {
                     "error": {
                       "const": "not_found"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Duplicate open report or IP rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   },
                   "required": [

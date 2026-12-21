@@ -900,8 +900,111 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(rows[0]?.reason).toBe('wrong_price')
     expect(rows[0]?.notes).toBe('Printed price is 24.500')
     expect(rows[0]?.status).toBe('open')
-    expect(typeof rows[0]?.reporter_ip_hash).toBe('string')
-    expect((rows[0]?.reporter_ip_hash as string).length).toBe(64)
-    expect(rows[0]?.reporter_ip_hash).not.toContain('203.0.113.42')
+    const ipHash = rows[0]?.reporter_ip_hash
+    expect(typeof ipHash).toBe('string')
+    if (typeof ipHash === 'string') {
+      expect(ipHash).toHaveLength(64)
+      expect(ipHash).not.toContain('203.0.113.42')
+    }
+
+    // Unknown offerVersionId -> 400 (instead of FK 23503 500)
+    const unknownVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'cf-connecting-ip': '198.51.100.10',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', offerVersionId: newId() }),
+    })
+    expect(unknownVerRes.status).toBe(400)
+
+    // Mismatched offerVersionId belonging to a different offer -> 400
+    const otherOfferId = newId()
+    const otherOfferVersionId = newId()
+    await db.app`
+      insert into app.offers (id, source_tile_id, source_line)
+      values (${otherOfferId}::uuid, ${tileId}::uuid, 2)`
+    await insertOfferVersion(db.app, {
+      id: otherOfferVersionId,
+      offerId: otherOfferId,
+      offerSeq: 1,
+      campaignRevisionId: revisionId,
+      productId: prod.productId,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+    })
+    const mismatchVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'cf-connecting-ip': '198.51.100.11',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', offerVersionId: otherOfferVersionId }),
+    })
+    expect(mismatchVerRes.status).toBe(400)
+
+    // Valid offerVersionId belonging to offerId -> 201
+    const matchVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'cf-connecting-ip': '198.51.100.12',
+      },
+      body: JSON.stringify({ reason: 'wrong_name', offerVersionId }),
+    })
+    expect(matchVerRes.status).toBe(201)
+
+    // Duplicate open report for same (offerId, reason, ipHash) within 1h -> 429
+    const dupRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'cf-connecting-ip': '203.0.113.42',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', notes: 'Duplicate submission' }),
+    })
+    expect(dupRes.status).toBe(429)
+
+    // Rate limit: max 10 reports per IP within 10 minutes -> 11th returns 429
+    const noisyIp = '198.51.100.99'
+    const reasons = [
+      'wrong_price',
+      'wrong_name',
+      'wrong_image',
+      'wrong_category',
+      'expired_or_unavailable',
+      'wrong_condition',
+      'other',
+    ] as const
+    for (let i = 0; i < 10; i++) {
+      const targetOffer = i < reasons.length ? offerId : otherOfferId
+      const reason = reasons[i % reasons.length]!
+      const res = await app.request(`http://rumaq.test/api/v1/offers/${targetOffer}/report`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://rumaq.test',
+          'cf-connecting-ip': noisyIp,
+        },
+        body: JSON.stringify({ reason }),
+      })
+      expect(res.status).toBe(201)
+    }
+    const throttledRes = await app.request(
+      `http://rumaq.test/api/v1/offers/${otherOfferId}/report`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://rumaq.test',
+          'cf-connecting-ip': noisyIp,
+        },
+        body: JSON.stringify({ reason: 'wrong_category' }),
+      }
+    )
+    expect(throttledRes.status).toBe(429)
   })
 })

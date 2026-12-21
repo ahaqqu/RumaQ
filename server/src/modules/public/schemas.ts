@@ -77,6 +77,11 @@ export const notFoundErrorSchema = v.object({
   error: v.literal('not_found'),
 })
 
+export const tooManyRequestsErrorSchema = v.object({
+  error: v.literal('too_many_requests'),
+  message: v.optional(v.string()),
+})
+
 export const publicProductImageSchema = v.object({
   sha256Hex: v.string(),
   url: v.nullable(v.string()),

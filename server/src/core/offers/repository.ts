@@ -509,3 +509,15 @@ export async function offerExists(sql: OffersSqlOrTx, offerId: string): Promise<
   const rows = await sql`select 1 from app.offers where id = ${offerId}::uuid`
   return rows.length > 0
 }
+
+export async function offerVersionBelongsToOffer(
+  sql: OffersSqlOrTx,
+  { offerId, offerVersionId }: { offerId: string; offerVersionId: string }
+): Promise<boolean> {
+  const rows = await sql`
+    select 1
+    from app.offer_versions
+    where id = ${offerVersionId}::uuid
+      and offer_id = ${offerId}::uuid`
+  return rows.length > 0
+}
