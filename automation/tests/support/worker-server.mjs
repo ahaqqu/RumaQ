@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { resolve, dirname, extname, join } from 'node:path'
+import { resolve, dirname, extname, join, relative } from 'node:path'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 
@@ -15,7 +15,7 @@ const BACKEND_DIR = resolve(ROOT, 'backend')
 // build still fails loud below.
 const OUTPUT_ROOT = resolve(BACKEND_DIR, '.cloudflare/output')
 
-function resolveBundleDir() {
+function resolveWorkerDir() {
   const versions = readdirSync(OUTPUT_ROOT, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && /^v\d+$/.test(entry.name))
     .map((entry) => entry.name)
@@ -26,7 +26,7 @@ function resolveBundleDir() {
   for (const version of versions) {
     const workerDir = resolve(OUTPUT_ROOT, version, 'workers', 'default')
     if (existsSync(resolve(workerDir, 'worker.config.json'))) {
-      return resolve(workerDir, 'bundle')
+      return workerDir
     }
   }
   throw new Error(
@@ -34,34 +34,53 @@ function resolveBundleDir() {
   )
 }
 
-const DIST_DIR = resolveBundleDir()
+const WORKER_DIR = resolveWorkerDir()
+const DIST_DIR = resolve(WORKER_DIR, 'bundle')
 
-// --- Dynamically build modules array from dist output ---
-function collectJsFiles(dir) {
-  const files = []
-  const entries = readdirSync(dir, { withFileTypes: true })
-  for (const entry of entries) {
+// --- Load the plugin-generated worker config (miniflare 5's config form) ---
+// Compatibility settings, bindings, and the module manifest all come from the
+// plugin's worker.config.json, so this server never drifts from
+// cloudflare.config.ts. The plugin's `manifest` (type: partial, mainModule)
+// points miniflare 5 at the on-disk bundle; the modules record must be filled
+// by us (mainModule must be present in it) and `manifest.type` is plugin
+// metadata, not a miniflare option.
+const workerConfig = JSON.parse(readFileSync(resolve(WORKER_DIR, 'worker.config.json'), 'utf-8'))
+delete workerConfig.manifest.type
+delete workerConfig.assets
+delete workerConfig.env.ASSETS
+workerConfig.manifest.modulesRoot = DIST_DIR
+
+// Module types by extension, matching the plugin's manifest vocabulary.
+const MODULE_TYPES = {
+  '.js': 'esm',
+  '.mjs': 'esm',
+  '.json': 'json',
+  '.txt': 'text',
+  '.wasm': 'wasm',
+  '.map': 'sourcemap',
+}
+
+function collectManifestModules(dir) {
+  const modules = {}
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = join(dir, entry.name)
     if (entry.isDirectory()) {
-      files.push(...collectJsFiles(fullPath))
-    } else if (entry.isFile() && extname(entry.name) === '.js') {
-      files.push({
-        type: 'ESModule',
-        path: fullPath,
-        contents: readFileSync(fullPath, 'utf-8'),
-      })
+      Object.assign(modules, collectManifestModules(fullPath))
+    } else {
+      const type = MODULE_TYPES[extname(entry.name)] ?? 'data'
+      modules[relative(DIST_DIR, fullPath)] = {
+        type,
+        contents:
+          type === 'wasm' || type === 'data'
+            ? new Uint8Array(readFileSync(fullPath))
+            : readFileSync(fullPath, 'utf-8'),
+      }
     }
   }
-  return files
+  return modules
 }
 
-const MODULES = collectJsFiles(DIST_DIR)
-// Ensure index.js is first — it's the entry point
-const entryIdx = MODULES.findIndex((m) => m.path.endsWith('/index.js'))
-if (entryIdx > 0) {
-  const entry = MODULES.splice(entryIdx, 1)[0]
-  MODULES.unshift(entry)
-}
+workerConfig.manifest.modules = collectManifestModules(DIST_DIR)
 
 // --- Read SQL files ---
 // All D1 migrations are applied in filename order, so new migrations
@@ -73,42 +92,51 @@ const migrationSql = readdirSync(resolve(BACKEND_DIR, 'migrations'))
 const seedSql = readFileSync(resolve(ROOT, 'automation/tests/fixtures/seed.sql'), 'utf-8')
 const resetSql = readFileSync(resolve(ROOT, 'automation/tests/fixtures/reset.sql'), 'utf-8')
 
-// --- Load the bundled worker module ---
+// --- Test env overrides on the plugin-generated config ---
 const { Miniflare } = await import('miniflare')
+// Miniflare 5 takes the plugin-generated worker config as `config` inside the
+// `workers` array; the top level only takes shared options
+// (host/port/https/log/...). The plugin leaves the secret bindings
+// value-less (dev secrets ride .dev.vars in plugin-driven runs), so the
+// compose stack's values go back in as text entries, alongside the local
+// D1/R2 names and the optional rate-limit overrides.
+const TEST_ENV_OVERRIDES = {
+  DB: { type: 'd1', name: 'rumaq-test' },
+  RECEIPTS: { type: 'r2', name: 'rumaq-receipts-test' },
+  BROCHURES: { type: 'r2', name: 'rumaq-brochures-test' },
+  GOOGLE_CLIENT_ID: { type: 'text', value: 'test-client-id' },
+  GOOGLE_CLIENT_SECRET: { type: 'text', value: 'test-secret' },
+  WORKER_JWT_SECRET: { type: 'text', value: 'test-jwt-secret' },
+  WORKER_ENCRYPTION_KEY: { type: 'text', value: 'a'.repeat(32) },
+  // Bearer secret for the internal price ingest endpoint (haqita PR1).
+  HAQITA_INGEST_SECRET: { type: 'text', value: 'test-ingest-secret' },
+  // Bearer token for the two scripted review surfaces (#656).
+  REVIEW_SCRIPT_TOKEN: { type: 'text', value: 'test-review-script-token' },
+  TEST_MODE: { type: 'text', value: 'true' },
+  // Rate-limit overrides are optional; only pass them when actually set.
+  ...(process.env.RATE_LIMIT_WINDOW_MS && {
+    RATE_LIMIT_WINDOW_MS: { type: 'text', value: process.env.RATE_LIMIT_WINDOW_MS },
+  }),
+  ...(process.env.RATE_LIMIT_MAX_REQUESTS && {
+    RATE_LIMIT_MAX_REQUESTS: { type: 'text', value: process.env.RATE_LIMIT_MAX_REQUESTS },
+  }),
+  // Login limiter (QA-F4, #499): the suite logs in from one Docker IP, far
+  // past the production 10/60 s budget, so docker-compose raises it here.
+  ...(process.env.LOGIN_RATE_MAX && {
+    LOGIN_RATE_MAX: { type: 'text', value: process.env.LOGIN_RATE_MAX },
+  }),
+  ...(process.env.LOGIN_RATE_WINDOW_SEC && {
+    LOGIN_RATE_WINDOW_SEC: { type: 'text', value: process.env.LOGIN_RATE_WINDOW_SEC },
+  }),
+}
+Object.assign(workerConfig.env, TEST_ENV_OVERRIDES)
 
 const mf = new Miniflare({
-  modules: MODULES,
-  modulesRoot: DIST_DIR,
-  d1Databases: { DB: 'rumaq-test' },
-  r2Buckets: { RECEIPTS: 'rumaq-receipts-test', BROCHURES: 'rumaq-brochures-test' },
-  compatibilityDate: '2026-07-10',
-  compatibilityFlags: ['nodejs_compat'],
-  bindings: {
-    GOOGLE_CLIENT_ID: 'test-client-id',
-    GOOGLE_CLIENT_SECRET: 'test-secret',
-    WORKER_JWT_SECRET: 'test-jwt-secret',
-    WORKER_ENCRYPTION_KEY: 'a'.repeat(32),
-    // Bearer secret for the internal price ingest endpoint (haqita PR1).
-    HAQITA_INGEST_SECRET: 'test-ingest-secret',
-    // Bearer token for the two scripted review surfaces (#656).
-    REVIEW_SCRIPT_TOKEN: 'test-review-script-token',
-    TEST_MODE: 'true',
-    EMAIL_AUTH_ENABLED: 'true',
-    // Rate-limit overrides are optional; newer Miniflare rejects undefined
-    // binding values, so only pass them when actually set.
-    ...(process.env.RATE_LIMIT_WINDOW_MS && {
-      RATE_LIMIT_WINDOW_MS: process.env.RATE_LIMIT_WINDOW_MS,
-    }),
-    ...(process.env.RATE_LIMIT_MAX_REQUESTS && {
-      RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS,
-    }),
-    // Login limiter (QA-F4, #499): the suite logs in from one Docker IP, far
-    // past the production 10/60 s budget, so docker-compose raises it here.
-    ...(process.env.LOGIN_RATE_MAX && { LOGIN_RATE_MAX: process.env.LOGIN_RATE_MAX }),
-    ...(process.env.LOGIN_RATE_WINDOW_SEC && {
-      LOGIN_RATE_WINDOW_SEC: process.env.LOGIN_RATE_WINDOW_SEC,
-    }),
-  },
+  // The compose network has no egress: leave miniflare's telemetry dial
+  // hanging forever and every dispatch behind it stalls. Disabled, the first
+  // request answers in milliseconds (verified in-container).
+  telemetry: { enabled: false },
+  workers: [{ config: workerConfig }],
 })
 
 // --- Apply migrations & seed ---
