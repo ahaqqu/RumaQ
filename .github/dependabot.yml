@@ -8,6 +8,14 @@ updates:
       timezone: Asia/Jakarta
     open-pull-requests-limit: 10
     versioning-strategy: increase
+    # tools/codegen pins a 5.x compiler: @hey-api/openapi-ts drives the TS
+    # compiler API (ts.factory, ts.SyntaxKind), which the native TS 7 no
+    # longer ships (see vite.config.ts). Without this ignore the daily run
+    # re-bumps the pin and breaks the api:codegen gate. The root's own
+    # typescript stays pinned until the generator learns TS 7.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6"]
     labels:
       - dependencies
       - security
