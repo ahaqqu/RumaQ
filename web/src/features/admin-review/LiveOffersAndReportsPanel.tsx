@@ -21,7 +21,9 @@ interface EditDraft {
   offerId: string
   productLabel: string
   shelfPrice: string
+  shelfPerUnitBasis: string
   memberPrice: string
+  memberPerUnitBasis: string
   memberRequired: boolean
   validFrom: string
   validUntilInclusive: string
@@ -41,7 +43,9 @@ function buildEditDraft(offer: AdminLiveOfferRowDto): EditDraft {
     offerId: offer.offerId,
     productLabel: productLabel || offer.offerId.slice(0, 8),
     shelfPrice: shelf ? String(shelf.amount) : '',
+    shelfPerUnitBasis: shelf?.perUnitBasis ?? '',
     memberPrice: member ? String(member.amount) : '',
+    memberPerUnitBasis: member?.perUnitBasis ?? '',
     memberRequired: offer.memberRequired,
     validFrom: offer.validFrom ?? '',
     validUntilInclusive: offer.validUntilInclusive ?? '',
@@ -139,17 +143,25 @@ export function LiveOffersAndReportsPanel() {
     const pwpVal = parseOptionalInt(editDraft.pwpMinSpendIdr)
 
     if (shelfVal === 'invalid' || memberVal === 'invalid' || pwpVal === 'invalid') {
-      setEditValidationError(
-        locale === 'id'
-          ? 'Nominal harga / min. belanja harus berupa angka bulat positif.'
-          : 'Prices and min. spend must be valid non-negative integers.'
-      )
+      setEditValidationError(t('admin.liveOffersEditInvalidNumber'))
       return
     }
 
     const prices: NonNullable<AdminPatchLiveOfferBody['prices']> = []
-    if (shelfVal !== null) prices.push({ basis: 'shelf', amountIdr: shelfVal })
-    if (memberVal !== null) prices.push({ basis: 'member', amountIdr: memberVal })
+    if (shelfVal !== null) {
+      prices.push({
+        basis: 'shelf',
+        amountIdr: shelfVal,
+        perUnitBasis: editDraft.shelfPerUnitBasis.trim() || null,
+      })
+    }
+    if (memberVal !== null) {
+      prices.push({
+        basis: 'member',
+        amountIdr: memberVal,
+        perUnitBasis: editDraft.memberPerUnitBasis.trim() || null,
+      })
+    }
 
     const body: AdminPatchLiveOfferBody = {
       memberRequired: editDraft.memberRequired,
@@ -566,7 +578,13 @@ export function LiveOffersAndReportsPanel() {
                       {formatWibDateTime(report.createdAt, locale)}
                     </time>
                     {report.campaignTitle ? ` · ${report.campaignTitle}` : ''}
-                    {` · ${report.status}`}
+                    {` · ${t(
+                      report.status === 'resolved'
+                        ? 'admin.reportsStatusResolved'
+                        : report.status === 'dismissed'
+                          ? 'admin.reportsStatusDismissed'
+                          : 'admin.reportsStatusOpen'
+                    )}`}
                   </p>
                 </div>
 
@@ -738,6 +756,7 @@ export function LiveOffersAndReportsPanel() {
               <span className="font-bold text-ink-2">{t('admin.paymentConditionLabel')}</span>
               <input
                 type="text"
+                maxLength={240}
                 value={editDraft.paymentOrChannelCondition}
                 onChange={(e) =>
                   setEditDraft({ ...editDraft, paymentOrChannelCondition: e.target.value })
@@ -750,6 +769,7 @@ export function LiveOffersAndReportsPanel() {
               <span className="font-bold text-ink-2">{t('admin.regionalNoteLabel')}</span>
               <input
                 type="text"
+                maxLength={240}
                 value={editDraft.regionalNote}
                 onChange={(e) => setEditDraft({ ...editDraft, regionalNote: e.target.value })}
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"

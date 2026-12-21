@@ -2739,6 +2739,123 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(await screen.findByTestId('auto-publish-error')).toHaveTextContent('409')
   })
 
+  it('continues past a 0-delta first chunk when remainingCount > 0 and stops cleanly when stalled on heldCount', async () => {
+    const base = makeBaseQueues()
+    let mode: 'multi' | 'stalled' = 'multi'
+    let callCount = 0
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'admin-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith(`/api/admin/review/revisions/${REV_ID}/compact-queue`)) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              cleanReady: [],
+              needsAttentionCount: 2,
+              counts: {
+                coverage: 0,
+                extraction: 1,
+                identity: 1,
+                category: 0,
+                publication: 0,
+                totalOpen: 2,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(base), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (
+          url === `/api/admin/review/revisions/${REV_ID}/auto-publish` &&
+          init?.method === 'POST'
+        ) {
+          callCount += 1
+          if (mode === 'multi') {
+            if (callCount === 1) {
+              return new Response(
+                JSON.stringify({
+                  revisionId: REV_ID,
+                  publishedCount: 0,
+                  autoSplitCount: 0,
+                  validityBackfilledCount: 0,
+                  heldCount: 0,
+                  remainingCount: 50,
+                  batchId: null,
+                  revisionCompleted: false,
+                }),
+                { status: 200, headers: { 'content-type': 'application/json' } }
+              )
+            }
+            return new Response(
+              JSON.stringify({
+                revisionId: REV_ID,
+                publishedCount: 150,
+                autoSplitCount: 0,
+                validityBackfilledCount: 0,
+                heldCount: 0,
+                remainingCount: 0,
+                batchId: BATCH_ID,
+                revisionCompleted: true,
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          // Stalled case: heldCount=1 does not count as progress
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              publishedCount: 0,
+              autoSplitCount: 0,
+              validityBackfilledCount: 0,
+              heldCount: 1,
+              remainingCount: 1,
+              batchId: null,
+              revisionCompleted: false,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+
+    const autoBtn = await screen.findByTestId('auto-publish-revision-button')
+    fireEvent.click(autoBtn)
+    await waitFor(() => expect(callCount).toBe(2))
+    expect(await screen.findByTestId('auto-publish-summary')).toHaveTextContent('150')
+
+    // Now simulate unresolvable stalled task (remainingCount: 1, heldCount: 1 repeated)
+    mode = 'stalled'
+    callCount = 0
+    fireEvent.click(autoBtn)
+    await waitFor(() => expect(callCount).toBe(2))
+    expect(await screen.findByTestId('auto-publish-summary')).toHaveTextContent(
+      'sisa tugas tidak berkurang'
+    )
+  })
+
   it('supports Tayang & Laporan tab: search, PWP badge, edit offer (+409), hide confirm, and resolve/dismiss reports', async () => {
     const OFFER_1 = '01930000-0000-7000-8000-000000003001'
     const REPORT_1 = '01930000-0000-7000-8000-000000004001'
@@ -2797,7 +2914,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
                   regionalNote: null,
                   referenceBasis: 'printed_original',
                   referenceAmount: 42900,
-                  prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: null }],
+                  prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: '/100g' }],
                   openReportCount: 2,
                   version: 1,
                   decidedAt: '2026-12-12T00:00:00.000Z',
@@ -2904,6 +3021,13 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     })
     fireEvent.click(screen.getByTestId('live-offer-edit-save'))
     expect(await screen.findByTestId('live-offers-notice')).toHaveTextContent('diperbarui')
+    expect(captured).toContainEqual({
+      method: 'PATCH',
+      url: `/api/admin/offers/${OFFER_1}`,
+      body: expect.objectContaining({
+        prices: [{ basis: 'shelf', amountIdr: 36900, perUnitBasis: '/100g' }],
+      }),
+    })
 
     // Hide offer confirmation flow
     fireEvent.click(screen.getByTestId(`live-offer-hide-${OFFER_1}`))

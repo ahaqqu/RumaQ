@@ -78,6 +78,7 @@ interface AutoPublishSummary {
   revisionCompleted: boolean
   chunks: number
   hitCap: boolean
+  stalled: boolean
 }
 
 function buildStatusAttentionItems(
@@ -219,7 +220,10 @@ function AdminReviewWorkbenchLive() {
   const autoPublishMutation = useAutoPublishRevisionMutation()
   const [autoPublishRunning, setAutoPublishRunning] = useState(false)
   const [autoPublishSummary, setAutoPublishSummary] = useState<AutoPublishSummary | null>(null)
-  const [autoPublishError, setAutoPublishError] = useState<string | null>(null)
+  const [autoPublishError, setAutoPublishError] = useState<{
+    revisionId: string
+    message: string
+  } | null>(null)
 
   // Top-level revision review mode ('compact' = Siap Disetujui, 'workbench' = Perlu Perhatian)
   const [reviewViewMode, setReviewViewMode] = useState<'compact' | 'workbench'>('workbench')
@@ -464,6 +468,7 @@ function AdminReviewWorkbenchLive() {
       revisionCompleted: false,
       chunks: 0,
       hitCap: false,
+      stalled: false,
     }
     setAutoPublishSummary({ ...totals })
 
@@ -484,13 +489,15 @@ function AdminReviewWorkbenchLive() {
         if (res.remainingCount <= 0) {
           break
         }
-        const madeProgress =
-          res.publishedCount > 0 ||
-          res.autoSplitCount > 0 ||
-          res.validityBackfilledCount > 0 ||
-          res.heldCount > 0 ||
-          (prevRemaining !== null && res.remainingCount < prevRemaining)
-        if (!madeProgress) {
+        const stalled =
+          prevRemaining !== null &&
+          res.remainingCount >= prevRemaining &&
+          res.publishedCount === 0 &&
+          res.autoSplitCount === 0 &&
+          res.validityBackfilledCount === 0
+        if (stalled) {
+          totals.stalled = true
+          setAutoPublishSummary({ ...totals })
           break
         }
         prevRemaining = res.remainingCount
@@ -501,10 +508,16 @@ function AdminReviewWorkbenchLive() {
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        setAutoPublishError(t('admin.autoPublishError409'))
+        setAutoPublishError({
+          revisionId: targetRevisionId,
+          message: t('admin.autoPublishError409'),
+        })
       } else {
         const message = error instanceof Error ? error.message : String(error)
-        setAutoPublishError(t('admin.autoPublishErrorGeneric', { message }))
+        setAutoPublishError({
+          revisionId: targetRevisionId,
+          message: t('admin.autoPublishErrorGeneric', { message }),
+        })
       }
     } finally {
       setAutoPublishRunning(false)
@@ -565,15 +578,17 @@ function AdminReviewWorkbenchLive() {
   const isCompactMode = Boolean(selectedRevisionId) && reviewViewMode === 'compact'
   const isResolvingInitialView =
     Boolean(selectedRevisionId) && !hasInitializedViewForRevision && compactQueueQuery.isPending
+  const activeAutoPublishError =
+    autoPublishError?.revisionId === selectedRevisionId ? autoPublishError.message : null
   const showAutoPublishCard =
     Boolean(selectedRevisionId) &&
     ((selectedRevision?.openTaskCount ?? 0) > 0 ||
       (counts?.totalOpen ?? 0) > 0 ||
       cleanReadyCount > 0 ||
       needsAttentionCount > 0 ||
-      autoPublishRunning ||
+      (autoPublishRunning && autoPublishSummary?.revisionId === selectedRevisionId) ||
       autoPublishSummary?.revisionId === selectedRevisionId ||
-      Boolean(autoPublishError))
+      Boolean(activeAutoPublishError))
 
   return (
     <div className="space-y-5">
@@ -775,6 +790,7 @@ function AdminReviewWorkbenchLive() {
                 <select
                   data-testid="admin-revision-filter"
                   value={selectedRevisionId}
+                  disabled={autoPublishRunning}
                   onChange={(e) => {
                     const nextRevisionId = e.target.value
                     resetTaskMutations()
@@ -871,7 +887,9 @@ function AdminReviewWorkbenchLive() {
                 </button>
               </div>
 
-              {autoPublishRunning && autoPublishSummary ? (
+              {autoPublishRunning &&
+              autoPublishSummary &&
+              autoPublishSummary.revisionId === selectedRevisionId ? (
                 <p
                   role="status"
                   data-testid="auto-publish-progress"
@@ -888,13 +906,13 @@ function AdminReviewWorkbenchLive() {
                 </p>
               ) : null}
 
-              {autoPublishError ? (
+              {activeAutoPublishError ? (
                 <p
                   role="alert"
                   data-testid="auto-publish-error"
                   className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
                 >
-                  {autoPublishError}
+                  {activeAutoPublishError}
                 </p>
               ) : null}
 
@@ -953,9 +971,11 @@ function AdminReviewWorkbenchLive() {
                   <p className="text-xs font-semibold text-ink-2">
                     {autoPublishSummary.revisionCompleted
                       ? t('admin.autoPublishRevisionCompleted')
-                      : autoPublishSummary.hitCap
-                        ? t('admin.autoPublishCapWarning')
-                        : t('admin.autoPublishRevisionPending')}
+                      : autoPublishSummary.stalled
+                        ? t('admin.autoPublishStalledWarning')
+                        : autoPublishSummary.hitCap
+                          ? t('admin.autoPublishCapWarning')
+                          : t('admin.autoPublishRevisionPending')}
                   </p>
                 </div>
               ) : null}
