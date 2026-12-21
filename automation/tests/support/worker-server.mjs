@@ -132,6 +132,10 @@ const TEST_ENV_OVERRIDES = {
 Object.assign(workerConfig.env, TEST_ENV_OVERRIDES)
 
 const mf = new Miniflare({
+  // The compose network has no egress: leave miniflare's telemetry dial
+  // hanging forever and every dispatch behind it stalls. Disabled, the first
+  // request answers in milliseconds (verified in-container).
+  telemetry: { enabled: false },
   workers: [{ config: workerConfig }],
 })
 
