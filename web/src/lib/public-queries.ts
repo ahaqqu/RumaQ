@@ -32,6 +32,10 @@ export type {
 
 export type OfferSort = NonNullable<QueryParams<'/api/v1/offers', 'get'>>['sort']
 export type CampaignStatusFilter = NonNullable<QueryParams<'/api/v1/campaigns', 'get'>>['status']
+export type PublicCampaignPageOffersDto = JsonSuccessResponse<
+  '/api/v1/campaigns/{id}/pages/{pageNo}/offers',
+  'get'
+>
 export type ReportOfferIssueBody = JsonRequestBody<'/api/v1/offers/{offerId}/report', 'post'>
 export type ReportOfferIssueResponse = JsonSuccessResponse<
   '/api/v1/offers/{offerId}/report',
@@ -351,6 +355,62 @@ export function publicCampaignQueryOptions(
         method: 'get',
         path: '/api/v1/campaigns/{id}',
         pathParams: { id: campaignId },
+        query: {
+          regionId: params.regionId ?? undefined,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export function publicCampaignPageOffersQueryKey(
+  campaignId: string,
+  pageNo: number,
+  regionId?: string | null,
+  asOf?: string
+) {
+  return [
+    'public',
+    'campaign-page-offers',
+    campaignId,
+    pageNo,
+    { regionId: regionId ?? null, asOf: asOf ?? null },
+  ] as const
+}
+
+export function publicCampaignPageOffersQueryOptions(
+  campaignId: string,
+  pageNo: number,
+  params: { regionId?: string | null; asOf?: string } = {}
+) {
+  return queryOptions<PublicCampaignPageOffersDto>({
+    queryKey: publicCampaignPageOffersQueryKey(campaignId, pageNo, params.regionId, params.asOf),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const detail = getCatalogFixture(fixture).campaignDetail
+        const matchedPage = detail.pages.find((p) => p.pageNo === pageNo) ?? detail.pages[0] ?? null
+        const matchingOffers = detail.offers.filter((offer) =>
+          matchedPage
+            ? offer.evidence.some((e) => e.sha256Hex === matchedPage.sha256Hex && e.bbox !== null)
+            : false
+        )
+        return {
+          campaignId: detail.campaign.campaignId,
+          campaignRevisionId: detail.campaign.campaignRevisionId,
+          pageId: matchedPage?.pageId ?? '',
+          pageNo,
+          offers: matchingOffers,
+          meta: detail.meta,
+        }
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/campaigns/{id}/pages/{pageNo}/offers',
+        pathParams: { id: campaignId, pageNo: String(pageNo) },
         query: {
           regionId: params.regionId ?? undefined,
           asOf: params.asOf,

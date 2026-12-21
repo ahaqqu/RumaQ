@@ -11,11 +11,29 @@ import {
   useHideLiveOfferMutation,
   usePatchLiveOfferMutation,
   useResolveReportMutation,
-  type AdminLiveOfferRowDto,
   type AdminPatchLiveOfferBody,
   type AdminReportStatusFilter,
 } from '../../lib/admin-queries'
 import { formatIdr, formatWibDateRange, formatWibDateTime } from '../../lib/truth-formatters'
+
+export interface EditableLiveOffer {
+  offerId: string
+  productBrand: string | null
+  productName: string | null
+  productSizeLabel: string | null
+  memberRequired: boolean
+  validFrom: string | null
+  validUntilInclusive: string | null
+  pwpMinSpendIdr: number | null
+  promoLabels: string[]
+  paymentOrChannelCondition: string | null
+  regionalNote: string | null
+  prices: ReadonlyArray<{
+    basis: 'shelf' | 'member'
+    amount: number
+    perUnitBasis: string | null
+  }>
+}
 
 interface EditDraft {
   offerId: string
@@ -33,7 +51,7 @@ interface EditDraft {
   regionalNote: string
 }
 
-function buildEditDraft(offer: AdminLiveOfferRowDto): EditDraft {
+function buildEditDraft(offer: EditableLiveOffer): EditDraft {
   const shelf = offer.prices.find((p) => p.basis === 'shelf')
   const member = offer.prices.find((p) => p.basis === 'member')
   const productLabel = [offer.productBrand, offer.productName, offer.productSizeLabel]
@@ -81,12 +99,10 @@ export function LiveOffersAndReportsPanel() {
   const [liveNotice, setLiveNotice] = useState<string | null>(null)
 
   // Edit modal state
-  const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
-  const [editValidationError, setEditValidationError] = useState<string | null>(null)
+  const [editTarget, setEditTarget] = useState<EditableLiveOffer | null>(null)
 
   // Hide confirmation modal state
-  const [hideTarget, setHideTarget] = useState<AdminLiveOfferRowDto | null>(null)
-  const [hideNotes, setHideNotes] = useState('')
+  const [hideTarget, setHideTarget] = useState<EditableLiveOffer | null>(null)
 
   // Reports state
   const [reportStatus, setReportStatus] = useState<AdminReportStatusFilter>('open')
@@ -110,8 +126,6 @@ export function LiveOffersAndReportsPanel() {
     })
   )
 
-  const patchOfferMutation = usePatchLiveOfferMutation()
-  const hideOfferMutation = useHideLiveOfferMutation()
   const resolveReportMutation = useResolveReportMutation()
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -120,100 +134,14 @@ export function LiveOffersAndReportsPanel() {
     setOfferSearchQuery(offerSearchInput.trim())
   }
 
-  const openEditModal = (offer: AdminLiveOfferRowDto) => {
-    patchOfferMutation.reset()
-    setEditValidationError(null)
+  const openEditModal = (offer: EditableLiveOffer) => {
     setLiveNotice(null)
-    setEditDraft(buildEditDraft(offer))
+    setEditTarget(offer)
   }
 
-  const closeEditModal = () => {
-    setEditDraft(null)
-    setEditValidationError(null)
-    patchOfferMutation.reset()
-  }
-
-  const handleSaveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!editDraft) return
-    setEditValidationError(null)
-
-    const shelfVal = parseOptionalInt(editDraft.shelfPrice)
-    const memberVal = parseOptionalInt(editDraft.memberPrice)
-    const pwpVal = parseOptionalInt(editDraft.pwpMinSpendIdr)
-
-    if (shelfVal === 'invalid' || memberVal === 'invalid' || pwpVal === 'invalid') {
-      setEditValidationError(t('admin.liveOffersEditInvalidNumber'))
-      return
-    }
-
-    const prices: NonNullable<AdminPatchLiveOfferBody['prices']> = []
-    if (shelfVal !== null) {
-      prices.push({
-        basis: 'shelf',
-        amountIdr: shelfVal,
-        perUnitBasis: editDraft.shelfPerUnitBasis.trim() || null,
-      })
-    }
-    if (memberVal !== null) {
-      prices.push({
-        basis: 'member',
-        amountIdr: memberVal,
-        perUnitBasis: editDraft.memberPerUnitBasis.trim() || null,
-      })
-    }
-
-    const body: AdminPatchLiveOfferBody = {
-      memberRequired: editDraft.memberRequired,
-      pwpMinSpendIdr: pwpVal,
-      promoLabels: editDraft.promoLabels
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      paymentOrChannelCondition: editDraft.paymentOrChannelCondition.trim() || null,
-      regionalNote: editDraft.regionalNote.trim() || null,
-    }
-    if (prices.length > 0) body.prices = prices
-    if (editDraft.validFrom.trim()) body.validFrom = editDraft.validFrom.trim()
-    if (editDraft.validUntilInclusive.trim()) {
-      body.validUntilInclusive = editDraft.validUntilInclusive.trim()
-    }
-
-    try {
-      await patchOfferMutation.mutateAsync({ offerId: editDraft.offerId, body })
-      setLiveNotice(t('admin.liveOffersEditSuccess'))
-      setEditDraft(null)
-    } catch {
-      // Error surfaced inside edit modal via patchOfferMutation.error
-    }
-  }
-
-  const openHideModal = (offer: AdminLiveOfferRowDto) => {
-    hideOfferMutation.reset()
-    setHideNotes('')
+  const openHideModal = (offer: EditableLiveOffer) => {
     setLiveNotice(null)
     setHideTarget(offer)
-  }
-
-  const closeHideModal = () => {
-    setHideTarget(null)
-    setHideNotes('')
-    hideOfferMutation.reset()
-  }
-
-  const handleConfirmHide = async () => {
-    if (!hideTarget) return
-    try {
-      await hideOfferMutation.mutateAsync({
-        offerId: hideTarget.offerId,
-        notes: hideNotes.trim() || undefined,
-      })
-      setLiveNotice(t('admin.liveOffersHideSuccess'))
-      setHideTarget(null)
-      setHideNotes('')
-    } catch {
-      // Error surfaced inside hide modal via hideOfferMutation.error
-    }
   }
 
   const handleResolveReport = async (reportId: string, status: 'resolved' | 'dismissed') => {
@@ -639,221 +567,365 @@ export function LiveOffersAndReportsPanel() {
         ) : null}
       </section>
 
-      {/* Edit Live Offer Modal */}
-      <ModalDialog
-        open={editDraft !== null}
-        onClose={closeEditModal}
-        title={t('admin.liveOffersEditTitle')}
-        description={
-          editDraft ? `${editDraft.productLabel} — ${t('admin.liveOffersEditDesc')}` : undefined
-        }
-        closeDisabled={patchOfferMutation.isPending}
-        className="max-w-xl"
-      >
-        {editDraft ? (
-          <form
-            data-testid="live-offer-edit-form"
-            onSubmit={(e) => void handleSaveEdit(e)}
-            className="space-y-3 text-xs"
-          >
-            {editValidationError ? (
-              <p
-                role="alert"
-                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
-              >
-                {editValidationError}
-              </p>
-            ) : null}
-            {patchOfferMutation.isError ? (
-              <p
-                role="alert"
-                data-testid="live-offer-edit-error"
-                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
-              >
-                {patchOfferMutation.error.status === 409
-                  ? t('admin.liveOffersEditConflict')
-                  : patchOfferMutation.error.message}
-              </p>
-            ) : null}
+      <LiveOfferEditModal
+        offer={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSuccess={() => setLiveNotice(t('admin.liveOffersEditSuccess'))}
+      />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="font-bold text-ink-2">{t('admin.shelfPriceLabel')}</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={editDraft.shelfPrice}
-                  onChange={(e) => setEditDraft({ ...editDraft, shelfPrice: e.target.value })}
-                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-bold text-ink-2">{t('admin.memberPriceLabel')}</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={editDraft.memberPrice}
-                  onChange={(e) => setEditDraft({ ...editDraft, memberPrice: e.target.value })}
-                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-bold text-ink-2">{t('admin.validFromLabel')}</span>
-                <input
-                  type="text"
-                  placeholder="YYYY-MM-DD"
-                  value={editDraft.validFrom}
-                  onChange={(e) => setEditDraft({ ...editDraft, validFrom: e.target.value })}
-                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-bold text-ink-2">{t('admin.validUntilLabel')}</span>
-                <input
-                  type="text"
-                  placeholder="YYYY-MM-DD"
-                  value={editDraft.validUntilInclusive}
-                  onChange={(e) =>
-                    setEditDraft({ ...editDraft, validUntilInclusive: e.target.value })
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
-                />
-              </label>
-            </div>
+      <LiveOfferHideModal
+        offer={hideTarget}
+        onClose={() => setHideTarget(null)}
+        onSuccess={() => setLiveNotice(t('admin.liveOffersHideSuccess'))}
+      />
+    </div>
+  )
+}
 
-            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-ink">
-              <input
-                type="checkbox"
-                checked={editDraft.memberRequired}
-                onChange={(e) => setEditDraft({ ...editDraft, memberRequired: e.target.checked })}
-                className="h-4 w-4 accent-berry"
-              />
-              <span>{t('admin.memberRequiredLabel')}</span>
-            </label>
+export interface LiveOfferEditModalProps {
+  offer: EditableLiveOffer | null
+  onClose: () => void
+  onSuccess: () => void
+}
 
+/**
+ * Shared accessible modal for editing a live published offer (creates a new offer version).
+ */
+export function LiveOfferEditModal({ offer, onClose, onSuccess }: LiveOfferEditModalProps) {
+  const { t } = useTranslation()
+  const patchOfferMutation = usePatchLiveOfferMutation()
+  const [mirroredOfferId, setMirroredOfferId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
+  const [editValidationError, setEditValidationError] = useState<string | null>(null)
+
+  const currentId = offer?.offerId ?? null
+  if (currentId !== mirroredOfferId) {
+    setMirroredOfferId(currentId)
+    setEditDraft(offer ? buildEditDraft(offer) : null)
+    setEditValidationError(null)
+  }
+
+  const closeEditModal = () => {
+    setEditValidationError(null)
+    patchOfferMutation.reset()
+    onClose()
+  }
+
+  const handleSaveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editDraft) return
+    setEditValidationError(null)
+
+    const shelfVal = parseOptionalInt(editDraft.shelfPrice)
+    const memberVal = parseOptionalInt(editDraft.memberPrice)
+    const pwpVal = parseOptionalInt(editDraft.pwpMinSpendIdr)
+
+    if (shelfVal === 'invalid' || memberVal === 'invalid' || pwpVal === 'invalid') {
+      setEditValidationError(t('admin.liveOffersEditInvalidNumber'))
+      return
+    }
+
+    const prices: NonNullable<AdminPatchLiveOfferBody['prices']> = []
+    if (shelfVal !== null) {
+      prices.push({
+        basis: 'shelf',
+        amountIdr: shelfVal,
+        perUnitBasis: editDraft.shelfPerUnitBasis.trim() || null,
+      })
+    }
+    if (memberVal !== null) {
+      prices.push({
+        basis: 'member',
+        amountIdr: memberVal,
+        perUnitBasis: editDraft.memberPerUnitBasis.trim() || null,
+      })
+    }
+
+    const body: AdminPatchLiveOfferBody = {
+      memberRequired: editDraft.memberRequired,
+      pwpMinSpendIdr: pwpVal,
+      promoLabels: editDraft.promoLabels
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      paymentOrChannelCondition: editDraft.paymentOrChannelCondition.trim() || null,
+      regionalNote: editDraft.regionalNote.trim() || null,
+    }
+    if (prices.length > 0) body.prices = prices
+    if (editDraft.validFrom.trim()) body.validFrom = editDraft.validFrom.trim()
+    if (editDraft.validUntilInclusive.trim()) {
+      body.validUntilInclusive = editDraft.validUntilInclusive.trim()
+    }
+
+    try {
+      await patchOfferMutation.mutateAsync({ offerId: editDraft.offerId, body })
+      patchOfferMutation.reset()
+      onSuccess()
+      onClose()
+    } catch {
+      // Error surfaced inside edit modal via patchOfferMutation.error
+    }
+  }
+
+  return (
+    <ModalDialog
+      open={offer !== null && editDraft !== null}
+      onClose={closeEditModal}
+      title={t('admin.liveOffersEditTitle')}
+      description={
+        editDraft ? `${editDraft.productLabel} — ${t('admin.liveOffersEditDesc')}` : undefined
+      }
+      closeDisabled={patchOfferMutation.isPending}
+      className="max-w-xl"
+    >
+      {editDraft ? (
+        <form
+          data-testid="live-offer-edit-form"
+          onSubmit={(e) => void handleSaveEdit(e)}
+          className="space-y-3 text-xs"
+        >
+          {editValidationError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
+            >
+              {editValidationError}
+            </p>
+          ) : null}
+          {patchOfferMutation.isError ? (
+            <p
+              role="alert"
+              data-testid="live-offer-edit-error"
+              className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
+            >
+              {patchOfferMutation.error.status === 409
+                ? t('admin.liveOffersEditConflict')
+                : patchOfferMutation.error.message}
+            </p>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
-              <span className="font-bold text-ink-2">{t('admin.liveOffersEditPwpLabel')}</span>
+              <span className="font-bold text-ink-2">{t('admin.shelfPriceLabel')}</span>
               <input
                 type="number"
                 min={0}
-                value={editDraft.pwpMinSpendIdr}
-                onChange={(e) => setEditDraft({ ...editDraft, pwpMinSpendIdr: e.target.value })}
+                value={editDraft.shelfPrice}
+                onChange={(e) => setEditDraft({ ...editDraft, shelfPrice: e.target.value })}
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
               />
             </label>
-
             <label className="block space-y-1">
-              <span className="font-bold text-ink-2">{t('admin.promoLabelsLabel')}</span>
+              <span className="font-bold text-ink-2">{t('admin.memberPriceLabel')}</span>
               <input
-                type="text"
-                value={editDraft.promoLabels}
-                onChange={(e) => setEditDraft({ ...editDraft, promoLabels: e.target.value })}
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
+                type="number"
+                min={0}
+                value={editDraft.memberPrice}
+                onChange={(e) => setEditDraft({ ...editDraft, memberPrice: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
               />
             </label>
-
             <label className="block space-y-1">
-              <span className="font-bold text-ink-2">{t('admin.paymentConditionLabel')}</span>
+              <span className="font-bold text-ink-2">{t('admin.validFromLabel')}</span>
               <input
                 type="text"
-                maxLength={240}
-                value={editDraft.paymentOrChannelCondition}
+                placeholder="YYYY-MM-DD"
+                value={editDraft.validFrom}
+                onChange={(e) => setEditDraft({ ...editDraft, validFrom: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold text-ink-2">{t('admin.validUntilLabel')}</span>
+              <input
+                type="text"
+                placeholder="YYYY-MM-DD"
+                value={editDraft.validUntilInclusive}
                 onChange={(e) =>
-                  setEditDraft({ ...editDraft, paymentOrChannelCondition: e.target.value })
+                  setEditDraft({ ...editDraft, validUntilInclusive: e.target.value })
                 }
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
               />
             </label>
-
-            <label className="block space-y-1">
-              <span className="font-bold text-ink-2">{t('admin.regionalNoteLabel')}</span>
-              <input
-                type="text"
-                maxLength={240}
-                value={editDraft.regionalNote}
-                onChange={(e) => setEditDraft({ ...editDraft, regionalNote: e.target.value })}
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
-              />
-            </label>
-
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={patchOfferMutation.isPending}
-                onClick={closeEditModal}
-                className="min-h-[44px] rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                data-testid="live-offer-edit-save"
-                disabled={patchOfferMutation.isPending}
-                className="min-h-[44px] rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
-              >
-                {t('admin.liveOffersEditSave')}
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </ModalDialog>
-
-      {/* Hide Offer Confirmation Modal */}
-      <ModalDialog
-        open={hideTarget !== null}
-        onClose={closeHideModal}
-        title={t('admin.liveOffersHideTitle')}
-        description={
-          hideTarget
-            ? `${[hideTarget.productBrand, hideTarget.productName].filter(Boolean).join(' ')} — ${t('admin.liveOffersHideDesc')}`
-            : undefined
-        }
-        closeDisabled={hideOfferMutation.isPending}
-      >
-        {hideTarget ? (
-          <div data-testid="live-offer-hide-dialog" className="space-y-4 text-xs">
-            {hideOfferMutation.isError ? (
-              <p
-                role="alert"
-                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
-              >
-                {hideOfferMutation.error.message}
-              </p>
-            ) : null}
-
-            <label className="block space-y-1">
-              <span className="font-bold text-ink-2">{t('admin.liveOffersHideNotesLabel')}</span>
-              <textarea
-                rows={2}
-                maxLength={500}
-                value={hideNotes}
-                onChange={(e) => setHideNotes(e.target.value)}
-                className="w-full rounded-xl border border-line-control bg-surface px-3 py-2 text-sm text-ink"
-              />
-            </label>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                disabled={hideOfferMutation.isPending}
-                onClick={closeHideModal}
-                className="min-h-[44px] rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                data-testid="live-offer-hide-confirm"
-                disabled={hideOfferMutation.isPending}
-                onClick={() => void handleConfirmHide()}
-                className="min-h-[44px] rounded-xl bg-danger px-4 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                {t('admin.liveOffersHideConfirm')}
-              </button>
-            </div>
           </div>
-        ) : null}
-      </ModalDialog>
-    </div>
+
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-ink">
+            <input
+              type="checkbox"
+              checked={editDraft.memberRequired}
+              onChange={(e) => setEditDraft({ ...editDraft, memberRequired: e.target.checked })}
+              className="h-4 w-4 accent-berry"
+            />
+            <span>{t('admin.memberRequiredLabel')}</span>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="font-bold text-ink-2">{t('admin.liveOffersEditPwpLabel')}</span>
+            <input
+              type="number"
+              min={0}
+              value={editDraft.pwpMinSpendIdr}
+              onChange={(e) => setEditDraft({ ...editDraft, pwpMinSpendIdr: e.target.value })}
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="font-bold text-ink-2">{t('admin.promoLabelsLabel')}</span>
+            <input
+              type="text"
+              value={editDraft.promoLabels}
+              onChange={(e) => setEditDraft({ ...editDraft, promoLabels: e.target.value })}
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="font-bold text-ink-2">{t('admin.paymentConditionLabel')}</span>
+            <input
+              type="text"
+              maxLength={240}
+              value={editDraft.paymentOrChannelCondition}
+              onChange={(e) =>
+                setEditDraft({ ...editDraft, paymentOrChannelCondition: e.target.value })
+              }
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="font-bold text-ink-2">{t('admin.regionalNoteLabel')}</span>
+            <input
+              type="text"
+              maxLength={240}
+              value={editDraft.regionalNote}
+              onChange={(e) => setEditDraft({ ...editDraft, regionalNote: e.target.value })}
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
+            />
+          </label>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={patchOfferMutation.isPending}
+              onClick={closeEditModal}
+              className="min-h-[44px] rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              data-testid="live-offer-edit-save"
+              disabled={patchOfferMutation.isPending}
+              className="min-h-[44px] rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+            >
+              {t('admin.liveOffersEditSave')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </ModalDialog>
+  )
+}
+
+export interface LiveOfferHideModalProps {
+  offer: EditableLiveOffer | null
+  onClose: () => void
+  onSuccess: () => void
+}
+
+/**
+ * Shared accessible confirmation modal for hiding/withdrawing a live offer.
+ */
+export function LiveOfferHideModal({ offer, onClose, onSuccess }: LiveOfferHideModalProps) {
+  const { t } = useTranslation()
+  const hideOfferMutation = useHideLiveOfferMutation()
+  const [mirroredOfferId, setMirroredOfferId] = useState<string | null>(null)
+  const [hideNotes, setHideNotes] = useState('')
+
+  const currentId = offer?.offerId ?? null
+  if (currentId !== mirroredOfferId) {
+    setMirroredOfferId(currentId)
+    setHideNotes('')
+  }
+
+  const closeHideModal = () => {
+    setHideNotes('')
+    hideOfferMutation.reset()
+    onClose()
+  }
+
+  const handleConfirmHide = async () => {
+    if (!offer) return
+    try {
+      await hideOfferMutation.mutateAsync({
+        offerId: offer.offerId,
+        notes: hideNotes.trim() || undefined,
+      })
+      hideOfferMutation.reset()
+      setHideNotes('')
+      onSuccess()
+      onClose()
+    } catch {
+      // Error surfaced inside hide modal via hideOfferMutation.error
+    }
+  }
+
+  return (
+    <ModalDialog
+      open={offer !== null}
+      onClose={closeHideModal}
+      title={t('admin.liveOffersHideTitle')}
+      description={
+        offer
+          ? `${[offer.productBrand, offer.productName].filter(Boolean).join(' ')} — ${t('admin.liveOffersHideDesc')}`
+          : undefined
+      }
+      closeDisabled={hideOfferMutation.isPending}
+    >
+      {offer ? (
+        <div data-testid="live-offer-hide-dialog" className="space-y-4 text-xs">
+          {hideOfferMutation.isError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 font-bold text-danger"
+            >
+              {hideOfferMutation.error.message}
+            </p>
+          ) : null}
+
+          <label className="block space-y-1">
+            <span className="font-bold text-ink-2">{t('admin.liveOffersHideNotesLabel')}</span>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={hideNotes}
+              onChange={(e) => setHideNotes(e.target.value)}
+              className="w-full rounded-xl border border-line-control bg-surface px-3 py-2 text-sm text-ink"
+            />
+          </label>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              disabled={hideOfferMutation.isPending}
+              onClick={closeHideModal}
+              className="min-h-[44px] rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              data-testid="live-offer-hide-confirm"
+              disabled={hideOfferMutation.isPending}
+              onClick={() => void handleConfirmHide()}
+              className="min-h-[44px] rounded-xl bg-danger px-4 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            >
+              {t('admin.liveOffersHideConfirm')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </ModalDialog>
   )
 }

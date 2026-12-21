@@ -749,4 +749,109 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       offerVersionId: pwpWithMin.offerVersionId,
     })
   })
+
+  it('renders interactive clickable brochure hotspots, groups split-tile variants, toggles boxes, and syncs inside Zoom modal (#964)', async () => {
+    const base = getCatalogFixture('one')
+    const sharedBbox: [number, number, number, number] = [0.1, 0.2, 0.5, 0.6]
+    const pageSha = base.campaignDetail.pages[0].sha256Hex
+
+    const variantA = {
+      ...OFFER_SANIA,
+      offerId: '01930000-0000-7000-8000-00000000aa01',
+      product: {
+        ...OFFER_SANIA.product,
+        id: '01930000-0000-7000-8000-00000000ab01',
+        name: 'Minyak Goreng 1L',
+        sizeLabel: '1 L',
+      },
+      prices: [{ basis: 'shelf' as const, amount: '18900' }],
+      pwpMinSpendIdr: 75000,
+      evidence: [
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: pageSha,
+          bbox: sharedBbox,
+        },
+      ],
+    }
+
+    const variantB = {
+      ...OFFER_SANIA,
+      offerId: '01930000-0000-7000-8000-00000000aa02',
+      product: {
+        ...OFFER_SANIA.product,
+        id: '01930000-0000-7000-8000-00000000ab02',
+        name: 'Minyak Goreng 2L',
+        sizeLabel: '2 L',
+      },
+      prices: [{ basis: 'shelf' as const, amount: '34900' }],
+      evidence: [
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: pageSha,
+          bbox: [0.1004, 0.2002, 0.4998, 0.6001] as [number, number, number, number],
+        },
+      ],
+    }
+
+    const campaignId = base.campaignDetail.campaign.campaignId
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith(`/api/v1/campaigns/${campaignId}/pages/1/offers`)) {
+          return new Response(
+            JSON.stringify({
+              campaignId,
+              campaignRevisionId: base.campaignDetail.campaign.campaignRevisionId,
+              pageId: base.campaignDetail.pages[0].pageId,
+              pageNo: 1,
+              offers: [variantA, variantB],
+              meta: base.campaignDetail.meta,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicCampaignQueryKey(campaignId), {
+          ...base.campaignDetail,
+          offers: [variantA, variantB],
+        })
+      },
+    })
+
+    const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
+    expect(hotspot).toHaveAttribute('aria-label', expect.stringContaining('2 varian'))
+
+    // Click grouped hotspot -> shows both split variants, PWP badge & detail links
+    fireEvent.click(hotspot)
+    const panel = await screen.findByTestId('brochure-selected-product-panel')
+    expect(panel).toHaveTextContent('Minyak Goreng 1L')
+    expect(panel).toHaveTextContent('Minyak Goreng 2L')
+    expect(panel).toHaveTextContent('Tebus Murah (PWP)')
+    expect(panel.querySelectorAll('a[href^="/products/"]')).toHaveLength(2)
+
+    // Zoom modal also displays clickable hotspots and selected product panel
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    expect(
+      await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('brochure-zoom-selected-product-panel')).toHaveTextContent(
+      'Minyak Goreng 1L'
+    )
+
+    // Close zoom modal and toggle Kotak produk OFF
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('brochure-zoom-selected-product-panel')).not.toBeInTheDocument()
+    )
+    fireEvent.click(screen.getByTestId('brochure-toggle-hotspots'))
+    expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+  })
 })
