@@ -123,6 +123,8 @@
     "multiBuyUnit": "({{unit}}/ea)",
     "quantityLimit": "Max {{limit}} {{unit}}/transaction",
     "quantityOverflow": "{{over}} {{unit}} over promo limit — non-promo price unknown",
+    "pwpBadge": "Purchase w/ Purchase (PWP)",
+    "pwpMinSpend": "Min. spend {{amount}}",
     "addToShopping": "Add to Shopping",
     "addToShoppingShort": "+ Shopping",
     "inShopping": "In Shopping",
@@ -201,6 +203,30 @@
     "watchingFull": "Watching product",
     "notFoundTitle": "Product not found",
     "notFoundBody": "This product is unavailable or has no verified publication."
+  },
+  "report": {
+    "buttonLabel": "Report an issue",
+    "dialogTitle": "Report promo issue",
+    "dialogDescription": "Help us keep prices and promo details accurate. An admin will review your report.",
+    "reasonLabel": "Issue type",
+    "reasons": {
+      "wrong_price": "Wrong price",
+      "wrong_name": "Wrong product name",
+      "wrong_image": "Wrong product photo",
+      "wrong_category": "Wrong category",
+      "expired_or_unavailable": "Expired or unavailable in store",
+      "wrong_condition": "Wrong promo condition (member / PWP / limit)",
+      "other": "Other"
+    },
+    "notesLabel": "Additional notes (optional)",
+    "notesPlaceholder": "Briefly describe what needs checking, max 500 characters…",
+    "charCount": "{{count}}/500 characters",
+    "submitButton": "Submit report",
+    "submitting": "Submitting…",
+    "successTitle": "Thanks, report received",
+    "successBody": "An admin will review this offer against the official brochure.",
+    "errorRateLimit": "Too many reports in a short time. Please try again later.",
+    "errorGeneric": "Failed to submit report. Please try again."
   },
   "watchlist": {
     "title": "Watchlist",
@@ -496,7 +522,176 @@
     "rawOcrProofLabel": "Raw OCR",
     "multimodalCropBadge": "Multimodal box_2d crop",
     "multimodalCropShort": "Crop",
-    "multimodalCropRescued": "Rescued via brochure image crop (multimodal box_2d)"
+    "multimodalCropRescued": "Rescued via brochure image crop (multimodal box_2d)",
+    "statusAttentionTitle": "Status & Needs Attention",
+    "technicalCodesSummary": "Technical details & raw codes",
+    "technicalCodesEmpty": "No technical warning codes.",
+    "flagDetails": {
+      "missing_validity": {
+        "label": "Promo validity dates unreadable",
+        "description": "No promo date window was found on the tile, page header, or cover."
+      },
+      "harga_mulai_unresolved_variant": {
+        "label": "\"Starting from\" price incomplete",
+        "description": "Only the minimum price is printed; individual variant prices are unknown."
+      },
+      "member_basis_unverified": {
+        "label": "Member price status needs check",
+        "description": "Member price text or app requirement is not clear enough."
+      },
+      "unit_basis_conflict": {
+        "label": "Conflicting price unit basis",
+        "description": "Pack unit and per-weight price do not match."
+      },
+      "multi_variant_quarantine": {
+        "label": "Multiple variants in one tile",
+        "description": "Must be split into separate SKUs before publishing."
+      },
+      "needs_sku_split": {
+        "label": "Needs SKU split",
+        "description": "Multiple sizes or variants were detected in a single tile."
+      },
+      "extraction_warning": {
+        "label": "Extraction warning",
+        "description": "The automated checker flagged this item for review."
+      },
+      "extraction_open_or_warnings": {
+        "label": "Needs extraction check",
+        "description": "Extraction is not accepted yet or carries automated checker notes."
+      },
+      "not_canonicalized": {
+        "label": "Not canonicalized",
+        "description": "Product name, brand, or size has not been normalized yet."
+      },
+      "identity_ambiguous": {
+        "label": "Ambiguous product identity",
+        "description": "Multiple similar catalog products match; manual selection is required."
+      },
+      "ambiguous_requires_review": {
+        "label": "Ambiguous product identity",
+        "description": "Multiple similar catalog products match; manual selection is required."
+      },
+      "new_product_requires_approval": {
+        "label": "New product needs approval",
+        "description": "No matching product was found in the canonical catalog."
+      },
+      "attach_existing_approved": {
+        "label": "Ready to link to existing product",
+        "description": "A catalog candidate matches this extracted item."
+      },
+      "category_low_confidence": {
+        "label": "Low category confidence",
+        "description": "Predicted category score is below 80% — please confirm or override."
+      },
+      "photo_missing_or_unverified": {
+        "label": "Photo missing or unverified",
+        "description": "No matched candidate photo is available or the product lacks a photo."
+      },
+      "price_missing": {
+        "label": "Missing price",
+        "description": "No selling price was extracted from the brochure tile."
+      },
+      "price_out_of_bounds": {
+        "label": "Price out of bounds",
+        "description": "The extracted price is unusually low or high and needs checking."
+      },
+      "original_price_not_higher": {
+        "label": "Original price not higher",
+        "description": "The printed original price is equal to or lower than the promo price."
+      },
+      "ambiguous_multi_buy": {
+        "label": "Ambiguous multi-buy rule",
+        "description": "Unclear whether the price is per unit or bundle total."
+      },
+      "member_only_no_shelf_price": {
+        "label": "Member-only with no shelf price",
+        "description": "Only a member price is printed with no regular shelf price."
+      },
+      "duplicate_price_basis": {
+        "label": "Duplicate price basis",
+        "description": "More than one price was recorded for the same basis."
+      },
+      "invalid_quantity_limit": {
+        "label": "Invalid quantity limit",
+        "description": "The per-transaction quantity cap needs correction."
+      },
+      "invalid_multi_buy_quantity": {
+        "label": "Invalid multi-buy quantity",
+        "description": "Minimum multi-buy quantity must be at least 2."
+      },
+      "unit_price_mismatch": {
+        "label": "Unit price mismatch",
+        "description": "Calculated unit price differs from the printed text."
+      },
+      "invalid_validity_window": {
+        "label": "Invalid validity window",
+        "description": "End date is earlier than the start date."
+      },
+      "expired_before_capture": {
+        "label": "Expired before capture",
+        "description": "End date is earlier than when the brochure was captured."
+      },
+      "no_printed_price": {
+        "label": "No printed price",
+        "description": "No price value is printed on this tile."
+      }
+    },
+    "modeTabReview": "Review Queue",
+    "modeTabLive": "Live & Reports",
+    "modeSwitcherAriaLabel": "Admin workspace section",
+    "autoPublishButton": "Auto-Publish Revision",
+    "autoPublishHint": "Valid items publish immediately, safe multi-size SKUs auto-split, and broken/unpriced \"Starting from\" items stay hidden.",
+    "autoPublishRunning": "Running auto-publish (chunk {{chunk}})… Published: {{published}} · Auto-split: {{autoSplit}} · Validity backfilled: {{backfilled}} · Held: {{held}} · Remaining: {{remaining}}",
+    "autoPublishSummaryTitle": "Auto-Publish Summary",
+    "autoPublishStatPublished": "Published",
+    "autoPublishStatAutoSplit": "Auto-split",
+    "autoPublishStatBackfilled": "Validity backfilled",
+    "autoPublishStatHeld": "Held",
+    "autoPublishStatRemaining": "Remaining",
+    "autoPublishRevisionCompleted": "Revision completed and publication batch is now live.",
+    "autoPublishRevisionPending": "Some items still need manual review before completing the revision.",
+    "autoPublishStalledWarning": "Auto-publish stopped because remaining tasks did not decrease (manual review required).",
+    "autoPublishCapWarning": "Reached 40-chunk limit. Click Auto-Publish Revision again to process remaining items.",
+    "autoPublishError409": "Auto-publish stopped (409): store source may be hidden/disabled or revision version changed.",
+    "autoPublishErrorGeneric": "Auto-publish failed: {{message}}",
+    "liveOffersHeading": "Live Offers",
+    "liveOffersSearchPlaceholder": "Search product, brand, or campaign…",
+    "liveOffersSearchLabel": "Search live offers",
+    "liveOffersOnlyReported": "Only with open reports",
+    "liveOffersEmpty": "No matching live offers.",
+    "liveOffersOpenReportsBadge": "{{count}} open reports",
+    "liveOffersEditButton": "Edit",
+    "liveOffersHideButton": "Hide",
+    "liveOffersColProduct": "Product",
+    "liveOffersColPrice": "Price & Conditions",
+    "liveOffersColValidity": "Validity",
+    "liveOffersColReports": "Reports",
+    "liveOffersColActions": "Actions",
+    "liveOffersEditTitle": "Edit Live Offer",
+    "liveOffersEditDesc": "Saving creates a new offer version and updates the public catalog immediately.",
+    "liveOffersEditPwpLabel": "PWP min. spend (IDR, leave blank if not PWP)",
+    "liveOffersEditSave": "Save changes",
+    "liveOffersEditInvalidNumber": "Prices and min. spend must be valid non-negative integers (0–100,000,000).",
+    "liveOffersEditSuccess": "Offer updated (new version is now live).",
+    "liveOffersEditConflict": "Save failed (409): data changed or store source is hidden. Reload the list and try again.",
+    "liveOffersHideTitle": "Hide this offer?",
+    "liveOffersHideDesc": "The offer will be withdrawn from the public catalog until republished.",
+    "liveOffersHideNotesLabel": "Withdrawal reason (optional)",
+    "liveOffersHideConfirm": "Yes, hide now",
+    "liveOffersHideSuccess": "Offer hidden from the public catalog.",
+    "liveOffersPagination": "Page {{page}} · {{total}} total offers",
+    "reportsHeading": "User Issue Reports",
+    "reportsStatusFilterLabel": "Report status",
+    "reportsStatusOpen": "Open",
+    "reportsStatusResolved": "Resolved",
+    "reportsStatusDismissed": "Dismissed",
+    "reportsStatusAll": "All",
+    "reportsEmpty": "No reports for this filter.",
+    "reportsResolveButton": "Resolve",
+    "reportsDismissButton": "Dismiss",
+    "reportsResolveSuccess": "Report status updated.",
+    "reportsPagination": "Page {{page}} · {{total}} total reports",
+    "reportsNoNotes": "No additional notes."
   },
   "privacy": {
     "title": "Privacy & Data Transparency",

@@ -128,6 +128,7 @@ export function OfferCard({
             multiBuyQuantity={offer.multiBuyQuantity}
             multiBuyTotal={offer.multiBuyTotal}
             quantityLimit={offer.quantityLimit}
+            pwpMinSpendIdr={offer.pwpMinSpendIdr}
             referenceBasis={offer.referenceBasis}
             referenceAmount={offer.referenceAmount}
             muted={muted}

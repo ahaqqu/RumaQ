@@ -173,6 +173,15 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.queryByText('null')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={{ ...OFFER_SANIA, pwpMinSpendIdr: 75000 }} />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
+      'Tebus Murah (PWP) · Min. belanja Rp 75.000'
+    )
   })
 
   it('StatePanel and StatusBanner cover all 7 request and temporal truth states', async () => {

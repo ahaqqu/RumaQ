@@ -663,4 +663,90 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
   })
+
+  it('displays PWP badge with and without minSpendIdr and supports public issue report dialog including 429 handling', async () => {
+    const base = getCatalogFixture('one')
+    const pwpWithMin = {
+      ...OFFER_SANIA,
+      pwpMinSpendIdr: 50000,
+    }
+    const pwpNoMin = {
+      ...OFFER_SANIA,
+      offerId: '01930000-0000-7000-8000-000000003999',
+      pwpMinSpendIdr: 0,
+    }
+
+    const pwpDetail = {
+      ...base.productDetail,
+      currentOffers: [pwpWithMin, pwpNoMin],
+    }
+
+    let return429 = true
+    const capturedBodies: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === `/api/v1/offers/${pwpWithMin.offerId}/report` && init?.method === 'POST') {
+          capturedBodies.push(JSON.parse(String(init.body ?? '{}')))
+          if (return429) {
+            return new Response(
+              JSON.stringify({ error: 'too_many_requests', message: 'Rate limit exceeded' }),
+              { status: 429, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              reportId: 'rep-1',
+              offerId: pwpWithMin.offerId,
+              status: 'open',
+              createdAt: '2026-12-21T00:00:00.000Z',
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), pwpDetail)
+      },
+    })
+
+    const badges = await screen.findAllByTestId('pwp-badge')
+    expect(badges).toHaveLength(2)
+    expect(badges[0]).toHaveTextContent('Tebus Murah (PWP)')
+    expect(badges[0]).toHaveTextContent('Min. belanja Rp 50.000')
+    expect(badges[1]).toHaveTextContent('Tebus Murah (PWP)')
+    expect(badges[1]).not.toHaveTextContent('Min. belanja')
+
+    // Open report modal and verify 429 error feedback
+    fireEvent.click(screen.getByTestId(`report-offer-button-${pwpWithMin.offerId}`))
+    expect(await screen.findByTestId('report-offer-dialog')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('report-offer-reason'), {
+      target: { value: 'wrong_price' },
+    })
+    fireEvent.change(screen.getByTestId('report-offer-notes'), {
+      target: { value: 'Harga berbeda di rak' },
+    })
+    fireEvent.click(screen.getByTestId('report-offer-submit'))
+    expect(await screen.findByTestId('report-offer-error')).toHaveTextContent(
+      'Terlalu banyak laporan'
+    )
+
+    // Retry with 201 success
+    return429 = false
+    fireEvent.click(screen.getByTestId('report-offer-submit'))
+    expect(await screen.findByTestId('report-offer-success')).toHaveTextContent(
+      'Terima kasih, laporan diterima'
+    )
+    expect(capturedBodies[1]).toEqual({
+      reason: 'wrong_price',
+      notes: 'Harga berbeda di rak',
+      offerVersionId: pwpWithMin.offerVersionId,
+    })
+  })
 })

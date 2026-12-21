@@ -210,6 +210,20 @@ export function OfferTile({
             </span>
           ) : null}
 
+          {offer.pwpMinSpendIdr !== null ? (
+            <span
+              data-testid="pwp-badge"
+              className="mt-1.5 inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-md bg-berry-soft px-1.5 py-0.5 text-[10px] font-bold text-berry-deep"
+            >
+              <span>{t('truth.pwpBadge')}</span>
+              {offer.pwpMinSpendIdr > 0 ? (
+                <span className="font-semibold">
+                  {` · ${t('truth.pwpMinSpend', { amount: `Rp ${formatIdr(offer.pwpMinSpendIdr, locale)}` })}`}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+
           <div className="mt-auto pt-3">
             <StoreBadge
               retailerSlug={offer.retailerSlug}

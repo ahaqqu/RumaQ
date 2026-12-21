@@ -123,6 +123,8 @@
     "multiBuyUnit": "({{unit}}/pcs)",
     "quantityLimit": "Maks. {{limit}} {{unit}}/transaksi",
     "quantityOverflow": "{{over}} {{unit}} melebihi batas promo — harga di luar promo tidak diketahui",
+    "pwpBadge": "Tebus Murah (PWP)",
+    "pwpMinSpend": "Min. belanja {{amount}}",
     "addToShopping": "Tambah ke Belanja",
     "addToShoppingShort": "+ Belanja",
     "inShopping": "Di Belanja",
@@ -201,6 +203,30 @@
     "watchingFull": "Produk dipantau",
     "notFoundTitle": "Produk tidak ditemukan",
     "notFoundBody": "Produk ini tidak tersedia atau belum memiliki publikasi terverifikasi."
+  },
+  "report": {
+    "buttonLabel": "Laporkan kesalahan",
+    "dialogTitle": "Laporkan kesalahan promo",
+    "dialogDescription": "Bantu kami menjaga akurasi harga dan info promo. Laporanmu akan ditinjau oleh admin.",
+    "reasonLabel": "Jenis kesalahan",
+    "reasons": {
+      "wrong_price": "Harga salah",
+      "wrong_name": "Nama produk salah",
+      "wrong_image": "Foto produk salah",
+      "wrong_category": "Kategori salah",
+      "expired_or_unavailable": "Promo berakhir / barang tidak tersedia",
+      "wrong_condition": "Syarat promo salah (member / PWP / batas beli)",
+      "other": "Lainnya"
+    },
+    "notesLabel": "Catatan tambahan (opsional)",
+    "notesPlaceholder": "Tuliskan detail singkat yang perlu dicek, maks. 500 karakter…",
+    "charCount": "{{count}}/500 karakter",
+    "submitButton": "Kirim laporan",
+    "submitting": "Mengirim…",
+    "successTitle": "Terima kasih, laporan diterima",
+    "successBody": "Admin akan segera memeriksa penawaran ini berdasarkan brosur resmi.",
+    "errorRateLimit": "Terlalu banyak laporan dalam waktu singkat. Coba lagi nanti.",
+    "errorGeneric": "Gagal mengirim laporan. Silakan coba lagi."
   },
   "watchlist": {
     "title": "Favorit & Pantauan",
@@ -496,7 +522,176 @@
     "rawOcrProofLabel": "OCR mentah",
     "multimodalCropBadge": "Crop multimodal box_2d",
     "multimodalCropShort": "Crop",
-    "multimodalCropRescued": "Diselamatkan oleh potongan gambar brosur (multimodal box_2d)"
+    "multimodalCropRescued": "Diselamatkan oleh potongan gambar brosur (multimodal box_2d)",
+    "statusAttentionTitle": "Status & Perlu Perhatian",
+    "technicalCodesSummary": "Detail teknis & kode mentah",
+    "technicalCodesEmpty": "Tidak ada kode peringatan teknis.",
+    "flagDetails": {
+      "missing_validity": {
+        "label": "Tanggal berlaku tidak terbaca",
+        "description": "Tidak ditemukan periode promo pada ubin, header halaman, maupun sampul."
+      },
+      "harga_mulai_unresolved_variant": {
+        "label": "Harga \"Mulai dari\" belum lengkap",
+        "description": "Hanya harga minimum yang tercetak; harga tiap varian tidak diketahui."
+      },
+      "member_basis_unverified": {
+        "label": "Status harga member perlu dicek",
+        "description": "Teks harga member atau syarat aplikasi tidak cukup jelas."
+      },
+      "unit_basis_conflict": {
+        "label": "Satuan harga bertentangan",
+        "description": "Kemasan satuan dan harga per berat tidak cocok."
+      },
+      "multi_variant_quarantine": {
+        "label": "Beberapa varian dalam satu ubin",
+        "description": "Perlu dipisahkan menjadi SKU terpisah sebelum tayang."
+      },
+      "needs_sku_split": {
+        "label": "Perlu pemisahan SKU",
+        "description": "Beberapa ukuran/varian terdeteksi dalam satu ubin."
+      },
+      "extraction_warning": {
+        "label": "Peringatan ekstraksi",
+        "description": "Pemeriksa otomatis menandai data ini untuk ditinjau."
+      },
+      "extraction_open_or_warnings": {
+        "label": "Perlu pemeriksaan ekstraksi",
+        "description": "Data ekstraksi belum diterima atau memiliki catatan dari pemeriksa otomatis."
+      },
+      "not_canonicalized": {
+        "label": "Belum dikanonikalisasi",
+        "description": "Nama, merek, atau ukuran produk belum dinormalisasi oleh sistem kanonik."
+      },
+      "identity_ambiguous": {
+        "label": "Identitas produk ambigu",
+        "description": "Terdapat lebih dari satu kandidat produk yang mirip; perlu pilihan manual."
+      },
+      "ambiguous_requires_review": {
+        "label": "Identitas produk ambigu",
+        "description": "Terdapat lebih dari satu kandidat produk yang mirip; perlu pilihan manual."
+      },
+      "new_product_requires_approval": {
+        "label": "Produk baru perlu disetujui",
+        "description": "Belum ditemukan produk yang cocok di katalog kanonik."
+      },
+      "attach_existing_approved": {
+        "label": "Siap ditautkan ke produk ada",
+        "description": "Kandidat produk di katalog cocok dengan data ekstraksi ini."
+      },
+      "category_low_confidence": {
+        "label": "Kepercayaan kategori rendah",
+        "description": "Skor prediksi kategori di bawah 80% — silakan konfirmasi atau ubah."
+      },
+      "photo_missing_or_unverified": {
+        "label": "Foto belum terverifikasi",
+        "description": "Belum ada foto kandidat yang cocok atau produk belum memiliki foto."
+      },
+      "price_missing": {
+        "label": "Harga tidak ditemukan",
+        "description": "Tidak ada harga jual yang terbaca pada ubin brosur."
+      },
+      "price_out_of_bounds": {
+        "label": "Harga di luar batas wajar",
+        "description": "Nominal harga terlalu kecil atau terlalu besar dan perlu dicek."
+      },
+      "original_price_not_higher": {
+        "label": "Harga coret tidak lebih tinggi",
+        "description": "Harga asli yang terbaca sama atau lebih rendah dari harga promo."
+      },
+      "ambiguous_multi_buy": {
+        "label": "Aturan beli banyak kurang jelas",
+        "description": "Tidak pasti apakah harga berlaku per pcs atau total paket."
+      },
+      "member_only_no_shelf_price": {
+        "label": "Khusus member tanpa harga umum",
+        "description": "Hanya harga member yang tercetak tanpa harga reguler."
+      },
+      "duplicate_price_basis": {
+        "label": "Duplikasi jenis harga",
+        "description": "Lebih dari satu harga tercatat untuk basis harga yang sama."
+      },
+      "invalid_quantity_limit": {
+        "label": "Batas jumlah tidak valid",
+        "description": "Nilai batas pembelian per transaksi perlu dikoreksi."
+      },
+      "invalid_multi_buy_quantity": {
+        "label": "Jumlah beli banyak tidak valid",
+        "description": "Jumlah minimum pembelian paket harus minimal 2."
+      },
+      "unit_price_mismatch": {
+        "label": "Harga per satuan tidak cocok",
+        "description": "Perhitungan harga satuan berbeda dari teks yang tercetak."
+      },
+      "invalid_validity_window": {
+        "label": "Rentang tanggal tidak valid",
+        "description": "Tanggal selesai lebih awal dari tanggal mulai berlaku."
+      },
+      "expired_before_capture": {
+        "label": "Promo sudah lewat saat diambil",
+        "description": "Tanggal berakhir lebih awal dari waktu pengambilan brosur."
+      },
+      "no_printed_price": {
+        "label": "Harga tidak tercetak",
+        "description": "Tidak ada angka harga yang tercantum pada ubin ini."
+      }
+    },
+    "modeTabReview": "Tinjau Antrean",
+    "modeTabLive": "Tayang & Laporan",
+    "modeSwitcherAriaLabel": "Bagian panel admin",
+    "autoPublishButton": "Auto-Publish Revisi",
+    "autoPublishHint": "Produk valid langsung tayang, SKU multi-ukuran aman dipisah otomatis, dan produk rusak/Harga Mulai tanpa harga tetap disembunyikan.",
+    "autoPublishRunning": "Menjalankan auto-publish (potongan {{chunk}})… Tayang: {{published}} · Dipisah: {{autoSplit}} · Tanggal dilengkapi: {{backfilled}} · Ditahan: {{held}} · Tersisa: {{remaining}}",
+    "autoPublishSummaryTitle": "Ringkasan Auto-Publish",
+    "autoPublishStatPublished": "Tayang",
+    "autoPublishStatAutoSplit": "Auto-split",
+    "autoPublishStatBackfilled": "Tanggal dilengkapi",
+    "autoPublishStatHeld": "Ditahan",
+    "autoPublishStatRemaining": "Tersisa",
+    "autoPublishRevisionCompleted": "Revisi ditandai selesai dan batch publikasi sudah tayang.",
+    "autoPublishRevisionPending": "Masih ada produk yang perlu ditinjau manual sebelum revisi selesai.",
+    "autoPublishStalledWarning": "Auto-publish dihentikan karena sisa tugas tidak berkurang (terdapat tugas yang perlu ditinjau manual).",
+    "autoPublishCapWarning": "Batas 40 potongan tercapai. Klik Auto-Publish Revisi lagi untuk melanjutkan sisa produk.",
+    "autoPublishError409": "Auto-publish dihentikan (409): sumber toko mungkin disembunyikan/dinonaktifkan atau versi revisi berubah.",
+    "autoPublishErrorGeneric": "Auto-publish gagal: {{message}}",
+    "liveOffersHeading": "Penawaran Tayang",
+    "liveOffersSearchPlaceholder": "Cari produk, merek, atau kampanye…",
+    "liveOffersSearchLabel": "Cari penawaran tayang",
+    "liveOffersOnlyReported": "Hanya yang ada laporan terbuka",
+    "liveOffersEmpty": "Tidak ada penawaran tayang yang cocok.",
+    "liveOffersOpenReportsBadge": "{{count}} laporan terbuka",
+    "liveOffersEditButton": "Edit",
+    "liveOffersHideButton": "Sembunyikan",
+    "liveOffersColProduct": "Produk",
+    "liveOffersColPrice": "Harga & Kondisi",
+    "liveOffersColValidity": "Masa Berlaku",
+    "liveOffersColReports": "Laporan",
+    "liveOffersColActions": "Aksi",
+    "liveOffersEditTitle": "Edit Penawaran Tayang",
+    "liveOffersEditDesc": "Menyimpan perubahan membuat versi baru dan langsung memperbarui tampilan publik.",
+    "liveOffersEditPwpLabel": "Min. belanja PWP / Tebus Murah (IDR, kosongkan jika bukan PWP)",
+    "liveOffersEditSave": "Simpan perubahan",
+    "liveOffersEditInvalidNumber": "Nominal harga dan min. belanja harus berupa angka bulat non-negatif (0–100.000.000).",
+    "liveOffersEditSuccess": "Penawaran diperbarui (versi baru berhasil tayang).",
+    "liveOffersEditConflict": "Gagal menyimpan (409): data berubah atau sumber toko sedang disembunyikan. Muat ulang daftar lalu coba lagi.",
+    "liveOffersHideTitle": "Sembunyikan penawaran ini?",
+    "liveOffersHideDesc": "Penawaran akan ditarik dari katalog publik dan tidak tampil lagi sampai dipublikasikan ulang.",
+    "liveOffersHideNotesLabel": "Alasan penarikan (opsional)",
+    "liveOffersHideConfirm": "Ya, sembunyikan sekarang",
+    "liveOffersHideSuccess": "Penawaran berhasil disembunyikan dari katalog publik.",
+    "liveOffersPagination": "Halaman {{page}} · Total {{total}} penawaran",
+    "reportsHeading": "Laporan Kesalahan Pengguna",
+    "reportsStatusFilterLabel": "Status laporan",
+    "reportsStatusOpen": "Terbuka",
+    "reportsStatusResolved": "Selesai",
+    "reportsStatusDismissed": "Diabaikan",
+    "reportsStatusAll": "Semua",
+    "reportsEmpty": "Tidak ada laporan pada filter ini.",
+    "reportsResolveButton": "Selesai",
+    "reportsDismissButton": "Abaikan",
+    "reportsResolveSuccess": "Status laporan diperbarui.",
+    "reportsPagination": "Halaman {{page}} · Total {{total}} laporan",
+    "reportsNoNotes": "Tanpa catatan tambahan."
   },
   "privacy": {
     "title": "Kebijakan Privasi & Transparansi Data",
