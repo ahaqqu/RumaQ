@@ -174,6 +174,18 @@ export interface PublicCampaignDetailResponse {
   }
 }
 
+export interface PublicCampaignPageOffersResponse {
+  campaignId: string
+  campaignRevisionId: string
+  pageId: string
+  pageNo: number
+  offers: PublicOffer[]
+  meta: {
+    asOf: string
+    nextTransitionAt: string
+  }
+}
+
 export interface PublicProductDetailResponse {
   status: PublicProductStatus
   product: PublicProductSummary

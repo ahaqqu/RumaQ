@@ -56,6 +56,16 @@ export const campaignDetailQuerySchema = v.object({
   cursor: cursorQuerySchema,
 })
 
+export const campaignPageParamsSchema = v.object({
+  id: uuidSchema,
+  pageNo: v.pipe(v.string(), v.regex(/^[1-9]\d{0,3}$/, 'pageNo must be a positive integer')),
+})
+
+export const campaignPageOffersQuerySchema = v.object({
+  regionId: v.optional(uuidSchema),
+  asOf: v.optional(strictDateSchema),
+})
+
 export const productDetailQuerySchema = v.object({
   regionId: v.optional(uuidSchema),
   asOf: v.optional(strictDateSchema),
@@ -248,6 +258,18 @@ export const publicCampaignDetailResponseSchema = v.object({
   pages: v.array(campaignPageEvidenceSchema),
   offers: v.array(publicOfferSchema),
   pageInfo: pageInfoSchema,
+  meta: v.object({
+    asOf: v.string(),
+    nextTransitionAt: v.string(),
+  }),
+})
+
+export const publicCampaignPageOffersResponseSchema = v.object({
+  campaignId: v.string(),
+  campaignRevisionId: v.string(),
+  pageId: v.string(),
+  pageNo: v.number(),
+  offers: v.array(publicOfferSchema),
   meta: v.object({
     asOf: v.string(),
     nextTransitionAt: v.string(),

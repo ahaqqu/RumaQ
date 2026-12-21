@@ -3403,4 +3403,781 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(conflictRes.status).toBe(409)
     expect(((await conflictRes.json()) as { error: string }).error).toBe('version_conflict')
   })
+
+  test('held-tiles list, brochure pages/tiles map, rescue-publish, and rescue-split-publish work on complete revisions without violating W5 freeze', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-rescue-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(0, 6)
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `rescue-${tag}`,
+      revisionManifest: { source: 'rescue-test', pages: 2, tiles: 4 },
+      discoveredPages: 2,
+      discoveredTiles: 4,
+      title: `Katalog Rescue ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-25' },
+    })
+    const page1 = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9911),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/rescue-page-1',
+      attribution: 'Flyer p1',
+    })
+    const page2 = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 2,
+      bytes: syntheticEvidenceBytes(9912),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/rescue-page-2',
+      attribution: 'Flyer p2',
+    })
+
+    const ingP1 = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page1.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify({
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [
+            {
+              name: `Beras Pulen ${tag}`,
+              brand: 'Raja',
+              size: { raw: '5kg', value: 5, unit: 'kg' },
+              pack: 'Bag',
+              form: null,
+              variant: null,
+              priceRoles: [
+                {
+                  basis: 'shelf',
+                  amountIdr: 69900,
+                  literalPriceText: '69.900',
+                  perUnitBasis: null,
+                },
+              ],
+              memberPrice: null,
+              originalPrice: null,
+              promoConditions: {
+                promoLabels: [],
+                multiBuy: null,
+                paymentOrChannelCondition: null,
+                regionalNote: null,
+              },
+              quantityLimit: null,
+              validDates: {
+                validFrom: '2026-12-01',
+                validUntilInclusive: '2026-12-24',
+                literalText: '1-24 Des',
+                source: 'page_header',
+              },
+              expectedDisposition: 'accepted',
+              expectedReasonCode: null,
+              notes: null,
+              bbox: [0.05, 0.05, 0.45, 0.45],
+            },
+            {
+              name: `Minyak Rescue ${tag}`,
+              brand: 'Filma',
+              size: { raw: '2L', value: 2, unit: 'L' },
+              pack: 'Pouch',
+              form: null,
+              variant: null,
+              priceRoles: [
+                {
+                  basis: 'shelf',
+                  amountIdr: 34500,
+                  literalPriceText: 'Harga mulai 34.500',
+                  perUnitBasis: null,
+                },
+              ],
+              memberPrice: null,
+              originalPrice: null,
+              promoConditions: {
+                promoLabels: ['Tebus Murah'],
+                multiBuy: null,
+                paymentOrChannelCondition: 'Min. belanja Rp 50.000',
+                regionalNote: null,
+              },
+              quantityLimit: null,
+              validDates: null,
+              expectedDisposition: 'quarantined',
+              expectedReasonCode: 'harga_mulai_unresolved_variant',
+              notes: null,
+              bbox: [0.5, 0.05, 0.95, 0.45],
+            },
+            {
+              name: `Kecap Split ${tag} 220ml / 550ml`,
+              brand: 'Bango',
+              size: null,
+              pack: 'Pouch',
+              form: 'Cair',
+              variant: null,
+              priceRoles: [
+                {
+                  basis: 'shelf',
+                  amountIdr: 15900,
+                  literalPriceText: '15.900',
+                  perUnitBasis: null,
+                },
+              ],
+              memberPrice: null,
+              originalPrice: null,
+              promoConditions: {
+                promoLabels: [],
+                multiBuy: null,
+                paymentOrChannelCondition: null,
+                regionalNote: null,
+              },
+              quantityLimit: null,
+              validDates: null,
+              expectedDisposition: 'rejected',
+              expectedReasonCode: 'ambiguous_multi_buy',
+              notes: null,
+              bbox: [0.05, 0.5, 0.45, 0.95],
+            },
+          ],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const ingP2 = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page2.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify({
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [
+            {
+              name: `Tepung Blocker ${tag}`,
+              brand: 'Segitiga',
+              size: { raw: '1kg', value: 1, unit: 'kg' },
+              pack: 'Pack',
+              form: null,
+              variant: null,
+              priceRoles: [
+                {
+                  basis: 'shelf',
+                  amountIdr: 12000,
+                  literalPriceText: '12.000',
+                  perUnitBasis: null,
+                },
+              ],
+              memberPrice: null,
+              originalPrice: null,
+              promoConditions: {
+                promoLabels: [],
+                multiBuy: null,
+                paymentOrChannelCondition: null,
+                regionalNote: null,
+              },
+              quantityLimit: null,
+              validDates: null,
+              expectedDisposition: 'blocker',
+              expectedReasonCode: 'missing_price',
+              notes: null,
+              bbox: [0.1, 0.1, 0.5, 0.5],
+            },
+          ],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 50,
+        outputTokens: 25,
+        latencyMs: 200,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const t1 = ingP1.items.find((i) => i.tileNo === 1)!
+    const t2 = ingP1.items.find((i) => i.tileNo === 2)!
+    const t3 = ingP1.items.find((i) => i.tileNo === 3)!
+    const p2t1 = ingP2.items.find((i) => i.tileNo === 1)!
+
+    // Set bboxes on source_tiles + attach canonicalization/category/image on held tiles
+    const fallbackDecisionId = newId()
+    const seedTaskId = (
+      await db.readonly`
+        select id from app.review_tasks
+        where subject_id = ${t3.extractionItemId}::uuid
+        limit 1`
+    )[0] as { id: string } | undefined
+    if (seedTaskId) {
+      await db.app`
+        insert into app.review_decisions (id, task_id, decision, actor_user_id, expected_version, before, after)
+        values (${fallbackDecisionId}::uuid, ${seedTaskId.id}::uuid, 'reject_tile', ${admin.userId}::uuid, 1, '{}'::jsonb, '{}'::jsonb)`
+    }
+    await db.app`
+      update app.source_tiles set evidence_bbox = array[0.05,0.05,0.45,0.45]::real[] where id = ${t1.sourceTileId}::uuid`
+    await db.app`
+      update app.source_tiles set evidence_bbox = array[0.5,0.05,0.95,0.45]::real[], disposition = 'quarantined'::app.disposition, reason_code = 'harga_mulai_unresolved_variant' where id = ${t2.sourceTileId}::uuid`
+    await db.app`
+      update app.source_tiles set evidence_bbox = array[0.05,0.5,0.45,0.95]::real[], disposition = 'rejected'::app.disposition, reason_code = 'ambiguous_multi_buy', decision_id = ${fallbackDecisionId}::uuid where id = ${t3.sourceTileId}::uuid`
+    await db.app`
+      update app.source_tiles set evidence_bbox = array[0.1,0.1,0.5,0.5]::real[], disposition = 'blocker'::app.disposition, reason_code = 'missing_price' where id = ${p2t1.sourceTileId}::uuid`
+    // Close open tasks on held tiles so auto-publish leaves them held and publishes only tile 1
+    await db.app`
+      update app.review_tasks
+      set state = 'decided'
+      where subject_id in (${t2.extractionItemId}::uuid, ${t3.extractionItemId}::uuid, ${p2t1.extractionItemId}::uuid)
+        and state = 'open'`
+    await db.app`
+      update app.review_tasks
+      set state = 'decided'
+      where subject_id in (${t2.offerVersionId}::uuid, ${t3.offerVersionId}::uuid, ${p2t1.offerVersionId}::uuid)
+        and state = 'open'`
+    // Ensure held tiles have no accepted offer_versions left over before auto-publish
+    await db.app`
+      update app.offer_versions
+      set state = 'rejected'::app.offer_version_state
+      where id in (${t2.offerVersionId}::uuid, ${t3.offerVersionId}::uuid, ${p2t1.offerVersionId}::uuid)
+        and state = 'pending_review'`
+
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: t2.extractionItemId,
+      taxonomyVersion: 'v0.4',
+      suggestedSlug: 'minyak-goreng',
+      confidence: 0.93,
+    })
+    const imgCand = await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t2.extractionItemId,
+      bytes: makeSyntheticWebp(400, 400),
+      mimeType: 'image/webp',
+      width: 400,
+      height: 400,
+      source: 'open_food_facts',
+      sourceUrl: 'https://example.test/rescue-img.webp',
+      attribution: 'Test img',
+      sourceBrand: 'Filma',
+      brandMatchStatus: 'matched',
+      imageKind: 'exact_packshot',
+    })
+    // Newer mismatch pending candidate must lose to the older matched pending candidate
+    await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t2.extractionItemId,
+      bytes: makeSyntheticWebp(420, 420),
+      mimeType: 'image/webp',
+      width: 420,
+      height: 420,
+      source: 'open_food_facts',
+      sourceUrl: 'https://example.test/rescue-img-mismatch.webp',
+      attribution: 'Mismatch img',
+      sourceBrand: 'OtherBrand',
+      brandMatchStatus: 'mismatch',
+      imageKind: 'illustrative_placeholder',
+    })
+
+    const canonCallId = newId()
+    await db.app`
+      insert into app.provider_calls (
+        id, run_id, capability, model_release_id, status, input_tokens, output_tokens, thinking_tokens, cached_input_tokens, latency_ms, pricing_version
+      ) values (
+        ${canonCallId}::uuid, ${rel.runId}::uuid, 'canonicalize_sku', ${rel.modelRelease.id}::uuid, 'succeeded', 10, 10, 0, 0, 10, '2026-12-v1'
+      )`
+    await db.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_brand, canonical_name, size_value, size_unit, pack_count,
+        is_multi_size_bundle, suggested_split_skus
+      ) values (
+        ${newId()}::uuid, ${t3.extractionItemId}::uuid, ${canonCallId}::uuid, ${rel.promptVersion.id}::uuid,
+        'Bango', ${'Kecap Manis ' + tag}, null, null, 1,
+        true, ${db.app.json([
+          {
+            brand: 'Bango',
+            name: `Kecap Manis ${tag}`,
+            variant: 'Original',
+            sizeValue: 220,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Pouch',
+            form: 'Cair',
+            shelfPriceIdr: 15900,
+            memberPriceIdr: null,
+          },
+          {
+            brand: 'Bango',
+            name: `Kecap Manis ${tag}`,
+            variant: 'Original',
+            sizeValue: 550,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Pouch',
+            form: 'Cair',
+            shelfPriceIdr: 25900,
+            memberPriceIdr: null,
+          },
+        ])}::jsonb
+      )`
+
+    // Before revision is complete -> rescue-publish returns 409
+    const incompleteRes = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          product: { name: `Minyak Rescue ${tag}`, brand: 'Filma' },
+          prices: [{ basis: 'shelf', amountIdr: 34500 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(incompleteRes.status).toBe(409)
+
+    // Auto-publish publishes tile 1 and completes the revision (activating W5 freeze!)
+    const apRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ maxTasks: 100 }),
+      }
+    )
+    expect(apRes.status).toBe(200)
+    const apBody = (await apRes.json()) as { revisionCompleted: boolean; publishedCount: number }
+    expect(apBody.revisionCompleted).toBe(true)
+    expect(apBody.publishedCount).toBe(1)
+
+    // 1. GET /api/admin/revisions/:revisionId/held-tiles (all 3 held tiles)
+    const heldAllRes = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(heldAllRes.status).toBe(200)
+    const heldAll = (await heldAllRes.json()) as {
+      total: number
+      reasonCounts: Record<string, number>
+      items: Array<{
+        sourceTileId: string
+        pageNo: number
+        reasonCode: string | null
+        evidenceBbox: number[] | null
+        categorySuggestion: { suggestedSlug: string } | null
+        topImageCandidate: { id: string } | null
+        isMultiSizeBundle: boolean
+        suggestedSplitSkus: unknown[]
+      }>
+    }
+    expect(heldAll.total).toBe(3)
+    expect(heldAll.reasonCounts).toEqual({
+      harga_mulai_unresolved_variant: 1,
+      multi_variant_quarantine: 1,
+      price_missing: 1,
+    })
+    const heldT2 = heldAll.items.find((i) => i.sourceTileId === t2.sourceTileId)!
+    expect(heldT2.categorySuggestion?.suggestedSlug).toBe('minyak-goreng')
+    expect(heldT2.topImageCandidate?.id).toBe(imgCand.id)
+    expect(heldT2.evidenceBbox).toEqual([0.5, 0.05, 0.95, 0.45])
+    const heldT3 = heldAll.items.find((i) => i.sourceTileId === t3.sourceTileId)!
+    expect(heldT3.isMultiSizeBundle).toBe(true)
+    expect(heldT3.suggestedSplitSkus).toHaveLength(2)
+
+    // Filter by reason -> total = 1, reasonCounts stays unfiltered!
+    const heldReasonRes = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles?reason=multi_variant_quarantine`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(heldReasonRes.status).toBe(200)
+    const heldReason = (await heldReasonRes.json()) as {
+      total: number
+      reasonCounts: Record<string, number>
+      items: Array<{ sourceTileId: string }>
+    }
+    expect(heldReason.total).toBe(1)
+    expect(heldReason.items[0]?.sourceTileId).toBe(t3.sourceTileId)
+    expect(Object.keys(heldReason.reasonCounts)).toHaveLength(3)
+
+    // Filter by pageNo & q
+    const heldPage2Res = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles?pageNo=2`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(((await heldPage2Res.json()) as { total: number }).total).toBe(1)
+    const heldQRes = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles?q=${encodeURIComponent('Filma')}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(((await heldQRes.json()) as { total: number }).total).toBe(1)
+
+    // 2. GET /api/admin/revisions/:revisionId/pages
+    const pagesRes = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/pages`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(pagesRes.status).toBe(200)
+    const pagesBody = (await pagesRes.json()) as {
+      revisionId: string
+      coverageState: string
+      pages: Array<{
+        pageNo: number
+        tileCount: number
+        publishedCount: number
+        heldCount: number
+        pendingCount: number
+      }>
+    }
+    expect(pagesBody.coverageState).toBe('complete')
+    expect(pagesBody.pages[0]).toMatchObject({
+      pageNo: 1,
+      tileCount: 3,
+      publishedCount: 1,
+      heldCount: 2,
+      pendingCount: 0,
+    })
+    expect(pagesBody.pages[1]).toMatchObject({
+      pageNo: 2,
+      tileCount: 1,
+      publishedCount: 0,
+      heldCount: 1,
+      pendingCount: 0,
+    })
+
+    // 3. GET /api/admin/revisions/:revisionId/pages/1/tiles
+    const p1TilesRes = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/pages/1/tiles`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(p1TilesRes.status).toBe(200)
+    const p1Tiles = (await p1TilesRes.json()) as {
+      tiles: Array<{
+        sourceTileId: string
+        status: string
+        liveOffers: unknown[]
+        heldDetail: unknown
+      }>
+    }
+    expect(p1Tiles.tiles).toHaveLength(3)
+    expect(p1Tiles.tiles[0]?.status).toBe('published')
+    expect(p1Tiles.tiles[0]?.liveOffers).toHaveLength(1)
+    expect(p1Tiles.tiles[0]?.heldDetail).toBeNull()
+    expect(p1Tiles.tiles[1]?.status).toBe('held')
+    expect(p1Tiles.tiles[1]?.heldDetail).not.toBeNull()
+
+    // Validation error cases: 404 unknown tile, 400 invalid price / inverted dates / empty name
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/tiles/${newId()}/rescue-publish`, {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            product: { name: 'X' },
+            prices: [{ basis: 'shelf', amountIdr: 10000 }],
+            validFrom: '2026-12-01',
+            validUntilInclusive: '2026-12-24',
+          }),
+        })
+      ).status
+    ).toBe(404)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`, {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            product: { name: '   ' },
+            prices: [{ basis: 'shelf', amountIdr: 10000 }],
+            validFrom: '2026-12-01',
+            validUntilInclusive: '2026-12-24',
+          }),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`, {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            product: { name: 'Bad Price' },
+            prices: [{ basis: 'shelf', amountIdr: 50 }],
+            validFrom: '2026-12-01',
+            validUntilInclusive: '2026-12-24',
+          }),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`, {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            product: { name: 'Bad Dates' },
+            prices: [{ basis: 'shelf', amountIdr: 10000 }],
+            validFrom: '2026-12-24',
+            validUntilInclusive: '2026-12-01',
+          }),
+        })
+      ).status
+    ).toBe(400)
+
+    // 4. POST /api/admin/tiles/:t2/rescue-publish on COMPLETE revision (preserves W5 freeze!)
+    const [t2Before] = await db.readonly`
+      select disposition::text as disposition, reason_code
+      from app.source_tiles where id = ${t2.sourceTileId}::uuid`
+
+    const rescueRes = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          product: {
+            name: `Minyak Goreng Rescue ${tag}`,
+            brand: 'Filma',
+            sizeValue: 2000,
+            sizeUnit: 'ml',
+            categorySlug: 'minyak-goreng',
+          },
+          selectedImageCandidateId: imgCand.id,
+          prices: [{ basis: 'shelf', amountIdr: 34500 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+          pwpMinSpendIdr: 50000,
+          promoLabels: ['Tebus Murah'],
+        }),
+      }
+    )
+    expect(rescueRes.status).toBe(200)
+    const rescueBody = (await rescueRes.json()) as {
+      offerId: string
+      offerVersionId: string
+      productId: string
+      batchId: string
+    }
+    expect(rescueBody.offerId).toBeTruthy()
+    expect(rescueBody.productId).toBeTruthy()
+
+    // Verify source_tiles row was NOT mutated (W5 freeze intact!)
+    const [t2After] = await db.readonly`
+      select disposition::text as disposition, reason_code
+      from app.source_tiles where id = ${t2.sourceTileId}::uuid`
+    expect(t2After).toEqual(t2Before)
+
+    // Audit event recorded
+    const rescueAudit = await db.app`
+      select action from private.audit_events
+      where action = 'admin.rescue_held_tile_publish' and subject_id = ${t2.sourceTileId}::uuid`
+    expect(rescueAudit).toHaveLength(1)
+
+    // Product received category & selected image
+    const [rescuedProd] = await db.readonly`
+      select category_slug, encode(image_sha256, 'hex') as img_hex
+      from app.products where id = ${rescueBody.productId}::uuid`
+    expect((rescuedProd as { category_slug: string }).category_slug).toBe('minyak-goreng')
+    expect((rescuedProd as { img_hex: string }).img_hex).toBe(imgCand.sha256Hex)
+
+    // tile2 immediately leaves held-tiles!
+    const heldAfterRescue = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(((await heldAfterRescue.json()) as { total: number }).total).toBe(2)
+
+    // Duplicate rescue-publish & cross rescue-split-publish on already-live tile2 return 409
+    const dupRescueT2 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          productId: rescueBody.productId,
+          prices: [{ basis: 'shelf', amountIdr: 34500 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(dupRescueT2.status).toBe(409)
+
+    const crossSplitT2 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-split-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          lines: [
+            {
+              productId: rescueBody.productId,
+              name: `Dup A ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 15000 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+            {
+              name: `Dup B ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 16000 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+          ],
+        }),
+      }
+    )
+    expect(crossSplitT2.status).toBe(409)
+
+    // 5. POST /api/admin/tiles/:t3/rescue-split-publish (2 lines: 1 new + 1 attach existing approved!)
+    const splitRes = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-split-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          lines: [
+            {
+              name: `Kecap Manis ${tag} 220ml`,
+              brand: 'Bango',
+              sizeValue: 220,
+              sizeUnit: 'ml',
+              prices: [{ basis: 'shelf', amountIdr: 15900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+            {
+              productId: rescueBody.productId,
+              name: `Minyak Goreng Rescue ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 25900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+          ],
+        }),
+      }
+    )
+    expect(splitRes.status).toBe(200)
+    const splitBody = (await splitRes.json()) as {
+      batchId: string
+      published: Array<{ offerId: string; offerVersionId: string; productId: string }>
+    }
+    expect(splitBody.batchId).toBeTruthy()
+    expect(splitBody.published).toHaveLength(2)
+    expect(splitBody.published[1]?.productId).toBe(rescueBody.productId)
+
+    // Audit event recorded
+    const splitAudit = await db.app`
+      select action from private.audit_events
+      where action = 'admin.rescue_held_tile_split_publish' and subject_id = ${t3.sourceTileId}::uuid`
+    expect(splitAudit).toHaveLength(1)
+
+    // Duplicate rescue-split-publish & cross rescue-publish on already-split tile3 return 409
+    const dupSplitT3 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-split-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          lines: [
+            {
+              name: `Kecap Dup 1 ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 15900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+            {
+              name: `Kecap Dup 2 ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 25900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+          ],
+        }),
+      }
+    )
+    expect(dupSplitT3.status).toBe(409)
+
+    const crossRescueT3 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          productId: rescueBody.productId,
+          prices: [{ basis: 'shelf', amountIdr: 15900 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(crossRescueT3.status).toBe(409)
+
+    // Check held-tiles drops to 1 (only page2/tile1 left) and page 1 tiles shows tile 3 with 2 liveOffers!
+    const heldAfterSplit = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/held-tiles`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(((await heldAfterSplit.json()) as { total: number }).total).toBe(1)
+
+    const p1TilesAfter = await app.request(
+      `${ORIGIN}/api/admin/revisions/${campaign.revisionId}/pages/1/tiles`,
+      { headers: adminHeaders(admin.token) }
+    )
+    const p1TilesAfterBody = (await p1TilesAfter.json()) as {
+      tiles: Array<{ sourceTileId: string; status: string; liveOffers: unknown[] }>
+    }
+    const afterT2 = p1TilesAfterBody.tiles.find((t) => t.sourceTileId === t2.sourceTileId)!
+    const afterT3 = p1TilesAfterBody.tiles.find((t) => t.sourceTileId === t3.sourceTileId)!
+    expect(afterT2.status).toBe('published')
+    expect(afterT2.liveOffers).toHaveLength(1)
+    expect(afterT3.status).toBe('published')
+    expect(afterT3.liveOffers).toHaveLength(2)
+
+    // Hidden store source returns 409
+    const srcState = await getStoreSource(db.readonly, source.storeSourceId)
+    await app.request(`${ORIGIN}/api/admin/sources/${source.storeSourceId}/visibility`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        publicVisibility: 'hidden',
+        expectedVersion: srcState!.version,
+      }),
+    })
+    const hiddenRescueRes = await app.request(
+      `${ORIGIN}/api/admin/tiles/${p2t1.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          product: { name: `Tepung ${tag}` },
+          prices: [{ basis: 'shelf', amountIdr: 12000 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(hiddenRescueRes.status).toBe(409)
+  })
 })

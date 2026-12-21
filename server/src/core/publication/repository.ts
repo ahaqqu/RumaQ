@@ -20,6 +20,7 @@ import type {
   KeywordMatchSummary,
   OfferSort,
   PublicCampaignDetailResponse,
+  PublicCampaignPageOffersResponse,
   PublicHomeResponse,
   PublicMetaResponse,
   PublicOffer,
@@ -1820,6 +1821,94 @@ export async function getPublicCampaignById(
   })
 }
 
+export async function getPublicCampaignPageOffers(
+  sql: PublicationSql,
+  input: {
+    campaignId: string
+    pageNo: number
+    regionId?: string
+    asOf?: string
+    now?: Date
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<PublicReadEnvelope<PublicCampaignPageOffersResponse> | null> {
+  const regionId = input.regionId ?? null
+
+  return sql.begin('read only', async (tx) => {
+    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const campaignRows = await queryCampaignRows(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId: null,
+      storeSourceId: null,
+      status: 'all',
+      cursor: null,
+      limit: 1,
+      campaignId: input.campaignId,
+    })
+    const rawCampaign = campaignRows[0]
+    if (rawCampaign === undefined) {
+      return null
+    }
+    const campaign = mapCampaignSummary(rawCampaign, input.publicEvidenceBaseUrl)
+    const pageRows = await tx`
+      select cp.id as page_id, cp.page_no as page_no
+      from app.campaign_pages cp
+      join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256 and ea.visibility = 'public'
+      where cp.campaign_revision_id = ${campaign.campaignRevisionId}::uuid
+        and cp.page_no = ${input.pageNo}::int`
+    const pageRow = pageRows[0] as { page_id: string; page_no: number } | undefined
+    if (pageRow === undefined) {
+      return null
+    }
+
+    let offers: PublicOffer[] = []
+    if (campaign.status === 'current') {
+      const predicate = currentOfferWhereSql(tx, {
+        effectiveAsOf: clock.effectiveAsOf,
+        regionId,
+        campaignRevisionId: campaign.campaignRevisionId,
+      })
+      const offerRows = (await tx`
+        select pc.offer_id
+        ${currentOfferFromSql(tx, false)}
+        join app.offers off on off.id = ov.offer_id
+        join app.source_tiles st on st.id = off.source_tile_id
+        where ${predicate}
+          and st.page_id = ${pageRow.page_id}::uuid
+        order by st.tile_no asc, off.source_line asc, pc.offer_id asc`) as unknown as Array<{
+        offer_id: string
+      }>
+      offers = await hydrateOffersByIds(
+        tx,
+        offerRows.map((r) => r.offer_id),
+        input.publicEvidenceBaseUrl
+      )
+    }
+
+    const data: PublicCampaignPageOffersResponse = {
+      campaignId: campaign.campaignId,
+      campaignRevisionId: campaign.campaignRevisionId,
+      pageId: pageRow.page_id,
+      pageNo: Number(pageRow.page_no),
+      offers,
+      meta: {
+        asOf: clock.effectiveAsOf,
+        nextTransitionAt: clock.nextTransitionAt,
+      },
+    }
+    const etag = computePublicationEtag(
+      clock,
+      `GET:/api/v1/campaigns/${input.campaignId}/pages/${input.pageNo}/offers`,
+      {
+        regionId,
+        asOf: input.asOf ?? null,
+      },
+      input.publicEvidenceBaseUrl
+    )
+    return { data, etag, nextTransitionAt: clock.nextTransitionAt }
+  })
+}
+
 export async function getPublicProductById(
   sql: PublicationSql,
   input: {
@@ -2614,4 +2703,821 @@ export async function listLiveOffersForAdmin(
   })
 
   return { items, total, page, limit }
+}
+
+// ---------------------------------------------------------------------------
+// Held Tiles Rescue List & Interactive Brochure Map Queries (#964)
+// All references to app.published_current remain strictly in this file (R15).
+// ---------------------------------------------------------------------------
+
+export interface AdminHeldTileCategorySuggestion {
+  suggestedSlug: string
+  confidence: number
+  lowConfidence: boolean
+  status: string
+}
+
+export interface AdminHeldTileImageCandidate {
+  id: string
+  sha256Hex: string
+  url: string | null
+  source: string
+  sourceUrl: string
+  attribution: string
+  brandMatchStatus: string
+  imageKind: string
+  status: string
+}
+
+export interface AdminHeldTileDto {
+  sourceTileId: string
+  campaignRevisionId: string
+  pageId: string
+  pageNo: number
+  tileNo: number
+  disposition: string
+  reasonCode: string | null
+  validatorWarnings: string[]
+  evidenceBbox: [number, number, number, number] | null
+  pagePublicUrl: string | null
+  pageSourceUrl: string | null
+  rawName: string | null
+  canonicalName: string | null
+  canonicalBrand: string | null
+  canonicalSizeLabel: string | null
+  canonicalPackLabel: string | null
+  canonicalVariant: string | null
+  sizeValue: number | null
+  sizeUnit: string | null
+  packCount: number | null
+  form: string | null
+  shelfPriceIdr: number | null
+  memberPriceIdr: number | null
+  originalPriceIdr: number | null
+  pwpMinSpendIdr: number | null
+  memberRequired: boolean
+  promoLabels: string[]
+  paymentOrChannelCondition: string | null
+  regionalNote: string | null
+  validFrom: string | null
+  validUntilInclusive: string | null
+  campaignValidFrom: string | null
+  campaignValidUntilInclusive: string | null
+  isMultiSizeBundle: boolean
+  suggestedSplitSkus: unknown[]
+  categorySuggestion: AdminHeldTileCategorySuggestion | null
+  topImageCandidate: AdminHeldTileImageCandidate | null
+  reviewTaskId: string | null
+}
+
+export interface AdminHeldTilesResult {
+  total: number
+  reasonCounts: Record<string, number>
+  items: AdminHeldTileDto[]
+}
+
+export interface AdminRevisionPageSummaryDto {
+  pageId: string
+  pageNo: number
+  publicUrl: string | null
+  sourceUrl: string | null
+  attribution: string | null
+  tileCount: number
+  publishedCount: number
+  heldCount: number
+  pendingCount: number
+}
+
+export interface AdminRevisionPagesResult {
+  revisionId: string
+  campaignTitle: string
+  coverageState: string
+  pages: AdminRevisionPageSummaryDto[]
+}
+
+export interface AdminBrochureTileDto {
+  sourceTileId: string
+  tileNo: number
+  evidenceBbox: [number, number, number, number] | null
+  status: 'published' | 'held' | 'pending'
+  reasonCode: string | null
+  validatorWarnings: string[]
+  rawName: string | null
+  canonicalName: string | null
+  liveOffers: AdminLiveOfferRow[]
+  heldDetail: AdminHeldTileDto | null
+}
+
+export interface AdminRevisionPageTilesResult {
+  revisionId: string
+  page: {
+    pageId: string
+    pageNo: number
+    publicUrl: string | null
+    sourceUrl: string | null
+    attribution: string | null
+  }
+  tiles: AdminBrochureTileDto[]
+}
+
+function toBboxTuple(raw: number[] | null | undefined): [number, number, number, number] | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null
+  const coords = raw.map((n) => Number(n))
+  if (coords.some((n) => !Number.isFinite(n))) return null
+  return [coords[0]!, coords[1]!, coords[2]!, coords[3]!]
+}
+
+type RawHeldTileRow = {
+  source_tile_id: string
+  campaign_revision_id: string
+  page_id: string
+  page_no: number
+  tile_no: number
+  disposition: string
+  reason_code: string | null
+  validator_warnings: string[] | null
+  evidence_bbox: number[] | null
+  page_sha256_hex: string | null
+  page_visibility: string | null
+  page_source_url: string | null
+  raw_name: string | null
+  canonical_name: string | null
+  canonical_brand: string | null
+  canonical_size_label: string | null
+  canonical_pack_label: string | null
+  canonical_variant: string | null
+  size_value: string | number | null
+  size_unit: string | null
+  pack_count: number | null
+  form: string | null
+  shelf_price_idr: string | number | null
+  member_price_idr: string | number | null
+  original_price_idr: string | number | null
+  pwp_min_spend_idr: string | number | null
+  member_required: boolean | null
+  promo_labels: string[] | null
+  payment_or_channel_condition: string | null
+  regional_note: string | null
+  valid_from: string | null
+  valid_until_inclusive: string | null
+  campaign_valid_from: string | null
+  campaign_valid_until_inclusive: string | null
+  is_multi_size_bundle: boolean | null
+  suggested_split_skus: unknown[] | null
+  category_suggestion: {
+    suggestedSlug: string
+    confidence: number | string
+    lowConfidence: boolean
+    status: string
+  } | null
+  top_image_candidate: {
+    id: string
+    sha256Hex: string
+    source: string
+    sourceUrl: string
+    attribution: string
+    brandMatchStatus: string
+    imageKind: string
+    status: string
+  } | null
+  review_task_id: string | null
+}
+
+function mapAdminHeldTileRow(
+  r: RawHeldTileRow,
+  publicEvidenceBaseUrl?: string | null
+): AdminHeldTileDto {
+  const pagePublicUrl =
+    r.page_sha256_hex !== null && r.page_visibility === 'public'
+      ? buildEvidenceUrl(publicEvidenceBaseUrl, r.page_sha256_hex)
+      : null
+  return {
+    sourceTileId: r.source_tile_id,
+    campaignRevisionId: r.campaign_revision_id,
+    pageId: r.page_id,
+    pageNo: Number(r.page_no),
+    tileNo: Number(r.tile_no),
+    disposition: r.disposition,
+    reasonCode: r.reason_code,
+    validatorWarnings: r.validator_warnings ?? [],
+    evidenceBbox: toBboxTuple(r.evidence_bbox),
+    pagePublicUrl,
+    pageSourceUrl: r.page_source_url,
+    rawName: r.raw_name,
+    canonicalName: r.canonical_name,
+    canonicalBrand: r.canonical_brand,
+    canonicalSizeLabel: r.canonical_size_label,
+    canonicalPackLabel: r.canonical_pack_label,
+    canonicalVariant: r.canonical_variant,
+    sizeValue: r.size_value === null ? null : Number(r.size_value),
+    sizeUnit: r.size_unit,
+    packCount: r.pack_count === null ? null : Number(r.pack_count),
+    form: r.form,
+    shelfPriceIdr: r.shelf_price_idr === null ? null : Number(r.shelf_price_idr),
+    memberPriceIdr: r.member_price_idr === null ? null : Number(r.member_price_idr),
+    originalPriceIdr: r.original_price_idr === null ? null : Number(r.original_price_idr),
+    pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+    memberRequired: Boolean(r.member_required),
+    promoLabels: r.promo_labels ?? [],
+    paymentOrChannelCondition: r.payment_or_channel_condition,
+    regionalNote: r.regional_note,
+    validFrom: r.valid_from,
+    validUntilInclusive: r.valid_until_inclusive,
+    campaignValidFrom: r.campaign_valid_from,
+    campaignValidUntilInclusive: r.campaign_valid_until_inclusive,
+    isMultiSizeBundle: Boolean(r.is_multi_size_bundle),
+    suggestedSplitSkus: Array.isArray(r.suggested_split_skus) ? r.suggested_split_skus : [],
+    categorySuggestion: r.category_suggestion
+      ? {
+          suggestedSlug: r.category_suggestion.suggestedSlug,
+          confidence: Number(r.category_suggestion.confidence),
+          lowConfidence: Boolean(r.category_suggestion.lowConfidence),
+          status: r.category_suggestion.status,
+        }
+      : null,
+    topImageCandidate: r.top_image_candidate
+      ? {
+          id: r.top_image_candidate.id,
+          sha256Hex: r.top_image_candidate.sha256Hex,
+          url: buildEvidenceUrl(publicEvidenceBaseUrl, r.top_image_candidate.sha256Hex),
+          source: r.top_image_candidate.source,
+          sourceUrl: r.top_image_candidate.sourceUrl,
+          attribution: r.top_image_candidate.attribution,
+          brandMatchStatus: r.top_image_candidate.brandMatchStatus,
+          imageKind: r.top_image_candidate.imageKind,
+          status: r.top_image_candidate.status,
+        }
+      : null,
+    reviewTaskId: r.review_task_id,
+  }
+}
+
+function heldTileJoinsSql(tx: PublicationSqlOrTx) {
+  return tx`
+    join app.campaign_revisions cr on cr.id = st.campaign_revision_id
+    join app.campaign_pages cp on cp.campaign_revision_id = st.campaign_revision_id and cp.id = st.page_id
+    left join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+    left join lateral (
+      select ei2.*
+      from app.extraction_items ei2
+      where ei2.campaign_page_id = st.page_id
+        and ei2.tile_no = st.tile_no
+      order by ei2.created_at desc, ei2.id desc
+      limit 1
+    ) ei on true
+    left join lateral (
+      select c2.*
+      from app.extraction_item_canonicalizations c2
+      where c2.extraction_item_id = ei.id
+      order by c2.created_at desc, c2.id desc
+      limit 1
+    ) canon on true
+    left join lateral (
+      select cs2.suggested_slug, cs2.confidence, cs2.low_confidence, cs2.status
+      from app.category_suggestions cs2
+      where cs2.extraction_item_id = ei.id
+      order by cs2.created_at desc, cs2.id desc
+      limit 1
+    ) cat on true
+    left join lateral (
+      select
+        pic2.id,
+        encode(pic2.sha256, 'hex') as sha256_hex,
+        pic2.source,
+        pic2.source_url,
+        pic2.attribution,
+        pic2.brand_match_status,
+        pic2.image_kind,
+        pic2.status
+      from app.product_image_candidates pic2
+      where pic2.extraction_item_id = ei.id
+      order by
+        case pic2.status when 'pending' then 0 when 'selected' then 1 else 2 end asc,
+        case pic2.brand_match_status
+          when 'matched' then 0
+          when 'unbranded_illustrative' then 1
+          when 'unverified' then 2
+          else 3
+        end asc,
+        pic2.created_at desc,
+        pic2.id desc
+      limit 1
+    ) img on true
+    left join lateral (
+      select ov2.*
+      from app.offers o2
+      join app.offer_versions ov2 on ov2.offer_id = o2.id
+      where o2.source_tile_id = st.id
+      order by o2.source_line asc, ov2.offer_seq desc
+      limit 1
+    ) ov on true
+    left join lateral (
+      select pr.amount::bigint as amount
+      from app.offer_version_prices pr
+      where pr.offer_version_id = ov.id and pr.basis = 'shelf'
+      limit 1
+    ) ov_shelf on true
+    left join lateral (
+      select pr.amount::bigint as amount
+      from app.offer_version_prices pr
+      where pr.offer_version_id = ov.id and pr.basis = 'member'
+      limit 1
+    ) ov_member on true
+    left join lateral (
+      select rt2.id
+      from app.review_tasks rt2
+      where (rt2.subject_type = 'extraction_item' and rt2.subject_id = ei.id)
+         or (rt2.subject_type = 'source_tile' and rt2.subject_id = st.id)
+         or (rt2.subject_type = 'offer_version' and rt2.subject_id = ov.id)
+      order by (rt2.state = 'open') desc, rt2.created_at desc, rt2.id desc
+      limit 1
+    ) rt on true`
+}
+
+function heldTileSelectColsSql(tx: PublicationSqlOrTx) {
+  return tx`
+    st.id as source_tile_id,
+    st.campaign_revision_id,
+    st.page_id,
+    cp.page_no,
+    st.tile_no,
+    st.disposition::text as disposition,
+    st.reason_code,
+    coalesce(ei.validator_warnings, '{}'::text[]) as validator_warnings,
+    coalesce(st.evidence_bbox, ei.evidence_bbox) as evidence_bbox,
+    encode(cp.evidence_sha256, 'hex') as page_sha256_hex,
+    ea.visibility::text as page_visibility,
+    ea.source_url as page_source_url,
+    ei.raw_name,
+    canon.canonical_name,
+    canon.canonical_brand,
+    canon.size_label as canonical_size_label,
+    canon.pack_label as canonical_pack_label,
+    canon.canonical_variant,
+    coalesce(canon.size_value, ei.size_value) as size_value,
+    coalesce(canon.size_unit, ei.size_unit) as size_unit,
+    coalesce(canon.pack_count, ei.pack_count) as pack_count,
+    coalesce(canon.form, ei.form) as form,
+    coalesce(ov_shelf.amount, ei.shelf_price_idr) as shelf_price_idr,
+    coalesce(ov_member.amount, ei.member_price_idr) as member_price_idr,
+    coalesce(ov.reference_amount, ei.original_price_idr) as original_price_idr,
+    ov.pwp_min_spend_idr,
+    coalesce(ov.member_required, false) as member_required,
+    coalesce(ov.promo_labels, '{}'::text[]) as promo_labels,
+    ov.payment_or_channel_condition,
+    ov.regional_note,
+    coalesce(
+      case when ov.valid_during is not null and not isempty(ov.valid_during)
+           then lower(ov.valid_during)::text else null end,
+      ei.valid_from::text
+    ) as valid_from,
+    coalesce(
+      case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+           then (upper(ov.valid_during) - 1)::text else null end,
+      ei.valid_until::text
+    ) as valid_until_inclusive,
+    case when cr.valid_during is not null and not isempty(cr.valid_during)
+         then lower(cr.valid_during)::text else null end as campaign_valid_from,
+    case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
+         then (upper(cr.valid_during) - 1)::text else null end as campaign_valid_until_inclusive,
+    coalesce(canon.is_multi_size_bundle, false) as is_multi_size_bundle,
+    coalesce(canon.suggested_split_skus, '[]'::jsonb) as suggested_split_skus,
+    case when cat.suggested_slug is not null then jsonb_build_object(
+      'suggestedSlug', cat.suggested_slug,
+      'confidence', cat.confidence,
+      'lowConfidence', cat.low_confidence,
+      'status', cat.status
+    ) else null end as category_suggestion,
+    case when img.id is not null then jsonb_build_object(
+      'id', img.id,
+      'sha256Hex', img.sha256_hex,
+      'source', img.source,
+      'sourceUrl', img.source_url,
+      'attribution', img.attribution,
+      'brandMatchStatus', img.brand_match_status,
+      'imageKind', img.image_kind,
+      'status', img.status
+    ) else null end as top_image_candidate,
+    rt.id as review_task_id`
+}
+
+export async function hasLiveOfferForTile(
+  sql: PublicationSqlOrTx,
+  sourceTileId: string
+): Promise<boolean> {
+  const rows = await sql`
+    select 1
+    from app.offers o
+    join app.published_current pc on pc.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+      and pc.withdrawn_at is null
+    limit 1`
+  return rows.length > 0
+}
+
+export async function listHeldTilesForRevision(
+  sql: PublicationSql,
+  input: {
+    revisionId: string
+    reason?: string
+    q?: string
+    pageNo?: number
+    limit?: number
+    offset?: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<AdminHeldTilesResult | null> {
+  const limit = Math.max(1, Math.min(200, input.limit ?? 50))
+  const offset = Math.max(0, input.offset ?? 0)
+  const reason = input.reason?.trim() || null
+  const pageNo = input.pageNo ?? null
+  const tokens = tokenizeSearch(input.q)
+
+  return sql.begin('read only', async (tx) => {
+    const revRows = await tx`
+      select id from app.campaign_revisions where id = ${input.revisionId}::uuid`
+    if (revRows.length === 0) return null
+
+    const baseHeldCond = tx`
+      st.campaign_revision_id = ${input.revisionId}::uuid
+      and st.disposition in ('rejected', 'quarantined', 'blocker')
+      and not exists (
+        select 1
+        from app.offers live_o
+        join app.published_current live_pc on live_pc.offer_id = live_o.id
+        where live_o.source_tile_id = st.id
+          and live_pc.withdrawn_at is null
+      )`
+
+    const reasonRows = await tx`
+      select coalesce(st.reason_code, 'unknown') as reason_key, count(*)::int as cnt
+      from app.source_tiles st
+      where ${baseHeldCond}
+      group by coalesce(st.reason_code, 'unknown')
+      order by count(*) desc, coalesce(st.reason_code, 'unknown') asc`
+
+    const reasonCounts: Record<string, number> = {}
+    for (const raw of reasonRows) {
+      const r = raw as { reason_key: string; cnt: number }
+      reasonCounts[r.reason_key] = Number(r.cnt)
+    }
+
+    const searchCond = tokens.reduce(
+      (acc, pat) =>
+        tx`${acc} and (coalesce(ei.raw_name, '') || ' ' || coalesce(canon.canonical_name, '') || ' ' || coalesce(canon.canonical_brand, '') || ' ' || coalesce(ei.raw_brand, '') || ' ' || coalesce(st.reason_code, '')) ilike ${pat} escape '\\'`,
+      tx``
+    )
+    const filterCond = tx`
+      ${baseHeldCond}
+      and (${reason}::text is null or coalesce(st.reason_code, 'unknown') = ${reason}::text)
+      and (${pageNo}::int is null or cp.page_no = ${pageNo}::int)
+      ${searchCond}`
+
+    const [countRows, rows] = await Promise.all([
+      tx`
+        select count(*)::int as total
+        from app.source_tiles st
+        join app.campaign_pages cp on cp.campaign_revision_id = st.campaign_revision_id and cp.id = st.page_id
+        left join lateral (
+          select ei2.id, ei2.raw_name, ei2.raw_brand
+          from app.extraction_items ei2
+          where ei2.campaign_page_id = st.page_id
+            and ei2.tile_no = st.tile_no
+          order by ei2.created_at desc, ei2.id desc
+          limit 1
+        ) ei on true
+        left join lateral (
+          select c2.canonical_name, c2.canonical_brand
+          from app.extraction_item_canonicalizations c2
+          where c2.extraction_item_id = ei.id
+          order by c2.created_at desc, c2.id desc
+          limit 1
+        ) canon on true
+        where ${filterCond}`,
+      tx`
+        select ${heldTileSelectColsSql(tx)}
+        from app.source_tiles st
+        ${heldTileJoinsSql(tx)}
+        where ${filterCond}
+        order by cp.page_no asc, st.tile_no asc
+        limit ${limit}::int
+        offset ${offset}::int`,
+    ])
+
+    const total = Number((countRows[0] as { total: number }).total)
+    const items = (rows as unknown as RawHeldTileRow[]).map((r) =>
+      mapAdminHeldTileRow(r, input.publicEvidenceBaseUrl)
+    )
+    return { total, reasonCounts, items }
+  })
+}
+
+export async function listRevisionPagesWithCounts(
+  sql: PublicationSql,
+  input: { revisionId: string; publicEvidenceBaseUrl?: string | null }
+): Promise<AdminRevisionPagesResult | null> {
+  return sql.begin('read only', async (tx) => {
+    const revRows = await tx`
+      select
+        cr.id as revision_id,
+        coalesce(cr.title, c.source_campaign_ref) as campaign_title,
+        cr.coverage_state::text as coverage_state
+      from app.campaign_revisions cr
+      join app.campaigns c on c.id = cr.campaign_id
+      where cr.id = ${input.revisionId}::uuid`
+    const rev = revRows[0] as
+      | { revision_id: string; campaign_title: string; coverage_state: string }
+      | undefined
+    if (!rev) return null
+
+    const pageRows = await tx`
+      with tile_status as (
+        select
+          st.page_id,
+          case
+            when exists (
+              select 1
+              from app.offers o
+              join app.published_current pc on pc.offer_id = o.id
+              where o.source_tile_id = st.id
+                and pc.withdrawn_at is null
+            ) then 'published'
+            when st.disposition in ('rejected', 'quarantined', 'blocker') then 'held'
+            else 'pending'
+          end as status
+        from app.source_tiles st
+        where st.campaign_revision_id = ${input.revisionId}::uuid
+      )
+      select
+        cp.id as page_id,
+        cp.page_no,
+        encode(cp.evidence_sha256, 'hex') as sha256_hex,
+        ea.visibility::text as visibility,
+        ea.source_url,
+        ea.attribution,
+        count(ts.page_id)::int as tile_count,
+        count(*) filter (where ts.status = 'published')::int as published_count,
+        count(*) filter (where ts.status = 'held')::int as held_count,
+        count(*) filter (where ts.status = 'pending')::int as pending_count
+      from app.campaign_pages cp
+      left join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+      left join tile_status ts on ts.page_id = cp.id
+      where cp.campaign_revision_id = ${input.revisionId}::uuid
+      group by cp.id, cp.page_no, cp.evidence_sha256, ea.visibility, ea.source_url, ea.attribution
+      order by cp.page_no asc`
+
+    const pages: AdminRevisionPageSummaryDto[] = pageRows.map((raw) => {
+      const r = raw as {
+        page_id: string
+        page_no: number
+        sha256_hex: string
+        visibility: string | null
+        source_url: string | null
+        attribution: string | null
+        tile_count: number
+        published_count: number
+        held_count: number
+        pending_count: number
+      }
+      return {
+        pageId: r.page_id,
+        pageNo: Number(r.page_no),
+        publicUrl:
+          r.visibility === 'public'
+            ? buildEvidenceUrl(input.publicEvidenceBaseUrl, r.sha256_hex)
+            : null,
+        sourceUrl: r.source_url,
+        attribution: r.attribution,
+        tileCount: Number(r.tile_count),
+        publishedCount: Number(r.published_count),
+        heldCount: Number(r.held_count),
+        pendingCount: Number(r.pending_count),
+      }
+    })
+
+    return {
+      revisionId: rev.revision_id,
+      campaignTitle: rev.campaign_title,
+      coverageState: rev.coverage_state,
+      pages,
+    }
+  })
+}
+
+export async function getRevisionPageTiles(
+  sql: PublicationSql,
+  input: {
+    revisionId: string
+    pageNo: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<AdminRevisionPageTilesResult | null> {
+  return sql.begin('read only', async (tx) => {
+    const pageRows = await tx`
+      select
+        cp.id as page_id,
+        cp.page_no,
+        encode(cp.evidence_sha256, 'hex') as sha256_hex,
+        ea.visibility::text as visibility,
+        ea.source_url,
+        ea.attribution
+      from app.campaign_pages cp
+      left join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256
+      where cp.campaign_revision_id = ${input.revisionId}::uuid
+        and cp.page_no = ${input.pageNo}::int`
+    const pageRow = pageRows[0] as
+      | {
+          page_id: string
+          page_no: number
+          sha256_hex: string
+          visibility: string | null
+          source_url: string | null
+          attribution: string | null
+        }
+      | undefined
+    if (!pageRow) return null
+
+    const [tileRows, liveOfferRows] = await Promise.all([
+      tx`
+        select ${heldTileSelectColsSql(tx)}
+        from app.source_tiles st
+        ${heldTileJoinsSql(tx)}
+        where st.campaign_revision_id = ${input.revisionId}::uuid
+          and st.page_id = ${pageRow.page_id}::uuid
+        order by st.tile_no asc`,
+      tx`
+        select
+          off.source_tile_id,
+          pc.offer_id,
+          pc.offer_version_id,
+          pc.published_by_batch_id,
+          c.id as campaign_id,
+          ov.campaign_revision_id,
+          coalesce(cr.title, c.source_campaign_ref) as campaign_title,
+          ss.id as store_source_id,
+          ss.name as store_name,
+          ret.name as retailer_name,
+          ov.product_id,
+          p.name as product_name,
+          p.brand as product_brand,
+          p.size_label as product_size_label,
+          p.category_slug as product_category_slug,
+          case when ov.valid_during is not null and not isempty(ov.valid_during)
+               then lower(ov.valid_during)::text else null end as valid_from,
+          case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+               then (upper(ov.valid_during) - 1)::text else null end as valid_until_inclusive,
+          ov.member_required,
+          ov.pwp_min_spend_idr,
+          ov.promo_labels,
+          ov.payment_or_channel_condition,
+          ov.regional_note,
+          ov.reference_basis::text as reference_basis,
+          ov.reference_amount,
+          ov.version,
+          ov.decided_at,
+          coalesce((
+            select jsonb_agg(
+              jsonb_build_object(
+                'basis', pr.basis::text,
+                'amount', pr.amount::bigint,
+                'perUnitBasis', pr.per_unit_basis
+              )
+              order by pr.basis asc
+            )
+            from app.offer_version_prices pr
+            where pr.offer_version_id = ov.id
+          ), '[]'::jsonb) as prices,
+          coalesce((
+            select count(*)::int
+            from app.offer_issue_reports r
+            where r.offer_id = pc.offer_id
+              and r.status = 'open'
+          ), 0) as open_report_count
+        from app.source_tiles st
+        join app.offers off on off.source_tile_id = st.id
+        join app.published_current pc on pc.offer_id = off.id
+        join app.offer_versions ov on ov.id = pc.offer_version_id
+        join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+        join app.campaigns c on c.id = cr.campaign_id
+        join app.store_sources ss on ss.id = c.store_source_id
+        join app.retailers ret on ret.id = ss.retailer_id
+        left join app.products p on p.id = ov.product_id
+        where st.campaign_revision_id = ${input.revisionId}::uuid
+          and st.page_id = ${pageRow.page_id}::uuid
+          and pc.withdrawn_at is null
+          and ov.state = 'accepted'
+        order by st.tile_no asc, off.source_line asc, pc.offer_id asc`,
+    ])
+
+    const liveByTile = new Map<string, AdminLiveOfferRow[]>()
+    for (const raw of liveOfferRows) {
+      const r = raw as {
+        source_tile_id: string
+        offer_id: string
+        offer_version_id: string
+        published_by_batch_id: string
+        campaign_id: string
+        campaign_revision_id: string
+        campaign_title: string
+        store_source_id: string
+        store_name: string
+        retailer_name: string
+        product_id: string | null
+        product_name: string | null
+        product_brand: string | null
+        product_size_label: string | null
+        product_category_slug: string | null
+        valid_from: string | null
+        valid_until_inclusive: string | null
+        member_required: boolean
+        pwp_min_spend_idr: string | number | null
+        promo_labels: string[] | null
+        payment_or_channel_condition: string | null
+        regional_note: string | null
+        reference_basis: string | null
+        reference_amount: string | number | null
+        version: number
+        decided_at: Date | null
+        prices: Array<{
+          basis: 'shelf' | 'member'
+          amount: number | string
+          perUnitBasis: string | null
+        }>
+        open_report_count: number
+      }
+      const list = liveByTile.get(r.source_tile_id) ?? []
+      list.push({
+        offerId: r.offer_id,
+        offerVersionId: r.offer_version_id,
+        publishedByBatchId: r.published_by_batch_id,
+        campaignId: r.campaign_id,
+        campaignRevisionId: r.campaign_revision_id,
+        campaignTitle: r.campaign_title,
+        storeSourceId: r.store_source_id,
+        storeName: r.store_name,
+        retailerName: r.retailer_name,
+        productId: r.product_id,
+        productName: r.product_name,
+        productBrand: r.product_brand,
+        productSizeLabel: r.product_size_label,
+        productCategorySlug: r.product_category_slug,
+        validFrom: r.valid_from,
+        validUntilInclusive: r.valid_until_inclusive,
+        memberRequired: Boolean(r.member_required),
+        pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+        promoLabels: r.promo_labels ?? [],
+        paymentOrChannelCondition: r.payment_or_channel_condition,
+        regionalNote: r.regional_note,
+        referenceBasis: r.reference_basis,
+        referenceAmount: r.reference_amount === null ? null : Number(r.reference_amount),
+        prices: (r.prices ?? []).map((p) => ({
+          basis: p.basis,
+          amount: Number(p.amount),
+          perUnitBasis: p.perUnitBasis ?? null,
+        })),
+        openReportCount: Number(r.open_report_count),
+        version: Number(r.version),
+        decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+      })
+      liveByTile.set(r.source_tile_id, list)
+    }
+
+    const tiles: AdminBrochureTileDto[] = (tileRows as unknown as RawHeldTileRow[]).map((raw) => {
+      const heldCandidate = mapAdminHeldTileRow(raw, input.publicEvidenceBaseUrl)
+      const liveOffers = liveByTile.get(raw.source_tile_id) ?? []
+      const isHeldDisposition =
+        raw.disposition === 'rejected' ||
+        raw.disposition === 'quarantined' ||
+        raw.disposition === 'blocker'
+      const status: 'published' | 'held' | 'pending' =
+        liveOffers.length > 0 ? 'published' : isHeldDisposition ? 'held' : 'pending'
+      return {
+        sourceTileId: heldCandidate.sourceTileId,
+        tileNo: heldCandidate.tileNo,
+        evidenceBbox: heldCandidate.evidenceBbox,
+        status,
+        reasonCode: heldCandidate.reasonCode,
+        validatorWarnings: heldCandidate.validatorWarnings,
+        rawName: heldCandidate.rawName,
+        canonicalName: heldCandidate.canonicalName,
+        liveOffers,
+        heldDetail: status === 'held' ? heldCandidate : null,
+      }
+    })
+
+    return {
+      revisionId: input.revisionId,
+      page: {
+        pageId: pageRow.page_id,
+        pageNo: Number(pageRow.page_no),
+        publicUrl:
+          pageRow.visibility === 'public'
+            ? buildEvidenceUrl(input.publicEvidenceBaseUrl, pageRow.sha256_hex)
+            : null,
+        sourceUrl: pageRow.source_url,
+        attribution: pageRow.attribution,
+      },
+      tiles,
+    }
+  })
 }
