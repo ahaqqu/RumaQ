@@ -56,4 +56,8 @@ ENV NODE_ENV=test
 ENV TEST_MODE=true
 
 ENTRYPOINT ["/usr/local/bin/entrypoint-api.sh"]
-CMD ["node", "automation/tests/support/worker-server.mjs"]
+# The harness server must run on real Node: miniflare 5's workerd never opens
+# its listener under the bun `node` shim (connection refused on the first
+# dispatch), while node-real boots it fine. Same reason as the build step
+# above — the shim is a Bun-compat alias, not Node.js.
+CMD ["node-real", "automation/tests/support/worker-server.mjs"]
