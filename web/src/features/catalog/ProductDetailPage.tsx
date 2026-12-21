@@ -9,6 +9,7 @@ import {
   Check,
   Crop,
   ExternalLink,
+  Flag,
   Package,
   Plus,
 } from 'lucide-react'
@@ -22,7 +23,12 @@ import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { usePersonalActions } from '../../lib/personal-actions'
-import { publicMetaQueryOptions, publicProductQueryOptions } from '../../lib/public-queries'
+import {
+  publicMetaQueryOptions,
+  publicProductQueryOptions,
+  useReportOfferIssueMutation,
+  type OfferIssueReason,
+} from '../../lib/public-queries'
 import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
@@ -37,6 +43,16 @@ export interface ProductDetailPageProps {
   productId: string
 }
 
+const REPORT_REASONS: readonly OfferIssueReason[] = [
+  'wrong_price',
+  'wrong_name',
+  'wrong_image',
+  'wrong_category',
+  'expired_or_unavailable',
+  'wrong_condition',
+  'other',
+]
+
 /**
  * Canonical Product Detail (/products/:productId) showing identity, all current verified offers
  * across overlapping campaigns, separate shelf/member prices, direct brochure evidence links,
@@ -50,6 +66,46 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [failedEvidenceUrls, setFailedEvidenceUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
+  const [reportTargetOffer, setReportTargetOffer] = useState<{
+    offerId: string
+    offerVersionId: string
+  } | null>(null)
+  const [reportReason, setReportReason] = useState<OfferIssueReason>('wrong_price')
+  const [reportNotes, setReportNotes] = useState('')
+  const [reportSubmitted, setReportSubmitted] = useState(false)
+  const reportMutation = useReportOfferIssueMutation()
+
+  const openReportDialog = (offer: PublicOfferDto) => {
+    reportMutation.reset()
+    setReportReason('wrong_price')
+    setReportNotes('')
+    setReportSubmitted(false)
+    setReportTargetOffer({ offerId: offer.offerId, offerVersionId: offer.offerVersionId })
+  }
+
+  const closeReportDialog = () => {
+    setReportTargetOffer(null)
+    setReportSubmitted(false)
+    reportMutation.reset()
+  }
+
+  const handleSubmitReport = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!reportTargetOffer) return
+    try {
+      await reportMutation.mutateAsync({
+        offerId: reportTargetOffer.offerId,
+        body: {
+          reason: reportReason,
+          notes: reportNotes.trim() ? reportNotes.trim().slice(0, 500) : null,
+          offerVersionId: reportTargetOffer.offerVersionId,
+        },
+      })
+      setReportSubmitted(true)
+    } catch {
+      // Handled via reportMutation.error
+    }
+  }
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
@@ -369,6 +425,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       multiBuyQuantity={offer.multiBuyQuantity}
                       multiBuyTotal={offer.multiBuyTotal}
                       quantityLimit={offer.quantityLimit}
+                      pwpMinSpendIdr={offer.pwpMinSpendIdr}
                       referenceBasis={offer.referenceBasis}
                       referenceAmount={offer.referenceAmount}
                       muted={isNonCurrent}
@@ -425,6 +482,16 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                           <span>{t('product.brochureCropEvidence')}</span>
                         </button>
                       ) : null}
+
+                      <button
+                        type="button"
+                        data-testid={`report-offer-button-${offer.offerId}`}
+                        onClick={() => openReportDialog(offer)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-3 hover:border-line-control hover:bg-surface-2 hover:text-ink"
+                      >
+                        <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t('report.buttonLabel')}</span>
+                      </button>
                     </div>
                   </div>
 
@@ -519,6 +586,103 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           </div>
         )}
       </section>
+
+      <ModalDialog
+        open={reportTargetOffer !== null}
+        onClose={closeReportDialog}
+        title={t('report.dialogTitle')}
+        description={t('report.dialogDescription')}
+        closeDisabled={reportMutation.isPending}
+      >
+        <div data-testid="report-offer-dialog" className="space-y-4">
+          {reportSubmitted ? (
+            <div className="space-y-4">
+              <div
+                role="status"
+                data-testid="report-offer-success"
+                className="rounded-xl border border-emerald-ink/20 bg-emerald-soft p-4 text-sm text-emerald-ink"
+              >
+                <p className="font-bold">{t('report.successTitle')}</p>
+                <p className="mt-1 text-xs">{t('report.successBody')}</p>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={closeReportDialog}
+                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+                >
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleSubmitReport(e)} className="space-y-4">
+              {reportMutation.isError ? (
+                <p
+                  role="alert"
+                  data-testid="report-offer-error"
+                  className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+                >
+                  {reportMutation.error.status === 429
+                    ? t('report.errorRateLimit')
+                    : t('report.errorGeneric')}
+                </p>
+              ) : null}
+
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-bold text-ink">{t('report.reasonLabel')}</span>
+                <select
+                  data-testid="report-offer-reason"
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value as OfferIssueReason)}
+                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
+                >
+                  {REPORT_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {t(`report.reasons.${reason}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-bold text-ink">{t('report.notesLabel')}</span>
+                <textarea
+                  data-testid="report-offer-notes"
+                  rows={3}
+                  maxLength={500}
+                  value={reportNotes}
+                  onChange={(e) => setReportNotes(e.target.value)}
+                  placeholder={t('report.notesPlaceholder')}
+                  className="w-full rounded-xl border border-line-control bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3"
+                />
+                <span className="block text-right text-[11px] font-semibold text-ink-3">
+                  {t('report.charCount', { count: reportNotes.length })}
+                </span>
+              </label>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={reportMutation.isPending}
+                  onClick={closeReportDialog}
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  data-testid="report-offer-submit"
+                  disabled={reportMutation.isPending}
+                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+                >
+                  {reportMutation.isPending ? t('report.submitting') : t('report.submitButton')}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </ModalDialog>
     </div>
   )
 }

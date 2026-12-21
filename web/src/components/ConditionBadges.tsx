@@ -20,6 +20,7 @@ export interface ConditionBadgesProps {
   multiBuyQuantity: number | null
   multiBuyTotal: boolean | null
   quantityLimit: number | null
+  pwpMinSpendIdr?: number | null
   referenceBasis?: 'printed_original' | 'dated_prior_approved' | null
   referenceAmount?: string | null
   referenceDate?: string | null
@@ -38,6 +39,7 @@ export function ConditionBadges({
   multiBuyQuantity,
   multiBuyTotal,
   quantityLimit,
+  pwpMinSpendIdr = null,
   referenceBasis,
   referenceAmount = null,
   referenceDate = null,
@@ -161,6 +163,22 @@ export function ConditionBadges({
         {quantityLimit !== null && quantityLimit >= 1 ? (
           <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
             {t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}
+          </span>
+        ) : null}
+
+        {pwpMinSpendIdr !== null ? (
+          <span
+            data-testid="pwp-badge"
+            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bg-berry-soft px-2.5 py-0.5 text-xs font-bold text-berry-deep"
+          >
+            <span>{t('truth.pwpBadge')}</span>
+            {pwpMinSpendIdr > 0 ? (
+              <span className="font-semibold">
+                {` · ${t('truth.pwpMinSpend', {
+                  amount: `Rp ${formatIdr(pwpMinSpendIdr, resolvedLocale)}`,
+                })}`}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </div>

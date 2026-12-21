@@ -116,6 +116,42 @@ export type AdminRevisionReportDto = JsonSuccessResponse<
   'get'
 >
 
+export type AdminAutoPublishRevisionBody = JsonRequestBody<
+  '/api/admin/review/revisions/{revisionId}/auto-publish',
+  'post'
+>
+export type AdminAutoPublishRevisionResponse = JsonSuccessResponse<
+  '/api/admin/review/revisions/{revisionId}/auto-publish',
+  'post'
+>
+
+export type AdminLiveOffersQuery = NonNullable<QueryParams<'/api/admin/offers/live', 'get'>>
+export type AdminLiveOffersResponse = JsonSuccessResponse<'/api/admin/offers/live', 'get'>
+export type AdminLiveOfferRowDto = AdminLiveOffersResponse['items'][number]
+export type AdminPatchLiveOfferBody = JsonRequestBody<'/api/admin/offers/{offerId}', 'patch'>
+export type AdminPatchLiveOfferResponse = JsonSuccessResponse<
+  '/api/admin/offers/{offerId}',
+  'patch'
+>
+export type AdminHideLiveOfferBody = JsonRequestBody<'/api/admin/offers/{offerId}/hide', 'post'>
+export type AdminHideLiveOfferResponse = JsonSuccessResponse<
+  '/api/admin/offers/{offerId}/hide',
+  'post'
+>
+
+export type AdminReportsQuery = NonNullable<QueryParams<'/api/admin/reports', 'get'>>
+export type AdminReportStatusFilter = NonNullable<AdminReportsQuery['status']>
+export type AdminReportsResponse = JsonSuccessResponse<'/api/admin/reports', 'get'>
+export type AdminOfferIssueReportDto = AdminReportsResponse['items'][number]
+export type AdminResolveReportBody = JsonRequestBody<
+  '/api/admin/reports/{reportId}/resolve',
+  'post'
+>
+export type AdminResolveReportResponse = JsonSuccessResponse<
+  '/api/admin/reports/{reportId}/resolve',
+  'post'
+>
+
 export const MAX_ADMIN_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
 export const ALLOWED_PRODUCT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -226,6 +262,85 @@ export function adminCompactQueueQueryOptions(revisionId: string, params?: { lim
         pathParams: { revisionId },
         query: {
           limit: params?.limit !== undefined ? String(params.limit) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
+export interface AdminLiveOffersParams {
+  q?: string
+  storeSourceId?: string
+  hasOpenReports?: boolean
+  page?: number
+  limit?: number
+}
+
+export function adminLiveOffersQueryKey(params: AdminLiveOffersParams = {}) {
+  return [
+    'admin',
+    'live-offers',
+    {
+      q: params.q ?? '',
+      storeSourceId: params.storeSourceId ?? null,
+      hasOpenReports: params.hasOpenReports ?? false,
+      page: params.page ?? 1,
+      limit: params.limit ?? 25,
+    },
+  ] as const
+}
+
+export function adminLiveOffersQueryOptions(params: AdminLiveOffersParams = {}) {
+  return queryOptions<AdminLiveOffersResponse>({
+    queryKey: adminLiveOffersQueryKey(params),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/offers/live',
+        query: {
+          q: params.q?.trim() ? params.q.trim() : undefined,
+          storeSourceId: params.storeSourceId,
+          hasOpenReports: params.hasOpenReports ? 'true' : undefined,
+          page: params.page !== undefined ? String(params.page) : undefined,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
+export interface AdminReportsParams {
+  status?: AdminReportStatusFilter
+  offerId?: string
+  page?: number
+  limit?: number
+}
+
+export function adminReportsQueryKey(params: AdminReportsParams = {}) {
+  return [
+    'admin',
+    'reports',
+    {
+      status: params.status ?? 'open',
+      offerId: params.offerId ?? null,
+      page: params.page ?? 1,
+      limit: params.limit ?? 25,
+    },
+  ] as const
+}
+
+export function adminReportsQueryOptions(params: AdminReportsParams = {}) {
+  return queryOptions<AdminReportsResponse>({
+    queryKey: adminReportsQueryKey(params),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/reports',
+        query: {
+          status: params.status ?? 'open',
+          offerId: params.offerId,
+          page: params.page !== undefined ? String(params.page) : undefined,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
         },
         signal,
       }),
@@ -540,6 +655,81 @@ export function useLogReviewTimeMutation() {
       }),
     onSuccess: async (_, vars) => {
       await invalidate({ revisionId: vars.revisionId })
+    },
+  })
+}
+
+export function useAutoPublishRevisionMutation() {
+  return useMutation<
+    AdminAutoPublishRevisionResponse,
+    ApiError,
+    { revisionId: string; maxTasks?: number }
+  >({
+    mutationFn: ({ revisionId, maxTasks }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/review/revisions/{revisionId}/auto-publish',
+        pathParams: { revisionId },
+        body: maxTasks !== undefined ? { maxTasks } : {},
+      }),
+  })
+}
+
+export function usePatchLiveOfferMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<
+    AdminPatchLiveOfferResponse,
+    ApiError,
+    { offerId: string; body: AdminPatchLiveOfferBody }
+  >({
+    mutationFn: ({ offerId, body }) =>
+      apiRequest({
+        method: 'patch',
+        path: '/api/admin/offers/{offerId}',
+        pathParams: { offerId },
+        body,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+    },
+  })
+}
+
+export function useHideLiveOfferMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<AdminHideLiveOfferResponse, ApiError, { offerId: string; notes?: string }>({
+    mutationFn: ({ offerId, notes }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/offers/{offerId}/hide',
+        pathParams: { offerId },
+        body: notes?.trim() ? { notes: notes.trim() } : {},
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+    },
+  })
+}
+
+export function useResolveReportMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<
+    AdminResolveReportResponse,
+    ApiError,
+    { reportId: string; status: 'resolved' | 'dismissed' }
+  >({
+    mutationFn: ({ reportId, status }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/reports/{reportId}/resolve',
+        pathParams: { reportId },
+        body: { status },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
     },
   })
 }

@@ -1,4 +1,4 @@
-import { QueryClient, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { QueryClient, infiniteQueryOptions, queryOptions, useMutation } from '@tanstack/react-query'
 import {
   FIXTURE_REGION_JKT_ID,
   getCatalogFixture,
@@ -10,7 +10,13 @@ import {
   type PublicOffersDto,
   type PublicProductDetailDto,
 } from '../fixtures'
-import { ApiError, apiRequest, type QueryParams } from './api-client'
+import {
+  ApiError,
+  apiRequest,
+  type JsonRequestBody,
+  type JsonSuccessResponse,
+  type QueryParams,
+} from './api-client'
 import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
 
 export type {
@@ -26,6 +32,12 @@ export type {
 
 export type OfferSort = NonNullable<QueryParams<'/api/v1/offers', 'get'>>['sort']
 export type CampaignStatusFilter = NonNullable<QueryParams<'/api/v1/campaigns', 'get'>>['status']
+export type ReportOfferIssueBody = JsonRequestBody<'/api/v1/offers/{offerId}/report', 'post'>
+export type ReportOfferIssueResponse = JsonSuccessResponse<
+  '/api/v1/offers/{offerId}/report',
+  'post'
+>
+export type OfferIssueReason = ReportOfferIssueBody['reason']
 
 export function createWebQueryClient(): QueryClient {
   return new QueryClient({
@@ -381,5 +393,21 @@ export function publicProductQueryOptions(
         signal,
       })
     },
+  })
+}
+
+export function useReportOfferIssueMutation() {
+  return useMutation<
+    ReportOfferIssueResponse,
+    ApiError,
+    { offerId: string; body: ReportOfferIssueBody }
+  >({
+    mutationFn: ({ offerId, body }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/v1/offers/{offerId}/report',
+        pathParams: { offerId },
+        body,
+      }),
   })
 }

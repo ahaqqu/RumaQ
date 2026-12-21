@@ -10,6 +10,7 @@ export {
 export { IdentityDecisionPanel, type IdentityDecisionPanelProps } from './IdentityDecisionPanel'
 export { LiveAdminReviewPage } from './LiveAdminReviewPage'
 export { LiveBrochurePane, type LiveBrochurePaneProps } from './LiveBrochurePane'
+export { LiveOffersAndReportsPanel } from './LiveOffersAndReportsPanel'
 export { ManualProductImageCard, type ManualProductImageCardProps } from './ManualProductImageCard'
 export {
   LivePublicationPreviewCard,

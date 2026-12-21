@@ -559,8 +559,21 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     ).toBeInTheDocument()
     expect(screen.getByTestId('queue-count-extraction')).toHaveTextContent('1')
     expect(screen.getByTestId('live-admin-bbox-crop')).toBeInTheDocument()
-    expect(screen.getAllByText('unit_basis_conflict').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('member_basis_unverified')).toBeInTheDocument()
+    const attentionCard = screen.getByTestId('needs-attention-reasons')
+    expect(attentionCard).toHaveTextContent('Status & Perlu Perhatian')
+    expect(attentionCard).toHaveTextContent('Satuan harga bertentangan')
+    expect(attentionCard).toHaveTextContent('Kemasan satuan dan harga per berat tidak cocok.')
+    expect(attentionCard).toHaveTextContent('Status harga member perlu dicek')
+    expect(attentionCard).toHaveTextContent('Identitas produk ambigu')
+    expect(attentionCard).not.toHaveTextContent('unit_basis_conflict')
+    expect(attentionCard).not.toHaveTextContent('member_basis_unverified')
+    const technicalDisclosure = screen.getByTestId(
+      'technical-details-disclosure'
+    ) as HTMLDetailsElement
+    expect(technicalDisclosure.open).toBe(false)
+    expect(technicalDisclosure).toHaveTextContent('unit_basis_conflict')
+    expect(technicalDisclosure).toHaveTextContent('member_basis_unverified')
+    expect(technicalDisclosure).toHaveTextContent('ambiguous_requires_review')
 
     // Toggle raw AI JSON on demand
     expect(screen.queryByTestId('live-admin-raw-json')).not.toBeInTheDocument()
@@ -2020,9 +2033,8 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     fireEvent.click(workbenchTab)
     expect(workbenchTab).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByTestId('needs-attention-reasons')).toBeInTheDocument()
-    expect(
-      screen.getByTestId('needs-attention-chip-extraction_open_or_warnings')
-    ).toBeInTheDocument()
+    expect(screen.getByTestId('needs-attention-chip-unit_basis_conflict')).toBeInTheDocument()
+    expect(screen.getByTestId('needs-attention-chip-member_basis_unverified')).toBeInTheDocument()
 
     // Switch to REV_2_ID (cleanReady === 0) -> defaults to Perlu Perhatian
     fireEvent.change(screen.getByTestId('admin-revision-filter'), { target: { value: REV_2_ID } })
@@ -2615,6 +2627,303 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       expect(postedOps).toContainEqual({
         url: '/api/admin/sources/01930000-0000-7000-8000-000000000301/visibility',
         body: { publicVisibility: 'public', expectedVersion: 5 },
+      })
+    )
+  })
+
+  it('runs Auto-Publish Revisi in chunks, accumulates totals, and surfaces 409 errors clearly', async () => {
+    const base = makeBaseQueues()
+    let chunkCalls = 0
+    let return409 = false
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'admin-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith(`/api/admin/review/revisions/${REV_ID}/compact-queue`)) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              cleanReady: [],
+              needsAttentionCount: 2,
+              counts: {
+                coverage: 0,
+                extraction: 1,
+                identity: 1,
+                category: 0,
+                publication: 0,
+                totalOpen: 2,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(base), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (
+          url === `/api/admin/review/revisions/${REV_ID}/auto-publish` &&
+          init?.method === 'POST'
+        ) {
+          if (return409) {
+            return new Response(
+              JSON.stringify({ error: 'source_hidden', message: 'Store source is hidden' }),
+              { status: 409, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          chunkCalls += 1
+          if (chunkCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                revisionId: REV_ID,
+                publishedCount: 5,
+                autoSplitCount: 2,
+                validityBackfilledCount: 3,
+                heldCount: 1,
+                remainingCount: 4,
+                batchId: null,
+                revisionCompleted: false,
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              publishedCount: 4,
+              autoSplitCount: 1,
+              validityBackfilledCount: 0,
+              heldCount: 1,
+              remainingCount: 0,
+              batchId: BATCH_ID,
+              revisionCompleted: true,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+
+    const autoBtn = await screen.findByTestId('auto-publish-revision-button')
+    fireEvent.click(autoBtn)
+
+    const summary = await screen.findByTestId('auto-publish-summary')
+    await waitFor(() => expect(chunkCalls).toBe(2))
+    expect(summary).toHaveTextContent('9') // publishedCount 5 + 4
+    expect(summary).toHaveTextContent('3') // autoSplitCount 2 + 1
+    expect(summary).toHaveTextContent('2') // heldCount 1 + 1
+    expect(summary).toHaveTextContent('Revisi ditandai selesai')
+
+    // Verify 409 error stops cleanly with explicit banner
+    return409 = true
+    fireEvent.click(autoBtn)
+    expect(await screen.findByTestId('auto-publish-error')).toHaveTextContent('409')
+  })
+
+  it('supports Tayang & Laporan tab: search, PWP badge, edit offer (+409), hide confirm, and resolve/dismiss reports', async () => {
+    const OFFER_1 = '01930000-0000-7000-8000-000000003001'
+    const REPORT_1 = '01930000-0000-7000-8000-000000004001'
+    const captured: { method: string; url: string; body: unknown }[] = []
+    let patchReturns409 = false
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'admin-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(makeBaseQueues()), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/offers/live')) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  offerId: OFFER_1,
+                  offerVersionId: '01930000-0000-7000-8000-000000003101',
+                  publishedByBatchId: BATCH_ID,
+                  campaignId: '01930000-0000-7000-8000-000000000401',
+                  campaignRevisionId: REV_ID,
+                  campaignTitle: 'Katalog Mingguan Superindo',
+                  storeSourceId: '01930000-0000-7000-8000-000000000301',
+                  storeName: 'Superindo',
+                  retailerName: 'Superindo',
+                  productId: PROD_EXISTING_ID,
+                  productName: 'Minyak Goreng Pouch',
+                  productBrand: 'Sania',
+                  productSizeLabel: '2 L',
+                  productCategorySlug: 'minyak-goreng',
+                  validFrom: '2026-12-10',
+                  validUntilInclusive: '2026-12-16',
+                  memberRequired: false,
+                  pwpMinSpendIdr: 120000,
+                  promoLabels: ['Tebus Murah'],
+                  paymentOrChannelCondition: null,
+                  regionalNote: null,
+                  referenceBasis: 'printed_original',
+                  referenceAmount: 42900,
+                  prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: null }],
+                  openReportCount: 2,
+                  version: 1,
+                  decidedAt: '2026-12-12T00:00:00.000Z',
+                },
+              ],
+              total: 1,
+              page: 1,
+              limit: 20,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/offers/${OFFER_1}` && method === 'PATCH') {
+          const body = JSON.parse(String(init?.body ?? '{}'))
+          captured.push({ method, url, body })
+          if (patchReturns409) {
+            return new Response(JSON.stringify({ error: 'source_hidden', message: 'Conflict' }), {
+              status: 409,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(
+            JSON.stringify({
+              offerId: OFFER_1,
+              previousOfferVersionId: '01930000-0000-7000-8000-000000003101',
+              offerVersionId: '01930000-0000-7000-8000-000000003102',
+              offerSeq: 2,
+              batchId: BATCH_ID,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/offers/${OFFER_1}/hide` && method === 'POST') {
+          captured.push({ method, url, body: JSON.parse(String(init?.body ?? '{}')) })
+          return new Response(
+            JSON.stringify({ offerId: OFFER_1, batchId: BATCH_ID, withdrawn: true }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/reports/${REPORT_1}/resolve` && method === 'POST') {
+          captured.push({ method, url, body: JSON.parse(String(init?.body ?? '{}')) })
+          return new Response(
+            JSON.stringify({
+              id: REPORT_1,
+              offerId: OFFER_1,
+              status: 'resolved',
+              resolvedBy: 'admin-1',
+              resolvedAt: '2026-12-12T04:00:00.000Z',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/reports')) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: REPORT_1,
+                  offerId: OFFER_1,
+                  offerVersionId: '01930000-0000-7000-8000-000000003101',
+                  reason: 'wrong_price',
+                  notes: 'Harga di toko Rp 36.900',
+                  reporterUserId: null,
+                  status: 'open',
+                  resolvedBy: null,
+                  resolvedAt: null,
+                  createdAt: '2026-12-12T03:00:00.000Z',
+                  productName: 'Minyak Goreng Pouch',
+                  productBrand: 'Sania',
+                  storeName: 'Superindo',
+                  campaignTitle: 'Katalog Mingguan Superindo',
+                },
+              ],
+              total: 1,
+              page: 1,
+              limit: 20,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByTestId('admin-mode-tab-live'))
+    expect(await screen.findByTestId(`live-offer-row-${OFFER_1}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`live-offer-pwp-${OFFER_1}`)).toHaveTextContent(
+      'Tebus Murah (PWP) · Min. belanja Rp 120.000'
+    )
+    expect(screen.getByTestId(`admin-report-row-${REPORT_1}`)).toHaveTextContent('Harga salah')
+
+    // Edit offer -> 409 error shown inside modal
+    fireEvent.click(screen.getByTestId(`live-offer-edit-${OFFER_1}`))
+    patchReturns409 = true
+    fireEvent.click(await screen.findByTestId('live-offer-edit-save'))
+    expect(await screen.findByTestId('live-offer-edit-error')).toHaveTextContent('409')
+
+    // Edit offer -> success
+    patchReturns409 = false
+    fireEvent.change(screen.getByLabelText(/Harga umum \(IDR\)/i), {
+      target: { value: '36900' },
+    })
+    fireEvent.click(screen.getByTestId('live-offer-edit-save'))
+    expect(await screen.findByTestId('live-offers-notice')).toHaveTextContent('diperbarui')
+
+    // Hide offer confirmation flow
+    fireEvent.click(screen.getByTestId(`live-offer-hide-${OFFER_1}`))
+    expect(await screen.findByTestId('live-offer-hide-dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('live-offer-hide-confirm'))
+    await waitFor(() =>
+      expect(captured).toContainEqual({
+        method: 'POST',
+        url: `/api/admin/offers/${OFFER_1}/hide`,
+        body: {},
+      })
+    )
+
+    // Resolve report
+    fireEvent.click(screen.getByTestId(`report-resolve-${REPORT_1}`))
+    await waitFor(() =>
+      expect(captured).toContainEqual({
+        method: 'POST',
+        url: `/api/admin/reports/${REPORT_1}/resolve`,
+        body: { status: 'resolved' },
       })
     )
   })
