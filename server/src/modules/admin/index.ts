@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { resolveSession, type ResolvedSession, type Sql } from '../../core/accounts'
 import {
   approvePublicationBatchAdmin,
+  autoPublishRevision,
   batchApproveSelectedAdmin,
   bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
@@ -13,15 +14,19 @@ import {
   decideExtractionTask,
   decideIdentityTask,
   draftPublicationBatchAdmin,
+  editLiveOfferAdmin,
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
   getCompactReviewQueue,
+  hideLiveOfferAdmin,
   listAdminReviewQueues,
+  listLiveOffersAdmin,
   logAdminReviewTime,
   recanonicalizeProductAdmin,
   reopenExtractionTask,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
+import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
 import { setSourceVisibility } from '../../core/sources'
 import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
 import { noStoreJson, privateNoStore } from '../../platform/http'
@@ -37,8 +42,14 @@ import {
   type AdminEnv,
 } from './helpers'
 import {
+  adminLiveOffersQuerySchema,
+  adminLiveOffersResponseSchema,
+  adminReportsQuerySchema,
+  adminReportsResponseSchema,
   approvePublicationBatchBodySchema,
   approvePublicationBatchResponseSchema,
+  autoPublishRevisionBodySchema,
+  autoPublishRevisionResponseSchema,
   batchApproveSelectedBodySchema,
   batchApproveSelectedResponseSchema,
   batchIdParamSchema,
@@ -57,15 +68,23 @@ import {
   draftPublicationBatchResponseSchema,
   extractionDecisionBodySchema,
   extractionDecisionResponseSchema,
+  hideLiveOfferBodySchema,
+  hideLiveOfferResponseSchema,
   identityDecisionBodySchema,
   identityDecisionResponseSchema,
   manualProductImageMetaSchema,
   manualProductImageResponseSchema,
+  offerIdParamSchema,
   patchAdminProductBodySchema,
   patchAdminProductResponseSchema,
+  patchLiveOfferBodySchema,
+  patchLiveOfferResponseSchema,
   productIdParamSchema,
   reopenTaskBodySchema,
   reopenTaskResponseSchema,
+  reportIdParamSchema,
+  resolveReportBodySchema,
+  resolveReportResponseSchema,
   reviewQueuesQuerySchema,
   reviewQueuesResponseSchema,
   reviewTaskDetailResponseSchema,
@@ -907,6 +926,239 @@ export function adminRoutes({
       try {
         const report = await getCampaignRevisionReport(sql, revisionId)
         return c.json(report)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/review/revisions/:revisionId/auto-publish',
+    describeRoute({
+      description:
+        'Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete revision & atomic publication batch commit).',
+      responses: {
+        200: {
+          description: 'Auto-publish pass summary.',
+          content: {
+            'application/json': { schema: resolver(autoPublishRevisionResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+        409: errorResponse('Coverage incomplete or store source precondition failed.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('json', autoPublishRevisionBodySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await autoPublishRevision(sql, {
+          revisionId,
+          actor: actorFromAdminSession(c.get('session')),
+          actorKind: 'user',
+          maxTasks: body?.maxTasks,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/offers/live',
+    describeRoute({
+      description:
+        'Paginated and searchable list of live published offers with product info, prices, dates, pwpMinSpendIdr, and open issue report counts.',
+      responses: {
+        200: {
+          description: 'Live offers page.',
+          content: {
+            'application/json': { schema: resolver(adminLiveOffersResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    validator('query', adminLiveOffersQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const res = await listLiveOffersAdmin(sql, {
+        q: query.q,
+        storeSourceId: query.storeSourceId,
+        hasOpenReports: query.hasOpenReports === 'true',
+        page: query.page !== undefined ? Number(query.page) : undefined,
+        limit: query.limit !== undefined ? Number(query.limit) : undefined,
+      })
+      return c.json(res)
+    }
+  )
+
+  app.patch(
+    '/api/admin/offers/:offerId',
+    describeRoute({
+      description:
+        'Post-publish live offer edit: atomically creates offer_seq + 1, supersedes the previous accepted version, and commits a 1-item publication batch updating the live pointer.',
+      responses: {
+        200: {
+          description: 'Live offer updated and republished.',
+          content: {
+            'application/json': { schema: resolver(patchLiveOfferResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid offerId or request body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Live offer not found.'),
+        409: errorResponse('Conflict or publication precondition failed.'),
+      },
+    }),
+    validator('param', offerIdParamSchema, validationHook),
+    validator('json', patchLiveOfferBodySchema, validationHook),
+    async (c) => {
+      const { offerId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await editLiveOfferAdmin(sql, {
+          offerId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/offers/:offerId/hide',
+    describeRoute({
+      description:
+        'Post-publish live offer hide: atomically commits a 1-item withdraw publication batch and records an audit event.',
+      responses: {
+        200: {
+          description: 'Live offer withdrawn.',
+          content: {
+            'application/json': { schema: resolver(hideLiveOfferResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid offerId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        409: errorResponse('Offer has no live pointer to withdraw.'),
+      },
+    }),
+    validator('param', offerIdParamSchema, validationHook),
+    validator('json', hideLiveOfferBodySchema, validationHook),
+    async (c) => {
+      const { offerId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await hideLiveOfferAdmin(sql, {
+          offerId,
+          actor: actorFromAdminSession(c.get('session')),
+          notes: body?.notes,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/reports',
+    describeRoute({
+      description: 'Lists public offer issue reports for admin triage.',
+      responses: {
+        200: {
+          description: 'Paginated offer issue reports.',
+          content: {
+            'application/json': { schema: resolver(adminReportsResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    validator('query', adminReportsQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const res = await listAdminOfferIssueReports(sql, {
+        status: query.status,
+        offerId: query.offerId,
+        page: query.page !== undefined ? Number(query.page) : undefined,
+        limit: query.limit !== undefined ? Number(query.limit) : undefined,
+      })
+      return c.json({
+        items: res.items.map((r) => ({
+          id: r.id,
+          offerId: r.offerId,
+          offerVersionId: r.offerVersionId,
+          reason: r.reason,
+          notes: r.notes,
+          reporterUserId: r.reporterUserId,
+          status: r.status,
+          resolvedBy: r.resolvedBy,
+          resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+          productName: r.productName,
+          productBrand: r.productBrand,
+          storeName: r.storeName,
+          campaignTitle: r.campaignTitle,
+        })),
+        total: res.total,
+        page: res.page,
+        limit: res.limit,
+      })
+    }
+  )
+
+  app.post(
+    '/api/admin/reports/:reportId/resolve',
+    describeRoute({
+      description: 'Marks an open offer issue report as resolved or dismissed.',
+      responses: {
+        200: {
+          description: 'Offer issue report updated.',
+          content: {
+            'application/json': { schema: resolver(resolveReportResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid reportId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Offer issue report not found.'),
+        409: errorResponse('Offer issue report is already resolved or dismissed.'),
+      },
+    }),
+    validator('param', reportIdParamSchema, validationHook),
+    validator('json', resolveReportBodySchema, validationHook),
+    async (c) => {
+      const { reportId } = c.req.valid('param')
+      const { status } = c.req.valid('json')
+      try {
+        const res = await resolveAdminOfferIssueReport(sql, {
+          reportId,
+          status,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json({
+          id: res.id,
+          offerId: res.offerId,
+          status: res.status,
+          resolvedBy: res.resolvedBy,
+          resolvedAt: res.resolvedAt ? res.resolvedAt.toISOString() : null,
+        })
       } catch (error) {
         return mapAdminError(c, error)
       }

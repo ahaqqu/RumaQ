@@ -51,6 +51,7 @@ export async function insertOfferVersion(
     paymentOrChannelCondition?: string | null
     regionalNote?: string | null
     quantityLimitDetail?: unknown
+    pwpMinSpendIdr?: number | null
   }
 ): Promise<void> {
   const range =
@@ -61,7 +62,8 @@ export async function insertOfferVersion(
     insert into app.offer_versions
       (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during, member_required,
        multi_buy_quantity, multi_buy_total, quantity_limit, reference_basis, reference_amount,
-       promo_labels, multi_buy, payment_or_channel_condition, regional_note, quantity_limit_detail)
+       promo_labels, multi_buy, payment_or_channel_condition, regional_note, quantity_limit_detail,
+       pwp_min_spend_idr)
     values (
       ${row.id}::uuid,
       ${row.offerId}::uuid,
@@ -80,7 +82,8 @@ export async function insertOfferVersion(
       ${row.multiBuy === undefined || row.multiBuy === null ? null : sql.json(row.multiBuy as postgres.JSONValue)}::jsonb,
       ${row.paymentOrChannelCondition ?? null},
       ${row.regionalNote ?? null},
-      ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as postgres.JSONValue)}::jsonb
+      ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as postgres.JSONValue)}::jsonb,
+      ${row.pwpMinSpendIdr ?? null}::bigint
     )`
 }
 
@@ -213,6 +216,7 @@ export interface OfferVersionDetail {
   paymentOrChannelCondition: string | null
   regionalNote: string | null
   quantityLimitDetail: unknown
+  pwpMinSpendIdr: number | null
   version: number
   prices: Array<{ basis: PriceBasis; amount: number; perUnitBasis: string | null }>
   regionIds: string[]
@@ -248,6 +252,7 @@ export async function findOfferVersionDetail(
       ov.payment_or_channel_condition,
       ov.regional_note,
       ov.quantity_limit_detail,
+      ov.pwp_min_spend_idr,
       ov.version
     from app.offer_versions ov
     join app.offers o on o.id = ov.offer_id
@@ -275,6 +280,7 @@ export async function findOfferVersionDetail(
         payment_or_channel_condition: string | null
         regional_note: string | null
         quantity_limit_detail: unknown
+        pwp_min_spend_idr: string | number | null
         version: number
       }
     | undefined
@@ -316,6 +322,7 @@ export async function findOfferVersionDetail(
     paymentOrChannelCondition: r.payment_or_channel_condition,
     regionalNote: r.regional_note,
     quantityLimitDetail: r.quantity_limit_detail,
+    pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
     version: Number(r.version),
     prices: priceRows.map((pr) => {
       const p = pr as { basis: PriceBasis; amount: string | number; per_unit_basis: string | null }
@@ -432,6 +439,7 @@ export async function updatePendingOfferVersionFields(
     promoLabels?: string[]
     paymentOrChannelCondition?: string | null
     regionalNote?: string | null
+    pwpMinSpendIdr?: number | null
   }
 ): Promise<boolean> {
   const updateValid = input.validDuring !== undefined
@@ -452,9 +460,52 @@ export async function updatePendingOfferVersionFields(
       reference_amount = case when ${input.referenceAmount !== undefined} then ${input.referenceAmount ?? null}::bigint else reference_amount end,
       promo_labels = case when ${input.promoLabels !== undefined} then ${input.promoLabels ?? []}::text[] else promo_labels end,
       payment_or_channel_condition = case when ${input.paymentOrChannelCondition !== undefined} then ${input.paymentOrChannelCondition ?? null}::text else payment_or_channel_condition end,
-      regional_note = case when ${input.regionalNote !== undefined} then ${input.regionalNote ?? null}::text else regional_note end
+      regional_note = case when ${input.regionalNote !== undefined} then ${input.regionalNote ?? null}::text else regional_note end,
+      pwp_min_spend_idr = case when ${input.pwpMinSpendIdr !== undefined} then ${input.pwpMinSpendIdr ?? null}::bigint else pwp_min_spend_idr end
     where id = ${input.offerVersionId}::uuid
       and state = 'pending_review'
     returning id`
   return rows.length === 1
+}
+
+export async function supersedeOfferVersionTx(
+  tx: OffersTx,
+  { offerVersionId, decidedAt }: { offerVersionId: string; decidedAt: Date }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.offer_versions
+    set state = 'superseded'::app.offer_version_state,
+        decided_at = ${decidedAt}
+    where id = ${offerVersionId}::uuid
+      and state = 'accepted'
+    returning id`
+  return rows.length === 1
+}
+
+export async function listPendingMissingValidityOffersForRevision(
+  sql: OffersSqlOrTx,
+  revisionId: string
+): Promise<Array<{ offerVersionId: string; sourceTileId: string }>> {
+  const rows = await sql`
+    select ov.id as offer_version_id, o.source_tile_id
+    from app.offer_versions ov
+    join app.offers o on o.id = ov.offer_id
+    where ov.campaign_revision_id = ${revisionId}::uuid
+      and ov.state = 'pending_review'
+      and (
+        ov.valid_during is null
+        or isempty(ov.valid_during)
+        or lower_inf(ov.valid_during)
+        or upper_inf(ov.valid_during)
+      )
+    order by ov.created_at asc, ov.id asc`
+  return rows.map((raw) => {
+    const r = raw as { offer_version_id: string; source_tile_id: string }
+    return { offerVersionId: r.offer_version_id, sourceTileId: r.source_tile_id }
+  })
+}
+
+export async function offerExists(sql: OffersSqlOrTx, offerId: string): Promise<boolean> {
+  const rows = await sql`select 1 from app.offers where id = ${offerId}::uuid`
+  return rows.length > 0
 }

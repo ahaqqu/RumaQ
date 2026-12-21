@@ -793,4 +793,115 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     }
     expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
   })
+
+  test('POST /api/v1/offers/:offerId/report validates input, hashes IP, stores report, and exposes pwpMinSpendIdr', async () => {
+    const db = pgDb()
+    const app = makeApp(db, 'https://evidence.example.test')
+    const src = await makeSource(db, { publicVisibility: 'public' })
+    const actor = syntheticActor('000000000077')
+    const prod = await makeProduct(db, { name: 'PWP Minyak 2L', brand: 'Tropical' })
+
+    const { revisionId } = await registerCampaign(db.app, {
+      storeSourceId: src.storeSourceId,
+      sourceCampaignRef: `pwp-report-${newId()}`,
+      revisionManifest: { source: 'test', pages: 1, tiles: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      title: 'Promo PWP',
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const { pageId, sha256Hex: pageSha } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(811),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/pwp-page',
+      attribution: 'Flyer',
+    })
+    const tileId = newId()
+    await insertSourceTile(db.app, {
+      id: tileId,
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    await completeCampaignRevision(db.app, { revisionId, expectedVersion: 1, actor })
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: tileId })
+    const offerVersionId = newId()
+    await insertOfferVersion(db.app, {
+      id: offerVersionId,
+      offerId,
+      offerSeq: 1,
+      campaignRevisionId: revisionId,
+      productId: prod.productId,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      pwpMinSpendIdr: 120000,
+    })
+    await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 25000 })
+    await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: src.regionId })
+    await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: pageSha })
+    await submitOfferVersionForReview(db.app, { offerVersionId, expectedVersion: 1 })
+    await db.app.begin((tx) =>
+      withTenant(tx, actor, (tx2) =>
+        acceptOfferVersion(tx2, { offerVersionId, decidedBy: actor.userId })
+      )
+    )
+    const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
+      items: [{ offerId, offerVersionId, action: 'publish' }],
+    })
+    await commitPublicationBatch(db.app, { batchId, expectedManifestHashHex: manifestHashHex })
+
+    // Verify pwpMinSpendIdr is exposed on public offers
+    const offersRes = await app.request(
+      `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=2026-12-05`
+    )
+    expect(offersRes.status).toBe(200)
+    const offersBody = (await offersRes.json()) as {
+      items: Array<{ offerId: string; pwpMinSpendIdr: number | null }>
+    }
+    expect(offersBody.items.find((o) => o.offerId === offerId)?.pwpMinSpendIdr).toBe(120000)
+
+    // Unknown offer -> 404
+    const notFoundRes = await app.request(`http://rumaq.test/api/v1/offers/${newId()}/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
+      body: JSON.stringify({ reason: 'wrong_price' }),
+    })
+    expect(notFoundRes.status).toBe(404)
+
+    // Invalid reason -> 400
+    const badRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
+      body: JSON.stringify({ reason: 'invalid_reason' }),
+    })
+    expect(badRes.status).toBe(400)
+
+    // Valid report -> 201 and SHA-256 IP hash persisted
+    const okRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://rumaq.test',
+        'cf-connecting-ip': '203.0.113.42',
+      },
+      body: JSON.stringify({ reason: 'wrong_price', notes: 'Printed price is 24.500' }),
+    })
+    expect(okRes.status).toBe(201)
+    const reportBody = (await okRes.json()) as { reportId: string; status: string }
+    expect(reportBody.status).toBe('open')
+
+    const rows = await db.readonly`
+      select reason, notes, reporter_ip_hash, status
+      from app.offer_issue_reports
+      where id = ${reportBody.reportId}::uuid`
+    expect(rows[0]?.reason).toBe('wrong_price')
+    expect(rows[0]?.notes).toBe('Printed price is 24.500')
+    expect(rows[0]?.status).toBe('open')
+    expect(typeof rows[0]?.reporter_ip_hash).toBe('string')
+    expect((rows[0]?.reporter_ip_hash as string).length).toBe(64)
+    expect(rows[0]?.reporter_ip_hash).not.toContain('203.0.113.42')
+  })
 })

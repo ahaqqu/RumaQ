@@ -378,6 +378,8 @@ export interface CampaignRevisionContextRow {
   storeSourceId: string
   storeCode: string
   storeName: string
+  publicVisibility: string
+  runMode: string
   retailerId: string
   retailerSlug: string
   retailerName: string
@@ -405,6 +407,8 @@ export async function findCampaignRevisionContext(
       ss.id as store_source_id,
       ss.store_code,
       ss.name as store_name,
+      ss.public_visibility,
+      ss.run_mode::text as run_mode,
       ss.region_id as default_region_id,
       r.id as retailer_id,
       r.slug as retailer_slug,
@@ -429,6 +433,8 @@ export async function findCampaignRevisionContext(
         store_source_id: string
         store_code: string
         store_name: string
+        public_visibility: string
+        run_mode: string
         default_region_id: string | null
         retailer_id: string
         retailer_slug: string
@@ -450,6 +456,8 @@ export async function findCampaignRevisionContext(
     storeSourceId: row.store_source_id,
     storeCode: row.store_code,
     storeName: row.store_name,
+    publicVisibility: row.public_visibility,
+    runMode: row.run_mode,
     defaultRegionId: row.default_region_id,
     retailerId: row.retailer_id,
     retailerSlug: row.retailer_slug,

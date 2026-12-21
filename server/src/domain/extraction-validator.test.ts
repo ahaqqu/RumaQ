@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   box2dToEvidenceBbox,
+  isSafeToAutoSplit,
   parseExtractionResponse,
   resolveValidDates,
   validateEvidenceBbox,
@@ -531,5 +532,130 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     )
     expect(floatQty.disposition).toBe('quarantined')
     expect(floatQty.reasonCode).toBe('invalid_multi_buy_quantity')
+  })
+
+  test('recognizes PWP / Tebus Murah promos, parses minSpendIdr, and avoids false member_basis_unverified', () => {
+    const pwpViaChannel = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: ['Tebus Murah'],
+          multiBuy: null,
+          paymentOrChannelCondition: 'Minimal belanja Rp 120.000 di aplikasi My Super Indo',
+          regionalNote: null,
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(pwpViaChannel.disposition).toBe('accepted')
+    expect(pwpViaChannel.reasonCode).toBeNull()
+    expect(pwpViaChannel.warnings).not.toContain('member_basis_unverified')
+    expect(pwpViaChannel.pwpMinSpendIdr).toBe(120000)
+
+    const pwpExplicit = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: ['PWP'],
+          multiBuy: null,
+          paymentOrChannelCondition: 'Khusus member My Super Indo',
+          regionalNote: null,
+          pwp: {
+            minSpendIdr: 150000,
+            literalText: 'PWP Min. Belanja Rp 150.000',
+          },
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(pwpExplicit.disposition).toBe('accepted')
+    expect(pwpExplicit.pwpMinSpendIdr).toBe(150000)
+
+    const pwpRegexFallback = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: ['Purchase With Purchase'],
+          multiBuy: null,
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+          pwp: {
+            minSpendIdr: null,
+            literalText: 'min. belanja Rp. 75.000',
+          },
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(pwpRegexFallback.disposition).toBe('accepted')
+    expect(pwpRegexFallback.pwpMinSpendIdr).toBe(75000)
+
+    // Genuine unverified member-only price (not PWP) must STILL quarantine
+    const genuineMemberOnly = validateExtractedTile(
+      baseTile({
+        priceRoles: [
+          { basis: 'member', amountIdr: 19900, literalPriceText: '19.900', perUnitBasis: null },
+        ],
+        memberPrice: null,
+        promoConditions: {
+          promoLabels: [],
+          multiBuy: null,
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(genuineMemberOnly.disposition).toBe('quarantined')
+    expect(genuineMemberOnly.warnings).toContain('member_basis_unverified')
+  })
+
+  test('isSafeToAutoSplit accepts only concrete, explicitly priced multi-size SKUs without blockers', () => {
+    const validSplit = {
+      isMultiSizeBundle: true,
+      suggestedSplitSkus: [
+        { name: 'Rinso Molto 700g', shelfPriceIdr: 22900, memberPriceIdr: null },
+        { name: 'Rinso Molto 1.5kg', shelfPriceIdr: 42900, memberPriceIdr: 39900 },
+      ],
+      notes: null,
+    }
+    expect(isSafeToAutoSplit(validSplit, {})).toBe(true)
+    expect(isSafeToAutoSplit({ ...validSplit, isMultiSizeBundle: false }, {})).toBe(false)
+    expect(
+      isSafeToAutoSplit(
+        { ...validSplit, suggestedSplitSkus: [validSplit.suggestedSplitSkus[0]!] },
+        {}
+      )
+    ).toBe(false)
+    expect(
+      isSafeToAutoSplit(
+        {
+          ...validSplit,
+          suggestedSplitSkus: [
+            { name: 'Rinso A', shelfPriceIdr: null, memberPriceIdr: null },
+            { name: 'Rinso B', shelfPriceIdr: 42900, memberPriceIdr: null },
+          ],
+        },
+        {}
+      )
+    ).toBe(false)
+    expect(
+      isSafeToAutoSplit(
+        {
+          ...validSplit,
+          suggestedSplitSkus: [
+            { name: 'Rinso A', shelfPriceIdr: 50, memberPriceIdr: null },
+            { name: 'Rinso B', shelfPriceIdr: 42900, memberPriceIdr: null },
+          ],
+        },
+        {}
+      )
+    ).toBe(false)
+    expect(isSafeToAutoSplit(validSplit, { reasonCode: 'harga_mulai_unresolved_variant' })).toBe(
+      false
+    )
+    expect(isSafeToAutoSplit({ ...validSplit, notes: 'missing_counts_verify_brochure' }, {})).toBe(
+      false
+    )
+    expect(isSafeToAutoSplit({ ...validSplit, notes: 'harga_mulai_unresolved_variant' }, {})).toBe(
+      false
+    )
   })
 })

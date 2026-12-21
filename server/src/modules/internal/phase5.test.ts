@@ -1499,12 +1499,22 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
     expect(res3.reMatchedIdentityDisposition).toBe('attach_existing_approved')
     expect(res3.reMatchedProductId).toBe(oilAliasTargetId)
 
-    // Tile 4 flagged multi_variant_quarantine and opened extraction review task on source_tile
+    // Tile 4 had concrete explicitly priced multi-size SKUs: D4 auto-split resolved it automatically!
     const res4 = canonBody.results.find((r) => r.extractionItemId === tile4.extractionItemId)!
     expect(res4.reMatchedIdentityDisposition).toBe('multi_variant_quarantine')
     expect(res4.reMatchedProductId).toBeNull()
     expect(res4.splitSuggestionCount).toBe(2)
-    expect(res4.extractionTaskOpened).toBe(true)
+    expect(res4.extractionTaskOpened).toBe(false)
+
+    const tile4SplitOffers = await db.readonly`
+      select o.id, o.source_line, ov.state::text as state, rt.subject_type, rt.state as task_state
+      from app.offers o
+      join app.offer_versions ov on ov.offer_id = o.id
+      left join app.review_tasks rt on rt.subject_type = 'offer_version' and rt.subject_id = ov.id
+      where o.source_tile_id = ${tile4.sourceTileId}::uuid
+      order by o.source_line asc`
+    expect(tile4SplitOffers.filter((r) => r.state === 'pending_review')).toHaveLength(2)
+    expect(tile4SplitOffers.filter((r) => r.task_state === 'open')).toHaveLength(2)
 
     // Verify open 'identity' task on tile2 was NOT silently auto-closed, and 'raw_ocr' candidates were untouched
     const [openTile2Identity, tile2Candidates, canonCalls, canonEvents] = await Promise.all([
@@ -1623,5 +1633,275 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
       'categorize_decision',
       'categorize_decision_multimodal',
     ])
+  })
+
+  test('validity fallback inherits revision/page-1 dates, persists pwp_min_spend_idr, and POST /internal/v1/campaigns/revisions/:revisionId/auto-publish is idempotent', async () => {
+    const db = pgDb()
+    const tag = randomBytes(4).toString('hex')
+    const app = appWithStorage(true)
+    const releases = await registerTestReleases(app, tag)
+    const runId = await createRun(app, 'extract')
+    const src = await makeSource(db, { publicVisibility: 'public', runMode: 'manual_only' })
+    const regRes = await dispatch(app, '/internal/v1/campaigns/revisions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'idempotency-key': `autopub-rev-${tag}`,
+      },
+      body: JSON.stringify({
+        runId,
+        storeSourceId: src.storeSourceId,
+        sourceCampaignRef: `internal-autopub-${tag}`,
+        title: `Internal AutoPub ${tag}`,
+        validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+        discoveredPages: 2,
+        manifestSha256Hex: sha256Hex(`autopub-manifest-${tag}`),
+        manifest: { pages: 2 },
+      }),
+    })
+    expect(regRes.status).toBe(201)
+    const reg = (await regRes.json()) as { revisionId: string; version: number }
+
+    const p1Bytes = makeJpegBytes(800, 1200, 3100)
+    const putP1 = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/pages/1`,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'image/jpeg',
+          'x-evidence-sha256': sha256Hex(p1Bytes),
+          'x-evidence-source-url': `https://www.superindo.co.id/p/${tag}/ap1.jpg`,
+          'x-evidence-attribution': 'Superindo',
+          'x-run-id': runId,
+        },
+        body: p1Bytes,
+      }
+    )
+    expect(putP1.status).toBe(201)
+
+    const p2Bytes = makeJpegBytes(800, 1200, 3200)
+    const putP2 = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/pages/2`,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'image/jpeg',
+          'x-evidence-sha256': sha256Hex(p2Bytes),
+          'x-evidence-source-url': `https://www.superindo.co.id/p/${tag}/ap2.jpg`,
+          'x-evidence-attribution': 'Superindo',
+          'x-run-id': runId,
+        },
+        body: p2Bytes,
+      }
+    )
+    expect(putP2.status).toBe(201)
+
+    const tilesRes = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/tiles-declared`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ discoveredTiles: 2, expectedVersion: reg.version }),
+      }
+    )
+    expect(tilesRes.status).toBe(200)
+
+    // Page 1 has explicit PWP tile with printedPageValidity
+    const p1Raw = JSON.stringify({
+      printedPageValidity: {
+        rawText: '1 - 19 Des 2026',
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `Kopi Kapal Api PWP ${tag}`,
+            brand: 'Kapal Api',
+            size: { raw: '165g', value: 165, unit: 'g' },
+            pack: 'Pack',
+            form: 'Bubuk',
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 14900, literalPriceText: '14.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: ['Tebus Murah'],
+              multiBuy: null,
+              paymentOrChannelCondition: 'Min. belanja Rp 100.000 di aplikasi My Super Indo',
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    })
+    const p1Res = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/pages/1/extractions`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `autopub-p1-${tag}`,
+        },
+        body: JSON.stringify({
+          runId,
+          promptVersionId: releases.promptVersion.id,
+          modelReleaseId: releases.modelRelease.id,
+          pipelineReleaseId: releases.pipelineRelease.id,
+          rawText: p1Raw,
+          parseStatus: 'parsed',
+          providerCall: {
+            status: 'succeeded',
+            estimatedCostUsd: 0.001,
+            pricingVersion: '2026-12-10',
+          },
+        }),
+      }
+    )
+    expect(p1Res.status).toBe(201)
+    const p1Body = (await p1Res.json()) as {
+      items: Array<{ offerVersionId: string; disposition: string }>
+    }
+    expect(p1Body.items[0]?.disposition).toBe('accepted')
+    const [p1Ov] = await db.readonly`
+      select pwp_min_spend_idr from app.offer_versions where id = ${p1Body.items[0]!.offerVersionId}::uuid`
+    expect((p1Ov as { pwp_min_spend_idr: string }).pwp_min_spend_idr).toBe('100000')
+
+    // Page 2 has NO printedPageValidity and NO tile validDates — must inherit revision/page-1 validity!
+    const p2Raw = JSON.stringify({
+      printedPageValidity: null,
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `Teh Celup ${tag}`,
+            brand: 'Sariwangi',
+            size: { raw: '25 pcs', value: 25, unit: 'pcs' },
+            pack: 'Box',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 8900, literalPriceText: '8.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    })
+    const p2Res = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/pages/2/extractions`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `autopub-p2-${tag}`,
+        },
+        body: JSON.stringify({
+          runId,
+          promptVersionId: releases.promptVersion.id,
+          modelReleaseId: releases.modelRelease.id,
+          pipelineReleaseId: releases.pipelineRelease.id,
+          rawText: p2Raw,
+          parseStatus: 'parsed',
+          providerCall: {
+            status: 'succeeded',
+            estimatedCostUsd: 0.001,
+            pricingVersion: '2026-12-10',
+          },
+        }),
+      }
+    )
+    expect(p2Res.status).toBe(201)
+    const p2Body = (await p2Res.json()) as { items: Array<{ disposition: string }> }
+    expect(p2Body.items[0]?.disposition).toBe('accepted')
+
+    // Call internal auto-publish endpoint
+    const apRes = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `int-ap-${tag}`,
+        },
+        body: JSON.stringify({ maxTasks: 50 }),
+      }
+    )
+    expect(apRes.status).toBe(200)
+    const apBody = (await apRes.json()) as {
+      revisionId: string
+      publishedCount: number
+      remainingCount: number
+      revisionCompleted: boolean
+      batchId: string | null
+    }
+    expect(apBody).toMatchObject({
+      revisionId: reg.revisionId,
+      publishedCount: 2,
+      remainingCount: 0,
+      revisionCompleted: true,
+    })
+    expect(apBody.batchId).toBeTruthy()
+
+    // Idempotent replay
+    const apReplay = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `int-ap-${tag}`,
+        },
+        body: JSON.stringify({ maxTasks: 50 }),
+      }
+    )
+    expect(apReplay.status).toBe(200)
+    expect(await apReplay.json()).toEqual(apBody)
+
+    // Conflicting idempotency key body -> 409
+    const apConflict = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${reg.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `int-ap-${tag}`,
+        },
+        body: JSON.stringify({ maxTasks: 10 }),
+      }
+    )
+    expect(apConflict.status).toBe(409)
   })
 })

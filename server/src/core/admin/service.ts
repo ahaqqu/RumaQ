@@ -1,5 +1,7 @@
 import {
   formatCanonicalSizeLabel,
+  isSafeToAutoSplit,
+  isValidIdrAmount,
   newId,
   normalizeBrand,
   normalizeForm,
@@ -9,6 +11,7 @@ import {
   type CanonicalSizeUnit,
   type EvidenceBbox,
 } from '../../domain'
+import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
 import { insertAuditEvent } from '../audit'
@@ -25,8 +28,10 @@ import {
   updateSourceTileReview,
 } from '../campaigns'
 import {
+  executeSafeSplitForTileTx,
   findLatestCanonicalizationByExtractionItem,
   listLatestCanonicalizationsByExtractionItems,
+  listMultiSizeCanonicalizationCandidatesForRevision,
   type ExtractionItemCanonicalizationRow,
 } from '../canonicalizations'
 import {
@@ -44,7 +49,17 @@ import {
   type ReviewQueue,
   type ReviewTimeEntryRow,
 } from '../costs'
-import { findExtractionItemById, findExtractionItemByPageAndTile } from '../extractions'
+import {
+  findBestRevisionValidityWindow,
+  findExtractionItemById,
+  findExtractionItemByPageAndTile,
+} from '../extractions'
+import {
+  CLIENT_ID_PIPELINE,
+  IdempotencyConflictError,
+  findIngestRequest,
+  insertIngestRequest,
+} from '../ingest'
 import { createProductAlias, evaluateItemMatch } from '../matching'
 import {
   AcceptanceIncompleteError,
@@ -61,11 +76,13 @@ import {
   insertOfferVersionEvidence,
   insertOfferVersionPrice,
   insertOfferVersionRegion,
+  listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
   nextOfferSeq,
   nextSourceLine,
   rejectOfferVersion,
   submitOfferVersionForReview,
+  supersedeOfferVersionTx,
   updatePendingOfferVersionFields,
   type OfferVersionDetail,
   type PriceBasis,
@@ -91,9 +108,13 @@ import {
   commitPublicationBatchTx,
   computePublicationManifestDiff,
   findAcceptedOfferItemsForRevision,
+  findAcceptedOfferItemsNotLiveForRevision,
+  getLiveOfferPointer,
   getPublicationBatchById,
   insertPublicationBatch,
+  listLiveOffersForAdmin,
   lockPublicationBatch,
+  type AdminLiveOfferRow,
   type PublicationAction,
   type PublicationCommitResult,
   type PublicationItem,
@@ -195,6 +216,22 @@ export class BatchVersionConflictError extends Error {
     super(
       `publication batch ${batchId} moved concurrently: expected version ${expectedVersion} did not match`
     )
+  }
+}
+
+export class OfferNotFoundError extends Error {
+  readonly name = 'OfferNotFoundError'
+
+  constructor(offerId: string) {
+    super(`live offer ${offerId} was not found`)
+  }
+}
+
+export class AutoPublishPreconditionError extends Error {
+  readonly name = 'AutoPublishPreconditionError'
+
+  constructor(message: string) {
+    super(message)
   }
 }
 
@@ -1429,6 +1466,7 @@ export async function decideExtractionTask(
                 regionalNote:
                   edits.regionalNote !== undefined ? edits.regionalNote : pendingOffer.regionalNote,
                 quantityLimitDetail: pendingOffer.quantityLimitDetail,
+                pwpMinSpendIdr: pendingOffer.pwpMinSpendIdr,
               })
               const seenBases = new Set<PriceBasis>()
               for (const p of edits.prices) {
@@ -4142,4 +4180,943 @@ export async function recanonicalizeProductAdmin(
       version: updatedProduct.version,
     },
   }
+}
+
+// --- 10. Optimistic Auto-Publish & Live Post-Publish Management (#961) ---
+
+const HARD_SAFETY_BLOCKER_CODES = new Set([
+  'harga_mulai_unresolved_variant',
+  'price_missing',
+  'price_out_of_bounds',
+  'unit_basis_conflict',
+])
+
+function detectHardBlockerForTile(input: {
+  tileReasonCode: string | null
+  validatorWarnings: string[]
+  identityDisposition: string | null
+  isMultiSizeBundle: boolean
+  isSplitChild: boolean
+  prices: Array<{ amount: number }>
+  validFrom: string | null
+  validUntilInclusive: string | null
+}): string | null {
+  if (input.tileReasonCode === 'harga_mulai_unresolved_variant') {
+    return 'harga_mulai_unresolved_variant'
+  }
+  if (input.validatorWarnings.includes('harga_mulai_unresolved_variant')) {
+    return 'harga_mulai_unresolved_variant'
+  }
+  if (
+    !input.isSplitChild &&
+    (input.identityDisposition === 'multi_variant_quarantine' || input.isMultiSizeBundle)
+  ) {
+    return 'multi_variant_quarantine'
+  }
+  if (input.tileReasonCode && HARD_SAFETY_BLOCKER_CODES.has(input.tileReasonCode)) {
+    return input.tileReasonCode
+  }
+  for (const w of input.validatorWarnings) {
+    if (HARD_SAFETY_BLOCKER_CODES.has(w)) {
+      return w
+    }
+  }
+  if (input.prices.length === 0) {
+    return 'price_missing'
+  }
+  if (input.prices.some((p) => !isValidIdrAmount(p.amount))) {
+    return 'price_out_of_bounds'
+  }
+  if (input.validFrom === null || input.validUntilInclusive === null) {
+    return 'missing_validity'
+  }
+  return null
+}
+
+export interface AutoPublishRevisionResult {
+  revisionId: string
+  publishedCount: number
+  autoSplitCount: number
+  validityBackfilledCount: number
+  heldCount: number
+  remainingCount: number
+  batchId: string | null
+  revisionCompleted: boolean
+}
+
+/**
+ * Optimistic auto-publish pipeline for a single campaign revision (idempotent,
+ * works on already-ingested AF3 revisions with zero extra OCR spend):
+ *   1. Validity backfill from revision / cover page / mode of extraction items
+ *   2. Safe auto-split for concrete multi-size canonicalizations
+ *   3. Hard safety floor rejection (preserving reasonCode)
+ *   4. Auto-accept valid tiles, attach/create products, accept top category,
+ *      select verified image candidate (matched / unbranded_illustrative)
+ *   5. When no actionable tasks remain, complete revision + atomically draft,
+ *      approve, and commit a publication batch.
+ */
+export async function autoPublishRevision(
+  sql: AdminSql,
+  input: {
+    revisionId: string
+    actor: ReviewActor
+    actorKind?: 'user' | 'system'
+    maxTasks?: number
+  }
+): Promise<AutoPublishRevisionResult> {
+  const revCtx = await findCampaignRevisionContext(sql, input.revisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  if (revCtx.publicVisibility !== 'public') {
+    throw new AutoPublishPreconditionError(
+      `store source ${revCtx.storeName} (${revCtx.storeCode}) is hidden; set visibility to public before publishing`
+    )
+  }
+  if (revCtx.runMode === 'disabled' || revCtx.runMode === 'suspended') {
+    throw new AutoPublishPreconditionError(
+      `store source ${revCtx.storeName} (${revCtx.storeCode}) is ${revCtx.runMode}; enable it before publishing`
+    )
+  }
+
+  const actorKind = input.actorKind ?? 'user'
+  let budget = Math.max(1, Math.min(200, input.maxTasks ?? 100))
+  let publishedCount = 0
+  let autoSplitCount = 0
+  let validityBackfilledCount = 0
+  let heldCount = 0
+  let batchId: string | null = null
+  let revisionCompleted = revCtx.coverageState === 'complete'
+
+  if (!revisionCompleted) {
+    // 1. Validity backfill
+    const bestValidity = await findBestRevisionValidityWindow(sql, input.revisionId)
+    if (bestValidity !== null) {
+      const missingValidityOffers = await listPendingMissingValidityOffersForRevision(
+        sql,
+        input.revisionId
+      )
+      if (missingValidityOffers.length > 0) {
+        await sql.begin((tx) =>
+          withTenant(tx, input.actor, async (tx2) => {
+            for (const row of missingValidityOffers) {
+              const updated = await updatePendingOfferVersionFields(tx2, {
+                offerVersionId: row.offerVersionId,
+                validDuring: {
+                  lower: bestValidity.validFrom,
+                  upper: addOneDayIso(bestValidity.validUntilInclusive),
+                },
+              })
+              if (updated) {
+                validityBackfilledCount += 1
+              }
+            }
+            await insertAuditEvent(tx2, {
+              action: 'review.auto_publish_validity_backfill',
+              actorKind,
+              subjectType: 'campaign_revision',
+              subjectId: input.revisionId,
+              requestId: input.actor.requestId,
+              after: {
+                source: bestValidity.source,
+                validFrom: bestValidity.validFrom,
+                validUntilInclusive: bestValidity.validUntilInclusive,
+                backfilledCount: validityBackfilledCount,
+              },
+            })
+          })
+        )
+      }
+    }
+
+    // 2. Safe auto-split backfill
+    const multiSizeCandidates = await listMultiSizeCanonicalizationCandidatesForRevision(
+      sql,
+      input.revisionId
+    )
+    for (const cand of multiSizeCandidates) {
+      if (budget <= 0) break
+      const isSafe = isSafeToAutoSplit(cand.canonicalization, {
+        reasonCode: cand.sourceTileReasonCode,
+        warnings: cand.validatorWarnings,
+        rawName: cand.rawName,
+        notes: cand.itemNotes,
+      })
+      if (!isSafe) continue
+      const splitRes = await sql.begin((tx) =>
+        withTenant(tx, input.actor, (tx2) =>
+          executeSafeSplitForTileTx(tx2, {
+            tileId: cand.sourceTileId,
+            suggestedSplitSkus: cand.canonicalization.suggestedSplitSkus,
+            actor: input.actor,
+            actorKind,
+            fallbackValidFrom: bestValidity?.validFrom ?? null,
+            fallbackValidUntilInclusive: bestValidity?.validUntilInclusive ?? null,
+          })
+        )
+      )
+      if (splitRes !== null) {
+        autoSplitCount += 1
+        budget -= 1
+      }
+    }
+
+    // 3 & 4a. Process open extraction tasks
+    const extractionTasks = await queryAdminQueueTasks(sql, {
+      queue: 'extraction',
+      state: 'open',
+      revisionId: input.revisionId,
+      limit: Math.min(200, budget),
+    })
+    for (const task of extractionTasks) {
+      if (budget <= 0) break
+      if (task.subjectType !== 'source_tile') {
+        heldCount += 1
+        continue
+      }
+      try {
+        const [tile, pendingOffer] = await Promise.all([
+          findSourceTileById(sql, task.subjectId),
+          findLatestPendingOfferVersionForTile(sql, task.subjectId),
+        ])
+        if (tile === null) {
+          heldCount += 1
+          continue
+        }
+        const extItem = await findExtractionItemByPageAndTile(sql, {
+          campaignPageId: tile.pageId,
+          tileNo: tile.tileNo,
+        })
+        const canon = extItem
+          ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id)
+          : null
+
+        const blocker = detectHardBlockerForTile({
+          tileReasonCode: tile.reasonCode,
+          validatorWarnings: extItem?.validatorWarnings ?? [],
+          identityDisposition: extItem?.identityDisposition ?? null,
+          isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
+          isSplitChild: false,
+          prices: pendingOffer?.prices ?? [],
+          validFrom: pendingOffer?.validFrom ?? null,
+          validUntilInclusive: pendingOffer?.validUntilInclusive ?? null,
+        })
+
+        if (blocker !== null) {
+          await decideExtractionTask(sql, {
+            taskId: task.id,
+            actor: input.actor,
+            body: {
+              decision: 'reject_tile',
+              expectedVersion: task.version,
+              reasonCode: blocker,
+              notes: 'auto-publish safety floor',
+            },
+          })
+          heldCount += 1
+        } else {
+          await decideExtractionTask(sql, {
+            taskId: task.id,
+            actor: input.actor,
+            body: {
+              decision: 'accept_tile',
+              expectedVersion: task.version,
+            },
+          })
+        }
+        budget -= 1
+      } catch (err) {
+        if (isExtractionBulkConflict(err)) {
+          heldCount += 1
+        } else {
+          throw err
+        }
+      }
+    }
+
+    // 4b. Process open identity tasks
+    if (budget > 0) {
+      const identityTasks = await queryAdminQueueTasks(sql, {
+        queue: 'identity',
+        state: 'open',
+        revisionId: input.revisionId,
+        limit: Math.min(200, budget),
+      })
+      for (const task of identityTasks) {
+        if (budget <= 0) break
+        try {
+          const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
+          if (detail.offer === null || detail.offer.state !== 'pending_review') {
+            heldCount += 1
+            continue
+          }
+          const isSplitChild = detail.task.subjectType === 'offer_version'
+          const blocker = detectHardBlockerForTile({
+            tileReasonCode: detail.sourceTile?.reasonCode ?? null,
+            validatorWarnings: detail.extractionItem?.validatorWarnings ?? [],
+            identityDisposition: detail.extractionItem?.identityDisposition ?? null,
+            isMultiSizeBundle: detail.canonicalization?.isMultiSizeBundle ?? false,
+            isSplitChild,
+            prices: detail.offer.prices,
+            validFrom: detail.offer.validFrom,
+            validUntilInclusive: detail.offer.validUntilInclusive,
+          })
+          if (blocker !== null) {
+            await decideIdentityTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'reject_identity',
+                expectedVersion: detail.task.version,
+                reasonCode: blocker,
+                notes: 'auto-publish safety floor',
+              },
+            })
+            heldCount += 1
+            budget -= 1
+            continue
+          }
+
+          const top = detail.identityCandidates[0]
+          if (
+            top &&
+            top.approved &&
+            top.blockingPassed &&
+            (top.trgmSimilarity >= 0.92 || (top.aliasSimilarity ?? 0) >= 0.92)
+          ) {
+            try {
+              await decideIdentityTask(sql, {
+                taskId: task.id,
+                actor: input.actor,
+                body: {
+                  decision: 'attach_existing_product',
+                  expectedVersion: detail.task.version,
+                  productId: top.productId,
+                  createAlias: true,
+                },
+              })
+            } catch (aliasErr) {
+              if (aliasErr instanceof AliasConflictError) {
+                await decideIdentityTask(sql, {
+                  taskId: task.id,
+                  actor: input.actor,
+                  body: {
+                    decision: 'attach_existing_product',
+                    expectedVersion: detail.task.version,
+                    productId: top.productId,
+                    createAlias: false,
+                  },
+                })
+              } else {
+                throw aliasErr
+              }
+            }
+            budget -= 1
+            continue
+          }
+
+          const split = detail.splitLineItem
+          const canon = detail.canonicalization
+          const ext = detail.extractionItem
+          const name = (
+            split?.name ??
+            canon?.name ??
+            ext?.normalizedName ??
+            ext?.rawName ??
+            ''
+          ).trim()
+          if (!name) {
+            await decideIdentityTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'reject_identity',
+                expectedVersion: detail.task.version,
+                reasonCode: 'missing_product_name',
+                notes: 'auto-publish safety floor',
+              },
+            })
+            heldCount += 1
+            budget -= 1
+            continue
+          }
+
+          const brand =
+            (
+              split?.brand ??
+              canon?.brand ??
+              ext?.normalizedBrand ??
+              ext?.rawBrand ??
+              null
+            )?.trim() || null
+          const sizeValue = split?.sizeValue ?? canon?.sizeValue ?? ext?.sizeValue ?? null
+          const sizeUnit = split?.sizeUnit ?? canon?.sizeUnit ?? ext?.sizeUnit ?? null
+          const packCount = split?.packCount ?? canon?.packCount ?? ext?.packCount ?? 1
+          const sizeLabel =
+            split?.sizeRaw?.trim() ||
+            canon?.sizeLabel?.trim() ||
+            ext?.sizeRaw?.trim() ||
+            formatCanonicalSizeLabel(sizeValue, sizeUnit, packCount)
+          const packLabel =
+            split?.packLabel?.trim() || canon?.packLabel?.trim() || ext?.packLabel?.trim() || null
+          const form = split?.form?.trim() || canon?.form?.trim() || ext?.form?.trim() || null
+          const variant =
+            split?.variant?.trim() || canon?.variant?.trim() || ext?.variant?.trim() || null
+
+          const pendingImages = detail.imageCandidates.filter((c) => c.status === 'pending')
+          const selectedImageCandidateId = pendingImages.find(
+            (c) =>
+              c.brandMatchStatus === 'matched' || c.brandMatchStatus === 'unbranded_illustrative'
+          )?.id
+
+          const suggestedSlug = detail.categorySuggestion?.suggestedSlug?.trim() || null
+          const categoryDecision: IdentityInlineCategoryDecision = suggestedSlug
+            ? { action: 'accept_suggested', categorySlug: suggestedSlug }
+            : { action: 'leave_uncategorized' }
+
+          const productPayload = {
+            name,
+            brand,
+            sizeValue,
+            sizeUnit,
+            sizeLabel,
+            packCount,
+            packLabel,
+            form,
+            variant,
+          }
+
+          try {
+            await decideIdentityTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'create_and_approve_product',
+                expectedVersion: detail.task.version,
+                product: productPayload,
+                createAlias: true,
+                ...(selectedImageCandidateId ? { selectedImageCandidateId } : {}),
+                categoryDecision,
+              },
+            })
+          } catch (catErr) {
+            if (catErr instanceof InvalidCategorySlugError) {
+              await decideIdentityTask(sql, {
+                taskId: task.id,
+                actor: input.actor,
+                body: {
+                  decision: 'create_and_approve_product',
+                  expectedVersion: detail.task.version,
+                  product: productPayload,
+                  createAlias: true,
+                  ...(selectedImageCandidateId ? { selectedImageCandidateId } : {}),
+                  categoryDecision: { action: 'leave_uncategorized' },
+                },
+              })
+            } else {
+              throw catErr
+            }
+          }
+          budget -= 1
+        } catch (err) {
+          if (err instanceof AcceptanceIncompleteError) {
+            heldCount += 1
+          } else if (isIdentityBulkConflict(err)) {
+            heldCount += 1
+          } else {
+            throw err
+          }
+        }
+      }
+    }
+
+    // 4c. Process open category tasks
+    if (budget > 0) {
+      const categoryTasks = await queryAdminQueueTasks(sql, {
+        queue: 'category',
+        state: 'open',
+        revisionId: input.revisionId,
+        limit: Math.min(200, budget),
+      })
+      for (const task of categoryTasks) {
+        if (budget <= 0) break
+        try {
+          const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
+          if (detail.product === null) {
+            heldCount += 1
+            continue
+          }
+          if (detail.categorySuggestion?.suggestedSlug) {
+            await decideCategoryTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'set_category',
+                categorySlug: detail.categorySuggestion.suggestedSlug,
+                expectedVersion: detail.task.version,
+              },
+            })
+          } else {
+            await decideCategoryTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'leave_uncategorized',
+                expectedVersion: detail.task.version,
+              },
+            })
+          }
+          budget -= 1
+        } catch (err) {
+          if (isCategoryBulkConflict(err)) {
+            heldCount += 1
+          } else {
+            throw err
+          }
+        }
+      }
+    }
+  }
+
+  const openCounts = await queryOpenReviewQueueCountsByRevision(sql, input.revisionId)
+  const remainingCount = openCounts.extraction + openCounts.identity + openCounts.category
+
+  // 5. Complete revision & atomically publish newly accepted offers
+  if (remainingCount === 0) {
+    if (!revisionCompleted) {
+      const latestRev = await getCampaignRevision(sql, input.revisionId)
+      if (latestRev !== null && latestRev.coverageState !== 'complete') {
+        await completeCampaignRevisionAdmin(sql, {
+          revisionId: input.revisionId,
+          expectedVersion: latestRev.version,
+          actor: input.actor,
+        })
+        revisionCompleted = true
+      } else if (latestRev?.coverageState === 'complete') {
+        revisionCompleted = true
+      }
+    }
+
+    const unpublishedItems = await findAcceptedOfferItemsNotLiveForRevision(sql, input.revisionId)
+    if (unpublishedItems.length > 0) {
+      const freshCtx = await findCampaignRevisionContext(sql, input.revisionId)
+      if (freshCtx === null) {
+        throw new CampaignRevisionNotFoundError(input.revisionId)
+      }
+      if (freshCtx.publicVisibility !== 'public') {
+        throw new AutoPublishPreconditionError(
+          `store source ${freshCtx.storeName} (${freshCtx.storeCode}) is hidden; set visibility to public before publishing`
+        )
+      }
+      if (freshCtx.runMode === 'disabled' || freshCtx.runMode === 'suspended') {
+        throw new AutoPublishPreconditionError(
+          `store source ${freshCtx.storeName} (${freshCtx.storeCode}) is ${freshCtx.runMode}; enable it before publishing`
+        )
+      }
+
+      const newBatchId = newId()
+      await sql.begin((tx) =>
+        withTenant(tx, input.actor, async (tx2) => {
+          const { manifestHashHex } = await insertPublicationBatch(tx2, {
+            id: newBatchId,
+            manifest: unpublishedItems,
+          })
+          const approved = await approvePublicationBatchTx(tx2, {
+            batchId: newBatchId,
+            approvedBy: input.actor.userId,
+            expectedVersion: 1,
+          })
+          if (!approved) {
+            throw new BatchVersionConflictError(newBatchId, 1)
+          }
+          const committed = await commitPublicationBatchTx(tx2, {
+            batchId: newBatchId,
+            expectedManifestHashHex: manifestHashHex,
+          })
+          publishedCount = committed.published.length
+          batchId = committed.batchId
+
+          const pubTaskId = newId()
+          await insertReviewTask(tx2, {
+            id: pubTaskId,
+            queue: 'publication',
+            subjectType: 'publication_batch',
+            subjectId: newBatchId,
+            createdBy: input.actor.userId,
+          })
+          await closeReviewTask(tx2, { taskId: pubTaskId, expectedVersion: 1 })
+          await insertReviewDecision(tx2, {
+            id: newId(),
+            taskId: pubTaskId,
+            decision: 'auto_publish_batch',
+            actorUserId: input.actor.userId,
+            expectedVersion: 1,
+            before: { state: 'draft' },
+            after: { state: 'published', publishedCount, batchId: newBatchId },
+          })
+        })
+      )
+    }
+  }
+
+  const result: AutoPublishRevisionResult = {
+    revisionId: input.revisionId,
+    publishedCount,
+    autoSplitCount,
+    validityBackfilledCount,
+    heldCount,
+    remainingCount,
+    batchId,
+    revisionCompleted,
+  }
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      await insertAuditEvent(tx2, {
+        action: 'review.revision_auto_publish',
+        actorKind,
+        subjectType: 'campaign_revision',
+        subjectId: input.revisionId,
+        requestId: input.actor.requestId,
+        after: result,
+      })
+    })
+  )
+
+  return result
+}
+
+export async function autoPublishRevisionIdempotent(
+  sql: AdminSql,
+  input: {
+    idempotencyKey: string
+    route: string
+    requestBody: unknown
+    revisionId: string
+    actor: ReviewActor
+    maxTasks?: number
+  }
+): Promise<{ status: number; body: AutoPublishRevisionResult }> {
+  const requestHash = Buffer.from(
+    sha256Hex(input.route + '\n' + canonicalJson(input.requestBody)),
+    'hex'
+  )
+  const requestHashHex = requestHash.toString('hex')
+
+  const prior = await findIngestRequest(sql, {
+    clientId: CLIENT_ID_PIPELINE,
+    idempotencyKey: input.idempotencyKey,
+  })
+  if (prior !== null) {
+    if (!digestsEqual(prior.requestHashHex, requestHashHex)) {
+      throw new IdempotencyConflictError(input.idempotencyKey)
+    }
+    return {
+      status: prior.responseStatus,
+      body: prior.responseBody as AutoPublishRevisionResult,
+    }
+  }
+
+  const body = await autoPublishRevision(sql, {
+    revisionId: input.revisionId,
+    actor: input.actor,
+    actorKind: 'system',
+    maxTasks: input.maxTasks,
+  })
+
+  try {
+    await sql.begin(async (tx) => {
+      await insertIngestRequest(tx, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+        route: input.route,
+        body: input.requestBody,
+        responseStatus: 200,
+        responseBody: body,
+        runId: null,
+      })
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      const stored = await findIngestRequest(sql, {
+        clientId: CLIENT_ID_PIPELINE,
+        idempotencyKey: input.idempotencyKey,
+      })
+      if (stored !== null) {
+        if (!digestsEqual(stored.requestHashHex, requestHashHex)) {
+          throw new IdempotencyConflictError(input.idempotencyKey)
+        }
+        return {
+          status: stored.responseStatus,
+          body: stored.responseBody as AutoPublishRevisionResult,
+        }
+      }
+    }
+    throw error
+  }
+
+  return { status: 200, body }
+}
+
+export async function listLiveOffersAdmin(
+  sql: AdminSql,
+  input: {
+    q?: string
+    storeSourceId?: string
+    hasOpenReports?: boolean
+    page?: number
+    limit?: number
+  }
+): Promise<{ items: AdminLiveOfferRow[]; total: number; page: number; limit: number }> {
+  return listLiveOffersForAdmin(sql, input)
+}
+
+export interface EditLiveOfferInput {
+  prices?: PriceEditInput[]
+  validFrom?: string
+  validUntilInclusive?: string
+  pwpMinSpendIdr?: number | null
+  promoLabels?: string[]
+  paymentOrChannelCondition?: string | null
+  regionalNote?: string | null
+  memberRequired?: boolean
+  originalPrice?: { amountIdr: number; referenceBasis?: ReferenceBasis } | null
+}
+
+/**
+ * Post-publish live offer edit: atomically creates offer_seq + 1 with updated
+ * values, supersedes the previous accepted version, accepts the new version,
+ * and commits a 1-item publication batch swapping the live pointer.
+ */
+export async function editLiveOfferAdmin(
+  sql: AdminSql,
+  input: {
+    offerId: string
+    actor: ReviewActor
+    body: EditLiveOfferInput
+  }
+): Promise<{
+  offerId: string
+  previousOfferVersionId: string
+  offerVersionId: string
+  offerSeq: number
+  batchId: string
+}> {
+  const { body } = input
+  let previousOfferVersionId = ''
+  let newOfferVersionId = ''
+  let newSeq = 0
+  let batchId = ''
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const livePtr = await getLiveOfferPointer(tx2, input.offerId)
+      if (livePtr === null) {
+        throw new OfferNotFoundError(input.offerId)
+      }
+      previousOfferVersionId = livePtr.offerVersionId
+      const current = await findOfferVersionDetail(tx2, livePtr.offerVersionId)
+      if (current === null) {
+        throw new OfferNotFoundError(input.offerId)
+      }
+
+      const nextPrices: PriceEditInput[] =
+        body.prices !== undefined
+          ? body.prices
+          : current.prices.map((p) => ({
+              basis: p.basis,
+              amountIdr: p.amount,
+              perUnitBasis: p.perUnitBasis,
+            }))
+      if (nextPrices.length === 0) {
+        throw new InvalidAdminInputError('prices must contain at least one price')
+      }
+
+      const hasDateEdit = body.validFrom !== undefined || body.validUntilInclusive !== undefined
+      const nextValidDuring = hasDateEdit
+        ? resolveValidDuringForEdit(
+            body.validFrom,
+            body.validUntilInclusive,
+            current.validFrom,
+            current.validUntilInclusive
+          )
+        : current.validFrom && current.validUntilInclusive
+          ? { lower: current.validFrom, upper: addOneDayIso(current.validUntilInclusive) }
+          : null
+
+      if (nextValidDuring === null) {
+        throw new InvalidAdminInputError('validFrom and validUntilInclusive are required')
+      }
+
+      const nextReferenceBasis =
+        body.originalPrice !== undefined
+          ? body.originalPrice === null
+            ? null
+            : (body.originalPrice.referenceBasis ?? 'printed_original')
+          : current.referenceBasis
+      const nextReferenceAmount =
+        body.originalPrice !== undefined
+          ? body.originalPrice === null
+            ? null
+            : body.originalPrice.amountIdr
+          : current.referenceAmount
+      const nextPwpMinSpendIdr =
+        body.pwpMinSpendIdr !== undefined ? body.pwpMinSpendIdr : current.pwpMinSpendIdr
+
+      newSeq = await nextOfferSeq(tx2, input.offerId)
+      newOfferVersionId = newId()
+
+      await insertOfferVersion(tx2, {
+        id: newOfferVersionId,
+        offerId: input.offerId,
+        offerSeq: newSeq,
+        campaignRevisionId: current.campaignRevisionId,
+        productId: current.productId,
+        validDuring: nextValidDuring,
+        memberRequired:
+          body.memberRequired !== undefined ? body.memberRequired : current.memberRequired,
+        multiBuyQuantity: current.multiBuyQuantity,
+        multiBuyTotal: current.multiBuyTotal,
+        quantityLimit: current.quantityLimit,
+        referenceBasis: nextReferenceBasis,
+        referenceAmount: nextReferenceAmount,
+        promoLabels: body.promoLabels !== undefined ? body.promoLabels : current.promoLabels,
+        multiBuy: current.multiBuy,
+        paymentOrChannelCondition:
+          body.paymentOrChannelCondition !== undefined
+            ? body.paymentOrChannelCondition
+            : current.paymentOrChannelCondition,
+        regionalNote: body.regionalNote !== undefined ? body.regionalNote : current.regionalNote,
+        quantityLimitDetail: current.quantityLimitDetail,
+        pwpMinSpendIdr: nextPwpMinSpendIdr,
+      })
+
+      const seenBases = new Set<PriceBasis>()
+      for (const p of nextPrices) {
+        if (seenBases.has(p.basis)) continue
+        seenBases.add(p.basis)
+        await insertOfferVersionPrice(tx2, {
+          offerVersionId: newOfferVersionId,
+          basis: p.basis,
+          amount: p.amountIdr,
+          perUnitBasis: p.perUnitBasis ?? null,
+        })
+      }
+      for (const rId of current.regionIds) {
+        await insertOfferVersionRegion(tx2, {
+          offerVersionId: newOfferVersionId,
+          retailerRegionId: rId,
+        })
+      }
+      for (const sha of current.evidenceSha256s) {
+        await insertOfferVersionEvidence(tx2, {
+          offerVersionId: newOfferVersionId,
+          sha256: sha,
+        })
+      }
+
+      await submitOfferVersionForReview(tx2, {
+        offerVersionId: newOfferVersionId,
+        expectedVersion: 1,
+      })
+
+      // Supersede prior accepted version BEFORE accepting offer_seq + 1 to satisfy
+      // unique partial index offer_versions_one_accepted and offer_versions_guard().
+      await supersedeOfferVersionTx(tx2, {
+        offerVersionId: previousOfferVersionId,
+        decidedAt: new Date(),
+      })
+
+      await acceptOfferVersion(tx2, {
+        offerVersionId: newOfferVersionId,
+        decidedBy: input.actor.userId,
+      })
+
+      const newBatchId = newId()
+      const manifest: PublicationItem[] = [
+        { offerId: input.offerId, offerVersionId: newOfferVersionId, action: 'publish' },
+      ]
+      const { manifestHashHex } = await insertPublicationBatch(tx2, {
+        id: newBatchId,
+        manifest,
+      })
+      const approved = await approvePublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        approvedBy: input.actor.userId,
+        expectedVersion: 1,
+      })
+      if (!approved) {
+        throw new BatchVersionConflictError(newBatchId, 1)
+      }
+      const committed = await commitPublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        expectedManifestHashHex: manifestHashHex,
+      })
+      batchId = committed.batchId
+
+      await insertAuditEvent(tx2, {
+        action: 'offer.live_edited',
+        subjectType: 'offer',
+        subjectId: input.offerId,
+        requestId: input.actor.requestId,
+        before: { offerVersionId: previousOfferVersionId, offerSeq: current.offerSeq },
+        after: { offerVersionId: newOfferVersionId, offerSeq: newSeq, batchId },
+      })
+    })
+  )
+
+  return {
+    offerId: input.offerId,
+    previousOfferVersionId,
+    offerVersionId: newOfferVersionId,
+    offerSeq: newSeq,
+    batchId,
+  }
+}
+
+/**
+ * Post-publish live offer hide: atomically commits a 1-item withdraw
+ * publication batch via commitPublicationBatchTx and records an audit event.
+ */
+export async function hideLiveOfferAdmin(
+  sql: AdminSql,
+  input: { offerId: string; actor: ReviewActor; notes?: string }
+): Promise<{ offerId: string; batchId: string; withdrawn: true }> {
+  let batchId = ''
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const newBatchId = newId()
+      const manifest: PublicationItem[] = [
+        { offerId: input.offerId, offerVersionId: null, action: 'withdraw' },
+      ]
+      const { manifestHashHex } = await insertPublicationBatch(tx2, {
+        id: newBatchId,
+        manifest,
+      })
+      const approved = await approvePublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        approvedBy: input.actor.userId,
+        expectedVersion: 1,
+      })
+      if (!approved) {
+        throw new BatchVersionConflictError(newBatchId, 1)
+      }
+      const committed = await commitPublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        expectedManifestHashHex: manifestHashHex,
+      })
+      batchId = committed.batchId
+
+      await insertAuditEvent(tx2, {
+        action: 'offer.live_hidden',
+        subjectType: 'offer',
+        subjectId: input.offerId,
+        requestId: input.actor.requestId,
+        after: { batchId, notes: input.notes ?? null },
+      })
+    })
+  )
+
+  return { offerId: input.offerId, batchId, withdrawn: true }
 }

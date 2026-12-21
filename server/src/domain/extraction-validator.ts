@@ -37,11 +37,17 @@ export interface ExtractedMultiBuy {
   literalText: string
 }
 
+export interface ExtractedPwp {
+  minSpendIdr: number | null
+  literalText: string
+}
+
 export interface ExtractedPromoConditions {
   promoLabels: string[]
   multiBuy: ExtractedMultiBuy | null
   paymentOrChannelCondition: string | null
   regionalNote: string | null
+  pwp?: ExtractedPwp | null
 }
 
 export interface ExtractedQuantityLimit {
@@ -141,6 +147,24 @@ export interface ValidatedTileResult {
   shelfPriceIdr: number | null
   memberPriceIdr: number | null
   originalPriceIdr: number | null
+  pwpMinSpendIdr: number | null
+}
+
+export interface AutoSplitCanonicalizationInput {
+  isMultiSizeBundle: boolean
+  suggestedSplitSkus: Array<{
+    name: string
+    shelfPriceIdr: number | null
+    memberPriceIdr: number | null
+  }>
+  notes: string | null
+}
+
+export interface AutoSplitTileContextInput {
+  reasonCode?: string | null
+  warnings?: string[]
+  rawName?: string | null
+  notes?: string | null
 }
 
 export const MIN_EXTRACTED_IDR = 100
@@ -148,6 +172,9 @@ export const MAX_EXTRACTED_IDR = 50_000_000
 
 const HARGA_MULAI_RE = /harga\s+mulai/i
 const MEMBER_CUE_RE = /member|my\s*super\s*indo|aplikasi|app|poin/i
+const PWP_CUE_RE = /\b(pwp|tebus\s+murah|purchase\s+with\s+purchase)\b/i
+const PWP_MIN_SPEND_RE = /min(?:imal)?\.?\s*belanja\s*rp\.?\s*([\d.]+)/i
+const UNSAFE_SPLIT_NOTE_RE = /\b(missing_counts_verify_brochure|harga_mulai_unresolved_variant)\b/i
 const DISCRETE_CONTAINER_RE = /\b(PCS|PCK|BOX|BTL|PCH|KLG|BAG|TPK|TUB|PACK|SACHET)\b/i
 const WEIGHT_PER_UNIT_BASIS_RE = /(?:100\s*gr?|kg|gram|\bg\b)/i
 const EXACT_100G_RAW_RE = /^100\s*gr?$/i
@@ -348,6 +375,16 @@ function validateTileSchema(tile: unknown, index: number): string | null {
       return `pricedTiles[${index}].promoConditions.multiBuy is malformed`
     }
   }
+  if (tile.promoConditions.pwp !== undefined && tile.promoConditions.pwp !== null) {
+    const pwp = tile.promoConditions.pwp
+    if (
+      !isPlainObject(pwp) ||
+      (pwp.minSpendIdr !== null && typeof pwp.minSpendIdr !== 'number') ||
+      !isNonEmptyString(pwp.literalText)
+    ) {
+      return `pricedTiles[${index}].promoConditions.pwp is malformed`
+    }
+  }
   if (tile.quantityLimit !== null) {
     const ql = tile.quantityLimit
     if (
@@ -514,6 +551,71 @@ export function resolveValidDates(
   return null
 }
 
+function parsePwpFromText(text: string): number | null {
+  const match = PWP_MIN_SPEND_RE.exec(text)
+  if (!match || !match[1]) return null
+  const digits = match[1].replace(/\./g, '')
+  if (!/^\d+$/.test(digits)) return null
+  const parsed = Number(digits)
+  return isValidIdrAmount(parsed) ? parsed : null
+}
+
+function extractPwpInfo(tile: ExtractedPricedTile): {
+  isPwp: boolean
+  minSpendIdr: number | null
+} {
+  const pwpObj = tile.promoConditions.pwp ?? null
+  const labelHit = tile.promoConditions.promoLabels.some((l) => PWP_CUE_RE.test(l))
+  const channelText = tile.promoConditions.paymentOrChannelCondition
+  const channelHit = channelText !== null && PWP_CUE_RE.test(channelText)
+  const isPwp = pwpObj !== null || labelHit || channelHit
+
+  if (!isPwp) {
+    return { isPwp: false, minSpendIdr: null }
+  }
+
+  if (pwpObj !== null && pwpObj.minSpendIdr !== null && isValidIdrAmount(pwpObj.minSpendIdr)) {
+    return { isPwp: true, minSpendIdr: pwpObj.minSpendIdr }
+  }
+
+  const candidateTexts: string[] = []
+  if (pwpObj !== null) candidateTexts.push(pwpObj.literalText)
+  if (channelText !== null) candidateTexts.push(channelText)
+  for (const label of tile.promoConditions.promoLabels) candidateTexts.push(label)
+
+  for (const txt of candidateTexts) {
+    const parsed = parsePwpFromText(txt)
+    if (parsed !== null) {
+      return { isPwp: true, minSpendIdr: parsed }
+    }
+  }
+
+  return { isPwp: true, minSpendIdr: null }
+}
+
+/**
+ * Pure guard deciding whether a canonicalized multi-size bundle tile has
+ * concrete, explicitly priced child SKUs safe for automatic splitting.
+ */
+export function isSafeToAutoSplit(
+  canonicalization: AutoSplitCanonicalizationInput,
+  tileContext: AutoSplitTileContextInput = {}
+): boolean {
+  if (!canonicalization.isMultiSizeBundle) return false
+  if (canonicalization.suggestedSplitSkus.length < 2) return false
+  if (tileContext.reasonCode === 'harga_mulai_unresolved_variant') return false
+  if (tileContext.warnings?.includes('harga_mulai_unresolved_variant')) return false
+  if (tileContext.rawName && HARGA_MULAI_RE.test(tileContext.rawName)) return false
+  if (canonicalization.notes && UNSAFE_SPLIT_NOTE_RE.test(canonicalization.notes)) return false
+  if (tileContext.notes && UNSAFE_SPLIT_NOTE_RE.test(tileContext.notes)) return false
+  for (const sku of canonicalization.suggestedSplitSkus) {
+    if (sku.shelfPriceIdr !== null && !isValidIdrAmount(sku.shelfPriceIdr)) return false
+    if (sku.memberPriceIdr !== null && !isValidIdrAmount(sku.memberPriceIdr)) return false
+    if (sku.shelfPriceIdr === null && sku.memberPriceIdr === null) return false
+  }
+  return true
+}
+
 /**
  * Pure tile validator enforcing Gate C2 edge-case guards (`V-HARGA-MULAI`,
  * `V-MEMBER-CUE`, `V-UNIT-BASIS-CONFLICT`), IDR bounds, original-price checks,
@@ -550,6 +652,7 @@ export function validateExtractedTile(
   const memberRoles = tile.priceRoles.filter((r) => r.basis === 'member')
   const hasShelf = shelfRoles.length > 0
   const hasMember = memberRoles.length > 0 || tile.memberPrice !== null
+  const pwpInfo = extractPwpInfo(tile)
 
   const shelfPriceIdr = shelfRoles[0] ? toSafeNonNegativeInt32(shelfRoles[0].amountIdr) : null
   const memberPriceIdr = memberRoles[0]
@@ -572,7 +675,8 @@ export function validateExtractedTile(
     forceQuarantine('harga_mulai_unresolved_variant')
   }
 
-  // 2. V-MEMBER-CUE
+  // 2. V-MEMBER-CUE (PWP / Tebus Murah promos mentioning app/My Super Indo do
+  // not falsely trigger member_basis_unverified when a shelf price is present).
   const memberTexts = [
     ...memberRoles.map((r) => r.literalPriceText),
     ...(tile.memberPrice ? [tile.memberPrice.literalPriceText] : []),
@@ -583,6 +687,7 @@ export function validateExtractedTile(
   const shelfWithMemberChannelCue =
     !hasMember &&
     hasShelf &&
+    !pwpInfo.isPwp &&
     tile.promoConditions.paymentOrChannelCondition !== null &&
     MEMBER_CUE_RE.test(tile.promoConditions.paymentOrChannelCondition)
   if (memberCueFailed || shelfWithMemberChannelCue) {
@@ -719,5 +824,6 @@ export function validateExtractedTile(
     shelfPriceIdr,
     memberPriceIdr,
     originalPriceIdr,
+    pwpMinSpendIdr: pwpInfo.minSpendIdr,
   }
 }

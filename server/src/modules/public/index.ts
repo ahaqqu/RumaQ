@@ -12,6 +12,7 @@ import {
   queryPublicOffers,
   type PublicationSql,
 } from '../../core/publication'
+import { OfferNotFoundForReportError, createPublicOfferIssueReport } from '../../core/reports'
 import type { ReadinessReport } from '../../platform/db/migrate'
 import { noStoreJson } from '../../platform/http'
 import { respondCachedJson } from './cache'
@@ -23,6 +24,7 @@ import {
   idPathParamSchema,
   metaQuerySchema,
   notFoundErrorSchema,
+  offerIdParamSchema,
   offersQuerySchema,
   productDetailQuerySchema,
   publicCampaignDetailResponseSchema,
@@ -31,6 +33,8 @@ import {
   publicMetaResponseSchema,
   publicOffersResponseSchema,
   publicProductDetailResponseSchema,
+  reportOfferIssueBodySchema,
+  reportOfferIssueResponseSchema,
 } from './schemas'
 
 function formatIssuePath(
@@ -383,6 +387,59 @@ export function publicRoutes({
         return noStoreJson(c, { error: 'not_found' }, 404)
       }
       return respondCachedJson(c, envelope)
+    }
+  )
+
+  app.post(
+    '/api/v1/offers/:offerId/report',
+    describeRoute({
+      description:
+        'Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes client IP with SHA-256.',
+      responses: {
+        201: {
+          description: 'Offer issue report recorded.',
+          content: {
+            'application/json': { schema: resolver(reportOfferIssueResponseSchema) },
+          },
+        },
+        400: badRequestResponse('Invalid offerId or request body.'),
+        404: notFoundResponse('Offer not found.'),
+      },
+    }),
+    validator('param', offerIdParamSchema, validationHook),
+    validator('json', reportOfferIssueBodySchema, validationHook),
+    async (c) => {
+      const { offerId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      const clientIp =
+        c.req.header('cf-connecting-ip') ??
+        c.req.header('x-real-ip') ??
+        c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
+        'unknown'
+      try {
+        const report = await createPublicOfferIssueReport(requireSql(sql), {
+          offerId,
+          offerVersionId: body.offerVersionId ?? null,
+          reason: body.reason,
+          notes: body.notes ?? null,
+          clientIp,
+        })
+        return noStoreJson(
+          c,
+          {
+            reportId: report.id,
+            offerId: report.offerId,
+            status: 'open' as const,
+            createdAt: report.createdAt.toISOString(),
+          },
+          201
+        )
+      } catch (error) {
+        if (error instanceof OfferNotFoundForReportError) {
+          return noStoreJson(c, { error: 'not_found' }, 404)
+        }
+        throw error
+      }
     }
   )
 

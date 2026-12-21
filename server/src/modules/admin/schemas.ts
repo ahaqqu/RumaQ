@@ -581,6 +581,7 @@ export const reviewTaskDetailResponseSchema = v.object({
       paymentOrChannelCondition: v.nullable(v.string()),
       regionalNote: v.nullable(v.string()),
       quantityLimitDetail: v.unknown(),
+      pwpMinSpendIdr: v.optional(v.nullable(v.number())),
       version: v.number(),
       prices: v.array(
         v.object({
@@ -1036,4 +1037,185 @@ export const patchAdminProductResponseSchema = v.object({
     approvedAt: v.nullable(v.string()),
     version: v.number(),
   }),
+})
+
+// --- Auto-Publish, Live Offers, and Issue Reports (#961) ---
+
+export const offerIdParamSchema = v.object({
+  offerId: uuidSchema,
+})
+
+export const reportIdParamSchema = v.object({
+  reportId: uuidSchema,
+})
+
+export const autoPublishRevisionBodySchema = v.optional(
+  v.strictObject({
+    maxTasks: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200))),
+  })
+)
+
+export const autoPublishRevisionResponseSchema = v.object({
+  revisionId: v.string(),
+  publishedCount: v.number(),
+  autoSplitCount: v.number(),
+  validityBackfilledCount: v.number(),
+  heldCount: v.number(),
+  remainingCount: v.number(),
+  batchId: v.nullable(v.string()),
+  revisionCompleted: v.boolean(),
+})
+
+export const adminLiveOffersQuerySchema = v.object({
+  q: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  storeSourceId: v.optional(uuidSchema),
+  hasOpenReports: v.optional(v.picklist(['true', 'false'])),
+  page: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,5}$/))),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 100'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 100
+      }, 'limit must be between 1 and 100')
+    )
+  ),
+})
+
+export const adminLiveOfferRowSchema = v.object({
+  offerId: v.string(),
+  offerVersionId: v.string(),
+  publishedByBatchId: v.string(),
+  campaignId: v.string(),
+  campaignRevisionId: v.string(),
+  campaignTitle: v.string(),
+  storeSourceId: v.string(),
+  storeName: v.string(),
+  retailerName: v.string(),
+  productId: v.nullable(v.string()),
+  productName: v.nullable(v.string()),
+  productBrand: v.nullable(v.string()),
+  productSizeLabel: v.nullable(v.string()),
+  productCategorySlug: v.nullable(v.string()),
+  validFrom: v.nullable(v.string()),
+  validUntilInclusive: v.nullable(v.string()),
+  memberRequired: v.boolean(),
+  pwpMinSpendIdr: v.nullable(v.number()),
+  promoLabels: v.array(v.string()),
+  paymentOrChannelCondition: v.nullable(v.string()),
+  regionalNote: v.nullable(v.string()),
+  referenceBasis: v.nullable(v.string()),
+  referenceAmount: v.nullable(v.number()),
+  prices: v.array(
+    v.object({
+      basis: priceBasisSchema,
+      amount: v.number(),
+      perUnitBasis: v.nullable(v.string()),
+    })
+  ),
+  openReportCount: v.number(),
+  version: v.number(),
+  decidedAt: v.nullable(v.string()),
+})
+
+export const adminLiveOffersResponseSchema = v.object({
+  items: v.array(adminLiveOfferRowSchema),
+  total: v.number(),
+  page: v.number(),
+  limit: v.number(),
+})
+
+export const patchLiveOfferBodySchema = v.strictObject({
+  prices: v.optional(v.pipe(v.array(priceEditSchema), v.minLength(1), v.maxLength(2))),
+  validFrom: v.optional(strictDateSchema),
+  validUntilInclusive: v.optional(strictDateSchema),
+  pwpMinSpendIdr: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000_000)))
+  ),
+  promoLabels: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120)))),
+  paymentOrChannelCondition: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+  regionalNote: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+  memberRequired: v.optional(v.boolean()),
+  originalPrice: v.optional(v.nullable(originalPriceEditSchema)),
+})
+
+export const patchLiveOfferResponseSchema = v.object({
+  offerId: v.string(),
+  previousOfferVersionId: v.string(),
+  offerVersionId: v.string(),
+  offerSeq: v.number(),
+  batchId: v.string(),
+})
+
+export const hideLiveOfferBodySchema = v.optional(
+  v.strictObject({
+    notes: v.optional(v.pipe(v.string(), v.maxLength(500))),
+  })
+)
+
+export const hideLiveOfferResponseSchema = v.object({
+  offerId: v.string(),
+  batchId: v.string(),
+  withdrawn: v.literal(true),
+})
+
+export const adminReportsQuerySchema = v.object({
+  status: v.optional(v.picklist(['open', 'resolved', 'dismissed', 'all'])),
+  offerId: v.optional(uuidSchema),
+  page: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,5}$/))),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 100'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 100
+      }, 'limit must be between 1 and 100')
+    )
+  ),
+})
+
+export const adminOfferIssueReportSchema = v.object({
+  id: v.string(),
+  offerId: v.string(),
+  offerVersionId: v.nullable(v.string()),
+  reason: v.picklist([
+    'wrong_price',
+    'wrong_name',
+    'wrong_image',
+    'wrong_category',
+    'expired_or_unavailable',
+    'wrong_condition',
+    'other',
+  ]),
+  notes: v.nullable(v.string()),
+  reporterUserId: v.nullable(v.string()),
+  status: v.picklist(['open', 'resolved', 'dismissed']),
+  resolvedBy: v.nullable(v.string()),
+  resolvedAt: v.nullable(v.string()),
+  createdAt: v.string(),
+  productName: v.nullable(v.string()),
+  productBrand: v.nullable(v.string()),
+  storeName: v.nullable(v.string()),
+  campaignTitle: v.nullable(v.string()),
+})
+
+export const adminReportsResponseSchema = v.object({
+  items: v.array(adminOfferIssueReportSchema),
+  total: v.number(),
+  page: v.number(),
+  limit: v.number(),
+})
+
+export const resolveReportBodySchema = v.strictObject({
+  status: v.picklist(['resolved', 'dismissed']),
+})
+
+export const resolveReportResponseSchema = v.object({
+  id: v.string(),
+  offerId: v.string(),
+  status: v.picklist(['open', 'resolved', 'dismissed']),
+  resolvedBy: v.nullable(v.string()),
+  resolvedAt: v.nullable(v.string()),
 })

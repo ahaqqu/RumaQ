@@ -28,6 +28,9 @@ export {
   nextSourceLine,
   attachProductToOfferVersion,
   updatePendingOfferVersionFields,
+  supersedeOfferVersionTx,
+  listPendingMissingValidityOffersForRevision,
+  offerExists,
 } from './repository'
 export type {
   OffersSql,

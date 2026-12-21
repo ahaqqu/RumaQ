@@ -2,13 +2,19 @@ import type { Context } from 'hono'
 import { resolver } from 'hono-openapi'
 import {
   AliasConflictError,
+  AutoPublishPreconditionError,
   BatchVersionConflictError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
+  OfferNotFoundError,
   ProductNotFoundError,
   ProductNotResolvedError,
   RevisionAlreadyCompleteError,
 } from '../../core/admin'
+import {
+  OfferIssueReportAlreadyResolvedError,
+  OfferIssueReportNotFoundError,
+} from '../../core/reports'
 import {
   CampaignRevisionNotFoundError,
   CoverageIncompleteError,
@@ -123,6 +129,8 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof TaskNotFoundError ||
     error instanceof CampaignRevisionNotFoundError ||
     error instanceof BatchNotFoundError ||
+    error instanceof OfferNotFoundError ||
+    error instanceof OfferIssueReportNotFoundError ||
     error instanceof ProductNotFoundError ||
     error instanceof ProductNotFoundForCategoryError ||
     error instanceof ProductNotFoundForImageError ||
@@ -147,6 +155,8 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof IllegalRevisionStateError ||
     error instanceof CoverageIncompleteError ||
     error instanceof RevisionAlreadyCompleteError ||
+    error instanceof AutoPublishPreconditionError ||
+    error instanceof OfferIssueReportAlreadyResolvedError ||
     error instanceof BatchNotApprovedError ||
     error instanceof ManifestMismatchError ||
     error instanceof VersionNotAcceptableError ||

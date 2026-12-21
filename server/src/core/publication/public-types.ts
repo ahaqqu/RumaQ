@@ -62,6 +62,7 @@ export interface PublicOffer {
   quantityLimit: number | null
   referenceBasis: 'printed_original' | 'dated_prior_approved' | null
   referenceAmount: string | null
+  pwpMinSpendIdr: number | null
   prices: PublicPrice[]
   regionIds: string[]
   evidence: PublicEvidenceRef[]
@@ -282,6 +283,7 @@ export type RawHydratedOfferRow = {
   quantity_limit: number | null
   reference_basis: 'printed_original' | 'dated_prior_approved' | null
   reference_amount: string | null
+  pwp_min_spend_idr: string | number | null
   prices: Array<{ basis: 'shelf' | 'member'; amount: string }>
   region_ids: string[]
   evidence: Array<{

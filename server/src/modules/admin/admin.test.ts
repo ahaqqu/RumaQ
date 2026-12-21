@@ -2474,7 +2474,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
               memberPriceIdr: null,
             },
           ],
-          notes: null,
+          notes: 'missing_counts_verify_brochure',
         },
         {
           extractionItemId: itemByTile(7),
@@ -2917,5 +2917,455 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       select action from private.audit_events
       where action = 'product.recanonicalized' and subject_id = ${attachProdId}::uuid`
     expect(patchAuditRows).toHaveLength(1)
+  })
+
+  test('auto-publish backfills validity, auto-splits safe bundles, enforces hard safety floor, publishes atomically, and supports live edit/hide & report triage', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(0, 6)
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-af3-${tag}`,
+      revisionManifest: { source: 'autopub', pages: 1, tiles: 4 },
+      discoveredPages: 1,
+      discoveredTiles: 4,
+      title: `Katalog AutoPub ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9901),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/autopub-page-1',
+      attribution: 'Flyer',
+    })
+
+    // Tile 1: clean accepted tile with PWP promo (no false member_basis_unverified)
+    // Tile 2: clean tile with validDates null (should inherit campaign_revisions.valid_during)
+    // Tile 3: hard safety blocker (harga_mulai_unresolved_variant)
+    // Tile 4: multi-size bundle (canonicalized later with safe explicit prices + missing_counts note? no, safe!)
+    const ocrPayload = {
+      printedPageValidity: null,
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `Minyak Goreng PWP ${tag}`,
+            brand: 'Sania',
+            size: { raw: '2L', value: 2, unit: 'L' },
+            pack: 'Pouch',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 32900, literalPriceText: '32.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: ['Tebus Murah'],
+              multiBuy: null,
+              paymentOrChannelCondition: 'Minimal belanja Rp 120.000 di aplikasi My Super Indo',
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: {
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-19',
+              literalText: '1-19 Des 2026',
+              source: 'page_header',
+            },
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            name: `Gula Pasir ${tag}`,
+            brand: 'Gulaku',
+            size: { raw: '1kg', value: 1, unit: 'kg' },
+            pack: 'Pack',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 17500, literalPriceText: '17.500', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+          {
+            name: `Produk Harga Mulai ${tag}`,
+            brand: 'BrandX',
+            size: null,
+            pack: null,
+            form: null,
+            variant: null,
+            priceRoles: [
+              {
+                basis: 'shelf',
+                amountIdr: 15000,
+                literalPriceText: 'Harga mulai 15.000',
+                perUnitBasis: null,
+              },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'quarantined',
+            expectedReasonCode: 'harga_mulai_unresolved_variant',
+            notes: null,
+          },
+          {
+            name: `Sabun Cair ${tag} 400ml / 800ml`,
+            brand: 'Lifebuoy',
+            size: null,
+            pack: 'Pouch',
+            form: 'Cair',
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 22900, literalPriceText: '22.900', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(ocrPayload),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 500,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    // Tile 1 (PWP) should be accepted with zero member_basis_unverified warning!
+    const t1 = ingested.items.find((i) => i.tileNo === 1)!
+    expect(t1.disposition).toBe('accepted')
+    expect(t1.warnings).not.toContain('member_basis_unverified')
+    // Tile 2 inherited campaign_revisions.valid_during automatically!
+    const t2 = ingested.items.find((i) => i.tileNo === 2)!
+    expect(t2.disposition).toBe('accepted')
+    // Tile 3 quarantined with harga_mulai_unresolved_variant
+    const t3 = ingested.items.find((i) => i.tileNo === 3)!
+    expect(t3.disposition).toBe('quarantined')
+    expect(t3.reasonCode).toBe('harga_mulai_unresolved_variant')
+
+    const t4 = ingested.items.find((i) => i.tileNo === 4)!
+    // Simulate AF3 revision where an offer_version is still missing valid_during
+    await db.app`
+      update app.offer_versions
+      set valid_during = null
+      where id = ${t2.offerVersionId}::uuid`
+    // And an already-stored safe multi-size canonicalization row exists on tile 4
+    const canonProviderCallId = newId()
+    await db.app`
+      insert into app.provider_calls (
+        id, run_id, capability, model_release_id, status, input_tokens, output_tokens, thinking_tokens, cached_input_tokens, latency_ms, pricing_version
+      ) values (
+        ${canonProviderCallId}::uuid, ${rel.runId}::uuid, 'canonicalize_sku', ${rel.modelRelease.id}::uuid, 'succeeded', 10, 10, 0, 0, 10, '2026-12-v1'
+      )`
+    await db.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_brand, canonical_name, size_value, size_unit, pack_count,
+        is_multi_size_bundle, suggested_split_skus, notes
+      ) values (
+        ${newId()}::uuid, ${t4.extractionItemId}::uuid, ${canonProviderCallId}::uuid, ${rel.promptVersion.id}::uuid,
+        'Lifebuoy', ${'Sabun Cair ' + tag}, null, null, 1,
+        true, ${db.app.json([
+          {
+            brand: 'Lifebuoy',
+            name: `Sabun Cair ${tag}`,
+            variant: 'Total 10',
+            sizeValue: 400,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Pouch',
+            form: 'Cair',
+            shelfPriceIdr: 22900,
+            memberPriceIdr: null,
+          },
+          {
+            brand: 'Lifebuoy',
+            name: `Sabun Cair ${tag}`,
+            variant: 'Total 10',
+            sizeValue: 800,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Pouch',
+            form: 'Cair',
+            shelfPriceIdr: 41900,
+            memberPriceIdr: null,
+          },
+        ])}::jsonb, null
+      )`
+
+    // Add a category suggestion on tile 1 so auto-publish accepts it
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: t1.extractionItemId,
+      taxonomyVersion: 'v0.4',
+      suggestedSlug: 'minyak-goreng',
+      confidence: 0.91,
+    })
+
+    // Add mismatch image (must be skipped) and matched image (must be selected) on tile 1
+    await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t1.extractionItemId,
+      bytes: makeSyntheticWebp(400, 400),
+      mimeType: 'image/webp',
+      width: 400,
+      height: 400,
+      source: 'open_food_facts',
+      sourceUrl: 'https://example.test/bad-img.webp',
+      attribution: 'Bad',
+      sourceBrand: 'Other',
+      brandMatchStatus: 'mismatch',
+      imageKind: 'illustrative_placeholder',
+    })
+    const goodCand = await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t1.extractionItemId,
+      bytes: makeSyntheticWebp(500, 500),
+      mimeType: 'image/webp',
+      width: 500,
+      height: 500,
+      source: 'open_food_facts',
+      sourceUrl: 'https://example.test/good-img.webp',
+      attribution: 'Good',
+      sourceBrand: 'Sania',
+      brandMatchStatus: 'matched',
+      imageKind: 'exact_packshot',
+    })
+
+    // Calling auto-publish while store source is hidden returns 409 precondition error
+    const hiddenRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ maxTasks: 100 }),
+      }
+    )
+    expect(hiddenRes.status).toBe(409)
+    const hiddenErr = (await hiddenRes.json()) as { message?: string }
+    expect(hiddenErr.message).toContain('hidden')
+
+    // Make store source public
+    const srcState = await getStoreSource(db.readonly, source.storeSourceId)
+    const visRes = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/visibility`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          publicVisibility: 'public',
+          expectedVersion: srcState!.version,
+        }),
+      }
+    )
+    expect(visRes.status).toBe(200)
+
+    // Now auto-publish succeeds (idempotent replay check follows!)
+    const autoPubRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ maxTasks: 100 }),
+      }
+    )
+    expect(autoPubRes.status).toBe(200)
+    const autoPubBody = (await autoPubRes.json()) as {
+      publishedCount: number
+      autoSplitCount: number
+      validityBackfilledCount: number
+      heldCount: number
+      remainingCount: number
+      batchId: string | null
+      revisionCompleted: boolean
+    }
+    expect(autoPubBody.revisionCompleted).toBe(true)
+    expect(autoPubBody.remainingCount).toBe(0)
+    expect(autoPubBody.autoSplitCount).toBe(1) // tile 4 auto-split into 2 SKUs
+    expect(autoPubBody.validityBackfilledCount).toBeGreaterThanOrEqual(1) // tile 2 backfilled
+    expect(autoPubBody.publishedCount).toBe(4) // tile 1 + tile 2 + 2 split children from tile 4
+    expect(autoPubBody.heldCount).toBeGreaterThanOrEqual(1) // tile 3 held with harga_mulai_unresolved_variant
+    expect(autoPubBody.batchId).toBeTruthy()
+
+    // Verify tile 1 picked the matched image (not mismatch) and category minyak-goreng
+    const [t1Ov] = await db.readonly`
+      select ov.product_id, ov.pwp_min_spend_idr, p.category_slug, encode(p.image_sha256, 'hex') as img_hex
+      from app.offer_versions ov
+      join app.products p on p.id = ov.product_id
+      where ov.id = ${t1.offerVersionId}::uuid`
+    expect((t1Ov as { pwp_min_spend_idr: string }).pwp_min_spend_idr).toBe('120000')
+    expect((t1Ov as { category_slug: string }).category_slug).toBe('minyak-goreng')
+    expect((t1Ov as { img_hex: string }).img_hex).toBe(goodCand.sha256Hex)
+
+    // Verify tile 3 was rejected with harga_mulai_unresolved_variant preserved
+    const [t3Tile] = await db.readonly`
+      select disposition::text as disposition, reason_code
+      from app.source_tiles where id = ${t3.sourceTileId}::uuid`
+    expect(t3Tile).toEqual({
+      disposition: 'rejected',
+      reason_code: 'harga_mulai_unresolved_variant',
+    })
+
+    // Idempotent second call -> publishedCount: 0, remainingCount: 0, revisionCompleted: true
+    const replayRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${campaign.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({}),
+      }
+    )
+    expect(replayRes.status).toBe(200)
+    const replayBody = (await replayRes.json()) as {
+      publishedCount: number
+      remainingCount: number
+      batchId: string | null
+      revisionCompleted: boolean
+    }
+    expect(replayBody).toMatchObject({
+      publishedCount: 0,
+      remainingCount: 0,
+      batchId: null,
+      revisionCompleted: true,
+    })
+
+    // Insert an open report on tile 1's offer and test live list + report triage
+    const reportId = newId()
+    await db.app`
+      insert into app.offer_issue_reports (id, offer_id, offer_version_id, reason, notes, reporter_ip_hash)
+      values (${reportId}::uuid, ${t1.offerId}::uuid, ${t1.offerVersionId}::uuid, 'wrong_price', 'Check price', 'abcd')`
+
+    const liveRes = await app.request(
+      `${ORIGIN}/api/admin/offers/live?q=${encodeURIComponent(tag)}&hasOpenReports=true`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(liveRes.status).toBe(200)
+    const liveBody = (await liveRes.json()) as {
+      items: Array<{ offerId: string; pwpMinSpendIdr: number | null; openReportCount: number }>
+      total: number
+    }
+    expect(liveBody.total).toBe(1)
+    expect(liveBody.items[0]).toMatchObject({
+      offerId: t1.offerId,
+      pwpMinSpendIdr: 120000,
+      openReportCount: 1,
+    })
+
+    // Live edit tile 1 offer: PATCH /api/admin/offers/:offerId creates offer_seq + 1 & supersedes prior
+    const editRes = await app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        prices: [{ basis: 'shelf', amountIdr: 29900 }],
+        pwpMinSpendIdr: 100000,
+      }),
+    })
+    expect(editRes.status).toBe(200)
+    const editBody = (await editRes.json()) as {
+      offerId: string
+      previousOfferVersionId: string
+      offerVersionId: string
+      offerSeq: number
+      batchId: string
+    }
+    expect(editBody.previousOfferVersionId).toBe(t1.offerVersionId)
+    expect(editBody.offerSeq).toBe(2)
+
+    const [oldVer] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${t1.offerVersionId}::uuid`
+    expect((oldVer as { state: string }).state).toBe('superseded')
+    const [newVer] = await db.readonly`
+      select state::text as state, pwp_min_spend_idr from app.offer_versions where id = ${editBody.offerVersionId}::uuid`
+    expect((newVer as { state: string }).state).toBe('accepted')
+    expect((newVer as { pwp_min_spend_idr: string }).pwp_min_spend_idr).toBe('100000')
+
+    // List & resolve report
+    const reportsRes = await app.request(`${ORIGIN}/api/admin/reports?status=open`, {
+      headers: adminHeaders(admin.token),
+    })
+    expect(reportsRes.status).toBe(200)
+    const reportsBody = (await reportsRes.json()) as { items: Array<{ id: string }> }
+    expect(reportsBody.items.some((r) => r.id === reportId)).toBe(true)
+
+    const resolveRes = await app.request(`${ORIGIN}/api/admin/reports/${reportId}/resolve`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ status: 'resolved' }),
+    })
+    expect(resolveRes.status).toBe(200)
+    expect(((await resolveRes.json()) as { status: string }).status).toBe('resolved')
+
+    const doubleResolveRes = await app.request(`${ORIGIN}/api/admin/reports/${reportId}/resolve`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ status: 'dismissed' }),
+    })
+    expect(doubleResolveRes.status).toBe(409)
+
+    // Hide live offer
+    const hideRes = await app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/hide`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ notes: 'Out of stock' }),
+    })
+    expect(hideRes.status).toBe(200)
+    expect(((await hideRes.json()) as { withdrawn: boolean }).withdrawn).toBe(true)
+
+    const currentAfterHide = await listCurrentOffers(db.app, { asOf: '2026-12-05' })
+    expect(currentAfterHide.rows.some((r) => r.offerId === t1.offerId)).toBe(false)
   })
 })

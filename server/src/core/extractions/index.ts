@@ -17,6 +17,7 @@ export type {
 } from './service'
 export {
   filterUncachedProductEnrichment,
+  findBestRevisionValidityWindow,
   findExtractionItemById,
   findExtractionItemByPageAndTile,
   findPageIngestContext,

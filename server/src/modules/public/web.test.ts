@@ -278,6 +278,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       quantityLimit: null,
       referenceBasis: null,
       referenceAmount: null,
+      pwpMinSpendIdr: null,
       prices: [{ basis: 'member', amount: '12500' }],
       regionIds: [newId()],
       evidence: [],

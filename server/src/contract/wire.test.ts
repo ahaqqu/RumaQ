@@ -7,6 +7,8 @@ import {
   advanceRunResponseSchema,
   appendRunEventRequestSchema,
   appendRunEventResponseSchema,
+  autoPublishRevisionRequestSchema,
+  autoPublishRevisionResponseSchema,
   canonicalPackLabelSchema,
   capturePageHeadersSchema,
   capturePageResponseSchema,
@@ -101,6 +103,8 @@ const FIXTURE_SCHEMAS = {
   'publication-batch-response.json': internalPublicationBatchResponseSchema,
   'commit-publication-batch-request.json': commitPublicationBatchRequestSchema,
   'commit-publication-batch-response.json': commitPublicationBatchResponseSchema,
+  'auto-publish-revision-request.json': autoPublishRevisionRequestSchema,
+  'auto-publish-revision-response.json': autoPublishRevisionResponseSchema,
   'error-body.json': errorBodySchema,
 } as const
 
@@ -474,5 +478,13 @@ describe('the frozen internal wire fixtures', () => {
         additionalProviderCalls: [{ ...multiCatReq.providerCall, estimatedCostUsd: -0.01 }],
       }).success
     ).toBe(false)
+
+    // Auto-publish contract validation
+    expect(v.safeParse(autoPublishRevisionRequestSchema, { maxTasks: 0 }).success).toBe(false)
+    expect(v.safeParse(autoPublishRevisionRequestSchema, { maxTasks: 201 }).success).toBe(false)
+    expect(v.safeParse(autoPublishRevisionRequestSchema, { extra: true }).success).toBe(false)
+    expect(v.safeParse(autoPublishRevisionResponseSchema, { revisionId: 'bad' }).success).toBe(
+      false
+    )
   })
 })
