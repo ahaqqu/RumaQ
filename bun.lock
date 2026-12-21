@@ -15,7 +15,7 @@
         "@types/node": "^26.6.12",
         "@vitest/coverage-v8": "^5.1.2",
         "concurrently": "^10.1.0",
-        "hono-openapi": "^1.6.0",
+        "hono-openapi": "^1.6.1",
         "husky": "^9.1.7",
         "jest-cucumber": "^4.5.0",
         "miniflare": "^5.20261216.0",
@@ -31,7 +31,7 @@
       "dependencies": {
         "@hono/standard-validator": "^0.4.2",
         "@rumaq/contract": "workspace:*",
-        "hono": "^4.13.19",
+        "hono": "^5.0.3",
         "hono-openapi": "^1.6.0",
         "valibot": "^1.6.0",
       },
@@ -1259,9 +1259,9 @@
 
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
 
-    "hono": ["hono@4.13.19", "", {}, "sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA=="],
+    "hono": ["hono@5.0.3", "", {}, "sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw=="],
 
-    "hono-openapi": ["hono-openapi@1.6.0", "", { "dependencies": { "@hono/standard-validator": "^0.4.0", "@standard-community/standard-json": "^0.4.1", "@standard-community/standard-openapi": "^0.2.12", "@standard-schema/spec": "^1.0.0", "@types/json-schema": "^7.0.15", "openapi-types": "^12.1.3" }, "peerDependencies": { "hono": "^4.11.2" } }, "sha512-KeJlG8IcpLk0jDFFbHUBrTs4v4fom1dCYpD5O3gPwJ1Sga63e6NOtT5Gmm0oVfNOLtwwHXcHBpk91MksLm0qZw=="],
+    "hono-openapi": ["hono-openapi@1.6.1", "", { "dependencies": { "@hono/standard-validator": "^0.4.0", "@standard-community/standard-json": "^0.4.1", "@standard-community/standard-openapi": "^0.2.12", "@standard-schema/spec": "^1.0.0", "@types/json-schema": "^7.0.15", "openapi-types": "^12.1.3" }, "peerDependencies": { "hono": "^4.11.2 || ^5.0.0" } }, "sha512-Wj8i0+zJL5AKiwi7nwKdREYxZbw5J1x5K3s8STJF8ss5DQxtUZzq6+Iw/2+u9Yewvzwr/mwpLpRvWpxdWWwZDA=="],
 
     "hosted-git-info": ["hosted-git-info@9.0.3", "", { "dependencies": { "lru-cache": "^11.1.0" } }, "sha512-Hc+ghLoSt6QaYZUv0WBiIvmMDZuZZ7oaDvdH8MbfOO4lOsxdXLEvuC6ePoGs9H1X9oCLyq6+NVN0MKqD+ydxyg=="],
 

@@ -14,7 +14,7 @@
   "dependencies": {
     "@hono/standard-validator": "^0.4.2",
     "@rumaq/contract": "workspace:*",
-    "hono": "^4.13.19",
+    "hono": "^5.0.3",
     "hono-openapi": "^1.6.0",
     "valibot": "^1.6.0"
   },
