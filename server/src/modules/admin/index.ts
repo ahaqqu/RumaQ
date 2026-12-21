@@ -18,12 +18,17 @@ import {
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
   getCompactReviewQueue,
+  getRevisionPageTilesAdmin,
   hideLiveOfferAdmin,
   listAdminReviewQueues,
+  listHeldTilesAdmin,
   listLiveOffersAdmin,
+  listRevisionPagesAdmin,
   logAdminReviewTime,
   recanonicalizeProductAdmin,
   reopenExtractionTask,
+  rescuePublishTileAdmin,
+  rescueSplitPublishTileAdmin,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
@@ -44,8 +49,11 @@ import {
 import {
   adminLiveOffersQuerySchema,
   adminLiveOffersResponseSchema,
+  adminHeldTilesResponseSchema,
   adminReportsQuerySchema,
   adminReportsResponseSchema,
+  adminRevisionPagesResponseSchema,
+  adminRevisionPageTilesResponseSchema,
   approvePublicationBatchBodySchema,
   approvePublicationBatchResponseSchema,
   autoPublishRevisionBodySchema,
@@ -68,6 +76,7 @@ import {
   draftPublicationBatchResponseSchema,
   extractionDecisionBodySchema,
   extractionDecisionResponseSchema,
+  heldTilesQuerySchema,
   hideLiveOfferBodySchema,
   hideLiveOfferResponseSchema,
   identityDecisionBodySchema,
@@ -83,6 +92,10 @@ import {
   reopenTaskBodySchema,
   reopenTaskResponseSchema,
   reportIdParamSchema,
+  rescuePublishBodySchema,
+  rescuePublishResponseSchema,
+  rescueSplitPublishBodySchema,
+  rescueSplitPublishResponseSchema,
   resolveReportBodySchema,
   resolveReportResponseSchema,
   reviewQueuesQuerySchema,
@@ -91,6 +104,8 @@ import {
   reviewTimeBodySchema,
   reviewTimeResponseSchema,
   revisionIdParamSchema,
+  revisionPageParamsSchema,
+  sourceTileIdParamSchema,
   sourceVisibilityBodySchema,
   sourceVisibilityResponseSchema,
   storeSourceIdParamSchema,
@@ -1159,6 +1174,191 @@ export function adminRoutes({
           resolvedBy: res.resolvedBy,
           resolvedAt: res.resolvedAt ? res.resolvedAt.toISOString() : null,
         })
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/revisions/:revisionId/held-tiles',
+    describeRoute({
+      description:
+        'Lists held/rejected source tiles on a campaign revision (disposition in rejected/quarantined/blocker and no live published offer), with unfiltered reasonCounts across the full held set.',
+      responses: {
+        200: {
+          description: 'Held tiles list with reason counts.',
+          content: {
+            'application/json': { schema: resolver(adminHeldTilesResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    validator('query', heldTilesQuerySchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      const query = c.req.valid('query')
+      try {
+        const res = await listHeldTilesAdmin(sql, {
+          revisionId,
+          reason: query.reason,
+          q: query.q,
+          pageNo: query.pageNo !== undefined ? Number(query.pageNo) : undefined,
+          limit: query.limit !== undefined ? Number(query.limit) : undefined,
+          offset: query.offset !== undefined ? Number(query.offset) : undefined,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/revisions/:revisionId/pages',
+    describeRoute({
+      description:
+        'Returns brochure pages for a campaign revision with per-page counts of published, held, and pending tiles.',
+      responses: {
+        200: {
+          description: 'Revision brochure pages with tile status counts.',
+          content: {
+            'application/json': { schema: resolver(adminRevisionPagesResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('param', revisionIdParamSchema, validationHook),
+    async (c) => {
+      const { revisionId } = c.req.valid('param')
+      try {
+        const res = await listRevisionPagesAdmin(sql, {
+          revisionId,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/revisions/:revisionId/pages/:pageNo/tiles',
+    describeRoute({
+      description:
+        'Returns all source tiles on a single brochure page with evidenceBbox, computed status (published/held/pending), grouped liveOffers for split tiles, and heldDetail when held.',
+      responses: {
+        200: {
+          description: 'Brochure page tiles payload.',
+          content: {
+            'application/json': { schema: resolver(adminRevisionPageTilesResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid revisionId or pageNo.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Campaign revision or page not found.'),
+      },
+    }),
+    validator('param', revisionPageParamsSchema, validationHook),
+    async (c) => {
+      const { revisionId, pageNo } = c.req.valid('param')
+      try {
+        const res = await getRevisionPageTilesAdmin(sql, {
+          revisionId,
+          pageNo: Number(pageNo),
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/tiles/:sourceTileId/rescue-publish',
+    describeRoute({
+      description:
+        'Rescues and publishes a held source tile on a complete revision without mutating app.source_tiles (preserves W5 source_tiles_complete_freeze). Resolves/creates & approves the product, inserts a new accepted offer_version, and commits a 1-item publication_batch.',
+      responses: {
+        200: {
+          description: 'Rescued offer published live.',
+          content: {
+            'application/json': { schema: resolver(rescuePublishResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid sourceTileId, prices, dates, or product payload.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Source tile or product not found.'),
+        409: errorResponse(
+          'Revision is not complete, store source is hidden/disabled/suspended, or image candidate already decided.'
+        ),
+      },
+    }),
+    validator('param', sourceTileIdParamSchema, validationHook),
+    validator('json', rescuePublishBodySchema, validationHook),
+    async (c) => {
+      const { sourceTileId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await rescuePublishTileAdmin(sql, {
+          sourceTileId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/tiles/:sourceTileId/rescue-split-publish',
+    describeRoute({
+      description:
+        'Splits and rescues a held source tile into 2..20 child offers on a complete revision without mutating app.source_tiles (preserves W5 source_tiles_complete_freeze). Atomically publishes all child offers in a single publication_batch.',
+      responses: {
+        200: {
+          description: 'Split child offers published live.',
+          content: {
+            'application/json': { schema: resolver(rescueSplitPublishResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid sourceTileId or split lines payload.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Source tile or product not found.'),
+        409: errorResponse(
+          'Revision is not complete or store source is hidden/disabled/suspended.'
+        ),
+      },
+    }),
+    validator('param', sourceTileIdParamSchema, validationHook),
+    validator('json', rescueSplitPublishBodySchema, validationHook),
+    async (c) => {
+      const { sourceTileId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await rescueSplitPublishTileAdmin(sql, {
+          sourceTileId,
+          actor: actorFromAdminSession(c.get('session')),
+          lines: body.lines,
+        })
+        return c.json(res)
       } catch (error) {
         return mapAdminError(c, error)
       }

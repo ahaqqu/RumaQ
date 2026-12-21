@@ -4,12 +4,14 @@ import {
   AliasConflictError,
   AutoPublishPreconditionError,
   BatchVersionConflictError,
+  CampaignPageNotFoundError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
   OfferNotFoundError,
   ProductNotFoundError,
   ProductNotResolvedError,
   RevisionAlreadyCompleteError,
+  SourceTileNotFoundError,
 } from '../../core/admin'
 import {
   OfferIssueReportAlreadyResolvedError,
@@ -128,6 +130,8 @@ export function mapAdminError(c: Context, error: unknown): Response {
   if (
     error instanceof TaskNotFoundError ||
     error instanceof CampaignRevisionNotFoundError ||
+    error instanceof CampaignPageNotFoundError ||
+    error instanceof SourceTileNotFoundError ||
     error instanceof BatchNotFoundError ||
     error instanceof OfferNotFoundError ||
     error instanceof OfferIssueReportNotFoundError ||

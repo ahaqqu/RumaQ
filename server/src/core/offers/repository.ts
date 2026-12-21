@@ -412,6 +412,27 @@ export async function nextSourceLine(tx: OffersTx, sourceTileId: string): Promis
   return Number((rows[0] as { next_line: number }).next_line)
 }
 
+export async function findOfferByTileAndLine(
+  sql: OffersSqlOrTx,
+  { sourceTileId, sourceLine }: { sourceTileId: string; sourceLine: number }
+): Promise<{ id: string } | null> {
+  const rows = await sql`
+    select id
+    from app.offers
+    where source_tile_id = ${sourceTileId}::uuid
+      and source_line = ${sourceLine}::int`
+  const row = rows[0] as { id: string } | undefined
+  return row ? { id: row.id } : null
+}
+
+/**
+ * Serializes concurrent rescue-publish / rescue-split-publish transactions on
+ * the same tile without mutating or locking `app.source_tiles` (preserves W5 freeze).
+ */
+export async function lockTileForRescue(tx: OffersTx, sourceTileId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext('rescue_tile'), hashtext(${sourceTileId}))`
+}
+
 export async function attachProductToOfferVersion(
   tx: OffersTx,
   { offerVersionId, productId }: { offerVersionId: string; productId: string }

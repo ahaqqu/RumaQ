@@ -4,6 +4,7 @@ import { describeRoute, resolver, validator } from 'hono-openapi'
 import * as v from 'valibot'
 import {
   getPublicCampaignById,
+  getPublicCampaignPageOffers,
   getPublicHome,
   getPublicMeta,
   getPublicProductById,
@@ -24,6 +25,8 @@ import { respondCachedJson } from './cache'
 import {
   badRequestErrorSchema,
   campaignDetailQuerySchema,
+  campaignPageOffersQuerySchema,
+  campaignPageParamsSchema,
   campaignsQuerySchema,
   homeQuerySchema,
   idPathParamSchema,
@@ -33,6 +36,7 @@ import {
   offersQuerySchema,
   productDetailQuerySchema,
   publicCampaignDetailResponseSchema,
+  publicCampaignPageOffersResponseSchema,
   publicCampaignsResponseSchema,
   publicHomeResponseSchema,
   publicMetaResponseSchema,
@@ -368,6 +372,41 @@ export function publicRoutes({
         }
         throw error
       }
+    }
+  )
+
+  app.get(
+    '/api/v1/campaigns/:id/pages/:pageNo/offers',
+    describeRoute({
+      description:
+        'Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers.',
+      responses: {
+        200: {
+          description: 'All live published offers on the requested brochure page.',
+          content: {
+            'application/json': { schema: resolver(publicCampaignPageOffersResponseSchema) },
+          },
+        },
+        400: badRequestResponse('Invalid path or query parameters.'),
+        404: notFoundResponse('Campaign or brochure page not found.'),
+      },
+    }),
+    validator('param', campaignPageParamsSchema, validationHook),
+    validator('query', campaignPageOffersQuerySchema, validationHook),
+    async (c) => {
+      const params = c.req.valid('param')
+      const query = c.req.valid('query')
+      const envelope = await getPublicCampaignPageOffers(requireSql(sql), {
+        campaignId: params.id,
+        pageNo: Number(params.pageNo),
+        regionId: query.regionId,
+        asOf: query.asOf,
+        publicEvidenceBaseUrl,
+      })
+      if (envelope === null) {
+        return noStoreJson(c, { error: 'not_found' }, 404)
+      }
+      return respondCachedJson(c, envelope)
     }
   )
 

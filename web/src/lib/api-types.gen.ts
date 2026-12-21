@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/pages/{pageNo}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers. */
+        get: operations["getApiV1CampaignsByIdPagesByPageNoOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}": {
         parameters: {
             query?: never;
@@ -818,6 +835,91 @@ export interface paths {
         put?: never;
         /** @description Marks an open offer issue report as resolved or dismissed. */
         post: operations["postApiAdminReportsByReportIdResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/revisions/{revisionId}/held-tiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists held/rejected source tiles on a campaign revision (disposition in rejected/quarantined/blocker and no live published offer), with unfiltered reasonCounts across the full held set. */
+        get: operations["getApiAdminRevisionsByRevisionIdHeldTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/revisions/{revisionId}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns brochure pages for a campaign revision with per-page counts of published, held, and pending tiles. */
+        get: operations["getApiAdminRevisionsByRevisionIdPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/revisions/{revisionId}/pages/{pageNo}/tiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns all source tiles on a single brochure page with evidenceBbox, computed status (published/held/pending), grouped liveOffers for split tiles, and heldDetail when held. */
+        get: operations["getApiAdminRevisionsByRevisionIdPagesByPageNoTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tiles/{sourceTileId}/rescue-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rescues and publishes a held source tile on a complete revision without mutating app.source_tiles (preserves W5 source_tiles_complete_freeze). Resolves/creates & approves the product, inserts a new accepted offer_version, and commits a 1-item publication_batch. */
+        post: operations["postApiAdminTilesBySourceTileIdRescuePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tiles/{sourceTileId}/rescue-split-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Splits and rescues a held source tile into 2..20 child offers on a complete revision without mutating app.source_tiles (preserves W5 source_tiles_complete_freeze). Atomically publishes all child offers in a single publication_batch. */
+        post: operations["postApiAdminTilesBySourceTileIdRescueSplitPublish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1530,6 +1632,128 @@ export interface operations {
                 };
             };
             /** @description Campaign not found or not publicly visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "not_found";
+                    };
+                };
+            };
+        };
+    };
+    getApiV1CampaignsByIdPagesByPageNoOffers: {
+        parameters: {
+            query?: {
+                regionId?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                pageNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All live published offers on the requested brochure page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        campaignId: string;
+                        campaignRevisionId: string;
+                        pageId: string;
+                        pageNo: number;
+                        offers: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
+                        meta: {
+                            asOf: string;
+                            nextTransitionAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid path or query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign or brochure page not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7200,6 +7424,783 @@ export interface operations {
                 };
             };
             /** @description Offer issue report is already resolved or dismissed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminRevisionsByRevisionIdHeldTiles: {
+        parameters: {
+            query?: {
+                reason?: string;
+                q?: string;
+                pageNo?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Held tiles list with reason counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        reasonCounts: {
+                            [key: string]: number;
+                        };
+                        items: {
+                            sourceTileId: string;
+                            campaignRevisionId: string;
+                            pageId: string;
+                            pageNo: number;
+                            tileNo: number;
+                            disposition: string;
+                            reasonCode: string | null;
+                            validatorWarnings: string[];
+                            evidenceBbox: [
+                                number,
+                                number,
+                                number,
+                                number
+                            ] | null;
+                            pagePublicUrl: string | null;
+                            pageSourceUrl: string | null;
+                            rawName: string | null;
+                            canonicalName: string | null;
+                            canonicalBrand: string | null;
+                            canonicalSizeLabel: string | null;
+                            canonicalPackLabel: string | null;
+                            canonicalVariant: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number | null;
+                            form: string | null;
+                            shelfPriceIdr: number | null;
+                            memberPriceIdr: number | null;
+                            originalPriceIdr: number | null;
+                            pwpMinSpendIdr: number | null;
+                            memberRequired: boolean;
+                            promoLabels: string[];
+                            paymentOrChannelCondition: string | null;
+                            regionalNote: string | null;
+                            validFrom: string | null;
+                            validUntilInclusive: string | null;
+                            campaignValidFrom: string | null;
+                            campaignValidUntilInclusive: string | null;
+                            isMultiSizeBundle: boolean;
+                            suggestedSplitSkus: {
+                                brand: string | null;
+                                name: string;
+                                variant: string | null;
+                                sizeValue: number | null;
+                                sizeUnit: ("g" | "ml" | "pcs") | null;
+                                packCount: number;
+                                packLabel: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
+                                form: string | null;
+                                shelfPriceIdr: number | null;
+                                memberPriceIdr: number | null;
+                            }[];
+                            categorySuggestion: {
+                                suggestedSlug: string;
+                                confidence: number;
+                                lowConfidence: boolean;
+                                status: string;
+                            } | null;
+                            topImageCandidate: {
+                                id: string;
+                                sha256Hex: string;
+                                url: string | null;
+                                source: string;
+                                sourceUrl: string;
+                                attribution: string;
+                                brandMatchStatus: string;
+                                imageKind: string;
+                                status: string;
+                            } | null;
+                            reviewTaskId: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid revisionId or query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminRevisionsByRevisionIdPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revision brochure pages with tile status counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        campaignTitle: string;
+                        coverageState: string;
+                        pages: {
+                            pageId: string;
+                            pageNo: number;
+                            publicUrl: string | null;
+                            sourceUrl: string | null;
+                            attribution: string | null;
+                            tileCount: number;
+                            publishedCount: number;
+                            heldCount: number;
+                            pendingCount: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid revisionId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminRevisionsByRevisionIdPagesByPageNoTiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+                pageNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Brochure page tiles payload. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        page: {
+                            pageId: string;
+                            pageNo: number;
+                            publicUrl: string | null;
+                            sourceUrl: string | null;
+                            attribution: string | null;
+                        };
+                        tiles: {
+                            sourceTileId: string;
+                            tileNo: number;
+                            evidenceBbox: [
+                                number,
+                                number,
+                                number,
+                                number
+                            ] | null;
+                            /** @enum {string} */
+                            status: "published" | "held" | "pending";
+                            reasonCode: string | null;
+                            validatorWarnings: string[];
+                            rawName: string | null;
+                            canonicalName: string | null;
+                            liveOffers: {
+                                offerId: string;
+                                offerVersionId: string;
+                                publishedByBatchId: string;
+                                campaignId: string;
+                                campaignRevisionId: string;
+                                campaignTitle: string;
+                                storeSourceId: string;
+                                storeName: string;
+                                retailerName: string;
+                                productId: string | null;
+                                productName: string | null;
+                                productBrand: string | null;
+                                productSizeLabel: string | null;
+                                productCategorySlug: string | null;
+                                validFrom: string | null;
+                                validUntilInclusive: string | null;
+                                memberRequired: boolean;
+                                pwpMinSpendIdr: number | null;
+                                promoLabels: string[];
+                                paymentOrChannelCondition: string | null;
+                                regionalNote: string | null;
+                                referenceBasis: string | null;
+                                referenceAmount: number | null;
+                                prices: {
+                                    /** @enum {string} */
+                                    basis: "shelf" | "member";
+                                    amount: number;
+                                    perUnitBasis: string | null;
+                                }[];
+                                openReportCount: number;
+                                version: number;
+                                decidedAt: string | null;
+                            }[];
+                            heldDetail: {
+                                sourceTileId: string;
+                                campaignRevisionId: string;
+                                pageId: string;
+                                pageNo: number;
+                                tileNo: number;
+                                disposition: string;
+                                reasonCode: string | null;
+                                validatorWarnings: string[];
+                                evidenceBbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
+                                pagePublicUrl: string | null;
+                                pageSourceUrl: string | null;
+                                rawName: string | null;
+                                canonicalName: string | null;
+                                canonicalBrand: string | null;
+                                canonicalSizeLabel: string | null;
+                                canonicalPackLabel: string | null;
+                                canonicalVariant: string | null;
+                                sizeValue: number | null;
+                                sizeUnit: string | null;
+                                packCount: number | null;
+                                form: string | null;
+                                shelfPriceIdr: number | null;
+                                memberPriceIdr: number | null;
+                                originalPriceIdr: number | null;
+                                pwpMinSpendIdr: number | null;
+                                memberRequired: boolean;
+                                promoLabels: string[];
+                                paymentOrChannelCondition: string | null;
+                                regionalNote: string | null;
+                                validFrom: string | null;
+                                validUntilInclusive: string | null;
+                                campaignValidFrom: string | null;
+                                campaignValidUntilInclusive: string | null;
+                                isMultiSizeBundle: boolean;
+                                suggestedSplitSkus: {
+                                    brand: string | null;
+                                    name: string;
+                                    variant: string | null;
+                                    sizeValue: number | null;
+                                    sizeUnit: ("g" | "ml" | "pcs") | null;
+                                    packCount: number;
+                                    packLabel: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
+                                    form: string | null;
+                                    shelfPriceIdr: number | null;
+                                    memberPriceIdr: number | null;
+                                }[];
+                                categorySuggestion: {
+                                    suggestedSlug: string;
+                                    confidence: number;
+                                    lowConfidence: boolean;
+                                    status: string;
+                                } | null;
+                                topImageCandidate: {
+                                    id: string;
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    source: string;
+                                    sourceUrl: string;
+                                    attribution: string;
+                                    brandMatchStatus: string;
+                                    imageKind: string;
+                                    status: string;
+                                } | null;
+                                reviewTaskId: string | null;
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid revisionId or pageNo. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision or page not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminTilesBySourceTileIdRescuePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceTileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId?: string;
+                    product?: {
+                        name: string;
+                        brand?: string | null;
+                        sizeValue?: number | null;
+                        sizeUnit?: ("g" | "ml" | "pcs") | null;
+                        sizeLabel?: string | null;
+                        packCount?: number;
+                        packLabel?: string | null;
+                        form?: string | null;
+                        variant?: string | null;
+                        categorySlug?: string | null;
+                    };
+                    selectedImageCandidateId?: string | null;
+                    prices: {
+                        /** @enum {string} */
+                        basis: "shelf" | "member";
+                        amountIdr: number;
+                        perUnitBasis?: string | null;
+                    }[];
+                    validFrom: string;
+                    validUntilInclusive: string;
+                    memberRequired?: boolean;
+                    originalPrice?: {
+                        amountIdr: number;
+                        /** @enum {string} */
+                        referenceBasis?: "printed_original" | "dated_prior_approved";
+                    } | null;
+                    pwpMinSpendIdr?: number | null;
+                    promoLabels?: string[];
+                    paymentOrChannelCondition?: string | null;
+                    regionalNote?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Rescued offer published live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offerId: string;
+                        offerVersionId: string;
+                        productId: string;
+                        batchId: string;
+                    };
+                };
+            };
+            /** @description Invalid sourceTileId, prices, dates, or product payload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Source tile or product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Revision is not complete, store source is hidden/disabled/suspended, or image candidate already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminTilesBySourceTileIdRescueSplitPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceTileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    lines: {
+                        /** Format: uuid */
+                        productId?: string;
+                        name: string;
+                        brand?: string | null;
+                        sizeValue?: number | null;
+                        sizeUnit?: ("g" | "ml" | "pcs") | null;
+                        sizeLabel?: string | null;
+                        packCount?: number;
+                        packLabel?: string | null;
+                        form?: string | null;
+                        variant?: string | null;
+                        categorySlug?: string | null;
+                        prices: {
+                            /** @enum {string} */
+                            basis: "shelf" | "member";
+                            amountIdr: number;
+                            perUnitBasis?: string | null;
+                        }[];
+                        validFrom: string;
+                        validUntilInclusive: string;
+                        memberRequired?: boolean;
+                        originalPrice?: {
+                            amountIdr: number;
+                            /** @enum {string} */
+                            referenceBasis?: "printed_original" | "dated_prior_approved";
+                        } | null;
+                        pwpMinSpendIdr?: number | null;
+                        promoLabels?: string[];
+                        paymentOrChannelCondition?: string | null;
+                        regionalNote?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Split child offers published live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        batchId: string;
+                        published: {
+                            offerId: string;
+                            offerVersionId: string;
+                            productId: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid sourceTileId or split lines payload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Source tile or product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Revision is not complete or store source is hidden/disabled/suspended. */
             409: {
                 headers: {
                     [name: string]: unknown;

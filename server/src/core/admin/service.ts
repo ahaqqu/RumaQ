@@ -68,8 +68,10 @@ import {
   acceptOfferVersion,
   attachProductToOfferVersion,
   countNonRejectedOffersForTile,
+  findAcceptedVersion,
   findLatestOfferVersionForTile,
   findLatestPendingOfferVersionForTile,
+  findOfferByTileAndLine,
   findOfferVersionDetail,
   insertOffer,
   insertOfferVersion,
@@ -79,6 +81,7 @@ import {
   listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
   lockOfferVersion,
+  lockTileForRescue,
   nextOfferSeq,
   nextSourceLine,
   rejectOfferVersion,
@@ -112,10 +115,16 @@ import {
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
   getPublicationBatchById,
+  getRevisionPageTiles,
   insertPublicationBatch,
+  listHeldTilesForRevision,
   listLiveOffersForAdmin,
+  listRevisionPagesWithCounts,
   lockPublicationBatch,
+  type AdminHeldTilesResult,
   type AdminLiveOfferRow,
+  type AdminRevisionPageTilesResult,
+  type AdminRevisionPagesResult,
   type PublicationAction,
   type PublicationCommitResult,
   type PublicationItem,
@@ -233,6 +242,22 @@ export class AutoPublishPreconditionError extends Error {
 
   constructor(message: string) {
     super(message)
+  }
+}
+
+export class SourceTileNotFoundError extends Error {
+  readonly name = 'SourceTileNotFoundError'
+
+  constructor(sourceTileId: string) {
+    super(`source tile ${sourceTileId} does not exist`)
+  }
+}
+
+export class CampaignPageNotFoundError extends Error {
+  readonly name = 'CampaignPageNotFoundError'
+
+  constructor(revisionId: string, pageNo: number) {
+    super(`page ${pageNo} for campaign revision ${revisionId} does not exist`)
   }
 }
 
@@ -5129,4 +5154,651 @@ export async function hideLiveOfferAdmin(
   )
 
   return { offerId: input.offerId, batchId, withdrawn: true }
+}
+
+// ---------------------------------------------------------------------------
+// Held Tiles Rescue List, Interactive Brochure Map & Rescue-Publish (#964)
+// Preserves W5 source_tiles_complete_freeze: never inserts/updates source_tiles.
+// ---------------------------------------------------------------------------
+
+export async function listHeldTilesAdmin(
+  sql: AdminSql,
+  input: {
+    revisionId: string
+    reason?: string
+    q?: string
+    pageNo?: number
+    limit?: number
+    offset?: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<AdminHeldTilesResult> {
+  const result = await listHeldTilesForRevision(sql, input)
+  if (result === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  return result
+}
+
+export async function listRevisionPagesAdmin(
+  sql: AdminSql,
+  input: {
+    revisionId: string
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<AdminRevisionPagesResult> {
+  const result = await listRevisionPagesWithCounts(sql, input)
+  if (result === null) {
+    throw new CampaignRevisionNotFoundError(input.revisionId)
+  }
+  return result
+}
+
+export async function getRevisionPageTilesAdmin(
+  sql: AdminSql,
+  input: {
+    revisionId: string
+    pageNo: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<AdminRevisionPageTilesResult> {
+  const result = await getRevisionPageTiles(sql, input)
+  if (result === null) {
+    const rev = await getCampaignRevision(sql, input.revisionId)
+    if (rev === null) {
+      throw new CampaignRevisionNotFoundError(input.revisionId)
+    }
+    throw new CampaignPageNotFoundError(input.revisionId, input.pageNo)
+  }
+  return result
+}
+
+export interface RescueProductInput {
+  name: string
+  brand?: string | null
+  sizeValue?: number | null
+  sizeUnit?: CanonicalSizeUnit | null
+  sizeLabel?: string | null
+  packCount?: number
+  packLabel?: string | null
+  form?: string | null
+  variant?: string | null
+  categorySlug?: string | null
+}
+
+export interface RescueOfferFieldsInput {
+  prices: PriceEditInput[]
+  validFrom: string
+  validUntilInclusive: string
+  memberRequired?: boolean
+  originalPrice?: { amountIdr: number; referenceBasis?: ReferenceBasis } | null
+  pwpMinSpendIdr?: number | null
+  promoLabels?: string[]
+  paymentOrChannelCondition?: string | null
+  regionalNote?: string | null
+}
+
+export interface RescuePublishTileInput extends RescueOfferFieldsInput {
+  productId?: string
+  product?: RescueProductInput
+  selectedImageCandidateId?: string | null
+}
+
+export interface RescueSplitPublishLineInput extends RescueOfferFieldsInput {
+  productId?: string
+  name: string
+  brand?: string | null
+  sizeValue?: number | null
+  sizeUnit?: CanonicalSizeUnit | null
+  sizeLabel?: string | null
+  packCount?: number
+  packLabel?: string | null
+  form?: string | null
+  variant?: string | null
+  categorySlug?: string | null
+}
+
+function validateRescueOfferFields(
+  input: RescueOfferFieldsInput,
+  labelPrefix = ''
+): {
+  validDuring: { lower: string; upper: string }
+  memberRequired: boolean
+  referenceBasis: ReferenceBasis | null
+  referenceAmount: number | null
+  pwpMinSpendIdr: number | null
+  promoLabels: string[]
+  paymentOrChannelCondition: string | null
+  regionalNote: string | null
+} {
+  const prefix = labelPrefix ? `${labelPrefix}: ` : ''
+  if (!Array.isArray(input.prices) || input.prices.length === 0) {
+    throw new InvalidAdminInputError(`${prefix}prices must contain at least one price`)
+  }
+  for (const p of input.prices) {
+    if (!isValidIdrAmount(p.amountIdr)) {
+      throw new InvalidAdminInputError(
+        `${prefix}price amountIdr (${p.amountIdr}) must be an integer between 100 and 50000000`
+      )
+    }
+  }
+  if (input.originalPrice !== undefined && input.originalPrice !== null) {
+    if (!isValidIdrAmount(input.originalPrice.amountIdr)) {
+      throw new InvalidAdminInputError(
+        `${prefix}originalPrice.amountIdr (${input.originalPrice.amountIdr}) must be an integer between 100 and 50000000`
+      )
+    }
+  }
+  if (input.pwpMinSpendIdr !== undefined && input.pwpMinSpendIdr !== null) {
+    if (
+      !Number.isInteger(input.pwpMinSpendIdr) ||
+      input.pwpMinSpendIdr < 0 ||
+      input.pwpMinSpendIdr > 100_000_000
+    ) {
+      throw new InvalidAdminInputError(
+        `${prefix}pwpMinSpendIdr must be an integer between 0 and 100000000`
+      )
+    }
+  }
+  const validDuring = resolveValidDuringForEdit(
+    input.validFrom,
+    input.validUntilInclusive,
+    null,
+    null
+  )
+  if (validDuring === null) {
+    throw new InvalidAdminInputError(`${prefix}validFrom and validUntilInclusive are required`)
+  }
+  const hasShelf = input.prices.some((p) => p.basis === 'shelf')
+  const hasMember = input.prices.some((p) => p.basis === 'member')
+  return {
+    validDuring,
+    memberRequired: input.memberRequired ?? (hasMember && !hasShelf),
+    referenceBasis: input.originalPrice
+      ? (input.originalPrice.referenceBasis ?? 'printed_original')
+      : null,
+    referenceAmount: input.originalPrice ? input.originalPrice.amountIdr : null,
+    pwpMinSpendIdr: input.pwpMinSpendIdr ?? null,
+    promoLabels: input.promoLabels ?? [],
+    paymentOrChannelCondition: input.paymentOrChannelCondition ?? null,
+    regionalNote: input.regionalNote ?? null,
+  }
+}
+
+async function resolveOrCreateApprovedProductTx(
+  tx2: AdminTx,
+  input: {
+    productId?: string
+    product?: RescueProductInput
+    selectedImageCandidateId?: string | null
+    extractionItemId: string | null
+    cloneImageForProduct: boolean
+    actor: ReviewActor
+    labelPrefix?: string
+  }
+): Promise<string> {
+  const prefix = input.labelPrefix ? `${input.labelPrefix}: ` : ''
+  if (input.productId !== undefined) {
+    const lockedProd = await lockProductForUpdate(tx2, input.productId)
+    if (lockedProd === null) {
+      throw new ProductNotFoundError(input.productId)
+    }
+    if (lockedProd.approvedAt === null) {
+      throw new InvalidAdminInputError(
+        `${prefix}product ${input.productId} is not approved and cannot be attached`
+      )
+    }
+    return input.productId
+  }
+
+  if (!input.product) {
+    throw new InvalidAdminInputError(`${prefix}either productId or product is required`)
+  }
+  const cleanName = input.product.name.trim()
+  if (!cleanName) {
+    throw new InvalidAdminInputError(`${prefix}product.name must not be empty`)
+  }
+  const hasSizeValue = input.product.sizeValue !== undefined && input.product.sizeValue !== null
+  const hasSizeUnit = input.product.sizeUnit !== undefined && input.product.sizeUnit !== null
+  if (hasSizeValue !== hasSizeUnit) {
+    throw new InvalidAdminInputError(
+      `${prefix}sizeValue and sizeUnit must be both null or both non-null`
+    )
+  }
+
+  const cleanBrand = input.product.brand?.trim() || null
+  const normName = normalizeName(cleanName)
+  const normBrand = normalizeBrand(cleanBrand)
+  const sizeTuple = parseSizeTuple(
+    {
+      raw: input.product.sizeLabel ?? null,
+      value: input.product.sizeValue ?? null,
+      unit: input.product.sizeUnit ?? null,
+      packCount: input.product.packCount ?? 1,
+    },
+    cleanName
+  )
+  const finalSizeValue = input.product.sizeValue ?? sizeTuple?.sizeValue ?? null
+  const finalSizeUnit = input.product.sizeUnit ?? sizeTuple?.sizeUnit ?? null
+  const finalPackCount = input.product.packCount ?? sizeTuple?.packCount ?? 1
+  const finalSizeLabel =
+    input.product.sizeLabel?.trim() ||
+    formatCanonicalSizeLabel(finalSizeValue, finalSizeUnit, finalPackCount)
+  const finalForm = input.product.form?.trim() || null
+  const finalVariant = input.product.variant?.trim() || null
+
+  const newProductId = newId()
+  await insertProduct(tx2, {
+    id: newProductId,
+    name: cleanName,
+    brand: cleanBrand,
+    normalizedName: normName,
+    normalizedBrand: normBrand,
+    sizeLabel: finalSizeLabel,
+    sizeValue: finalSizeValue,
+    sizeUnit: finalSizeUnit,
+    packCount: finalPackCount,
+    packLabel: input.product.packLabel?.trim() || null,
+    form: finalForm,
+    variant: finalVariant,
+    categorySlug: null,
+    approvedBy: input.actor.userId,
+    approvedAt: new Date(),
+  })
+
+  if (input.selectedImageCandidateId) {
+    await selectProductImageCandidateTx(tx2, {
+      candidateId: input.selectedImageCandidateId,
+      productId: newProductId,
+      expectedExtractionItemId: input.extractionItemId ?? undefined,
+      cloneForProduct: input.cloneImageForProduct,
+      actor: input.actor,
+    })
+  }
+
+  const cleanCategorySlug = input.product.categorySlug?.trim() || null
+  if (cleanCategorySlug) {
+    await setCategoryDecisionTx(tx2, {
+      productId: newProductId,
+      categorySlug: cleanCategorySlug,
+      actor: input.actor,
+      extractionItemId: input.extractionItemId,
+    })
+  }
+
+  return newProductId
+}
+
+async function resolveTilePublishContextTx(
+  tx2: AdminTx,
+  sourceTileId: string
+): Promise<{
+  tile: NonNullable<Awaited<ReturnType<typeof findSourceTileById>>>
+  revCtx: NonNullable<Awaited<ReturnType<typeof findCampaignRevisionContext>>>
+  latestOffer: OfferVersionDetail | null
+  defaultRegions: string[]
+  defaultEvidence: string[]
+  extractionItemId: string | null
+}> {
+  const tile = await findSourceTileById(tx2, sourceTileId)
+  if (tile === null) {
+    throw new SourceTileNotFoundError(sourceTileId)
+  }
+  const revCtx = await findCampaignRevisionContext(tx2, tile.campaignRevisionId)
+  if (revCtx === null) {
+    throw new CampaignRevisionNotFoundError(tile.campaignRevisionId)
+  }
+  if (revCtx.coverageState !== 'complete') {
+    throw new AutoPublishPreconditionError(
+      `campaign revision ${revCtx.campaignRevisionId} is ${revCtx.coverageState}, not complete; rescue-publish requires a complete revision`
+    )
+  }
+  if (revCtx.publicVisibility !== 'public') {
+    throw new AutoPublishPreconditionError(
+      `store source ${revCtx.storeName} (${revCtx.storeCode}) is hidden; set visibility to public before publishing`
+    )
+  }
+  if (revCtx.runMode === 'disabled' || revCtx.runMode === 'suspended') {
+    throw new AutoPublishPreconditionError(
+      `store source ${revCtx.storeName} (${revCtx.storeCode}) is ${revCtx.runMode}, which publishes nothing`
+    )
+  }
+
+  const [latestOffer, pageRow, extractionItem] = await Promise.all([
+    findLatestOfferVersionForTile(tx2, sourceTileId),
+    findBrochurePageById(tx2, tile.pageId),
+    findExtractionItemByPageAndTile(tx2, {
+      campaignPageId: tile.pageId,
+      tileNo: tile.tileNo,
+    }),
+  ])
+
+  const defaultRegions =
+    latestOffer && latestOffer.regionIds.length > 0
+      ? latestOffer.regionIds
+      : revCtx.defaultRegionId !== null
+        ? [revCtx.defaultRegionId]
+        : []
+  const evidenceSet = new Set<string>(latestOffer?.evidenceSha256s ?? [])
+  if (pageRow?.sha256Hex) evidenceSet.add(pageRow.sha256Hex)
+  const defaultEvidence = [...evidenceSet]
+
+  if (defaultRegions.length === 0) {
+    throw new InvalidAdminInputError(
+      `source tile ${sourceTileId} has no target region; configure a store source region before publishing`
+    )
+  }
+  if (defaultEvidence.length === 0) {
+    throw new InvalidAdminInputError(
+      `source tile ${sourceTileId} has no brochure page evidence asset`
+    )
+  }
+
+  return {
+    tile,
+    revCtx,
+    latestOffer,
+    defaultRegions,
+    defaultEvidence,
+    extractionItemId: extractionItem?.id ?? null,
+  }
+}
+
+export async function rescuePublishTileAdmin(
+  sql: AdminSql,
+  input: {
+    sourceTileId: string
+    actor: ReviewActor
+    body: RescuePublishTileInput
+  }
+): Promise<{
+  offerId: string
+  offerVersionId: string
+  productId: string
+  batchId: string
+}> {
+  const { body } = input
+  if (body.productId !== undefined && body.product !== undefined) {
+    throw new InvalidAdminInputError('provide either productId or product, not both')
+  }
+  const fields = validateRescueOfferFields(body)
+
+  let offerId = ''
+  let offerVersionId = ''
+  let productId = ''
+  let batchId = ''
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      await lockTileForRescue(tx2, input.sourceTileId)
+      const ctx = await resolveTilePublishContextTx(tx2, input.sourceTileId)
+
+      productId = await resolveOrCreateApprovedProductTx(tx2, {
+        productId: body.productId,
+        product: body.product,
+        selectedImageCandidateId: body.selectedImageCandidateId,
+        extractionItemId: ctx.extractionItemId,
+        cloneImageForProduct: false,
+        actor: input.actor,
+      })
+
+      const existingOffer = await findOfferByTileAndLine(tx2, {
+        sourceTileId: input.sourceTileId,
+        sourceLine: 1,
+      })
+      if (existingOffer !== null) {
+        offerId = existingOffer.id
+      } else {
+        offerId = newId()
+        await insertOffer(tx2, {
+          id: offerId,
+          sourceTileId: input.sourceTileId,
+          sourceLine: 1,
+        })
+      }
+
+      const offerSeq = await nextOfferSeq(tx2, offerId)
+      offerVersionId = newId()
+      await insertOfferVersion(tx2, {
+        id: offerVersionId,
+        offerId,
+        offerSeq,
+        campaignRevisionId: ctx.tile.campaignRevisionId,
+        productId,
+        validDuring: fields.validDuring,
+        memberRequired: fields.memberRequired,
+        referenceBasis: fields.referenceBasis,
+        referenceAmount: fields.referenceAmount,
+        promoLabels: fields.promoLabels,
+        paymentOrChannelCondition: fields.paymentOrChannelCondition,
+        regionalNote: fields.regionalNote,
+        pwpMinSpendIdr: fields.pwpMinSpendIdr,
+      })
+
+      const seenBases = new Set<PriceBasis>()
+      for (const p of body.prices) {
+        if (seenBases.has(p.basis)) continue
+        seenBases.add(p.basis)
+        await insertOfferVersionPrice(tx2, {
+          offerVersionId,
+          basis: p.basis,
+          amount: p.amountIdr,
+          perUnitBasis: p.perUnitBasis ?? null,
+        })
+      }
+      for (const rId of ctx.defaultRegions) {
+        await insertOfferVersionRegion(tx2, { offerVersionId, retailerRegionId: rId })
+      }
+      for (const sha of ctx.defaultEvidence) {
+        await insertOfferVersionEvidence(tx2, { offerVersionId, sha256: sha })
+      }
+
+      await submitOfferVersionForReview(tx2, {
+        offerVersionId,
+        expectedVersion: 1,
+      })
+
+      const priorAccepted = await findAcceptedVersion(tx2, offerId)
+      if (priorAccepted !== null) {
+        const lockedPrior = await lockOfferVersion(tx2, priorAccepted.id)
+        if (lockedPrior !== null && lockedPrior.state === 'accepted') {
+          const superseded = await supersedeOfferVersionTx(tx2, {
+            offerVersionId: priorAccepted.id,
+            decidedAt: new Date(),
+          })
+          if (!superseded) {
+            throw new OfferVersionConflictError(priorAccepted.id, lockedPrior.version)
+          }
+        }
+      }
+
+      await acceptOfferVersion(tx2, {
+        offerVersionId,
+        decidedBy: input.actor.userId,
+      })
+
+      const newBatchId = newId()
+      const manifest: PublicationItem[] = [{ offerId, offerVersionId, action: 'publish' }]
+      const { manifestHashHex } = await insertPublicationBatch(tx2, {
+        id: newBatchId,
+        manifest,
+      })
+      const approved = await approvePublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        approvedBy: input.actor.userId,
+        expectedVersion: 1,
+      })
+      if (!approved) {
+        throw new BatchVersionConflictError(newBatchId, 1)
+      }
+      const committed = await commitPublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        expectedManifestHashHex: manifestHashHex,
+      })
+      batchId = committed.batchId
+
+      await insertAuditEvent(tx2, {
+        action: 'admin.rescue_held_tile_publish',
+        subjectType: 'source_tile',
+        subjectId: input.sourceTileId,
+        requestId: input.actor.requestId,
+        after: {
+          campaignRevisionId: ctx.tile.campaignRevisionId,
+          offerId,
+          offerVersionId,
+          offerSeq,
+          productId,
+          batchId,
+          priorAcceptedOfferVersionId: priorAccepted?.id ?? null,
+        },
+      })
+    })
+  )
+
+  return { offerId, offerVersionId, productId, batchId }
+}
+
+export async function rescueSplitPublishTileAdmin(
+  sql: AdminSql,
+  input: {
+    sourceTileId: string
+    actor: ReviewActor
+    lines: RescueSplitPublishLineInput[]
+  }
+): Promise<{
+  batchId: string
+  published: Array<{ offerId: string; offerVersionId: string; productId: string }>
+}> {
+  if (!Array.isArray(input.lines) || input.lines.length < 2 || input.lines.length > 20) {
+    throw new InvalidAdminInputError('rescue-split-publish requires between 2 and 20 lines')
+  }
+  const validatedLines = input.lines.map((line, idx) => ({
+    line,
+    fields: validateRescueOfferFields(line, `line ${idx + 1}`),
+  }))
+
+  let batchId = ''
+  const published: Array<{ offerId: string; offerVersionId: string; productId: string }> = []
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      await lockTileForRescue(tx2, input.sourceTileId)
+      const ctx = await resolveTilePublishContextTx(tx2, input.sourceTileId)
+
+      let lineCursor = await nextSourceLine(tx2, input.sourceTileId)
+      const manifest: PublicationItem[] = []
+
+      for (let i = 0; i < validatedLines.length; i++) {
+        const { line, fields } = validatedLines[i]!
+        const productId = await resolveOrCreateApprovedProductTx(tx2, {
+          productId: line.productId,
+          product:
+            line.productId === undefined
+              ? {
+                  name: line.name,
+                  brand: line.brand,
+                  sizeValue: line.sizeValue,
+                  sizeUnit: line.sizeUnit,
+                  sizeLabel: line.sizeLabel,
+                  packCount: line.packCount,
+                  packLabel: line.packLabel,
+                  form: line.form,
+                  variant: line.variant,
+                  categorySlug: line.categorySlug,
+                }
+              : undefined,
+          extractionItemId: ctx.extractionItemId,
+          cloneImageForProduct: true,
+          actor: input.actor,
+          labelPrefix: `line ${i + 1}`,
+        })
+
+        const offerId = newId()
+        const offerVersionId = newId()
+        await insertOffer(tx2, {
+          id: offerId,
+          sourceTileId: input.sourceTileId,
+          sourceLine: lineCursor++,
+        })
+        await insertOfferVersion(tx2, {
+          id: offerVersionId,
+          offerId,
+          offerSeq: 1,
+          campaignRevisionId: ctx.tile.campaignRevisionId,
+          productId,
+          validDuring: fields.validDuring,
+          memberRequired: fields.memberRequired,
+          referenceBasis: fields.referenceBasis,
+          referenceAmount: fields.referenceAmount,
+          promoLabels: fields.promoLabels,
+          paymentOrChannelCondition: fields.paymentOrChannelCondition,
+          regionalNote: fields.regionalNote,
+          pwpMinSpendIdr: fields.pwpMinSpendIdr,
+        })
+
+        const seenBases = new Set<PriceBasis>()
+        for (const p of line.prices) {
+          if (seenBases.has(p.basis)) continue
+          seenBases.add(p.basis)
+          await insertOfferVersionPrice(tx2, {
+            offerVersionId,
+            basis: p.basis,
+            amount: p.amountIdr,
+            perUnitBasis: p.perUnitBasis ?? null,
+          })
+        }
+        for (const rId of ctx.defaultRegions) {
+          await insertOfferVersionRegion(tx2, { offerVersionId, retailerRegionId: rId })
+        }
+        for (const sha of ctx.defaultEvidence) {
+          await insertOfferVersionEvidence(tx2, { offerVersionId, sha256: sha })
+        }
+
+        await submitOfferVersionForReview(tx2, {
+          offerVersionId,
+          expectedVersion: 1,
+        })
+        await acceptOfferVersion(tx2, {
+          offerVersionId,
+          decidedBy: input.actor.userId,
+        })
+
+        published.push({ offerId, offerVersionId, productId })
+        manifest.push({ offerId, offerVersionId, action: 'publish' })
+      }
+
+      const newBatchId = newId()
+      const { manifestHashHex } = await insertPublicationBatch(tx2, {
+        id: newBatchId,
+        manifest,
+      })
+      const approved = await approvePublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        approvedBy: input.actor.userId,
+        expectedVersion: 1,
+      })
+      if (!approved) {
+        throw new BatchVersionConflictError(newBatchId, 1)
+      }
+      const committed = await commitPublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        expectedManifestHashHex: manifestHashHex,
+      })
+      batchId = committed.batchId
+
+      await insertAuditEvent(tx2, {
+        action: 'admin.rescue_held_tile_split_publish',
+        subjectType: 'source_tile',
+        subjectId: input.sourceTileId,
+        requestId: input.actor.requestId,
+        after: {
+          campaignRevisionId: ctx.tile.campaignRevisionId,
+          batchId,
+          published,
+        },
+      })
+    })
+  )
+
+  return { batchId, published }
 }

@@ -1062,4 +1062,189 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     })
     expect(xRealDup.status).toBe(429)
   })
+
+  test('GET /api/v1/campaigns/:id/pages/:pageNo/offers returns ALL live offers on each page with bbox (no 20-item cap), supports regionId filter, caching, and 404s', async () => {
+    const db = pgDb()
+    const app = makeApp(db, 'https://evidence.rumaq.test')
+    const source = await makeSource(db, { publicVisibility: 'public' })
+    const secondRegionId = newId()
+    await db.app`
+      insert into app.retailer_regions (id, retailer_id, code, name)
+      values (${secondRegionId}::uuid, ${source.retailerId}::uuid, ${'reg2-' + newId().slice(0, 6)}, 'Region 2')`
+
+    const totalP1 = 22
+    const totalP2 = 2
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `page-offers-${newId().slice(0, 8)}`,
+      revisionManifest: { pages: 2, tiles: totalP1 + totalP2 },
+      discoveredPages: 2,
+      discoveredTiles: totalP1 + totalP2,
+      title: 'Katalog Interaktif 2 Halaman',
+      validDuring: { lower: '2026-12-01', upper: '2027-01-01' },
+    })
+
+    const page1 = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7101),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/page-1',
+      attribution: 'Flyer p1',
+    })
+    const page2 = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 2,
+      bytes: syntheticEvidenceBytes(7102),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/page-2',
+      attribution: 'Flyer p2',
+    })
+
+    const actor = syntheticActor('a1')
+    const manifest: Array<{ offerId: string; offerVersionId: string; action: 'publish' }> = []
+    const p1TileIds: string[] = []
+    const p2TileIds: string[] = []
+
+    const seedTileOffer = async (
+      page: { pageId: string; sha256Hex: string },
+      tileNo: number,
+      bbox: [number, number, number, number],
+      regionIds: string[]
+    ) => {
+      const tileId = newId()
+      await insertSourceTile(db.app, {
+        id: tileId,
+        revisionId: campaign.revisionId,
+        pageId: page.pageId,
+        tileNo,
+      })
+      await db.app`
+        update app.source_tiles
+        set disposition = 'accepted'::app.disposition,
+            evidence_bbox = ${bbox}::real[]
+        where id = ${tileId}::uuid`
+
+      const product = await makeProduct(db, {
+        name: `Produk Tile ${page.pageId.slice(0, 4)}-${tileNo}`,
+        brand: 'RumaQTest',
+      })
+      const offerId = newId()
+      const offerVersionId = newId()
+      await db.app.begin((tx) =>
+        withTenant(tx, actor, async (tx2) => {
+          await insertOffer(tx2, { id: offerId, sourceTileId: tileId, sourceLine: 1 })
+          await insertOfferVersion(tx2, {
+            id: offerVersionId,
+            offerId,
+            offerSeq: 1,
+            campaignRevisionId: campaign.revisionId,
+            productId: product.productId,
+            validDuring: { lower: '2026-12-01', upper: '2027-01-01' },
+          })
+          await insertOfferVersionPrice(tx2, {
+            offerVersionId,
+            basis: 'shelf',
+            amount: 10000 + tileNo * 500,
+          })
+          for (const rId of regionIds) {
+            await insertOfferVersionRegion(tx2, { offerVersionId, retailerRegionId: rId })
+          }
+          await insertOfferVersionEvidence(tx2, { offerVersionId, sha256: page.sha256Hex })
+          await submitOfferVersionForReview(tx2, { offerVersionId, expectedVersion: 1 })
+          await acceptOfferVersion(tx2, { offerVersionId, decidedBy: actor.userId })
+        })
+      )
+      manifest.push({ offerId, offerVersionId, action: 'publish' })
+      return tileId
+    }
+
+    for (let i = 1; i <= totalP1; i++) {
+      const x1 = ((i - 1) % 5) * 0.18
+      const y1 = Math.floor((i - 1) / 5) * 0.18
+      const regionIds = i <= 3 ? [source.regionId, secondRegionId] : [source.regionId]
+      p1TileIds.push(await seedTileOffer(page1, i, [x1, y1, x1 + 0.15, y1 + 0.15], regionIds))
+    }
+    for (let i = 1; i <= totalP2; i++) {
+      p2TileIds.push(
+        await seedTileOffer(page2, i, [0.1 * i, 0.1, 0.1 * i + 0.08, 0.4], [source.regionId])
+      )
+    }
+
+    await completeCampaignRevision(db.app, {
+      revisionId: campaign.revisionId,
+      expectedVersion: 1,
+      actor,
+    })
+    const batch = await makeApprovedBatch(db, { items: manifest })
+    await commitPublicationBatch(db.app, {
+      batchId: batch.batchId,
+      expectedManifestHashHex: batch.manifestHashHex,
+    })
+
+    // Page 1 returns ALL 22 offers (no 20-item cap!) with bbox
+    const p1Res = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/1/offers?asOf=2026-12-10`
+    )
+    expect(p1Res.status).toBe(200)
+    const etag = p1Res.headers.get('etag')
+    expect(etag).toBeTruthy()
+    expect(p1Res.headers.get('cache-control')).toContain('public, max-age=')
+    expect(p1Res.headers.get('vary')).toBe('Accept-Encoding')
+
+    const p1Body = (await p1Res.json()) as {
+      campaignId: string
+      campaignRevisionId: string
+      pageId: string
+      pageNo: number
+      offers: Array<{ evidence: Array<{ bbox: number[] | null }> }>
+    }
+    expect(p1Body.campaignId).toBe(campaign.campaignId)
+    expect(p1Body.pageNo).toBe(1)
+    expect(p1Body.offers).toHaveLength(22)
+    expect(p1Body.offers.every((o) => Array.isArray(o.evidence[0]?.bbox))).toBe(true)
+
+    // Conditional ETag match returns 304
+    const p1NotMod = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/1/offers?asOf=2026-12-10`,
+      { headers: { 'if-none-match': etag! } }
+    )
+    expect(p1NotMod.status).toBe(304)
+
+    // regionId filter narrows page 1 to the 3 matching offers
+    const p1RegionRes = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/1/offers?asOf=2026-12-10&regionId=${secondRegionId}`
+    )
+    expect(p1RegionRes.status).toBe(200)
+    const p1RegionBody = (await p1RegionRes.json()) as { offers: unknown[] }
+    expect(p1RegionBody.offers).toHaveLength(3)
+
+    // Page 2 returns its 2 offers
+    const p2Res = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/2/offers?asOf=2026-12-10`
+    )
+    expect(p2Res.status).toBe(200)
+    const p2Body = (await p2Res.json()) as { pageNo: number; offers: unknown[] }
+    expect(p2Body.pageNo).toBe(2)
+    expect(p2Body.offers).toHaveLength(2)
+
+    // 404 on unknown pageNo & unknown campaignId; 400 on invalid pageNo
+    expect(
+      (
+        await app.request(
+          `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/99/offers?asOf=2026-12-10`
+        )
+      ).status
+    ).toBe(404)
+    expect(
+      (await app.request(`http://rumaq.test/api/v1/campaigns/${newId()}/pages/1/offers`)).status
+    ).toBe(404)
+    expect(
+      (
+        await app.request(
+          `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/0/offers`
+        )
+      ).status
+    ).toBe(400)
+  })
 })

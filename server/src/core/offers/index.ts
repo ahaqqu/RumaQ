@@ -26,6 +26,8 @@ export {
   countNonRejectedOffersForTile,
   nextOfferSeq,
   nextSourceLine,
+  findOfferByTileAndLine,
+  lockTileForRescue,
   attachProductToOfferVersion,
   updatePendingOfferVersionFields,
   supersedeOfferVersionTx,

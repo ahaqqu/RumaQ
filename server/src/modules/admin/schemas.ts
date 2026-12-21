@@ -1219,3 +1219,264 @@ export const resolveReportResponseSchema = v.object({
   resolvedBy: v.nullable(v.string()),
   resolvedAt: v.nullable(v.string()),
 })
+
+// --- Held Tiles Rescue List, Brochure Map & Rescue-Publish (#964) ---
+
+export const sourceTileIdParamSchema = v.object({
+  sourceTileId: uuidSchema,
+})
+
+export const revisionPageParamsSchema = v.object({
+  revisionId: uuidSchema,
+  pageNo: v.pipe(v.string(), v.regex(/^[1-9]\d{0,3}$/, 'pageNo must be a positive integer')),
+})
+
+export const heldTilesQuerySchema = v.object({
+  reason: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
+  q: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  pageNo: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,3}$/, 'pageNo must be positive'))),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 200'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 200
+      }, 'limit must be between 1 and 200')
+    )
+  ),
+  offset: v.optional(
+    v.pipe(v.string(), v.regex(/^\d{1,7}$/, 'offset must be a non-negative integer'))
+  ),
+})
+
+export const adminHeldTileCategorySuggestionSchema = v.object({
+  suggestedSlug: v.string(),
+  confidence: v.number(),
+  lowConfidence: v.boolean(),
+  status: v.string(),
+})
+
+export const adminHeldTileImageCandidateSchema = v.object({
+  id: v.string(),
+  sha256Hex: v.string(),
+  url: v.nullable(v.string()),
+  source: v.string(),
+  sourceUrl: v.string(),
+  attribution: v.string(),
+  brandMatchStatus: v.string(),
+  imageKind: v.string(),
+  status: v.string(),
+})
+
+export const adminHeldTileSchema = v.object({
+  sourceTileId: v.string(),
+  campaignRevisionId: v.string(),
+  pageId: v.string(),
+  pageNo: v.number(),
+  tileNo: v.number(),
+  disposition: v.string(),
+  reasonCode: v.nullable(v.string()),
+  validatorWarnings: v.array(v.string()),
+  evidenceBbox: v.nullable(v.tuple([v.number(), v.number(), v.number(), v.number()])),
+  pagePublicUrl: v.nullable(v.string()),
+  pageSourceUrl: v.nullable(v.string()),
+  rawName: v.nullable(v.string()),
+  canonicalName: v.nullable(v.string()),
+  canonicalBrand: v.nullable(v.string()),
+  canonicalSizeLabel: v.nullable(v.string()),
+  canonicalPackLabel: v.nullable(v.string()),
+  canonicalVariant: v.nullable(v.string()),
+  sizeValue: v.nullable(v.number()),
+  sizeUnit: v.nullable(v.string()),
+  packCount: v.nullable(v.number()),
+  form: v.nullable(v.string()),
+  shelfPriceIdr: v.nullable(v.number()),
+  memberPriceIdr: v.nullable(v.number()),
+  originalPriceIdr: v.nullable(v.number()),
+  pwpMinSpendIdr: v.nullable(v.number()),
+  memberRequired: v.boolean(),
+  promoLabels: v.array(v.string()),
+  paymentOrChannelCondition: v.nullable(v.string()),
+  regionalNote: v.nullable(v.string()),
+  validFrom: v.nullable(v.string()),
+  validUntilInclusive: v.nullable(v.string()),
+  campaignValidFrom: v.nullable(v.string()),
+  campaignValidUntilInclusive: v.nullable(v.string()),
+  isMultiSizeBundle: v.boolean(),
+  suggestedSplitSkus: v.array(suggestedSplitSkuSchema),
+  categorySuggestion: v.nullable(adminHeldTileCategorySuggestionSchema),
+  topImageCandidate: v.nullable(adminHeldTileImageCandidateSchema),
+  reviewTaskId: v.nullable(v.string()),
+})
+
+export const adminHeldTilesResponseSchema = v.object({
+  total: v.number(),
+  reasonCounts: v.record(v.string(), v.number()),
+  items: v.array(adminHeldTileSchema),
+})
+
+export const adminRevisionPagesResponseSchema = v.object({
+  revisionId: v.string(),
+  campaignTitle: v.string(),
+  coverageState: v.string(),
+  pages: v.array(
+    v.object({
+      pageId: v.string(),
+      pageNo: v.number(),
+      publicUrl: v.nullable(v.string()),
+      sourceUrl: v.nullable(v.string()),
+      attribution: v.nullable(v.string()),
+      tileCount: v.number(),
+      publishedCount: v.number(),
+      heldCount: v.number(),
+      pendingCount: v.number(),
+    })
+  ),
+})
+
+export const adminBrochureTileSchema = v.object({
+  sourceTileId: v.string(),
+  tileNo: v.number(),
+  evidenceBbox: v.nullable(v.tuple([v.number(), v.number(), v.number(), v.number()])),
+  status: v.picklist(['published', 'held', 'pending']),
+  reasonCode: v.nullable(v.string()),
+  validatorWarnings: v.array(v.string()),
+  rawName: v.nullable(v.string()),
+  canonicalName: v.nullable(v.string()),
+  liveOffers: v.array(adminLiveOfferRowSchema),
+  heldDetail: v.nullable(adminHeldTileSchema),
+})
+
+export const adminRevisionPageTilesResponseSchema = v.object({
+  revisionId: v.string(),
+  page: v.object({
+    pageId: v.string(),
+    pageNo: v.number(),
+    publicUrl: v.nullable(v.string()),
+    sourceUrl: v.nullable(v.string()),
+    attribution: v.nullable(v.string()),
+  }),
+  tiles: v.array(adminBrochureTileSchema),
+})
+
+const rescuePriceEditSchema = v.strictObject({
+  basis: priceBasisSchema,
+  amountIdr: v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(50_000_000)),
+  perUnitBasis: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(40)))
+  ),
+})
+
+const rescueOriginalPriceSchema = v.strictObject({
+  amountIdr: v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(50_000_000)),
+  referenceBasis: v.optional(v.picklist(['printed_original', 'dated_prior_approved'])),
+})
+
+const rescueProductSchema = v.pipe(
+  v.strictObject({
+    name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(240)),
+    brand: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(120)))),
+    sizeValue: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.gtValue(0)))),
+    sizeUnit: v.optional(v.nullable(sizeUnitSchema)),
+    sizeLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(80)))),
+    packCount: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000))),
+    packLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
+    form: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(80)))),
+    variant: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(120)))),
+    categorySlug: v.optional(
+      v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+    ),
+  }),
+  v.check(
+    (p) => (p.sizeValue != null) === (p.sizeUnit != null),
+    'sizeValue and sizeUnit must be both null or both non-null'
+  )
+)
+
+export const rescuePublishBodySchema = v.pipe(
+  v.strictObject({
+    productId: v.optional(uuidSchema),
+    product: v.optional(rescueProductSchema),
+    selectedImageCandidateId: v.optional(v.nullable(uuidSchema)),
+    prices: v.pipe(v.array(rescuePriceEditSchema), v.minLength(1), v.maxLength(2)),
+    validFrom: strictDateSchema,
+    validUntilInclusive: strictDateSchema,
+    memberRequired: v.optional(v.boolean()),
+    originalPrice: v.optional(v.nullable(rescueOriginalPriceSchema)),
+    pwpMinSpendIdr: v.optional(
+      v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000_000)))
+    ),
+    promoLabels: v.optional(
+      v.array(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120)))
+    ),
+    paymentOrChannelCondition: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+    regionalNote: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+  }),
+  v.check(
+    (b) => (b.productId !== undefined) !== (b.product !== undefined),
+    'provide exactly one of productId or product'
+  ),
+  v.check((b) => b.validFrom <= b.validUntilInclusive, 'validFrom must be <= validUntilInclusive')
+)
+
+export const rescuePublishResponseSchema = v.object({
+  offerId: v.string(),
+  offerVersionId: v.string(),
+  productId: v.string(),
+  batchId: v.string(),
+})
+
+const rescueSplitLineSchema = v.pipe(
+  v.strictObject({
+    productId: v.optional(uuidSchema),
+    name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(240)),
+    brand: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(120)))),
+    sizeValue: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.gtValue(0)))),
+    sizeUnit: v.optional(v.nullable(sizeUnitSchema)),
+    sizeLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(80)))),
+    packCount: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000))),
+    packLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
+    form: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(80)))),
+    variant: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(120)))),
+    categorySlug: v.optional(
+      v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+    ),
+    prices: v.pipe(v.array(rescuePriceEditSchema), v.minLength(1), v.maxLength(2)),
+    validFrom: strictDateSchema,
+    validUntilInclusive: strictDateSchema,
+    memberRequired: v.optional(v.boolean()),
+    originalPrice: v.optional(v.nullable(rescueOriginalPriceSchema)),
+    pwpMinSpendIdr: v.optional(
+      v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000_000)))
+    ),
+    promoLabels: v.optional(
+      v.array(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120)))
+    ),
+    paymentOrChannelCondition: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+    regionalNote: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(240)))),
+  }),
+  v.check(
+    (line) => (line.sizeValue != null) === (line.sizeUnit != null),
+    'sizeValue and sizeUnit must be both null or both non-null'
+  ),
+  v.check(
+    (line) => line.validFrom <= line.validUntilInclusive,
+    'validFrom must be <= validUntilInclusive'
+  )
+)
+
+export const rescueSplitPublishBodySchema = v.strictObject({
+  lines: v.pipe(v.array(rescueSplitLineSchema), v.minLength(2), v.maxLength(20)),
+})
+
+export const rescueSplitPublishResponseSchema = v.object({
+  batchId: v.string(),
+  published: v.array(
+    v.object({
+      offerId: v.string(),
+      offerVersionId: v.string(),
+      productId: v.string(),
+    })
+  ),
+})
