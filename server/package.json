@@ -16,7 +16,7 @@
     "@aws-sdk/client-s3": "3.1193.0",
     "@hono/standard-validator": "0.4.2",
     "hono": "5.0.3",
-    "hono-openapi": "1.6.0",
+    "hono-openapi": "1.6.1",
     "openid-client": "6.9.1",
     "postgres": "4.2.0",
     "valibot": "1.6.0"
