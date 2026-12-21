@@ -21,7 +21,7 @@
 // dependency code).
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, extname, join, resolve } from 'node:path'
+import { dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Miniflare } from 'miniflare'
 
@@ -63,28 +63,13 @@ if (OUTPUT_DIR === undefined) {
 }
 const BUNDLE_DIR = resolve(OUTPUT_DIR, 'bundle')
 
-function collectJsModules(dir) {
-  const modules = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) modules.push(...collectJsModules(path))
-    else if (entry.isFile() && extname(entry.name) === '.js') {
-      modules.push({ type: 'ESModule', path, contents: readFileSync(path, 'utf-8') })
-    }
-  }
-  return modules
-}
-
-let modules
-try {
-  modules = collectJsModules(BUNDLE_DIR)
-} catch {
-  console.error(`  ✗  no Worker bundle at ${BUNDLE_DIR} — run \`vp build backend\` first`)
-  process.exit(1)
-}
-
-// Compatibility settings and the entry module come from the build output, so
-// this harness never drifts from cloudflare.config.ts or the plugin's manifest.
+// Compatibility settings, bindings, and the module manifest all come from the
+// plugin's worker.config.json, so this harness never drifts from
+// cloudflare.config.ts. Miniflare 5 boots exactly this shape. The plugin's
+// `manifest.type` is plugin metadata, not a miniflare option; the assets
+// block and its ASSETS binding are plugin-managed and dropped here — the
+// boot smoke exercises /api/health only; and the manifest's modules record
+// must be filled by us (mainModule must be present in it).
 let workerConfig
 try {
   workerConfig = JSON.parse(readFileSync(resolve(OUTPUT_DIR, 'worker.config.json'), 'utf-8'))
@@ -92,22 +77,48 @@ try {
   console.error(`  ✗  no worker.config.json at ${OUTPUT_DIR} — run \`vp build backend\` first`)
   process.exit(1)
 }
-const entryName = workerConfig.manifest?.mainModule ?? 'index.js'
-const entryPath = resolve(BUNDLE_DIR, entryName)
-// The entry must be first in the modules array.
-const entryIndex = modules.findIndex((module) => module.path === entryPath)
-if (entryIndex === -1) {
-  console.error(`  ✗  entry module ${entryName} not found in ${BUNDLE_DIR}`)
-  process.exit(1)
+delete workerConfig.manifest.type
+delete workerConfig.assets
+delete workerConfig.env.ASSETS
+workerConfig.manifest.modulesRoot = BUNDLE_DIR
+
+// Module types by extension, matching the plugin's manifest vocabulary.
+const MODULE_TYPES = {
+  '.js': 'esm',
+  '.mjs': 'esm',
+  '.json': 'json',
+  '.txt': 'text',
+  '.wasm': 'wasm',
+  '.map': 'sourcemap',
 }
-if (entryIndex > 0) modules.unshift(...modules.splice(entryIndex, 1))
+
+function collectManifestModules(dir) {
+  const modules = {}
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      Object.assign(modules, collectManifestModules(fullPath))
+    } else {
+      const type = MODULE_TYPES[extname(entry.name)] ?? 'data'
+      modules[relative(BUNDLE_DIR, fullPath)] = {
+        type,
+        contents:
+          type === 'wasm' || type === 'data'
+            ? new Uint8Array(readFileSync(fullPath))
+            : readFileSync(fullPath, 'utf-8'),
+      }
+    }
+  }
+  return modules
+}
+workerConfig.manifest.modules = collectManifestModules(BUNDLE_DIR)
 
 const BOOT_TIMEOUT_MS = 60_000
+// Miniflare 5 takes the plugin-generated worker config as `config` inside the
+// `workers` array; the top level only takes shared options
+// (host/port/https/log/...).
 const mf = new Miniflare({
-  modules,
-  modulesRoot: BUNDLE_DIR,
-  compatibilityDate: workerConfig.compatibilityDate,
-  compatibilityFlags: workerConfig.compatibilityFlags,
+  workers: [{ config: workerConfig }],
 })
 
 let timedOut = false
