@@ -17,8 +17,14 @@ export function usePurchasePatterns() {
   })
 }
 
-export function useSendChatMessage() {
+// Reply/error state lives with the caller through the lifecycle callbacks:
+// the component that owns the reply panel updates it on settlement, so no
+// send() closure needs to call setState (React Compiler
+// set-state-in-effect, oxlint 1.97).
+export function useSendChatMessage({ onSuccess, onError } = {}) {
   return useMutation({
     mutationFn: ({ message, history }) => sendChatMessage(message, history),
+    onSuccess,
+    onError,
   })
 }

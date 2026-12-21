@@ -633,10 +633,10 @@ See [`docs/TEST_STRATEGY.md`](TEST_STRATEGY.md) for the full testing strategy, i
 
 Two automated mechanisms keep dependencies secure:
 
-| Mechanism                                          | Trigger         | Action                                                                                                                                                                             |
-| -------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dependabot** (`.github/dependabot.yml`)          | Daily 06:00 JKT | Opens PRs for available version bumps, grouped by minor/patch                                                                                                                      |
-| **Audit workflow** (`.github/workflows/audit.yml`) | Daily 07:00 JKT | Runs `bun audit`, attempts `bun update`, creates PR with fixes or opens an issue if manual intervention is needed; closes previous `security` issues when the audit is fully clean |
+| Mechanism                                          | Trigger         | Action                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dependabot** (`.github/dependabot.yml`)          | Daily 06:00 JKT | Opens PRs for available version bumps, grouped by minor/patch                                                                                                                                                                                                                                     |
+| **Audit workflow** (`.github/workflows/audit.yml`) | Daily 07:00 JKT | Runs `bun audit`, attempts a within-range `bun update` and opens a PR when that resolves everything; closes previous `security` issues when the audit is fully clean. When nothing is fixable the run stays silent — unresolved findings surface through the CI audit gates and Dependabot alerts |
 
 - Production dependencies (`bun audit --omit=dev`) are checked separately and treated as urgent.
 - Vulnerabilities that require breaking changes create a GitHub issue (labelled `security`) instead of an auto-PR; the issue is auto-closed once a later audit run passes.

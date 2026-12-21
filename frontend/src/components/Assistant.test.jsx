@@ -25,9 +25,16 @@ vi.mock('../lib/queries/index.js', () => ({
       key_source: 'server',
     },
   }),
-  useSendChatMessage: () => ({
+  useSendChatMessage: (handlers = {}) => ({
     isPending: false,
     mutateAsync,
+    // The component fires sends through mutate(); route it through the
+    // lifecycle handlers so reply/error state still updates.
+    mutate: (vars) =>
+      Promise.resolve(mutateAsync(vars)).then(
+        (result) => handlers.onSuccess?.(result),
+        (err) => handlers.onError?.(err)
+      ),
   }),
   useSettings: () => mockUseSettings(),
 }))

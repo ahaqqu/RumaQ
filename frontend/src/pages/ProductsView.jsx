@@ -288,9 +288,7 @@ export function ProductsView({
   const navigate = useNavigate()
   const location = useLocation()
   const [sort, setSort] = useState('cheapest')
-  const [expandedKey, setExpandedKey] = useState(null)
   const debouncedSearch = useDebouncedValue(search.trim(), 300)
-
   const { data, isLoading, isError, error } = usePrices({
     q: debouncedSearch || undefined,
     source,
@@ -314,26 +312,30 @@ export function ProductsView({
   // --- Deep link (#productKey, PM §3.7) ---
   const hashKey = normalizeHash(location.hash)
   const rowRefs = useRef(new Map())
-  const pendingScrollKey = useRef(null)
+  const ownHashWrite = useRef(false)
+  const [expandedKey, setExpandedKey] = useState(null)
 
-  // Apply: expand when the hash names a loaded product. A hash for a
-  // filtered-out product is left untouched and retried when data changes —
-  // no error state (the link stays valid for whoever clears the filter).
-  useEffect(() => {
-    if (!hashKey || !products.some((p) => p.product_key === hashKey)) return
-    if (expandedKey !== hashKey) {
-      pendingScrollKey.current = hashKey
-      setExpandedKey(hashKey)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- expandedKey reads are guarded above
-  }, [hashKey, products])
+  // Deep-link apply, render-phase (#686 pattern — the same adjustment the
+  // PersonaContext seed sync uses): when the hash names a loaded product,
+  // expansion follows it during render, replacing the old setState-in-effect
+  // cascade. A hash for a filtered-out product expands nothing and retries
+  // when data changes — no error state (the link stays valid for whoever
+  // clears the filter). The hash never collapses: a manual collapse writes
+  // hash '' below, and state drives the rest.
+  if (hashKey && expandedKey !== hashKey && products.some((p) => p.product_key === hashKey)) {
+    setExpandedKey(hashKey)
+  }
 
   // After the expansion rendered, bring the row into view — with default
   // sort=cheapest the target may sit far down the list, so scrolling is part
-  // of the deep-link contract, not polish.
+  // of the deep-link contract, not polish. A toggle writes its own hash and
+  // its row is already on screen, so it skips the scroll.
   useEffect(() => {
-    if (!expandedKey || pendingScrollKey.current !== expandedKey) return
-    pendingScrollKey.current = null
+    if (ownHashWrite.current) {
+      ownHashWrite.current = false
+      return
+    }
+    if (!expandedKey) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     rowRefs.current
       .get(expandedKey)
@@ -342,10 +344,11 @@ export function ProductsView({
 
   // Write: expansion writes the hash directly (replace semantics — the back
   // button does not walk expansion history). Writing in the handler (instead
-  // of syncing in an effect) cannot loop with the apply effect and never
+  // of syncing in an effect) cannot loop with the render-phase apply and never
   // clears a hash for a product that has not matched yet.
   const toggleExpanded = (key) => {
     const next = expandedKey === key ? null : key
+    ownHashWrite.current = true
     setExpandedKey(next)
     navigate({ to: basePath, hash: next ?? '', replace: true })
   }

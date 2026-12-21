@@ -128,7 +128,11 @@ describe('AppShell', () => {
         key_source: 'server',
       },
     })
-    vi.mocked(useSendChatMessage).mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
+    vi.mocked(useSendChatMessage).mockReturnValue({
+      mutateAsync: vi.fn(),
+      mutate: vi.fn(),
+      isPending: false,
+    })
   })
 
   it('renders the shell with sidebar, header, and children', () => {
