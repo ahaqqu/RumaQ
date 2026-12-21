@@ -3683,6 +3683,21 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       brandMatchStatus: 'matched',
       imageKind: 'exact_packshot',
     })
+    // Newer mismatch pending candidate must lose to the older matched pending candidate
+    await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t2.extractionItemId,
+      bytes: makeSyntheticWebp(420, 420),
+      mimeType: 'image/webp',
+      width: 420,
+      height: 420,
+      source: 'open_food_facts',
+      sourceUrl: 'https://example.test/rescue-img-mismatch.webp',
+      attribution: 'Mismatch img',
+      sourceBrand: 'OtherBrand',
+      brandMatchStatus: 'mismatch',
+      imageKind: 'illustrative_placeholder',
+    })
 
     const canonCallId = newId()
     await db.app`
@@ -3993,6 +4008,48 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     )
     expect(((await heldAfterRescue.json()) as { total: number }).total).toBe(2)
 
+    // Duplicate rescue-publish & cross rescue-split-publish on already-live tile2 return 409
+    const dupRescueT2 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          productId: rescueBody.productId,
+          prices: [{ basis: 'shelf', amountIdr: 34500 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(dupRescueT2.status).toBe(409)
+
+    const crossSplitT2 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t2.sourceTileId}/rescue-split-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          lines: [
+            {
+              productId: rescueBody.productId,
+              name: `Dup A ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 15000 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+            {
+              name: `Dup B ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 16000 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+          ],
+        }),
+      }
+    )
+    expect(crossSplitT2.status).toBe(409)
+
     // 5. POST /api/admin/tiles/:t3/rescue-split-publish (2 lines: 1 new + 1 attach existing approved!)
     const splitRes = await app.request(
       `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-split-publish`,
@@ -4035,6 +4092,47 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       select action from private.audit_events
       where action = 'admin.rescue_held_tile_split_publish' and subject_id = ${t3.sourceTileId}::uuid`
     expect(splitAudit).toHaveLength(1)
+
+    // Duplicate rescue-split-publish & cross rescue-publish on already-split tile3 return 409
+    const dupSplitT3 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-split-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          lines: [
+            {
+              name: `Kecap Dup 1 ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 15900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+            {
+              name: `Kecap Dup 2 ${tag}`,
+              prices: [{ basis: 'shelf', amountIdr: 25900 }],
+              validFrom: '2026-12-01',
+              validUntilInclusive: '2026-12-24',
+            },
+          ],
+        }),
+      }
+    )
+    expect(dupSplitT3.status).toBe(409)
+
+    const crossRescueT3 = await app.request(
+      `${ORIGIN}/api/admin/tiles/${t3.sourceTileId}/rescue-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          productId: rescueBody.productId,
+          prices: [{ basis: 'shelf', amountIdr: 15900 }],
+          validFrom: '2026-12-01',
+          validUntilInclusive: '2026-12-24',
+        }),
+      }
+    )
+    expect(crossRescueT3.status).toBe(409)
 
     // Check held-tiles drops to 1 (only page2/tile1 left) and page 1 tiles shows tile 3 with 2 liveOffers!
     const heldAfterSplit = await app.request(

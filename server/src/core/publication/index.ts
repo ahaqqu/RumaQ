@@ -28,6 +28,7 @@ export {
   findAcceptedOfferItemsForRevision,
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
+  hasLiveOfferForTile,
   listLiveOffersForAdmin,
   listHeldTilesForRevision,
   listRevisionPagesWithCounts,

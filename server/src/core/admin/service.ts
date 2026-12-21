@@ -116,6 +116,7 @@ import {
   getLiveOfferPointer,
   getPublicationBatchById,
   getRevisionPageTiles,
+  hasLiveOfferForTile,
   insertPublicationBatch,
   listHeldTilesForRevision,
   listLiveOffersForAdmin,
@@ -5463,6 +5464,11 @@ async function resolveTilePublishContextTx(
       `store source ${revCtx.storeName} (${revCtx.storeCode}) is ${revCtx.runMode}, which publishes nothing`
     )
   }
+  if (await hasLiveOfferForTile(tx2, sourceTileId)) {
+    throw new AutoPublishPreconditionError(
+      `source tile ${sourceTileId} already has a live published offer; edit or hide the live offer instead`
+    )
+  }
 
   const [latestOffer, pageRow, extractionItem] = await Promise.all([
     findLatestOfferVersionForTile(tx2, sourceTileId),
@@ -5708,7 +5714,7 @@ export async function rescueSplitPublishTileAdmin(
                 }
               : undefined,
           extractionItemId: ctx.extractionItemId,
-          cloneImageForProduct: true,
+          cloneImageForProduct: false,
           actor: input.actor,
           labelPrefix: `line ${i + 1}`,
         })

@@ -2992,7 +2992,13 @@ function heldTileJoinsSql(tx: PublicationSqlOrTx) {
       from app.product_image_candidates pic2
       where pic2.extraction_item_id = ei.id
       order by
-        case pic2.status when 'selected' then 0 when 'pending' then 1 else 2 end asc,
+        case pic2.status when 'pending' then 0 when 'selected' then 1 else 2 end asc,
+        case pic2.brand_match_status
+          when 'matched' then 0
+          when 'unbranded_illustrative' then 1
+          when 'unverified' then 2
+          else 3
+        end asc,
         pic2.created_at desc,
         pic2.id desc
       limit 1
@@ -3093,6 +3099,20 @@ function heldTileSelectColsSql(tx: PublicationSqlOrTx) {
       'status', img.status
     ) else null end as top_image_candidate,
     rt.id as review_task_id`
+}
+
+export async function hasLiveOfferForTile(
+  sql: PublicationSqlOrTx,
+  sourceTileId: string
+): Promise<boolean> {
+  const rows = await sql`
+    select 1
+    from app.offers o
+    join app.published_current pc on pc.offer_id = o.id
+    where o.source_tile_id = ${sourceTileId}::uuid
+      and pc.withdrawn_at is null
+    limit 1`
+  return rows.length > 0
 }
 
 export async function listHeldTilesForRevision(
