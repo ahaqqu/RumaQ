@@ -680,6 +680,8 @@
     "heldModalCropLabel": "Brochure crop (zoomed)",
     "heldModalCategoryLabel": "Category slug (optional)",
     "heldModalUseImageCandidate": "Use top image candidate ({{source}})",
+    "heldModalShelfPerUnitLabel": "Shelf price unit basis (e.g. /100g, optional)",
+    "heldModalMemberPerUnitLabel": "Member price unit basis (optional)",
     "heldModalSubmitPublish": "Publish Now",
     "heldModalSubmitSplit": "Publish {{count}} SKUs",
     "heldModalValidationNamePrice": "Product name and at least one price (shelf or member) are required.",

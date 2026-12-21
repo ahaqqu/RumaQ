@@ -3383,12 +3383,16 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(await screen.findByTestId('rescue-edit-form')).toBeInTheDocument()
     expect(screen.getByTestId('rescue-edit-valid-from')).toHaveValue('2026-12-10')
     expect(screen.getByTestId('rescue-edit-valid-until')).toHaveValue('2026-12-16')
+    expect(screen.getByTestId('rescue-edit-use-image')).toBeChecked()
 
     fireEvent.click(screen.getByTestId('rescue-edit-submit'))
     expect(await screen.findByTestId('rescue-edit-error')).toHaveTextContent('409')
 
     rescueReturns409 = false
     fireEvent.change(screen.getByTestId('rescue-edit-shelf-price'), { target: { value: '3600' } })
+    fireEvent.change(screen.getByTestId('rescue-edit-shelf-per-unit'), {
+      target: { value: '/100g' },
+    })
     fireEvent.click(screen.getByTestId('rescue-edit-submit'))
     expect(await screen.findByTestId('held-tiles-notice')).toHaveTextContent('berhasil diterbitkan')
     expect(captured).toContainEqual({
@@ -3402,7 +3406,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
         }),
         selectedImageCandidateId: IMG_CAND_HELD,
         prices: [
-          { basis: 'shelf', amountIdr: 3600 },
+          { basis: 'shelf', amountIdr: 3600, perUnitBasis: '/100g' },
           { basis: 'member', amountIdr: 3200 },
         ],
         validFrom: '2026-12-10',
@@ -3462,5 +3466,132 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     // Toggle Kotak ubin OFF hides overlay hotspots
     fireEvent.click(screen.getByTestId('map-toggle-boxes'))
     expect(screen.queryByTestId(`map-tile-hotspot-${PUB_TILE_1}`)).not.toBeInTheDocument()
+  })
+
+  it('defaults topImageCandidate unchecked and warns when brandMatchStatus is mismatch (#964)', async () => {
+    const HELD_MISMATCH_ID = '01930000-0000-7000-8000-000000009799'
+    const queues = makeBaseQueues()
+    queues.revisions[0] = { ...queues.revisions[0], coverageState: 'complete', openTaskCount: 0 }
+    queues.tasks = []
+    queues.counts = {
+      coverage: 0,
+      extraction: 0,
+      identity: 0,
+      category: 0,
+      publication: 0,
+      totalOpen: 0,
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(queues), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/compact-queue')) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              cleanReady: [],
+              needsAttentionCount: 0,
+              counts: queues.counts,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/revisions/${REV_ID}/pages`) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              campaignTitle: 'Katalog Mingguan Superindo',
+              coverageState: 'complete',
+              pages: [],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith(`/api/admin/revisions/${REV_ID}/held-tiles`)) {
+          return new Response(
+            JSON.stringify({
+              total: 1,
+              reasonCounts: { extraction_warning: 1 },
+              items: [
+                {
+                  sourceTileId: HELD_MISMATCH_ID,
+                  campaignRevisionId: REV_ID,
+                  pageId: '01930000-0000-7000-8000-000000009001',
+                  pageNo: 1,
+                  tileNo: 7,
+                  disposition: 'quarantined',
+                  reasonCode: 'extraction_warning',
+                  validatorWarnings: [],
+                  evidenceBbox: [0.1, 0.1, 0.4, 0.4],
+                  pagePublicUrl: PAGE_SVG,
+                  pageSourceUrl: null,
+                  rawName: 'KOPI SUSU',
+                  canonicalName: 'Kopi Susu',
+                  canonicalBrand: 'Kapal Api',
+                  canonicalSizeLabel: '250 ml',
+                  canonicalPackLabel: null,
+                  canonicalVariant: null,
+                  sizeValue: 250,
+                  sizeUnit: 'ml',
+                  packCount: 1,
+                  form: null,
+                  shelfPriceIdr: 8500,
+                  memberPriceIdr: null,
+                  originalPriceIdr: null,
+                  pwpMinSpendIdr: null,
+                  memberRequired: false,
+                  promoLabels: [],
+                  paymentOrChannelCondition: null,
+                  regionalNote: null,
+                  validFrom: '2026-12-10',
+                  validUntilInclusive: '2026-12-16',
+                  campaignValidFrom: '2026-12-10',
+                  campaignValidUntilInclusive: '2026-12-16',
+                  isMultiSizeBundle: false,
+                  suggestedSplitSkus: [],
+                  categorySuggestion: null,
+                  topImageCandidate: {
+                    id: '01930000-0000-7000-8000-000000009991',
+                    sha256Hex: 'a'.repeat(64),
+                    url: PAGE_SVG,
+                    source: 'gemini_search_grounding',
+                    sourceUrl: 'https://example.com/other.jpg',
+                    attribution: 'Other',
+                    brandMatchStatus: 'mismatch',
+                    imageKind: 'illustrative_placeholder',
+                    status: 'pending',
+                  },
+                  reviewTaskId: null,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+    fireEvent.click(await screen.findByTestId('admin-mode-tab-held'))
+    fireEvent.click(await screen.findByTestId(`held-edit-btn-${HELD_MISMATCH_ID}`))
+    expect(await screen.findByTestId('rescue-edit-form')).toBeInTheDocument()
+    expect(screen.getByTestId('rescue-edit-use-image')).not.toBeChecked()
+    expect(screen.getByTestId('rescue-edit-image-brand-warning')).toHaveTextContent(
+      'Merek tidak cocok'
+    )
   })
 })

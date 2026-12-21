@@ -680,6 +680,8 @@
     "heldModalCropLabel": "Potongan brosur (perbesar)",
     "heldModalCategoryLabel": "Slug kategori (opsional)",
     "heldModalUseImageCandidate": "Gunakan foto kandidat teratas ({{source}})",
+    "heldModalShelfPerUnitLabel": "Basis satuan harga umum (mis. /100g, opsional)",
+    "heldModalMemberPerUnitLabel": "Basis satuan harga member (opsional)",
     "heldModalSubmitPublish": "Terbitkan Sekarang",
     "heldModalSubmitSplit": "Terbitkan {{count}} SKU",
     "heldModalValidationNamePrice": "Nama produk dan minimal satu harga (umum atau member) wajib diisi.",

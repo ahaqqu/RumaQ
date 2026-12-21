@@ -564,6 +564,9 @@ function AdminReviewWorkbenchLive() {
         queryClient.invalidateQueries({ queryKey: ['admin', 'task'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
         queryClient.invalidateQueries({ queryKey: adminRevisionReportQueryKey(targetRevisionId) }),
       ])
     }

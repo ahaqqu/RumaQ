@@ -835,6 +835,7 @@ export function usePatchLiveOfferMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
       ])
@@ -856,6 +857,7 @@ export function useHideLiveOfferMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
       ])

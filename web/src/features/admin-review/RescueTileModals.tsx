@@ -90,7 +90,9 @@ interface RescueEditDraft {
   variant: string
   categorySlug: string
   shelfPriceIdr: string
+  shelfPerUnitBasis: string
   memberPriceIdr: string
+  memberPerUnitBasis: string
   originalPriceIdr: string
   pwpMinSpendIdr: string
   memberRequired: boolean
@@ -105,7 +107,10 @@ interface RescueEditDraft {
 function buildEditDraftFromTile(tile: AdminHeldTileDto): RescueEditDraft {
   const validFrom = tile.validFrom ?? tile.campaignValidFrom ?? ''
   const validUntilInclusive = tile.validUntilInclusive ?? tile.campaignValidUntilInclusive ?? ''
-  const pendingImage = tile.topImageCandidate?.status === 'pending'
+  const pendingImage = tile.topImageCandidate?.status === 'pending' ? tile.topImageCandidate : null
+  const isSafeImageMatch =
+    pendingImage?.brandMatchStatus === 'matched' ||
+    pendingImage?.brandMatchStatus === 'unbranded_illustrative'
   return {
     name: tile.canonicalName ?? tile.rawName ?? '',
     brand: tile.canonicalBrand ?? '',
@@ -118,7 +123,9 @@ function buildEditDraftFromTile(tile: AdminHeldTileDto): RescueEditDraft {
     variant: tile.canonicalVariant ?? '',
     categorySlug: tile.categorySuggestion?.suggestedSlug ?? '',
     shelfPriceIdr: tile.shelfPriceIdr !== null ? String(tile.shelfPriceIdr) : '',
+    shelfPerUnitBasis: '',
     memberPriceIdr: tile.memberPriceIdr !== null ? String(tile.memberPriceIdr) : '',
+    memberPerUnitBasis: '',
     originalPriceIdr: tile.originalPriceIdr !== null ? String(tile.originalPriceIdr) : '',
     pwpMinSpendIdr: tile.pwpMinSpendIdr !== null ? String(tile.pwpMinSpendIdr) : '',
     memberRequired: tile.memberRequired,
@@ -127,7 +134,7 @@ function buildEditDraftFromTile(tile: AdminHeldTileDto): RescueEditDraft {
     promoLabels: tile.promoLabels.join(', '),
     paymentOrChannelCondition: tile.paymentOrChannelCondition ?? '',
     regionalNote: tile.regionalNote ?? '',
-    useTopImageCandidate: Boolean(pendingImage),
+    useTopImageCandidate: Boolean(isSafeImageMatch),
   }
 }
 
@@ -189,8 +196,22 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
     }
 
     const prices: AdminRescuePublishBody['prices'] = []
-    if (shelfVal !== null) prices.push({ basis: 'shelf', amountIdr: shelfVal })
-    if (memberVal !== null) prices.push({ basis: 'member', amountIdr: memberVal })
+    if (shelfVal !== null) {
+      const shelfPerUnit = draft.shelfPerUnitBasis.trim()
+      prices.push({
+        basis: 'shelf',
+        amountIdr: shelfVal,
+        ...(shelfPerUnit ? { perUnitBasis: shelfPerUnit } : {}),
+      })
+    }
+    if (memberVal !== null) {
+      const memberPerUnit = draft.memberPerUnitBasis.trim()
+      prices.push({
+        basis: 'member',
+        amountIdr: memberVal,
+        ...(memberPerUnit ? { perUnitBasis: memberPerUnit } : {}),
+      })
+    }
 
     if (!name || prices.length === 0) {
       setValidationError(t('admin.heldModalValidationNamePrice'))
@@ -319,6 +340,29 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                       source: pendingImageCandidate.source,
                     })}
                   </span>
+                  {pendingImageCandidate.brandMatchStatus === 'mismatch' ? (
+                    <span
+                      data-testid="rescue-edit-image-brand-warning"
+                      className="inline-block rounded-md bg-danger-soft px-2 py-0.5 text-[10px] font-bold text-danger"
+                    >
+                      {t('admin.brandMatchMismatch')}
+                    </span>
+                  ) : pendingImageCandidate.brandMatchStatus === 'unverified' ? (
+                    <span
+                      data-testid="rescue-edit-image-brand-warning"
+                      className="inline-block rounded-md bg-warn-soft px-2 py-0.5 text-[10px] font-bold text-warn-ink"
+                    >
+                      {t('admin.brandMatchUnverified')}
+                    </span>
+                  ) : pendingImageCandidate.brandMatchStatus === 'matched' ? (
+                    <span className="inline-block rounded-md bg-emerald-soft px-2 py-0.5 text-[10px] font-bold text-emerald-ink">
+                      {t('admin.brandMatchMatched')}
+                    </span>
+                  ) : pendingImageCandidate.brandMatchStatus === 'unbranded_illustrative' ? (
+                    <span className="inline-block rounded-md bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-ink-2">
+                      {t('admin.brandMatchUnbranded')}
+                    </span>
+                  ) : null}
                   {pendingImageCandidate.url ? (
                     <img
                       src={pendingImageCandidate.url}
@@ -490,6 +534,36 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                   value={draft.memberPriceIdr}
                   onChange={(e) => setDraft({ ...draft, memberPriceIdr: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-bold text-ink-2">
+                  {t('admin.heldModalShelfPerUnitLabel')}
+                </span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="/100g"
+                  data-testid="rescue-edit-shelf-per-unit"
+                  value={draft.shelfPerUnitBasis}
+                  onChange={(e) => setDraft({ ...draft, shelfPerUnitBasis: e.target.value })}
+                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-bold text-ink-2">
+                  {t('admin.heldModalMemberPerUnitLabel')}
+                </span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="/100g"
+                  data-testid="rescue-edit-member-per-unit"
+                  value={draft.memberPerUnitBasis}
+                  onChange={(e) => setDraft({ ...draft, memberPerUnitBasis: e.target.value })}
+                  className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 font-mono text-xs text-ink"
                 />
               </label>
 

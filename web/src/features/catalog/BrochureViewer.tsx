@@ -298,7 +298,8 @@ export function BrochureViewer({
               >
                 <span
                   className={cn(
-                    'pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-dark px-2 py-0.5 text-[10px] font-bold text-ink-on-dark shadow-sm transition-opacity',
+                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-dark px-2 py-0.5 text-[10px] font-bold text-ink-on-dark shadow-sm transition-opacity',
+                    group.bbox[1] < 0.06 ? 'top-1' : '-top-6',
                     isSelected
                       ? 'opacity-100'
                       : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
