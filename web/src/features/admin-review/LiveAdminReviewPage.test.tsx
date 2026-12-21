@@ -3051,4 +3051,416 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       })
     )
   })
+
+  it('supports Ditahan tab filters, Edit & Terbitkan (409 + success), Pisah & Terbitkan, and Peta Brosur clickable map (#964)', async () => {
+    const HELD_TILE_1 = '01930000-0000-7000-8000-000000009701'
+    const HELD_TILE_2 = '01930000-0000-7000-8000-000000009702'
+    const PUB_TILE_1 = '01930000-0000-7000-8000-000000009703'
+    const LIVE_OFFER_1 = '01930000-0000-7000-8000-000000009801'
+    const IMG_CAND_HELD = '01930000-0000-7000-8000-000000009901'
+    const captured: Array<{ method: string; url: string; body?: unknown }> = []
+    let rescueReturns409 = true
+
+    const heldTile1 = {
+      sourceTileId: HELD_TILE_1,
+      campaignRevisionId: REV_ID,
+      pageId: '01930000-0000-7000-8000-000000009001',
+      pageNo: 1,
+      tileNo: 3,
+      disposition: 'quarantined',
+      reasonCode: 'harga_mulai_unresolved_variant',
+      validatorWarnings: [],
+      evidenceBbox: [0.1, 0.1, 0.4, 0.4] as [number, number, number, number],
+      pagePublicUrl: PAGE_SVG,
+      pageSourceUrl: 'https://www.superindo.co.id/promosi',
+      rawName: 'INDOMIE GORENG SPECIAL',
+      canonicalName: 'Mi Goreng Special',
+      canonicalBrand: 'Indomie',
+      canonicalSizeLabel: '85 g',
+      canonicalPackLabel: 'Pack',
+      canonicalVariant: 'Original',
+      sizeValue: 85,
+      sizeUnit: 'g',
+      packCount: 1,
+      form: null,
+      shelfPriceIdr: 3500,
+      memberPriceIdr: 3200,
+      originalPriceIdr: null,
+      pwpMinSpendIdr: 50000,
+      memberRequired: false,
+      promoLabels: ['Hemat'],
+      paymentOrChannelCondition: null,
+      regionalNote: null,
+      validFrom: null,
+      validUntilInclusive: null,
+      campaignValidFrom: '2026-12-10',
+      campaignValidUntilInclusive: '2026-12-16',
+      isMultiSizeBundle: false,
+      suggestedSplitSkus: [],
+      categorySuggestion: {
+        suggestedSlug: 'mi-instan',
+        confidence: 0.91,
+        lowConfidence: false,
+        status: 'pending',
+      },
+      topImageCandidate: {
+        id: IMG_CAND_HELD,
+        sha256Hex: 'e'.repeat(64),
+        url: PAGE_SVG,
+        source: 'open_food_facts',
+        sourceUrl: 'https://world.openfoodfacts.org/product/indomie',
+        attribution: 'Open Food Facts',
+        brandMatchStatus: 'matched',
+        imageKind: 'exact_packshot',
+        status: 'pending',
+      },
+      reviewTaskId: null,
+    }
+
+    const heldTile2 = {
+      ...heldTile1,
+      sourceTileId: HELD_TILE_2,
+      tileNo: 4,
+      reasonCode: 'multi_variant_quarantine',
+      evidenceBbox: [0.5, 0.1, 0.9, 0.4] as [number, number, number, number],
+      rawName: 'MAMYPOKO PANTS L52 / XL46',
+      canonicalName: 'Pants Boy & Girl',
+      canonicalBrand: 'MamyPoko',
+      canonicalSizeLabel: null,
+      shelfPriceIdr: 129900,
+      memberPriceIdr: null,
+      pwpMinSpendIdr: null,
+      isMultiSizeBundle: true,
+      suggestedSplitSkus: [
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'L',
+          sizeValue: 52,
+          sizeUnit: 'pcs' as const,
+          packCount: 1,
+          packLabel: 'Bag' as const,
+          form: 'Celana',
+          shelfPriceIdr: 129900,
+          memberPriceIdr: null,
+        },
+        {
+          brand: 'MamyPoko',
+          name: 'Pants Boy & Girl',
+          variant: 'XL',
+          sizeValue: 46,
+          sizeUnit: 'pcs' as const,
+          packCount: 1,
+          packLabel: 'Bag' as const,
+          form: 'Celana',
+          shelfPriceIdr: 134900,
+          memberPriceIdr: null,
+        },
+      ],
+      topImageCandidate: null,
+    }
+
+    const queues = makeBaseQueues()
+    queues.revisions[0] = { ...queues.revisions[0], coverageState: 'complete', openTaskCount: 0 }
+    queues.tasks = []
+    queues.counts = {
+      coverage: 0,
+      extraction: 0,
+      identity: 0,
+      category: 0,
+      publication: 0,
+      totalOpen: 0,
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method ?? 'GET'
+        const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined
+        captured.push({ method, url, body: parsedBody })
+
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'u-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(queues), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes(`/compact-queue`)) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              cleanReady: [],
+              needsAttentionCount: 0,
+              counts: queues.counts,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith(`/api/admin/revisions/${REV_ID}/held-tiles`)) {
+          const parsedUrl = new URL(url, 'http://localhost')
+          const reason = parsedUrl.searchParams.get('reason')
+          const q = (parsedUrl.searchParams.get('q') ?? '').toLowerCase()
+          const all = [heldTile1, heldTile2]
+          const filtered = all.filter((item) => {
+            if (reason && item.reasonCode !== reason) return false
+            if (
+              q &&
+              !`${item.canonicalName ?? ''} ${item.rawName ?? ''} ${item.canonicalBrand ?? ''}`
+                .toLowerCase()
+                .includes(q)
+            ) {
+              return false
+            }
+            return true
+          })
+          return new Response(
+            JSON.stringify({
+              total: filtered.length,
+              reasonCounts: {
+                harga_mulai_unresolved_variant: 1,
+                multi_variant_quarantine: 1,
+              },
+              items: filtered,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/revisions/${REV_ID}/pages`) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              campaignTitle: 'Katalog Mingguan Superindo',
+              coverageState: 'complete',
+              pages: [
+                {
+                  pageId: '01930000-0000-7000-8000-000000009001',
+                  pageNo: 1,
+                  publicUrl: PAGE_SVG,
+                  sourceUrl: 'https://www.superindo.co.id/promosi',
+                  attribution: 'Superindo',
+                  tileCount: 3,
+                  publishedCount: 1,
+                  heldCount: 2,
+                  pendingCount: 0,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/revisions/${REV_ID}/pages/1/tiles`) {
+          return new Response(
+            JSON.stringify({
+              revisionId: REV_ID,
+              page: {
+                pageId: '01930000-0000-7000-8000-000000009001',
+                pageNo: 1,
+                publicUrl: PAGE_SVG,
+                sourceUrl: 'https://www.superindo.co.id/promosi',
+                attribution: 'Superindo',
+              },
+              tiles: [
+                {
+                  sourceTileId: PUB_TILE_1,
+                  tileNo: 1,
+                  evidenceBbox: [0.05, 0.5, 0.45, 0.9],
+                  status: 'published',
+                  reasonCode: null,
+                  validatorWarnings: [],
+                  rawName: 'SANIA 2L',
+                  canonicalName: 'Minyak Goreng Pouch',
+                  liveOffers: [
+                    {
+                      offerId: LIVE_OFFER_1,
+                      offerVersionId: 'ov-1',
+                      publishedByBatchId: BATCH_ID,
+                      campaignId: 'c-1',
+                      campaignRevisionId: REV_ID,
+                      campaignTitle: 'Katalog Mingguan Superindo',
+                      storeSourceId: 's-1',
+                      storeName: 'Superindo',
+                      retailerName: 'Superindo',
+                      productId: PROD_EXISTING_ID,
+                      productName: 'Minyak Goreng Pouch',
+                      productBrand: 'Sania',
+                      productSizeLabel: '2 L',
+                      productCategorySlug: 'minyak-goreng',
+                      validFrom: '2026-12-10',
+                      validUntilInclusive: '2026-12-16',
+                      memberRequired: false,
+                      pwpMinSpendIdr: null,
+                      promoLabels: [],
+                      paymentOrChannelCondition: null,
+                      regionalNote: null,
+                      referenceBasis: null,
+                      referenceAmount: null,
+                      prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: null }],
+                      openReportCount: 0,
+                      version: 1,
+                      decidedAt: '2026-12-12T00:00:00.000Z',
+                    },
+                  ],
+                  heldDetail: null,
+                },
+                {
+                  sourceTileId: HELD_TILE_1,
+                  tileNo: 3,
+                  evidenceBbox: heldTile1.evidenceBbox,
+                  status: 'held',
+                  reasonCode: heldTile1.reasonCode,
+                  validatorWarnings: [],
+                  rawName: heldTile1.rawName,
+                  canonicalName: heldTile1.canonicalName,
+                  liveOffers: [],
+                  heldDetail: heldTile1,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/tiles/${HELD_TILE_1}/rescue-publish` && method === 'POST') {
+          if (rescueReturns409) {
+            return new Response(
+              JSON.stringify({ error: 'conflict', message: 'Revision conflict' }),
+              { status: 409, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              offerId: 'off-r1',
+              offerVersionId: 'ov-r1',
+              productId: 'prod-r1',
+              batchId: 'batch-r1',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/tiles/${HELD_TILE_2}/rescue-split-publish` && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              batchId: 'batch-s1',
+              published: [
+                { offerId: 'off-s1', offerVersionId: 'ov-s1', productId: 'prod-s1' },
+                { offerId: 'off-s2', offerVersionId: 'ov-s2', productId: 'prod-s2' },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}`)
+
+    // Held count badge visible on top-level Ditahan tab
+    expect(await screen.findByTestId('held-tab-count')).toHaveTextContent('2')
+
+    // Switch to Ditahan tab
+    fireEvent.click(screen.getByTestId('admin-mode-tab-held'))
+    expect(await screen.findByTestId(`held-tile-row-${HELD_TILE_1}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`held-tile-row-${HELD_TILE_2}`)).toBeInTheDocument()
+
+    // Filter by reason chip
+    fireEvent.click(screen.getByTestId('held-reason-chip-harga_mulai_unresolved_variant'))
+    expect(await screen.findByTestId(`held-tile-row-${HELD_TILE_1}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`held-tile-row-${HELD_TILE_2}`)).not.toBeInTheDocument()
+
+    // Search filter reset -> all
+    fireEvent.click(screen.getByTestId('held-reason-chip-all'))
+    expect(await screen.findByTestId(`held-tile-row-${HELD_TILE_2}`)).toBeInTheDocument()
+
+    // Edit & Terbitkan modal -> 409 banner -> success
+    fireEvent.click(screen.getByTestId(`held-edit-btn-${HELD_TILE_1}`))
+    expect(await screen.findByTestId('rescue-edit-form')).toBeInTheDocument()
+    expect(screen.getByTestId('rescue-edit-valid-from')).toHaveValue('2026-12-10')
+    expect(screen.getByTestId('rescue-edit-valid-until')).toHaveValue('2026-12-16')
+
+    fireEvent.click(screen.getByTestId('rescue-edit-submit'))
+    expect(await screen.findByTestId('rescue-edit-error')).toHaveTextContent('409')
+
+    rescueReturns409 = false
+    fireEvent.change(screen.getByTestId('rescue-edit-shelf-price'), { target: { value: '3600' } })
+    fireEvent.click(screen.getByTestId('rescue-edit-submit'))
+    expect(await screen.findByTestId('held-tiles-notice')).toHaveTextContent('berhasil diterbitkan')
+    expect(captured).toContainEqual({
+      method: 'POST',
+      url: `/api/admin/tiles/${HELD_TILE_1}/rescue-publish`,
+      body: expect.objectContaining({
+        product: expect.objectContaining({
+          name: 'Mi Goreng Special',
+          brand: 'Indomie',
+          categorySlug: 'mi-instan',
+        }),
+        selectedImageCandidateId: IMG_CAND_HELD,
+        prices: [
+          { basis: 'shelf', amountIdr: 3600 },
+          { basis: 'member', amountIdr: 3200 },
+        ],
+        validFrom: '2026-12-10',
+        validUntilInclusive: '2026-12-16',
+        pwpMinSpendIdr: 50000,
+      }),
+    })
+
+    // Pisah & Terbitkan modal pre-populated from suggestedSplitSkus
+    fireEvent.click(screen.getByTestId(`held-split-btn-${HELD_TILE_2}`))
+    expect(await screen.findByTestId('rescue-split-form')).toBeInTheDocument()
+    expect(screen.getByTestId('rescue-split-line-0')).toBeInTheDocument()
+    expect(screen.getByTestId('rescue-split-line-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('rescue-split-submit'))
+    expect(await screen.findByTestId('held-tiles-notice')).toHaveTextContent('2 varian')
+    expect(captured).toContainEqual({
+      method: 'POST',
+      url: `/api/admin/tiles/${HELD_TILE_2}/rescue-split-publish`,
+      body: {
+        lines: [
+          expect.objectContaining({
+            name: 'Pants Boy & Girl',
+            variant: 'L',
+            sizeValue: 52,
+            sizeUnit: 'pcs',
+            prices: [{ basis: 'shelf', amountIdr: 129900 }],
+          }),
+          expect.objectContaining({
+            name: 'Pants Boy & Girl',
+            variant: 'XL',
+            sizeValue: 46,
+            sizeUnit: 'pcs',
+            prices: [{ basis: 'shelf', amountIdr: 134900 }],
+          }),
+        ],
+      },
+    })
+
+    // Switch to Peta Brosur tab
+    fireEvent.click(screen.getByTestId('admin-mode-tab-map'))
+    expect(await screen.findByTestId('admin-brochure-map-panel')).toBeInTheDocument()
+    expect(await screen.findByTestId('map-page-pill-1')).toHaveTextContent('Hal 1 · 2 ditahan')
+
+    // Click published tile hotspot -> inspector shows live offer + Edit/Hide
+    fireEvent.click(await screen.findByTestId(`map-tile-hotspot-${PUB_TILE_1}`))
+    expect(await screen.findByTestId('admin-map-inspector-status')).toHaveTextContent('Tayang')
+    expect(screen.getByTestId(`map-live-offer-${LIVE_OFFER_1}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`map-offer-edit-${LIVE_OFFER_1}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`map-offer-hide-${LIVE_OFFER_1}`)).toBeInTheDocument()
+
+    // Click held tile hotspot -> inspector shows rescue/split buttons
+    fireEvent.click(screen.getByTestId(`map-tile-hotspot-${HELD_TILE_1}`))
+    expect(await screen.findByTestId('admin-map-inspector-status')).toHaveTextContent('Ditahan')
+    expect(screen.getByTestId('map-held-edit-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('map-held-split-btn')).toBeInTheDocument()
+
+    // Toggle Kotak ubin OFF hides overlay hotspots
+    fireEvent.click(screen.getByTestId('map-toggle-boxes'))
+    expect(screen.queryByTestId(`map-tile-hotspot-${PUB_TILE_1}`)).not.toBeInTheDocument()
+  })
 })

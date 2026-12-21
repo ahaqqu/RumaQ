@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  Archive,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
   Clock,
   Flag,
   ListChecks,
+  Map as MapIcon,
   RefreshCw,
   Rocket,
   Search,
@@ -19,6 +21,7 @@ import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import {
   adminCompactQueueQueryOptions,
   adminQueuesQueryOptions,
+  adminRevisionPagesQueryOptions,
   adminRevisionReportQueryKey,
   adminTaskDetailQueryOptions,
   useAutoPublishRevisionMutation,
@@ -36,9 +39,11 @@ import { ApiError } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
 import { AdminRoleGate } from '../admin-concept/AdminRoleGate'
 import { SignInEntryCard } from '../auth/SignInEntryCard'
+import { AdminBrochureMapPanel } from './AdminBrochureMapPanel'
 import { CategoryDecisionPanel } from './CategoryDecisionPanel'
 import { CompactBulkApproveTable } from './CompactBulkApproveTable'
 import { ExtractionDecisionPanel } from './ExtractionDecisionPanel'
+import { HeldTilesPanel } from './HeldTilesPanel'
 import { IdentityDecisionPanel } from './IdentityDecisionPanel'
 import { LiveBrochurePane } from './LiveBrochurePane'
 import { LiveOffersAndReportsPanel } from './LiveOffersAndReportsPanel'
@@ -197,15 +202,18 @@ function formatElapsed(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
+type AdminMode = 'review' | 'held' | 'map' | 'live'
+const ADMIN_MODES: ReadonlyArray<AdminMode> = ['review', 'held', 'map', 'live']
+
 function AdminReviewWorkbenchLive() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const modeTabRefs = useRef<Partial<Record<'review' | 'live', HTMLButtonElement | null>>>({})
+  const modeTabRefs = useRef<Partial<Record<AdminMode, HTMLButtonElement | null>>>({})
   const tabRefs = useRef<Partial<Record<AdminReviewQueue, HTMLButtonElement | null>>>({})
   const viewTabRefs = useRef<Partial<Record<'compact' | 'workbench', HTMLButtonElement | null>>>({})
   const taskChipRefs = useRef<Array<HTMLButtonElement | null>>([])
 
-  const [adminMode, setAdminMode] = useState<'review' | 'live'>('review')
+  const [adminMode, setAdminMode] = useState<AdminMode>('review')
   const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
   const [queueState, setQueueState] = useState<AdminQueueState>('open')
   const [selectedRevisionId, setSelectedRevisionId] = useState<string>(readInitialRevisionId)
@@ -262,6 +270,15 @@ function AdminReviewWorkbenchLive() {
     ...adminCompactQueueQueryOptions(selectedRevisionId, { limit: 100 }),
     enabled: Boolean(selectedRevisionId),
   })
+
+  const revisionPagesQuery = useQuery({
+    ...adminRevisionPagesQueryOptions(selectedRevisionId),
+    enabled: Boolean(selectedRevisionId),
+  })
+
+  const heldBadgeCount = selectedRevisionId
+    ? (revisionPagesQuery.data?.pages ?? []).reduce((sum, p) => sum + p.heldCount, 0)
+    : 0
 
   if (selectedRevisionId && !hasInitializedViewForRevision) {
     if (compactQueueQuery.isSuccess && compactQueueQuery.data.revisionId === selectedRevisionId) {
@@ -441,15 +458,35 @@ function AdminReviewWorkbenchLive() {
 
   const handleModeSwitcherKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
-    currentMode: 'review' | 'live'
+    currentMode: AdminMode
   ) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return
     }
     event.preventDefault()
-    const nextMode = currentMode === 'review' ? 'live' : 'review'
+    const currentIndex = ADMIN_MODES.indexOf(currentMode)
+    const delta = event.key === 'ArrowRight' ? 1 : -1
+    const nextMode = ADMIN_MODES[(currentIndex + delta + ADMIN_MODES.length) % ADMIN_MODES.length]
     setAdminMode(nextMode)
     modeTabRefs.current[nextMode]?.focus()
+  }
+
+  const handleRevisionChange = (nextRevisionId: string) => {
+    resetTaskMutations()
+    setSelectedRevisionId(nextRevisionId)
+    setAutoPublishSummary(null)
+    setAutoPublishError(null)
+    setTaskFilter('')
+    setSelectedTaskByQueue({})
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (nextRevisionId) {
+        url.searchParams.set('revisionId', nextRevisionId)
+      } else {
+        url.searchParams.delete('revisionId')
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+    }
   }
 
   const handleAutoPublishRevision = async () => {
@@ -638,7 +675,7 @@ function AdminReviewWorkbenchLive() {
         </div>
       </header>
 
-      {/* Top-level Admin Section Tabs: Tinjau Antrean / Tayang & Laporan */}
+      {/* Top-level Admin Section Tabs: Tinjau Antrean / Ditahan / Peta Brosur / Tayang & Laporan */}
       <div
         role="tablist"
         aria-label={t('admin.modeSwitcherAriaLabel')}
@@ -671,6 +708,69 @@ function AdminReviewWorkbenchLive() {
 
         <button
           ref={(el) => {
+            modeTabRefs.current.held = el
+          }}
+          id="admin-mode-tab-held"
+          type="button"
+          role="tab"
+          data-testid="admin-mode-tab-held"
+          aria-selected={adminMode === 'held'}
+          aria-controls="admin-mode-panel-held"
+          tabIndex={adminMode === 'held' ? 0 : -1}
+          onClick={() => setAdminMode('held')}
+          onKeyDown={(e) => handleModeSwitcherKeyDown(e, 'held')}
+          className={cn(
+            'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-bold transition-colors',
+            adminMode === 'held'
+              ? 'border-dark bg-dark text-ink-on-dark'
+              : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+          )}
+        >
+          <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('admin.modeTabHeld')}</span>
+          {selectedRevisionId && revisionPagesQuery.isSuccess ? (
+            <span
+              data-testid="held-tab-count"
+              className={cn(
+                'tabular-nums rounded-full px-2 py-0.5 text-xs font-extrabold',
+                adminMode === 'held'
+                  ? 'bg-white/20 text-white'
+                  : heldBadgeCount > 0
+                    ? 'bg-danger-soft text-danger'
+                    : 'bg-surface-2 text-ink-2'
+              )}
+            >
+              {heldBadgeCount}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          ref={(el) => {
+            modeTabRefs.current.map = el
+          }}
+          id="admin-mode-tab-map"
+          type="button"
+          role="tab"
+          data-testid="admin-mode-tab-map"
+          aria-selected={adminMode === 'map'}
+          aria-controls="admin-mode-panel-map"
+          tabIndex={adminMode === 'map' ? 0 : -1}
+          onClick={() => setAdminMode('map')}
+          onKeyDown={(e) => handleModeSwitcherKeyDown(e, 'map')}
+          className={cn(
+            'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-bold transition-colors',
+            adminMode === 'map'
+              ? 'border-dark bg-dark text-ink-on-dark'
+              : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+          )}
+        >
+          <MapIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('admin.modeTabMap')}</span>
+        </button>
+
+        <button
+          ref={(el) => {
             modeTabRefs.current.live = el
           }}
           id="admin-mode-tab-live"
@@ -697,6 +797,69 @@ function AdminReviewWorkbenchLive() {
       {adminMode === 'live' ? (
         <div id="admin-mode-panel-live" role="tabpanel" aria-labelledby="admin-mode-tab-live">
           <LiveOffersAndReportsPanel />
+        </div>
+      ) : adminMode === 'held' ? (
+        <div
+          id="admin-mode-panel-held"
+          role="tabpanel"
+          aria-labelledby="admin-mode-tab-held"
+          className="space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-2 bg-surface p-3">
+            <label className="flex items-center gap-1.5 text-xs">
+              <span className="font-bold text-ink-2">{t('admin.revisionFilterLabel')}</span>
+              <select
+                data-testid="admin-revision-filter"
+                value={selectedRevisionId}
+                onChange={(e) => handleRevisionChange(e.target.value)}
+                className="min-h-[44px] max-w-[320px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
+              >
+                <option value="">{t('admin.allRevisionsOption')}</option>
+                {revisions.map((rev) => {
+                  const storePrefix = rev.storeName ? `${rev.storeName} · ` : ''
+                  return (
+                    <option key={rev.id} value={rev.id}>
+                      {`${rev.title} (${storePrefix}${rev.pageCount}p · ${rev.openTaskCount})`}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          </div>
+          <HeldTilesPanel revisionId={selectedRevisionId} />
+        </div>
+      ) : adminMode === 'map' ? (
+        <div
+          id="admin-mode-panel-map"
+          role="tabpanel"
+          aria-labelledby="admin-mode-tab-map"
+          className="space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-2 bg-surface p-3">
+            <label className="flex items-center gap-1.5 text-xs">
+              <span className="font-bold text-ink-2">{t('admin.revisionFilterLabel')}</span>
+              <select
+                data-testid="admin-revision-filter"
+                value={selectedRevisionId}
+                onChange={(e) => handleRevisionChange(e.target.value)}
+                className="min-h-[44px] max-w-[320px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
+              >
+                <option value="">{t('admin.allRevisionsOption')}</option>
+                {revisions.map((rev) => {
+                  const storePrefix = rev.storeName ? `${rev.storeName} · ` : ''
+                  return (
+                    <option key={rev.id} value={rev.id}>
+                      {`${rev.title} (${storePrefix}${rev.pageCount}p · ${rev.openTaskCount})`}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          </div>
+          <AdminBrochureMapPanel
+            revisionId={selectedRevisionId}
+            onOpenReviewQueue={() => setAdminMode('review')}
+          />
         </div>
       ) : (
         <div
@@ -791,24 +954,7 @@ function AdminReviewWorkbenchLive() {
                   data-testid="admin-revision-filter"
                   value={selectedRevisionId}
                   disabled={autoPublishRunning}
-                  onChange={(e) => {
-                    const nextRevisionId = e.target.value
-                    resetTaskMutations()
-                    setSelectedRevisionId(nextRevisionId)
-                    setAutoPublishSummary(null)
-                    setAutoPublishError(null)
-                    setTaskFilter('')
-                    setSelectedTaskByQueue({})
-                    if (typeof window !== 'undefined') {
-                      const url = new URL(window.location.href)
-                      if (nextRevisionId) {
-                        url.searchParams.set('revisionId', nextRevisionId)
-                      } else {
-                        url.searchParams.delete('revisionId')
-                      }
-                      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-                    }
-                  }}
+                  onChange={(e) => handleRevisionChange(e.target.value)}
                   className="min-h-[44px] max-w-[280px] rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink"
                 >
                   <option value="">{t('admin.allRevisionsOption')}</option>

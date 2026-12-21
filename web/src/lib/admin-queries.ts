@@ -152,6 +152,47 @@ export type AdminResolveReportResponse = JsonSuccessResponse<
   'post'
 >
 
+export type AdminHeldTilesQuery = NonNullable<
+  QueryParams<'/api/admin/revisions/{revisionId}/held-tiles', 'get'>
+>
+export type AdminHeldTilesResponse = JsonSuccessResponse<
+  '/api/admin/revisions/{revisionId}/held-tiles',
+  'get'
+>
+export type AdminHeldTileDto = AdminHeldTilesResponse['items'][number]
+export type AdminHeldTileSuggestedSkuDto = AdminHeldTileDto['suggestedSplitSkus'][number]
+
+export type AdminRevisionPagesResponse = JsonSuccessResponse<
+  '/api/admin/revisions/{revisionId}/pages',
+  'get'
+>
+export type AdminRevisionPageDto = AdminRevisionPagesResponse['pages'][number]
+
+export type AdminRevisionPageTilesResponse = JsonSuccessResponse<
+  '/api/admin/revisions/{revisionId}/pages/{pageNo}/tiles',
+  'get'
+>
+export type AdminRevisionPageTileDto = AdminRevisionPageTilesResponse['tiles'][number]
+export type AdminRevisionTileLiveOfferDto = AdminRevisionPageTileDto['liveOffers'][number]
+
+export type AdminRescuePublishBody = JsonRequestBody<
+  '/api/admin/tiles/{sourceTileId}/rescue-publish',
+  'post'
+>
+export type AdminRescuePublishResponse = JsonSuccessResponse<
+  '/api/admin/tiles/{sourceTileId}/rescue-publish',
+  'post'
+>
+
+export type AdminRescueSplitPublishBody = JsonRequestBody<
+  '/api/admin/tiles/{sourceTileId}/rescue-split-publish',
+  'post'
+>
+export type AdminRescueSplitPublishResponse = JsonSuccessResponse<
+  '/api/admin/tiles/{sourceTileId}/rescue-split-publish',
+  'post'
+>
+
 export const MAX_ADMIN_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
 export const ALLOWED_PRODUCT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -344,6 +385,107 @@ export function adminReportsQueryOptions(params: AdminReportsParams = {}) {
         },
         signal,
       }),
+  })
+}
+
+export interface AdminHeldTilesParams {
+  reason?: string
+  q?: string
+  pageNo?: number
+  limit?: number
+  offset?: number
+}
+
+export function adminHeldTilesQueryKey(revisionId: string, params: AdminHeldTilesParams = {}) {
+  return [
+    'admin',
+    'held-tiles',
+    revisionId,
+    {
+      reason: params.reason ?? null,
+      q: params.q ?? '',
+      pageNo: params.pageNo ?? null,
+      limit: params.limit ?? 50,
+      offset: params.offset ?? 0,
+    },
+  ] as const
+}
+
+export function adminHeldTilesQueryOptions(revisionId: string, params: AdminHeldTilesParams = {}) {
+  return queryOptions<AdminHeldTilesResponse>({
+    queryKey: adminHeldTilesQueryKey(revisionId, params),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/revisions/{revisionId}/held-tiles',
+        pathParams: { revisionId },
+        query: {
+          reason: params.reason || undefined,
+          q: params.q?.trim() ? params.q.trim() : undefined,
+          pageNo: params.pageNo !== undefined ? String(params.pageNo) : undefined,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
+          offset: params.offset !== undefined ? String(params.offset) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
+export function adminRevisionPagesQueryKey(revisionId: string) {
+  return ['admin', 'revision-pages', revisionId] as const
+}
+
+export function adminRevisionPagesQueryOptions(revisionId: string) {
+  return queryOptions<AdminRevisionPagesResponse>({
+    queryKey: adminRevisionPagesQueryKey(revisionId),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/revisions/{revisionId}/pages',
+        pathParams: { revisionId },
+        signal,
+      }),
+  })
+}
+
+export function adminRevisionPageTilesQueryKey(revisionId: string, pageNo: number) {
+  return ['admin', 'revision-page-tiles', revisionId, pageNo] as const
+}
+
+export function adminRevisionPageTilesQueryOptions(revisionId: string, pageNo: number) {
+  return queryOptions<AdminRevisionPageTilesResponse>({
+    queryKey: adminRevisionPageTilesQueryKey(revisionId, pageNo),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/revisions/{revisionId}/pages/{pageNo}/tiles',
+        pathParams: { revisionId, pageNo: String(pageNo) },
+        signal,
+      }),
+  })
+}
+
+export async function rescuePublishTile(
+  sourceTileId: string,
+  body: AdminRescuePublishBody
+): Promise<AdminRescuePublishResponse> {
+  return apiRequest({
+    method: 'post',
+    path: '/api/admin/tiles/{sourceTileId}/rescue-publish',
+    pathParams: { sourceTileId },
+    body,
+  })
+}
+
+export async function rescueSplitPublishTile(
+  sourceTileId: string,
+  body: AdminRescueSplitPublishBody
+): Promise<AdminRescueSplitPublishResponse> {
+  return apiRequest({
+    method: 'post',
+    path: '/api/admin/tiles/{sourceTileId}/rescue-split-publish',
+    pathParams: { sourceTileId },
+    body,
   })
 }
 
@@ -690,8 +832,12 @@ export function usePatchLiveOfferMutation() {
         body,
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
+      ])
     },
   })
 }
@@ -707,8 +853,12 @@ export function useHideLiveOfferMutation() {
         body: notes?.trim() ? { notes: notes.trim() } : {},
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
+      ])
     },
   })
 }
@@ -730,6 +880,48 @@ export function useResolveReportMutation() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
       await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
+    },
+  })
+}
+
+export function useRescuePublishTileMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<
+    AdminRescuePublishResponse,
+    ApiError,
+    { sourceTileId: string; body: AdminRescuePublishBody }
+  >({
+    mutationFn: ({ sourceTileId, body }) => rescuePublishTile(sourceTileId, body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'compact-queue'] }),
+      ])
+    },
+  })
+}
+
+export function useRescueSplitPublishTileMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<
+    AdminRescueSplitPublishResponse,
+    ApiError,
+    { sourceTileId: string; body: AdminRescueSplitPublishBody }
+  >({
+    mutationFn: ({ sourceTileId, body }) => rescueSplitPublishTile(sourceTileId, body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'compact-queue'] }),
+      ])
     },
   })
 }

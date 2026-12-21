@@ -10,7 +10,11 @@ import { StatePanel, StatusBanner, classifyApiError } from '../../components/Sta
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { usePersonalActions } from '../../lib/personal-actions'
-import { publicCampaignQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
+import {
+  publicCampaignPageOffersQueryOptions,
+  publicCampaignQueryOptions,
+  publicMetaQueryOptions,
+} from '../../lib/public-queries'
 import { formatWibDateRange, formatWibDateTime } from '../../lib/truth-formatters'
 import { BrochureViewer } from './BrochureViewer'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -71,6 +75,19 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const parsedHighlightBbox = search.bbox
     ? parseEvidenceBbox(search.bbox.split(',').map((s) => Number(s.trim())))
     : null
+
+  const campaignPages = campaignQuery.data?.pages ?? []
+  const clampedActivePage =
+    campaignPages.length > 0
+      ? (campaignPages[Math.min(Math.max(0, activePageNo - 1), campaignPages.length - 1)] ?? null)
+      : null
+  const pageOffersQuery = useQuery({
+    ...publicCampaignPageOffersQueryOptions(campaignId, clampedActivePage?.pageNo ?? activePageNo, {
+      regionId,
+    }),
+    enabled: campaignPages.length > 0 && clampedActivePage !== null,
+    staleTime: activeFixture ? 0 : 30_000,
+  })
 
   const updateViewSearch = (next: CampaignDetailSearch) => {
     void navigate({
@@ -147,6 +164,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       : pages
   const isNonCurrent = status !== 'current' || isStaleFixture
   const displayPageCount = displayPages.length > 0 ? displayPages.length : campaign.pageCount
+  const fallbackPageOffers = clampedActivePage
+    ? offers.filter((offer) =>
+        offer.evidence.some((e) => e.sha256Hex === clampedActivePage.sha256Hex && e.bbox !== null)
+      )
+    : []
+  const activePageOffers = pageOffersQuery.isSuccess
+    ? pageOffersQuery.data.offers
+    : fallbackPageOffers
 
   return (
     <div className="space-y-6">
@@ -310,6 +335,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             activePageNo={activePageNo}
             onPageChange={(nextPageNo) => updateViewSearch({ view: 'brochure', page: nextPageNo })}
             highlightBbox={parsedHighlightBbox}
+            pageOffers={activePageOffers}
+            personal={personal}
+            muted={isNonCurrent}
           />
         </div>
       </div>
