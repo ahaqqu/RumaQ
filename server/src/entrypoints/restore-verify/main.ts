@@ -1,0 +1,145 @@
+import * as v from 'valibot'
+import { verifyEvidenceAssetIntegrity } from '../../core/evidence'
+import { getPublicMeta, queryPublicCampaigns, queryPublicOffers } from '../../core/publication'
+import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
+import { closeDatabase, createDatabase } from '../../platform/db'
+import { runMigrations } from '../../platform/db/migrate'
+
+export const restoreVerifyEnv = v.strictObject({
+  RUMAQ_RESTORE_DATABASE_URL: v.pipe(v.string(), v.url()),
+  RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
+})
+
+export interface RestoreVerifySummary {
+  migrateHead: string | null
+  evidenceAssetCount: number
+  publicStoreCount: number
+  campaignCount: number
+  offerCount: number
+}
+
+function redactUrls(message: string): string {
+  return message.replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]')
+}
+
+// Refuse non-Postgres protocols and empty/live database names so restore-verify
+// can never accidentally run against production. Never echo raw URLs or
+// credentials in error messages.
+export function assertSafeRestoreDatabaseUrl(rawUrl: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new Error('RUMAQ_RESTORE_DATABASE_URL is not a valid URL')
+  }
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    throw new Error(
+      `refusing non-postgres protocol '${parsed.protocol}' in RUMAQ_RESTORE_DATABASE_URL`
+    )
+  }
+  let dbName: string
+  try {
+    dbName = decodeURIComponent(parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, ''))
+      .trim()
+      .toLowerCase()
+  } catch {
+    throw new Error('RUMAQ_RESTORE_DATABASE_URL contains an invalid database path')
+  }
+  if (dbName === '' || dbName === 'rumaq') {
+    throw new Error(
+      `refusing to run restore-verify against empty or live database name '${dbName || '(empty)'}'`
+    )
+  }
+}
+
+function todayWibDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+export async function start(
+  env: Record<string, string | undefined>
+): Promise<RestoreVerifySummary> {
+  const parsed = parseEnv(restoreVerifyEnv, env)
+  assertSafeRestoreDatabaseUrl(parsed.RUMAQ_RESTORE_DATABASE_URL)
+
+  const migrationsDir = parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'
+
+  // 1. R4a: verify migration ledger and checksums match disk, with zero pending.
+  const migrationResult = await runMigrations(parsed.RUMAQ_RESTORE_DATABASE_URL, {
+    dir: migrationsDir,
+    command: 'verify',
+  })
+  if (migrationResult.pending.length > 0) {
+    throw new Error(
+      `restore database has ${migrationResult.pending.length} pending migration(s): ${migrationResult.pending.join(', ')}`
+    )
+  }
+
+  const sql = createDatabase(parsed.RUMAQ_RESTORE_DATABASE_URL, { max: 2 })
+  try {
+    // 2. R6: verify content-addressed evidence assets and pin/reference integrity.
+    const integrity = await verifyEvidenceAssetIntegrity(sql)
+    if (integrity.invalidAssetCount > 0 || integrity.brokenRefCount > 0) {
+      throw new Error(
+        `evidence asset integrity check failed: invalidAssetCount=${integrity.invalidAssetCount}, brokenRefCount=${integrity.brokenRefCount}`
+      )
+    }
+
+    // 3. R9: verify public-read queries succeed and return consistent structures.
+    const asOf = todayWibDate()
+    const meta = await getPublicMeta(sql, { asOf })
+    const campaigns = await queryPublicCampaigns(sql, { status: 'all', asOf })
+    const offers = await queryPublicOffers(sql, { asOf })
+
+    if (
+      meta.data.asOf !== asOf ||
+      campaigns.data.meta.asOf !== asOf ||
+      offers.data.meta.asOf !== asOf ||
+      !Array.isArray(meta.data.retailers) ||
+      !Array.isArray(campaigns.data.items) ||
+      !Array.isArray(offers.data.items) ||
+      typeof meta.data.enabledPublicStoreCount !== 'number' ||
+      !Number.isFinite(meta.data.enabledPublicStoreCount) ||
+      typeof offers.data.meta.totalVerifiedInScope !== 'number' ||
+      !Number.isFinite(offers.data.meta.totalVerifiedInScope)
+    ) {
+      throw new Error('public-read verification returned inconsistent payload shape')
+    }
+
+    return {
+      migrateHead: migrationResult.head,
+      evidenceAssetCount: integrity.assetCount,
+      publicStoreCount: meta.data.enabledPublicStoreCount,
+      campaignCount: campaigns.data.items.length,
+      offerCount: offers.data.meta.totalVerifiedInScope,
+    }
+  } finally {
+    await closeDatabase(sql)
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const summary = await start(readUnitEnv())
+    console.log(JSON.stringify(summary))
+    process.exit(0)
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        time: new Date().toISOString(),
+        service: 'restore-verify',
+        msg: 'restore verification failed',
+        problems: error instanceof EnvError ? error.problems : [redactUrls(String(error))],
+      })
+    )
+    process.exit(1)
+  }
+}
