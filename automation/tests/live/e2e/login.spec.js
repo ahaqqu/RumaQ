@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-const APP = 'https://rumaq.ahaqqu.com'
-const API = 'https://rumaq.ahaqqu.com'
+const BASE_URL = (process.env.RUMAQ_PROD_URL || 'https://rumaq-v1.ahaqqu.com').replace(/\/+$/, '')
+const APP = BASE_URL
+const API = BASE_URL
 const EMAIL = 'alice@rumaq.dev'
 const PASSWORD = 'password123'
 

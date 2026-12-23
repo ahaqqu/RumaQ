@@ -20,15 +20,23 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Run production smoke tests
+      - name: Run v2 production smoke checks
+        run: ./scripts/github/smoke-v2.sh
+
+      - name: Run legacy v1 production smoke tests
         run: ./scripts/github/smoke.sh
         env:
           RUMAQ_PROD_SESSION: ${{ secrets.RUMAQ_PROD_SESSION }}
+          RUMAQ_PROD_URL: https://rumaq-v1.ahaqqu.com
 
-      - name: Check price-data freshness
-        run: ./scripts/github/check-price-freshness.sh
-        env:
-          HAQITA_INGEST_SECRET: ${{ secrets.HAQITA_INGEST_SECRET }}
+      # Legacy scraping is intentionally paused under Phase 0/6, so the v1
+      # price-freshness probe is disabled here to stop daily false-positive
+      # smoke-failure issues while keeping scripts/github/check-price-freshness.sh
+      # and scripts/test/price-freshness.sh intact and green offline.
+      # - name: Check price-data freshness
+      #   run: ./scripts/github/check-price-freshness.sh
+      #   env:
+      #     HAQITA_INGEST_SECRET: ${{ secrets.HAQITA_INGEST_SECRET }}
 
       - name: Close resolved issues
         if: success()
