@@ -1,0 +1,217 @@
+name: RumaQ v2 Restore Drill
+
+# Weekly/manual isolated PostgreSQL 17 restore drill for RumaQ v2 (V5,
+# Refs #768, ahaqqu/vps#57).
+#
+# Pulls the latest `rumaq`-tagged snapshot from restic into a throwaway
+# PostgreSQL 17 + pgvector + pg_trgm service container, restores `rumaq.dump`,
+# and runs the read-only `server/` `restore-verify` entrypoint against the
+# scratch database.
+#
+# Cron is Sunday 05:15 UTC = 12:15 WIB (off-peak, separate from daily backup
+# and smoke schedules). workflow_dispatch enables on-demand drills.
+# Failures open/update a `backup-drill-failure` issue; successes close it.
+
+on:
+  schedule:
+    - cron: '15 5 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: restore-drill-v2
+  cancel-in-progress: false
+
+jobs:
+  restore-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: rumaq-backup-drill
+    permissions:
+      contents: read
+      issues: write
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg17-trixie
+        env:
+          POSTGRES_DB: rumaq_restore_scratch
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rumaq_restore_scratch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - run: bun install --frozen-lockfile --cwd server
+
+      - name: Fail loud on missing backup credentials
+        env:
+          RESTIC_REPOSITORY: ${{ secrets.RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          missing=0
+          for name in RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error title=Missing secret::$name is not set in environment rumaq-backup-drill"
+              missing=1
+            fi
+          done
+          if [[ $missing -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: Install restic and PostgreSQL 17 client tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends restic curl ca-certificates gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_restore --version
+          /usr/lib/postgresql/17/bin/psql --version
+          restic version
+
+      - name: Pre-create roles, schemas, and extensions in scratch database
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/psql \
+            "postgres://postgres:postgres@127.0.0.1:5432/rumaq_restore_scratch" \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rumaq_migrator') THEN
+              CREATE ROLE rumaq_migrator NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rumaq_app') THEN
+              CREATE ROLE rumaq_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rumaq_readonly') THEN
+              CREATE ROLE rumaq_readonly NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+            END IF;
+          END
+          $$;
+          CREATE SCHEMA IF NOT EXISTS app;
+          CREATE SCHEMA IF NOT EXISTS private;
+          CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA app;
+          CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA app;
+          SQL
+
+      - name: Restore latest restic snapshot into scratch database
+        env:
+          RESTIC_REPOSITORY: ${{ secrets.RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/rumaq-restore-drill.XXXXXX")"
+          trap 'rm -rf "$WORK"' EXIT
+          restic restore latest --tag rumaq --target "$WORK"
+          mapfile -d '' -t dumps < <(find "$WORK" -type f -name 'rumaq.dump' -print0)
+          if [[ ${#dumps[@]} -ne 1 ]]; then
+            echo "::error title=Invalid dump count::expected exactly 1 rumaq.dump in the restored restic snapshot, found ${#dumps[@]}"
+            exit 1
+          fi
+          DUMP="${dumps[0]}"
+          /usr/lib/postgresql/17/bin/pg_restore -l "$DUMP" \
+            | grep -vE '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - (app|private) ' \
+            > "$WORK/restore.list"
+          /usr/lib/postgresql/17/bin/pg_restore \
+            --no-owner \
+            --no-acl \
+            --exit-on-error \
+            --use-list="$WORK/restore.list" \
+            --dbname="postgres://postgres:postgres@127.0.0.1:5432/rumaq_restore_scratch" \
+            "$DUMP"
+
+      - name: Verify restored database with restore-verify
+        env:
+          RUMAQ_RESTORE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/rumaq_restore_scratch
+        run: bun run --cwd server restore-verify
+
+      - name: Close resolved issues
+        if: success()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const api = { headers: { 'X-GitHub-Api-Version': '2022-11-28' } }
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'backup-drill-failure',
+              per_page: 100,
+              ...api,
+            })
+
+            const stale = issues.filter(i => i.title.startsWith('RumaQ v2 restore drill failure'))
+            for (const issue of stale) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'completed',
+                ...api,
+              })
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: 'RumaQ v2 isolated restore drill succeeded (restic restore + pg_restore + restore-verify) — resolved. Closing.',
+                ...api,
+              })
+            }
+            console.log(`Closed ${stale.length} resolved issue(s)`)
+
+      - name: Create issue on failure
+        if: failure()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const api = { headers: { 'X-GitHub-Api-Version': '2022-11-28' } }
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              labels: 'backup-drill-failure',
+              state: 'open',
+              ...api,
+            })
+
+            const now = new Date().toISOString().slice(0, 10)
+            const title = `RumaQ v2 restore drill failure — ${now}`
+            const existing = issues.find(i => i.title === title)
+
+            if (existing) {
+              console.log(`Issue #${existing.number} already exists`)
+              return
+            }
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body: `RumaQ v2 weekly isolated restore drill failed.\n\n[View failed run](${runUrl})\n\n**Likely causes:**\n` +
+                `- Missing or expired credentials in the \`rumaq-backup-drill\` environment\n` +
+                `- No \`rumaq\`-tagged restic snapshot or missing \`rumaq.dump\` inside the snapshot\n` +
+                `- \`pg_restore\` schema/extension/format mismatch on PG17\n` +
+                `- \`restore-verify\` check failed (migration ledger/checksum, evidence integrity, or public reads)\n\n` +
+                `**Refs:** ahaqqu/RumaQ#768, ahaqqu/vps#57.`,
+              labels: ['backup-drill-failure'],
+              ...api,
+            })
