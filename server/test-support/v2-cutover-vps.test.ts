@@ -16,15 +16,21 @@ function runScript(args: string[], envOverrides: Record<string, string> = {}) {
   })
 }
 
-function extractEnvUpdaterPython(): string {
+function extractBetweenMarkers(startMarker: string, endMarker: string): string {
   const source = readFileSync(SCRIPT_PATH, 'utf8')
-  const startMarker = '# --- ENV_UPDATER_PY_START ---'
-  const endMarker = '# --- ENV_UPDATER_PY_END ---'
   const startIdx = source.indexOf(startMarker)
   const endIdx = source.indexOf(endMarker)
   expect(startIdx).toBeGreaterThan(-1)
   expect(endIdx).toBeGreaterThan(startIdx)
   return source.slice(startIdx + startMarker.length, endIdx).trim()
+}
+
+function extractEnvUpdaterPython(): string {
+  return extractBetweenMarkers('# --- ENV_UPDATER_PY_START ---', '# --- ENV_UPDATER_PY_END ---')
+}
+
+function extractSanMatcherBash(): string {
+  return extractBetweenMarkers('# --- SAN_MATCH_START ---', '# --- SAN_MATCH_END ---')
 }
 
 describe('v2-cutover-vps.sh CLI validation', () => {
@@ -106,6 +112,11 @@ describe('v2-cutover-vps.sh --plan-only', () => {
       expect(res.stdout).toContain('plan-only')
       expect(res.stdout).toContain(expectedLine)
       expect(res.stdout).toContain("ssh -t -- 'rumaq-vps'")
+      // FD 0 must remain attached to the interactive PTY, never piped into bash.
+      expect(res.stdout).not.toContain('| bash -s')
+      expect(res.stdout).toContain('mktemp')
+      expect(res.stdout).toContain("trap 'rm -f")
+      expect(res.stdout).toContain('base64 -d >')
       expect(() => statSync(marker)).toThrow()
     } finally {
       rmSync(fakeBin, { recursive: true, force: true })
@@ -135,6 +146,90 @@ describe('v2-cutover-vps.sh static security assertions', () => {
 
     // Env edits enforce root:root 0600.
     expect(source).toContain('install -o root -g root -m 0600')
+
+    // Remote invocation must decode to a temp file and clean it up via EXIT trap
+    // so FD 0 stays attached to the ssh -t PTY for interactive certbot --manual.
+    expect(source).not.toContain('| bash -s')
+    expect(source).toContain('base64 -d >')
+    expect(source).toContain("trap 'rm -f")
+  })
+})
+
+describe('v2-cutover-vps.sh embedded SAN matcher', () => {
+  const matcher = extractSanMatcherBash()
+
+  function matchSan(sanOutput: string, domain: string): number | null {
+    const res = spawnSync(
+      'bash',
+      ['-c', `set -euo pipefail\n${matcher}\nsan_matches_domain "$1" "$2"`, '_', sanOutput, domain],
+      { encoding: 'utf8' }
+    )
+    return res.status
+  }
+
+  test.each([
+    [
+      'indented single SAN',
+      'X509v3 Subject Alternative Name: \n    DNS:rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      0,
+    ],
+    [
+      'indented single SAN with trailing spaces',
+      'X509v3 Subject Alternative Name:\n    DNS:rumaq.ahaqqu.com   \n',
+      'rumaq.ahaqqu.com',
+      0,
+    ],
+    [
+      'indented multi-SAN (first entry)',
+      'X509v3 Subject Alternative Name:\n    DNS:rumaq.ahaqqu.com, DNS:www.rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      0,
+    ],
+    [
+      'indented multi-SAN (second entry)',
+      'X509v3 Subject Alternative Name:\n    DNS:other.ahaqqu.com, DNS:rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      0,
+    ],
+    [
+      'multi-SAN without space after comma',
+      'X509v3 Subject Alternative Name:\n    DNS:other.ahaqqu.com,DNS:rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      0,
+    ],
+    [
+      'rejects suffix extension',
+      'X509v3 Subject Alternative Name:\n    DNS:rumaq.ahaqqu.com.evil.example\n',
+      'rumaq.ahaqqu.com',
+      1,
+    ],
+    [
+      'rejects subdomain prefix',
+      'X509v3 Subject Alternative Name:\n    DNS:sub.rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      1,
+    ],
+    [
+      'rejects wildcard-only cert',
+      'X509v3 Subject Alternative Name:\n    DNS:*.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      1,
+    ],
+    [
+      'rejects literal regex dot wildcard',
+      'X509v3 Subject Alternative Name:\n    DNS:rumaqXahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      1,
+    ],
+    [
+      'rejects hyphenated lookalike',
+      'X509v3 Subject Alternative Name:\n    DNS:not-rumaq.ahaqqu.com\n',
+      'rumaq.ahaqqu.com',
+      1,
+    ],
+  ])('%s', (_label, sanOutput, domain, expectedExit) => {
+    expect(matchSan(sanOutput, domain)).toBe(expectedExit)
   })
 })
 

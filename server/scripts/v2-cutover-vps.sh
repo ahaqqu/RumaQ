@@ -252,9 +252,19 @@ utc_ts() {
   date -u +%Y%m%dT%H%M%SZ
 }
 
+# --- SAN_MATCH_START ---
 escape_ere() {
   printf '%s' "$1" | sed 's/[][\.^$*+?(){}|]/\\&/g'
 }
+
+san_matches_domain() {
+  local san_out="$1"
+  local domain="$2"
+  local domain_ere
+  domain_ere="$(escape_ere "$domain")"
+  printf '%s\n' "$san_out" | grep -Eq "(^|[[:space:],])DNS:${domain_ere}([[:space:]]*,|[[:space:]]*\$)"
+}
+# --- SAN_MATCH_END ---
 
 # Atomically update KEY=VALUE entries in an env file without echoing any value.
 # Replaces active KEY=... (dropping duplicate active lines), else replaces the
@@ -559,12 +569,11 @@ cert_matches_domain() {
   local cert="$1"
   local key="$2"
   local domain="$3"
-  local domain_ere san_out
+  local san_out
 
   sudo test -r "$cert" && sudo test -r "$key" || return 1
-  domain_ere="$(escape_ere "$domain")"
   san_out="$(sudo openssl x509 -noout -ext subjectAltName -in "$cert" 2>/dev/null || true)"
-  printf '%s\n' "$san_out" | grep -Eq "(^|,[[:space:]])DNS:${domain_ere}([[:space:]]*,|\$)" || return 1
+  san_matches_domain "$san_out" "$domain" || return 1
   sudo openssl x509 -checkend 86400 -noout -in "$cert" >/dev/null 2>&1 || return 1
 }
 
@@ -856,7 +865,7 @@ if [ "$PLAN_ONLY" = "1" ]; then
   switch_webroot_renew: $SWITCH_WEBROOT_RENEW
 
 SSH execution plan:
-  ssh -t -- '$HOST' "printf '%s' '<base64(REMOTE_SCRIPT)>' | base64 -d | bash -s --${quoted_remote_args}"
+  ssh -t -- '$HOST' "s=\"\$(mktemp)\" && chmod 0600 \"\$s\" && trap 'rm -f \"\$s\"' EXIT && printf '%s' '<base64(REMOTE_SCRIPT)>' | base64 -d > \"\$s\" && bash \"\$s\"${quoted_remote_args}"
 
 Remote script (single-quoted literal, positional args \$1..):
 ---
@@ -869,6 +878,6 @@ command -v ssh >/dev/null 2>&1 || die 1 "ssh is required"
 command -v base64 >/dev/null 2>&1 || die 1 "base64 is required"
 
 encoded_remote="$(printf '%s' "$REMOTE_SCRIPT" | base64 | tr -d '\n')"
-remote_cmd="printf '%s' '${encoded_remote}' | base64 -d | bash -s --${quoted_remote_args}"
+remote_cmd="s=\"\$(mktemp)\" && chmod 0600 \"\$s\" && trap 'rm -f \"\$s\"' EXIT && printf '%s' '${encoded_remote}' | base64 -d > \"\$s\" && bash \"\$s\"${quoted_remote_args}"
 
 ssh -t -- "$HOST" "$remote_cmd"
