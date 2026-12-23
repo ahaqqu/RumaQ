@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import postgres, { type ISql } from 'postgres'
+import postgres, { type ISql, type Sql } from 'postgres'
 
 // The in-artifact migration runner (design §6): lock, checksum, order,
 // transaction, ledger — the five things this slice's tests prove against a
@@ -219,6 +219,34 @@ export async function runMigrations(
   } finally {
     await sql.end({ timeout: 5 })
   }
+}
+
+// Strictly read-only migration verification for restore drills and
+// least-privilege callers (e.g. rumaq_readonly): runs inside a READ ONLY
+// transaction with zero DDL, no schema-ownership check, and no advisory lock.
+// Fails if required extensions are missing, if app.migrations cannot be read,
+// if compareMigrations reports any problem (missing files, checksum mismatch,
+// out-of-order), or if any migration file is pending.
+export async function verifyMigrationsReadOnly(sql: Sql, dir: string): Promise<RunnerResult> {
+  const files = listMigrations(dir)
+  const head = files.length > 0 ? files[files.length - 1].name : null
+  return sql.begin('read only', async (tx) => {
+    await ensureExtensions(tx)
+    const ledger = await readLedger(tx)
+    const { warnings, pending, problems } = compareMigrations(files, ledger)
+    if (problems.length > 0) fail(problems.join('; '))
+    if (pending.length > 0) {
+      fail(`restore database has ${pending.length} pending migration(s): ${pending.join(', ')}`)
+    }
+    return {
+      command: 'verify',
+      head,
+      applied: ledger.map((row) => row.name),
+      pending,
+      ahead: [],
+      warnings,
+    }
+  })
 }
 
 // The privilege shape the app role must have (design §5.4 item 6): not

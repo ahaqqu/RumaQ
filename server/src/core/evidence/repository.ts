@@ -118,6 +118,94 @@ export async function listPinnedAssets(
   })
 }
 
+export interface EvidenceAssetIntegrityReport {
+  assetCount: number
+  invalidAssetCount: number
+  brokenRefCount: number
+}
+
+// Read-only integrity verification for the V5 restore drill. Runs inside a
+// READ ONLY transaction and checks content-addressed invariants on
+// app.evidence_assets plus dangling sha256 references and logical owner
+// references in app.evidence_pins (which carry no FK to their owners).
+export async function verifyEvidenceAssetIntegrity(
+  sql: EvidenceSql
+): Promise<EvidenceAssetIntegrityReport> {
+  return sql.begin('read only', async (tx) => {
+    const [assetStats] = await tx`
+      select
+        count(*)::int as asset_count,
+        count(*) filter (
+          where sha256 is null
+            or octet_length(sha256) <> 32
+            or encode(sha256, 'hex') !~ '^[0-9a-f]{64}$'
+            or size_bytes is null
+            or size_bytes <= 0
+            or mime_type is null
+            or btrim(mime_type) = ''
+            or mime_type not like '%/%'
+            or kind is null
+            or btrim(kind) = ''
+            or (visibility = 'public' and (source_url is null or btrim(source_url) = ''))
+        )::int as invalid_asset_count
+      from app.evidence_assets`
+
+    const [refStats] = await tx`
+      select (
+        (select count(*)
+         from app.evidence_pins p
+         where not exists (
+           select 1 from app.evidence_assets a where a.sha256 = p.sha256
+         )
+         or (p.owner_type = 'campaign_page' and not exists (
+           select 1 from app.campaign_pages cp where cp.id = p.owner_id
+         ))
+         or (p.owner_type = 'offer_version' and not exists (
+           select 1 from app.offer_versions ov where ov.id = p.owner_id
+         ))
+         or (p.owner_type = 'product' and not exists (
+           select 1 from app.products pr where pr.id = p.owner_id
+         ))
+         or (p.owner_type = 'raw_extraction' and not exists (
+           select 1 from app.raw_extractions re where re.id = p.owner_id
+         ))
+         or p.owner_type not in ('campaign_page', 'offer_version', 'product', 'raw_extraction'))
+        + (select count(*)
+           from app.campaign_pages cp
+           where not exists (
+             select 1 from app.evidence_assets a where a.sha256 = cp.evidence_sha256
+           ))
+        + (select count(*)
+           from app.offer_version_evidence ove
+           where not exists (
+             select 1 from app.evidence_assets a where a.sha256 = ove.sha256
+           ))
+        + (select count(*)
+           from app.products pr
+           where pr.image_sha256 is not null
+             and not exists (
+               select 1 from app.evidence_assets a where a.sha256 = pr.image_sha256
+             ))
+        + (select count(*)
+           from app.raw_extractions re
+           where not exists (
+             select 1 from app.evidence_assets a where a.sha256 = re.raw_response_sha256
+           ))
+        + (select count(*)
+           from app.product_image_candidates pic
+           where not exists (
+             select 1 from app.evidence_assets a where a.sha256 = pic.sha256
+           ))
+      )::int as broken_ref_count`
+
+    return {
+      assetCount: Number(assetStats?.asset_count ?? 0),
+      invalidAssetCount: Number(assetStats?.invalid_asset_count ?? 0),
+      brokenRefCount: Number(refStats?.broken_ref_count ?? 0),
+    }
+  })
+}
+
 type AssetRow = {
   sha256: Uint8Array
   size_bytes: string | number
