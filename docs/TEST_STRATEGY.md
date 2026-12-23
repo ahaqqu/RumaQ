@@ -346,7 +346,7 @@ Notes for writing new E2E scenarios:
 
 ## Live production automation test
 
-Runs every 6 hours via `.github/workflows/smoke.yml`. Base URL: `rumaq.ahaqqu.com` (app + API, same origin; the Worker Custom Domain). Run by Cucumber-js (API health) and Playwright (E2E login/logout). On failure → auto-creates issue with `smoke-failure` label.
+Runs every 6 hours via `.github/workflows/smoke.yml`: fail-closed v2 checks (`scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com`) plus legacy v1 checks (`scripts/github/smoke.sh` via Cucumber-js API health and Playwright E2E login/logout against `https://rumaq-v1.ahaqqu.com`). On failure → auto-creates issue with `smoke-failure` label.
 
 ```
 ./scripts/test.sh automation-live
