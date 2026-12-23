@@ -7,9 +7,10 @@ import postgres from 'postgres'
 import { verifyEvidenceAssetIntegrity } from '../../core/evidence'
 import { listMigrations } from '../../platform/db/migrate'
 import { createTestDatabase, describePg, pgDb } from '../../../test-support/pg'
-import { assertSafeRestoreDatabaseUrl, start } from './main'
+import { assertSafeRestoreDatabaseUrl, formatErrorProblems, start } from './main'
 
-const MIGRATIONS_DIR = join(import.meta.dir, '..', '..', '..', 'migrations')
+const SERVER_ROOT = join(import.meta.dir, '..', '..', '..')
+const MIGRATIONS_DIR = join(SERVER_ROOT, 'migrations')
 
 function copyMigrations(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rumaq-restore-verify-mig-'))
@@ -18,7 +19,7 @@ function copyMigrations(): string {
 }
 
 describePg('restore-verify entrypoint', () => {
-  test('passes on a migrated scratch database with a valid evidence asset and empty catalog', async () => {
+  test('passes on a migrated scratch database as rumaq_readonly with a valid evidence asset and empty catalog', async () => {
     const db = pgDb()
     const payload = Buffer.from('rumaq-restore-verify-valid-asset')
     const digest = createHash('sha256').update(payload).digest()
@@ -31,7 +32,7 @@ describePg('restore-verify entrypoint', () => {
 
     const expectedHead = listMigrations(MIGRATIONS_DIR).at(-1)?.name ?? null
     const summary = await start({
-      RUMAQ_RESTORE_DATABASE_URL: db.urls.migrator,
+      RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
       RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
     })
 
@@ -44,7 +45,7 @@ describePg('restore-verify entrypoint', () => {
     })
   })
 
-  test('refuses live database name rumaq and non-postgres URLs without leaking credentials', async () => {
+  test('refuses live database name, libpq override params, multi-segment paths, and non-postgres URLs without leaking credentials', async () => {
     expect(() =>
       assertSafeRestoreDatabaseUrl('postgres://secret_user:secret_pass@127.0.0.1:5432/rumaq')
     ).toThrow(/live database name 'rumaq'/)
@@ -62,6 +63,38 @@ describePg('restore-verify entrypoint', () => {
     ).toThrow(/empty or live database name/)
 
     expect(() =>
+      assertSafeRestoreDatabaseUrl(
+        'postgres://secret_user:secret_pass@127.0.0.1:5432/scratch?database=rumaq'
+      )
+    ).toThrow(/forbidden query parameter 'database'/)
+
+    expect(() =>
+      assertSafeRestoreDatabaseUrl(
+        'postgres://secret_user:secret_pass@127.0.0.1:5432/scratch?dbname=rumaq'
+      )
+    ).toThrow(/forbidden query parameter 'dbname'/)
+
+    expect(() =>
+      assertSafeRestoreDatabaseUrl(
+        'postgres://secret_user:secret_pass@127.0.0.1:5432/scratch?service=prod'
+      )
+    ).toThrow(/forbidden query parameter 'service'/)
+
+    expect(() =>
+      assertSafeRestoreDatabaseUrl(
+        'postgres://secret_user:secret_pass@127.0.0.1:5432/scratch?servicefile=/tmp/x'
+      )
+    ).toThrow(/forbidden query parameter 'servicefile'/)
+
+    expect(() =>
+      assertSafeRestoreDatabaseUrl('postgres://secret_user:secret_pass@127.0.0.1:5432/foo/rumaq')
+    ).toThrow(/multi-segment database path/)
+
+    expect(() =>
+      assertSafeRestoreDatabaseUrl('postgres://secret_user:secret_pass@127.0.0.1:5432/foo%2frumaq')
+    ).toThrow(/multi-segment database path/)
+
+    expect(() =>
       assertSafeRestoreDatabaseUrl('https://secret_user:secret_pass@example.test/scratch')
     ).toThrow(/non-postgres protocol/)
 
@@ -77,6 +110,40 @@ describePg('restore-verify entrypoint', () => {
       expect(message).not.toContain('secret_pass')
       expect(message).not.toContain('secret_user')
     }
+  })
+
+  test('never leaks passwords from malformed URLs in EnvError or CLI output', async () => {
+    const fakeUrl = 'not-a-url://secretpass@bad'
+    try {
+      await start({
+        RUMAQ_RESTORE_DATABASE_URL: fakeUrl,
+        RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+      })
+      throw new Error('expected malformed URL to fail validation')
+    } catch (error) {
+      expect(String(error)).not.toContain('secretpass')
+      expect(formatErrorProblems(error).join('\n')).not.toContain('secretpass')
+    }
+
+    const sanitized = formatErrorProblems(
+      new Error('Invalid URL: Received "postgres://u:secretpass@host/db" and ftp://u:pw@x')
+    )
+    expect(sanitized.join('\n')).not.toContain('secretpass')
+    expect(sanitized.join('\n')).not.toContain('pw@x')
+
+    const result = Bun.spawnSync([process.execPath, 'src/entrypoints/restore-verify/main.ts'], {
+      cwd: SERVER_ROOT,
+      env: {
+        RUMAQ_RESTORE_DATABASE_URL: fakeUrl,
+        RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(result.exitCode).toBe(1)
+    expect(result.stdout.toString()).not.toContain('secretpass')
+    expect(result.stderr.toString()).not.toContain('secretpass')
+    expect(result.stderr.toString()).toContain('restore verification failed')
   })
 
   test('fails when an evidence asset has an invalid sha256 or a dangling pin reference', async () => {
@@ -106,14 +173,14 @@ describePg('restore-verify entrypoint', () => {
         await admin.end({ timeout: 5 })
       }
 
-      const invalidReport = await verifyEvidenceAssetIntegrity(scratch.migrator)
+      const invalidReport = await verifyEvidenceAssetIntegrity(scratch.readonly)
       expect(invalidReport.assetCount).toBe(1)
       expect(invalidReport.invalidAssetCount).toBe(1)
       expect(invalidReport.brokenRefCount).toBe(0)
 
       await expect(
         start({
-          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.migrator,
+          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
           RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
         })
       ).rejects.toThrow(/invalidAssetCount=1/)
@@ -133,7 +200,7 @@ describePg('restore-verify entrypoint', () => {
         insert into app.evidence_pins (sha256, owner_type, owner_id)
         values (${digest}::bytea, 'campaign_page', '00000000-0000-4000-8000-000000000999'::uuid)`
 
-      const pinReport = await verifyEvidenceAssetIntegrity(pinScratch.migrator)
+      const pinReport = await verifyEvidenceAssetIntegrity(pinScratch.readonly)
       expect(pinReport).toEqual({
         assetCount: 1,
         invalidAssetCount: 0,
@@ -142,7 +209,7 @@ describePg('restore-verify entrypoint', () => {
 
       await expect(
         start({
-          RUMAQ_RESTORE_DATABASE_URL: pinScratch.urls.migrator,
+          RUMAQ_RESTORE_DATABASE_URL: pinScratch.urls.readonly,
           RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
         })
       ).rejects.toThrow(/brokenRefCount=1/)
@@ -159,7 +226,7 @@ describePg('restore-verify entrypoint', () => {
       writeFileSync(join(pendingDir, '20990101000001_pending_drill.sql'), 'select 1;\n', 'utf8')
       await expect(
         start({
-          RUMAQ_RESTORE_DATABASE_URL: db.urls.migrator,
+          RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
           RUMAQ_MIGRATIONS_DIR: pendingDir,
         })
       ).rejects.toThrow(/pending migration/)
@@ -171,7 +238,7 @@ describePg('restore-verify entrypoint', () => {
 
       await expect(
         start({
-          RUMAQ_RESTORE_DATABASE_URL: db.urls.migrator,
+          RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
           RUMAQ_MIGRATIONS_DIR: tamperedDir,
         })
       ).rejects.toThrow(/checksum mismatch/)

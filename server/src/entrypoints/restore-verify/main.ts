@@ -3,10 +3,13 @@ import { verifyEvidenceAssetIntegrity } from '../../core/evidence'
 import { getPublicMeta, queryPublicCampaigns, queryPublicOffers } from '../../core/publication'
 import { EnvError, parseEnv, readUnitEnv } from '../../platform/config'
 import { closeDatabase, createDatabase } from '../../platform/db'
-import { runMigrations } from '../../platform/db/migrate'
+import { verifyMigrationsReadOnly } from '../../platform/db/migrate'
 
 export const restoreVerifyEnv = v.strictObject({
-  RUMAQ_RESTORE_DATABASE_URL: v.pipe(v.string(), v.url()),
+  RUMAQ_RESTORE_DATABASE_URL: v.pipe(
+    v.string('must be a valid postgres URL'),
+    v.url('must be a valid postgres URL')
+  ),
   RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
 })
 
@@ -18,13 +21,20 @@ export interface RestoreVerifySummary {
   offerCount: number
 }
 
-function redactUrls(message: string): string {
-  return message.replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted-url]')
+const FORBIDDEN_QUERY_PARAMS = new Set(['database', 'dbname', 'service', 'servicefile'])
+
+export function formatErrorProblems(error: unknown): string[] {
+  const raw = error instanceof EnvError ? error.problems : [String(error)]
+  return raw.map((item) =>
+    item
+      .replace(/Received\s+"[^"]*"/gi, 'Received "[redacted]"')
+      .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[redacted-url]')
+  )
 }
 
-// Refuse non-Postgres protocols and empty/live database names so restore-verify
-// can never accidentally run against production. Never echo raw URLs or
-// credentials in error messages.
+// Refuse non-Postgres protocols, libpq override query parameters, multi-segment
+// paths, and empty/live database names so restore-verify can never accidentally
+// run against production. Never echo raw URLs or credentials in error messages.
 export function assertSafeRestoreDatabaseUrl(rawUrl: string): void {
   let parsed: URL
   try {
@@ -37,13 +47,23 @@ export function assertSafeRestoreDatabaseUrl(rawUrl: string): void {
       `refusing non-postgres protocol '${parsed.protocol}' in RUMAQ_RESTORE_DATABASE_URL`
     )
   }
+  for (const key of parsed.searchParams.keys()) {
+    const normalized = key.trim().toLowerCase()
+    if (FORBIDDEN_QUERY_PARAMS.has(normalized)) {
+      throw new Error(
+        `refusing forbidden query parameter '${normalized}' in RUMAQ_RESTORE_DATABASE_URL`
+      )
+    }
+  }
+  const rawPath = parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
   let dbName: string
   try {
-    dbName = decodeURIComponent(parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, ''))
-      .trim()
-      .toLowerCase()
+    dbName = decodeURIComponent(rawPath).trim().toLowerCase()
   } catch {
     throw new Error('RUMAQ_RESTORE_DATABASE_URL contains an invalid database path')
+  }
+  if (rawPath.includes('/') || dbName.includes('/')) {
+    throw new Error('refusing multi-segment database path in RUMAQ_RESTORE_DATABASE_URL')
   }
   if (dbName === '' || dbName === 'rumaq') {
     throw new Error(
@@ -70,20 +90,11 @@ export async function start(
   assertSafeRestoreDatabaseUrl(parsed.RUMAQ_RESTORE_DATABASE_URL)
 
   const migrationsDir = parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'
-
-  // 1. R4a: verify migration ledger and checksums match disk, with zero pending.
-  const migrationResult = await runMigrations(parsed.RUMAQ_RESTORE_DATABASE_URL, {
-    dir: migrationsDir,
-    command: 'verify',
-  })
-  if (migrationResult.pending.length > 0) {
-    throw new Error(
-      `restore database has ${migrationResult.pending.length} pending migration(s): ${migrationResult.pending.join(', ')}`
-    )
-  }
-
   const sql = createDatabase(parsed.RUMAQ_RESTORE_DATABASE_URL, { max: 2 })
   try {
+    // 1. R4a: verify migration ledger and checksums read-only (zero DDL), with zero pending.
+    const migrationResult = await verifyMigrationsReadOnly(sql, migrationsDir)
+
     // 2. R6: verify content-addressed evidence assets and pin/reference integrity.
     const integrity = await verifyEvidenceAssetIntegrity(sql)
     if (integrity.invalidAssetCount > 0 || integrity.brokenRefCount > 0) {
@@ -137,7 +148,7 @@ if (import.meta.main) {
         time: new Date().toISOString(),
         service: 'restore-verify',
         msg: 'restore verification failed',
-        problems: error instanceof EnvError ? error.problems : [redactUrls(String(error))],
+        problems: formatErrorProblems(error),
       })
     )
     process.exit(1)

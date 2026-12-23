@@ -121,11 +121,12 @@ jobs:
           WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/rumaq-restore-drill.XXXXXX")"
           trap 'rm -rf "$WORK"' EXIT
           restic restore latest --tag rumaq --target "$WORK"
-          DUMP="$(find "$WORK" -type f -name 'rumaq.dump' | head -n 1)"
-          if [[ -z "$DUMP" ]]; then
-            echo "::error title=Missing dump::rumaq.dump was not found in the restored restic snapshot"
+          mapfile -d '' -t dumps < <(find "$WORK" -type f -name 'rumaq.dump' -print0)
+          if [[ ${#dumps[@]} -ne 1 ]]; then
+            echo "::error title=Invalid dump count::expected exactly 1 rumaq.dump in the restored restic snapshot, found ${#dumps[@]}"
             exit 1
           fi
+          DUMP="${dumps[0]}"
           /usr/lib/postgresql/17/bin/pg_restore -l "$DUMP" \
             | grep -vE '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - (app|private) ' \
             > "$WORK/restore.list"
