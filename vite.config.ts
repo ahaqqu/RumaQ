@@ -201,35 +201,33 @@ export default defineConfig({
       },
       {
         extends: true,
+        // Vite option (project level, not inside `test`): the integration
+        // suite reads env files from automation/tests, not the repo root.
+        envDir: 'automation/tests',
         test: {
           name: 'integration',
           environment: 'node',
           globals: true,
           include: ['automation/tests/local/api/steps/**/*.steps.js'],
-          envDir: 'automation/tests',
           testTimeout: 30_000,
           fileParallelism: false,
-          reporters: [
-            ['default', { verbose: true }],
-            ['json', { outputFile: 'vitest-report/api-results.json' }],
-          ],
         },
       },
     ],
-  },
-  coverage: {
-    exclude: [
-      'frontend/src/styles/**',
-      'frontend/src/routes/**',
-      'frontend/src/lib/queries/**',
-      'frontend/src/context/AppContext.jsx',
-      'frontend/src/lib/cn.js',
-    ],
-    thresholds: {
-      statements: 50,
-      branches: 50,
-      functions: 50,
-      lines: 50,
+    coverage: {
+      exclude: [
+        'frontend/src/styles/**',
+        'frontend/src/routes/**',
+        'frontend/src/lib/queries/**',
+        'frontend/src/context/AppContext.jsx',
+        'frontend/src/lib/cn.js',
+      ],
+      thresholds: {
+        statements: 50,
+        branches: 50,
+        functions: 50,
+        lines: 50,
+      },
     },
   },
 })

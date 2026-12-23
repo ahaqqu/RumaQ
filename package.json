@@ -30,11 +30,11 @@
     "deploy:dry-run": "./scripts/deploy.sh dry-run"
   },
   "dependencies": {
-    "cf": "1.1.0"
+    "cf": "1.2.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@babel/parser": "^8.1.8",
+    "@babel/parser": "^8.1.9",
     "@cucumber/cucumber": "^13.3.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
@@ -47,7 +47,7 @@
     "playwright-bdd": "^10.0.0",
     "tsx": "^4.23.16",
     "typescript": "7.1.2",
-    "vite-plus": "^1.11.0"
+    "vite-plus": "^1.11.1"
   },
   "overrides": {
     "cross-spawn": "^7.1.0",
@@ -55,7 +55,7 @@
     "glob": "14.0.9",
     "js-yaml": "4.3.2",
     "minimatch": "11.0.19",
-    "openapi-types": "13.0.1",
+    "openapi-types": "13.1.1",
     "semver@<7": "6.3.2",
     "semver@>=7 <7.8.6": "7.8.6",
     "sharp": "0.35.5",
