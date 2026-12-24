@@ -143,6 +143,67 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(exportedText).not.toMatch(/Rp\s*0\b/)
   })
 
+  it('with 0 items hides the summary card and renders the empty title before the add-item input', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderShopping('/shopping')
+
+    expect(
+      screen.queryByRole('region', { name: 'Perkiraan total terverifikasi' })
+    ).not.toBeInTheDocument()
+
+    const emptyTitle = screen.getByText('Daftar belanjamu masih kosong')
+    const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    expect(
+      emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('with 1 item shows the summary card and no empty card', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: new Date().toISOString(),
+        items: [
+          {
+            localId: 'custom-test-gula',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+
+    await renderShopping('/shopping')
+
+    expect(
+      screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Daftar belanjamu masih kosong')).not.toBeInTheDocument()
+  })
+
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {
     const items = [
       {
