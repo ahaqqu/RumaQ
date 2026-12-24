@@ -14,7 +14,6 @@ import {
   daysLeftUntil,
   dedupePackLabel,
   formatIdr,
-  formatPriceClaim,
   stripLeadingBrand,
   titleCaseBrand,
 } from '../lib/truth-formatters'
@@ -44,9 +43,11 @@ function resolveDisplayedPrice(
 }
 
 /**
- * Prototype "pcard": image + discount/days badges, brand-first title, promo price with the
- * approved reference struck through, and the store claim. Watch toggling stays available
- * inline; shopping actions live on the product and promos surfaces.
+ * Prototype "pcard": image + discount/days badges, brand-first title (name clamped to two
+ * lines, size/format on its own line), promo price with the approved reference struck
+ * through, and the store footer (retailer short name + Termurah, hidden while one store
+ * is enabled). Watch toggling stays available inline; shopping actions live on the
+ * product and promos surfaces.
  */
 export function OfferTile({
   offer,
@@ -86,12 +87,6 @@ export function OfferTile({
   ]
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .join(' · ')
-  const storeClaim = formatPriceClaim(
-    enabledPublicStoreCount,
-    isCheapestAcrossStores,
-    offer.storeName,
-    locale
-  )
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
   // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
@@ -206,14 +201,22 @@ export function OfferTile({
             <span className="mt-1.5 text-xs font-bold text-gold-ink">{conditionLabel}</span>
           ) : null}
 
-          <div className="mt-auto pt-3">
-            <StoreBadge
-              retailerSlug={offer.retailerSlug}
-              retailerName={offer.retailerName}
-              label={storeClaim}
-              className="flex"
-            />
-          </div>
+          {/* Store footer: retailer short name + Termurah; hidden while one store is enabled. */}
+          {enabledPublicStoreCount >= 2 ? (
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3">
+              <StoreBadge
+                retailerSlug={offer.retailerSlug}
+                retailerName={offer.retailerName}
+                label={offer.retailerName}
+                className="flex"
+              />
+              {isCheapestAcrossStores ? (
+                <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink">
+                  {t('home.cheapest')}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </Link>
     </article>

@@ -482,9 +482,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
 
     renderCatalogRoute('/promos')
-    expect(await screen.findAllByText('Termurah dari 3 toko yang tercakup')).toHaveLength(1)
-    expect(screen.getByText('Pasar Segar')).toBeInTheDocument()
-    expect(screen.getByText('Toko Member')).toBeInTheDocument()
+    // Termurah is a short emerald pill now, only on the lowest comparable offer (issue #1000).
+    expect(await screen.findAllByText('Termurah')).toHaveLength(1)
+    // Store names left the tile footer; the retailer short name and scope line carry the store.
+    expect(screen.queryByText('Pasar Segar')).not.toBeInTheDocument()
+    expect(screen.queryByText('Toko Member')).not.toBeInTheDocument()
   })
 
   it('reactively loads signed-in watchlists for Dari Pantauanmu and never falls back to guest localStorage (A2 regression)', async () => {
