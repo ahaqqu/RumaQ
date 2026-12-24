@@ -104,7 +104,9 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
     fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
 
-    fireEvent.change(customInput, { target: { value: 'Gula Pasir' } })
+    // The first add swaps the empty state for the list view, remounting the form.
+    const remountedInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    fireEvent.change(remountedInput, { target: { value: 'Gula Pasir' } })
     fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
 
     await waitFor(() => {
