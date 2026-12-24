@@ -44,6 +44,7 @@ import {
   formatPriceClaim,
   formatWibDateRange,
 } from '../../lib/truth-formatters'
+import { STAPLE_KEYWORDS } from './staple-keywords'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
 
@@ -512,9 +513,9 @@ export function WatchlistPage() {
     },
   })
 
-  const handleAddKeyword = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const trimmed = keywordDraft.trim().replace(/\s+/g, ' ')
+  /** Shared keyword-watch add: used by the floating form and the staple chips. */
+  const addKeywordWatch = async (rawKeyword: string) => {
+    const trimmed = rawKeyword.trim().replace(/\s+/g, ' ')
     if (!trimmed) {
       return
     }
@@ -585,6 +586,11 @@ export function WatchlistPage() {
             : 'Penyimpanan lokal browser penuh atau tidak tersedia.',
       })
     }
+  }
+
+  const handleAddKeyword = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void addKeywordWatch(keywordDraft)
   }
 
   const handleDeleteGuestItem = (item: GuestWatchItem) => {
@@ -874,6 +880,20 @@ export function WatchlistPage() {
             {t('watchlist.emptyTitle')}
           </h2>
           <p className="mt-2 max-w-md text-sm text-ink-2">{t('watchlist.emptyBody')}</p>
+          <div className="mt-4 flex w-full flex-wrap justify-center gap-2">
+            {STAPLE_KEYWORDS.map((keyword) => (
+              <button
+                key={keyword}
+                type="button"
+                onClick={() => {
+                  void addKeywordWatch(keyword)
+                }}
+                className="inline-flex min-h-[44px] items-center rounded-full border border-line-2 bg-bg px-4 text-sm font-bold text-berry transition-colors hover:border-line-control hover:bg-berry-soft"
+              >
+                {`+ ${keyword}`}
+              </button>
+            ))}
+          </div>
           <PromosCta />
         </section>
       ) : (
