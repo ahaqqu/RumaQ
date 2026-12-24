@@ -2,7 +2,8 @@
 
 > **Audience**: AI coding/design agents and human reviewers building RumaQ UI.
 > **Purpose**: Single source of truth for UX philosophy, visual tokens, information architecture, component contracts, copywriting, iconography, and AI mascot behavior. Follow these rules on every frontend PR unless the owner explicitly approves a deviation.
-> **Reference Prototype**: [`frontend/public/prototypes/v3/v1-editorial-hangat.html`](../frontend/public/prototypes/v3/v1-editorial-hangat.html) · **Logo**: [`frontend/public/prototypes/v3/logo-rumaq-v3.svg`](../frontend/public/prototypes/v3/logo-rumaq-v3.svg).
+> **Precedence (owner decision D1, 2026-12-24)**: [v2-design.md](plan/v2-design.md) §2, §9, §10 and [v2-phase3-design-addendum.md](plan/v2-phase3-design-addendum.md) override this guide wherever they differ — five labelled destinations (Beranda, Promo, Brosur, Belanja, Profil: Brosur keeps a tab and Favorit is a segment inside Belanja, per the owner decision of 2026-12-24 in §4.2), adaptive desktop, 44×44 targets, a 12px type floor, and no popularity framing. This guide keeps the palette, typography, logo, card craft, and copy voice. See [the consolidated UI/UX review](reviews/2026-12-24-ui-ux-consolidated-review.md).
+> **Reference Prototype** (visual reference only, not a layout contract): [`frontend/public/prototypes/v3/v1-editorial-hangat.html`](../frontend/public/prototypes/v3/v1-editorial-hangat.html) · **Logo**: [`frontend/public/prototypes/v3/logo-rumaq-v3.svg`](../frontend/public/prototypes/v3/logo-rumaq-v3.svg).
 
 ---
 
@@ -12,14 +13,14 @@ RumaQ is **not an online store** (no checkout, no cart payment). RumaQ reads off
 
 ### Non-Negotiable UX Invariants
 
-1. **Answers in 3 seconds, zero fluff**: Never waste above-the-fold space with generic greetings (`"Selamat pagi 👋"`) or redundant marketing banners. Lead immediately with **Search → Savings Summary + Shopping Day → Deals**.
+1. **Answers in 3 seconds, zero fluff**: Never waste above-the-fold space with generic greetings (`"Selamat pagi 👋"`) or redundant marketing banners. Lead immediately with **Search → verified summary (count, validity, last check) → Deals**. No aggregate savings figure.
 2. **Comparison is the moat**: Every product surface exists to answer _"di mana paling murah, hemat berapa, dan sampai kapan?"_.
 3. **Brand (Merk) before generic category**: Indonesian shoppers hunt by brand (`Sania`, `Rinso Molto`, `Raja Platinum`, `Indomie`, `Lifebuoy`). Brand MUST be the largest, boldest text in product cards and detail titles.
 4. **Numbers first, currency symbol second**: Always render `"Rp"` smaller (`0.58em`, softer weight/opacity) with `font-variant-numeric: tabular-nums` so eyes lock instantly onto the digits (`64.900`).
 5. **Supermarket ≠ kitchen-only**: Supermarkets sell household, bath, laundry, baby, and snack products too. NEVER use `"kebutuhan dapur"` for general promo counts or app-wide copy — use `"barang harian"`, `"kebutuhan harian"`, or `"promo pilihan"`.
 6. **Zero account friction**: Useful immediately without login (local preferences + watchlist + checklist). Personalization enhances the feed progressively.
 7. **One trigger per job**: Never place two controls on the same screen that perform the identical action (e.g., do not show both `"Ubah hari"` and `"Jadwal belanja"` on Home).
-8. **Touch-first & accessible**: Minimum touch target `40×40px` (prefer `44–48px`), minimum readable text `11px` (`12px+` for body), never hide destructive actions behind `:hover`.
+8. **Touch-first & accessible**: Minimum hit target `44×44px` (visual size may be smaller via padding), `12px` strict text floor, `16px` mobile inputs, never hide destructive actions behind `:hover`.
 
 ---
 
@@ -30,7 +31,7 @@ RumaQ is **not an online store** (no checkout, no cart payment). RumaQ reads off
 - **Transparency Rule (CRITICAL)**:
   - In-app and web header logos MUST use a **transparent background** ([`logo-rumaq-v3.svg`](../frontend/public/prototypes/v3/logo-rumaq-v3.svg)) so the mark floats cleanly on `#FAF6F0`, `#FFFFFF`, or dark surfaces without a mismatched square box.
   - Only wrap the logo inside a solid squircle container (`#FAF6F0` or `#211C19`) for OS app icons (PWA manifest / Apple Touch Icon / store badges).
-- **Do NOT** place the app logo as decorative filler inside content cards (such as the Hero Savings Card).
+- **Do NOT** place the app logo as decorative filler inside content cards (such as the Home summary card).
 
 ---
 
@@ -45,7 +46,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 | `--bg`           | `#FAF6F0` | App canvas (Warm Porcelain)    | Default page & bottom-sheet background                                   |
 | `--surface`      | `#FFFFFF` | Primary card surface           | Product cards, brochure cards, watch banner, list rows                   |
 | `--surface-2`    | `#F3ECE2` | Inset / muted surface          | Image fallbacks, checked checklist rows, segmented tracks                |
-| `--dark`         | `#211C19` | Primary dark anchor (Espresso) | Search bar, Hero Savings Card, Shopping List summary, primary dark pills |
+| `--dark`         | `#211C19` | Primary dark anchor (Espresso) | Search bar, Home summary card, Shopping List summary, primary dark pills |
 | `--dark-2`       | `#332B26` | Elevated dark surface          | Hover/secondary surfaces on dark anchors                                 |
 | `--ink`          | `#211C19` | Primary text                   | Headings, brand names, active store names                                |
 | `--ink-2`        | `#62564D` | Secondary text                 | Subtitles, units, helper descriptions (WCAG AA on `#FAF6F0` & `#FFFFFF`) |
@@ -76,11 +77,11 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 | Wordmark               | `Fraunces`          | `23px` / `700` / `-0.6px`    | Header brand lockup                       |
 | Page Title (`h1`)      | `Fraunces`          | `24–26px` / `700` / `-0.5px` | Tab view titles                           |
 | Section Heading (`h2`) | `Fraunces`          | `19px` / `700` / `-0.3px`    | Home sections, sheet headings             |
-| Hero Savings Figure    | `Fraunces`          | `34–36px` / `700` / `-1px`   | Always `.num` + small `.rp` (`0.58em`)    |
+| Hero Summary Figure    | `Fraunces`          | `34–36px` / `700` / `-1px`   | Verified promo count; `.num` digits       |
 | Card Brand (Merk)      | `Plus Jakarta Sans` | `15.5px` / `800` / `-0.3px`  | Primary focus on product cards            |
 | Card Promo Price       | `Plus Jakarta Sans` | `22px` / `800` / `-0.6px`    | `--berry-deep`, `.num`, `.rp` at `0.58em` |
 | Body / Descriptor      | `Plus Jakarta Sans` | `12–13.5px` / `500–600`      | Product type + unit, helper text          |
-| Micro Badge / Pill     | `Plus Jakarta Sans` | `10.5–11.5px` / `700–800`    | Never smaller than `10px`                 |
+| Micro Badge / Pill     | `Plus Jakarta Sans` | `12px` / `700–800`           | Never smaller than `12px`                 |
 
 ### 3.4 Shape, Spacing & Elevation
 
@@ -94,50 +95,47 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 4.1 Top App Bar (Home)
 
-- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + `"Anti boncos in this economy"`.
-- **Right**:
-  1. **Notifikasi / Pantauan Bell** (`40×40px`, unread `--berry` dot) → Opens **Notifikasi Harga** drawer (with direct shortcut to `"Kelola Pantauan Harga →"`).
-  2. **Profil Avatar** (`40×40px`) → Opens **Profil & Pengaturan** sheet (local profile, notification toggles, store settings, about RumaQ).
+- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + tagline.
+- **Right**: nothing that duplicates a bottom-nav destination. Profil is a tab and Favorit lives inside the Belanja tab (§4.2), so neither gets a header shortcut. Bell is reserved for future account-only alerts (v2 Phase 8+) and must not open a guest storage notice.
 
-### 4.2 Bottom Navigation (5 Slots — Large Icons, No Visible Labels)
+### 4.2 Primary Navigation (5 Labelled Destinations)
 
-Icons are **`26×26px`** with `aria-label` + `title` for accessibility and a crisp `--berry` underline pill on the active tab:
+**Mobile** (`<md`): fixed bottom bar, `repeat(5, 1fr)`, `≥44×44px` hit targets, `safe-area-inset-bottom`, **visible text label under every icon**, and an active indicator that does not rely on colour alone.
 
-| Slot                | View / Action                         | Icon            | Badge                                                                                                |
-| ------------------- | ------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------- |
-| 1                   | **Beranda** (Home)                    | `home`          | —                                                                                                    |
-| 2                   | **Brosur** (Brochure Catalog)         | `book`          | —                                                                                                    |
-| 3 (Center Elevated) | **Asisten AI** (Character Chat)       | Animated Mascot | Live mood reaction                                                                                   |
-| 4                   | **Pantau** (Price Watchlist & Stores) | `bell`          | — _(never show static keyword count badge)_                                                          |
-| 5                   | **Daftar** (Shopping Checklist)       | `list`          | **Unchecked items only** (upright `<span>`, `tabular-nums`, drops as items are ticked, hides at `0`) |
+| Slot | Destination | Route        | Icon (`lucide-react`) | Badge                                                   |
+| ---- | ----------- | ------------ | --------------------- | ------------------------------------------------------- |
+| 1    | **Beranda** | `/`          | `Home`                | —                                                       |
+| 2    | **Promo**   | `/promos`    | `Tag`                 | —                                                       |
+| 3    | **Brosur**  | `/campaigns` | `BookOpen`            | —                                                       |
+| 4    | **Belanja** | `/shopping`  | `ShoppingBasket`      | **Unchecked items only** (`tabular-nums`, hides at `0`) |
+| 5    | **Profil**  | `/profile`   | `User`                | —                                                       |
 
-- **Rule**: The center elevated button MUST NEVER duplicate Beranda/Search. It launches the **AI Shopping Assistant** from any tab.
+- **Favorit is a segment inside Belanja** (owner decision 2026-12-24, amending v2-design §9.2). A `Belanja | Favorit` segmented control sits at the top of the tab, with Belanja as the default. `/watchlist` stays a route, so `Pantau` and other links land on Favorit with that segment selected.
+- **Brosur keeps its tab.** With one store there are two live brochures, and both personal lists start empty for a guest. Replacing Brosur with Profil would have left two of five tabs empty at first run.
+- Detail routes keep their parent tab active (product → Promo, campaign pages → Brosur, `/watchlist` → Belanja).
+- No centre AI/Qila button (stripped by the phase 3 addendum).
 
-### 4.3 Home Screen Vertical Order (Strict)
+**Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar.
 
-1. **Top Bar** (Brand + Notifikasi + Profil)
-2. **Dark Espresso Search Bar** (`Cari merk atau barang…`)
-3. **Hero Savings Card** (`--dark` espresso — the single high-contrast hero anchor on Home):
-   - Top: Single full-weekday shopping date trigger (`Sabtu, 28 Nov ▾` → Calendar sheet)
-   - Middle: Big savings figure (`Rp` small + tabular digits) + Animated **Qila** character on right (tappable to chat)
-   - Bottom: Actionable jewel pills folding key personal status into one place:
-     - **Pantauan** (`N pantauan diskon` or `+ Pantau harga` when empty, `--berry` → opens Pantau tab)
-     - **Top Discount** (`Diskon -X%`, `--gold` → opens biggest-discount item)
-     - **Daftar Belanja** (`N di daftar`, soft translucent → opens Daftar tab)
-4. **`Promo terpopuler`** — **Top 10 products**, **horizontal scroll** (`cards-row`, algorithm-agnostic ranking: views, basket saves, price drop, or hybrid score; uses the exact same `pcard` anatomy with **no rank number badge**) — visible immediately above the fold!
-5. **Category Filter Chips** (`Semua`, `Pokok`, `Protein`, `Rumah & Mandi`, `Sayur & Buah`, `Minuman`)
-6. **`Promo untukmu`** — **2-column grid, vertical infinite scroll** (`cards-grid`, personalized from watchlist + preferred stores)
+### 4.3 Home Screen Vertical Order
 
-> **Why no separate Pantauan card on Home?** Keeping only ONE hero summary anchor avoids visual fatigue, scales cleanly when a user watches 10–30+ items (no cramped keyword list on Home), and pulls the first row of real product cards above the fold. Full watchlist management lives in the dedicated **Pantau** tab.
+1. **Top Bar** (brand only, §4.1)
+2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`)
+3. **Compact Summary** (`--dark`, one anchor, no CTA row duplicating tabs): verified promo count, scope/region, validity + last check (`Diperiksa 21 Des, 20.29 WIB`), and the date trigger. At most one contextual CTA (e.g. `Belanja (2)` when the list has items). No aggregate savings figure.
+4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount `> 0`, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists.
+5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home).
+6. **`Brosur aktif`** — full-width campaign card (single column when only one is active).
+
+> Category chips are optional (v2 §9.2) and belong on `/promos` once enough offers carry a category.
 
 ### 4.4 Unified Mental Model (Never Break)
 
-| Concept              | Indonesian Label      | Icon             | Action                                                                        |
-| -------------------- | --------------------- | ---------------- | ----------------------------------------------------------------------------- |
-| Add to Shopping List | `Daftar` / `+` → `✓`  | `plus` / `check` | Adds/removes product in **Daftar Belanja**                                    |
-| Check off in store   | _(circle tick)_       | `check`          | Marks item as already in physical basket; **auto-sinks to bottom**            |
-| Watch price drops    | `Pantau` / `Dipantau` | `bell`           | Adds keyword/brand to **Pantauan Harga** & alerts when relevant promos appear |
-| View original flyer  | `Brosur Hal. X`       | `book`           | Opens Brochure sheet directly to that product's page                          |
+| Concept              | Indonesian Label      | Icon             | Action                                                                  |
+| -------------------- | --------------------- | ---------------- | ----------------------------------------------------------------------- |
+| Add to Shopping List | `Belanja` / `+` → `✓` | `plus` / `check` | Adds/removes product in **Daftar Belanja**                              |
+| Check off in store   | _(circle tick)_       | `check`          | Marks item as already in physical basket; **auto-sinks to bottom**      |
+| Watch a product      | `Pantau` / `Dipantau` | `bookmark`       | Adds product/keyword to **Favorit & Pantauan** (no guest alert promise) |
+| View original flyer  | `Brosur Hal. X`       | `book`           | Opens Brochure sheet directly to that product's page                    |
 
 ---
 
@@ -145,16 +143,16 @@ Icons are **`26×26px`** with `aria-label` + `title` for accessibility and a cri
 
 ### 5.1 Unified Product Card (`pcard`)
 
-Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukmu (vertical infinite scroll)**, **Search**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency):
+Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency):
 
-1. **Media (`aspect-ratio: 1.25/1`)**: Full-bleed `object-fit: cover` photo (never letterboxed with `contain`).
-   - Top-left badges: Discount pill (`-29%`, `--gold`) + remaining days (`5 hr`, dark translucent).
-   - Top-right action: `34×34px` `+` / `✓` button (`data-action="simpan"`).
+1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._ Interim (owner decision 2026-12-24, [#1006](https://github.com/ahaqqu/RumaQ/issues/1006)): an offer without a packshot shows its brochure evidence tile, whole (`contain`) on a neutral backing. Packshot framing stays pending D3.
+   - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
+   - Top-right action: `≥44×44px` `+` / `✓` button whose meaning (add to Belanja) is visible, e.g. a basket-plus icon, plus tap feedback.
 2. **Body**:
    - Line 1 (Primary): **Brand / Merk** (`15.5px`, `800`, `--dark`, single-line ellipsis).
-   - Line 2 (Secondary): Product name + size (`12px`, `600`, `--ink-2`, e.g., `Deterjen Cair · 750 ml`).
-   - Line 3 (Price): Promo price (`22px`, `800`, `--berry-deep`, `.rp` at `0.58em`) + strikethrough normal price (`11.5px`, `--ink-3`).
-   - Line 4 (Store Footer): Concise pill (`--bg` fill, `--line` border) with `8px` store color dot + store name on left, and **`Termurah`** (`--emerald-soft` / `--emerald-ink`) on right. **NEVER** cram verbose strings like `"-Rp3rb vs 3 toko"` onto cards; put multi-store breakdowns inside the Item Detail Sheet.
+   - Line 2 (Secondary): Product name (`12px+`, `600`, `--ink-2`, up to 2 lines) with size/format on its own line. Never repeat the brand or the unit (`1 kg · kg`).
+   - Line 3 (Price): Promo price (`22px`, `800`, `--berry-deep`, `.rp` at `0.58em`) + strikethrough normal price (`12px`, `--ink-3`, wraps to its own line rather than clipping).
+   - Line 4 (Store Footer): Concise pill (`--bg` fill, `--line` border) with `8px` store color dot + **retailer short name** (`Superindo`, region goes in the page scope line) on left, and **`Termurah`** (`--emerald-soft` / `--emerald-ink`) on right **only when ≥2 stores are enabled and it is true**. Hide the footer when only one store is enabled. **NEVER** cram verbose strings like `"-Rp3rb vs 3 toko"` onto cards; put multi-store breakdowns inside the Item Detail Sheet.
 
 ### 5.2 Daftar Belanja (Shopping Checklist)
 
@@ -188,12 +186,14 @@ Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukm
 ## 6. Iconography Governance
 
 1. **One concept = one icon**:
-   - **Bell (`bell`)** is the single consistent icon for **Notifikasi & Pantauan Harga** (header button, Hero Pantauan pill, Pantau tab, and item Pantau button).
-   - **Home (`home`)** = Beranda.
-   - **Book (`book`)** = Katalog Brosur & Lihat Brosur.
-   - **Checklist (`list`)** = Daftar Belanja.
+   - **Bookmark (`Bookmark`)** = the Favorit segment inside Belanja, and the Pantau action. Never show a static keyword count as a badge.
+   - **Bell (`Bell`)** is reserved for future account-only alerts. Do not use it for guest surfaces.
+   - **Home (`Home`)** = Beranda · **Tag (`Tag`)** = Promo · **User (`User`)** = Profil.
+   - **Book (`BookOpen`)** = Brosur tab, Katalog Brosur & Lihat Brosur.
+   - **Basket (`ShoppingBasket`)** = Daftar Belanja.
    - **Plus / Check (`plus` / `check`)** = Tambah/Sudah di Daftar.
-2. **Stroke consistency**: Uniform `24×24` viewBox, `stroke-width: 2`, `stroke-linecap: round`, `stroke-linejoin: round`.
+2. **Library**: `lucide-react` only.
+3. **Stroke consistency**: Uniform `24×24` viewBox, `stroke-width: 2`, `stroke-linecap: round`, `stroke-linejoin: round`.
 
 ---
 
@@ -202,7 +202,7 @@ Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukm
 - **Voice**: Smart, warm, practical, slightly witty — like a savvy friend who always knows where the best deal is.
 - **No double headers (no uppercase eyebrows)**: Every view and bottom sheet uses ONE consistent header anatomy: `<h1>`/`<h2>` title + single concise `<p>` subtitle. Never stack redundant uppercase eyebrow labels (`FILTER TANGGAL` above `Pilih tanggal`, `KABAR HEMAT` above `Notifikasi harga`, etc.).
 - **Page subtitles describe purpose, not how-to**: Explain _what_ the screen is (e.g., `"Catatan belanjamu, otomatis disusun per supermarket termurah."`), NEVER UI mechanics (`"begitu dicentang otomatis turun ke bawah"`).
-- **Algorithm-agnostic copy**: Never hardcode ranking or alert thresholds in UI strings (avoid `"turun ≥10%"`, `"selisih terbesar"`) so backend logic can evolve freely without stale UI copy.
+- **Honest ranking copy**: A section label must describe the ranking actually used (`Diskon terbesar` for a discount sort). Never claim popularity without a real signal, and never hardcode alert thresholds (`"turun ≥10%"`).
 - **Do / Don't Table**:
 
 | Avoid (Cringe / Inaccurate / Verbose / Brittle) | Use Instead                                                       |
@@ -211,9 +211,10 @@ Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukm
 | `"Selamat pagi 👋 Rangkuman promo hari ini..."` | _(Omit greeting; show data directly)_                             |
 | `"5 kebutuhan dapur"`                           | `"5 promo pilihan"` / `"barang harian"`                           |
 | `"Pilihan pantauan"`                            | `"Promo untukmu"`                                                 |
-| `"Selisih harga paling besar"`                  | `"Promo terpopuler"`                                              |
+| `"Promo terpopuler"` (discount-sorted)          | `"Diskon terbesar"`                                               |
 | `"Kabar saat harga turun ≥10%"`                 | `"Kabar promo & turun harga"` / `"begitu ada promo menarik"`      |
 | `"Begitu dicentang otomatis turun ke bawah"`    | `"Catatan belanjamu, otomatis disusun per supermarket termurah."` |
+| `"0 hr"` / `"5 hr"`                             | `"Berakhir hari ini"` / `"Sisa 5 hari"`                           |
 | `"Rab, 25 Nov"`                                 | `"Rabu, 25 Nov"`                                                  |
 | `"Superindo · -Rp3rb vs 3 toko"`                | `"● Superindo   [Termurah]"`                                      |
 | `"Rp64.900"` (same font size for Rp)            | `Rp` (`0.58em`) + `64.900` (`tabular-nums`)                       |
@@ -222,7 +223,7 @@ Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukm
 
 ## 8. AI Virtual Assistant Character Spec — **Qila** (Locked)
 
-**Qila** is RumaQ's official minimalist **Kakatua Monokel** (Cockatoo with Berry Q-Monocle) AI companion — designed around _"funny, elegant, and smart"_ with **strict 4-color theme discipline** and **≤ 5 bold geometric shapes** so Qila stays razor-sharp even inside the `42–46px` bottom-nav button.
+**Qila** is RumaQ's official minimalist **Kakatua Monokel** (Cockatoo with Berry Q-Monocle) AI companion — designed around _"funny, elegant, and smart"_ with **strict 4-color theme discipline** and **≤ 5 bold geometric shapes** so Qila stays razor-sharp even at small sizes (`46px`).
 
 ### 8.1 Visual Identity (100% Theme Palette — Zero Outside Colors)
 
@@ -231,9 +232,8 @@ Used identically across **Promo terpopuler (Top 10 horizontal)**, **Promo untukm
 - **Eyes & Curved Beak**: Crisp **Espresso (`#211C19`)** expressive eyes and curved cockatoo beak.
 - **Signature Monocle**: **Berry-Magenta (`#C20E56`)** round monocle over the right eye with a diagonal **Q-handle** & delicate chain echoing the RumaQ House-Q logo.
 - **Placement**:
-  - `76–78px` inside the Hero Savings Card (right side, tappable to chat).
-  - `46px` inside the center elevated bottom-nav button (launches AI Chat from any screen).
-  - `58–68px` inside the AI Chat header and RumaQ Auth Entry screen.
+  - Decorative (`aria-hidden`) on empty states and the sign-in entry, with no AI/chat claims (phase 3 addendum T2).
+  - _Not_ in the bottom nav, and not as a chat launcher, until an assistant ships.
 
 ### 8.2 Reactive Animation State Machine
 
@@ -252,10 +252,10 @@ Qila implements 4 lightweight CSS/SVG states (disabled cleanly under `prefers-re
 
 **Rule**: Once **AutQ** (central OIDC IdP for all `*-Q` apps) is live, **credential & OAuth login UI lives in AutQ**, NOT inside RumaQ — never collect passwords directly in client apps.
 
-| Surface                                                                             | Owner     | Responsibility                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **RumaQ Auth Entry Screen** (`/login` or from Profil → _"Masuk / Sinkronkan akun"_) | **RumaQ** | Warm on-brand value proposition (_why_ sign in: cross-device sync, watchlist backup, household sharing), single primary CTA **`Masuk dengan AutQ`** (`--berry`), plus **`Lanjut tanpa akun`** (zero-friction guest mode). |
-| **OIDC Hosted Sign-In Page** (`auth.autq.id`)                                       | **AutQ**  | Handles Google OAuth, optional Email/Password, sessions, rate limiting, and CSP, then redirects back to RumaQ seamlessly.                                                                                                 |
+| Surface                                               | Owner     | Responsibility                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **RumaQ Auth Entry Screen** (`/login` or from Profil) | **RumaQ** | Warm on-brand value proposition (_why_ sign in: cross-device sync, watchlist backup, household sharing), single primary CTA **`Login dengan AutQ`** (`--berry`, per GLOSSARY rule 3). Do not add a `Lanjut tanpa login` detour on screens the guest is already using; on `/profile` the guest is already browsing. |
+| **OIDC Hosted Sign-In Page** (`auth.autq.id`)         | **AutQ**  | Handles Google OAuth, optional Email/Password, sessions, rate limiting, and CSP, then redirects back to RumaQ seamlessly.                                                                                                                                                                                          |
 
 ---
 
@@ -265,9 +265,10 @@ Before opening or approving any frontend UI PR, agents MUST verify:
 
 - [ ] All colors come from Section 3 tokens (no rogue gradients, no legacy teal).
 - [ ] Logo uses transparent SVG on web surfaces.
-- [ ] Product cards put **Brand (Merk)** first, render smaller `Rp` with `tabular-nums`, and keep store footers to `Store + Termurah`.
+- [ ] Product cards put **Brand (Merk)** first, render smaller `Rp` with `tabular-nums`, clip no name/size at 360px, and keep store footers to the retailer short name (+ `Termurah` only when multi-store and true).
 - [ ] Day labels use full Indonesian weekday names (`Sabtu, 28 Nov`), and dates crossing month boundaries render correctly.
 - [ ] Checked checklist items automatically sink below unchecked items.
-- [ ] Touch targets are ≥40px and no action relies exclusively on `:hover`.
-- [ ] Bell icon is used consistently for Notifikasi & Pantauan; bottom nav icons are large (`26px`), label-free, with `aria-label` + active indicator.
+- [ ] Hit targets are ≥44×44px, no text is below 12px, and no action relies exclusively on `:hover`.
+- [ ] Navigation shows five **labelled** destinations (Beranda, Promo, Brosur, Belanja, Profil), with Favorit as a segment inside Belanja and an active indicator; desktop uses the adaptive layout (§4.2); Bell is not used on guest surfaces.
+- [ ] No section claims popularity, and no offer appears twice on Home.
 - [ ] Animations respect `@media (prefers-reduced-motion: reduce)`.
