@@ -402,7 +402,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     }
   })
 
-  test('serves prerendered static pages, strict CSR private routes, /sw.js, /logo-rumaq-v3.svg, and safe /assets/*', async () => {
+  test('serves prerendered static pages and their SW precache paths, strict CSR private routes, /sw.js, /logo-rumaq-v3.svg, and safe /assets/*', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
@@ -410,16 +410,24 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     })
 
     for (const staticRoute of ['/privacy', '/credits', '/promos']) {
-      const res = await app.request(`http://rumaq.test${staticRoute}`)
-      expect(res.status).toBe(200)
-      expect(res.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
-      const etag = res.headers.get('etag')
-      expect(etag).toBeTruthy()
-      const res304 = await app.request(`http://rumaq.test${staticRoute}`, {
-        headers: { 'if-none-match': etag as string },
-      })
-      expect(res304.status).toBe(304)
+      for (const route of [staticRoute, `${staticRoute}/index.html`]) {
+        const res = await app.request(`http://rumaq.test${route}`)
+        expect(res.status).toBe(200)
+        expect(res.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
+        const etag = res.headers.get('etag')
+        expect(etag).toBeTruthy()
+        const res304 = await app.request(`http://rumaq.test${route}`, {
+          headers: { 'if-none-match': etag as string },
+        })
+        expect(res304.status).toBe(304)
+      }
     }
+
+    // Workbox's navigation fallback precaches /index.html by its build path.
+    const indexShell = await app.request('http://rumaq.test/index.html')
+    expect(indexShell.status).toBe(200)
+    expect(indexShell.headers.get('cache-control')).toBe('private, no-store')
+    expect(await indexShell.text()).toContain('<div id="root"></div>')
 
     const logoRes = await app.request('http://rumaq.test/logo-rumaq-v3.svg')
     expect(logoRes.status).toBe(200)
@@ -485,6 +493,21 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const assetRes = await app.request(`http://rumaq.test/${assetPath}`)
     expect(assetRes.status).toBe(200)
     expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+
+    // The generated service worker precaches files by their on-disk paths.
+    // Every entry must be served, or install() rejects the whole precache and
+    // the browser keeps an old worker (and its old navigation fallback) alive.
+    const swSource = readFileSync(join(REAL_WEB_DIST, 'client', 'sw.js'), 'utf8')
+    const precachedUrls = [
+      ...new Set([...swSource.matchAll(/"url":\s*"([^"]+)"/g)].map((match) => match[1])),
+    ]
+    expect(precachedUrls).toContain('index.html')
+    expect(precachedUrls).toContain('privacy/index.html')
+    expect(precachedUrls).toContain('credits/index.html')
+    for (const url of precachedUrls) {
+      const precacheRes = await app.request(`http://rumaq.test/${url}`)
+      expect(precacheRes.status, `precache URL ${url}`).toBe(200)
+    }
   })
 
   test('buildWebApiApp sets CSP, HSTS, X-Frame-Options, and threads publicOrigin to SSR HTML', async () => {
