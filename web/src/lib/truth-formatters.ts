@@ -118,6 +118,61 @@ export function expiryCopy(daysLeft: number): ExpiryCopy {
   return { key: 'home.daysLeft', count: daysLeft }
 }
 
+/** Lowercase comparison tokens of a label, split on whitespace and the `·` separator. */
+function labelTokens(label: string): string[] {
+  return label
+    .toLowerCase()
+    .split(/[\s·]+/)
+    .filter((token) => token.length > 0)
+}
+
+/**
+ * Drops the pack label when it repeats a token already present in the size label
+ * ("1 kg" + "kg", "100g" + "100g"), so the card never renders "1 kg · kg".
+ */
+export function dedupePackLabel(
+  sizeLabel: string | null | undefined,
+  packLabel: string | null | undefined
+): string | null {
+  const pack = packLabel?.trim() ?? ''
+  if (pack.length === 0) {
+    return null
+  }
+  return labelTokens(sizeLabel ?? '').includes(pack.toLowerCase()) ? null : pack
+}
+
+/**
+ * Removes the brand from the product name when the name merely starts with it
+ * ("Chitato" + "Chitato Chips" → "Chips"), case-insensitively; otherwise returns the name.
+ */
+export function stripLeadingBrand(name: string, brand: string | null | undefined): string {
+  const trimmedBrand = brand?.trim() ?? ''
+  if (trimmedBrand.length === 0) {
+    return name
+  }
+  if (name.toLowerCase().startsWith(`${trimmedBrand.toLowerCase()} `)) {
+    return name.slice(trimmedBrand.length + 1).trimStart()
+  }
+  return name
+}
+
+/**
+ * Title-cases only a brand written entirely in lowercase letters and spaces
+ * ("bap" → "Bap", "mama koko" → "Mama Koko"). Any brand containing an uppercase
+ * letter, a digit or punctuation is returned unchanged, so "ABC", "F&N", "365",
+ * "MamyPoko" and "Wall's" are never damaged.
+ */
+export function titleCaseBrand(brand: string | null | undefined): string {
+  const trimmed = brand?.trim() ?? ''
+  if (!/^[a-z]+( [a-z]+)*$/.test(trimmed)) {
+    return trimmed
+  }
+  return trimmed
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
+
 /**
  * Compact WIB calendar day, e.g. "28 Nov" — used for range labels where the
  * year would repeat on both ends.
