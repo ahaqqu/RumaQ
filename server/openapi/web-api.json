@@ -206,6 +206,28 @@
                     "enabledPublicStoreCount": {
                       "type": "number"
                     },
+                    "promoRange": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "retailers": {
                       "type": "array",
                       "items": {
@@ -301,6 +323,7 @@
                     "asOf",
                     "nextTransitionAt",
                     "enabledPublicStoreCount",
+                    "promoRange",
                     "retailers"
                   ]
                 }

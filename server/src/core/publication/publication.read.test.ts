@@ -35,7 +35,12 @@ import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
-import { commitPublicationBatch, getPublishedPointer, listCurrentOffers } from './index'
+import {
+  commitPublicationBatch,
+  getPublicMeta,
+  getPublishedPointer,
+  listCurrentOffers,
+} from './index'
 import type { CurrentOfferRead, CurrentOfferSet } from './index'
 
 // R9's current-offer matrix (design §4.3, architecture §5.4): the 15 cases
@@ -582,5 +587,125 @@ describePg('the current-offer read (design §4.3, R9)', () => {
     const rows = rowsFor(set, offerId)
     expect(rows.length).toBe(1)
     expect(rows[0]?.evidenceSha256Hex).toEqual([publicAsset.sha256Hex])
+  })
+})
+
+// The meta promo window (issues #998/#1005): min(valid_from) and
+// max(valid_until_inclusive) over the Home scope predicate minus the
+// `valid_during @> asOf` line. This suite owns a fresh database, so the
+// first tests state the platform-wide window directly; later tests widen
+// it with far-future dates and assert relative facts that survive any
+// earlier data.
+describePg('the meta promo window (promoRange)', () => {
+  test('empty — no qualifying offer means a null window', async () => {
+    const db = pgDb()
+    const meta = await getPublicMeta(db.app, { asOf: '2026-12-01' })
+    expect(meta.data.promoRange).toBeNull()
+    expect(meta.data.asOf).toBe('2026-12-01')
+  })
+
+  test('single day — one offer whose window is one day gives from === to', async () => {
+    const db = pgDb()
+    await makePublishedOffer(db, storage, {
+      validDuring: { lower: '2031-05-10', upper: '2031-05-11' },
+    })
+    const meta = await getPublicMeta(db.app, { asOf: '2026-12-01' })
+    expect(meta.data.promoRange).toEqual({ from: '2031-05-10', to: '2031-05-10' })
+  })
+
+  test('month and year boundary — the inclusive end crosses into the next month and year', async () => {
+    const db = pgDb()
+    await makePublishedOffer(db, storage, {
+      validDuring: { lower: '2030-12-28', upper: '2032-01-05' },
+    })
+    await makePublishedOffer(db, storage, {
+      validDuring: { lower: '2030-12-01', upper: '2030-12-10' },
+    })
+    const meta = await getPublicMeta(db.app, { asOf: '2026-12-01' })
+    expect(meta.data.promoRange).toEqual({ from: '2030-12-01', to: '2032-01-04' })
+  })
+
+  test('withdrawn and incomplete-revision offers never widen the window', async () => {
+    const db = pgDb()
+    const before = await getPublicMeta(db.app, { asOf: '2026-12-01' })
+
+    // Withdrawn: published, then withdrawn; its window (2033) is wider
+    // than anything so far, so a wrongly included pointer would move `to`.
+    const withdrawn = await makePublishedOffer(db, storage, {
+      validDuring: { lower: '2033-06-01', upper: '2033-06-10' },
+    })
+    const withdrawBatch = await makeApprovedBatch(db, {
+      items: [
+        {
+          offerId: withdrawn.offerId,
+          offerVersionId: null,
+          action: 'withdraw',
+        },
+      ],
+    })
+    await commitPublicationBatch(db.app, {
+      batchId: withdrawBatch.batchId,
+      expectedManifestHashHex: withdrawBatch.manifestHashHex,
+    })
+
+    // Incomplete revision: an accepted version on a never-completed
+    // revision with a raw pointer (unreachable through the services; the
+    // same raw construction as the R9 suite's incomplete-campaign case).
+    // A pointer can only name an accepted version (the pointer trigger),
+    // so withdrawal and coverage are the constructible exclusions here.
+    const source = await makeSource(db)
+    const { campaignId, revisionId } = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `fixture-campaign-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const { pageId } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(600),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture',
+      attribution: 'fixture',
+    })
+    const tileId = newId()
+    await insertSourceTile(db.app, {
+      id: tileId,
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    const offer = await makeAcceptedOfferVersion(db, storage, {
+      campaignFixture: { campaignId, revisionId, pageIds: [pageId], tileIds: [tileId] },
+      regionId: source.regionId,
+      validDuring: { lower: '2033-05-01', upper: '2033-05-20' },
+    })
+    const batch = await makeApprovedBatch(db, {
+      items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
+    })
+    await db.app`
+      insert into app.published_current (offer_id, offer_version_id, published_by_batch_id)
+      values (${offer.offerId}::uuid, ${offer.offerVersionId}::uuid, ${batch.batchId}::uuid)`
+
+    const after = await getPublicMeta(db.app, { asOf: '2026-12-01' })
+    expect(after.data.promoRange).toEqual(before.data.promoRange)
+    expect(after.data.promoRange).not.toBeNull()
+  })
+
+  test('ignores asOf — the same window before, inside, and long after it', async () => {
+    const db = pgDb()
+    await makePublishedOffer(db, storage, {
+      validDuring: { lower: '2031-02-20', upper: '2031-03-11' },
+    })
+    const inside = await getPublicMeta(db.app, { asOf: '2031-03-01' })
+    const expired = await getPublicMeta(db.app, { asOf: '2031-06-01' })
+    expect(expired.data.promoRange).toEqual(inside.data.promoRange)
+    expect(inside.data.promoRange).not.toBeNull()
+    // The window is not clipped to asOf: it starts before and ends after
+    // the asOf viewed, even when asOf sits long after the window ended.
+    expect(inside.data.promoRange!.from <= '2031-02-20').toBe(true)
+    expect(inside.data.promoRange!.to >= '2031-03-10').toBe(true)
   })
 })

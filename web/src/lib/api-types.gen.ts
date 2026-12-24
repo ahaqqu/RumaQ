@@ -1226,6 +1226,10 @@ export interface operations {
                         asOf: string;
                         nextTransitionAt: string;
                         enabledPublicStoreCount: number;
+                        promoRange: {
+                            from: string;
+                            to: string;
+                        } | null;
                         retailers: {
                             id: string;
                             slug: string;

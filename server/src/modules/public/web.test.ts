@@ -129,6 +129,7 @@ function createStubLoaders(opts: {
     asOf: '2026-12-01',
     nextTransitionAt: opts.nextTransitionAt,
     enabledPublicStoreCount: 1,
+    promoRange: null,
     retailers: [],
   }
 

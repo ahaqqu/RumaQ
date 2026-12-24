@@ -196,6 +196,12 @@ export const publicMetaResponseSchema = v.object({
   asOf: v.string(),
   nextTransitionAt: v.string(),
   enabledPublicStoreCount: v.number(),
+  promoRange: v.nullable(
+    v.object({
+      from: strictDateSchema,
+      to: strictDateSchema,
+    })
+  ),
   retailers: v.array(
     v.object({
       id: v.string(),
