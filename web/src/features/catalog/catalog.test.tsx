@@ -19,11 +19,14 @@ import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
   publicCampaignQueryKey,
+  publicHomeQueryKey,
   publicMetaQueryKey,
   publicProductQueryKey,
 } from '../../lib/public-queries'
+import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { BrochureViewer } from './BrochureViewer'
+import { DatePickerModal } from './DatePickerModal'
 import { isCheapestComparableOffer } from './catalog-utils'
 
 function renderCatalogRoute(
@@ -44,6 +47,8 @@ function renderCatalogRoute(
 
   return {
     queryClient,
+    router,
+    history,
     ...render(
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
@@ -973,5 +978,168 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     fireEvent.click(screen.getByTestId('brochure-toggle-hotspots'))
     expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+  })
+})
+
+describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  it('queries Home with search.date as asOf, normalises /?to=, and carries the date into Lihat semua promo', async () => {
+    const dated = renderCatalogRoute('/?fixture=one&date=2026-12-01')
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect(dated.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-01'))).toMatchObject({
+      status: 'success',
+    })
+    const link = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(link.getAttribute('href')).toContain('date=2026-12-01')
+    dated.unmount()
+
+    // A legacy range link behaves as the single date it always was.
+    const legacy = renderCatalogRoute('/?fixture=one&to=2026-12-26')
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect(legacy.router.state.location.search).toMatchObject({ date: '2026-12-26' })
+    expect(legacy.router.state.location.search).not.toHaveProperty('from')
+    expect(legacy.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-26'))).toMatchObject({
+      status: 'success',
+    })
+    legacy.unmount()
+  })
+
+  it('shows one removable chip per filter; removing one keeps the other; Hapus semua keeps the region', async () => {
+    const { router, unmount } = renderCatalogRoute(
+      `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-01&q=chips`
+    )
+    expect(await screen.findByText('chips')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus filter chips' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: `Hapus filter ${formatWibDate('2026-12-01', 'id')}`,
+      })
+    ).toBeInTheDocument()
+
+    // Removing the date chip leaves the query chip (and region) in place.
+    fireEvent.click(
+      screen.getByRole('button', { name: `Hapus filter ${formatWibDate('2026-12-01', 'id')}` })
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({
+        q: 'chips',
+        region: FIXTURE_REGION_JKT_ID,
+      })
+      expect(router.state.location.search).not.toHaveProperty('date')
+    })
+    expect(screen.getByRole('button', { name: 'Hapus filter chips' })).toBeInTheDocument()
+    unmount()
+  })
+
+  it('Hapus semua clears both chips and keeps the region', async () => {
+    const { router, unmount } = renderCatalogRoute(
+      `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-01&q=chips`
+    )
+    expect(await screen.findByText('chips')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus semua' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
+      expect(router.state.location.search).not.toHaveProperty('q')
+      expect(router.state.location.search).not.toHaveProperty('date')
+    })
+    expect(screen.queryByRole('button', { name: 'Hapus semua' })).not.toBeInTheDocument()
+    unmount()
+  })
+
+  it('promoRange null disables the date trigger with the honest copy', async () => {
+    const one = getCatalogFixture('one')
+    const metaNoWindow = { ...one.meta, promoRange: null }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(metaNoWindow), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify(one.offersByRegion[FIXTURE_REGION_JKT_ID]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+    renderCatalogRoute('/promos')
+    const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
+    await waitFor(() => expect(trigger).toBeDisabled())
+    expect(trigger).toHaveAttribute('title', 'Belum ada promo terjadwal')
+    expect(trigger).toHaveAttribute('aria-describedby', 'promos-date-no-window')
+    expect(screen.getByText('Belum ada promo terjadwal')).toBeInTheDocument()
+  })
+
+  it('a date with no offers shows the no-result note naming the promo window', async () => {
+    renderCatalogRoute('/promos?fixture=one&date=2026-12-20')
+    const note = await screen.findByText(
+      /Belum ada promo untuk .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./,
+      {},
+      { timeout: 3000 }
+    )
+    expect(note).toBeInTheDocument()
+  })
+
+  it('picker disables days outside the promo window, marks today, and has no range presets', () => {
+    const i18n = createI18nInstance('id')
+    // Mirror todayJakarta() so the window always contains today and the
+    // grid renders the today cell.
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    const shiftIso = (days: number): string => {
+      const date = new Date(`${today}T00:00:00Z`)
+      date.setUTCDate(date.getUTCDate() + days)
+      return date.toISOString().slice(0, 10)
+    }
+    const dayLabel = (iso: string): string =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${iso}T12:00:00Z`))
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <DatePickerModal open minDate={shiftIso(-2)} maxDate={shiftIso(2)} onClose={() => {}} />
+      </I18nextProvider>
+    )
+    // Today is inside the window: enabled and marked as today.
+    const todayCell = screen.getByRole('button', { name: `${dayLabel(today)} (Hari ini)` })
+    expect(todayCell).toBeEnabled()
+    expect(todayCell).toHaveAttribute('aria-current', 'date')
+    // A day outside the window renders disabled and cannot be selected.
+    const outsideDay = screen.getByRole('button', { name: dayLabel(shiftIso(-10)) })
+    expect(outsideDay).toBeDisabled()
+    expect(outsideDay).toHaveAttribute('aria-disabled', 'true')
+    // A day inside the window is selectable.
+    expect(screen.getByRole('button', { name: dayLabel(shiftIso(1)) })).toBeEnabled()
+    // No range presets remain (the preset chip, not the today-marked cell).
+    expect(screen.queryByRole('button', { name: 'Hari ini' })).not.toBeInTheDocument()
+  })
+
+  it('picker opens on the window first month when today sits outside it', () => {
+    const i18n = createI18nInstance('id')
+    render(
+      <I18nextProvider i18n={i18n}>
+        <DatePickerModal open minDate="2027-03-01" maxDate="2027-03-10" onClose={() => {}} />
+      </I18nextProvider>
+    )
+    expect(screen.getByText('Maret 2027')).toBeInTheDocument()
+    // The header names the window in words.
+    expect(screen.getByText('1 Mar – 10 Mar 2027')).toBeInTheDocument()
   })
 })

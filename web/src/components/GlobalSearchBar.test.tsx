@@ -1,0 +1,67 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterProvider, createMemoryHistory, type RouterHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { I18nextProvider } from 'react-i18next'
+import { createI18nInstance } from '../i18n'
+import { createWebQueryClient } from '../lib/public-queries'
+import { createAppRouter, type AppRouter } from '../router'
+import { AppShellProvider } from './AppShellContext'
+
+// The bar reads the committed query from the URL (#998): a direct link,
+// a submit, back/forward, or the other instance must land in the field.
+
+function renderPromos(url: string): {
+  router: AppRouter
+  history: RouterHistory
+  unmount: () => void
+} {
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance('id')
+  const history = createMemoryHistory({ initialEntries: [url] })
+  const router = createAppRouter({ queryClient, history })
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" initialRegionId={null}>
+          <RouterProvider router={router} />
+        </AppShellProvider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  )
+  return { router, history, unmount: view.unmount }
+}
+
+async function searchInput(): Promise<HTMLInputElement> {
+  return (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
+}
+
+describe('GlobalSearchBar URL-backed search (#998)', () => {
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('seeds the draft from q on a direct load of /promos?q=…', async () => {
+    renderPromos('/promos?fixture=one&q=chips')
+    expect((await searchInput()).value).toBe('chips')
+  })
+
+  it('submitting writes q to the URL and keeps the selected date', async () => {
+    const { history } = renderPromos('/promos?fixture=one&date=2026-12-01&q=chips')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('susu')
+    expect(search.get('date')).toBe('2026-12-01')
+  })
+
+  it('clearing through the in-bar × removes q from the URL but keeps the date', async () => {
+    const { history } = renderPromos('/promos?fixture=one&date=2026-12-01&q=chips')
+    await searchInput()
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBeNull()
+    expect(search.get('date')).toBe('2026-12-01')
+  })
+})
