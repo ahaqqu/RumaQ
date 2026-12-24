@@ -9,8 +9,13 @@ import {
 } from '../../../test-support/fake-oidc-issuer'
 import { makeSource, syntheticEvidenceBytes } from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity, grantPlatformRole } from '../../core/accounts'
+import { autoPublishRevision, decideExtractionTask, decideIdentityTask } from '../../core/admin'
 import { capturePage, insertSourceTile, registerCampaign } from '../../core/campaigns'
-import { recordCanonicalizationsIdempotent } from '../../core/canonicalizations'
+import {
+  executeSafeSplitForTileTx,
+  recordCanonicalizationsIdempotent,
+} from '../../core/canonicalizations'
+import { withTenant } from '../../platform/db'
 import { recordCategorySuggestion } from '../../core/categorization'
 import { ingestPageExtraction } from '../../core/extractions'
 import { ingestProductImageCandidate } from '../../core/product-images'
@@ -4179,5 +4184,570 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       }
     )
     expect(hiddenRescueRes.status).toBe(409)
+  })
+
+  test('reject_tile, reject_identity (remaining=0), split_tile, and executeSafeSplitForTileTx close open sibling category tasks (#986)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-close-cat-${newId()}`, { admin: true })
+    const actor = { userId: admin.userId, role: 'admin' as const, requestId: `req-${newId()}` }
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(0, 6)
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `close-cat-${tag}`,
+      revisionManifest: { source: 'close-cat', pages: 1, tiles: 4 },
+      discoveredPages: 1,
+      discoveredTiles: 4,
+      title: `Close Category Sibling ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9861),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/close-cat-page-1',
+      attribution: 'Flyer',
+    })
+
+    const mkTile = (name: string, price: number) => ({
+      name,
+      brand: 'BrandA',
+      size: { raw: '500g', value: 500, unit: 'g' },
+      pack: 'Pack',
+      form: null,
+      variant: null,
+      priceRoles: [
+        { basis: 'shelf', amountIdr: price, literalPriceText: String(price), perUnitBasis: null },
+      ],
+      memberPrice: null,
+      originalPrice: null,
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: {
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+        literalText: '1-19 Des 2026',
+        source: 'page_header',
+      },
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: null,
+    })
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify({
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [
+            mkTile(`Tile Reject ${tag}`, 11000),
+            mkTile(`Identity Reject ${tag}`, 12000),
+            mkTile(`Manual Split ${tag}`, 13000),
+            mkTile(`Auto Split ${tag}`, 14000),
+          ],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const t1 = ingested.items.find((i) => i.tileNo === 1)!
+    const t2 = ingested.items.find((i) => i.tileNo === 2)!
+    const t3 = ingested.items.find((i) => i.tileNo === 3)!
+    const t4 = ingested.items.find((i) => i.tileNo === 4)!
+
+    // Ensure every tile has an open sibling category task on its extraction_item
+    const openCat = async (extractionItemId: string) =>
+      (
+        await openReviewTask(db.app, {
+          queue: 'category',
+          subjectType: 'extraction_item',
+          subjectId: extractionItemId,
+          createdBy: admin.userId,
+        })
+      ).taskId
+    const cat1 = await openCat(t1.extractionItemId)
+    const cat2 = await openCat(t2.extractionItemId)
+    const cat3 = await openCat(t3.extractionItemId)
+    const cat4 = await openCat(t4.extractionItemId)
+
+    // Ensure extraction / identity tasks exist for t1, t2, t3
+    const ensureTask = async (queue: string, subjectType: string, subjectId: string) => {
+      const existing = await db.app`
+        select id, version from app.review_tasks
+        where queue = ${queue} and subject_type = ${subjectType} and subject_id = ${subjectId}::uuid and state = 'open'
+        limit 1`
+      if (existing[0]) {
+        return {
+          id: existing[0].id as string,
+          version: Number(existing[0].version),
+        }
+      }
+      const created = await openReviewTask(db.app, {
+        queue,
+        subjectType,
+        subjectId,
+        createdBy: admin.userId,
+      })
+      return { id: created.taskId, version: 1 }
+    }
+
+    // 1. reject_tile closes sibling open category task
+    const extTask1 = await ensureTask('extraction', 'source_tile', t1.sourceTileId)
+    await decideExtractionTask(db.app, {
+      taskId: extTask1.id,
+      actor,
+      body: {
+        decision: 'reject_tile',
+        expectedVersion: extTask1.version,
+        reasonCode: 'bad_tile',
+      },
+    })
+
+    // 2. reject_identity (remaining === 0) closes sibling open category task
+    const idTask2 = await ensureTask('identity', 'extraction_item', t2.extractionItemId)
+    await decideIdentityTask(db.app, {
+      taskId: idTask2.id,
+      actor,
+      body: {
+        decision: 'reject_identity',
+        expectedVersion: idTask2.version,
+        reasonCode: 'not_a_product',
+      },
+    })
+
+    // 3. manual split_tile closes sibling open category task
+    const extTask3 = await ensureTask('extraction', 'source_tile', t3.sourceTileId)
+    await decideExtractionTask(db.app, {
+      taskId: extTask3.id,
+      actor,
+      body: {
+        decision: 'split_tile',
+        expectedVersion: extTask3.version,
+        lines: [
+          {
+            name: `Manual Split A ${tag} 250g`,
+            prices: [{ basis: 'shelf', amountIdr: 13000 }],
+          },
+          {
+            name: `Manual Split B ${tag} 500g`,
+            prices: [{ basis: 'shelf', amountIdr: 23000 }],
+          },
+        ],
+      },
+    })
+
+    // 4. executeSafeSplitForTileTx closes sibling open category task
+    const splitRes = await db.app.begin((tx) =>
+      withTenant(tx, actor, (tx2) =>
+        executeSafeSplitForTileTx(tx2, {
+          tileId: t4.sourceTileId,
+          actor,
+          actorKind: 'system',
+          suggestedSplitSkus: [
+            {
+              brand: 'BrandA',
+              name: `Auto Split A ${tag}`,
+              variant: null,
+              sizeValue: 250,
+              sizeUnit: 'g',
+              packCount: 1,
+              packLabel: 'Pack',
+              form: null,
+              shelfPriceIdr: 14000,
+              memberPriceIdr: null,
+            },
+            {
+              brand: 'BrandA',
+              name: `Auto Split B ${tag}`,
+              variant: null,
+              sizeValue: 500,
+              sizeUnit: 'g',
+              packCount: 1,
+              packLabel: 'Pack',
+              form: null,
+              shelfPriceIdr: 24000,
+              memberPriceIdr: null,
+            },
+          ],
+        })
+      )
+    )
+    expect(splitRes).not.toBeNull()
+
+    const checkDecision = async (taskId: string) => {
+      const rows = await db.app`
+        select rt.state, rd.decision
+        from app.review_tasks rt
+        join app.review_decisions rd on rd.task_id = rt.id
+        where rt.id = ${taskId}::uuid
+        order by rd.recorded_at desc
+        limit 1`
+      return rows[0] as { state: string; decision: string } | undefined
+    }
+
+    expect(await checkDecision(cat1)).toEqual({
+      state: 'decided',
+      decision: 'closed_by_tile_rejection',
+    })
+    expect(await checkDecision(cat2)).toEqual({
+      state: 'decided',
+      decision: 'closed_by_identity_rejection',
+    })
+    expect(await checkDecision(cat3)).toEqual({
+      state: 'decided',
+      decision: 'superseded_by_tile_split',
+    })
+    expect(await checkDecision(cat4)).toEqual({
+      state: 'decided',
+      decision: 'superseded_by_tile_split',
+    })
+  })
+
+  test('autoPublishRevision clears pre-existing orphaned/conflicting tasks and publishes auto-split tiles with and without suggestions/images (#986)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-986-${newId()}`, { admin: true })
+    const actor = { userId: admin.userId, role: 'admin' as const, requestId: `req-${newId()}` }
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(0, 6)
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-986-${tag}`,
+      revisionManifest: { source: 'autopub-986', pages: 1, tiles: 6 },
+      discoveredPages: 1,
+      discoveredTiles: 6,
+      title: `AutoPub Stall Recovery ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9862),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/autopub-986-page-1',
+      attribution: 'Flyer',
+    })
+
+    const mkTile = (name: string, price: number) => ({
+      name,
+      brand: 'BrandZ',
+      size: { raw: '250ml', value: 250, unit: 'ml' },
+      pack: 'Botol',
+      form: 'Cair',
+      variant: null,
+      priceRoles: [
+        { basis: 'shelf', amountIdr: price, literalPriceText: String(price), perUnitBasis: null },
+      ],
+      memberPrice: null,
+      originalPrice: null,
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: {
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+        literalText: '1-19 Des 2026',
+        source: 'page_header',
+      },
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: null,
+    })
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify({
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [
+            mkTile(`Orphan Cat Tile ${tag}`, 10000),
+            mkTile(`Orphan Id Rejected Offer ${tag}`, 11000),
+            mkTile(`Acceptance Incomplete Tile ${tag}`, 12000),
+            mkTile(`AutoSplit With Meta ${tag} 200ml / 400ml`, 15000),
+            mkTile(`AutoSplit Bare ${tag} 300g / 600g`, 16000),
+            mkTile(`Clean Publish Tile ${tag}`, 18000),
+          ],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 300,
+        estimatedCostUsd: null,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const t1 = ingested.items.find((i) => i.tileNo === 1)!
+    const t2 = ingested.items.find((i) => i.tileNo === 2)!
+    const t3 = ingested.items.find((i) => i.tileNo === 3)!
+    const t4 = ingested.items.find((i) => i.tileNo === 4)!
+    const t5 = ingested.items.find((i) => i.tileNo === 5)!
+    const t6 = ingested.items.find((i) => i.tileNo === 6)!
+
+    // (a) Tile 1: orphaned open category task with product === null (offer rejected, identity closed)
+    await db.app`
+      update app.offer_versions set state = 'rejected', decided_by = ${admin.userId}::uuid, decided_at = now()
+      where id = ${t1.offerVersionId}::uuid`
+    await db.app`
+      update app.review_tasks set state = 'decided'
+      where queue = 'identity' and subject_type = 'extraction_item' and subject_id = ${t1.extractionItemId}::uuid and state = 'open'`
+    const orphanCatTask = await openReviewTask(db.app, {
+      queue: 'category',
+      subjectType: 'extraction_item',
+      subjectId: t1.extractionItemId,
+      createdBy: admin.userId,
+    })
+
+    // (b) Tile 2: orphaned open identity task whose offer_version is already 'rejected'
+    await db.app`
+      update app.offer_versions set state = 'rejected', decided_by = ${admin.userId}::uuid, decided_at = now()
+      where id = ${t2.offerVersionId}::uuid`
+    const existingId2 = await db.app`
+      select id from app.review_tasks
+      where queue = 'identity' and subject_type = 'extraction_item' and subject_id = ${t2.extractionItemId}::uuid and state = 'open'
+      limit 1`
+    const orphanIdTaskId = existingId2[0]
+      ? (existingId2[0].id as string)
+      : (
+          await openReviewTask(db.app, {
+            queue: 'identity',
+            subjectType: 'extraction_item',
+            subjectId: t2.extractionItemId,
+            createdBy: admin.userId,
+          })
+        ).taskId
+
+    // (c) Tile 3: identity task hitting AcceptanceIncompleteError (delete offer_version_regions)
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'on', true)`
+      await tx`
+        delete from app.offer_version_regions
+        where offer_version_id = ${t3.offerVersionId}::uuid`
+    })
+    const existingId3 = await db.app`
+      select id from app.review_tasks
+      where queue = 'identity' and subject_type = 'extraction_item' and subject_id = ${t3.extractionItemId}::uuid and state = 'open'
+      limit 1`
+    const incompleteIdTaskId = existingId3[0]
+      ? (existingId3[0].id as string)
+      : (
+          await openReviewTask(db.app, {
+            queue: 'identity',
+            subjectType: 'extraction_item',
+            subjectId: t3.extractionItemId,
+            createdBy: admin.userId,
+          })
+        ).taskId
+
+    // (d1) Tile 4: auto-split WITH category_suggestion + extraction_item image_candidate
+    // AND an unrelated matchedProductId with its own pending product-scoped image candidate
+    // (must NOT pick the wrong product's candidate and fail with ProductImageCandidateMismatchError!)
+    const canonProviderCallId = newId()
+    await db.app`
+      insert into app.provider_calls (
+        id, run_id, capability, model_release_id, status, input_tokens, output_tokens, thinking_tokens, cached_input_tokens, latency_ms, pricing_version
+      ) values (
+        ${canonProviderCallId}::uuid, ${rel.runId}::uuid, 'canonicalize_sku', ${rel.modelRelease.id}::uuid, 'succeeded', 10, 10, 0, 0, 10, '2026-12-v1'
+      )`
+    const unrelatedProductId = newId()
+    await insertProduct(db.app, {
+      id: unrelatedProductId,
+      name: `Unrelated Parent Match ${tag}`,
+      brand: 'Other',
+      normalizedName: `unrelated parent match ${tag.toLowerCase()}`,
+      normalizedBrand: 'other',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'product',
+      productId: unrelatedProductId,
+      bytes: makeSyntheticPng(20, 20),
+      mimeType: 'image/png',
+      width: 20,
+      height: 20,
+      source: 'manual_upload',
+      sourceUrl: `https://example.test/unrelated-${tag}.png`,
+      attribution: 'Test',
+      brandMatchStatus: 'matched',
+      imageKind: 'exact_packshot',
+    })
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'on', true)`
+      await tx`
+        update app.extraction_items set matched_product_id = ${unrelatedProductId}::uuid
+        where id = ${t4.extractionItemId}::uuid`
+    })
+    await recordCategorySuggestion(db.app, {
+      extractionItemId: t4.extractionItemId,
+      taxonomyVersion: 'v0.4',
+      suggestedSlug: 'minyak-goreng',
+      confidence: 0.92,
+    })
+    await ingestProductImageCandidate(db.app, storage, {
+      targetType: 'extraction_item',
+      extractionItemId: t4.extractionItemId,
+      bytes: makeSyntheticPng(24, 24),
+      mimeType: 'image/png',
+      width: 24,
+      height: 24,
+      source: 'manual_upload',
+      sourceUrl: `https://example.test/autosplit-${tag}.png`,
+      attribution: 'Test',
+      brandMatchStatus: 'matched',
+      imageKind: 'exact_packshot',
+    })
+    await db.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_brand, canonical_name, size_value, size_unit, pack_count,
+        is_multi_size_bundle, suggested_split_skus, notes
+      ) values (
+        ${newId()}::uuid, ${t4.extractionItemId}::uuid, ${canonProviderCallId}::uuid, ${rel.promptVersion.id}::uuid,
+        'BrandZ', ${'AutoSplit With Meta ' + tag}, null, null, 1,
+        true, ${db.app.json([
+          {
+            brand: 'BrandZ',
+            name: `AutoSplit With Meta ${tag}`,
+            variant: null,
+            sizeValue: 200,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Botol',
+            form: 'Cair',
+            shelfPriceIdr: 15000,
+            memberPriceIdr: null,
+          },
+          {
+            brand: 'BrandZ',
+            name: `AutoSplit With Meta ${tag}`,
+            variant: null,
+            sizeValue: 400,
+            sizeUnit: 'ml',
+            packCount: 1,
+            packLabel: 'Botol',
+            form: 'Cair',
+            shelfPriceIdr: 27000,
+            memberPriceIdr: null,
+          },
+        ])}::jsonb, null
+      )`
+
+    // (d2) Tile 5: auto-split WITHOUT category_suggestion or image_candidates
+    await db.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_brand, canonical_name, size_value, size_unit, pack_count,
+        is_multi_size_bundle, suggested_split_skus, notes
+      ) values (
+        ${newId()}::uuid, ${t5.extractionItemId}::uuid, ${canonProviderCallId}::uuid, ${rel.promptVersion.id}::uuid,
+        'BrandZ', ${'AutoSplit Bare ' + tag}, null, null, 1,
+        true, ${db.app.json([
+          {
+            brand: 'BrandZ',
+            name: `AutoSplit Bare ${tag}`,
+            variant: null,
+            sizeValue: 300,
+            sizeUnit: 'g',
+            packCount: 1,
+            packLabel: 'Pack',
+            form: null,
+            shelfPriceIdr: 16000,
+            memberPriceIdr: null,
+          },
+          {
+            brand: 'BrandZ',
+            name: `AutoSplit Bare ${tag}`,
+            variant: null,
+            sizeValue: 600,
+            sizeUnit: 'g',
+            packCount: 1,
+            packLabel: 'Pack',
+            form: null,
+            shelfPriceIdr: 29000,
+            memberPriceIdr: null,
+          },
+        ])}::jsonb, null
+      )`
+
+    // Also confirm tile 6 publishes cleanly
+    expect(t6.sourceTileId).toBeTruthy()
+
+    const result = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor,
+      maxTasks: 100,
+    })
+
+    expect(result.remainingCount).toBe(0)
+    expect(result.revisionCompleted).toBe(true)
+    expect(result.autoSplitCount).toBe(2)
+    // 2 children (t4) + 2 children (t5) + 1 clean tile (t6) = 5 published offers
+    expect(result.publishedCount).toBe(5)
+    expect(result.heldCount).toBeGreaterThanOrEqual(3)
+
+    // Verify audited orphan closes and acceptance_incomplete hold
+    const orphanDecisions = await db.app`
+      select task_id, decision, after from app.review_decisions
+      where task_id in (${orphanCatTask.taskId}::uuid, ${orphanIdTaskId}::uuid, ${incompleteIdTaskId}::uuid)`
+    const byTask = new Map(
+      orphanDecisions.map((r) => [
+        r.task_id as string,
+        { decision: r.decision as string, after: r.after as Record<string, unknown> },
+      ])
+    )
+    expect(byTask.get(orphanCatTask.taskId)?.decision).toBe('closed_orphan_by_auto_publish')
+    expect(byTask.get(orphanIdTaskId)?.decision).toBe('closed_orphan_by_auto_publish')
+    expect(byTask.get(incompleteIdTaskId)?.decision).toBe('reject_identity')
+    expect(byTask.get(incompleteIdTaskId)?.after?.reasonCode).toBe('acceptance_incomplete')
+
+    const orphanAudits = await db.app`
+      select action from private.audit_events
+      where action = 'review.task_closed_orphan_by_auto_publish'`
+    expect(orphanAudits.length).toBeGreaterThanOrEqual(2)
   })
 })

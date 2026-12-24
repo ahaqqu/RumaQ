@@ -975,6 +975,13 @@ async function splitSourceTileTx(
           })
         }
       }
+      await closeSiblingOpenCategoryTaskTx(etx, {
+        extractionItemId: itemRow.id,
+        excludeTaskId: input.triggerTask.id,
+        decision: 'superseded_by_tile_split',
+        actorUserId: input.actor.userId,
+        after: { splitDecisionId: input.decisionId },
+      })
     }
 
     const defaultRegions =
@@ -1348,6 +1355,12 @@ export async function decideExtractionTask(
                   })
                 }
               }
+              await closeSiblingOpenCategoryTaskTx(etx, {
+                extractionItemId: itemRow.id,
+                decision: 'closed_by_tile_rejection',
+                actorUserId: input.actor.userId,
+                after: { tileDecisionId: decisionId, reasonCode },
+              })
             }
 
             await insertAuditEvent(etx, {
@@ -1927,14 +1940,24 @@ async function decideIdentityTaskTx(
           decisionId,
         })
         const remaining = await countNonRejectedOffersForTile(etx, tile.id)
-        if (remaining === 0 && revCtx.coverageState !== 'complete') {
-          await updateSourceTileReview(etx, {
-            tileId: tile.id,
-            disposition: 'rejected',
-            reasonCode,
-            decisionId,
-            decidedBy: input.actor.userId,
-          })
+        if (remaining === 0) {
+          if (revCtx.coverageState !== 'complete') {
+            await updateSourceTileReview(etx, {
+              tileId: tile.id,
+              disposition: 'rejected',
+              reasonCode,
+              decisionId,
+              decidedBy: input.actor.userId,
+            })
+          }
+          if (extractionItemId !== null) {
+            await closeSiblingOpenCategoryTaskTx(etx, {
+              extractionItemId,
+              decision: 'closed_by_identity_rejection',
+              actorUserId: input.actor.userId,
+              after: { identityDecisionId: decisionId, reasonCode },
+            })
+          }
         }
         await insertAuditEvent(etx, {
           action: 'review.identity_reject',
@@ -4282,6 +4305,96 @@ export interface AutoPublishRevisionResult {
  *   5. When no actionable tasks remain, complete revision + atomically draft,
  *      approve, and commit a publication batch.
  */
+async function closeSiblingOpenCategoryTaskTx(
+  tx: AdminTx,
+  input: {
+    extractionItemId: string
+    excludeTaskId?: string
+    decision:
+      | 'closed_by_tile_rejection'
+      | 'closed_by_identity_rejection'
+      | 'superseded_by_tile_split'
+    actorUserId: string
+    after: Record<string, unknown>
+  }
+): Promise<boolean> {
+  const openCategory = await findOpenReviewTask(tx, {
+    queue: 'category',
+    subjectType: 'extraction_item',
+    subjectId: input.extractionItemId,
+  })
+  if (openCategory === null || openCategory.id === input.excludeTaskId) {
+    return false
+  }
+  const closed = await closeReviewTask(tx, {
+    taskId: openCategory.id,
+    expectedVersion: openCategory.version,
+  })
+  if (!closed) {
+    return false
+  }
+  await insertReviewDecision(tx, {
+    id: newId(),
+    taskId: openCategory.id,
+    decision: input.decision,
+    actorUserId: input.actorUserId,
+    expectedVersion: openCategory.version,
+    before: { state: 'open' },
+    after: input.after,
+  })
+  return true
+}
+
+async function closeOrphanTaskByAutoPublish(
+  sql: AdminSql,
+  input: {
+    taskId: string
+    queue: ReviewQueue
+    subjectType: string
+    subjectId: string
+    actor: ReviewActor
+    actorKind: 'user' | 'system'
+    after: Record<string, unknown>
+  }
+): Promise<boolean> {
+  let closed = false
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const latest = await findReviewTaskById(tx2, input.taskId)
+      if (latest === null || latest.state !== 'open') {
+        return
+      }
+      const didClose = await closeReviewTask(tx2, {
+        taskId: latest.id,
+        expectedVersion: latest.version,
+      })
+      if (!didClose) {
+        return
+      }
+      closed = true
+      await insertReviewDecision(tx2, {
+        id: newId(),
+        taskId: latest.id,
+        decision: 'closed_orphan_by_auto_publish',
+        actorUserId: input.actor.userId,
+        expectedVersion: latest.version,
+        before: { state: 'open' },
+        after: input.after,
+      })
+      await insertAuditEvent(tx2, {
+        action: 'review.task_closed_orphan_by_auto_publish',
+        actorKind: input.actorKind,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+        requestId: input.actor.requestId,
+        before: { taskId: latest.id, queue: input.queue, state: 'open' },
+        after: { taskId: latest.id, queue: input.queue, ...input.after },
+      })
+    })
+  )
+  return closed
+}
+
 export async function autoPublishRevision(
   sql: AdminSql,
   input: {
@@ -4399,7 +4512,17 @@ export async function autoPublishRevision(
       for (const task of extractionTasks) {
         if (budget <= 0) break
         if (task.subjectType !== 'source_tile') {
+          await closeOrphanTaskByAutoPublish(sql, {
+            taskId: task.id,
+            queue: 'extraction',
+            subjectType: task.subjectType,
+            subjectId: task.subjectId,
+            actor: input.actor,
+            actorKind,
+            after: { reason: 'unsupported_subject_type', subjectType: task.subjectType },
+          })
           heldCount += 1
+          budget -= 1
           continue
         }
         try {
@@ -4408,7 +4531,17 @@ export async function autoPublishRevision(
             findLatestPendingOfferVersionForTile(sql, task.subjectId),
           ])
           if (tile === null) {
+            await closeOrphanTaskByAutoPublish(sql, {
+              taskId: task.id,
+              queue: 'extraction',
+              subjectType: task.subjectType,
+              subjectId: task.subjectId,
+              actor: input.actor,
+              actorKind,
+              after: { reason: 'source_tile_not_found' },
+            })
             heldCount += 1
+            budget -= 1
             continue
           }
           const extItem = await findExtractionItemByPageAndTile(sql, {
@@ -4454,8 +4587,49 @@ export async function autoPublishRevision(
           }
           budget -= 1
         } catch (err) {
+          if (err instanceof TaskVersionConflictError) {
+            continue
+          }
           if (isExtractionBulkConflict(err)) {
+            const latest = await findReviewTaskById(sql, task.id)
+            if (latest === null || latest.state !== 'open') {
+              continue
+            }
+            try {
+              await decideExtractionTask(sql, {
+                taskId: task.id,
+                actor: input.actor,
+                body: {
+                  decision: 'reject_tile',
+                  expectedVersion: latest.version,
+                  reasonCode: 'auto_publish_conflict',
+                  notes: err.message.slice(0, 500),
+                },
+              })
+            } catch (holdErr) {
+              if (holdErr instanceof TaskVersionConflictError) {
+                continue
+              }
+              if (holdErr instanceof InvalidTaskSubjectError) {
+                await closeOrphanTaskByAutoPublish(sql, {
+                  taskId: task.id,
+                  queue: 'extraction',
+                  subjectType: task.subjectType,
+                  subjectId: task.subjectId,
+                  actor: input.actor,
+                  actorKind,
+                  after: {
+                    reason: holdErr.name,
+                    originalError: err.name,
+                    message: err.message.slice(0, 500),
+                  },
+                })
+              } else {
+                throw holdErr
+              }
+            }
             heldCount += 1
+            budget -= 1
           } else {
             throw err
           }
@@ -4473,10 +4647,65 @@ export async function autoPublishRevision(
       })
       for (const task of identityTasks) {
         if (budget <= 0) break
+        const holdIdentityTask = async (err: Error): Promise<boolean> => {
+          const latest = await findReviewTaskById(sql, task.id)
+          if (latest === null || latest.state !== 'open') {
+            return false
+          }
+          const reasonCode =
+            err instanceof AcceptanceIncompleteError
+              ? 'acceptance_incomplete'
+              : 'auto_publish_conflict'
+          try {
+            await decideIdentityTask(sql, {
+              taskId: task.id,
+              actor: input.actor,
+              body: {
+                decision: 'reject_identity',
+                expectedVersion: latest.version,
+                reasonCode,
+                notes: err.message.slice(0, 500),
+              },
+            })
+          } catch (holdErr) {
+            if (holdErr instanceof TaskVersionConflictError) {
+              return false
+            }
+            if (holdErr instanceof InvalidTaskSubjectError) {
+              await closeOrphanTaskByAutoPublish(sql, {
+                taskId: task.id,
+                queue: 'identity',
+                subjectType: task.subjectType,
+                subjectId: task.subjectId,
+                actor: input.actor,
+                actorKind,
+                after: {
+                  reason: holdErr.name,
+                  originalError: err.name,
+                  message: err.message.slice(0, 500),
+                },
+              })
+            } else {
+              throw holdErr
+            }
+          }
+          return true
+        }
+
         try {
           const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
           if (detail.offer === null || detail.offer.state !== 'pending_review') {
+            await closeOrphanTaskByAutoPublish(sql, {
+              taskId: task.id,
+              queue: 'identity',
+              subjectType: task.subjectType,
+              subjectId: task.subjectId,
+              actor: input.actor,
+              actorKind,
+              after: { offerState: detail.offer?.state ?? null },
+            })
             heldCount += 1
+            budget -= 1
             continue
           }
           const isSplitChild = detail.task.subjectType === 'offer_version'
@@ -4526,12 +4755,16 @@ export async function autoPublishRevision(
               })
             } catch (aliasErr) {
               if (aliasErr instanceof AliasConflictError) {
+                const latest = await findReviewTaskById(sql, task.id)
+                if (latest === null || latest.state !== 'open') {
+                  continue
+                }
                 await decideIdentityTask(sql, {
                   taskId: task.id,
                   actor: input.actor,
                   body: {
                     decision: 'attach_existing_product',
-                    expectedVersion: detail.task.version,
+                    expectedVersion: latest.version,
                     productId: top.productId,
                     createAlias: false,
                   },
@@ -4592,16 +4825,22 @@ export async function autoPublishRevision(
           const variant =
             split?.variant?.trim() || canon?.variant?.trim() || ext?.variant?.trim() || null
 
-          const pendingImages = detail.imageCandidates.filter((c) => c.status === 'pending')
-          const selectedImageCandidateId = pendingImages.find(
+          // Only pick extraction_item-scoped candidates for a brand-new product;
+          // product-scoped candidates belong to an existing matched product.
+          const pendingImages = detail.imageCandidates.filter(
+            (c) => c.status === 'pending' && c.targetType === 'extraction_item'
+          )
+          let selectedImageCandidateId = pendingImages.find(
             (c) =>
               c.brandMatchStatus === 'matched' || c.brandMatchStatus === 'unbranded_illustrative'
           )?.id
 
           const suggestedSlug = detail.categorySuggestion?.suggestedSlug?.trim() || null
-          const categoryDecision: IdentityInlineCategoryDecision = suggestedSlug
+          let categoryDecision: IdentityInlineCategoryDecision = suggestedSlug
             ? { action: 'accept_suggested', categorySlug: suggestedSlug }
             : { action: 'leave_uncategorized' }
+          let createAlias = true
+          let expectedVersion = detail.task.version
 
           const productPayload = {
             name,
@@ -4615,43 +4854,65 @@ export async function autoPublishRevision(
             variant,
           }
 
-          try {
-            await decideIdentityTask(sql, {
-              taskId: task.id,
-              actor: input.actor,
-              body: {
-                decision: 'create_and_approve_product',
-                expectedVersion: detail.task.version,
-                product: productPayload,
-                createAlias: true,
-                ...(selectedImageCandidateId ? { selectedImageCandidateId } : {}),
-                categoryDecision,
-              },
-            })
-          } catch (catErr) {
-            if (catErr instanceof InvalidCategorySlugError) {
+          let decided = false
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            try {
               await decideIdentityTask(sql, {
                 taskId: task.id,
                 actor: input.actor,
                 body: {
                   decision: 'create_and_approve_product',
-                  expectedVersion: detail.task.version,
+                  expectedVersion,
                   product: productPayload,
-                  createAlias: true,
+                  createAlias,
                   ...(selectedImageCandidateId ? { selectedImageCandidateId } : {}),
-                  categoryDecision: { action: 'leave_uncategorized' },
+                  categoryDecision,
                 },
               })
-            } else {
-              throw catErr
+              decided = true
+              break
+            } catch (retryErr) {
+              let changed = false
+              if (
+                retryErr instanceof InvalidCategorySlugError &&
+                categoryDecision.action !== 'leave_uncategorized'
+              ) {
+                categoryDecision = { action: 'leave_uncategorized' }
+                changed = true
+              } else if (retryErr instanceof AliasConflictError && createAlias) {
+                createAlias = false
+                changed = true
+              } else if (
+                (retryErr instanceof ImageCandidateAlreadyDecidedError ||
+                  retryErr instanceof ImageCandidateNotFoundError ||
+                  retryErr instanceof ProductImageCandidateMismatchError) &&
+                selectedImageCandidateId !== undefined
+              ) {
+                selectedImageCandidateId = undefined
+                changed = true
+              }
+              if (!changed) {
+                throw retryErr
+              }
+              const latest = await findReviewTaskById(sql, task.id)
+              if (latest === null || latest.state !== 'open') {
+                break
+              }
+              expectedVersion = latest.version
             }
           }
-          budget -= 1
+          if (decided) {
+            budget -= 1
+          }
         } catch (err) {
-          if (err instanceof AcceptanceIncompleteError) {
-            heldCount += 1
-          } else if (isIdentityBulkConflict(err)) {
-            heldCount += 1
+          if (err instanceof TaskVersionConflictError) {
+            continue
+          }
+          if (err instanceof AcceptanceIncompleteError || isIdentityBulkConflict(err)) {
+            if (await holdIdentityTask(err)) {
+              heldCount += 1
+              budget -= 1
+            }
           } else {
             throw err
           }
@@ -4672,19 +4933,48 @@ export async function autoPublishRevision(
         try {
           const detail = await getAdminReviewTaskDetail(sql, undefined, { taskId: task.id })
           if (detail.product === null) {
+            await closeOrphanTaskByAutoPublish(sql, {
+              taskId: task.id,
+              queue: 'category',
+              subjectType: task.subjectType,
+              subjectId: task.subjectId,
+              actor: input.actor,
+              actorKind,
+              after: { reason: 'product_not_resolved' },
+            })
             heldCount += 1
+            budget -= 1
             continue
           }
           if (detail.categorySuggestion?.suggestedSlug) {
-            await decideCategoryTask(sql, {
-              taskId: task.id,
-              actor: input.actor,
-              body: {
-                decision: 'set_category',
-                categorySlug: detail.categorySuggestion.suggestedSlug,
-                expectedVersion: detail.task.version,
-              },
-            })
+            try {
+              await decideCategoryTask(sql, {
+                taskId: task.id,
+                actor: input.actor,
+                body: {
+                  decision: 'set_category',
+                  categorySlug: detail.categorySuggestion.suggestedSlug,
+                  expectedVersion: detail.task.version,
+                },
+              })
+            } catch (catErr) {
+              if (catErr instanceof InvalidCategorySlugError) {
+                const latest = await findReviewTaskById(sql, task.id)
+                if (latest === null || latest.state !== 'open') {
+                  continue
+                }
+                await decideCategoryTask(sql, {
+                  taskId: task.id,
+                  actor: input.actor,
+                  body: {
+                    decision: 'leave_uncategorized',
+                    expectedVersion: latest.version,
+                  },
+                })
+              } else {
+                throw catErr
+              }
+            }
           } else {
             await decideCategoryTask(sql, {
               taskId: task.id,
@@ -4697,8 +4987,59 @@ export async function autoPublishRevision(
           }
           budget -= 1
         } catch (err) {
-          if (isCategoryBulkConflict(err)) {
+          if (err instanceof TaskVersionConflictError) {
+            continue
+          }
+          if (err instanceof ProductNotResolvedError || err instanceof InvalidTaskSubjectError) {
+            await closeOrphanTaskByAutoPublish(sql, {
+              taskId: task.id,
+              queue: 'category',
+              subjectType: task.subjectType,
+              subjectId: task.subjectId,
+              actor: input.actor,
+              actorKind,
+              after: { reason: err.name, message: err.message.slice(0, 500) },
+            })
             heldCount += 1
+            budget -= 1
+          } else if (isCategoryBulkConflict(err)) {
+            const latest = await findReviewTaskById(sql, task.id)
+            if (latest === null || latest.state !== 'open') {
+              continue
+            }
+            try {
+              await decideCategoryTask(sql, {
+                taskId: task.id,
+                actor: input.actor,
+                body: {
+                  decision: 'leave_uncategorized',
+                  expectedVersion: latest.version,
+                },
+              })
+            } catch (fallbackErr) {
+              if (fallbackErr instanceof TaskVersionConflictError) {
+                continue
+              }
+              if (isCategoryBulkConflict(fallbackErr)) {
+                await closeOrphanTaskByAutoPublish(sql, {
+                  taskId: task.id,
+                  queue: 'category',
+                  subjectType: task.subjectType,
+                  subjectId: task.subjectId,
+                  actor: input.actor,
+                  actorKind,
+                  after: {
+                    reason: fallbackErr.name,
+                    originalError: err.name,
+                    message: err.message.slice(0, 500),
+                  },
+                })
+              } else {
+                throw fallbackErr
+              }
+            }
+            heldCount += 1
+            budget -= 1
           } else {
             throw err
           }

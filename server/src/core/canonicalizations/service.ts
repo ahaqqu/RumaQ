@@ -281,6 +281,28 @@ export async function executeSafeSplitForTileTx(
         })
       }
     }
+    const openCategory = await findOpenReviewTask(tx, {
+      queue: 'category',
+      subjectType: 'extraction_item',
+      subjectId: ctx.extractionItemId,
+    })
+    if (openCategory !== null) {
+      const closed = await closeReviewTask(tx, {
+        taskId: openCategory.id,
+        expectedVersion: openCategory.version,
+      })
+      if (closed) {
+        await insertReviewDecision(tx, {
+          id: newId(),
+          taskId: openCategory.id,
+          decision: 'superseded_by_tile_split',
+          actorUserId: input.actor.userId,
+          expectedVersion: openCategory.version,
+          before: { state: 'open' },
+          after: { splitDecisionId: decisionId, autoSplit: true },
+        })
+      }
+    }
   }
 
   const createdOffers: AutoSplitCreatedOffer[] = []
