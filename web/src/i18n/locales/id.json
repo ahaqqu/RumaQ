@@ -253,8 +253,8 @@
     "zeroKeywordMatches": "0 promo aktif",
     "matchesCount": "{{count}} promo",
     "offlineMatchesNotice": "Sedang offline — kecocokan promo terbaru belum dapat diperiksa.",
-    "emptyTitle": "Belum ada produk dipantau",
-    "emptyBody": "Simpan kata kunci atau ketuk Pantau pada promo untuk melihat kecocokan di sini.",
+    "emptyTitle": "Belum ada pantauan",
+    "emptyBody": "Buka promo, pilih produk, lalu ketuk Pantau. Kamu juga bisa menyimpan kata kunci di kolom atas.",
     "removedToast": "Pantauan dihapus",
     "guestPopupBody": "Data favoritmu hanya tersimpan di perangkat ini. Login supaya tersinkron ke akun.",
     "availableAt": "Tersedia di {{count}} toko"

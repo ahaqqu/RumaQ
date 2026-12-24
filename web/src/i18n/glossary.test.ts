@@ -29,7 +29,7 @@ describe('glossary guard', () => {
     expect(id.nav.searchPlaceholder).toContain('produk')
     expect(id.campaigns.itemCount).toContain('produk')
     expect(id.campaigns.tabItems).toContain('produk')
-    expect(id.watchlist.emptyTitle).toContain('produk')
+    expect(id.watchlist.productsCount).toContain('produk')
     expect(id.truth.onlyVerifiedShown).toContain('produk')
     expect(en.nav.searchPlaceholder).toContain('product')
   })
