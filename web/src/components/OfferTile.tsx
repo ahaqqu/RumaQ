@@ -12,8 +12,11 @@ import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
+  dedupePackLabel,
   formatIdr,
   formatPriceClaim,
+  stripLeadingBrand,
+  titleCaseBrand,
 } from '../lib/truth-formatters'
 
 export interface OfferTileProps {
@@ -75,7 +78,14 @@ export function OfferTile({
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
   const hasBrand = Boolean(offer.product.brand && offer.product.brand.trim().length > 0)
-  const descriptor = [offer.product.sizeLabel, offer.product.packLabel].filter(Boolean).join(' · ')
+  const brandLabel = titleCaseBrand(offer.product.brand)
+  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
+  const descriptor = [
+    offer.product.sizeLabel,
+    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
+  ]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join(' · ')
   const storeClaim = formatPriceClaim(
     enabledPublicStoreCount,
     isCheapestAcrossStores,
@@ -159,20 +169,20 @@ export function OfferTile({
         <div className="flex flex-1 flex-col p-3">
           {hasBrand ? (
             <strong className="block truncate text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
-              {offer.product.brand}
+              {brandLabel}
             </strong>
           ) : null}
-          <span className="mt-1 block truncate text-xs font-semibold text-ink-2">
-            {offer.product.name}
-            {descriptor ? ` · ${descriptor}` : ''}
-          </span>
+          <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">{displayName}</span>
+          {descriptor ? (
+            <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
+          ) : null}
 
-          <div className="mt-2 flex items-baseline gap-1.5 overflow-hidden">
-            <strong className="tabular-nums whitespace-nowrap text-[18px] font-extrabold leading-none tracking-tight text-berry-deep min-[420px]:text-[20px]">
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <strong className="tabular-nums whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-berry-deep">
               {amount ? `Rp ${formatIdr(amount, locale)}` : t('common.priceUnavailable')}
             </strong>
             {amount && referenceAmount ? (
-              <s className="tabular-nums hidden whitespace-nowrap text-[10.5px] font-semibold text-ink-3 min-[380px]:inline">
+              <s className="tabular-nums whitespace-nowrap text-xs font-semibold text-ink-3">
                 Rp {formatIdr(referenceAmount, locale)}
               </s>
             ) : null}

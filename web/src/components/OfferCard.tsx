@@ -6,7 +6,13 @@ import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
 import { retailerAccent } from '../lib/retailer-accent'
-import { formatPriceClaim, formatWibDateRange } from '../lib/truth-formatters'
+import {
+  dedupePackLabel,
+  formatPriceClaim,
+  formatWibDateRange,
+  stripLeadingBrand,
+  titleCaseBrand,
+} from '../lib/truth-formatters'
 import { ConditionBadges } from './ConditionBadges'
 
 export interface OfferCardProps {
@@ -43,10 +49,12 @@ export function OfferCard({
 
   const descriptorParts = [
     offer.product.sizeLabel,
-    offer.product.packLabel,
+    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
     offer.product.variant,
   ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
   const descriptor = descriptorParts.join(' · ')
+  const brandLabel = titleCaseBrand(offer.product.brand)
+  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
 
   const storeLine = formatPriceClaim(
     enabledPublicStoreCount,
@@ -104,15 +112,15 @@ export function OfferCard({
             {hasBrand ? (
               <>
                 <p className="line-clamp-1 text-[0.9375rem] font-extrabold tracking-tight text-ink group-hover:text-berry-deep">
-                  {offer.product.brand}
+                  {brandLabel}
                 </p>
                 <h3 className="line-clamp-2 text-sm font-semibold text-ink-2 group-hover:text-ink">
-                  {offer.product.name}
+                  {displayName}
                 </h3>
               </>
             ) : (
               <h3 className="line-clamp-2 text-[0.9375rem] font-extrabold tracking-tight text-ink group-hover:text-berry-deep">
-                {offer.product.name}
+                {displayName}
               </h3>
             )}
             {descriptor ? (
