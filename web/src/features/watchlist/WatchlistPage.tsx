@@ -37,6 +37,7 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-store'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
+import { ExpiryBadge } from '../../components/ExpiryBadge'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
@@ -287,11 +288,7 @@ function ProductWatchCard({
                     -{discount}%
                   </span>
                 ) : null}
-                {daysLeft !== null ? (
-                  <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-                    {t('home.daysLeft', { count: daysLeft })}
-                  </span>
-                ) : null}
+                {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
               </div>
             ) : null}
           </div>

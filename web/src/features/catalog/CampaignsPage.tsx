@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { BookOpen, Calendar, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicCampaignSummaryDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -122,11 +123,7 @@ function CampaignSummaryCard({
           <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
             {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
           </span>
-          {daysLeft !== null ? (
-            <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-              {t('home.daysLeft', { count: daysLeft })}
-            </span>
-          ) : null}
+          {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
           <span className="text-[10px] font-semibold text-ink-3">
             {t('campaigns.pageCount', { count: campaign.pageCount })}
           </span>
