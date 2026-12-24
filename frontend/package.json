@@ -17,7 +17,7 @@
     "@tanstack/react-query-devtools": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
-    "i18next": "^27.2.15",
+    "i18next": "^27.2.16",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

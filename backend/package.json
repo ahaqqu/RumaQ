@@ -12,14 +12,14 @@
     "db:migrate": "cf d1 migrations apply \"${CLOUDFLARE_DATABASE_ID:?set CLOUDFLARE_DATABASE_ID}\" --dir migrations"
   },
   "dependencies": {
-    "@hono/standard-validator": "^0.4.2",
+    "@hono/standard-validator": "^0.4.3",
     "@rumaq/contract": "workspace:*",
-    "hono": "^5.0.3",
-    "hono-openapi": "^1.6.0",
+    "hono": "^5.0.4",
+    "hono-openapi": "^1.7.0",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.0",
+    "@cloudflare/vite-plugin": "2.2.1",
     "@cloudflare/workers-types": "^5.20261217.1",
     "openapi-types": "^13.1.1"
   }
