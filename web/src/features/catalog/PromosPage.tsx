@@ -18,7 +18,7 @@ import {
   publicOffersInfiniteQueryOptions,
   type OfferSort,
 } from '../../lib/public-queries'
-import { formatWibDate } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
@@ -177,6 +177,19 @@ export function PromosPage({ search }: PromosPageProps) {
     updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
   }
 
+  // An empty promo window (meta loaded, promoRange null) closes the picker
+  // instead of offering days that cannot have promos; a set window names
+  // itself in the date no-result state.
+  const promoRange = metaQuery.data?.promoRange ?? null
+  const dateNoWindow = metaQuery.data !== undefined && promoRange === null
+  const dateNoResultNote =
+    search.date && promoRange
+      ? t('promos.noPromoOnDate', {
+          date: formatWibDate(search.date, locale),
+          range: formatWibDateRange(promoRange.from, promoRange.to, locale),
+        })
+      : undefined
+
   const isStaleFixture = activeFixture === 'stale'
 
   return (
@@ -217,11 +230,16 @@ export function PromosPage({ search }: PromosPageProps) {
           <button
             type="button"
             onClick={() => setDateModalOpen(true)}
+            disabled={dateNoWindow}
+            title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
+            aria-describedby={dateNoWindow ? 'promos-date-no-window' : undefined}
             className={cn(
               'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
-              search.date
-                ? 'border-gold/50 bg-gold/20 text-gold'
-                : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+              dateNoWindow
+                ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
+                : search.date
+                  ? 'border-gold/50 bg-gold/20 text-gold'
+                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
             )}
           >
             <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
@@ -231,6 +249,11 @@ export function PromosPage({ search }: PromosPageProps) {
                 : t('promos.pickDate')}
             </span>
           </button>
+          {dateNoWindow ? (
+            <span id="promos-date-no-window" className="sr-only">
+              {t('promos.dateNoWindow')}
+            </span>
+          ) : null}
         </div>
 
         {activeChips.length > 0 ? (
@@ -304,6 +327,7 @@ export function PromosPage({ search }: PromosPageProps) {
           <StatePanel
             state="no-filter-result"
             query={activeFilterSummary}
+            note={dateNoResultNote}
             onResetFilters={handleResetFilters}
           />
         ) : (
@@ -354,6 +378,8 @@ export function PromosPage({ search }: PromosPageProps) {
         open={dateModalOpen}
         selectedDate={search.date}
         referenceDate={firstMeta?.asOf ?? metaQuery.data?.asOf}
+        minDate={promoRange?.from}
+        maxDate={promoRange?.to}
         onSelectDate={(nextDate) => updateSearch({ date: nextDate })}
         onClose={() => setDateModalOpen(false)}
       />

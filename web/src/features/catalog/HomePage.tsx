@@ -26,6 +26,7 @@ import {
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { ExpiryBadge } from '../../components/ExpiryBadge'
+import { cn } from '../../lib/cn'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
@@ -150,6 +151,11 @@ export function HomePage({ search = {} }: HomePageProps) {
     staleTime: activeFixture ? 0 : 30_000,
   })
 
+  // An empty promo window (meta loaded, promoRange null) closes the picker
+  // instead of offering days that cannot have promos.
+  const promoRange = metaQuery.data?.promoRange ?? null
+  const dateNoWindow = metaQuery.data !== undefined && promoRange === null
+
   const personal = usePersonalActions(regionId)
   const guestWatchlistItems = useSyncExternalStore(
     subscribeGuestWatch,
@@ -222,12 +228,25 @@ export function HomePage({ search = {} }: HomePageProps) {
             <button
               type="button"
               onClick={() => setDateModalOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
+              disabled={dateNoWindow}
+              title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
+              aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
+              className={cn(
+                'inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
+                dateNoWindow
+                  ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
+                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+              )}
             >
               <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
               <span>{dateLabel}</span>
               <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
             </button>
+            {dateNoWindow ? (
+              <span id="home-date-no-window" className="sr-only">
+                {t('promos.dateNoWindow')}
+              </span>
+            ) : null}
             {search.date !== undefined ? (
               <button
                 type="button"
@@ -501,6 +520,8 @@ export function HomePage({ search = {} }: HomePageProps) {
         open={dateModalOpen}
         selectedDate={search.date}
         referenceDate={homeQuery.data?.scope.asOf}
+        minDate={promoRange?.from}
+        maxDate={promoRange?.to}
         onSelectDate={selectDate}
         onClose={() => setDateModalOpen(false)}
       />

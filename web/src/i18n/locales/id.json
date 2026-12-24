@@ -173,7 +173,9 @@
     "chips": {
       "remove": "Hapus filter {{name}}",
       "clearAll": "Hapus semua"
-    }
+    },
+    "dateNoWindow": "Belum ada promo terjadwal",
+    "noPromoOnDate": "Belum ada promo untuk {{date}}. Promo berlaku {{range}}."
   },
   "campaigns": {
     "title": "Kampanye & Brosur",
