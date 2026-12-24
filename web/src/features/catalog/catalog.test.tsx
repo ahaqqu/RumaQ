@@ -155,7 +155,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
     ).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Reset filter' })[0])
+    // The query shows as a removable chip; removing it clears the filter.
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus filter tidakadabarangini' }))
     expect(await screen.findByText('365')).toBeInTheDocument()
   })
 
