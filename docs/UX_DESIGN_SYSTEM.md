@@ -2,7 +2,7 @@
 
 > **Audience**: AI coding/design agents and human reviewers building RumaQ UI.
 > **Purpose**: Single source of truth for UX philosophy, visual tokens, information architecture, component contracts, copywriting, iconography, and AI mascot behavior. Follow these rules on every frontend PR unless the owner explicitly approves a deviation.
-> **Precedence (owner decision D1, 2026-12-24)**: [v2-design.md](plan/v2-design.md) §2, §9, §10 and [v2-phase3-design-addendum.md](plan/v2-phase3-design-addendum.md) override this guide wherever they differ — labelled navigation with Profil as the fifth tab, adaptive desktop, 44×44 targets, a 12px type floor, and no popularity framing. This guide keeps the palette, typography, logo, card craft, and copy voice. See [the consolidated UI/UX review](reviews/2026-12-24-ui-ux-consolidated-review.md).
+> **Precedence (owner decision D1, 2026-12-24)**: [v2-design.md](plan/v2-design.md) §2, §9, §10 and [v2-phase3-design-addendum.md](plan/v2-phase3-design-addendum.md) override this guide wherever they differ — five labelled destinations (Beranda, Promo, Brosur, Belanja, Profil: Brosur keeps a tab and Favorit is a segment inside Belanja, per the owner decision of 2026-12-24 in §4.2), adaptive desktop, 44×44 targets, a 12px type floor, and no popularity framing. This guide keeps the palette, typography, logo, card craft, and copy voice. See [the consolidated UI/UX review](reviews/2026-12-24-ui-ux-consolidated-review.md).
 > **Reference Prototype** (visual reference only, not a layout contract): [`frontend/public/prototypes/v3/v1-editorial-hangat.html`](../frontend/public/prototypes/v3/v1-editorial-hangat.html) · **Logo**: [`frontend/public/prototypes/v3/logo-rumaq-v3.svg`](../frontend/public/prototypes/v3/logo-rumaq-v3.svg).
 
 ---
@@ -96,7 +96,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 ### 4.1 Top App Bar (Home)
 
 - **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + tagline.
-- **Right**: nothing that duplicates a bottom-nav destination. Profil and Favorit are tabs (§4.2), so they get no header shortcut. Bell is reserved for future account-only alerts (v2 Phase 8+) and must not open a guest storage notice.
+- **Right**: nothing that duplicates a bottom-nav destination. Profil is a tab and Favorit lives inside the Belanja tab (§4.2), so neither gets a header shortcut. Bell is reserved for future account-only alerts (v2 Phase 8+) and must not open a guest storage notice.
 
 ### 4.2 Primary Navigation (5 Labelled Destinations)
 
@@ -106,12 +106,13 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 | ---- | ----------- | ------------ | --------------------- | ------------------------------------------------------- |
 | 1    | **Beranda** | `/`          | `Home`                | —                                                       |
 | 2    | **Promo**   | `/promos`    | `Tag`                 | —                                                       |
-| 3    | **Favorit** | `/watchlist` | `Bookmark`            | — _(never a static keyword count)_                      |
+| 3    | **Brosur**  | `/campaigns` | `BookOpen`            | —                                                       |
 | 4    | **Belanja** | `/shopping`  | `ShoppingBasket`      | **Unchecked items only** (`tabular-nums`, hides at `0`) |
 | 5    | **Profil**  | `/profile`   | `User`                | —                                                       |
 
-- Brochures (`/campaigns`) are reached from the Home campaigns section and from product/campaign links, not from a tab.
-- Detail routes keep their parent tab active (product → Promo, campaign → Beranda).
+- **Favorit is a segment inside Belanja** (owner decision 2026-12-24, amending v2-design §9.2). A `Belanja | Favorit` segmented control sits at the top of the tab, with Belanja as the default. `/watchlist` stays a route, so `Pantau` and other links land on Favorit with that segment selected.
+- **Brosur keeps its tab.** With one store there are two live brochures, and both personal lists start empty for a guest. Replacing Brosur with Profil would have left two of five tabs empty at first run.
+- Detail routes keep their parent tab active (product → Promo, campaign pages → Brosur, `/watchlist` → Belanja).
 - No centre AI/Qila button (stripped by the phase 3 addendum).
 
 **Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar.
@@ -144,7 +145,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency):
 
-1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._
+1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._ Interim (owner decision 2026-12-24, [#1006](https://github.com/ahaqqu/RumaQ/issues/1006)): an offer without a packshot shows its brochure evidence tile, whole (`contain`) on a neutral backing. Packshot framing stays pending D3.
    - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
    - Top-right action: `≥44×44px` `+` / `✓` button whose meaning (add to Belanja) is visible, e.g. a basket-plus icon, plus tap feedback.
 2. **Body**:
@@ -185,10 +186,10 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
 ## 6. Iconography Governance
 
 1. **One concept = one icon**:
-   - **Bookmark (`Bookmark`)** = Favorit tab and the Pantau action.
+   - **Bookmark (`Bookmark`)** = the Favorit segment inside Belanja, and the Pantau action. Never show a static keyword count as a badge.
    - **Bell (`Bell`)** is reserved for future account-only alerts. Do not use it for guest surfaces.
    - **Home (`Home`)** = Beranda · **Tag (`Tag`)** = Promo · **User (`User`)** = Profil.
-   - **Book (`BookOpen`)** = Katalog Brosur & Lihat Brosur.
+   - **Book (`BookOpen`)** = Brosur tab, Katalog Brosur & Lihat Brosur.
    - **Basket (`ShoppingBasket`)** = Daftar Belanja.
    - **Plus / Check (`plus` / `check`)** = Tambah/Sudah di Daftar.
 2. **Library**: `lucide-react` only.
@@ -268,6 +269,6 @@ Before opening or approving any frontend UI PR, agents MUST verify:
 - [ ] Day labels use full Indonesian weekday names (`Sabtu, 28 Nov`), and dates crossing month boundaries render correctly.
 - [ ] Checked checklist items automatically sink below unchecked items.
 - [ ] Hit targets are ≥44×44px, no text is below 12px, and no action relies exclusively on `:hover`.
-- [ ] Navigation shows five **labelled** destinations (Beranda, Promo, Favorit, Belanja, Profil) with an active indicator; desktop uses the adaptive layout (§4.2); Bell is not used on guest surfaces.
+- [ ] Navigation shows five **labelled** destinations (Beranda, Promo, Brosur, Belanja, Profil), with Favorit as a segment inside Belanja and an active indicator; desktop uses the adaptive layout (§4.2); Bell is not used on guest surfaces.
 - [ ] No section claims popularity, and no offer appears twice on Home.
 - [ ] Animations respect `@media (prefers-reduced-motion: reduce)`.

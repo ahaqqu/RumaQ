@@ -285,7 +285,7 @@ Use a TanStack Start-on-Bun proof for one campaign and one product. If it cannot
 
 ### 9.2 Primary navigation and pages
 
-Five labelled mobile destinations: **Beranda, Promo, Favorit, Belanja, Profil**. Desktop uses adaptive header/sidebar and multi-column content, not a fixed phone frame.
+Five labelled mobile destinations: **Beranda, Promo, Brosur, Belanja, Profil**. Favorit stays a page at `/watchlist`, reached as a **Belanja | Favorit** segment inside the Belanja tab. (Owner decision 2026-12-24, amending the earlier list that had Favorit as its own tab and no Brosur.) Desktop uses adaptive header/sidebar and multi-column content, not a fixed phone frame.
 
 - **Home:** region selector, real verified count/validity/last check, search, ending soon, newly approved, watched items, and current campaigns. No aggregate savings or popularity.
 - **Promo catalog:** scope line, URL-backed filters, transparent sort, accessible “Muat lebih”, no silent fallback to another date/store.

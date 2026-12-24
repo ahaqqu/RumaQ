@@ -24,8 +24,10 @@ The four original files were merged here and removed; this file is the single so
 > **Decided 2026-12-24 (owner):**
 >
 > - **D1 → v2 contract.** Labelled tabs, Profil as the 5th tab, adaptive desktop. `UX_DESIGN_SYSTEM.md` must be updated to match v2.
+> - **D1, amended the same day:** Brosur keeps a tab and Favorit becomes a segment inside Belanja. The tabs are **Beranda, Promo, Brosur, Belanja, Profil**.
 > - **D2 → Rename the rail to "Diskon terbesar".** It stays discount-sorted, with no popularity claim.
 > - **D3 → Deferred.** The owner plans a cheaper and better image-sourcing approach in the pipeline. Leave the card framing as is until then.
+> - **D3, interim:** until that plan lands, a card without a packshot shows its brochure evidence tile ([#1006](https://github.com/ahaqqu/RumaQ/issues/1006)). Packshot framing stays as is.
 
 These decide the direction for several findings. Without them, the shell will keep changing back and forth (#844 built the v2 shell, #859 replaced it with the prototype shell).
 
@@ -42,6 +44,8 @@ These decide the direction for several findings. Without them, the shell will ke
 
 **Recommendation (B, C):** adopt v2, because it claims precedence and matches WCAG 2.2, then update `UX_DESIGN_SYSTEM.md` so the two docs stop conflicting. Do not ship a mix of both contracts. D suggested two alternatives if Brosur must keep a tab: (a) move Favorit into Belanja as a segment, or (b) add a slim top bar with a profile avatar on every tab.
 
+**Owner decision, amended 2026-12-24:** option (a). Brosur keeps its tab, Favorit becomes a segment inside Belanja, and Profil takes Favorit's slot. With one store there are two live brochures and both personal lists start empty for a guest, so replacing Brosur with Profil would have left two of five tabs empty at first run.
+
 Affects: H2, M9, M13.
 
 ### D2 — Is any popularity framing allowed? `[B C]`
@@ -57,6 +61,8 @@ Listing images use a 4:3 frame with `object-cover object-top`, while the source 
 - **A:** add a neutral backing (`#F7F5F2`) so white packaging stays visible.
 
 Any of these works; the current silent crop does not. Affects: H5.
+
+**Interim (owner, 2026-12-24):** 295 of 311 live offers have no product image. Until the image plan lands, those cards show the brochure evidence tile ([#1006](https://github.com/ahaqqu/RumaQ/issues/1006)). Packshot framing stays deferred.
 
 ---
 
@@ -84,10 +90,10 @@ Any of these works; the current silent crop does not. Affects: H5.
 - **Watchlist bell** `[A B]`: it opens a "stored on this device" popover, which implies notifications that don't exist. The addendum reserves the bell for future account-only alerts.
 - **Fix:**
   - Show 1-word labels, which already exist as `aria-label`, and add an active indicator.
-  - Resolve D1: if v2, replace Brosur with Profil and keep brochures reachable via Home and product links.
+  - D1 as amended: the tabs are Beranda, Promo, Brosur, Belanja, Profil. Profil takes Favorit's slot, Brosur keeps its tab, and Favorit becomes a `Belanja | Favorit` segment inside the Belanja tab.
   - Remove the header bookmark tile and the hero shortcut buttons.
   - Replace the bell with an info/device icon, or remove it.
-  - Mark the parent tab active on product detail and `/profile`.
+  - Mark the parent tab active on product detail, campaign pages and `/profile`.
 - **Acceptance:** every tab has a visible label, Profil is one tap away from every tab, and each destination has one trigger per screen.
 
 ### H3 — Search and date state are lost between screens `[B C]`
@@ -355,9 +361,9 @@ Home and Promos both use `DatePickerModal`, but with a different trigger, title,
 
 ## 6. Suggested order
 
-1. **Decisions done:** D1 = v2, D2 = "Diskon terbesar", D3 deferred to the pipeline image plan. Next: update `UX_DESIGN_SYSTEM.md` to match v2 (nav, desktop, 44px targets, no popularity) so agents stop being pulled back to the prototype.
+1. **Decisions done:** D1 = v2 (amended: Brosur keeps a tab, Favorit inside Belanja), D2 = "Diskon terbesar", D3 deferred to the pipeline image plan with the brochure tile as the interim card image ([#1006](https://github.com/ahaqqu/RumaQ/issues/1006)). Next: update `UX_DESIGN_SYSTEM.md` to match v2 (nav, desktop, 44px targets, no popularity) so agents stop being pulled back to the prototype.
 2. **Small frontend PRs:** H6 "0 hr" copy · H3 URL-backed search/date · M1 touch targets + M5 shared input bar · H5 card layout + M2 type floor + M3 render-time cleanup · H1 hero compaction with the H2 duplicate removal · H9 empty states.
-3. **After D1/D2:** H2 nav labels + Profil · H7 Home sections · H8 product detail layout · M7 card unification · M9 adaptive desktop (own PR) · H10/M8 date picker.
+3. **After D1/D2:** H2 labelled nav, Favorit segment + Profil · H7 Home sections · H8 product detail layout · M7 card unification · M9 adaptive desktop (own PR) · H10/M8 date picker.
 4. **Backend / pipeline / config:** H4 search ranking + synonyms · M3 ingest normalisation + L15 watermarks (RumaQ-pipeline) · L10 discount sort · M12 PWA `autoUpdate` · M13 hydration/CSP/401.
 
-Parent issue: [#758](https://github.com/ahaqqu/RumaQ/issues/758) (v2 program). As of 2026-12-24, no open issue matches individual findings.
+Parent issue: [#758](https://github.com/ahaqqu/RumaQ/issues/758) (v2 program). The High findings are tracked in #996–#1005. Medium and Low findings have no issues yet.
