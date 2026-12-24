@@ -174,7 +174,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     multiRender.unmount()
 
     const capRender = renderCatalogRoute('/promos?fixture=quantity-cap')
-    expect(await screen.findByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    // Quantity-limit detail left the tile (issue #1000); the product page owns it.
+    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
     capRender.unmount()
 
     const longRender = renderCatalogRoute('/promos?fixture=long')
