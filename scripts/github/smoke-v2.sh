@@ -85,7 +85,19 @@ if ! grep -qF '__RUMAQ_SSR_STATE__' "$BODY_FILE"; then
 fi
 pass "GET / -> 200 (SSR HTML contains __RUMAQ_SSR_STATE__)"
 
-# 5. GET /account/signin -> HTTP 302 pointing to https://autq.ahaqqu.com/authorize with client_id=rumaq
+# 5. Workbox precache URLs -> HTTP 200. The service worker's install() rejects
+#    the whole precache on any 404, leaving the previous worker (and its old
+#    navigation fallback) active; /index.html is also the SPA shell the
+#    browser falls back to on an app-route refresh.
+for precache_path in /index.html /privacy/index.html /credits/index.html; do
+  status="$(request "${precache_path}")"
+  if [[ "$status" != "200" ]]; then
+    fail "GET ${precache_path} expected HTTP 200 for the Workbox precache, got ${status}"
+  fi
+  pass "GET ${precache_path} -> 200 (Workbox precache)"
+done
+
+# 6. GET /account/signin -> HTTP 302 pointing to https://autq.ahaqqu.com/authorize with client_id=rumaq
 status="$(request "/account/signin")"
 if [[ "$status" != "302" ]]; then
   fail "GET /account/signin expected HTTP 302, got ${status}"
@@ -104,7 +116,7 @@ if ! printf '%s' "$query" | grep -qE '(^|&)client_id=rumaq(&|$)'; then
 fi
 pass "GET /account/signin -> 302 (https://autq.ahaqqu.com/authorize with client_id=rumaq)"
 
-# 6. GET /internal/v1/runs -> HTTP 404 (outer nginx seal intact)
+# 7. GET /internal/v1/runs -> HTTP 404 (outer nginx seal intact)
 status="$(request "/internal/v1/runs")"
 if [[ "$status" != "404" ]]; then
   fail "GET /internal/v1/runs expected HTTP 404 (outer nginx seal), got ${status}"

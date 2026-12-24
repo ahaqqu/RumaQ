@@ -368,9 +368,12 @@ export function webRoutes({
     })
   }
 
-  // Build-time prerendered static pages (/privacy, /credits, /promos)
+  // Build-time prerendered static pages. The generated Workbox manifest also
+  // precaches their on-disk paths (privacy/index.html, credits/index.html), so
+  // both URL forms must answer 200 or the service worker's install() rejects
+  // and a stale worker can never be replaced.
   for (const prerenderRoute of ['/privacy', '/credits', '/promos'] as const) {
-    app.get(prerenderRoute, async (c) => {
+    const servePrerenderedPage = async (c: Context) => {
       const htmlPath = join(clientDir, prerenderRoute.slice(1), 'index.html')
       if (!existsSync(htmlPath)) {
         return c.text('Not Found', 404, { 'cache-control': 'no-store' })
@@ -389,11 +392,16 @@ export function webRoutes({
         ...headers,
         'content-type': 'text/html; charset=utf-8',
       })
-    })
+    }
+    app.get(prerenderRoute, servePrerenderedPage)
+    app.get(`${prerenderRoute}/index.html`, servePrerenderedPage)
   }
 
-  // Strict CSR routes — private, no-store; never read cookies for SSR
-  const servePrivateCsrShell = (c: Context) => {
+  // CSR app shell — no-store; never read cookies for SSR. /index.html is the
+  // build artifact the generated Workbox manifest precaches for every
+  // navigation fallback; a 404 there fails install() just like the prerender
+  // aliases above.
+  const serveCsrShell = (c: Context) => {
     if (!existsSync(csrShellPath)) {
       return c.text('Not Found', 404, { 'cache-control': 'no-store' })
     }
@@ -402,6 +410,7 @@ export function webRoutes({
       'cache-control': 'private, no-store',
     })
   }
+  app.get('/index.html', serveCsrShell)
   for (const csrPath of [
     '/watchlist',
     '/shopping',
@@ -411,7 +420,7 @@ export function webRoutes({
     '/admin',
     '/admin/*',
   ]) {
-    app.get(csrPath, servePrivateCsrShell)
+    app.get(csrPath, serveCsrShell)
   }
 
   async function renderSsrResponse(
