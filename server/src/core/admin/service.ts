@@ -115,7 +115,7 @@ import {
   findAcceptedOfferItemsForRevision,
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
-  getOfferPublicationPointer,
+  lockOfferPublicationPointerForUpdate,
   getPublicationBatchById,
   getRevisionPageTiles,
   hasLiveOfferForTile,
@@ -5523,7 +5523,7 @@ export async function restoreLiveOfferAdmin(
   let batchId = ''
   await sql.begin((tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      const pointer = await getOfferPublicationPointer(tx2, input.offerId)
+      const pointer = await lockOfferPublicationPointerForUpdate(tx2, input.offerId)
       if (pointer === null || pointer.withdrawnAt === null) {
         throw new NothingToRestoreError(input.offerId)
       }

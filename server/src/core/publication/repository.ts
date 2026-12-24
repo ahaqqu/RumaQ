@@ -2542,6 +2542,16 @@ export async function getOfferPublicationPointer(
   }
 }
 
+export async function lockOfferPublicationPointerForUpdate(
+  tx: PublicationTx,
+  offerId: string
+): Promise<OfferPublicationPointer | null> {
+  // Preserve commitPublicationBatchTx's canonical lock order (app.offers -> app.published_current)
+  // so concurrent restores/edits/withdrawals serialize cleanly with zero deadlock risk.
+  await lockPublicationTargets(tx, [offerId])
+  return getOfferPublicationPointer(tx, offerId)
+}
+
 export interface AdminLiveOfferRow {
   offerId: string
   offerVersionId: string

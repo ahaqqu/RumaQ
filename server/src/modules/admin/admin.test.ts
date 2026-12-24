@@ -3440,13 +3440,41 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     }
     expect(publicBeforeBody.items.some((r) => r.offerId === t1.offerId)).toBe(false)
 
-    // Restore hidden offer t1
-    const restoreRes = await app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
-      method: 'POST',
-      headers: adminHeaders(admin.token, true),
-      body: JSON.stringify({ notes: 'Restocked' }),
+    // Concurrent restore hidden offer t1: hold app.offers lock briefly so both requests enter
+    // lockOfferPublicationPointerForUpdate together; expect exactly one 200 and one 409.
+    let markRestoreLocked!: () => void
+    const restoreLockedReady = new Promise<void>((resolve) => {
+      markRestoreLocked = resolve
     })
-    expect(restoreRes.status).toBe(200)
+    let releaseRestoreLock!: () => void
+    const canReleaseRestoreLock = new Promise<void>((resolve) => {
+      releaseRestoreLock = resolve
+    })
+    const holdOfferLockTx = db.app.begin(async (tx) => {
+      await tx`select id from app.offers where id = ${t1.offerId}::uuid for update`
+      markRestoreLocked()
+      await canReleaseRestoreLock
+    })
+    await restoreLockedReady
+    const concurrentRestorePromise = Promise.all([
+      app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ notes: 'Restocked' }),
+      }),
+      app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ notes: 'Restocked' }),
+      }),
+    ])
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    releaseRestoreLock()
+    await holdOfferLockTx
+    const [restoreA, restoreB] = await concurrentRestorePromise
+    const restoreStatuses = [restoreA.status, restoreB.status].sort((a, b) => a - b)
+    expect(restoreStatuses).toEqual([200, 409])
+    const restoreRes = restoreA.status === 200 ? restoreA : restoreB
     const restoreBody = (await restoreRes.json()) as {
       offerId: string
       offerVersionId: string

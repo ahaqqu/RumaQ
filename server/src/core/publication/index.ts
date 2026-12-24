@@ -29,6 +29,7 @@ export {
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
   getOfferPublicationPointer,
+  lockOfferPublicationPointerForUpdate,
   hasLiveOfferForTile,
   listLiveOffersForAdmin,
   listHeldTilesForRevision,
