@@ -188,6 +188,24 @@ describe('shared UI primitives', () => {
         <OfferTile offer={{ ...OFFER_SANIA, pwpMinSpendIdr: 75000 }} />
       </Wrapper>
     )
+    // Quantity-limit and PWP detail left the tile (issue #1000); they live on the product page.
+    expect(screen.queryByTestId('pwp-badge')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '34900' }]}
+          memberRequired={false}
+          multiBuyQuantity={null}
+          multiBuyTotal={null}
+          quantityLimit={2}
+          pwpMinSpendIdr={75000}
+          locale="id"
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
     expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
       'Tebus Murah (PWP) · Min. belanja Rp 75.000'
     )

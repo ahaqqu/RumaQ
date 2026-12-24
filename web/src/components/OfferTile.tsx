@@ -94,14 +94,11 @@ export function OfferTile({
   )
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
+  // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
   const conditionLabel = offer.multiBuyQuantity
     ? t('home.multiBuyChip', { qty: offer.multiBuyQuantity })
     : offer.memberRequired && !isMember
       ? t('truth.memberOnly')
-      : null
-  const quantityLimitLabel =
-    offer.quantityLimit !== null && offer.quantityLimit >= 1
-      ? t('truth.quantityLimit', { limit: offer.quantityLimit, unit: 'pcs' })
       : null
 
   return (
@@ -192,12 +189,12 @@ export function OfferTile({
           {showMemberTag || discount || daysLeft !== null ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {showMemberTag ? (
-                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-[10px] font-extrabold text-berry-deep">
+                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold text-berry-deep">
                   {t('home.memberTag')}
                 </span>
               ) : null}
               {discount ? (
-                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-extrabold text-gold-ink">
+                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
                   -{discount}%
                 </span>
               ) : null}
@@ -206,29 +203,7 @@ export function OfferTile({
           ) : null}
 
           {conditionLabel ? (
-            <span className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-gold-ink">
-              {conditionLabel}
-            </span>
-          ) : null}
-
-          {quantityLimitLabel ? (
-            <span className="mt-1.5 w-fit rounded-md bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold text-warn-ink">
-              {quantityLimitLabel}
-            </span>
-          ) : null}
-
-          {offer.pwpMinSpendIdr !== null ? (
-            <span
-              data-testid="pwp-badge"
-              className="mt-1.5 inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-md bg-berry-soft px-1.5 py-0.5 text-[10px] font-bold text-berry-deep"
-            >
-              <span>{t('truth.pwpBadge')}</span>
-              {offer.pwpMinSpendIdr > 0 ? (
-                <span className="font-semibold">
-                  {` · ${t('truth.pwpMinSpend', { amount: `Rp ${formatIdr(offer.pwpMinSpendIdr, locale)}` })}`}
-                </span>
-              ) : null}
-            </span>
+            <span className="mt-1.5 text-xs font-bold text-gold-ink">{conditionLabel}</span>
           ) : null}
 
           <div className="mt-auto pt-3">
