@@ -807,6 +807,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/offers/{offerId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Post-publish hidden offer restore: atomically commits a 1-item publish publication batch for a withdrawn offer pointer and records an audit event. */
+        post: operations["postApiAdminOffersByOfferIdRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/reports": {
         parameters: {
             query?: never;
@@ -6893,6 +6910,7 @@ export interface operations {
     getApiAdminOffersLive: {
         parameters: {
             query?: {
+                status?: "live" | "hidden";
                 q?: string;
                 storeSourceId?: string;
                 hasOpenReports?: "true" | "false";
@@ -6945,6 +6963,7 @@ export interface operations {
                             openReportCount: number;
                             version: number;
                             decidedAt: string | null;
+                            withdrawnAt: string | null;
                         }[];
                         total: number;
                         page: number;
@@ -7213,6 +7232,104 @@ export interface operations {
                 };
             };
             /** @description Offer has no live pointer to withdraw. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminOffersByOfferIdRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Hidden offer restored and republished. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offerId: string;
+                        offerVersionId: string;
+                        batchId: string;
+                        /** @constant */
+                        restored: true;
+                    };
+                };
+            };
+            /** @description Invalid offerId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Offer has no withdrawn pointer to restore or publication precondition failed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7785,6 +7902,7 @@ export interface operations {
                                 openReportCount: number;
                                 version: number;
                                 decidedAt: string | null;
+                                withdrawnAt: string | null;
                             }[];
                             heldDetail: {
                                 sourceTileId: string;

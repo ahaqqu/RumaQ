@@ -1067,6 +1067,7 @@ export const autoPublishRevisionResponseSchema = v.object({
 })
 
 export const adminLiveOffersQuerySchema = v.object({
+  status: v.optional(v.picklist(['live', 'hidden'])),
   q: v.optional(v.pipe(v.string(), v.maxLength(100))),
   storeSourceId: v.optional(uuidSchema),
   hasOpenReports: v.optional(v.picklist(['true', 'false'])),
@@ -1117,6 +1118,7 @@ export const adminLiveOfferRowSchema = v.object({
   openReportCount: v.number(),
   version: v.number(),
   decidedAt: v.nullable(v.string()),
+  withdrawnAt: v.nullable(v.string()),
 })
 
 export const adminLiveOffersResponseSchema = v.object({
@@ -1158,6 +1160,19 @@ export const hideLiveOfferResponseSchema = v.object({
   offerId: v.string(),
   batchId: v.string(),
   withdrawn: v.literal(true),
+})
+
+export const restoreLiveOfferBodySchema = v.optional(
+  v.strictObject({
+    notes: v.optional(v.pipe(v.string(), v.maxLength(500))),
+  })
+)
+
+export const restoreLiveOfferResponseSchema = v.object({
+  offerId: v.string(),
+  offerVersionId: v.string(),
+  batchId: v.string(),
+  restored: v.literal(true),
 })
 
 export const adminReportsQuerySchema = v.object({

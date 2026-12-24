@@ -7,6 +7,7 @@ import {
   CampaignPageNotFoundError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
+  NothingToRestoreError,
   OfferNotFoundError,
   ProductNotFoundError,
   ProductNotResolvedError,
@@ -165,6 +166,7 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof ManifestMismatchError ||
     error instanceof VersionNotAcceptableError ||
     error instanceof NothingToWithdrawError ||
+    error instanceof NothingToRestoreError ||
     error instanceof ProductNotResolvedError ||
     error instanceof AliasConflictError ||
     error instanceof ImageCandidateAlreadyDecidedError ||

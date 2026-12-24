@@ -29,6 +29,7 @@ import {
   reopenExtractionTask,
   rescuePublishTileAdmin,
   rescueSplitPublishTileAdmin,
+  restoreLiveOfferAdmin,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
@@ -98,6 +99,8 @@ import {
   rescueSplitPublishResponseSchema,
   resolveReportBodySchema,
   resolveReportResponseSchema,
+  restoreLiveOfferBodySchema,
+  restoreLiveOfferResponseSchema,
   reviewQueuesQuerySchema,
   reviewQueuesResponseSchema,
   reviewTaskDetailResponseSchema,
@@ -1006,6 +1009,7 @@ export function adminRoutes({
     async (c) => {
       const query = c.req.valid('query')
       const res = await listLiveOffersAdmin(sql, {
+        status: query.status,
         q: query.q,
         storeSourceId: query.storeSourceId,
         hasOpenReports: query.hasOpenReports === 'true',
@@ -1078,6 +1082,44 @@ export function adminRoutes({
       const body = c.req.valid('json')
       try {
         const res = await hideLiveOfferAdmin(sql, {
+          offerId,
+          actor: actorFromAdminSession(c.get('session')),
+          notes: body?.notes,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/offers/:offerId/restore',
+    describeRoute({
+      description:
+        'Post-publish hidden offer restore: atomically commits a 1-item publish publication batch for a withdrawn offer pointer and records an audit event.',
+      responses: {
+        200: {
+          description: 'Hidden offer restored and republished.',
+          content: {
+            'application/json': { schema: resolver(restoreLiveOfferResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid offerId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        409: errorResponse(
+          'Offer has no withdrawn pointer to restore or publication precondition failed.'
+        ),
+      },
+    }),
+    validator('param', offerIdParamSchema, validationHook),
+    validator('json', restoreLiveOfferBodySchema, validationHook),
+    async (c) => {
+      const { offerId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await restoreLiveOfferAdmin(sql, {
           offerId,
           actor: actorFromAdminSession(c.get('session')),
           notes: body?.notes,

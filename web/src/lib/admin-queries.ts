@@ -138,6 +138,14 @@ export type AdminHideLiveOfferResponse = JsonSuccessResponse<
   '/api/admin/offers/{offerId}/hide',
   'post'
 >
+export type AdminRestoreLiveOfferBody = JsonRequestBody<
+  '/api/admin/offers/{offerId}/restore',
+  'post'
+>
+export type AdminRestoreLiveOfferResponse = JsonSuccessResponse<
+  '/api/admin/offers/{offerId}/restore',
+  'post'
+>
 
 export type AdminReportsQuery = NonNullable<QueryParams<'/api/admin/reports', 'get'>>
 export type AdminReportStatusFilter = NonNullable<AdminReportsQuery['status']>
@@ -310,6 +318,7 @@ export function adminCompactQueueQueryOptions(revisionId: string, params?: { lim
 }
 
 export interface AdminLiveOffersParams {
+  status?: 'live' | 'hidden'
   q?: string
   storeSourceId?: string
   hasOpenReports?: boolean
@@ -322,6 +331,7 @@ export function adminLiveOffersQueryKey(params: AdminLiveOffersParams = {}) {
     'admin',
     'live-offers',
     {
+      status: params.status ?? 'live',
       q: params.q ?? '',
       storeSourceId: params.storeSourceId ?? null,
       hasOpenReports: params.hasOpenReports ?? false,
@@ -339,6 +349,7 @@ export function adminLiveOffersQueryOptions(params: AdminLiveOffersParams = {}) 
         method: 'get',
         path: '/api/admin/offers/live',
         query: {
+          status: params.status,
           q: params.q?.trim() ? params.q.trim() : undefined,
           storeSourceId: params.storeSourceId,
           hasOpenReports: params.hasOpenReports ? 'true' : undefined,
@@ -856,6 +867,29 @@ export function useHideLiveOfferMutation() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'revision-page-tiles'] }),
+      ])
+    },
+  })
+}
+
+export function useRestoreLiveOfferMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<AdminRestoreLiveOfferResponse, ApiError, { offerId: string; notes?: string }>({
+    mutationFn: ({ offerId, notes }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/offers/{offerId}/restore',
+        pathParams: { offerId },
+        body: notes?.trim() ? { notes: notes.trim() } : {},
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'held-tiles'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'revision-pages'] }),

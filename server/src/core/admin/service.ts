@@ -108,12 +108,14 @@ import {
 } from '../products'
 import {
   BatchNotFoundError,
+  VersionNotAcceptableError,
   approvePublicationBatchTx,
   commitPublicationBatchTx,
   computePublicationManifestDiff,
   findAcceptedOfferItemsForRevision,
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
+  getOfferPublicationPointer,
   getPublicationBatchById,
   getRevisionPageTiles,
   hasLiveOfferForTile,
@@ -235,6 +237,14 @@ export class OfferNotFoundError extends Error {
 
   constructor(offerId: string) {
     super(`live offer ${offerId} was not found`)
+  }
+}
+
+export class NothingToRestoreError extends Error {
+  readonly name = 'NothingToRestoreError'
+
+  constructor(offerId: string) {
+    super(`offer ${offerId} has no withdrawn pointer to restore`)
   }
 }
 
@@ -5232,6 +5242,7 @@ export async function autoPublishRevisionIdempotent(
 export async function listLiveOffersAdmin(
   sql: AdminSql,
   input: {
+    status?: 'live' | 'hidden'
     q?: string
     storeSourceId?: string
     hasOpenReports?: boolean
@@ -5496,6 +5507,67 @@ export async function hideLiveOfferAdmin(
   )
 
   return { offerId: input.offerId, batchId, withdrawn: true }
+}
+
+/**
+ * Post-publish live offer restore: verifies the offer has a withdrawn pointer
+ * pointing at an accepted offer_version, atomically commits a 1-item publish
+ * publication batch via commitPublicationBatchTx (clearing withdrawn_at via
+ * upsertPublishedPointer), and records an audit event.
+ */
+export async function restoreLiveOfferAdmin(
+  sql: AdminSql,
+  input: { offerId: string; actor: ReviewActor; notes?: string }
+): Promise<{ offerId: string; offerVersionId: string; batchId: string; restored: true }> {
+  let offerVersionId = ''
+  let batchId = ''
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const pointer = await getOfferPublicationPointer(tx2, input.offerId)
+      if (pointer === null || pointer.withdrawnAt === null) {
+        throw new NothingToRestoreError(input.offerId)
+      }
+      if (pointer.offerVersionState !== 'accepted') {
+        throw new VersionNotAcceptableError(
+          input.offerId,
+          `version ${pointer.offerVersionId} is ${pointer.offerVersionState}, not accepted`
+        )
+      }
+      offerVersionId = pointer.offerVersionId
+
+      const newBatchId = newId()
+      const manifest: PublicationItem[] = [
+        { offerId: input.offerId, offerVersionId, action: 'publish' },
+      ]
+      const { manifestHashHex } = await insertPublicationBatch(tx2, {
+        id: newBatchId,
+        manifest,
+      })
+      const approved = await approvePublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        approvedBy: input.actor.userId,
+        expectedVersion: 1,
+      })
+      if (!approved) {
+        throw new BatchVersionConflictError(newBatchId, 1)
+      }
+      const committed = await commitPublicationBatchTx(tx2, {
+        batchId: newBatchId,
+        expectedManifestHashHex: manifestHashHex,
+      })
+      batchId = committed.batchId
+
+      await insertAuditEvent(tx2, {
+        action: 'offer.live_restored',
+        subjectType: 'offer',
+        subjectId: input.offerId,
+        requestId: input.actor.requestId,
+        after: { offerVersionId, batchId, notes: input.notes ?? null },
+      })
+    })
+  )
+
+  return { offerId: input.offerId, offerVersionId, batchId, restored: true }
 }
 
 // ---------------------------------------------------------------------------
