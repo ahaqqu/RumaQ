@@ -18,6 +18,7 @@
 - `scripts/github/` contains scripts used only by GitHub Actions, not for local developer use.
 - Consider to use public trusted library when working with external product (e.g. cloudflare) or commonly used logic (e.g. parsing json, authentication)
 - The plan is intents, direction, and guidelines, not strictly must be followed, you are allowed to be critical, verify, or provide better alternatives. Confirm to me first before deviate from plan.
+- When asking the owner for a decision, use the harness question tool with a self-contained question (one that needs no issue reading) that states the impact on the end user and on development.
 - Never commit and push directly to main branch, always use PR, except I asked it explicitly.
 - Before creating a PR, follow the `pr-creation` skill.
 - When reviewing temporary, one-off, or disposable code/tasks (e.g., export wrappers, benchmark scripts, migration/cleanup helpers), use normal code review instead of Thermos review.
