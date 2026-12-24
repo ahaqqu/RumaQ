@@ -44,6 +44,12 @@ function getJakartaDateParts(date: Date): { year: string; month: string; day: st
   return { year: year ?? '', month: month ?? '', day: day ?? '' }
 }
 
+/** Current WIB calendar day as an ISO date string, e.g. "2026-12-25". */
+function getJakartaToday(): string {
+  const { year, month, day } = getJakartaDateParts(new Date())
+  return `${year}-${month}-${day}`
+}
+
 /**
  * Formats an IDR numeric string or number with locale grouping and no decimals.
  */
@@ -74,18 +80,42 @@ export function formatWibDate(isoDate: string, locale: AppLocale): string {
   }).format(date)
 }
 
-/** Calendar days from the as-of date to the inclusive validity end; null once past. */
+/**
+ * Calendar days from the as-of date to the inclusive validity end; null once past.
+ * The implicit as-of is the WIB calendar day, never the UTC day.
+ */
 export function daysLeftUntil(
   untilInclusive: string,
   asOf: string | null | undefined
 ): number | null {
   const end = Date.parse(`${untilInclusive}T00:00:00Z`)
-  const start = Date.parse(`${asOf ?? new Date().toISOString().slice(0, 10)}T00:00:00Z`)
+  const start = Date.parse(`${asOf ?? getJakartaToday()}T00:00:00Z`)
   if (Number.isNaN(end) || Number.isNaN(start)) {
     return null
   }
   const days = Math.round((end - start) / 86_400_000)
   return days >= 0 ? days : null
+}
+
+export type ExpiryCopyKey = 'home.expiryToday' | 'home.expiryTomorrow' | 'home.daysLeft'
+
+export interface ExpiryCopy {
+  key: ExpiryCopyKey
+  count: number
+}
+
+/**
+ * Maps a day count to the expiry badge copy; the badge component owns the tone.
+ * Never produces "0 hr"-style bare unit copy.
+ */
+export function expiryCopy(daysLeft: number): ExpiryCopy {
+  if (daysLeft <= 0) {
+    return { key: 'home.expiryToday', count: 0 }
+  }
+  if (daysLeft === 1) {
+    return { key: 'home.expiryTomorrow', count: 1 }
+  }
+  return { key: 'home.daysLeft', count: daysLeft }
 }
 
 /**

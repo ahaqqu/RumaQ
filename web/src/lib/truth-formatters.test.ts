@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
   computeShoppingSummary,
+  daysLeftUntil,
+  expiryCopy,
   formatIdr,
   formatPriceClaim,
   formatWibDate,
@@ -10,6 +12,10 @@ import {
 } from './truth-formatters'
 
 describe('truth-formatters', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('formats IDR amounts per locale without decimals', () => {
     expect(formatIdr('34900', 'id')).toBe('34.900')
     expect(formatIdr('34900', 'en')).toBe('34,900')
@@ -32,6 +38,32 @@ describe('truth-formatters', () => {
     expect(formatPriceClaim(2, false, 'Superindo', 'id')).toBe('Superindo')
     expect(formatPriceClaim(2, true, 'Superindo', 'id')).toBe('Termurah dari 2 toko yang tercakup')
     expect(formatPriceClaim(3, true, 'Superindo', 'en')).toBe('Lowest among 3 covered stores')
+  })
+
+  it('counts calendar days to the inclusive validity end and returns null once past', () => {
+    expect(daysLeftUntil('2026-12-24', '2026-12-24')).toBe(0)
+    expect(daysLeftUntil('2026-12-25', '2026-12-24')).toBe(1)
+    expect(daysLeftUntil('2026-12-26', '2026-12-24')).toBe(2)
+    expect(daysLeftUntil('2026-12-30', '2026-12-24')).toBe(6)
+    expect(daysLeftUntil('2026-12-23', '2026-12-24')).toBeNull()
+    expect(daysLeftUntil('not-a-date', '2026-12-24')).toBeNull()
+  })
+
+  it('uses the WIB calendar day as the implicit as-of, never the UTC day', () => {
+    // 00.30 WIB on 25 Dec (17.30Z on 24 Dec): the UTC date is still 24 Dec.
+    vi.setSystemTime(new Date('2026-12-24T17:30:00Z'))
+    expect(daysLeftUntil('2026-12-25', null)).toBe(0)
+    expect(daysLeftUntil('2026-12-24', null)).toBeNull()
+    // 23.30 WIB on 24 Dec (16.30Z): still the 24th in WIB.
+    vi.setSystemTime(new Date('2026-12-24T16:30:00Z'))
+    expect(daysLeftUntil('2026-12-24', null)).toBe(0)
+  })
+
+  it('maps day counts to expiry copy keys', () => {
+    expect(expiryCopy(0)).toEqual({ key: 'home.expiryToday', count: 0 })
+    expect(expiryCopy(1)).toEqual({ key: 'home.expiryTomorrow', count: 1 })
+    expect(expiryCopy(2)).toEqual({ key: 'home.daysLeft', count: 2 })
+    expect(expiryCopy(6)).toEqual({ key: 'home.daysLeft', count: 6 })
   })
 
   it('computes discount percentage only when reference is strictly higher', () => {
