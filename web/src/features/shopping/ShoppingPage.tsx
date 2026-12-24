@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { Copy, FolderPlus, Plus, Store, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { PromosCta } from '../../components/PromosCta'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
@@ -705,12 +705,7 @@ export function ShoppingPage() {
                 {t('shopping.emptyTitle')}
               </h2>
               <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
-              <Link
-                to="/promos"
-                className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
-              >
-                {t('home.seeAllPromos')}
-              </Link>
+              <PromosCta />
             </section>
           ) : (
             <div className="space-y-5">

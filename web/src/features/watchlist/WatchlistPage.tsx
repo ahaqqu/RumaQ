@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { PriceDisplay } from '../../components/PriceDisplay'
+import { PromosCta } from '../../components/PromosCta'
 import { StoreBadge } from '../../components/StoreBadge'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
@@ -873,13 +874,7 @@ export function WatchlistPage() {
             {t('watchlist.emptyTitle')}
           </h2>
           <p className="mt-2 max-w-md text-sm text-ink-2">{t('watchlist.emptyBody')}</p>
-          <Link
-            to="/promos"
-            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            <span>{t('home.seeAllPromos')}</span>
-          </Link>
+          <PromosCta />
         </section>
       ) : (
         <div className="space-y-6">
