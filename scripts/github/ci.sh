@@ -196,8 +196,20 @@ echo "=== CI: server tests ==="
 # The v2 suite on a real PostgreSQL 17 + pgvector + pg_trgm (G1): it fails
 # rather than skips without a database (scripts/test/unit.sh, server case).
 server_verdict=$(scope_gate unit-test-scope.sh server) || exit 1
+web_build_done=false
 case $server_verdict in
-  run) "$ROOT_DIR/scripts/test.sh" unit server ;;
+  run)
+    # The server suite includes a real-dist web test that reads
+    # web/dist/client/sw.js. Build web first so the generated Workbox precache
+    # manifest is checked against the served routes in CI, not only locally
+    # when a developer already has dist.
+    if [ -f "$ROOT_DIR/web/package.json" ]; then
+      echo "=== CI: build web for the server real-dist test ==="
+      bun run --cwd web build
+      web_build_done=true
+    fi
+    "$ROOT_DIR/scripts/test.sh" unit server
+    ;;
   skip) echo "  skip  server tests for this change set" ;;
 esac
 
@@ -207,7 +219,9 @@ if [ -f "$ROOT_DIR/web/package.json" ]; then
   case $web_verdict in
     run)
       "$ROOT_DIR/scripts/test.sh" unit web
-      bun run --cwd web build
+      if [ "$web_build_done" != true ]; then
+        bun run --cwd web build
+      fi
       ;;
     skip) echo "  skip  web tests for this change set" ;;
   esac
