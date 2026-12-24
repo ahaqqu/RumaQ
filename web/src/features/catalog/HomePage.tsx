@@ -22,7 +22,6 @@ import {
   computeOfferDiscountPercent,
   formatWibDate,
   formatWibDateRange,
-  formatWibDayMonth,
   daysLeftUntil,
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
@@ -117,7 +116,7 @@ function SectionHeading({
 }
 
 export interface HomePageProps {
-  search?: { from?: string; to?: string }
+  search?: { date?: string }
 }
 
 /**
@@ -131,30 +130,23 @@ export function HomePage({ search = {} }: HomePageProps) {
   const { regionId, activeFixture, uncheckedShoppingCount } = useAppShell()
   const navigate = useNavigate()
   const isClient = useIsClient()
-  const [rangeModalOpen, setRangeModalOpen] = useState(false)
+  const [dateModalOpen, setDateModalOpen] = useState(false)
 
-  const selectRange = (range: { from?: string; to?: string }) => {
+  const selectDate = (date?: string) => {
     void navigate({
       to: '/',
-      search: range.from ? { from: range.from, ...(range.to ? { to: range.to } : {}) } : {},
+      search: date ? { date } : {},
     })
   }
 
-  const rangeFrom = search.from
-  const rangeTo = search.to
-  const rangeLabel =
-    rangeFrom === undefined && rangeTo === undefined
-      ? t('promos.allActiveDates')
-      : rangeFrom !== undefined && rangeTo !== undefined && rangeTo !== rangeFrom
-        ? `${formatWibDayMonth(rangeFrom, locale)} – ${formatWibDayMonth(rangeTo, locale)}`
-        : formatWibDate((rangeFrom ?? rangeTo) as string, locale)
+  const dateLabel = search.date ? formatWibDate(search.date, locale) : t('promos.allActiveDates')
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
     staleTime: activeFixture ? 0 : 60_000,
   })
   const homeQuery = useQuery({
-    ...publicHomeQueryOptions({ regionId, asOf: rangeTo ?? rangeFrom }),
+    ...publicHomeQueryOptions({ regionId, asOf: search.date }),
     staleTime: activeFixture ? 0 : 30_000,
   })
 
@@ -229,17 +221,17 @@ export function HomePage({ search = {} }: HomePageProps) {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setRangeModalOpen(true)}
+              onClick={() => setDateModalOpen(true)}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
             >
               <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-              <span>{rangeLabel}</span>
+              <span>{dateLabel}</span>
               <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
             </button>
-            {rangeFrom !== undefined || rangeTo !== undefined ? (
+            {search.date !== undefined ? (
               <button
                 type="button"
-                onClick={() => selectRange({})}
+                onClick={() => selectDate(undefined)}
                 aria-label={t('promos.allActiveDates')}
                 className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-ink-muted-dark transition-colors hover:text-white"
               >
@@ -267,6 +259,7 @@ export function HomePage({ search = {} }: HomePageProps) {
           <div className="mt-3.5 flex flex-wrap gap-2">
             <Link
               to="/promos"
+              search={search.date ? { date: search.date } : {}}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-berry px-3 text-[11.5px] font-extrabold text-white transition-colors hover:bg-berry-hi"
             >
               <Tag className="h-3.5 w-3.5" aria-hidden="true" />
@@ -363,7 +356,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 action={
                   <Link
                     to="/promos"
-                    search={{ sort: 'newest' }}
+                    search={{ sort: 'newest', ...(search.date ? { date: search.date } : {}) }}
                     className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-berry hover:underline"
                   >
                     {t('home.seeAll')}
@@ -505,12 +498,11 @@ export function HomePage({ search = {} }: HomePageProps) {
       ) : null}
 
       <DatePickerModal
-        open={rangeModalOpen}
-        rangeMode
-        selectedRange={{ from: rangeFrom, to: rangeTo }}
+        open={dateModalOpen}
+        selectedDate={search.date}
         referenceDate={homeQuery.data?.scope.asOf}
-        onSelectRange={selectRange}
-        onClose={() => setRangeModalOpen(false)}
+        onSelectDate={selectDate}
+        onClose={() => setDateModalOpen(false)}
       />
     </div>
   )
