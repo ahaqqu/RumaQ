@@ -217,6 +217,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       { method: 'GET', path: `/api/admin/review/revisions/${randomUuid}/compact-queue` },
       { method: 'POST', path: `/api/admin/review/revisions/${randomUuid}/batch-approve` },
       { method: 'PATCH', path: `/api/admin/products/${randomUuid}` },
+      { method: 'POST', path: `/api/admin/offers/${randomUuid}/restore` },
     ]
 
     // 1. Unauthenticated -> 401 + no-store
@@ -3372,6 +3373,166 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
 
     const currentAfterHide = await listCurrentOffers(db.app, { asOf: '2026-12-05' })
     expect(currentAfterHide.rows.some((r) => r.offerId === t1.offerId)).toBe(false)
+
+    // Default (omitted) and status=live exclude hidden t1 and include live t2 with withdrawnAt: null
+    const liveDefaultRes = await app.request(
+      `${ORIGIN}/api/admin/offers/live?q=${encodeURIComponent(tag)}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(liveDefaultRes.status).toBe(200)
+    const liveDefaultBody = (await liveDefaultRes.json()) as {
+      items: Array<{ offerId: string; withdrawnAt: string | null }>
+    }
+    expect(liveDefaultBody.items.some((r) => r.offerId === t1.offerId)).toBe(false)
+    const liveT2Default = liveDefaultBody.items.find((r) => r.offerId === t2.offerId)
+    expect(liveT2Default).toBeDefined()
+    expect(liveT2Default!.withdrawnAt).toBeNull()
+
+    const liveExplicitRes = await app.request(
+      `${ORIGIN}/api/admin/offers/live?status=live&q=${encodeURIComponent(tag)}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(liveExplicitRes.status).toBe(200)
+    const liveExplicitBody = (await liveExplicitRes.json()) as {
+      items: Array<{ offerId: string; withdrawnAt: string | null }>
+    }
+    expect(liveExplicitBody.items.some((r) => r.offerId === t1.offerId)).toBe(false)
+    expect(liveExplicitBody.items.some((r) => r.offerId === t2.offerId)).toBe(true)
+
+    // status=hidden returns hidden t1 with non-null withdrawnAt and excludes live t2
+    const hiddenListRes = await app.request(
+      `${ORIGIN}/api/admin/offers/live?status=hidden&q=${encodeURIComponent(tag)}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(hiddenListRes.status).toBe(200)
+    const hiddenListBody = (await hiddenListRes.json()) as {
+      items: Array<{ offerId: string; withdrawnAt: string | null }>
+    }
+    expect(hiddenListBody.items.some((r) => r.offerId === t2.offerId)).toBe(false)
+    const hiddenT1 = hiddenListBody.items.find((r) => r.offerId === t1.offerId)
+    expect(hiddenT1).toBeDefined()
+    expect(hiddenT1!.withdrawnAt).not.toBeNull()
+
+    // Restoring already-live or missing offer returns 409
+    const restoreLiveRes = await app.request(`${ORIGIN}/api/admin/offers/${t2.offerId}/restore`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({}),
+    })
+    expect(restoreLiveRes.status).toBe(409)
+
+    const restoreMissingRes = await app.request(`${ORIGIN}/api/admin/offers/${newId()}/restore`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({}),
+    })
+    expect(restoreMissingRes.status).toBe(409)
+
+    // Capture public /api/v1/offers ETag before restore
+    const publicBeforeRes = await app.request(
+      `${ORIGIN}/api/v1/offers?q=${encodeURIComponent(tag)}&asOf=2026-12-05`
+    )
+    expect(publicBeforeRes.status).toBe(200)
+    const etagBefore = publicBeforeRes.headers.get('etag')
+    expect(etagBefore).toBeTruthy()
+    const publicBeforeBody = (await publicBeforeRes.json()) as {
+      items: Array<{ offerId: string }>
+    }
+    expect(publicBeforeBody.items.some((r) => r.offerId === t1.offerId)).toBe(false)
+
+    // Concurrent restore hidden offer t1: hold app.offers lock briefly so both requests enter
+    // lockOfferPublicationPointerForUpdate together; expect exactly one 200 and one 409.
+    let markRestoreLocked!: () => void
+    const restoreLockedReady = new Promise<void>((resolve) => {
+      markRestoreLocked = resolve
+    })
+    let releaseRestoreLock!: () => void
+    const canReleaseRestoreLock = new Promise<void>((resolve) => {
+      releaseRestoreLock = resolve
+    })
+    const holdOfferLockTx = db.app.begin(async (tx) => {
+      await tx`select id from app.offers where id = ${t1.offerId}::uuid for update`
+      markRestoreLocked()
+      await canReleaseRestoreLock
+    })
+    await restoreLockedReady
+    const concurrentRestorePromise = Promise.all([
+      app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ notes: 'Restocked' }),
+      }),
+      app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ notes: 'Restocked' }),
+      }),
+    ])
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    releaseRestoreLock()
+    await holdOfferLockTx
+    const [restoreA, restoreB] = await concurrentRestorePromise
+    const restoreStatuses = [restoreA.status, restoreB.status].sort((a, b) => a - b)
+    expect(restoreStatuses).toEqual([200, 409])
+    const restoreRes = restoreA.status === 200 ? restoreA : restoreB
+    const restoreBody = (await restoreRes.json()) as {
+      offerId: string
+      offerVersionId: string
+      batchId: string
+      restored: boolean
+    }
+    expect(restoreBody.offerId).toBe(t1.offerId)
+    expect(restoreBody.offerVersionId).toBe(editBody.offerVersionId)
+    expect(restoreBody.restored).toBe(true)
+
+    // Pointer cleared, offer visible again on /api/v1/offers, ETag rotated
+    const [ptrAfterRestore] = await db.readonly`
+      select withdrawn_at, withdrawn_by_batch_id, published_by_batch_id
+      from app.published_current
+      where offer_id = ${t1.offerId}::uuid`
+    expect((ptrAfterRestore as { withdrawn_at: Date | null }).withdrawn_at).toBeNull()
+    expect(
+      (ptrAfterRestore as { withdrawn_by_batch_id: string | null }).withdrawn_by_batch_id
+    ).toBeNull()
+    expect((ptrAfterRestore as { published_by_batch_id: string }).published_by_batch_id).toBe(
+      restoreBody.batchId
+    )
+
+    const publicAfterRes = await app.request(
+      `${ORIGIN}/api/v1/offers?q=${encodeURIComponent(tag)}&asOf=2026-12-05`
+    )
+    expect(publicAfterRes.status).toBe(200)
+    const etagAfter = publicAfterRes.headers.get('etag')
+    expect(etagAfter).toBeTruthy()
+    expect(etagAfter).not.toBe(etagBefore)
+    const publicAfterBody = (await publicAfterRes.json()) as {
+      items: Array<{ offerId: string }>
+    }
+    expect(publicAfterBody.items.some((r) => r.offerId === t1.offerId)).toBe(true)
+
+    // Audit event recorded
+    const auditRows = await db.app`
+      select action, after from private.audit_events
+      where subject_id = ${t1.offerId}::uuid and action = 'offer.live_restored'`
+    expect(auditRows.length).toBe(1)
+
+    // Restoring again returns 409, and hidden list no longer includes t1
+    const doubleRestoreRes = await app.request(`${ORIGIN}/api/admin/offers/${t1.offerId}/restore`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({}),
+    })
+    expect(doubleRestoreRes.status).toBe(409)
+
+    const hiddenAfterRestoreRes = await app.request(
+      `${ORIGIN}/api/admin/offers/live?status=hidden&q=${encodeURIComponent(tag)}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(hiddenAfterRestoreRes.status).toBe(200)
+    const hiddenAfterRestoreBody = (await hiddenAfterRestoreRes.json()) as {
+      items: Array<{ offerId: string }>
+    }
+    expect(hiddenAfterRestoreBody.items.some((r) => r.offerId === t1.offerId)).toBe(false)
 
     // Concurrent live edit conflict: lock t2's live offer_version, supersede it while PATCH waits,
     // and assert PATCH fails cleanly with HTTP 409 version_conflict (not 500 / 23505).

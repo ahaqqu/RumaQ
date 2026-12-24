@@ -2918,6 +2918,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
                   openReportCount: 2,
                   version: 1,
                   decidedAt: '2026-12-12T00:00:00.000Z',
+                  withdrawnAt: null,
                 },
               ],
               total: 1,
@@ -3050,6 +3051,174 @@ describe('LiveAdminReviewPage (P5-5)', () => {
         body: { status: 'resolved' },
       })
     )
+  })
+
+  it('supports Disembunyikan toggle and 1-click restore with error & success feedback (#989)', async () => {
+    const LIVE_OFFER = '01930000-0000-7000-8000-000000009501'
+    const HIDDEN_OFFER = '01930000-0000-7000-8000-000000009502'
+    const captured: Array<{ method: string; url: string; body?: unknown }> = []
+    let restoreReturns409 = true
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = (init?.method ?? 'GET').toUpperCase()
+
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'admin-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(JSON.stringify(makeBaseQueues()), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/review/tasks/')) {
+          const id = url.split('/').pop()!
+          return new Response(JSON.stringify(makeTaskDetail(id)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.startsWith('/api/admin/offers/live')) {
+          captured.push({ method, url })
+          const isHidden = url.includes('status=hidden')
+          return new Response(
+            JSON.stringify({
+              items: isHidden
+                ? [
+                    {
+                      offerId: HIDDEN_OFFER,
+                      offerVersionId: '01930000-0000-7000-8000-000000003201',
+                      publishedByBatchId: BATCH_ID,
+                      campaignId: '01930000-0000-7000-8000-000000000401',
+                      campaignRevisionId: REV_ID,
+                      campaignTitle: 'Katalog Mingguan Superindo',
+                      storeSourceId: '01930000-0000-7000-8000-000000000301',
+                      storeName: 'Superindo',
+                      retailerName: 'Superindo',
+                      productId: PROD_EXISTING_ID,
+                      productName: 'Kecap Manis',
+                      productBrand: 'Bango',
+                      productSizeLabel: '520 ml',
+                      productCategorySlug: 'bumbu',
+                      validFrom: '2026-12-10',
+                      validUntilInclusive: '2026-12-16',
+                      memberRequired: false,
+                      pwpMinSpendIdr: null,
+                      promoLabels: [],
+                      paymentOrChannelCondition: null,
+                      regionalNote: null,
+                      referenceBasis: null,
+                      referenceAmount: null,
+                      prices: [{ basis: 'shelf', amount: 22900, perUnitBasis: null }],
+                      openReportCount: 0,
+                      version: 1,
+                      decidedAt: '2026-12-12T00:00:00.000Z',
+                      withdrawnAt: '2026-12-13T05:30:00.000Z',
+                    },
+                  ]
+                : [
+                    {
+                      offerId: LIVE_OFFER,
+                      offerVersionId: '01930000-0000-7000-8000-000000003101',
+                      publishedByBatchId: BATCH_ID,
+                      campaignId: '01930000-0000-7000-8000-000000000401',
+                      campaignRevisionId: REV_ID,
+                      campaignTitle: 'Katalog Mingguan Superindo',
+                      storeSourceId: '01930000-0000-7000-8000-000000000301',
+                      storeName: 'Superindo',
+                      retailerName: 'Superindo',
+                      productId: PROD_EXISTING_ID,
+                      productName: 'Minyak Goreng Pouch',
+                      productBrand: 'Sania',
+                      productSizeLabel: '2 L',
+                      productCategorySlug: 'minyak-goreng',
+                      validFrom: '2026-12-10',
+                      validUntilInclusive: '2026-12-16',
+                      memberRequired: false,
+                      pwpMinSpendIdr: null,
+                      promoLabels: [],
+                      paymentOrChannelCondition: null,
+                      regionalNote: null,
+                      referenceBasis: null,
+                      referenceAmount: null,
+                      prices: [{ basis: 'shelf', amount: 34900, perUnitBasis: null }],
+                      openReportCount: 0,
+                      version: 1,
+                      decidedAt: '2026-12-12T00:00:00.000Z',
+                      withdrawnAt: null,
+                    },
+                  ],
+              total: 1,
+              page: 1,
+              limit: 20,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/offers/${HIDDEN_OFFER}/restore` && method === 'POST') {
+          captured.push({ method, url, body: JSON.parse(String(init?.body ?? '{}')) })
+          if (restoreReturns409) {
+            return new Response(JSON.stringify({ error: 'conflict', message: 'Already live' }), {
+              status: 409,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(
+            JSON.stringify({
+              offerId: HIDDEN_OFFER,
+              offerVersionId: '01930000-0000-7000-8000-000000003201',
+              batchId: BATCH_ID,
+              restored: true,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/reports')) {
+          return new Response(JSON.stringify({ items: [], total: 0, page: 1, limit: 20 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin()
+
+    fireEvent.click(await screen.findByTestId('admin-mode-tab-live'))
+    expect(await screen.findByTestId(`live-offer-row-${LIVE_OFFER}`)).toBeInTheDocument()
+
+    // Switch to Disembunyikan tab
+    fireEvent.click(screen.getByTestId('live-offers-status-hidden'))
+    expect(await screen.findByTestId(`live-offer-row-${HIDDEN_OFFER}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`hidden-offer-withdrawn-at-${HIDDEN_OFFER}`)).toBeInTheDocument()
+    expect(captured.some((c) => c.url.includes('status=hidden'))).toBe(true)
+
+    const restoreBtn = screen.getByTestId(`restore-offer-btn-${HIDDEN_OFFER}`)
+    expect(restoreBtn).toHaveTextContent('Tampilkan kembali')
+
+    // Error handling (409)
+    restoreReturns409 = true
+    fireEvent.click(restoreBtn)
+    expect(await screen.findByTestId('live-offers-restore-error')).toHaveTextContent('409')
+
+    // Success flow
+    restoreReturns409 = false
+    fireEvent.click(restoreBtn)
+    expect(await screen.findByTestId('live-offers-notice')).toHaveTextContent(
+      'Promo berhasil ditampilkan kembali.'
+    )
+    expect(captured).toContainEqual({
+      method: 'POST',
+      url: `/api/admin/offers/${HIDDEN_OFFER}/restore`,
+      body: {},
+    })
   })
 
   it('supports Ditahan tab filters, Edit & Terbitkan (409 + success), Pisah & Terbitkan, and Peta Brosur clickable map (#964)', async () => {
@@ -3305,6 +3474,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
                       openReportCount: 0,
                       version: 1,
                       decidedAt: '2026-12-12T00:00:00.000Z',
+                      withdrawnAt: null,
                     },
                   ],
                   heldDetail: null,

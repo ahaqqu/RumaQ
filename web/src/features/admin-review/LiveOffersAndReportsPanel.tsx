@@ -1,6 +1,16 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, Check, EyeOff, Flag, Pencil, RefreshCw, Search, X } from 'lucide-react'
+import {
+  AlertCircle,
+  Check,
+  EyeOff,
+  Flag,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
@@ -11,6 +21,7 @@ import {
   useHideLiveOfferMutation,
   usePatchLiveOfferMutation,
   useResolveReportMutation,
+  useRestoreLiveOfferMutation,
   type AdminPatchLiveOfferBody,
   type AdminReportStatusFilter,
 } from '../../lib/admin-queries'
@@ -92,11 +103,13 @@ export function LiveOffersAndReportsPanel() {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
 
   // Live offers state
+  const [offerStatus, setOfferStatus] = useState<'live' | 'hidden'>('live')
   const [offerSearchInput, setOfferSearchInput] = useState('')
   const [offerSearchQuery, setOfferSearchQuery] = useState('')
   const [onlyReported, setOnlyReported] = useState(false)
   const [offersPage, setOffersPage] = useState(1)
   const [liveNotice, setLiveNotice] = useState<string | null>(null)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
 
   // Edit modal state
   const [editTarget, setEditTarget] = useState<EditableLiveOffer | null>(null)
@@ -111,6 +124,7 @@ export function LiveOffersAndReportsPanel() {
 
   const liveOffersQuery = useQuery(
     adminLiveOffersQueryOptions({
+      status: offerStatus,
       q: offerSearchQuery,
       hasOpenReports: onlyReported || undefined,
       page: offersPage,
@@ -127,6 +141,31 @@ export function LiveOffersAndReportsPanel() {
   )
 
   const resolveReportMutation = useResolveReportMutation()
+  const restoreOfferMutation = useRestoreLiveOfferMutation()
+
+  const handleStatusChange = (next: 'live' | 'hidden') => {
+    if (next === offerStatus) return
+    setOfferStatus(next)
+    setOffersPage(1)
+    setLiveNotice(null)
+    setRestoreError(null)
+  }
+
+  const handleRestoreOffer = async (offerId: string) => {
+    setLiveNotice(null)
+    setRestoreError(null)
+    try {
+      await restoreOfferMutation.mutateAsync({ offerId })
+      setLiveNotice(t('admin.liveOffersRestoreSuccess'))
+    } catch (error) {
+      const apiErr = error as { status?: number; message?: string }
+      if (apiErr.status === 409) {
+        setRestoreError(t('admin.liveOffersRestoreConflict'))
+      } else {
+        setRestoreError(apiErr.message || t('admin.liveOffersRestoreConflict'))
+      }
+    }
+  }
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -180,6 +219,40 @@ export function LiveOffersAndReportsPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label={t('admin.liveOffersStatusFilterLabel')}
+              data-testid="live-offers-status-toggle"
+              className="inline-flex rounded-xl border border-line-control bg-surface-2 p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="live-offers-status-live"
+                aria-pressed={offerStatus === 'live'}
+                onClick={() => handleStatusChange('live')}
+                className={`min-h-[44px] rounded-[10px] px-3.5 text-xs font-bold transition-colors ${
+                  offerStatus === 'live'
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {t('admin.liveOffersTabLive')}
+              </button>
+              <button
+                type="button"
+                data-testid="live-offers-status-hidden"
+                aria-pressed={offerStatus === 'hidden'}
+                onClick={() => handleStatusChange('hidden')}
+                className={`min-h-[44px] rounded-[10px] px-3.5 text-xs font-bold transition-colors ${
+                  offerStatus === 'hidden'
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {t('admin.liveOffersTabHidden')}
+              </button>
+            </div>
+
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
               <label className="relative">
                 <span className="sr-only">{t('admin.liveOffersSearchLabel')}</span>
@@ -252,6 +325,16 @@ export function LiveOffersAndReportsPanel() {
           </p>
         ) : null}
 
+        {restoreError ? (
+          <p
+            role="alert"
+            data-testid="live-offers-restore-error"
+            className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+          >
+            {restoreError}
+          </p>
+        ) : null}
+
         {liveOffersQuery.isPending ? (
           <StatePanel state="loading" skeletonCount={3} />
         ) : liveOffersQuery.isError ? (
@@ -261,7 +344,9 @@ export function LiveOffersAndReportsPanel() {
           />
         ) : liveItems.length === 0 ? (
           <div className="rounded-xl border border-line bg-surface-2/60 p-6 text-center text-sm font-semibold text-ink-2">
-            {t('admin.liveOffersEmpty')}
+            {offerStatus === 'hidden'
+              ? t('admin.liveOffersHiddenEmpty')
+              : t('admin.liveOffersEmpty')}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -270,7 +355,11 @@ export function LiveOffersAndReportsPanel() {
                 <tr className="border-b border-line text-[11px] font-extrabold uppercase tracking-wide text-ink-3">
                   <th className="py-2.5 pr-3">{t('admin.liveOffersColProduct')}</th>
                   <th className="px-3 py-2.5">{t('admin.liveOffersColPrice')}</th>
-                  <th className="px-3 py-2.5">{t('admin.liveOffersColValidity')}</th>
+                  <th className="px-3 py-2.5">
+                    {offerStatus === 'hidden'
+                      ? t('admin.liveOffersColWithdrawnAt')
+                      : t('admin.liveOffersColValidity')}
+                  </th>
                   <th className="px-3 py-2.5">{t('admin.liveOffersColReports')}</th>
                   <th className="py-2.5 pl-3 text-right">{t('admin.liveOffersColActions')}</th>
                 </tr>
@@ -279,6 +368,9 @@ export function LiveOffersAndReportsPanel() {
                 {liveItems.map((offer) => {
                   const shelf = offer.prices.find((p) => p.basis === 'shelf')
                   const member = offer.prices.find((p) => p.basis === 'member')
+                  const productLabel =
+                    [offer.productBrand, offer.productName].filter(Boolean).join(' ') ||
+                    offer.offerId.slice(0, 8)
                   return (
                     <tr
                       key={offer.offerId}
@@ -331,9 +423,22 @@ export function LiveOffersAndReportsPanel() {
                         </div>
                       </td>
                       <td className="px-3 py-3 font-semibold text-ink-2">
-                        {offer.validFrom && offer.validUntilInclusive
-                          ? formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale)
-                          : '—'}
+                        {offerStatus === 'hidden' ? (
+                          offer.withdrawnAt ? (
+                            <time
+                              dateTime={offer.withdrawnAt}
+                              data-testid={`hidden-offer-withdrawn-at-${offer.offerId}`}
+                            >
+                              {formatWibDateTime(offer.withdrawnAt, locale)}
+                            </time>
+                          ) : (
+                            '—'
+                          )
+                        ) : offer.validFrom && offer.validUntilInclusive ? (
+                          formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale)
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-3 py-3">
                         {offer.openReportCount > 0 ? (
@@ -351,24 +456,40 @@ export function LiveOffersAndReportsPanel() {
                       </td>
                       <td className="py-3 pl-3">
                         <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            data-testid={`live-offer-edit-${offer.offerId}`}
-                            onClick={() => openEditModal(offer)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2"
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{t('admin.liveOffersEditButton')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`live-offer-hide-${offer.offerId}`}
-                            onClick={() => openHideModal(offer)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-bold text-danger hover:bg-danger-soft/80"
-                          >
-                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{t('admin.liveOffersHideButton')}</span>
-                          </button>
+                          {offerStatus === 'hidden' ? (
+                            <button
+                              type="button"
+                              data-testid={`restore-offer-btn-${offer.offerId}`}
+                              disabled={restoreOfferMutation.isPending}
+                              aria-label={t('admin.liveOffersRestoreAria', { name: productLabel })}
+                              onClick={() => void handleRestoreOffer(offer.offerId)}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald px-3.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{t('admin.liveOffersRestoreButton')}</span>
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                data-testid={`live-offer-edit-${offer.offerId}`}
+                                onClick={() => openEditModal(offer)}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t('admin.liveOffersEditButton')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`live-offer-hide-${offer.offerId}`}
+                                onClick={() => openHideModal(offer)}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-bold text-danger hover:bg-danger-soft/80"
+                              >
+                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t('admin.liveOffersHideButton')}</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

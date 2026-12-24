@@ -9,6 +9,7 @@ export {
   CampaignPageNotFoundError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
+  NothingToRestoreError,
   OfferNotFoundError,
   ProductNotFoundError,
   ProductNotResolvedError,
@@ -41,6 +42,7 @@ export {
   reopenExtractionTask,
   rescuePublishTileAdmin,
   rescueSplitPublishTileAdmin,
+  restoreLiveOfferAdmin,
 } from './service'
 export type {
   AcceptTileEdits,

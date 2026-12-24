@@ -2501,6 +2501,57 @@ export async function getLiveOfferPointer(
   }
 }
 
+export interface OfferPublicationPointer {
+  offerId: string
+  offerVersionId: string
+  publishedByBatchId: string
+  withdrawnAt: Date | null
+  offerVersionState: string
+}
+
+export async function getOfferPublicationPointer(
+  sql: PublicationSqlOrTx,
+  offerId: string
+): Promise<OfferPublicationPointer | null> {
+  const rows = await sql`
+    select
+      pc.offer_id,
+      pc.offer_version_id,
+      pc.published_by_batch_id,
+      pc.withdrawn_at,
+      ov.state::text as offer_version_state
+    from app.published_current pc
+    join app.offer_versions ov on ov.id = pc.offer_version_id
+    where pc.offer_id = ${offerId}::uuid`
+  const r = rows[0] as
+    | {
+        offer_id: string
+        offer_version_id: string
+        published_by_batch_id: string
+        withdrawn_at: Date | null
+        offer_version_state: string
+      }
+    | undefined
+  if (!r) return null
+  return {
+    offerId: r.offer_id,
+    offerVersionId: r.offer_version_id,
+    publishedByBatchId: r.published_by_batch_id,
+    withdrawnAt: r.withdrawn_at ? new Date(r.withdrawn_at) : null,
+    offerVersionState: r.offer_version_state,
+  }
+}
+
+export async function lockOfferPublicationPointerForUpdate(
+  tx: PublicationTx,
+  offerId: string
+): Promise<OfferPublicationPointer | null> {
+  // Preserve commitPublicationBatchTx's canonical lock order (app.offers -> app.published_current)
+  // so concurrent restores/edits/withdrawals serialize cleanly with zero deadlock risk.
+  await lockPublicationTargets(tx, [offerId])
+  return getOfferPublicationPointer(tx, offerId)
+}
+
 export interface AdminLiveOfferRow {
   offerId: string
   offerVersionId: string
@@ -2529,11 +2580,13 @@ export interface AdminLiveOfferRow {
   openReportCount: number
   version: number
   decidedAt: string | null
+  withdrawnAt: string | null
 }
 
 export async function listLiveOffersForAdmin(
   sql: PublicationSqlOrTx,
   input: {
+    status?: 'live' | 'hidden'
     q?: string
     storeSourceId?: string
     hasOpenReports?: boolean
@@ -2541,6 +2594,7 @@ export async function listLiveOffersForAdmin(
     limit?: number
   }
 ): Promise<{ items: AdminLiveOfferRow[]; total: number; page: number; limit: number }> {
+  const status = input.status ?? 'live'
   const limit = Math.max(1, Math.min(100, input.limit ?? 50))
   const page = Math.max(1, input.page ?? 1)
   const offset = (page - 1) * limit
@@ -2554,6 +2608,12 @@ export async function listLiveOffersForAdmin(
     input.hasOpenReports === true
       ? sql`and exists (select 1 from app.offer_issue_reports r where r.offer_id = pc.offer_id and r.status = 'open')`
       : sql``
+  const withdrawnFilter =
+    status === 'hidden' ? sql`pc.withdrawn_at is not null` : sql`pc.withdrawn_at is null`
+  const orderByClause =
+    status === 'hidden'
+      ? sql`pc.withdrawn_at desc, pc.offer_id asc`
+      : sql`open_report_count desc, coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc`
 
   const [countRows, rows] = await Promise.all([
     sql`
@@ -2563,7 +2623,7 @@ export async function listLiveOffersForAdmin(
       join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
       join app.campaigns c on c.id = cr.campaign_id
       left join app.products p on p.id = ov.product_id
-      where pc.withdrawn_at is null
+      where ${withdrawnFilter}
         and ov.state = 'accepted'
         and (${input.storeSourceId ?? null}::uuid is null or c.store_source_id = ${input.storeSourceId ?? null}::uuid)
         ${openReportFilter}
@@ -2573,6 +2633,7 @@ export async function listLiveOffersForAdmin(
         pc.offer_id,
         pc.offer_version_id,
         pc.published_by_batch_id,
+        pc.withdrawn_at,
         c.id as campaign_id,
         ov.campaign_revision_id,
         coalesce(cr.title, c.source_campaign_ref) as campaign_title,
@@ -2622,12 +2683,12 @@ export async function listLiveOffersForAdmin(
       join app.store_sources ss on ss.id = c.store_source_id
       join app.retailers ret on ret.id = ss.retailer_id
       left join app.products p on p.id = ov.product_id
-      where pc.withdrawn_at is null
+      where ${withdrawnFilter}
         and ov.state = 'accepted'
         and (${input.storeSourceId ?? null}::uuid is null or c.store_source_id = ${input.storeSourceId ?? null}::uuid)
         ${openReportFilter}
         ${searchCond}
-      order by open_report_count desc, coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc
+      order by ${orderByClause}
       limit ${limit}::int
       offset ${offset}::int`,
   ])
@@ -2638,6 +2699,7 @@ export async function listLiveOffersForAdmin(
       offer_id: string
       offer_version_id: string
       published_by_batch_id: string
+      withdrawn_at: Date | null
       campaign_id: string
       campaign_revision_id: string
       campaign_title: string
@@ -2699,6 +2761,7 @@ export async function listLiveOffersForAdmin(
       openReportCount: Number(r.open_report_count),
       version: Number(r.version),
       decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+      withdrawnAt: r.withdrawn_at ? new Date(r.withdrawn_at).toISOString() : null,
     }
   })
 
@@ -3478,6 +3541,7 @@ export async function getRevisionPageTiles(
         openReportCount: Number(r.open_report_count),
         version: Number(r.version),
         decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+        withdrawnAt: null,
       })
       liveByTile.set(r.source_tile_id, list)
     }
