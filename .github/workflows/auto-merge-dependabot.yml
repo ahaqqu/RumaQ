@@ -5,12 +5,22 @@ on:
     branches: [main]
 
 permissions:
+  actions: write
   pull-requests: write
   contents: write
+
+# One waiter per PR: a new pull_request_target event for the same PR replaces
+# the older run instead of leaving two waiters that could both dispatch the
+# post-merge workflow. Keyed on the PR number because github.ref is the base
+# branch on pull_request_target and would serialize every Dependabot PR.
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'ahaqqu/RumaQ'
     steps:
       # Alert lookup is on only while DEPENDABOT_ALERT_LOOKUP_TOKEN is set: the action
@@ -32,8 +42,103 @@ jobs:
       # The main ruleset requires the `ci` check and zero approvals, so auto-merge
       # queues the squash merge and waits for CI without approving the PR.
       - name: Enable auto-merge
+        id: enable
         if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.ghsa-id != ''
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub's built-in auto-merge performs the merge with this workflow's
+      # GITHUB_TOKEN. Events created by that token are suppressed by GitHub's
+      # recursion-prevention rule, so the push to main after a bot merge did
+      # not start Deploy production. workflow_dispatch is the documented
+      # exception to that suppression, so dispatch it after the merge with
+      # the same token (no PAT/App secret).
+      #
+      # Deploy production treats a workflow_dispatch as base=0000... in
+      # needs-deploy.sh and therefore always deploys. A blind dispatch after
+      # an actions-only bot merge would deploy where the merge push would
+      # have skipped, so mirror needs-deploy.sh's NO_DEPLOY_PATHSPECS and
+      # skip dispatch when every changed PR file is excluded. No `confirm`
+      # input is passed: the v2 VPS job stays manual.
+      - name: Wait for merge and dispatch Deploy production
+        if: steps.enable.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          # Bounded wait for the queued auto-merge: 30 minutes. A PR closed
+          # without merging exits 0 with nothing to dispatch.
+          deadline=$((SECONDS + 1800))
+          while true; do
+            if state=$(gh pr view "$PR_URL" --json state --jq .state); then
+              case "$state" in
+                MERGED) break ;;
+                CLOSED)
+                  echo "PR closed without merge; skipping dispatch."
+                  exit 0
+                  ;;
+              esac
+            else
+              echo "::warning::Could not read PR state; retrying."
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Timed out after 30 minutes waiting for PR to merge (last state: ${state:-unknown})."
+              exit 1
+            fi
+            sleep 30
+          done
+
+          # Same exclusions as scripts/github/needs-deploy.sh:
+          # NO_DEPLOY_PATHSPECS=('*.md' 'docs' '.agents' '.github' 'LICENSE'
+          # '.gitignore' '.gitattributes' 'server' 'web'). A git pathspec names
+          # a directory and everything under it, and --no-renames there checks
+          # both ends of a rename, which previous_filename mirrors here.
+          is_excluded() {
+            case "$1" in
+              *.md|docs|docs/*|.agents|.agents/*|.github|.github/*|LICENSE|.gitignore|.gitattributes|server|server/*|web|web/*)
+                return 0
+                ;;
+            esac
+            return 1
+          }
+
+          # Read-only listing; retry transient API failures rather than
+          # deciding the path gate on unknown data.
+          files_ok=false
+          for attempt in 1 2 3; do
+            if files=$(gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)'); then
+              files_ok=true
+              break
+            fi
+            echo "::warning::Could not list changed files (attempt ${attempt}); retrying."
+            sleep 10
+          done
+          if [ "$files_ok" != true ]; then
+            echo "::error::Could not list changed files for PR #${PR_NUMBER}; cannot apply the push path gate."
+            exit 1
+          fi
+
+          needs_dispatch=false
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            if ! is_excluded "$path"; then
+              needs_dispatch=true
+              break
+            fi
+          done <<< "$files"
+
+          if [ "$needs_dispatch" = false ]; then
+            echo "Every changed file is excluded by the push path gate; skipping dispatch."
+            exit 0
+          fi
+
+          echo "Bot merge complete; dispatching deploy.yml on main."
+          gh workflow run deploy.yml --ref main --repo "${GITHUB_REPOSITORY}"
