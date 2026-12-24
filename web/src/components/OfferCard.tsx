@@ -94,7 +94,7 @@ export function OfferCard({
                 {isIllustrative ? (
                   <span
                     data-testid="illustrative-photo-badge"
-                    className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-dark/80 px-2 py-0.5 text-center text-[10px] font-bold text-ink-on-dark"
+                    className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-dark/80 px-2 py-0.5 text-center text-xs font-bold text-ink-on-dark"
                   >
                     {t('product.illustrativePhotoBadge')}
                   </span>
@@ -179,7 +179,7 @@ export function OfferCard({
             onClick={() => onToggleShopping?.(offer)}
             aria-pressed={inShopping}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
               inShopping
                 ? 'bg-berry text-white'
                 : 'border border-line-control bg-surface text-ink hover:bg-surface-2'

@@ -145,7 +145,7 @@ export function OfferTile({
                 <span
                   data-testid="illustrative-photo-badge"
                   title={t('product.illustrativePhotoBadge')}
-                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-[10px] font-bold text-ink-on-dark"
+                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
                 >
                   {t('product.illustrativePhotoShort')}
                 </span>
