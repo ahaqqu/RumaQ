@@ -459,8 +459,9 @@ export function buildHome(
   } = {}
 ): PublicHomeDto {
   // The fixture mirrors the server contract: the rail is composed from every
-  // offer by the card's discount rule, disjoint from newlyApproved's input
-  // order, and validUntil is the latest inclusive end in scope.
+  // offer by the card's discount rule, newlyApproved excludes the rail's offer
+  // ids so no offer shows twice on Home, and validUntil is the latest
+  // inclusive end in scope.
   const rail = offers
     .map((offer) => {
       const price =
@@ -480,6 +481,7 @@ export function buildHome(
     )
     .slice(0, 8)
     .map((entry) => entry.offer)
+  const railIds = new Set(rail.map((offer) => offer.offerId))
   const validUntil = offers.reduce<string | null>(
     (max, offer) =>
       max === null || offer.validUntilInclusive > max ? offer.validUntilInclusive : max,
@@ -499,7 +501,7 @@ export function buildHome(
     },
     topDiscount: rail,
     endingSoon: offers.slice(0, 6),
-    newlyApproved: offers.slice(0, 6),
+    newlyApproved: offers.filter((offer) => !railIds.has(offer.offerId)).slice(0, 6),
     campaigns,
   }
 }
