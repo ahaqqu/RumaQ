@@ -109,6 +109,25 @@ export type AdminSourceVisibilityResponse = JsonSuccessResponse<
   '/api/admin/sources/{storeSourceId}/visibility',
   'post'
 >
+export type AdminSourcesResponse = JsonSuccessResponse<'/api/admin/sources', 'get'>
+export type AdminStoreSourceDto = AdminSourcesResponse['sources'][number]
+export type AdminSourceCertifyBody = JsonRequestBody<
+  '/api/admin/sources/{storeSourceId}/certify',
+  'post'
+>
+export type AdminSourceCertifyResponse = JsonSuccessResponse<
+  '/api/admin/sources/{storeSourceId}/certify',
+  'post'
+>
+export type AdminSourceRunModeBody = JsonRequestBody<
+  '/api/admin/sources/{storeSourceId}/run-mode',
+  'post'
+>
+export type AdminSourceRunModeResponse = JsonSuccessResponse<
+  '/api/admin/sources/{storeSourceId}/run-mode',
+  'post'
+>
+export type AdminSourceRunMode = AdminSourceRunModeBody['runMode']
 export type AdminReviewTimeBody = JsonRequestBody<'/api/admin/review/time', 'post'>
 export type AdminReviewTimeResponse = JsonSuccessResponse<'/api/admin/review/time', 'post'>
 export type AdminRevisionReportDto = JsonSuccessResponse<
@@ -777,7 +796,24 @@ export function useCommitPublicationBatchMutation(taskId?: string | null) {
   })
 }
 
+export function adminSourcesQueryKey() {
+  return ['admin', 'sources'] as const
+}
+
+export function adminSourcesQueryOptions() {
+  return queryOptions<AdminSourcesResponse>({
+    queryKey: adminSourcesQueryKey(),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/sources',
+        signal,
+      }),
+  })
+}
+
 export function useSourceVisibilityMutation() {
+  const queryClient = useQueryClient()
   const invalidate = useAdminInvalidate()
   return useMutation<
     AdminSourceVisibilityResponse,
@@ -792,6 +828,51 @@ export function useSourceVisibilityMutation() {
         body: { publicVisibility, expectedVersion },
       }),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminSourcesQueryKey() })
+      await invalidate()
+    },
+  })
+}
+
+export function useCertifySourceMutation() {
+  const queryClient = useQueryClient()
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminSourceCertifyResponse,
+    ApiError,
+    { storeSourceId: string; scope: string; expectedVersion: number }
+  >({
+    mutationFn: ({ storeSourceId, scope, expectedVersion }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/sources/{storeSourceId}/certify',
+        pathParams: { storeSourceId },
+        body: { scope, expectedVersion },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminSourcesQueryKey() })
+      await invalidate()
+    },
+  })
+}
+
+export function useSourceRunModeMutation() {
+  const queryClient = useQueryClient()
+  const invalidate = useAdminInvalidate()
+  return useMutation<
+    AdminSourceRunModeResponse,
+    ApiError,
+    { storeSourceId: string; runMode: AdminSourceRunMode; expectedVersion: number }
+  >({
+    mutationFn: ({ storeSourceId, runMode, expectedVersion }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/sources/{storeSourceId}/run-mode',
+        pathParams: { storeSourceId },
+        body: { runMode, expectedVersion },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminSourcesQueryKey() })
       await invalidate()
     },
   })

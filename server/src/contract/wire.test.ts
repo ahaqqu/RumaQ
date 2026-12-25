@@ -26,6 +26,7 @@ import {
   internalCampaignRevisionDetailResponseSchema,
   internalPublicationBatchResponseSchema,
   internalSourceResponseSchema,
+  internalSourceRevisionsResponseSchema,
   MAX_EVIDENCE_PAGE_BYTES,
   MAX_PRODUCT_IMAGE_CANDIDATE_BYTES,
   MIN_PRODUCT_IMAGE_CANDIDATE_BYTES,
@@ -73,6 +74,7 @@ const FIXTURE_SCHEMAS = {
   'advance-run-request.json': advanceRunRequestSchema,
   'advance-run-response.json': advanceRunResponseSchema,
   'source-response.json': internalSourceResponseSchema,
+  'source-revisions-response.json': internalSourceRevisionsResponseSchema,
   'append-run-event-request.json': appendRunEventRequestSchema,
   'append-run-event-phase5-request.json': appendRunEventRequestSchema,
   'append-run-event-response.json': appendRunEventResponseSchema,
@@ -486,5 +488,24 @@ describe('the frozen internal wire fixtures', () => {
     expect(v.safeParse(autoPublishRevisionResponseSchema, { revisionId: 'bad' }).success).toBe(
       false
     )
+
+    // Source revisions listing contract validation
+    const sourceRevs = readFixture('source-revisions-response.json') as {
+      storeSourceId: string
+      storeCode: string
+      revisions: Array<Record<string, unknown>>
+    }
+    expect(
+      v.safeParse(internalSourceRevisionsResponseSchema, {
+        ...sourceRevs,
+        revisions: [{ ...sourceRevs.revisions[0], coverageState: 'coverage_failed' }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(internalSourceRevisionsResponseSchema, {
+        ...sourceRevs,
+        revisions: [{ ...sourceRevs.revisions[0], pageSha256Hexes: ['not-a-sha'] }],
+      }).success
+    ).toBe(false)
   })
 })

@@ -10,6 +10,7 @@ import {
   evidenceMimeTypeSchema,
   idempotencyKeySchema,
   internalSourceResponseSchema,
+  internalSourceRevisionsResponseSchema,
   registerCampaignRevisionRequestSchema,
   registerCampaignRevisionResponseSchema,
   revisionCoverageRequestSchema,
@@ -30,6 +31,7 @@ import {
   confirmDiscoveryRevisionCoverage,
   findCampaignPage,
   getCampaignRevision,
+  listStoreSourceRevisions,
 } from '../../core/campaigns'
 import { IdempotencyConflictError, ingestCampaignRevisionRequest } from '../../core/ingest'
 import {
@@ -123,6 +125,54 @@ export function mountDiscoveryRoutes(
         certificationState: source.certificationState,
         runnable: source.runnable,
         version: source.version,
+      })
+    }
+  )
+
+  app.get(
+    '/internal/v1/sources/:storeCode/revisions',
+    describeRoute({
+      description:
+        'Read-only revision listing for a store source: latest non-failed revision (capturing or complete) per sourceCampaignRef plus any open capturing revisions created in the last 14 days (deduped), with ordered page SHA-256 hexes and extracted page numbers.',
+      security: [{ bearer: [] }],
+      responses: {
+        200: {
+          description: 'Store source revision summaries for $0 deduplication and resume.',
+          content: {
+            'application/json': { schema: resolver(internalSourceRevisionsResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid storeCode path parameter.'),
+        401: errorResponse('The bearer token is missing, malformed or wrong.'),
+        403: errorResponse('The socket peer is not loopback.'),
+        404: errorResponse('No store source is registered with that storeCode.'),
+      },
+    }),
+    async (c) => {
+      const { sql } = requireDeps(deps)
+      const storeCode = c.req.param('storeCode')
+      if (!v.safeParse(storeCodeSchema, storeCode).success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      const source = await getStoreSourceByCode(sql, storeCode)
+      if (source === null) {
+        return c.json({ error: 'source_not_found' }, 404)
+      }
+      const revisions = await listStoreSourceRevisions(sql, source.id)
+      return c.json({
+        storeSourceId: source.id,
+        storeCode: source.storeCode,
+        revisions: revisions.map((rev) => ({
+          revisionId: rev.revisionId,
+          revisionNo: rev.revisionNo,
+          sourceCampaignRef: rev.sourceCampaignRef,
+          coverageState: rev.coverageState,
+          discoveredPages: rev.discoveredPages,
+          extractedPageNos: rev.extractedPageNos,
+          discoveredTiles: rev.discoveredTiles,
+          pageSha256Hexes: rev.pageSha256Hexes,
+          createdAt: rev.createdAt.toISOString(),
+        })),
       })
     }
   )

@@ -33,7 +33,7 @@ import {
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
-import { setSourceVisibility } from '../../core/sources'
+import { certifySource, listSources, setRunMode, setSourceVisibility } from '../../core/sources'
 import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
 import { noStoreJson, privateNoStore } from '../../platform/http'
 import type { StoragePort } from '../../platform/storage/port'
@@ -108,6 +108,11 @@ import {
   reviewTimeResponseSchema,
   revisionIdParamSchema,
   revisionPageParamsSchema,
+  adminSourcesResponseSchema,
+  sourceCertifyBodySchema,
+  sourceCertifyResponseSchema,
+  sourceRunModeBodySchema,
+  sourceRunModeResponseSchema,
   sourceTileIdParamSchema,
   sourceVisibilityBodySchema,
   sourceVisibilityResponseSchema,
@@ -829,6 +834,139 @@ export function adminRoutes({
           actor: actorFromAdminSession(c.get('session')),
         })
         return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/sources',
+    describeRoute({
+      description:
+        'Lists all registered store sources with run mode, visibility, certification state, optimistic version, and latest certification record.',
+      responses: {
+        200: {
+          description: 'Store sources list.',
+          content: { 'application/json': { schema: resolver(adminSourcesResponseSchema) } },
+        },
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    async (c) => {
+      const sources = await listSources(sql)
+      return c.json({
+        sources: sources.map((source) => ({
+          id: source.id,
+          storeCode: source.storeCode,
+          name: source.name,
+          pluginSlug: source.pluginSlug,
+          retailerId: source.retailerId,
+          retailerSlug: source.retailerSlug,
+          retailerName: source.retailerName,
+          regionId: source.regionId,
+          regionCode: source.regionCode,
+          regionName: source.regionName,
+          runMode: source.runMode,
+          publicVisibility: source.publicVisibility,
+          certificationState: source.certificationState,
+          runnable: source.runnable,
+          version: source.version,
+          latestCertification:
+            source.latestCertification === null
+              ? null
+              : {
+                  id: source.latestCertification.id,
+                  certifiedBy: source.latestCertification.certifiedBy,
+                  scope: source.latestCertification.scope,
+                  createdAt: source.latestCertification.createdAt.toISOString(),
+                },
+        })),
+      })
+    }
+  )
+
+  app.post(
+    '/api/admin/sources/:storeSourceId/certify',
+    describeRoute({
+      description:
+        'Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified).',
+      responses: {
+        200: {
+          description: 'Store source certified.',
+          content: { 'application/json': { schema: resolver(sourceCertifyResponseSchema) } },
+        },
+        400: errorResponse('Invalid storeSourceId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Store source not found.'),
+        409: errorResponse('Optimistic version conflict.'),
+      },
+    }),
+    validator('param', storeSourceIdParamSchema, validationHook),
+    validator('json', sourceCertifyBodySchema, validationHook),
+    async (c) => {
+      const { storeSourceId } = c.req.valid('param')
+      const { scope, expectedVersion } = c.req.valid('json')
+      try {
+        const res = await certifySource(sql, {
+          storeSourceId,
+          scope,
+          expectedVersion,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json({
+          storeSourceId: res.storeSourceId,
+          certificationState: res.certificationState,
+          version: res.version,
+          certification: {
+            id: res.certification.id,
+            certifiedBy: res.certification.certifiedBy,
+            scope: res.certification.scope,
+            createdAt: res.certification.createdAt.toISOString(),
+          },
+        })
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/sources/:storeSourceId/run-mode',
+    describeRoute({
+      description:
+        'Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed).',
+      responses: {
+        200: {
+          description: 'Store source run mode updated.',
+          content: { 'application/json': { schema: resolver(sourceRunModeResponseSchema) } },
+        },
+        400: errorResponse('Invalid storeSourceId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Store source not found.'),
+        409: errorResponse('Optimistic version conflict or source not certified for scheduled.'),
+      },
+    }),
+    validator('param', storeSourceIdParamSchema, validationHook),
+    validator('json', sourceRunModeBodySchema, validationHook),
+    async (c) => {
+      const { storeSourceId } = c.req.valid('param')
+      const { runMode, expectedVersion } = c.req.valid('json')
+      try {
+        const res = await setRunMode(sql, {
+          storeSourceId,
+          to: runMode,
+          expectedVersion,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json({
+          storeSourceId,
+          runMode: res.runMode,
+          version: res.version,
+        })
       } catch (error) {
         return mapAdminError(c, error)
       }

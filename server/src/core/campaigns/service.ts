@@ -18,14 +18,17 @@ import {
   insertCampaign,
   insertCampaignPage,
   insertCampaignRevision,
+  listSourceRevisionSummaries,
   lockCampaignRevision,
   nextCampaignRevisionNo,
   setDiscoveredTiles,
   updateCoverageState,
   type CampaignRevisionRow,
   type CampaignsSql,
+  type CampaignsSqlOrTx,
   type CampaignsTx,
   type CampaignValidDuring,
+  type SourceRevisionSummary,
 } from './repository'
 
 export class CoverageIncompleteError extends Error {
@@ -668,4 +671,11 @@ export async function completeCampaignRevision(
       }
     })
   )
+}
+
+export async function listStoreSourceRevisions(
+  sql: CampaignsSqlOrTx,
+  storeSourceId: string
+): Promise<SourceRevisionSummary[]> {
+  return listSourceRevisionSummaries(sql, storeSourceId)
 }
