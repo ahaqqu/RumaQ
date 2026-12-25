@@ -132,6 +132,27 @@ function parseComparableShelfAmount(offer: PublicOfferDto): bigint | null {
 }
 
 /**
+ * Picks the cheapest comparable shelf offer for the product detail store chooser.
+ * Member-only or unpriced rows have no comparable shelf amount, so they never win;
+ * the first offer is the fallback when none carry a comparable shelf price.
+ */
+export function resolveCheapestOffer(offers: readonly PublicOfferDto[]): PublicOfferDto | null {
+  let cheapest: PublicOfferDto | null = null
+  let cheapestAmount: bigint | null = null
+  for (const offer of offers) {
+    const amount = parseComparableShelfAmount(offer)
+    if (amount === null) {
+      continue
+    }
+    if (cheapestAmount === null || amount < cheapestAmount) {
+      cheapest = offer
+      cheapestAmount = amount
+    }
+  }
+  return cheapest ?? offers[0] ?? null
+}
+
+/**
  * Returns true only when:
  * 1) the target offer itself is a non-member offer with a valid shelf price,
  * 2) >= 2 distinct stores in `offers` carry comparable non-member shelf offers for the same product, and

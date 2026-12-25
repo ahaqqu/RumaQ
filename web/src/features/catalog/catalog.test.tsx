@@ -868,11 +868,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const badges = await screen.findAllByTestId('pwp-badge')
-    expect(badges).toHaveLength(2)
+    expect(badges).toHaveLength(1)
     expect(badges[0]).toHaveTextContent('Tebus Murah (PWP)')
     expect(badges[0]).toHaveTextContent('Min. belanja Rp 50.000')
-    expect(badges[1]).toHaveTextContent('Tebus Murah (PWP)')
-    expect(badges[1]).not.toHaveTextContent('Min. belanja')
 
     // Open report modal and verify 429 error feedback
     fireEvent.click(screen.getByTestId(`report-offer-button-${pwpWithMin.offerId}`))

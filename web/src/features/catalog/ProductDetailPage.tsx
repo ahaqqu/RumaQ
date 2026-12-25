@@ -30,12 +30,13 @@ import {
   useReportOfferIssueMutation,
   type OfferIssueReason,
 } from '../../lib/public-queries'
-import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
   isNotFoundError,
+  resolveCheapestOffer,
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
 } from './catalog-utils'
@@ -191,6 +192,26 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
+  const selectedOffer = resolveCheapestOffer(currentOffers)
+  const selectedEvidence = selectedOffer
+    ? (selectedOffer.evidence.find((e) => e.url !== null) ?? selectedOffer.evidence[0] ?? null)
+    : null
+  const selectedEvidenceUrl = selectedEvidence?.url ?? null
+  const selectedBbox = parseEvidenceBbox(selectedEvidence?.bbox)
+  const showSelectedEvidenceImg =
+    selectedEvidenceUrl !== null && !failedEvidenceUrls.has(selectedEvidenceUrl)
+  const selectedInShopping = selectedOffer
+    ? personal.isOfferInShopping(selectedOffer.offerId)
+    : false
+  const showCheapestChip =
+    selectedOffer !== null &&
+    meta.enabledPublicStoreCount >= 2 &&
+    isCheapestComparableOffer(currentOffers, selectedOffer)
+  const selectedStoreChipLabel = selectedOffer
+    ? showCheapestChip
+      ? `${selectedOffer.retailerName} · ${t('home.cheapest')}`
+      : selectedOffer.retailerName
+    : ''
   const watchTargetOffer: PublicOfferDto =
     currentOffers[0] ??
     ({
@@ -334,22 +355,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {status === 'withdrawn' ? <StatusBanner status="withdrawn" /> : null}
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
-      {/* Offers Comparison & Evidence Section */}
-      <section aria-labelledby="product-offers-heading" className="mt-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Archived products keep the prior-offer summary; current products show one price block. */}
+      {currentOffers.length === 0 ? (
+        <section aria-labelledby="product-offers-heading" className="mt-4 space-y-4">
           <h2 id="product-offers-heading" className="font-display text-xl font-bold text-ink">
-            {currentOffers.length > 0
-              ? t('product.offersSectionTitle')
-              : t('product.historicalSectionTitle')}
+            {t('product.historicalSectionTitle')}
           </h2>
-          {currentOffers.length > 0 ? (
-            <span className="text-xs font-semibold text-ink-2">
-              {copy.productActiveOffersCount(currentOffers.length)}
-            </span>
-          ) : null}
-        </div>
-
-        {currentOffers.length === 0 ? (
           <div className="space-y-4 rounded-2xl border border-line-2 bg-surface-2 p-5">
             <p className="text-sm font-semibold text-ink">{copy.productArchivedSummary}</p>
             {lastKnownValidUntilInclusive ? (
@@ -375,235 +386,201 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </div>
             <p className="text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {currentOffers.map((offer) => {
-              const primaryEvidence =
-                offer.evidence.find((e) => e.url !== null) ?? offer.evidence[0] ?? null
-              const evidenceUrl = primaryEvidence?.url ?? null
-              const validBbox = parseEvidenceBbox(primaryEvidence?.bbox)
-              const showEvidenceImg =
-                Boolean(evidenceUrl) && (!evidenceUrl || !failedEvidenceUrls.has(evidenceUrl))
-              const inShopping = personal.isOfferInShopping(offer.offerId)
-              const isCheapestForOffer = isCheapestComparableOffer(currentOffers, offer)
-              const storeClaim = formatPriceClaim(
-                meta.enabledPublicStoreCount,
-                isCheapestForOffer,
-                offer.storeName,
-                locale
-              )
-
-              return (
-                <article
-                  key={offer.offerId}
-                  className={cn(
-                    'grid grid-cols-1 gap-5 rounded-2xl border border-line-2 bg-surface p-5 lg:grid-cols-12',
-                    isNonCurrent && 'bg-surface-2'
-                  )}
-                >
-                  <div className="space-y-4 lg:col-span-7">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={cn(
-                          'inline-flex rounded-full px-3 py-1 text-xs font-bold',
-                          meta.enabledPublicStoreCount >= 2 && isCheapestForOffer
-                            ? 'bg-emerald-soft text-emerald-ink'
-                            : 'bg-surface-2 text-ink'
-                        )}
-                      >
-                        {storeClaim}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2">
-                        <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
-                        <span>
-                          {t('truth.validRange', {
-                            dateRange: formatWibDateRange(
-                              offer.validFrom,
-                              offer.validUntilInclusive,
-                              locale
-                            ),
-                          })}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div>
-                      <Link
-                        to="/campaigns/$campaignId"
-                        params={{ campaignId: offer.campaignId }}
-                        className="text-sm font-bold text-berry-deep hover:underline"
-                      >
-                        {offer.campaignTitle}
-                      </Link>
-                    </div>
-
-                    <ConditionBadges
-                      prices={offer.prices}
-                      memberRequired={offer.memberRequired}
-                      multiBuyQuantity={offer.multiBuyQuantity}
-                      multiBuyTotal={offer.multiBuyTotal}
-                      quantityLimit={offer.quantityLimit}
-                      pwpMinSpendIdr={offer.pwpMinSpendIdr}
-                      referenceBasis={offer.referenceBasis}
-                      referenceAmount={offer.referenceAmount}
-                      muted={isNonCurrent}
-                      locale={locale}
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                      <button
-                        type="button"
-                        disabled={isNonCurrent}
-                        onClick={() => void personal.toggleOfferInShopping(offer)}
-                        aria-pressed={inShopping}
-                        className={cn(
-                          'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                          inShopping
-                            ? 'bg-berry-deep text-white'
-                            : 'bg-berry text-white hover:bg-berry-deep'
-                        )}
-                      >
-                        {inShopping ? (
-                          <>
-                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{t('truth.inShopping')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{t('truth.addToShopping')}</span>
-                          </>
-                        )}
-                      </button>
-
-                      <Link
-                        to="/campaigns/$campaignId"
-                        params={{ campaignId: offer.campaignId }}
-                        search={{
-                          view: 'brochure',
-                          page: 1,
-                          ...(validBbox ? { bbox: validBbox.join(',') } : {}),
-                        }}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
-                      >
-                        <BookOpen className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
-                        <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
-                      </Link>
-
-                      {validBbox && showEvidenceImg && evidenceUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setCropDialogOfferId(offer.offerId)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-berry-softer"
-                        >
-                          <Crop className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>{t('product.brochureCropEvidence')}</span>
-                        </button>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        data-testid={`report-offer-button-${offer.offerId}`}
-                        onClick={() => openReportDialog(offer)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-3 hover:border-line-control hover:bg-surface-2 hover:text-ink"
-                      >
-                        <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{t('report.buttonLabel')}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Evidence preview column (Option A: full brochure proof + optional bbox crop) */}
-                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4 lg:col-span-5">
-                    {validBbox && showEvidenceImg && evidenceUrl ? (
-                      <div className="space-y-1.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
-                          {t('product.brochureCropEvidence')}
-                        </p>
-                        <BrochureCropPreview
-                          imageUrl={evidenceUrl}
-                          bbox={validBbox}
-                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
-                          className="max-h-40"
-                          testId={`offer-crop-preview-${offer.offerId}`}
-                        />
-                      </div>
-                    ) : null}
-
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
-                        {t('product.brochureProofTitle')}
-                      </p>
-                      <div className="flex h-44 items-center justify-center overflow-hidden rounded-lg bg-surface">
-                        {showEvidenceImg && evidenceUrl ? (
-                          <div className="relative inline-block h-full max-w-full">
-                            <img
-                              src={evidenceUrl}
-                              alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
-                              loading="lazy"
-                              decoding="async"
-                              onError={() => markEvidenceFailed(evidenceUrl)}
-                              className="h-full w-auto object-contain"
-                            />
-                            {validBbox ? (
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute rounded-sm border-2 border-berry bg-berry/15"
-                                style={{
-                                  left: `${validBbox[0] * 100}%`,
-                                  top: `${validBbox[1] * 100}%`,
-                                  width: `${(validBbox[2] - validBbox[0]) * 100}%`,
-                                  height: `${(validBbox[3] - validBbox[1]) * 100}%`,
-                                }}
-                              />
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
-                            <Package className="h-7 w-7" aria-hidden="true" />
-                            <span className="text-xs font-semibold">
-                              {t('common.imageUnavailable')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {primaryEvidence?.sourceUrl ? (
-                      <a
-                        href={primaryEvidence.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-berry-deep hover:bg-surface-2"
-                      >
-                        <span>{t('common.openOfficialSource')}</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    ) : null}
-
-                    <ModalDialog
-                      open={cropDialogOfferId === offer.offerId}
-                      onClose={() => setCropDialogOfferId(null)}
-                      title={t('product.brochureCropZoomTitle')}
-                      description={t('product.brochureCropCaption')}
-                      className="max-w-xl"
-                    >
-                      {validBbox && showEvidenceImg && evidenceUrl ? (
-                        <BrochureCropPreview
-                          imageUrl={evidenceUrl}
-                          bbox={validBbox}
-                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
-                          className="max-h-[65dvh]"
-                        />
-                      ) : null}
-                    </ModalDialog>
-                  </div>
-                </article>
-              )
-            })}
+        </section>
+      ) : selectedOffer ? (
+        <>
+          <div data-testid="product-price-section" className="mt-3">
+            <ConditionBadges
+              prices={selectedOffer.prices}
+              memberRequired={selectedOffer.memberRequired}
+              multiBuyQuantity={selectedOffer.multiBuyQuantity}
+              multiBuyTotal={selectedOffer.multiBuyTotal}
+              quantityLimit={selectedOffer.quantityLimit}
+              pwpMinSpendIdr={selectedOffer.pwpMinSpendIdr}
+              referenceBasis={selectedOffer.referenceBasis}
+              referenceAmount={selectedOffer.referenceAmount}
+              muted={isNonCurrent}
+              locale={locale}
+            />
+            <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-2">
+              <span
+                className={cn(
+                  'inline-flex items-center whitespace-nowrap rounded-[11px] px-2 py-0.5 text-xs font-extrabold',
+                  showCheapestChip ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink'
+                )}
+              >
+                {selectedStoreChipLabel}
+              </span>
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+              <span>
+                {t('truth.validRange', {
+                  dateRange: formatWibDateRange(
+                    selectedOffer.validFrom,
+                    selectedOffer.validUntilInclusive,
+                    locale
+                  ),
+                })}
+              </span>
+            </p>
           </div>
-        )}
-      </section>
+
+          <div className="mt-3">
+            <Link
+              to="/campaigns/$campaignId"
+              params={{ campaignId: selectedOffer.campaignId }}
+              className="text-sm font-bold text-berry-deep hover:underline"
+            >
+              {selectedOffer.campaignTitle}
+            </Link>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={isNonCurrent}
+              onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+              aria-pressed={selectedInShopping}
+              className={cn(
+                'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                selectedInShopping
+                  ? 'bg-berry-deep text-white'
+                  : 'bg-berry text-white hover:bg-berry-deep'
+              )}
+            >
+              {selectedInShopping ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('truth.inShopping')}</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('truth.addToShopping')}</span>
+                </>
+              )}
+            </button>
+
+            <Link
+              to="/campaigns/$campaignId"
+              params={{ campaignId: selectedOffer.campaignId }}
+              search={{
+                view: 'brochure',
+                page: 1,
+                ...(selectedBbox ? { bbox: selectedBbox.join(',') } : {}),
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
+            >
+              <BookOpen className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
+              <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
+            </Link>
+
+            {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+              <button
+                type="button"
+                onClick={() => setCropDialogOfferId(selectedOffer.offerId)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-berry-softer"
+              >
+                <Crop className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('product.brochureCropEvidence')}</span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              data-testid={`report-offer-button-${selectedOffer.offerId}`}
+              onClick={() => openReportDialog(selectedOffer)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-3 hover:border-line-control hover:bg-surface-2 hover:text-ink"
+            >
+              <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('report.buttonLabel')}</span>
+            </button>
+          </div>
+
+          {/* Evidence preview block (Option A: full brochure proof + optional bbox crop) */}
+          <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+            {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                  {t('product.brochureCropEvidence')}
+                </p>
+                <BrochureCropPreview
+                  imageUrl={selectedEvidenceUrl}
+                  bbox={selectedBbox}
+                  alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
+                  className="max-h-40"
+                  testId={`offer-crop-preview-${selectedOffer.offerId}`}
+                />
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
+                {t('product.brochureProofTitle')}
+              </p>
+              <div className="flex h-44 items-center justify-center overflow-hidden rounded-lg bg-surface">
+                {showSelectedEvidenceImg && selectedEvidenceUrl ? (
+                  <div className="relative inline-block h-full max-w-full">
+                    <img
+                      src={selectedEvidenceUrl}
+                      alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => markEvidenceFailed(selectedEvidenceUrl)}
+                      className="h-full w-auto object-contain"
+                    />
+                    {selectedBbox ? (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute rounded-sm border-2 border-berry bg-berry/15"
+                        style={{
+                          left: `${selectedBbox[0] * 100}%`,
+                          top: `${selectedBbox[1] * 100}%`,
+                          width: `${(selectedBbox[2] - selectedBbox[0]) * 100}%`,
+                          height: `${(selectedBbox[3] - selectedBbox[1]) * 100}%`,
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
+                    <Package className="h-7 w-7" aria-hidden="true" />
+                    <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {selectedEvidence?.sourceUrl ? (
+              <a
+                href={selectedEvidence.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-berry-deep hover:bg-surface-2"
+              >
+                <span>{t('common.openOfficialSource')}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+
+            <ModalDialog
+              open={cropDialogOfferId === selectedOffer.offerId}
+              onClose={() => setCropDialogOfferId(null)}
+              title={t('product.brochureCropZoomTitle')}
+              description={t('product.brochureCropCaption')}
+              className="max-w-xl"
+            >
+              {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+                <BrochureCropPreview
+                  imageUrl={selectedEvidenceUrl}
+                  bbox={selectedBbox}
+                  alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
+                  className="max-h-[65dvh]"
+                />
+              ) : null}
+            </ModalDialog>
+          </div>
+        </>
+      ) : null}
 
       <ModalDialog
         open={reportTargetOffer !== null}
