@@ -10,15 +10,27 @@ const VALID_SORTS: readonly OfferSort[] = [
   'relevance',
 ]
 
+/**
+ * Reads an optional string search param. The router's default search parser
+ * turns bare numeric params (`?q=365`) into numbers, so finite numbers are
+ * stringified here rather than dropped — the router merges the validated
+ * object over the raw search, so a dropped value would still leak through.
+ */
 function asOptionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
+  const text =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number' && Number.isFinite(value)
+        ? String(value)
+        : undefined
+  if (text === undefined) {
     return undefined
   }
-  const trimmed = value.trim()
+  const trimmed = text.trim()
   return trimmed.length > 0 ? trimmed : undefined
 }
 
-function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
+export function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
   const q = asOptionalString(raw.q)
   const region = asOptionalString(raw.region)
   const store = asOptionalString(raw.store)
@@ -34,14 +46,12 @@ function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
   // ending_soon (or any other choice) must survive in the URL.
   const sort = parsedSort === 'relevance' && !q ? undefined : parsedSort
   const defaultSort: OfferSort = q ? 'relevance' : 'ending_soon'
+  const normalizedSort = sort && sort !== defaultSort ? sort : undefined
 
-  return {
-    ...(q ? { q } : {}),
-    ...(region ? { region } : {}),
-    ...(store ? { store } : {}),
-    ...(date ? { date } : {}),
-    ...(sort && sort !== defaultSort ? { sort } : {}),
-  }
+  // Return every key explicitly (undefined included): the router merges the
+  // validated object over the raw search, and an omitted key would leave a
+  // rejected raw value (e.g. `date=123` or `sort=123`) in place.
+  return { q, region, store, date, sort: normalizedSort }
 }
 
 function PromosRouteComponent() {

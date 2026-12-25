@@ -116,6 +116,10 @@ export function HomePage({ search = {} }: HomePageProps) {
   const isClient = useIsClient()
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
+  // The router merges the validated search over the raw search, so a
+  // non-string date (e.g. `/?date=123`) can still arrive; ignore it.
+  const activeDate = typeof search.date === 'string' ? search.date : undefined
+
   const selectDate = (date?: string) => {
     void navigate({
       to: '/',
@@ -126,8 +130,8 @@ export function HomePage({ search = {} }: HomePageProps) {
   // The hero chip drops the year so the shared row still fits one line at
   // 360px with a date and the Belanja CTA (#1032 A2); the picker keeps the
   // full year.
-  const dateLabel = search.date
-    ? formatWibDate(search.date, locale, { year: false })
+  const dateLabel = activeDate
+    ? formatWibDate(activeDate, locale, { year: false })
     : t('promos.pickDate')
 
   const metaQuery = useQuery({
@@ -135,7 +139,7 @@ export function HomePage({ search = {} }: HomePageProps) {
     staleTime: activeFixture ? 0 : 60_000,
   })
   const homeQuery = useQuery({
-    ...publicHomeQueryOptions({ regionId, asOf: search.date }),
+    ...publicHomeQueryOptions({ regionId, asOf: activeDate }),
     staleTime: activeFixture ? 0 : 30_000,
   })
 
@@ -235,11 +239,11 @@ export function HomePage({ search = {} }: HomePageProps) {
               >
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
                 <span className="whitespace-nowrap">{dateLabel}</span>
-                {search.date === undefined ? (
+                {activeDate === undefined ? (
                   <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
                 ) : null}
               </button>
-              {search.date !== undefined ? (
+              {activeDate !== undefined ? (
                 <button
                   type="button"
                   onClick={() => selectDate(undefined)}
@@ -370,7 +374,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 action={
                   <Link
                     to="/promos"
-                    search={{ sort: 'newest', ...(search.date ? { date: search.date } : {}) }}
+                    search={{ sort: 'newest', ...(activeDate ? { date: activeDate } : {}) }}
                     className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
                   >
                     {t('home.seeAll')}
@@ -459,7 +463,7 @@ export function HomePage({ search = {} }: HomePageProps) {
 
       <DatePickerModal
         open={dateModalOpen}
-        selectedDate={search.date}
+        selectedDate={activeDate}
         referenceDate={homeQuery.data?.scope.asOf}
         minDate={promoRange?.from}
         maxDate={promoRange?.to}

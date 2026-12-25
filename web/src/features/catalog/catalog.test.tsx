@@ -34,6 +34,9 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
+import { validatePromosSearch } from '../../routes/promos'
+import { validateHomeSearch } from '../../routes/index'
+import { validateCampaignDetailSearch } from '../../routes/campaigns.$campaignId'
 import { assertNoSub12pxText } from '../../test-assertions'
 import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
@@ -2453,5 +2456,65 @@ describe('search relevance UI (#999)', () => {
         offerUrls.some((url) => url.includes('q=sampo') && url.includes('sort=relevance'))
       ).toBe(true)
     })
+  })
+})
+
+describe('numeric and non-string search params (#1080)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  it('coerces finite numeric q in the /promos validator and drops invalid numeric params', () => {
+    expect(validatePromosSearch({ q: 365 }).q).toBe('365')
+    expect(validatePromosSearch({ q: ' 365 ' }).q).toBe('365')
+    expect(validatePromosSearch({ q: '   ' }).q).toBeUndefined()
+    expect(validatePromosSearch({ date: 123 }).date).toBeUndefined()
+    expect(validatePromosSearch({ sort: 123 }).sort).toBeUndefined()
+    expect(validatePromosSearch({ region: 123 }).region).toBe('123')
+  })
+
+  it('renders /promos?q=365 as a string query without crashing to the error boundary', async () => {
+    const { unmount } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
+    expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus filter 365' })).toBeInTheDocument()
+    expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument()
+    unmount()
+  })
+
+  it('renders a no-result panel for a numeric-only miss like /promos?q=999999', async () => {
+    await renderCatalogRoute('/promos?fixture=one&q=999999')
+    expect(await screen.findByText(/Tidak ada promo cocok untuk "999999"/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus filter 999999' })).toBeInTheDocument()
+  })
+
+  it('ignores numeric date/sort garbage and whitespace q on /promos', async () => {
+    const garbage = await renderCatalogRoute('/promos?fixture=one&date=123&sort=123')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Hapus filter/ })).not.toBeInTheDocument()
+    garbage.unmount()
+
+    await renderCatalogRoute('/promos?fixture=one&q=%20%20')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Hapus filter/ })).not.toBeInTheDocument()
+  })
+
+  it('drops numeric dates in the Home validator and ignores numeric date/from/to on /', async () => {
+    expect(validateHomeSearch({ date: 123 }).date).toBeUndefined()
+    expect(validateHomeSearch({ date: '2026-12-01' }).date).toBe('2026-12-01')
+
+    const dateRender = await renderCatalogRoute('/?fixture=one&date=123')
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    dateRender.unmount()
+
+    await renderCatalogRoute('/?fixture=one&to=456&from=123')
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('drops a numeric bbox on campaign detail instead of crashing', async () => {
+    expect(validateCampaignDetailSearch({ bbox: 123 }).bbox).toBeUndefined()
+    await renderCatalogRoute('/campaigns/c-up?fixture=upcoming&bbox=123')
+    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
   })
 })
