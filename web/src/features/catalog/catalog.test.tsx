@@ -479,9 +479,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const nullCatRender = renderCatalogRoute('/products/p1?fixture=null-category')
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
@@ -839,7 +837,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(watchSection).not.toHaveTextContent('Ultra Milk')
   })
 
-  it('renders Option A dual proof links and illustrative badge on ProductDetailPage and hides crop when bbox is null', async () => {
+  it('renders one merged brochure proof tile and hides the crop when bbox is null', async () => {
     const base = getCatalogFixture('one')
     const detailWithBbox = {
       status: 'current' as const,
@@ -862,18 +860,27 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
       'Foto ilustrasi'
     )
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Buka sumber resmi/i })).toBeInTheDocument()
+    expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Bukti produk dari potongan brosur/i })
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
+    ).not.toBeInTheDocument()
+
+    const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
+    expect(proofTile).toBeInTheDocument()
     expect(
       screen.getByTestId(`offer-crop-preview-${OFFER_ILLUSTRATIVE_WITH_BBOX.offerId}`)
     ).toBeInTheDocument()
+
+    fireEvent.click(proofTile)
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Bukti produk dari potongan brosur' })
+    ).toBeInTheDocument()
     withBbox.unmount()
 
-    // When evidence.bbox is null, crop proof is gracefully hidden
+    // When evidence.bbox is null, the crop tile is gracefully hidden
     renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
@@ -881,11 +888,10 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
+      await screen.findByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bukti brosur' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
   })
 
   it('renders tile highlight overlay in BrochureViewer when highlightBbox is set', () => {

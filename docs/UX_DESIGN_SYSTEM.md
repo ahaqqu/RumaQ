@@ -185,6 +185,21 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
 
 - Destructive secondary buttons (like `"Hapus semua"` next to `"Salin ke WhatsApp"`) use **soft Berry tint** (`background: var(--berry-soft)`, `border: #F3C4D7`, `color: var(--berry-deep)`) — visually harmonizing with the Berry brand palette while avoiding a loud solid fill that could invite accidental taps over the constructive action.
 
+### 5.6 Product Detail (`/products/:productId`)
+
+One product, one price block, one primary action (#1003). Mobile block order:
+
+1. **Header and back row** — brand-only app header, then the `Promo` back row with its 44px target kept.
+2. **Identity card** — image 112×112 at 390px (96×96 at 360px), whole image (`contain`) or the package placeholder with a 12px `Gambar tidak tersedia` / `Image unavailable` caption; brand, name at 20px over at most two lines, category chip and size. `Pantau` is a 44×44 icon button by the title (accessible name `Pantau produk ini` / `Produk dipantau`, filled and gold-tinted while watched). An illustrative image shows the short `Foto ilustrasi` / `Illustrative photo` chip beside the image.
+3. **Price and conditions** — one `ConditionBadges` block for the selected offer: price, strikethrough, discount pill, member row, and the full condition chips (member-only, multi-buy with bundle total and price per piece, `Maks. n pcs/transaksi`, PWP). A single offer renders no heading, no count and no chooser; two or more offers render a `Pilih toko` / `Choose store` chip row above the price, cheapest shelf offer selected by default, and choosing a chip swaps price, conditions, validity and proof in place.
+4. **Validity line** — under the chips: retailer short name (`Termurah` only when ≥2 stores are enabled and true) and `Berlaku …`.
+5. **Primary action** — `Tambah ke Belanja`, full width, 48px; after adding it reads `Di Belanja` and toggles. Inactive offers disable it and say the offer cannot be added. No quantity stepper here (quantities are edited in Daftar Belanja); guests and signed-in users get the same control with no login prompt.
+6. **Context links** — the campaign link, then `Laporkan kesalahan`, as two stacked text links.
+7. **Merged brochure proof** — one `Bukti brosur` / `Brochure proof` crop tile opening the zoom dialog, whose title is `Bukti produk dari potongan brosur` / `Product proof from brochure crop` (the only place that phrase renders); underneath, `Lihat brosur (Hal. n)` / `View brochure (Page n)` and `Buka sumber resmi` / `Open official source` as two text links. The inline full-page image is not shown.
+8. **Sticky add bar** — nothing sticks at scroll 0. Once the zero-height sentinel before the price block scrolls out of the top of the viewport, a 56px bar docks above the tab bar (`bottom: var(--tabbar-h) + env(safe-area-inset-bottom)`, `z-30`, below the bar's `z-40` and dialogs' `z-50`) with the compact price and a 44px `Tambah ke Belanja`. It disappears when the price block returns, never appears for an inactive offer, reads the shell-owned `--tabbar-h` variable so any tab-bar height stays correct, and grows the page's bottom padding by its height so the last links can scroll above it.
+
+No text on the product page is below 12px.
+
 ---
 
 ## 6. Iconography Governance
