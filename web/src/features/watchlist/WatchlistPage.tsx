@@ -856,7 +856,7 @@ export function WatchlistPage() {
                 >
                   {t('watchlist.exactProducts')}
                 </h2>
-                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-ink-3">
                   {t('watchlist.productsCount', {
                     count: isSignedIn ? accountProductItems.length : guestProductItems.length,
                   })}
@@ -948,7 +948,7 @@ export function WatchlistPage() {
                 >
                   {t('watchlist.keywords')}
                 </h2>
-                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-ink-3">
                   {t('watchlist.keywordsCount', {
                     count: isSignedIn ? accountKeywordItems.length : guestKeywordItems.length,
                   })}

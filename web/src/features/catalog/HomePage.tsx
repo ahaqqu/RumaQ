@@ -87,23 +87,12 @@ function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
   })
 }
 
-function SectionHeading({
-  id,
-  title,
-  meta,
-  action,
-}: {
-  id: string
-  title: string
-  meta?: string
-  action?: ReactNode
-}) {
+function SectionHeading({ id, title, action }: { id: string; title: string; action?: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
       <h2 id={id} className="font-display text-[19px] font-bold tracking-tight text-ink">
         {title}
       </h2>
-      {meta ? <span className="text-[11.5px] font-bold text-ink-3">{meta}</span> : null}
       {action}
     </div>
   )

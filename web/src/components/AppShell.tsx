@@ -186,7 +186,7 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="relative inline-flex">
                     <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     {showBadge ? (
-                      <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-[0.6875rem] font-extrabold leading-tight text-white">
+                      <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-xs font-extrabold leading-tight text-white">
                         {uncheckedShoppingCount}
                       </span>
                     ) : null}
