@@ -28,6 +28,7 @@ import {
   formatWibDateRange,
 } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
+import { BrochurePager, clampPageIndex, steppedPageNo } from './BrochurePager'
 
 export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
 
@@ -182,7 +183,7 @@ export function BrochureViewer({
   const highlightKey = validBbox ? normalizeBboxKey(validBbox) : null
 
   const totalPages = pages.length
-  const safeIndex = totalPages > 0 ? Math.min(Math.max(0, activePageNo - 1), totalPages - 1) : 0
+  const safeIndex = clampPageIndex(activePageNo, totalPages)
   const currentPage = pages[safeIndex] ?? null
   const displayPageNo = currentPage?.pageNo ?? 1
   const pageSourceUrl = currentPage?.sourceUrl ?? officialSourceUrl
@@ -222,14 +223,16 @@ export function BrochureViewer({
   }
 
   const goPrev = () => {
-    if (safeIndex > 0) {
-      onPageChange(safeIndex)
+    const prevPageNo = steppedPageNo(activePageNo, totalPages, -1)
+    if (prevPageNo !== null) {
+      onPageChange(prevPageNo)
     }
   }
 
   const goNext = () => {
-    if (safeIndex < totalPages - 1) {
-      onPageChange(safeIndex + 2)
+    const nextPageNo = steppedPageNo(activePageNo, totalPages, 1)
+    if (nextPageNo !== null) {
+      onPageChange(nextPageNo)
     }
   }
 
@@ -481,33 +484,13 @@ export function BrochureViewer({
       className="space-y-3 rounded-2xl border border-line-2 bg-surface p-4 focus-visible:outline-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={safeIndex <= 0}
-            onClick={goPrev}
-            aria-label={t('common.previous')}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">{t('common.previous')}</span>
-          </button>
-
-          <span className="px-2 text-xs font-bold tabular-nums text-ink">
-            {t('common.pageOf', { page: displayPageNo, total: totalPages })}
-          </span>
-
-          <button
-            type="button"
-            disabled={safeIndex >= totalPages - 1}
-            onClick={goNext}
-            aria-label={t('common.next')}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <span className="hidden sm:inline">{t('common.next')}</span>
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        <BrochurePager
+          activePageNo={displayPageNo}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          ariaLabel={t('campaigns.brochurePagerLabel')}
+          showPageOf
+        />
 
         <div className="flex flex-wrap items-center gap-1.5">
           {hasHotspots ? (

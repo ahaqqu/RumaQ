@@ -1,14 +1,7 @@
 import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import {
-  ArrowLeft,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  ShieldCheck,
-} from 'lucide-react'
+import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
@@ -29,6 +22,7 @@ import {
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
+import { BrochurePager, clampPageIndex } from './BrochurePager'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
@@ -110,9 +104,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
 
   const campaignPages = campaignQuery.data?.pages ?? []
   const clampedActivePage =
-    campaignPages.length > 0
-      ? (campaignPages[Math.min(Math.max(0, activePageNo - 1), campaignPages.length - 1)] ?? null)
-      : null
+    campaignPages[clampPageIndex(activePageNo, campaignPages.length)] ?? null
   const pageOffersQuery = useQuery({
     ...publicCampaignPageOffersQueryOptions(campaignId, clampedActivePage?.pageNo ?? activePageNo, {
       regionId,
@@ -131,20 +123,6 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
         ...((next.bbox ?? search.bbox) ? { bbox: next.bbox ?? search.bbox } : {}),
       },
     })
-  }
-
-  // Same clamped index convention as BrochureViewer: the pager walks brochure pages 1..N.
-  const safePageIndex =
-    campaignPages.length > 0 ? Math.min(Math.max(0, activePageNo - 1), campaignPages.length - 1) : 0
-  const goToPrevPage = () => {
-    if (safePageIndex > 0) {
-      updateViewSearch({ view: activeTab, page: safePageIndex })
-    }
-  }
-  const goToNextPage = () => {
-    if (safePageIndex < campaignPages.length - 1) {
-      updateViewSearch({ view: activeTab, page: safePageIndex + 2 })
-    }
   }
 
   if (campaignQuery.isPending) {
@@ -210,31 +188,46 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       ? pages.map((page, index) => ({ ...page, url: demoPages[index] ?? page.url }))
       : pages
   const isNonCurrent = status !== 'current' || isStaleFixture
-  const displayPageCount = displayPages.length > 0 ? displayPages.length : campaign.pageCount
-  const totalDisplayPages = displayPageCount > 0 ? displayPageCount : 1
-  const displayPageNo = clampedActivePage?.pageNo ?? Math.min(activePageNo, totalDisplayPages)
-  // Offers belong to a page by evidence hash; bbox may be null when a tile has no crop box.
+  // One page-count source for the product tab label, pager bounds and visibility.
+  const pageCount = displayPages.length
+  // Label keeps "page 1/1" for a campaign with no embedded pages; the pager hides.
+  const labelPageCount = pageCount > 0 ? pageCount : 1
+  // Brochure tab copy keeps its campaign page-count fallback when pages are not embedded yet.
+  const brochureTabPageCount = pageCount > 0 ? pageCount : campaign.pageCount
+  const displayPageNo = clampedActivePage?.pageNo ?? 1
+  const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
+  const pageOffersFailed = pageOffersQuery.isError
+  // While the page endpoint is pending, bridge with the matching slice of detail.offers
+  // approximated by evidence hash (bbox may be null when a tile has no crop box).
   const fallbackPageOffers = clampedActivePage
     ? offers.filter((offer) =>
         offer.evidence.some((e) => e.sha256Hex === clampedActivePage.sha256Hex)
       )
     : []
+  // The per-page endpoint is authoritative; the fallback only bridges the pending state.
   const activePageOffers = pageOffersQuery.isSuccess
     ? pageOffersQuery.data.offers
-    : fallbackPageOffers
-  const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
-  const pageOffersFailed = pageOffersQuery.isError
+    : pageOffersLoading
+      ? fallbackPageOffers
+      : []
+  const showOfferCount =
+    pageOffersQuery.isSuccess || (pageOffersLoading && fallbackPageOffers.length > 0)
+  const tabItemsLabel = showOfferCount
+    ? t('campaigns.tabItems', {
+        count: activePageOffers.length,
+        page: displayPageNo,
+        pages: labelPageCount,
+      })
+    : t('campaigns.tabItemsLoading', {
+        page: displayPageNo,
+        pages: labelPageCount,
+      })
   // The per-card discount basis moved to the brochure header (one note, not one per tile),
   // derived from the offers that actually show a computable discount on the active page.
   const hasDiscountedBasis = (basis: 'printed_original' | 'dated_prior_approved') =>
     activePageOffers.some((offer) => discountedOfferBasis(offer) === basis)
   const hasPrintedReference = hasDiscountedBasis('printed_original')
   const hasPriorReference = hasDiscountedBasis('dated_prior_approved')
-  const tabItemsLabel = t('campaigns.tabItems', {
-    count: activePageOffers.length,
-    page: displayPageNo,
-    pages: totalDisplayPages,
-  })
 
   return (
     <div className="space-y-6">
@@ -351,7 +344,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               : 'text-ink-2 hover:bg-surface hover:text-ink'
           )}
         >
-          {t('campaigns.tabBrochure', { pages: displayPageCount })}
+          {t('campaigns.tabBrochure', { pages: brochureTabPageCount })}
         </button>
       </div>
 
@@ -359,53 +352,37 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         <div
           id={itemsPanelId}
+          role="region"
           aria-labelledby={itemsTabId}
           className={cn('space-y-4 lg:col-span-7', activeTab !== 'items' && 'hidden lg:block')}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-xl font-bold text-ink">{tabItemsLabel}</h2>
-            {campaignPages.length > 0 ? (
-              <div data-testid="campaign-items-pager" className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="campaign-items-pager-prev"
-                  disabled={safePageIndex <= 0}
-                  onClick={goToPrevPage}
-                  aria-label={t('common.previous')}
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t('common.previous')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="campaign-items-pager-next"
-                  disabled={safePageIndex >= campaignPages.length - 1}
-                  onClick={goToNextPage}
-                  aria-label={t('common.next')}
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <span className="hidden sm:inline">{t('common.next')}</span>
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+            {pageCount > 0 ? (
+              <BrochurePager
+                activePageNo={displayPageNo}
+                totalPages={pageCount}
+                onPageChange={(nextPageNo) =>
+                  updateViewSearch({ view: activeTab, page: nextPageNo })
+                }
+                ariaLabel={t('campaigns.itemsPagerLabel')}
+                testId="campaign-items-pager"
+              />
             ) : null}
           </div>
 
-          {activePageOffers.length === 0 ? (
-            pageOffersLoading ? (
-              <StatePanel state="loading" skeletonCount={4} />
-            ) : pageOffersFailed ? (
-              <StatePanel
-                state={classifyApiError(pageOffersQuery.error)}
-                retryAfterSeconds={getRetryAfterSeconds(pageOffersQuery.error)}
-                onRetry={() => void pageOffersQuery.refetch()}
-              />
-            ) : (
-              <div className="rounded-2xl border border-line-2 bg-surface p-5 text-sm text-ink-2">
-                {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
-              </div>
-            )
+          {pageOffersFailed ? (
+            <StatePanel
+              state={classifyApiError(pageOffersQuery.error)}
+              retryAfterSeconds={getRetryAfterSeconds(pageOffersQuery.error)}
+              onRetry={() => void pageOffersQuery.refetch()}
+            />
+          ) : pageOffersLoading && activePageOffers.length === 0 ? (
+            <StatePanel state="loading" skeletonCount={4} />
+          ) : activePageOffers.length === 0 ? (
+            <div className="rounded-2xl border border-line-2 bg-surface p-5 text-sm text-ink-2">
+              {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {activePageOffers.map((offer) => (
@@ -431,7 +408,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           className={cn('space-y-3 lg:col-span-5', activeTab !== 'brochure' && 'hidden lg:block')}
         >
           <h2 className="font-display text-xl font-bold text-ink">
-            {t('campaigns.tabBrochure', { pages: displayPageCount })}
+            {t('campaigns.tabBrochure', { pages: brochureTabPageCount })}
           </h2>
           <BrochureViewer
             campaignTitle={campaign.title}
