@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -28,32 +28,14 @@ import { cn } from '../../lib/cn'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
-import { SignInEntryCard, performClientSignOut } from '../auth'
+import {
+  SignInEntryCard,
+  isProfileSignInDismissedForSession,
+  markProfileSignInDismissedForSession,
+  performClientSignOut,
+  subscribeProfileSignInDismissed,
+} from '../auth'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
-
-const SIGN_IN_DISMISSED_KEY = 'rumaq:v2:profile-signin-dismissed'
-
-function readSignInCardDismissed(): boolean {
-  if (typeof window === 'undefined') {
-    return false
-  }
-  try {
-    return window.sessionStorage.getItem(SIGN_IN_DISMISSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function persistSignInCardDismissed(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  try {
-    window.sessionStorage.setItem(SIGN_IN_DISMISSED_KEY, '1')
-  } catch {
-    // Ignore sessionStorage restrictions in private browsing.
-  }
-}
 
 export interface ProfilePageProps {
   onOpenImportPreview?: () => void
@@ -69,7 +51,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
   const [signOutClearOpen, setSignOutClearOpen] = useState(false)
-  const [signInCardDismissed, setSignInCardDismissed] = useState(readSignInCardDismissed)
+  const signInCardDismissed = useSyncExternalStore(
+    subscribeProfileSignInDismissed,
+    isProfileSignInDismissedForSession,
+    () => false
+  )
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
     text: string
@@ -240,8 +226,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   }
 
   const handleDismissSignInCard = () => {
-    persistSignInCardDismissed()
-    setSignInCardDismissed(true)
+    markProfileSignInDismissedForSession()
   }
 
   const handleConfirmClearLocal = () => {

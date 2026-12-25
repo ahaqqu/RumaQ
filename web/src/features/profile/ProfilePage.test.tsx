@@ -25,7 +25,7 @@ import {
   setSignedInHint,
 } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
-import { SESSION_IMPORT_DISMISSED_KEY } from '../auth'
+import { PROFILE_SIGN_IN_DISMISSED_KEY, SESSION_IMPORT_DISMISSED_KEY } from '../auth'
 import { ProfilePage } from './ProfilePage'
 
 function ShellStateProbe() {
@@ -173,6 +173,7 @@ describe('ProfilePage', () => {
     expect(continueGuest.className).not.toContain('border-line-control')
 
     fireEvent.click(continueGuest)
+    expect(window.sessionStorage.getItem(PROFILE_SIGN_IN_DISMISSED_KEY)).toBe('1')
 
     expect(screen.queryByRole('region', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
@@ -506,6 +507,55 @@ describe('ProfilePage', () => {
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-region', '')
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-badge', '0')
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+  })
+
+  it('clears the profile sign-in dismissal on sign-out so a mounted profile shows the sign-in card again (#1045)', async () => {
+    setSignedInHint()
+    window.sessionStorage.setItem(PROFILE_SIGN_IN_DISMISSED_KEY, '1')
+    let loggedOut = false
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return loggedOut
+          ? jsonResponse({ error: 'unauthorized' }, 401)
+          : jsonResponse({ user_id: 'u-3', email: 'return-guest@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/account/logout')) {
+        loggedOut = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('return-guest@rumaq.test')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    await waitFor(() => {
+      expect(hasSignedInHint()).toBe(false)
+    })
+    expect(window.sessionStorage.getItem(PROFILE_SIGN_IN_DISMISSED_KEY)).toBeNull()
+    // Logout keeps the guest profile mounted, so the card must come back in this session.
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: /Login dengan AutQ/i })).toBeInTheDocument()
   })
 
   it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {
