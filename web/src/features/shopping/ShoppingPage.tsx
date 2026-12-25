@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { Copy, FolderPlus, Plus, Store, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { PromosCta } from '../../components/PromosCta'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
@@ -579,6 +579,39 @@ export function ShoppingPage() {
   const showAccountLoading = isSignedIn && accountListsQuery.isPending
   const showAccountError = isSignedIn && accountListsQuery.isError
 
+  /** Add-item form, written once and used by both the list view and the empty state. */
+  const renderAddCustomForm = () => (
+    <form
+      onSubmit={(e) => {
+        void handleAddCustomSubmit(e)
+      }}
+      className="w-full rounded-2xl border border-line-2 bg-surface p-4"
+    >
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        <label htmlFor="shopping-custom-input" className="sr-only">
+          {t('shopping.customPlaceholder')}
+        </label>
+        <input
+          id="shopping-custom-input"
+          type="text"
+          value={customDraft}
+          onChange={(e) => setCustomDraft(e.target.value)}
+          placeholder={t('shopping.customPlaceholder')}
+          maxLength={120}
+          className="min-h-[48px] flex-1 rounded-xl border border-line-control bg-bg px-3.5 text-base font-medium text-ink placeholder:text-ink-3"
+        />
+        <button
+          type="submit"
+          disabled={addAccountItemMutation.isPending}
+          className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep disabled:opacity-60"
+        >
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('shopping.addCustomItem')}</span>
+        </button>
+      </div>
+    </form>
+  )
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -659,6 +692,16 @@ export function ShoppingPage() {
             void accountListsQuery.refetch()
           }}
         />
+      ) : totalItems === 0 ? (
+        <section className="flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center">
+          <QilaDecoration size={80} />
+          <h2 className="mt-3 font-display text-xl font-bold text-ink">
+            {t('shopping.emptyTitle')}
+          </h2>
+          <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
+          {renderAddCustomForm()}
+          <PromosCta />
+        </section>
       ) : (
         <>
           <ShoppingSummaryCard
@@ -668,116 +711,70 @@ export function ShoppingPage() {
             locale={locale}
           />
 
-          <form
-            onSubmit={(e) => {
-              void handleAddCustomSubmit(e)
-            }}
-            className="rounded-2xl border border-line-2 bg-surface p-4"
-          >
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              <label htmlFor="shopping-custom-input" className="sr-only">
-                {t('shopping.customPlaceholder')}
-              </label>
-              <input
-                id="shopping-custom-input"
-                type="text"
-                value={customDraft}
-                onChange={(e) => setCustomDraft(e.target.value)}
-                placeholder={t('shopping.customPlaceholder')}
-                maxLength={120}
-                className="min-h-[48px] flex-1 rounded-xl border border-line-control bg-bg px-3.5 text-base font-medium text-ink placeholder:text-ink-3"
-              />
-              <button
-                type="submit"
-                disabled={addAccountItemMutation.isPending}
-                className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep disabled:opacity-60"
+          {renderAddCustomForm()}
+
+          <div className="space-y-5">
+            {storeGroups.map((group) => (
+              <section
+                key={group.key}
+                aria-label={group.storeLabel}
+                className="space-y-2.5 rounded-2xl border border-line-2 bg-surface p-4"
               >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t('shopping.addCustomItem')}</span>
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
+                    <Store className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                    <span>{group.storeLabel}</span>
+                  </h2>
+                  <span className="tabular-nums text-xs font-bold text-ink-3">
+                    {group.items.filter((i) => i.checked).length} / {group.items.length}
+                  </span>
+                </div>
+
+                <ul className="divide-y divide-line">
+                  {group.items.map((item) => (
+                    <ShoppingItemRow
+                      key={item.id}
+                      item={item}
+                      lineResult={lineSummaryById.get(item.id)}
+                      locale={locale}
+                      onEditCustom={setEditingItem}
+                      onStepQuantity={(row, delta) => {
+                        void handleStepQuantity(row, delta)
+                      }}
+                      onDeleteItem={(row) => {
+                        void handleDeleteItem(row)
+                      }}
+                      onToggleChecked={(row) => {
+                        void handleToggleChecked(row)
+                      }}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleCopyWhatsApp()
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-soft px-4 text-sm font-bold text-emerald-ink hover:bg-emerald-soft/80"
+              >
+                <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setClearAllOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('shopping.clearAll')}</span>
               </button>
             </div>
-          </form>
-
-          {totalItems === 0 ? (
-            <section className="flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center">
-              <QilaDecoration size={80} />
-              <h2 className="mt-3 font-display text-xl font-bold text-ink">
-                {t('shopping.emptyTitle')}
-              </h2>
-              <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
-              <Link
-                to="/promos"
-                className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
-              >
-                {t('home.seeAllPromos')}
-              </Link>
-            </section>
-          ) : (
-            <div className="space-y-5">
-              {storeGroups.map((group) => (
-                <section
-                  key={group.key}
-                  aria-label={group.storeLabel}
-                  className="space-y-2.5 rounded-2xl border border-line-2 bg-surface p-4"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
-                    <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
-                      <Store className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                      <span>{group.storeLabel}</span>
-                    </h2>
-                    <span className="tabular-nums text-xs font-bold text-ink-3">
-                      {group.items.filter((i) => i.checked).length} / {group.items.length}
-                    </span>
-                  </div>
-
-                  <ul className="divide-y divide-line">
-                    {group.items.map((item) => (
-                      <ShoppingItemRow
-                        key={item.id}
-                        item={item}
-                        lineResult={lineSummaryById.get(item.id)}
-                        locale={locale}
-                        onEditCustom={setEditingItem}
-                        onStepQuantity={(row, delta) => {
-                          void handleStepQuantity(row, delta)
-                        }}
-                        onDeleteItem={(row) => {
-                          void handleDeleteItem(row)
-                        }}
-                        onToggleChecked={(row) => {
-                          void handleToggleChecked(row)
-                        }}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              ))}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleCopyWhatsApp()
-                  }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-soft px-4 text-sm font-bold text-emerald-ink hover:bg-emerald-soft/80"
-                >
-                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setClearAllOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-                >
-                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('shopping.clearAll')}</span>
-                </button>
-              </div>
-            </div>
-          )}
+          </div>
         </>
       )}
 

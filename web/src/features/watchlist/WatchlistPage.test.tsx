@@ -106,6 +106,46 @@ describe('WatchlistPage', () => {
     })
   })
 
+  it('empty state renders honest copy and staple chips that add a keyword once without duplicates', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(screen.getByText('Belum ada pantauan')).toBeInTheDocument()
+    expect(screen.getByText(/Buka promo, pilih produk, lalu ketuk Pantau/)).toBeInTheDocument()
+
+    const chip = screen.getByRole('button', { name: '+ Minyak Goreng' })
+    // Second tap lands before the re-render removes the chips; the shared
+    // handler must still dedupe it to a single watch.
+    fireEvent.click(chip)
+    fireEvent.click(chip)
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Hapus Minyak Goreng/i }).length).toBe(1)
+    })
+    expect(screen.queryByText('Belum ada pantauan')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Minyak Goreng' })).not.toBeInTheDocument()
+  })
+
   it('shows honest offline notice for guest matches instead of fake zero counts', async () => {
     addGuestKeywordWatch('minyak goreng')
     addGuestProductWatch({
