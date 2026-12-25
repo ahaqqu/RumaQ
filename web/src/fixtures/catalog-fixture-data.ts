@@ -426,6 +426,8 @@ export function buildMeta(twoRegion: boolean, lastCheckedAt: string | null): Pub
     asOf: AS_OF,
     nextTransitionAt: NEXT_TRANSITION_AT,
     enabledPublicStoreCount: storeSources.length,
+    // The widest validity window across the fixture offers.
+    promoRange: { from: '2026-11-21', to: '2026-12-16' },
     retailers: [
       {
         id: FIXTURE_RETAILER_ID,

@@ -105,10 +105,23 @@ export interface PageInfo {
   limit: number
 }
 
+export interface PublicMetaPromoRange {
+  /** Earliest valid_from over qualifying published offers, 'YYYY-MM-DD' inclusive. */
+  from: string
+  /** Latest valid_until_inclusive over qualifying published offers, 'YYYY-MM-DD' inclusive. */
+  to: string
+}
+
 export interface PublicMetaResponse {
   asOf: string
   nextTransitionAt: string
   enabledPublicStoreCount: number
+  /**
+   * The overall promo window over qualifying published offers, independent of
+   * any asOf (the window is a property of the publication, not of the day
+   * being viewed). Null when no offer qualifies.
+   */
+  promoRange: PublicMetaPromoRange | null
   retailers: Array<{
     id: string
     slug: string

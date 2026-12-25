@@ -169,7 +169,13 @@
     "sortEndingSoon": "Ending soonest",
     "sortNewest": "Newly verified first",
     "sortPriceAsc": "Lowest price first",
-    "sortPriceDesc": "Highest price first"
+    "sortPriceDesc": "Highest price first",
+    "chips": {
+      "remove": "Remove filter {{name}}",
+      "clearAll": "Clear all"
+    },
+    "dateNoWindow": "No scheduled promos yet",
+    "noPromoOnDate": "No promos on {{date}}. Promos run {{range}}."
   },
   "campaigns": {
     "title": "Campaigns & Brochures",

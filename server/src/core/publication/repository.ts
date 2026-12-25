@@ -1174,6 +1174,28 @@ export async function getPublicMeta(
 ): Promise<PublicReadEnvelope<PublicMetaResponse>> {
   return sql.begin('read only', async (tx) => {
     const clock = await readVersionClock(tx, input.asOf, input.now)
+    // The overall promo window over the Home scope predicate minus the
+    // `valid_during @> asOf` line: the window is a property of the
+    // publication, not of the day being viewed, so it ignores asOf entirely
+    // and is not scoped by region. Bounds are inclusive dates as ::text
+    // (the midnight-shift footgun noted on listCurrentOffers).
+    const [rangeRow] = await tx`
+      select
+        min(lower(ov.valid_during))::text      as min_valid_from,
+        max(upper(ov.valid_during) - 1)::text  as max_valid_until_inclusive
+      ${currentOfferFromSql(tx, false)}
+      where pc.withdrawn_at is null
+        and ov.state = 'accepted'
+        and cr.coverage_state = 'complete'
+        and ss.public_visibility = 'public'`
+    const range = rangeRow as {
+      min_valid_from: string | null
+      max_valid_until_inclusive: string | null
+    }
+    const promoRange: PublicMetaResponse['promoRange'] =
+      range.min_valid_from !== null && range.max_valid_until_inclusive !== null
+        ? { from: range.min_valid_from, to: range.max_valid_until_inclusive }
+        : null
     const rows = await tx`
       select
         ret.id          as retailer_id,
@@ -1242,6 +1264,7 @@ export async function getPublicMeta(
       asOf: clock.effectiveAsOf,
       nextTransitionAt: clock.nextTransitionAt,
       enabledPublicStoreCount,
+      promoRange,
       retailers,
     }
     const etag = computePublicationEtag(

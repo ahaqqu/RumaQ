@@ -18,7 +18,7 @@ import {
   publicOffersInfiniteQueryOptions,
   type OfferSort,
 } from '../../lib/public-queries'
-import { formatWibDate } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
@@ -168,6 +168,29 @@ export function PromosPage({ search }: PromosPageProps) {
   if (search.date) filterSummaryParts.push(formatWibDate(search.date, locale))
   const activeFilterSummary = filterSummaryParts.join(' · ')
 
+  // One removable chip per user-facing filter; the store select and sort
+  // keep their own controls.
+  const activeChips: Array<{ key: 'q' | 'date'; name: string }> = []
+  if (search.q) activeChips.push({ key: 'q', name: search.q })
+  if (search.date) activeChips.push({ key: 'date', name: formatWibDate(search.date, locale) })
+  const removeChip = (key: 'q' | 'date') => {
+    updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
+  }
+
+  // An empty promo window (meta loaded, promoRange null) closes the picker
+  // instead of offering days that cannot have promos; a set window names
+  // itself in the date no-result state, but only when the date is the only
+  // possible cause of the miss (not under a query or store miss).
+  const promoRange = metaQuery.data?.promoRange ?? null
+  const dateNoWindow = metaQuery.data !== undefined && promoRange === null
+  const dateNoResultNote =
+    search.date && !search.q && !search.store && promoRange
+      ? t('promos.noPromoOnDate', {
+          date: formatWibDate(search.date, locale),
+          range: formatWibDateRange(promoRange.from, promoRange.to, locale),
+        })
+      : undefined
+
   const isStaleFixture = activeFixture === 'stale'
 
   return (
@@ -208,11 +231,16 @@ export function PromosPage({ search }: PromosPageProps) {
           <button
             type="button"
             onClick={() => setDateModalOpen(true)}
+            disabled={dateNoWindow}
+            title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
+            aria-describedby={dateNoWindow ? 'promos-date-no-window' : undefined}
             className={cn(
               'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
-              search.date
-                ? 'border-gold/50 bg-gold/20 text-gold'
-                : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+              dateNoWindow
+                ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
+                : search.date
+                  ? 'border-gold/50 bg-gold/20 text-gold'
+                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
             )}
           >
             <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
@@ -222,18 +250,42 @@ export function PromosPage({ search }: PromosPageProps) {
                 : t('promos.pickDate')}
             </span>
           </button>
-
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              aria-label={t('common.resetFilters')}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-ink-muted-dark hover:bg-white/[0.14] hover:text-white"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+          {dateNoWindow ? (
+            <span id="promos-date-no-window" className="sr-only">
+              {t('promos.dateNoWindow')}
+            </span>
           ) : null}
         </div>
+
+        {activeChips.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {activeChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] py-0.5 pl-3 pr-1 text-xs font-bold text-ink-on-dark"
+              >
+                <span className="truncate">{chip.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeChip(chip.key)}
+                  aria-label={t('promos.chips.remove', { name: chip.name })}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-ink-muted-dark transition-colors hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+            {activeChips.length >= 2 ? (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex min-h-[36px] items-center rounded-full border border-gold/50 px-3 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+              >
+                {t('promos.chips.clearAll')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Sort */}
         <EspressoSelect
@@ -276,6 +328,7 @@ export function PromosPage({ search }: PromosPageProps) {
           <StatePanel
             state="no-filter-result"
             query={activeFilterSummary}
+            note={dateNoResultNote}
             onResetFilters={handleResetFilters}
           />
         ) : (
@@ -326,6 +379,8 @@ export function PromosPage({ search }: PromosPageProps) {
         open={dateModalOpen}
         selectedDate={search.date}
         referenceDate={firstMeta?.asOf ?? metaQuery.data?.asOf}
+        minDate={promoRange?.from}
+        maxDate={promoRange?.to}
         onSelectDate={(nextDate) => updateSearch({ date: nextDate })}
         onClose={() => setDateModalOpen(false)}
       />

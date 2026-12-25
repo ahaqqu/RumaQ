@@ -38,6 +38,8 @@ export interface StatePanelProps {
   onRetry?: () => void
   onResetFilters?: () => void
   skeletonCount?: number
+  /** Extra context under the headline (e.g. the promo window on a date miss). */
+  note?: string
   className?: string
 }
 
@@ -54,6 +56,7 @@ export function StatePanel({
   onRetry,
   onResetFilters,
   skeletonCount = 4,
+  note,
   className,
 }: StatePanelProps) {
   const { i18n, t } = useTranslation()
@@ -142,6 +145,7 @@ export function StatePanel({
             ? t('states.noFilterResult.bodyWithQuery', { query: query.trim() })
             : t('states.noFilterResult.bodyNoQuery')}
         </p>
+        {note ? <p className="mt-1 max-w-md text-sm text-ink-2">{note}</p> : null}
         {scopeLabel ? <p className="mt-1 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}
         {onResetFilters ? (
           <button

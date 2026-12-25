@@ -169,7 +169,13 @@
     "sortEndingSoon": "Berakhir paling cepat",
     "sortNewest": "Baru diverifikasi dulu",
     "sortPriceAsc": "Harga termurah dulu",
-    "sortPriceDesc": "Harga termahal dulu"
+    "sortPriceDesc": "Harga termahal dulu",
+    "chips": {
+      "remove": "Hapus filter {{name}}",
+      "clearAll": "Hapus semua"
+    },
+    "dateNoWindow": "Belum ada promo terjadwal",
+    "noPromoOnDate": "Belum ada promo untuk {{date}}. Promo berlaku {{range}}."
   },
   "campaigns": {
     "title": "Kampanye & Brosur",

@@ -177,22 +177,6 @@ export function titleCaseBrand(brand: string | null | undefined): string {
 }
 
 /**
- * Compact WIB calendar day, e.g. "28 Nov" — used for range labels where the
- * year would repeat on both ends.
- */
-export function formatWibDayMonth(isoDate: string, locale: AppLocale): string {
-  const date = parseIsoDateToJakartaNoon(isoDate)
-  if (!date) {
-    return isoDate
-  }
-  return new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
-    timeZone: JAKARTA_TZ,
-    day: 'numeric',
-    month: 'short',
-  }).format(date)
-}
-
-/**
  * Formats an instant timestamp in Asia/Jakarta (WIB), e.g. "28 Nov 2026, 09.15 WIB".
  */
 export function formatWibDateTime(isoTimestamp: string, locale: AppLocale): string {

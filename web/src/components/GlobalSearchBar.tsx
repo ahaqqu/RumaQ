@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowRight, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
@@ -8,19 +8,60 @@ export interface GlobalSearchBarProps {
   className?: string
 }
 
+interface CommittedSearch {
+  q?: string
+  region?: string
+  store?: string
+  date?: string
+  sort?: string
+}
+
 /** Dark espresso search field; submits into the promo explorer's `q` filter. */
 export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [searchDraft, setSearchDraft] = useState('')
+  // Non-strict read: the committed query lives in the URL, so a link,
+  // back/forward, or the other bar's submit re-seeds this draft. Only the
+  // draft follows the keystrokes; typing alone never navigates.
+  const location = useRouterState({ select: (s) => s.location })
+  const committed = location.search as CommittedSearch
+  const committedQ = committed.q ?? ''
+
+  const [searchDraft, setSearchDraft] = useState(committedQ)
+  const [mirroredQ, setMirroredQ] = useState(committedQ)
+  if (mirroredQ !== committedQ) {
+    setMirroredQ(committedQ)
+    setSearchDraft(committedQ)
+  }
+
+  const commitQuery = (draft: string) => {
+    const trimmed = draft.trim()
+    if (location.pathname === '/promos') {
+      // Keep every other active filter; only q changes (an empty submit or
+      // × removes it).
+      void navigate({
+        to: '/promos',
+        search: {
+          ...(committed.region ? { region: committed.region } : {}),
+          ...(committed.store ? { store: committed.store } : {}),
+          ...(committed.date ? { date: committed.date } : {}),
+          ...(committed.sort && committed.sort !== 'ending_soon'
+            ? { sort: committed.sort as CommittedSearch['sort'] }
+            : {}),
+          ...(trimmed ? { q: trimmed } : {}),
+        },
+      })
+    } else {
+      void navigate({
+        to: '/promos',
+        search: trimmed ? { q: trimmed } : {},
+      })
+    }
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const trimmed = searchDraft.trim()
-    void navigate({
-      to: '/promos',
-      search: trimmed ? { q: trimmed } : undefined,
-    })
+    commitQuery(searchDraft)
   }
 
   return (
@@ -44,10 +85,16 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
         autoComplete="off"
         className="search-field min-h-[40px] min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark"
       />
-      {searchDraft ? (
+      {searchDraft || committedQ ? (
         <button
           type="button"
-          onClick={() => setSearchDraft('')}
+          onClick={() => {
+            setSearchDraft('')
+            // Only a committed query is committed away: with a draft alone
+            // there is nothing to clear in the URL, and committing would
+            // navigate away from the page the shopper is on.
+            if (committedQ) commitQuery('')
+          }}
           aria-label={t('nav.clearSearch')}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-dark-2 text-ink-muted-dark transition-colors hover:text-white"
         >
