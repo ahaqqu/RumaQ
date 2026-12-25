@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, BookOpen, Bookmark, Home, ShoppingBasket, Tag, User } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
@@ -9,16 +9,10 @@ import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
 import { BrandLogo } from './BrandLogo'
 import { GlobalSearchBar } from './GlobalSearchBar'
+import { NAV_TABS, resolveActiveTab } from './nav-tabs'
 
 export interface AppShellProps {
   children: ReactNode
-}
-
-function isRouteActive(pathname: string, to: string): boolean {
-  if (to === '/') {
-    return pathname === '/'
-  }
-  return pathname === to || pathname.startsWith(`${to}/`)
 }
 
 /**
@@ -69,24 +63,18 @@ export function AppShell({ children }: AppShellProps) {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
-  // Chrome budget: the brand lockup is a home affordance, the search field
-  // belongs to the two discovery tabs. Every other tab starts at content.
+  // Chrome budget: the brand lockup and search field belong to the home tab.
+  // Every other tab starts at content, and the five labelled tabs (with Profil
+  // among them) cover the rest.
   const isHomeTab = pathname === '/'
-  const showBrand = !isAdminRoute && isHomeTab
-  // The tiles are part of the home header, not global chrome: other tabs spend
-  // every pixel on content, and the tabs themselves cover the rest.
-  const showTiles = !isAdminRoute && isHomeTab
-  const showSearch = !isAdminRoute && isHomeTab
-  const showHeader = showBrand || showSearch
+  const activeTab = resolveActiveTab(pathname)
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
-  const navDestinations = [
-    { to: '/' as const, label: t('nav.home'), Icon: Home },
-    { to: '/promos' as const, label: t('nav.promos'), Icon: Tag },
-    { to: '/watchlist' as const, label: t('nav.watchlist'), Icon: Bookmark },
-    { to: '/shopping' as const, label: t('nav.shopping'), Icon: ShoppingBasket },
-    { to: '/campaigns' as const, label: t('nav.brochures'), Icon: BookOpen },
-  ]
+  const navDestinations = NAV_TABS.map(({ to, labelKey, Icon }) => ({
+    to,
+    label: t(labelKey),
+    Icon,
+  }))
 
   return (
     <div className="min-h-dvh bg-bg text-ink">
@@ -119,56 +107,28 @@ export function AppShell({ children }: AppShellProps) {
               </Link>
             </div>
           </header>
-        ) : showHeader ? (
+        ) : isHomeTab ? (
           <header className="px-4 pb-2 pt-4">
-            {showBrand || showTiles ? (
-              <div
-                className={cn(
-                  'flex min-h-[44px] items-center gap-2',
-                  showBrand ? 'justify-between' : 'justify-end'
-                )}
-              >
-                {showBrand ? (
-                  <Link
-                    to="/"
-                    className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
-                  >
-                    <BrandLogo size={36} />
-                    <span className="min-w-0">
-                      <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
-                        {t('common.appName')}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] font-bold text-berry">
-                        {t('common.tagline')}
-                      </span>
-                    </span>
-                  </Link>
-                ) : null}
-
-                {showTiles ? (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Link
-                      to="/watchlist"
-                      aria-label={t('nav.watchlist')}
-                      className="grid h-11 w-11 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
-                    >
-                      <Bookmark className="h-5 w-5" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      to="/profile"
-                      aria-label={t('nav.profile')}
-                      className="grid h-11 w-11 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
-                    >
-                      <User className="h-5 w-5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {/* Brand lockup only (#997): Profil and Favorit are reachable from
+                the bottom bar on every tab, so the header spends nothing on them. */}
+            <Link
+              to="/"
+              className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+            >
+              <BrandLogo size={36} />
+              <span className="min-w-0">
+                <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+                  {t('common.appName')}
+                </span>
+                <span className="mt-0.5 block truncate text-xs font-bold text-berry">
+                  {t('common.tagline')}
+                </span>
+              </span>
+            </Link>
           </header>
         ) : null}
 
-        {showSearch ? (
+        {isHomeTab ? (
           <div className="sticky top-2 z-30 px-4">
             <GlobalSearchBar />
           </div>
@@ -181,7 +141,13 @@ export function AppShell({ children }: AppShellProps) {
             'w-full flex-1 focus:outline-none',
             isAdminRoute
               ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
-              : cn('px-4 pb-28', showHeader ? 'pt-2' : 'pt-4')
+              : cn(
+                  // Clears the 65px labelled bar (64px + 1px border) with the
+                  // safe-area inset carried through. Home has no top padding:
+                  // the hero starts right below the search bar (#996).
+                  'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
+                  isHomeTab ? undefined : 'pt-4'
+                )
           )}
         >
           {children}
@@ -196,26 +162,47 @@ export function AppShell({ children }: AppShellProps) {
         >
           <div className="mx-auto grid max-w-[520px] grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
             {navDestinations.map(({ to, label, Icon }) => {
-              const active = isRouteActive(pathname, to)
+              const active = activeTab === to
               const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
               return (
                 <Link
                   key={to}
                   to={to}
-                  aria-current={active ? 'page' : undefined}
                   aria-label={label}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex min-h-[56px] items-center justify-center px-1 py-2 transition-colors',
-                    active ? 'text-berry' : 'text-ink-3 hover:text-ink'
+                    // 64px cell + the nav's 1px top border = the 65px labelled
+                    // bar (#997). Each link fills its grid cell, so the tap
+                    // target stays above 44x44 even at 320px.
+                    'relative flex min-h-[64px] flex-col items-center justify-center gap-[2px] px-1 py-1.5 transition-colors',
+                    active
+                      ? 'text-berry before:absolute before:inset-x-2 before:top-0 before:h-[3px] before:rounded-b-[3px] before:bg-berry'
+                      : 'text-ink-3 hover:text-ink'
                   )}
                 >
                   <span className="relative inline-flex">
                     <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     {showBadge ? (
-                      <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-[0.6875rem] font-extrabold leading-tight text-white">
+                      // A4: the link keeps its label as the accessible name;
+                      // the count is exposed on the badge node itself.
+                      <span
+                        role="img"
+                        aria-label={t('nav.shopBadge', { count: uncheckedShoppingCount })}
+                        className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-xs font-extrabold leading-tight text-white"
+                      >
                         {uncheckedShoppingCount}
                       </span>
                     ) : null}
+                  </span>
+                  {/* 12px floor label; active doubles the weight so the state
+                      never relies on colour alone. */}
+                  <span
+                    className={cn(
+                      'max-w-full overflow-hidden text-nowrap text-xs leading-[15px]',
+                      active ? 'font-extrabold' : 'font-medium'
+                    )}
+                  >
+                    {label}
                   </span>
                 </Link>
               )

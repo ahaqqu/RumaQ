@@ -4,8 +4,6 @@ export const CATALOG_COPY = {
   id: {
     homeHeroActiveStatus: (count: number) => `${count} promo terverifikasi aktif`,
     homeHeroEmptyStatus: 'Belum ada promo aktif terverifikasi untuk wilayah ini.',
-    homeQuickWatchlist: 'Buka Favorit',
-    homeQuickShopping: 'Buka Belanja',
     homeManageWatchlist: 'Kelola pantauan',
     homeCampaignsSubtitle: 'Brosur resmi yang sedang berlaku untuk wilayah terpilih.',
     homeSeeAllCampaigns: 'Semua brosur',
@@ -58,8 +56,6 @@ export const CATALOG_COPY = {
   en: {
     homeHeroActiveStatus: (count: number) => `${count} active verified promos`,
     homeHeroEmptyStatus: 'No active verified promos published for this region yet.',
-    homeQuickWatchlist: 'Open Watchlist',
-    homeQuickShopping: 'Open Shopping',
     homeManageWatchlist: 'Manage watchlist',
     homeCampaignsSubtitle: 'Official brochures currently valid for the selected region.',
     homeSeeAllCampaigns: 'All brochures',

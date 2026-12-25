@@ -10,6 +10,8 @@ import {
   formatPriceClaim,
   formatWibDate,
   formatWibDateRange,
+  formatWibDayMonth,
+  formatWibShortDateTime,
   stripLeadingBrand,
   titleCaseBrand,
 } from './truth-formatters'
@@ -28,11 +30,24 @@ describe('truth-formatters', () => {
   it('formats WIB dates and date ranges including cross-year ranges', () => {
     expect(formatWibDate('2026-11-28', 'id')).toBe('Sabtu, 28 Nov 2026')
     expect(formatWibDate('2026-11-28', 'en')).toBe('Saturday, 28 Nov 2026')
+    // Compact hero chip form keeps the full weekday and drops the year (#1032 A2).
+    expect(formatWibDate('2026-11-28', 'id', { year: false })).toBe('Sabtu, 28 Nov')
+    expect(formatWibDate('2026-11-28', 'en', { year: false })).toBe('Saturday 28 Nov')
 
     expect(formatWibDateRange('2026-11-28', '2026-12-04', 'id')).toBe('28 Nov – 4 Des 2026')
     expect(formatWibDateRange('2026-11-28', '2026-12-04', 'en')).toBe('28 Nov – 4 Dec 2026')
     expect(formatWibDateRange('2026-12-28', '2027-01-03', 'id')).toBe('28 Des 2026 – 3 Jan 2027')
     expect(formatWibDateRange('2026-12-28', '2027-01-03', 'en')).toBe('28 Dec 2026 – 3 Jan 2027')
+  })
+
+  it('formats the compact day-month form for the hero validity line', () => {
+    expect(formatWibDayMonth('2026-12-30', 'id')).toBe('30 Des')
+    expect(formatWibDayMonth('2026-12-30', 'en')).toBe('30 Dec')
+  })
+
+  it('formats the compact no-year timestamp for the hero last-checked line', () => {
+    expect(formatWibShortDateTime('2026-12-01T02:15:00.000Z', 'id')).toBe('1 Des, 09.15 WIB')
+    expect(formatWibShortDateTime('2026-12-01T02:15:00.000Z', 'en')).toBe('1 Dec, 09:15 WIB')
   })
 
   it('never claims cheapest when fewer than 2 public stores are covered', () => {

@@ -1,12 +1,9 @@
 {
   "nav": {
     "skipToContent": "Lewati ke konten utama",
-    "home": "Beranda",
     "promos": "Promo",
     "watchlist": "Favorit",
     "shopping": "Belanja",
-    "brochures": "Brosur",
-    "profile": "Profil",
     "campaigns": "Brosur",
     "privacy": "Privasi",
     "credits": "Kredit",
@@ -19,7 +16,20 @@
     "allRegions": "Semua wilayah",
     "localeSwitchLabel": "Bahasa aplikasi",
     "guestBadge": "Mode Tamu",
-    "signedInBadge": "Akun tersinkron"
+    "signedInBadge": "Akun tersinkron",
+    "tabs": {
+      "home": "Beranda",
+      "promos": "Promo",
+      "flyers": "Brosur",
+      "shop": "Belanja",
+      "profile": "Profil"
+    },
+    "shopBadge": "Daftar belanja: {{count}} belum selesai"
+  },
+  "guestDevice": {
+    "title": "Tersimpan di perangkat ini",
+    "body": "Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini",
+    "signIn": "Login untuk sinkronisasi"
   },
   "common": {
     "appName": "RumaQ",
@@ -134,7 +144,6 @@
   "home": {
     "verifiedOffersCount": "{{count}} penawaran terverifikasi",
     "seeAllPromos": "Lihat semua promo",
-    "seeBrochures": "Lihat brosur",
     "endingSoon": "Segera Berakhir",
     "newlyApproved": "Baru Diverifikasi",
     "fromYourWatchlist": "Dari Pantauanmu",
@@ -142,8 +151,6 @@
     "activeCampaigns": "Brosur Aktif",
     "topPromos": "Diskon terbesar",
     "heroCountUnit": "promo terverifikasi",
-    "activeStores": "{{count}} toko aktif",
-    "productsInPromo": "{{count}} produk dalam promo",
     "seeAll": "Lihat semua",
     "cheapest": "Termurah",
     "daysLeft": "Sisa {{count}} hari",
@@ -152,7 +159,10 @@
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
     "partialTotalNote": "+ {{count}} produk tanpa harga terverifikasi (belum termasuk)",
-    "memberNotice": "Termasuk {{count}} produk harga khusus member"
+    "memberNotice": "Termasuk {{count}} produk harga khusus member",
+    "validThrough": "Berlaku s.d. {{date}}",
+    "lastCheckedShort": "Diperiksa {{checkedAt}}",
+    "heroShoppingCta": "Belanja ({{count}})"
   },
   "promos": {
     "title": "Cari & Filter Promo",
@@ -247,8 +257,6 @@
   "watchlist": {
     "title": "Favorit & Pantauan",
     "subtitle": "Pantau produk dan kata kunci yang penting untuk keluarga.",
-    "guestBanner": "Tersimpan di perangkat ini",
-    "signInToSync": "Login untuk sinkronisasi",
     "syncedBanner": "Tersinkron ke akun",
     "keywordPlaceholder": "Tambah kata kunci (mis. minyak goreng, Sania)…",
     "addKeyword": "Tambah pantauan",
@@ -263,12 +271,14 @@
     "emptyTitle": "Belum ada pantauan",
     "emptyBody": "Buka promo, pilih produk, lalu ketuk Pantau. Kamu juga bisa menyimpan kata kunci di kolom atas.",
     "removedToast": "Pantauan dihapus",
-    "guestPopupBody": "Data favoritmu hanya tersimpan di perangkat ini. Login supaya tersinkron ke akun.",
     "availableAt": "Tersedia di {{count}} toko"
   },
   "shopping": {
     "title": "Daftar Belanja",
     "subtitle": "Ringkasan belanja berbasis harga promo terverifikasi yang sedang berlaku.",
+    "segmentGroupLabel": "Bagian Belanja",
+    "segmentShopping": "Belanja",
+    "segmentFavorites": "Favorit",
     "listSwitcherLabel": "Pilih daftar belanja",
     "createList": "Buat daftar baru",
     "renameList": "Ubah nama daftar",

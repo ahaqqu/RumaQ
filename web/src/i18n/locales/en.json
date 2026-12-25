@@ -1,12 +1,9 @@
 {
   "nav": {
     "skipToContent": "Skip to main content",
-    "home": "Home",
     "promos": "Promos",
     "watchlist": "Watchlist",
     "shopping": "Shopping",
-    "brochures": "Brochures",
-    "profile": "Profile",
     "campaigns": "Brochures",
     "privacy": "Privacy",
     "credits": "Credits",
@@ -19,7 +16,20 @@
     "allRegions": "All regions",
     "localeSwitchLabel": "App language",
     "guestBadge": "Guest Mode",
-    "signedInBadge": "Synced account"
+    "signedInBadge": "Synced account",
+    "tabs": {
+      "home": "Home",
+      "promos": "Promos",
+      "flyers": "Flyers",
+      "shop": "Shop",
+      "profile": "Profile"
+    },
+    "shopBadge": "Shopping list: {{count}} unchecked"
+  },
+  "guestDevice": {
+    "title": "Saved on this device",
+    "body": "Your favorites and shopping list are saved on this device only",
+    "signIn": "Log in to sync"
   },
   "common": {
     "appName": "RumaQ",
@@ -134,7 +144,6 @@
   "home": {
     "verifiedOffersCount": "{{count}} verified offers",
     "seeAllPromos": "See all promos",
-    "seeBrochures": "Browse brochures",
     "endingSoon": "Ending Soon",
     "newlyApproved": "Newly Verified",
     "fromYourWatchlist": "From Your Watchlist",
@@ -142,8 +151,6 @@
     "activeCampaigns": "Active Brochures",
     "topPromos": "Biggest discounts",
     "heroCountUnit": "verified promos",
-    "activeStores": "{{count}} active stores",
-    "productsInPromo": "{{count}} products in promo",
     "seeAll": "See all",
     "cheapest": "Lowest",
     "daysLeft": "{{count}} days left",
@@ -152,7 +159,10 @@
     "multiBuyChip": "Buy {{qty}}",
     "memberTag": "Member",
     "partialTotalNote": "+ {{count}} products without a verified price (not included yet)",
-    "memberNotice": "Includes {{count}} products with member pricing"
+    "memberNotice": "Includes {{count}} products with member pricing",
+    "validThrough": "Valid through {{date}}",
+    "lastCheckedShort": "Last checked {{checkedAt}}",
+    "heroShoppingCta": "Shopping ({{count}})"
   },
   "promos": {
     "title": "Search & Filter Promos",
@@ -247,8 +257,6 @@
   "watchlist": {
     "title": "Watchlist",
     "subtitle": "Track products and keywords that matter to your household.",
-    "guestBanner": "Saved on this device",
-    "signInToSync": "Log in to sync",
     "syncedBanner": "Synced to account",
     "keywordPlaceholder": "Add keyword (e.g. cooking oil, Sania)…",
     "addKeyword": "Add watch",
@@ -263,12 +271,14 @@
     "emptyTitle": "No watches yet",
     "emptyBody": "Open a promo, pick a product, then tap Watch. You can also save a keyword in the field above.",
     "removedToast": "Watch removed",
-    "guestPopupBody": "Your favorites are saved on this device only. Log in to sync them to your account.",
     "availableAt": "Available at {{count}} stores"
   },
   "shopping": {
     "title": "Shopping List",
     "subtitle": "Condition-aware shopping checklist built from currently verified promos.",
+    "segmentGroupLabel": "Shopping sections",
+    "segmentShopping": "List",
+    "segmentFavorites": "Favorites",
     "listSwitcherLabel": "Select shopping list",
     "createList": "Create new list",
     "renameList": "Rename list",

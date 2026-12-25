@@ -65,8 +65,14 @@ export function formatIdr(amount: string | number, locale: AppLocale): string {
 
 /**
  * Formats a calendar date in Asia/Jakarta (WIB) with full weekday, e.g. "Sabtu, 28 Nov 2026".
+ * Pass `{ year: false }` for the compact hero chip ("Sabtu, 28 Nov"), which keeps
+ * the shared Home hero row on one line at 360px (#1032 A2).
  */
-export function formatWibDate(isoDate: string, locale: AppLocale): string {
+export function formatWibDate(
+  isoDate: string,
+  locale: AppLocale,
+  options: { year?: boolean } = {}
+): string {
   const date = parseIsoDateToJakartaNoon(isoDate)
   if (!date) {
     return isoDate
@@ -76,7 +82,23 @@ export function formatWibDate(isoDate: string, locale: AppLocale): string {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
+    ...(options.year === false ? {} : { year: 'numeric' }),
+  }).format(date)
+}
+
+/**
+ * Formats a calendar date in Asia/Jakarta (WIB) as day and short month only,
+ * e.g. "30 Des" / "30 Dec" — the compact form the Home hero's validity line uses.
+ */
+export function formatWibDayMonth(isoDate: string, locale: AppLocale): string {
+  const date = parseIsoDateToJakartaNoon(isoDate)
+  if (!date) {
+    return isoDate
+  }
+  return new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
+    timeZone: JAKARTA_TZ,
+    day: 'numeric',
+    month: 'short',
   }).format(date)
 }
 
@@ -207,6 +229,30 @@ export function formatWibDateTime(isoTimestamp: string, locale: AppLocale): stri
     hour12: false,
   }).format(date)
   return `${datePart} WIB`
+}
+
+/**
+ * Formats a WIB timestamp without the year, e.g. "25 Des, 05.29 WIB" — the
+ * compact form the Home hero's last-checked line uses (#996).
+ */
+export function formatWibShortDateTime(isoTimestamp: string, locale: AppLocale): string {
+  const date = new Date(isoTimestamp)
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp
+  }
+  const intlLocale = locale === 'id' ? 'id-ID' : 'en-GB'
+  const day = new Intl.DateTimeFormat(intlLocale, {
+    timeZone: JAKARTA_TZ,
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+  const time = new Intl.DateTimeFormat(intlLocale, {
+    timeZone: JAKARTA_TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+  return `${day}, ${time} WIB`
 }
 
 /**

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
-  Bell,
   CheckCircle2,
   LoaderCircle,
   Package,
@@ -15,6 +14,8 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { GuestDeviceLine } from '../../components/GuestDeviceLine'
+import { PersonalSegment } from '../../components/PersonalSegment'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import { PromosCta } from '../../components/PromosCta'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -30,7 +31,6 @@ import {
   type AccountWatchlistsDto,
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
-import { setSignedInHint } from '../../lib/session-hint'
 import {
   addGuestKeywordWatch,
   removeGuestWatchItem,
@@ -418,8 +418,6 @@ export function WatchlistPage() {
 
   const { store: guestStore, storageError } = useGuestStore()
   const [keywordDraft, setKeywordDraft] = useState('')
-  const [guestInfoOpen, setGuestInfoOpen] = useState(false)
-  const guestInfoRef = useRef<HTMLDivElement | null>(null)
   const [formFeedback, setFormFeedback] = useState<{
     kind: 'info' | 'error'
     message: string
@@ -650,28 +648,6 @@ export function WatchlistPage() {
   const accountProductItems = accountItems.filter((item) => item.kind === 'product')
   const accountKeywordItems = accountItems.filter((item) => item.kind === 'keyword')
 
-  useEffect(() => {
-    if (!guestInfoOpen) {
-      return
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      if (guestInfoRef.current && !guestInfoRef.current.contains(event.target as Node)) {
-        setGuestInfoOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setGuestInfoOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [guestInfoOpen])
-
   const totalItemsCount = isSignedIn ? accountItems.length : guestStore.watchlistItems.length
 
   const firstGuestQueryError = !isSignedIn
@@ -689,46 +665,19 @@ export function WatchlistPage() {
 
   return (
     <div className="space-y-6">
+      {/* First element of the tab on both segments (#997): the selected half
+          is the route, so /watchlist always opens with Favorit selected. */}
+      <PersonalSegment />
+
       <header>
-        <div className="flex min-h-[44px] items-center justify-between gap-3">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            {t('watchlist.title')}
-          </h1>
-          {!isSignedIn ? (
-            <div ref={guestInfoRef} className="relative shrink-0">
-              <button
-                type="button"
-                aria-label={t('watchlist.guestBanner')}
-                aria-haspopup="dialog"
-                aria-expanded={guestInfoOpen}
-                onClick={() => setGuestInfoOpen((prev) => !prev)}
-                className="grid h-10 w-10 place-items-center rounded-[14px] border-[1.5px] border-line-2 bg-gold-soft text-gold-ink transition-colors hover:bg-gold-soft/70"
-              >
-                <Bell className="h-5 w-5" aria-hidden="true" />
-              </button>
-              {guestInfoOpen ? (
-                <div
-                  role="dialog"
-                  aria-label={t('watchlist.guestBanner')}
-                  className="absolute right-0 top-full z-40 mt-2 w-[250px] rounded-2xl bg-[#211C19] p-4 text-ink-on-dark shadow-[0_20px_40px_rgba(20,16,14,0.45)]"
-                >
-                  <p className="text-xs font-extrabold text-white">{t('watchlist.guestBanner')}</p>
-                  <p className="mt-1.5 text-[11.5px] font-medium leading-relaxed text-ink-muted-dark">
-                    {t('watchlist.guestPopupBody')}
-                  </p>
-                  <a
-                    href="/account/signin?return_to=%2Fwatchlist"
-                    onClick={() => setSignedInHint()}
-                    className="mt-3 inline-flex min-h-[34px] items-center rounded-full bg-berry px-3.5 text-[11px] font-extrabold text-white transition-colors hover:bg-berry-hi"
-                  >
-                    {t('watchlist.signInToSync')}
-                  </a>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          {t('watchlist.title')}
+        </h1>
+        <p className="mt-1 text-sm text-ink-2">{t('watchlist.subtitle')}</p>
       </header>
+
+      {/* Static device line (#997): the component owns the saved-item rule. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {/* The title scrolls away; the add field stays floating. */}
       <div className="sticky top-2 z-30 -mx-4 -mt-4 px-4">
@@ -907,7 +856,7 @@ export function WatchlistPage() {
                 >
                   {t('watchlist.exactProducts')}
                 </h2>
-                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-ink-3">
                   {t('watchlist.productsCount', {
                     count: isSignedIn ? accountProductItems.length : guestProductItems.length,
                   })}
@@ -999,7 +948,7 @@ export function WatchlistPage() {
                 >
                   {t('watchlist.keywords')}
                 </h2>
-                <span className="shrink-0 text-[11.5px] font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-ink-3">
                   {t('watchlist.keywordsCount', {
                     count: isSignedIn ? accountKeywordItems.length : guestKeywordItems.length,
                   })}

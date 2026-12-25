@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -320,10 +320,63 @@ describe('shared UI primitives', () => {
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
-    // Icon-only tabs keep their accessible names.
-    for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Brosur']) {
+    // Labelled tabs (#997): the visible label is the accessible name; a count
+    // badge announces itself on its own node instead of renaming the link (A4).
+    for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
+  })
+
+  it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: null,
+        watchlistItems: [],
+        shoppingList: {
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          items: [
+            {
+              localId: 'badge-1',
+              kind: 'custom',
+              customLabel: 'Gula',
+              quantity: 1,
+              unitLabel: null,
+              checked: false,
+              note: null,
+              addedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        },
+      })
+    )
+
+    renderWithRouter('/')
+    expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    const belanja = within(nav).getByRole('link', { name: 'Belanja' })
+    expect(belanja).toHaveAttribute('aria-label', 'Belanja')
+    expect(belanja).toHaveTextContent('1')
+    const badge = within(belanja).getByRole('img', { name: 'Daftar belanja: 1 belum selesai' })
+    expect(badge).toHaveTextContent('1')
+    expect(badge).toHaveClass('text-xs')
+  })
+
+  it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile', async () => {
+    renderWithRouter('/')
+    expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+    const header = screen.getByRole('banner')
+    expect(header.querySelectorAll('a')).toHaveLength(1)
+    expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
+    expect(header.querySelector('a[href="/profile"]')).toBeNull()
+  })
+
+  it('AppShell marks Profil present and current on /profile', async () => {
+    renderWithRouter('/profile')
+    const profilTab = await screen.findByRole('link', { name: 'Profil' })
+    expect(profilTab).toHaveAttribute('aria-current', 'page')
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

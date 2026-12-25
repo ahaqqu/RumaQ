@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
-import { addGuestKeywordWatch, addGuestProductWatch } from '../../lib/guest-store'
+import { addGuestKeywordWatch, addGuestProductWatch, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
-import { clearSignedInHint, hasSignedInHint } from '../../lib/session-hint'
+import { clearSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { WatchlistPage } from './WatchlistPage'
 
@@ -53,6 +53,21 @@ describe('WatchlistPage', () => {
     })
   })
 
+  it('opens with the Favorit segment selected and marks Belanja as the other half (#997)', async () => {
+    await renderWatchlist('/watchlist')
+
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment).toBeInTheDocument()
+    const favorit = screen.getByRole('link', { name: 'Favorit' })
+    const belanja = screen.getByRole('link', { name: 'Belanja' })
+    expect(favorit).toHaveAttribute('aria-current', 'page')
+    expect(belanja).not.toHaveAttribute('aria-current')
+    expect(favorit.getAttribute('href')).toBe('/watchlist')
+    expect(belanja.getAttribute('href')).toBe('/shopping')
+    // The segment is a group of links, not a tablist.
+    expect(screen.queryAllByRole('tablist')).toEqual([])
+  })
+
   it('adds, deduplicates, deletes with undo in guest mode without push-alert toggles', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -77,16 +92,13 @@ describe('WatchlistPage', () => {
 
     await renderWatchlist()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tersimpan di perangkat ini' }))
-    expect(screen.getByText('Tersimpan di perangkat ini')).toBeInTheDocument()
-    const signInLink = screen.getByRole('link', { name: /Login untuk sinkronisasi/i })
-    expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
-    expect(hasSignedInHint()).toBe(false)
-    signInLink.addEventListener('click', (event) => event.preventDefault())
-    fireEvent.click(signInLink)
-    expect(hasSignedInHint()).toBe(true)
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByText(/Saat harga turun/i)).not.toBeInTheDocument()
+    // The guest header has no Bell and opens no dialog (#997): a Bell promised
+    // alerts that do not exist. The device line waits for a saved item.
+    expect(
+      screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
 
     const input = screen.getByPlaceholderText(/Tambah kata kunci/i)
     fireEvent.change(input, { target: { value: '  Sania  ' } })
@@ -95,6 +107,14 @@ describe('WatchlistPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })
+
+    // Once something is saved, the static device line replaces the old popover.
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
 
     // Duplicate keyword does not add a second item
     fireEvent.change(input, { target: { value: 'sania' } })
@@ -112,6 +132,59 @@ describe('WatchlistPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })
+  })
+
+  it('shows the guest device line on /watchlist when only a list item is saved (C4)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'list-only-1',
+            kind: 'custom',
+            customLabel: 'Gula',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+
+    await renderWatchlist()
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
   })
 
   it('empty state renders honest copy and staple chips that add a keyword once without duplicates', async () => {

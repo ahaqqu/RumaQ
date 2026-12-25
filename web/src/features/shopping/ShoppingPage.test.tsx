@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
-import { createI18nInstance } from '../../i18n'
+import { createI18nInstance, type AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
@@ -13,18 +13,18 @@ import { createAppRouter } from '../../router'
 import { ShoppingPage } from './ShoppingPage'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
 
-async function renderShopping(urlPath = '/shopping') {
+async function renderShopping(urlPath = '/shopping', locale: AppLocale = 'id') {
   window.history.replaceState(null, '', urlPath)
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: [urlPath] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   return render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <AppShellProvider initialLocale="id">
+        <AppShellProvider initialLocale={locale}>
           <RouterContextProvider router={router}>
             <ShoppingPage />
           </RouterContextProvider>
@@ -47,6 +47,21 @@ describe('ShoppingPage & WhatsAppExport', () => {
     vi.restoreAllMocks()
     window.localStorage.clear()
     window.history.replaceState(null, '', '/')
+  })
+
+  it('opens with the Belanja segment selected and keeps the segment a link group, not a tablist (#997)', async () => {
+    await renderShopping('/shopping')
+
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment).toBeInTheDocument()
+    const belanja = screen.getByRole('link', { name: 'Belanja' })
+    const favorit = screen.getByRole('link', { name: 'Favorit' })
+    expect(belanja).toHaveAttribute('aria-current', 'page')
+    expect(favorit).not.toHaveAttribute('aria-current')
+    expect(belanja.getAttribute('href')).toBe('/shopping')
+    expect(favorit.getAttribute('href')).toBe('/watchlist')
+    // The segment is a group of links, so no tablist exists on this page.
+    expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
@@ -165,6 +180,117 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(
       emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
+  })
+
+  it('shows the guest device line only once the guest has saved something (#997)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    // With nothing saved: no device line (the empty state teaches storage).
+    await renderShopping('/shopping')
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
+    cleanup()
+    window.localStorage.clear()
+
+    // One saved shopping item: the device line composes the three strings.
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: new Date().toISOString(),
+        items: [
+          {
+            localId: 'custom-test-gula',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+
+    await renderShopping('/shopping')
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the guest device line for a guest with only a watch, and in English (C4)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const watchOnly = {
+      schemaVersion: 1 as const,
+      locale: 'id' as const,
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'watch-only-1',
+          kind: 'keyword' as const,
+          keyword: 'minyak goreng',
+          keywordNormalized: 'minyak goreng',
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    }
+
+    // Only a watch is saved, no list items: /shopping still shows the line.
+    writeGuestStore(watchOnly)
+    await renderShopping('/shopping')
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
+    cleanup()
+    window.localStorage.clear()
+
+    // The English sentence renders too.
+    writeGuestStore({ ...watchOnly, locale: 'en' })
+    await renderShopping('/shopping', 'en')
+    expect(screen.getByText('Saved on this device.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Your favorites and shopping list are saved on this device only. Log in to sync.'
+      )
+    ).toBeInTheDocument()
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {
