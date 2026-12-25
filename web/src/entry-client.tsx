@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client'
 import { QueryClientProvider, hydrate } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { I18nextProvider } from 'react-i18next'
-import { AppShellProvider } from './components/AppShellContext'
+import { AppShellProvider, readExplicitUrlLocale } from './components/AppShellContext'
 import { createI18nInstance, type AppLocale } from './i18n'
 import { readGuestStoreSafe } from './lib/guest-contract'
 import { createWebQueryClient } from './lib/public-queries'
@@ -25,8 +25,11 @@ async function mount(): Promise<void> {
 
   const isHydrating = rootElement.hasChildNodes()
   const docLocale: AppLocale = document.documentElement.lang === 'en' ? 'en' : 'id'
+  const explicitLocale = readExplicitUrlLocale()
   const urlRegionId = new URLSearchParams(window.location.search).get('regionId')
-  const initialLocale: AppLocale = isHydrating ? docLocale : readGuestStoreSafe(docLocale).locale
+  const initialLocale: AppLocale = isHydrating
+    ? (explicitLocale ?? docLocale)
+    : (explicitLocale ?? readGuestStoreSafe(docLocale).locale)
   const initialRegionId: string | null = isHydrating
     ? urlRegionId
     : (urlRegionId ?? readGuestStoreSafe(docLocale).retailerRegionId)

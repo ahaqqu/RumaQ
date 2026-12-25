@@ -68,7 +68,19 @@ export function createEmptyGuestStore(locale: AppLocale = 'id'): GuestStoreV1 {
   }
 }
 
-export function readGuestStoreSafe(fallbackLocale: AppLocale = 'id'): GuestStoreV1 {
+/**
+ * Locale of the active document, used as the implicit fallback when seeding a missing
+ * guest store so a write on an English page does not persist `locale: 'id'` (#1079).
+ * Stays `'id'` during SSR (no window/document) and when an explicit `fallbackLocale` is passed.
+ */
+export function activeGuestLocale(): AppLocale {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return 'id'
+  }
+  return document.documentElement.lang === 'en' ? 'en' : 'id'
+}
+
+export function readGuestStoreSafe(fallbackLocale: AppLocale = activeGuestLocale()): GuestStoreV1 {
   if (typeof window === 'undefined') {
     return createEmptyGuestStore(fallbackLocale)
   }

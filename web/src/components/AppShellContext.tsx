@@ -115,6 +115,18 @@ function getPersistedGuestRegionId(): string | null | undefined {
   }
 }
 
+/**
+ * Returns the locale explicitly requested by the URL `?lang=` parameter, if any.
+ * The server only serves valid `en` / `id` values (invalid values are rejected with 400).
+ */
+export function readExplicitUrlLocale(): AppLocale | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  const lang = new URLSearchParams(window.location.search).get('lang')
+  return lang === 'en' || lang === 'id' ? lang : null
+}
+
 function subscribePopState(onStoreChange: () => void): () => void {
   if (typeof window === 'undefined') {
     return noop
@@ -140,7 +152,12 @@ export function AppShellProvider({
 
   // Session-local overrides when a caller opts out of guest localStorage persistence
   // (e.g. signed-in /profile updates) without causing hydration mismatch.
-  const [ephemeralLocale, setEphemeralLocale] = useState<AppLocale | undefined>(undefined)
+  // An explicit `?lang=` on the URL also seeds an ephemeral override so it wins over a
+  // persisted guest locale for this visit; the server rendered the same `initialLocale`
+  // from that param, so SSR and hydration stay deterministic.
+  const [ephemeralLocale, setEphemeralLocale] = useState<AppLocale | undefined>(() =>
+    readExplicitUrlLocale() !== null ? initialLocale : undefined
+  )
   const [ephemeralRegionId, setEphemeralRegionId] = useState<string | null | undefined>(undefined)
 
   const [overrideCount, setOverrideCount] = useState<number | null>(null)
