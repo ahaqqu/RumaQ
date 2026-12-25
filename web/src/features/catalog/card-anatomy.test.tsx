@@ -109,8 +109,8 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       expect(tile).toHaveClass('rounded-[22px]')
     }
 
-    // The removed OfferCard anatomy (rounded-2xl article, text "+ Belanja" button,
-    // per-card store/dates/price note) no longer renders in the product tab.
+    // The removed OfferCard anatomy (rounded-2xl article, per-card store/dates/price
+    // note) no longer renders in the product tab.
     expect(itemsPanel.querySelector('article.rounded-2xl')).toBeNull()
     expect(within(itemsPanel).queryByText('+ Belanja')).not.toBeInTheDocument()
     expect(within(itemsPanel).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
@@ -118,8 +118,16 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(
       within(itemsPanel).queryByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).not.toBeInTheDocument()
-    // The tile action stays on every card.
-    expect(within(itemsPanel).getAllByRole('button', { name: '+ Belanja' })).toHaveLength(4)
+    // The labelled add-to-Belanja pill (#1040) stays on every card: the visible
+    // "Belanja" label rides with the product-page accessible name.
+    expect(within(itemsPanel).getAllByText('Belanja')).toHaveLength(4)
+    const addButtons = within(itemsPanel).getAllByRole('button', { name: 'Tambah ke Belanja' })
+    expect(addButtons).toHaveLength(4)
+    for (const tile of tiles) {
+      expect(within(tile).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+      expect(within(tile).getByText('Belanja')).toBeInTheDocument()
+      expect(within(tile).queryByText('+ Belanja')).not.toBeInTheDocument()
+    }
 
     const header = screen
       .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })

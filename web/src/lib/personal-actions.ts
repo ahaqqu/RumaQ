@@ -17,6 +17,7 @@ import {
   type GuestWatchItem,
 } from './guest-contract'
 import { hasSignedInHint, subscribeSignedInHint } from './session-hint'
+import { showShoppingAddedToast } from './shopping-toast'
 
 const SERVER_EMPTY_GUEST_STORE: GuestStoreV1 = createEmptyGuestStore('id')
 let cachedRawGuestJson: string | null | undefined
@@ -219,6 +220,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
           return
         }
         await addAccountListItem.mutateAsync({ listId: resolvedList.id, offer })
+        showShoppingAddedToast()
         return
       }
 
@@ -256,6 +258,9 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
           items: nextItems,
         },
       })
+      if (!exists) {
+        showShoppingAddedToast()
+      }
     },
     [
       addAccountListItem,

@@ -151,7 +151,7 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
 
 1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._ Interim (owner decision 2026-12-24, [#1006](https://github.com/ahaqqu/RumaQ/issues/1006)): an offer without a packshot shows its brochure evidence tile, whole (`contain`) on a neutral backing. Packshot framing stays pending D3.
    - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
-   - Top-right action: `≥44×44px` `+` / `✓` button whose meaning (add to Belanja) is visible, e.g. a basket-plus icon, plus tap feedback.
+   - Top-right action: `≥44×44px` pill with `+` + visible `Belanja` (`✓` + `Di Belanja` on a berry fill when pressed), accessible name `Tambah ke Belanja` / `Di Belanja` matching the product page (#1003), and a polite `Ditambahkan ke Belanja` / `Added to Shopping` status toast on add only — never on remove — auto-dismissing after ~3 s above the bottom nav (#1040).
 2. **Body**:
    - Line 1 (Primary): **Brand / Merk** (`15.5px`, `800`, `--dark`, single-line ellipsis).
    - Line 2 (Secondary): Product name (`12px+`, `600`, `--ink-2`, up to 2 lines) with size/format on its own line. Never repeat the brand or the unit (`1 kg · kg`).

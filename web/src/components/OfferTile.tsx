@@ -48,8 +48,9 @@ function resolveDisplayedPrice(
  * Prototype "pcard": image + discount/days badges, brand-first title (name clamped to two
  * lines, size/format on its own line), promo price with the approved reference struck
  * through, and the store footer (retailer short name + Termurah, hidden while one store
- * is enabled). Watch toggling stays available inline; shopping actions live on the
- * product and promos surfaces.
+ * is enabled). A labelled 44px add-to-Belanja pill overlays the image top-right (#1040):
+ * plus + "Belanja" idle, check + "Di Belanja" pressed, with the accessible name
+ * "Tambah ke Belanja" / "Di Belanja" matching the product page (#1003).
  */
 export function OfferTile({
   offer,
@@ -109,20 +110,21 @@ export function OfferTile({
         <button
           type="button"
           aria-pressed={inShopping}
-          aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
+          aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShopping')}
           onClick={() => onToggleShopping(offer)}
           className={cn(
-            'absolute right-2.5 top-2.5 z-10 grid h-11 w-11 place-items-center rounded-[12px] border shadow-[0_3px_10px_rgba(33,28,25,0.12)] transition-colors',
+            'absolute right-2.5 top-2.5 z-10 inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[13px] border px-2.5 text-xs font-bold shadow-[0_3px_10px_rgba(33,28,25,0.12)] transition-colors',
             inShopping
               ? 'border-berry bg-berry text-white'
               : 'border-ink/10 bg-white/95 text-ink hover:bg-surface'
           )}
         >
           {inShopping ? (
-            <Check className="h-[17px] w-[17px]" aria-hidden="true" />
+            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
-            <Plus className="h-[17px] w-[17px]" aria-hidden="true" />
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           )}
+          <span>{inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}</span>
         </button>
       ) : null}
 

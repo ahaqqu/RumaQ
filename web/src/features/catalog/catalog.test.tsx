@@ -157,9 +157,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
   })
 
-  it('persists + Belanja actions to guest store without importing P3-8', async () => {
+  it('adds to Belanja from the card, shows the pressed state and toast, and persists to guest store without importing P3-8', async () => {
     await renderCatalogRoute('/?fixture=one')
-    const addBtns = await screen.findAllByRole('button', { name: /\+ Belanja/i })
+    const addBtns = await screen.findAllByRole('button', { name: 'Tambah ke Belanja' })
+    expect(addBtns[0]).toHaveAttribute('aria-pressed', 'false')
+    expect(within(addBtns[0]).getByText('Belanja')).toBeInTheDocument()
     fireEvent.click(addBtns[0])
 
     await waitFor(() => {
@@ -169,6 +171,52 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       expect(parsed.shoppingList.items).toHaveLength(1)
       expect(parsed.shoppingList.items[0].offerId).toBe(OFFER_SANIA.offerId)
     })
+
+    // Pressed state and confirmation toast (#1040).
+    const pressedButton = await screen.findByRole('button', { name: 'Di Belanja' })
+    expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    const toast = await screen.findByTestId('shopping-added-toast')
+    expect(toast).toHaveAttribute('role', 'status')
+    expect(toast).toHaveAttribute('aria-live', 'polite')
+    expect(toast).toHaveTextContent('Ditambahkan ke Belanja')
+  })
+
+  it('does not show the add toast when removing an offer from Belanja', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'shop-seeded',
+            kind: 'offer',
+            offerId: OFFER_SANIA.offerId,
+            productId: OFFER_SANIA.product.id,
+            quantity: 1,
+            unitLabel: 'pcs',
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+    await renderCatalogRoute('/?fixture=one')
+    const pressedButton = await screen.findByRole('button', { name: 'Di Belanja' })
+    expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('shopping-added-toast')).not.toBeInTheDocument()
+
+    fireEvent.click(pressedButton)
+    await waitFor(() => {
+      const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
+      expect(parsed.shoppingList.items).toHaveLength(0)
+    })
+    expect(await screen.findByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+    expect(screen.queryByTestId('shopping-added-toast')).not.toBeInTheDocument()
   })
 
   it('omits client-only watchlist section from SSR HTML (zero private data leakage)', async () => {

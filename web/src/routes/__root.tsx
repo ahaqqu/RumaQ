@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { AppShell } from '../components/AppShell'
 import { ImportPreviewHost } from '../features/auth'
 import { PwaUpdatePrompt } from '../features/pwa'
+import { ShoppingAddedToast } from '../features/shopping/ShoppingAddedToast'
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -30,6 +31,7 @@ function RootLayout() {
         <>
           <ImportPreviewHost />
           <PwaUpdatePrompt />
+          <ShoppingAddedToast />
         </>
       ) : null}
     </AppShell>

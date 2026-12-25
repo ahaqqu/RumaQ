@@ -12,7 +12,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await gotoWithLocale(page, '/?fixture=empty', 'id')
     await expect(page.getByText('Belum ada promo terverifikasi saat ini')).toBeVisible()
     await expect(page.getByText('Belum ada pemeriksaan selesai').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /\+ Belanja/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' })).toHaveCount(0)
   })
 
   test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {

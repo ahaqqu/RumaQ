@@ -134,7 +134,7 @@
     "pwpBadge": "Tebus Murah (PWP)",
     "pwpMinSpend": "Min. belanja {{amount}}",
     "addToShopping": "Tambah ke Belanja",
-    "addToShoppingShort": "+ Belanja",
+    "addToShoppingShort": "Belanja",
     "inShopping": "Di Belanja",
     "watchProduct": "Pantau",
     "watchingProduct": "Dipantau"
@@ -309,7 +309,8 @@
     "clearAllBody": "Semua barang pada daftar ini akan dihapus.",
     "emptyTitle": "Daftar belanjamu masih kosong",
     "emptyBody": "Tambahkan barang dari halaman promo atau ketik barang kebutuhan harianmu sendiri.",
-    "unpricedWhatsAppLabel": "harga belum tersedia"
+    "unpricedWhatsAppLabel": "harga belum tersedia",
+    "addedToast": "Ditambahkan ke Belanja"
   },
   "profile": {
     "title": "Profil & Pengaturan",
