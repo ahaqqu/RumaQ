@@ -34,7 +34,7 @@ import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
 import { isCheapestComparableOffer } from './catalog-utils'
 
-function renderCatalogRoute(
+async function renderCatalogRoute(
   url: string,
   opts: {
     locale?: AppLocale
@@ -49,6 +49,11 @@ function renderCatalogRoute(
   const i18n = createI18nInstance(locale)
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createAppRouter({ queryClient, history })
+  // Load the initial route matches before the first render (like renderShopping
+  // and renderPublicPage), so the query starts on mount instead of waiting for
+  // a post-mount router transition — that race made findByText miss its 1s
+  // timeout under the full-suite parallel load (#1018).
+  await router.load()
 
   return {
     queryClient,
@@ -74,27 +79,27 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('renders honest empty state on / with zero demo offers and never-checked status', async () => {
-    renderCatalogRoute('/?fixture=empty')
+    await renderCatalogRoute('/?fixture=empty')
     expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
     expect(screen.getAllByText(/Belum ada pemeriksaan selesai/).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Sania/)).not.toBeInTheDocument()
   })
 
   it('renders single offer on / with the store name and never Termurah', async () => {
-    renderCatalogRoute('/?fixture=one')
+    await renderCatalogRoute('/?fixture=one')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Superindo').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
   })
 
   it('renders the shared expiry badge on Home tiles without bare units (#1009 C1)', async () => {
-    renderCatalogRoute('/?fixture=one')
+    await renderCatalogRoute('/?fixture=one')
     expect((await screen.findAllByText('Sisa 3 hari')).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
   })
 
   it('persists + Belanja actions to guest store without importing P3-8', async () => {
-    renderCatalogRoute('/?fixture=one')
+    await renderCatalogRoute('/?fixture=one')
     const addBtns = await screen.findAllByRole('button', { name: /\+ Belanja/i })
     fireEvent.click(addBtns[0])
 
@@ -159,14 +164,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('handles /promos with null-category included in Semua, no-reference, member, multi-buy, quantity-cap, and no-filter-result reset', async () => {
-    const { unmount } = renderCatalogRoute('/promos?fixture=null-category')
+    const { unmount } = await renderCatalogRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365')).toBeInTheDocument()
     expect(screen.getByText('Sania')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     unmount()
 
     // The shell owns global search now, so a no-result query arrives through the URL.
-    renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini')
+    await renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini')
     expect(
       await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
     ).toBeInTheDocument()
@@ -179,7 +184,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   it('mounts the scope line above the grid on /promos and names the scoped store', async () => {
     // The tile footer is hidden at one enabled store (UX_DESIGN_SYSTEM 5.1); the page
     // scope line must still name the store and region the prices come from.
-    renderCatalogRoute(`/promos?fixture=two-region&region=${FIXTURE_REGION_SBY_ID}`)
+    await renderCatalogRoute(`/promos?fixture=two-region&region=${FIXTURE_REGION_SBY_ID}`)
 
     const scope = await screen.findByRole('region', {
       name: 'Superindo Surabaya · Surabaya-Jawa Timur',
@@ -213,7 +218,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute('/promos')
+    await renderCatalogRoute('/promos')
     expect(await screen.findByText('Sania')).toBeInTheDocument()
     // Until meta names the scope, the bar stays down rather than flashing "Semua toko".
     expect(screen.queryByText(/Semua toko/)).not.toBeInTheDocument()
@@ -239,7 +244,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute('/promos', { regionId: FIXTURE_REGION_JKT_ID })
+    await renderCatalogRoute('/promos', { regionId: FIXTURE_REGION_JKT_ID })
     const scope = await screen.findByRole('region', {
       name: 'Superindo · Jabodetabek-Palembang',
     })
@@ -250,7 +255,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   it('shows the /promos scope line exactly once in the empty, no-filter-result, and list states', async () => {
     // Empty: zero verified offers and no active filters — the scope line still names
     // the store and region (StatePanel carries no scope of its own).
-    const emptyRender = renderCatalogRoute('/promos?fixture=empty', {
+    const emptyRender = await renderCatalogRoute('/promos?fixture=empty', {
       regionId: FIXTURE_REGION_JKT_ID,
     })
     expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
@@ -264,9 +269,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     emptyRender.unmount()
 
     // No-filter-result: a query that matches nothing still names the scope.
-    const noResultRender = renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini', {
-      regionId: FIXTURE_REGION_JKT_ID,
-    })
+    const noResultRender = await renderCatalogRoute(
+      '/promos?fixture=null-category&q=tidakadabarangini',
+      {
+        regionId: FIXTURE_REGION_JKT_ID,
+      }
+    )
     expect(
       await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
     ).toBeInTheDocument()
@@ -279,7 +287,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     noResultRender.unmount()
 
     // List: the grid state keeps exactly one scope line above the results.
-    const listRender = renderCatalogRoute('/promos?fixture=one', {
+    const listRender = await renderCatalogRoute('/promos?fixture=one', {
       regionId: FIXTURE_REGION_JKT_ID,
     })
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
@@ -291,26 +299,26 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {
-    const { unmount } = renderCatalogRoute('/promos?fixture=no-reference')
+    const { unmount } = await renderCatalogRoute('/promos?fixture=no-reference')
     expect(await screen.findByText('Topi Koki')).toBeInTheDocument()
     expect(screen.queryByText(/-\d+%/)).not.toBeInTheDocument()
     unmount()
 
-    const memberRender = renderCatalogRoute('/promos?fixture=member')
+    const memberRender = await renderCatalogRoute('/promos?fixture=member')
     expect((await screen.findAllByText('Member')).length).toBeGreaterThanOrEqual(2)
     memberRender.unmount()
 
-    const multiRender = renderCatalogRoute('/promos?fixture=multi-buy')
+    const multiRender = await renderCatalogRoute('/promos?fixture=multi-buy')
     expect(await screen.findByText('Beli 2')).toBeInTheDocument()
     multiRender.unmount()
 
-    const capRender = renderCatalogRoute('/promos?fixture=quantity-cap')
+    const capRender = await renderCatalogRoute('/promos?fixture=quantity-cap')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
     // Quantity-limit detail left the tile (issue #1000); the product page owns it.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
     capRender.unmount()
 
-    const longRender = renderCatalogRoute('/promos?fixture=long')
+    const longRender = await renderCatalogRoute('/promos?fixture=long')
     expect((await screen.findAllByText(/Rinso Molto Anti Noda/)).length).toBeGreaterThanOrEqual(12)
     longRender.unmount()
   })
@@ -353,7 +361,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute('/promos')
+    await renderCatalogRoute('/promos')
     expect(await screen.findByText('Sania')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Muat lebih banyak' }))
@@ -366,13 +374,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('separates current, upcoming, and ended campaigns on /campaigns and enforces two-region filtering', async () => {
-    const { unmount } = renderCatalogRoute('/campaigns?fixture=partial-total')
+    const { unmount } = await renderCatalogRoute('/campaigns?fixture=partial-total')
     expect(await screen.findByRole('heading', { name: 'Aktif sekarang' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Akan datang' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Berakhir' })).toBeInTheDocument()
     unmount()
 
-    const sbyRender = renderCatalogRoute('/campaigns?fixture=two-region', {
+    const sbyRender = await renderCatalogRoute('/campaigns?fixture=two-region', {
       regionId: FIXTURE_REGION_SBY_ID,
     })
     expect(await screen.findByText('Katalog Mingguan Jawa Timur')).toBeInTheDocument()
@@ -381,19 +389,19 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('renders /campaigns/:id upcoming/expired/stale/missing-image/withdrawn states and 404 screen', async () => {
-    const upcomingRender = renderCatalogRoute('/campaigns/c-up?fixture=upcoming')
+    const upcomingRender = await renderCatalogRoute('/campaigns/c-up?fixture=upcoming')
     expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
     upcomingRender.unmount()
 
-    const expiredRender = renderCatalogRoute('/campaigns/c-exp?fixture=expired')
+    const expiredRender = await renderCatalogRoute('/campaigns/c-exp?fixture=expired')
     expect(await screen.findByText(/Promo ini berakhir pada/)).toBeInTheDocument()
     expiredRender.unmount()
 
-    const staleRender = renderCatalogRoute('/campaigns/c-stale?fixture=stale')
+    const staleRender = await renderCatalogRoute('/campaigns/c-stale?fixture=stale')
     expect(await screen.findByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
     staleRender.unmount()
 
-    const missingImgRender = renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
+    const missingImgRender = await renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
     expect(await screen.findAllByText('Gambar tidak tersedia')).not.toHaveLength(0)
     expect(
       screen.getAllByRole('link', { name: /Buka sumber resmi/i }).length
@@ -417,7 +425,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         })
       })
     )
-    const notFoundRender = renderCatalogRoute('/campaigns/01930000-0000-7000-8000-000000009999')
+    const notFoundRender = await renderCatalogRoute(
+      '/campaigns/01930000-0000-7000-8000-000000009999'
+    )
     expect(await screen.findByText('Kampanye tidak ditemukan')).toBeInTheDocument()
     notFoundRender.unmount()
   })
@@ -482,7 +492,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('renders /products/:id with null category omitted, brochure link, withdrawn banner, and disabled add-to-shopping when non-current', async () => {
-    const nullCatRender = renderCatalogRoute('/products/p1?fixture=null-category')
+    const nullCatRender = await renderCatalogRoute('/products/p1?fixture=null-category')
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
@@ -493,7 +503,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       ...withdrawnFixture.productDetail,
       status: 'withdrawn' as const,
     }
-    renderCatalogRoute(`/products/${withdrawnProduct.product.id}`, {
+    await renderCatalogRoute(`/products/${withdrawnProduct.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), withdrawnFixture.meta)
         qc.setQueryData(publicProductQueryKey(withdrawnProduct.product.id), withdrawnProduct)
@@ -505,7 +515,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
     const base = getCatalogFixture('one')
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
@@ -528,7 +538,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('shows no store chooser or offers heading for one offer and keeps the quantity-limit chip beside the price', async () => {
     const base = getCatalogFixture('one')
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
@@ -557,7 +567,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       currentOffers: [OFFER_SANIA, indomaretOffer],
       meta: { ...base.productDetail.meta, enabledPublicStoreCount: 2 },
     }
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), { ...base.meta, enabledPublicStoreCount: 2 })
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), twoOfferDetail)
@@ -585,7 +595,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
     const base = getCatalogFixture('one')
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
@@ -623,7 +633,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   it('never renders the sticky bar for an inactive offer', async () => {
     const base = getCatalogFixture('one')
     const withdrawnDetail = { ...base.productDetail, status: 'withdrawn' as const }
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), withdrawnDetail)
@@ -640,34 +650,34 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
-    const offlineRender = renderCatalogRoute('/?fixture=offline')
+    const offlineRender = await renderCatalogRoute('/?fixture=offline')
     expect(await screen.findByText('Kamu sedang offline')).toBeInTheDocument()
     offlineRender.unmount()
 
-    const err500Render = renderCatalogRoute('/promos?fixture=error')
+    const err500Render = await renderCatalogRoute('/promos?fixture=error')
     expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
     err500Render.unmount()
 
-    const err429Render = renderCatalogRoute('/campaigns?fixture=error-429')
+    const err429Render = await renderCatalogRoute('/campaigns?fixture=error-429')
     expect(await screen.findByText('Terlalu banyak permintaan')).toBeInTheDocument()
     expect(screen.getByText(/30 detik/)).toBeInTheDocument()
     err429Render.unmount()
   })
 
   it('renders /privacy and /credits in both id and en', async () => {
-    const privacyId = renderCatalogRoute('/privacy', { locale: 'id' })
+    const privacyId = await renderCatalogRoute('/privacy', { locale: 'id' })
     expect(await screen.findByText('Kebijakan Privasi & Transparansi Data')).toBeInTheDocument()
     privacyId.unmount()
 
-    const privacyEn = renderCatalogRoute('/privacy', { locale: 'en' })
+    const privacyEn = await renderCatalogRoute('/privacy', { locale: 'en' })
     expect(await screen.findByText('Privacy & Data Transparency')).toBeInTheDocument()
     privacyEn.unmount()
 
-    const creditsId = renderCatalogRoute('/credits', { locale: 'id' })
+    const creditsId = await renderCatalogRoute('/credits', { locale: 'id' })
     expect(await screen.findByText('Kredit & Atribusi')).toBeInTheDocument()
     creditsId.unmount()
 
-    const creditsEn = renderCatalogRoute('/credits', { locale: 'en' })
+    const creditsEn = await renderCatalogRoute('/credits', { locale: 'en' })
     expect(await screen.findByText('Credits & Attribution')).toBeInTheDocument()
     creditsEn.unmount()
   })
@@ -680,7 +690,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       campaign: { ...base.campaignDetail.campaign, status: 'withdrawn' as const },
       offers: [],
     }
-    renderCatalogRoute(`/campaigns/${withdrawnCampaign.campaign.campaignId}`, {
+    await renderCatalogRoute(`/campaigns/${withdrawnCampaign.campaign.campaignId}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(
@@ -746,7 +756,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute('/promos')
+    await renderCatalogRoute('/promos')
     // Termurah is a short emerald pill now, only on the lowest comparable offer (issue #1000).
     expect(await screen.findAllByText('Termurah')).toHaveLength(1)
     // At three stores the tile footer names the retailer (offer.retailerName); 'Pasar Segar'
@@ -827,7 +837,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(accountMeQueryKey, {
           user_id: '01930000-0000-7000-8000-000000000099',
@@ -853,15 +863,18 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       meta: base.productDetail.meta,
     }
 
-    const withBbox = renderCatalogRoute(`/products/${OFFER_ILLUSTRATIVE_WITH_BBOX.product.id}`, {
-      seedQueryClient: (qc) => {
-        qc.setQueryData(publicMetaQueryKey(), base.meta)
-        qc.setQueryData(
-          publicProductQueryKey(OFFER_ILLUSTRATIVE_WITH_BBOX.product.id),
-          detailWithBbox
-        )
-      },
-    })
+    const withBbox = await renderCatalogRoute(
+      `/products/${OFFER_ILLUSTRATIVE_WITH_BBOX.product.id}`,
+      {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(
+            publicProductQueryKey(OFFER_ILLUSTRATIVE_WITH_BBOX.product.id),
+            detailWithBbox
+          )
+        },
+      }
+    )
 
     expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
       'Foto ilustrasi'
@@ -887,7 +900,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     withBbox.unmount()
 
     // When evidence.bbox is null, the crop tile is gracefully hidden
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
@@ -987,7 +1000,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), pwpDetail)
@@ -1092,7 +1105,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     )
 
-    renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+    await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
         qc.setQueryData(publicCampaignQueryKey(campaignId), {
@@ -1140,7 +1153,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   })
 
   it('queries Home with search.date as asOf, normalises /?to=, and carries the date into the section Lihat semua link', async () => {
-    const dated = renderCatalogRoute('/?fixture=one&date=2026-12-01')
+    const dated = await renderCatalogRoute('/?fixture=one&date=2026-12-01')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
     expect(dated.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-01'))).toMatchObject({
       status: 'success',
@@ -1171,13 +1184,13 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
         return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })
       })
     )
-    const withSections = renderCatalogRoute('/?date=2026-12-01')
+    const withSections = await renderCatalogRoute('/?date=2026-12-01')
     const link = await screen.findByRole('link', { name: 'Lihat semua' })
     expect(link.getAttribute('href')).toContain('date=2026-12-01')
     withSections.unmount()
 
     // A legacy range link behaves as the single date it always was.
-    const legacy = renderCatalogRoute('/?fixture=one&to=2026-12-26')
+    const legacy = await renderCatalogRoute('/?fixture=one&to=2026-12-26')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
     expect(legacy.router.state.location.search).toMatchObject({ date: '2026-12-26' })
     expect(legacy.router.state.location.search).not.toHaveProperty('from')
@@ -1188,7 +1201,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   })
 
   it('shows one removable chip per filter; removing one keeps the other; Hapus semua keeps the region', async () => {
-    const { router, unmount } = renderCatalogRoute(
+    const { router, unmount } = await renderCatalogRoute(
       `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-01&q=chips`
     )
     expect(await screen.findByText('chips')).toBeInTheDocument()
@@ -1215,7 +1228,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   })
 
   it('Hapus semua clears both chips and keeps the region', async () => {
-    const { router, unmount } = renderCatalogRoute(
+    const { router, unmount } = await renderCatalogRoute(
       `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-01&q=chips`
     )
     expect(await screen.findByText('chips')).toBeInTheDocument()
@@ -1248,7 +1261,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
         })
       })
     )
-    renderCatalogRoute('/promos')
+    await renderCatalogRoute('/promos')
     const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
     await waitFor(() => expect(trigger).toBeDisabled())
     expect(trigger).toHaveAttribute('title', 'Belum ada promo terjadwal')
@@ -1257,7 +1270,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   })
 
   it('a date with no offers shows the no-result note naming the promo window', async () => {
-    renderCatalogRoute('/promos?fixture=one&date=2026-12-20')
+    await renderCatalogRoute('/promos?fixture=one&date=2026-12-20')
     const note = await screen.findByText(
       /Belum ada promo untuk .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./,
       {},
@@ -1269,7 +1282,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   it('a query miss does not blame the date: the date note stays hidden under q', async () => {
     // 2026-12-01 has promos in the fixture; the miss is caused by q, so the
     // date note must not claim the date is empty.
-    renderCatalogRoute('/promos?fixture=one&date=2026-12-01&q=zzz')
+    await renderCatalogRoute('/promos?fixture=one&date=2026-12-01&q=zzz')
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz/)).toBeInTheDocument()
     expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
   })
@@ -1352,7 +1365,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
         })
       })
     )
-    const { queryClient } = renderCatalogRoute('/promos')
+    const { queryClient } = await renderCatalogRoute('/promos')
     const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
     // The trigger is enabled while meta is still pending, too: click only
     // once the window (1–10 Mar 2027) has actually landed in the cache.
@@ -1452,7 +1465,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
     // The server order deliberately puts the SMALLER discount first: a
     // client-side re-sort would flip the rail.
     const home = seededHome({ topDiscount: [smallerDiscount, biggerDiscount] })
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(publicHomeQueryKey(null, undefined), home)
@@ -1473,7 +1486,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
       endingSoon: [smallerDiscount],
       newlyApproved: [smallerDiscount],
     })
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(publicHomeQueryKey(null, undefined), home)
@@ -1502,7 +1515,7 @@ describe('compact Home hero (#996)', () => {
   }
 
   it('renders the five hero lines: date chip, full-phrase h1, scope, validity and last check', async () => {
-    renderCatalogRoute('/?fixture=one')
+    await renderCatalogRoute('/?fixture=one')
 
     // Line 1: the date chip names the action, and no clear control sits
     // inside the pill when no date is chosen.
@@ -1527,7 +1540,7 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('shows the compact chosen date and one clear control that returns to / without date (C4)', async () => {
-    const dated = renderCatalogRoute('/?fixture=one&date=2026-12-01')
+    const dated = await renderCatalogRoute('/?fixture=one&date=2026-12-01')
 
     const clear = await screen.findByRole('button', { name: 'Semua promo aktif' })
     const datePill = clear.parentElement as HTMLElement
@@ -1555,7 +1568,7 @@ describe('compact Home hero (#996)', () => {
       })
     )
 
-    renderCatalogRoute('/')
+    await renderCatalogRoute('/')
     // The chip renders at once; lines 2-4 wait for a loaded response, while a
     // neutral page-title h1 keeps the heading structure (web-qa a11y audit).
     expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
@@ -1579,7 +1592,7 @@ describe('compact Home hero (#996)', () => {
       )
     )
 
-    renderCatalogRoute('/')
+    await renderCatalogRoute('/')
     expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
     expect(
@@ -1590,7 +1603,7 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('drops the validity part when scope.validUntil is null and says so when never checked', async () => {
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(
@@ -1605,7 +1618,7 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('drops validity but keeps the last-checked time when only validUntil is null (C4)', async () => {
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(
@@ -1626,8 +1639,10 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('shows Belanja (n) only when the guest list has unchecked items', async () => {
-    renderCatalogRoute('/?fixture=one')
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    await renderCatalogRoute('/?fixture=one')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
     cleanup()
 
@@ -1663,14 +1678,16 @@ describe('compact Home hero (#996)', () => {
       },
     })
 
-    renderCatalogRoute('/?fixture=one')
+    await renderCatalogRoute('/?fixture=one')
     const cta = await screen.findByRole('link', { name: 'Belanja (2)' })
     expect(cta.getAttribute('href')).toBe('/shopping')
   })
 
   it('retires the three static hero actions and the repeated count line', async () => {
-    renderCatalogRoute('/?fixture=one')
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    await renderCatalogRoute('/?fixture=one')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Lihat semua promo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Lihat brosur' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Buka Favorit/ })).not.toBeInTheDocument()
@@ -1680,7 +1697,7 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('falls back to the retailer short name when the API gives no region name', async () => {
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(
@@ -1709,7 +1726,7 @@ describe('compact Home hero (#996)', () => {
   it('keeps the empty-state scope label as Semua wilayah when no region resolves (B2)', async () => {
     const one = getCatalogFixture('one')
     const base = one.homeByRegion[FIXTURE_REGION_JKT_ID]
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), { ...one.meta, retailers: [] })
         qc.setQueryData(publicHomeQueryKey(null, undefined), {
@@ -1735,7 +1752,7 @@ describe('compact Home hero (#996)', () => {
   })
 
   it('does not name one retailer in the hero when meta has more than one active retailer (B2)', async () => {
-    renderCatalogRoute('/', {
+    await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('two-region').meta)
         qc.setQueryData(
@@ -1790,7 +1807,7 @@ describe('search relevance UI (#999)', () => {
   }
 
   it('offers Paling relevan first and selected by default only when q is set', async () => {
-    const noQuery = renderCatalogRoute('/promos?fixture=null-category')
+    const noQuery = await renderCatalogRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365')).toBeInTheDocument()
     const noQuerySort = screen.getByRole('button', { name: 'Urutkan' })
     expect(noQuerySort).toHaveTextContent('Berakhir paling cepat')
@@ -1802,7 +1819,7 @@ describe('search relevance UI (#999)', () => {
     )
     noQuery.unmount()
 
-    const withQuery = renderCatalogRoute('/promos?fixture=null-category&q=zzz')
+    const withQuery = await renderCatalogRoute('/promos?fixture=null-category&q=zzz')
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
     const withQuerySort = screen.getByRole('button', { name: 'Urutkan' })
     expect(withQuerySort).toHaveTextContent('Paling relevan')
@@ -1822,7 +1839,7 @@ describe('search relevance UI (#999)', () => {
   })
 
   it('keeps an explicit ending_soon sort in the URL when q is set', async () => {
-    const { router, unmount } = renderCatalogRoute(
+    const { router, unmount } = await renderCatalogRoute(
       '/promos?fixture=null-category&q=zzz&sort=ending_soon'
     )
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
@@ -1865,7 +1882,7 @@ describe('search relevance UI (#999)', () => {
       },
     })
 
-    renderCatalogRoute('/promos?q=sikat%20gigi')
+    await renderCatalogRoute('/promos?q=sikat%20gigi')
     const heading = await screen.findByRole('heading', {
       name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
     })
@@ -1886,7 +1903,7 @@ describe('search relevance UI (#999)', () => {
       ],
     })
 
-    const { router } = renderCatalogRoute('/promos?q=zzznomatch')
+    const { router } = await renderCatalogRoute('/promos?q=zzznomatch')
     expect(await screen.findByText('Coba:')).toBeInTheDocument()
     const group = screen.getByRole('group', { name: 'Saran pencarian' })
     const camilanChip = within(group).getByRole('button', { name: /camilan/ })
