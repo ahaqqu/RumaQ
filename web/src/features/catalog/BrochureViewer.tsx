@@ -138,7 +138,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
           {isIllustrative ? (
             <span
               data-testid="brochure-selected-illustrative-badge"
-              className="absolute bottom-0 left-0 right-0 bg-dark/80 px-1 py-0.5 text-center text-[9px] font-bold text-ink-on-dark"
+              className="absolute bottom-0 left-0 right-0 bg-dark/80 px-1 py-0.5 text-center text-xs leading-tight font-bold text-ink-on-dark"
             >
               {t('product.illustrativePhotoShort')}
             </span>
@@ -298,7 +298,7 @@ export function BrochureViewer({
               >
                 <span
                   className={cn(
-                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-dark px-2 py-0.5 text-[10px] font-bold text-ink-on-dark shadow-sm transition-opacity',
+                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-dark px-2 py-0.5 text-xs font-bold text-ink-on-dark shadow-sm transition-opacity',
                     group.bbox[1] < 0.06 ? 'top-1' : '-top-6',
                     isSelected
                       ? 'opacity-100'

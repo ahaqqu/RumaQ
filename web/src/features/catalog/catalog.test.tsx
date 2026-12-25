@@ -29,6 +29,7 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
+import { assertNoSub12pxText } from '../../test-assertions'
 import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
@@ -465,6 +466,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const chooser = await screen.findByRole('group', { name: 'Pilih toko' })
     const indomaret = within(chooser).getByRole('button', { name: 'Indomaret' })
     const superindo = within(chooser).getByRole('button', { name: 'Superindo' })
+    expect(indomaret).toHaveClass('min-h-[44px]')
+    expect(superindo).toHaveClass('min-h-[44px]')
     expect(indomaret).toHaveAttribute('aria-pressed', 'true')
     expect(superindo).toHaveAttribute('aria-pressed', 'false')
 
@@ -479,6 +482,30 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(priceSection).toHaveTextContent('Rp 34.900')
     expect(priceSection).not.toHaveTextContent('Rp 33.900')
     expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
+  })
+
+  it('gives product-detail secondary links and the campaign link 44px hit areas with a 12px text floor (#1038)', async () => {
+    const base = getCatalogFixture('one')
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const campaignLink = await screen.findByRole('link', { name: 'Katalog Mingguan Superindo' })
+    expect(campaignLink).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+
+    const reportButton = screen.getByTestId(`report-offer-button-${OFFER_SANIA.offerId}`)
+    expect(reportButton).toHaveClass('min-h-[44px]')
+
+    const brochureLink = screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
+    expect(brochureLink).toHaveClass('min-h-[44px]')
+    const sourceLink = screen.getByRole('link', { name: /Buka sumber resmi/i })
+    expect(sourceLink).toHaveClass('min-h-[44px]')
+
+    // Nothing on the public product page drops below the 12px type floor.
+    assertNoSub12pxText(document.querySelector<HTMLElement>('main#main-content'))
   })
 
   it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
@@ -1031,6 +1058,49 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     fireEvent.click(screen.getByTestId('brochure-toggle-hotspots'))
     expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
   })
+
+  it('keeps the public brochure view at the 12px text floor, including the selected-offer illustrative badge (#1038)', async () => {
+    const base = getCatalogFixture('one')
+    const campaignId = base.campaignDetail.campaign.campaignId
+    const illustrativeOffer = OFFER_ILLUSTRATIVE_WITH_BBOX
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith(`/api/v1/campaigns/${campaignId}/pages/1/offers`)) {
+          return new Response(
+            JSON.stringify({
+              campaignId,
+              campaignRevisionId: base.campaignDetail.campaign.campaignRevisionId,
+              pageId: base.campaignDetail.pages[0].pageId,
+              pageNo: 1,
+              offers: [illustrativeOffer],
+              meta: base.campaignDetail.meta,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicCampaignQueryKey(campaignId), base.campaignDetail)
+      },
+    })
+
+    const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
+    fireEvent.click(hotspot)
+
+    // The "Foto ilustrasi" badge is public brochure copy at the 12px floor (#1038 B1).
+    const badge = await screen.findByTestId('brochure-selected-illustrative-badge')
+    expect(badge).toHaveTextContent('Foto ilustrasi')
+    expect(badge).toHaveClass('text-xs')
+    assertNoSub12pxText(document.body)
+  })
 })
 
 describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
@@ -1075,6 +1145,8 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     const withSections = await renderCatalogRoute('/?date=2026-12-01')
     const link = await screen.findByRole('link', { name: 'Lihat semua' })
     expect(link.getAttribute('href')).toContain('date=2026-12-01')
+    // The short "See all" label still fills a 44x44 target (#1038 QA-F4).
+    expect(link).toHaveClass('min-h-[44px]', 'min-w-[44px]')
     withSections.unmount()
 
     // A legacy range link behaves as the single date it always was.

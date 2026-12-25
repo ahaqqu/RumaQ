@@ -28,10 +28,10 @@ export interface InputBarProps {
 }
 
 /**
- * Shared 48px input bar with a 44px submit button (review 2026-12-24 M5).
- * The dark espresso pill is used by Home search, Promos search, and the
- * Favorit keyword field. The input keeps `.search-field` so the dark surface
- * gets the gold focus-visible ring (#1059).
+ * Shared 48px input bar with a 44px submit button and a 44px clear hit area
+ * (review 2026-12-24 M5; #1038). The dark espresso pill is used by Home
+ * search, Promos search, and the Favorit keyword field. The input keeps
+ * `.search-field` so the dark surface gets the gold focus-visible ring (#1059).
  */
 export function InputBar({
   id,
@@ -81,13 +81,20 @@ export function InputBar({
           className="search-field min-h-[44px] min-w-0 flex-1 rounded-lg bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
         />
         {clear ? (
+          // 44x44 hit area (#1038); the negative margin keeps the 32x32 chip's
+          // visual footprint and spacing unchanged.
           <button
             type="button"
             onClick={clear.onClick}
             aria-label={clear.label}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-dark-2 text-ink-muted-dark transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+            className="grid h-11 w-11 shrink-0 -mx-1.5 place-items-center rounded-xl text-ink-muted-dark transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 place-items-center rounded-[10px] bg-dark-2"
+            >
+              <X className="h-4 w-4" />
+            </span>
           </button>
         ) : null}
         <button

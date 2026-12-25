@@ -449,7 +449,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       aria-pressed={active}
                       onClick={() => setSelectedOfferId(offer.offerId)}
                       className={cn(
-                        'inline-flex min-h-8 items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
+                        'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
                         active
                           ? 'border-dark bg-dark text-ink-on-dark'
                           : 'border-line-control bg-surface text-ink hover:bg-surface-2'
@@ -525,7 +525,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <Link
               to="/campaigns/$campaignId"
               params={{ campaignId: selectedOffer.campaignId }}
-              className="inline-flex min-h-9 w-fit items-center text-sm font-bold text-berry-deep hover:underline"
+              className="inline-flex min-h-[44px] min-w-[44px] w-fit items-center text-sm font-bold text-berry-deep hover:underline"
             >
               {selectedOffer.campaignTitle}
             </Link>
@@ -536,7 +536,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               type="button"
               data-testid={`report-offer-button-${selectedOffer.offerId}`}
               onClick={() => openReportDialog(selectedOffer)}
-              className="inline-flex min-h-8 w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-3 hover:text-ink"
+              className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-3 hover:text-ink"
             >
               <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t('report.buttonLabel')}</span>
@@ -573,7 +573,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   page: 1,
                   ...(selectedBbox ? { bbox: selectedBbox.join(',') } : {}),
                 }}
-                className="inline-flex min-h-7 items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
@@ -583,7 +583,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   href={selectedEvidence.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-7 items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
                 >
                   <span>{t('common.openOfficialSource')}</span>
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

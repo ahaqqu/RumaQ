@@ -169,7 +169,7 @@ export function StatePanel({
                 key={suggestion.term}
                 type="button"
                 onClick={() => onSelectSuggestion(suggestion.term)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line-control bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line-control bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
               >
                 <span>{suggestion.term}</span>
                 <span className="text-ink-3">{suggestion.count}</span>
