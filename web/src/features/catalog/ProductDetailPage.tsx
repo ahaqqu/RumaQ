@@ -710,10 +710,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {stickyVisible && selectedOffer ? (
         <div
           data-testid="product-sticky-bar"
-          className="fixed inset-x-0 z-30 border-t border-line bg-surface/95 shadow-[0_-8px_20px_rgba(33,28,25,0.10)] backdrop-blur-md"
+          className="fixed inset-x-0 z-30 h-14 border-t border-line bg-surface/95 shadow-[0_-8px_20px_rgba(33,28,25,0.10)] backdrop-blur-md"
           style={{ bottom: 'calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom))' }}
         >
-          <div className="mx-auto flex h-14 max-w-[520px] items-center justify-between gap-3 px-4">
+          <div className="mx-auto flex h-full max-w-[520px] items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 items-baseline gap-2">
               <PriceDisplay amount={stickyPrimaryAmount} locale={locale} size="md" />
               {stickyDiscountPct !== null ? (
