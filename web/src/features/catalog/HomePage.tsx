@@ -35,14 +35,9 @@ import {
   isCheapestComparableOffer,
   matchWatchedOffers,
   resolveRegionName,
+  resolveRetailerShortName,
   useIsClient,
 } from './catalog-utils'
-
-/**
- * Hero scope fallback (#996): the live API returns no region name yet, so the
- * scope line reads the retailer short name alone until the API provides one.
- */
-const RETAILER_SHORT_NAME = 'Superindo'
 
 const EMPTY_WATCHLIST: readonly GuestWatchItem[] = []
 let cachedGuestWatchRaw: string | null | undefined
@@ -193,7 +188,12 @@ export function HomePage({ search = {} }: HomePageProps) {
       : guestWatchlistItems
 
   const regionName = resolveRegionName(metaQuery.data, regionId, homeQuery.data?.scope.regionName)
-  const scopeLabel = regionName ?? RETAILER_SHORT_NAME
+  // Hero line 3 names the region when the API gives one, else the single
+  // retailer short name from meta.retailers[] (#996, #1032 B2). The empty
+  // panel keeps main's label: the region, else "Semua wilayah".
+  const heroScopeLabel =
+    regionName ?? resolveRetailerShortName(metaQuery.data) ?? t('nav.allRegions')
+  const scopeLabel = regionName ?? t('nav.allRegions')
 
   const allHomeOffers = homeQuery.data
     ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
@@ -297,7 +297,7 @@ export function HomePage({ search = {} }: HomePageProps) {
               {/* Line 3: scope — region name when the API gives one, else the
                   retailer short name alone. */}
               <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
-                {scopeLabel}
+                {heroScopeLabel}
               </p>
 
               {/* Line 4: validity (dropped when null) and last check. */}

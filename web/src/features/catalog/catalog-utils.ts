@@ -69,6 +69,17 @@ export function resolveRegionName(
   return regions.length === 1 ? regions[0].name : null
 }
 
+/**
+ * The retailer short name the hero scope line falls back to (#996): the single
+ * retailer with an enabled store source. Null when more than one retailer is
+ * active, so the hero never names one retailer for every store (#1032 B2).
+ */
+export function resolveRetailerShortName(meta: PublicMetaDto | undefined): string | null {
+  const activeRetailers =
+    meta?.retailers.filter((retailer) => retailer.storeSources.length > 0) ?? []
+  return activeRetailers.length === 1 ? (activeRetailers[0]?.name ?? null) : null
+}
+
 export function resolveLastCheckedAt(
   meta: PublicMetaDto | undefined,
   regionId: string | null

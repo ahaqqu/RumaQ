@@ -1525,4 +1525,52 @@ describe('compact Home hero (#996)', () => {
     expect(await within(hero).findByText('Superindo')).toBeInTheDocument()
     expect(within(hero).queryByText('Jabodetabek-Palembang')).not.toBeInTheDocument()
   })
+
+  it('keeps the empty-state scope label as Semua wilayah when no region resolves (B2)', async () => {
+    const one = getCatalogFixture('one')
+    const base = one.homeByRegion[FIXTURE_REGION_JKT_ID]
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), { ...one.meta, retailers: [] })
+        qc.setQueryData(publicHomeQueryKey(null, undefined), {
+          ...base,
+          scope: {
+            ...base.scope,
+            regionName: null,
+            verifiedOfferCount: 0,
+            lastCheckedAt: null,
+            validUntil: null,
+          },
+          topDiscount: [],
+          endingSoon: [],
+          newlyApproved: [],
+          campaigns: [],
+        })
+      },
+    })
+
+    const heading = await screen.findByText('Belum ada promo terverifikasi saat ini')
+    const panel = heading.closest('section') as HTMLElement
+    expect(within(panel).getByText('Semua wilayah')).toBeInTheDocument()
+  })
+
+  it('does not name one retailer in the hero when meta has more than one active retailer (B2)', async () => {
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('two-region').meta)
+        qc.setQueryData(
+          publicHomeQueryKey(null, undefined),
+          seededHome({ scope: { ...seededHome({}).scope, regionName: null } })
+        )
+      },
+    })
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    expect(within(hero).getByText('Semua wilayah')).toBeInTheDocument()
+    expect(within(hero).queryByText('Superindo')).not.toBeInTheDocument()
+    expect(within(hero).queryByText('Indomaret')).not.toBeInTheDocument()
+  })
 })
