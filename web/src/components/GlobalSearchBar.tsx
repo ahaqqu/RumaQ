@@ -107,7 +107,7 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
         onChange={(event) => setSearchDraft(event.target.value)}
         placeholder={t('nav.searchPlaceholder')}
         autoComplete="off"
-        className="search-field min-h-[40px] min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark"
+        className="search-field min-h-[40px] min-w-0 flex-1 rounded-lg bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
       />
       {searchDraft || committedQ ? (
         <button

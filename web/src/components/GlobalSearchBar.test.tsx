@@ -84,4 +84,12 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(history.location.pathname).toBe('/')
     expect(new URLSearchParams(history.location.search).get('q')).toBeNull()
   })
+
+  it('shows a dark-surface gold focus-visible ring on the search input (QA-F3 / #1059)', async () => {
+    renderPromos('/promos?fixture=one')
+    const input = await searchInput()
+    expect(input).toHaveClass('focus-visible:outline-2')
+    expect(input).toHaveClass('focus-visible:outline-offset-2')
+    expect(input).toHaveClass('focus-visible:outline-gold')
+  })
 })

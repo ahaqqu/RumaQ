@@ -109,6 +109,14 @@ describe('ProfilePage', () => {
     await renderProfile()
 
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+
+    // The price-type helper keeps the 12px type floor (QA-F2 / #1060).
+    const memberHint = screen.getByText(
+      'Harga member dipakai di kartu produk. Matikan untuk melihat harga umum.'
+    )
+    expect(memberHint).toHaveClass('text-xs')
+    expect(memberHint.className).not.toContain('text-[11px]')
+
     const signInLink = screen.getByRole('link', { name: /Login dengan AutQ/i })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fprofile')
     expect(hasSignedInHint()).toBe(false)
