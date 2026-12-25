@@ -5,6 +5,7 @@ import {
   GUEST_STORE_KEY,
   PRODUCT_SANIA_ID,
   gotoWithLocale,
+  seedSignedInHint,
   type E2ELocale,
 } from './helpers'
 
@@ -181,10 +182,10 @@ for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
             },
           })
         )
-        window.sessionStorage.setItem('rumaq:v2:signed-in-hint', '1')
       },
       { key: GUEST_STORE_KEY, lang: locale }
     )
+    await seedSignedInHint(page)
 
     await page.goto('/privacy', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('html')).toHaveAttribute('lang', locale)

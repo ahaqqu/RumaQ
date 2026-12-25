@@ -30,6 +30,7 @@ import {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
   SESSION_HINT_COOKIE,
+  clearedSessionCookie,
   clearedSessionHintCookie,
   sessionHintCookie,
 } from './index'
@@ -183,6 +184,48 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
 
     // 3. Tampered tx cookie returnTo -> neutralized in decodeOidcTx too
     expect(OIDC_TX_COOKIE).toBe('__Host-rumaq_v2_oidc_tx')
+  })
+
+  test('a legacy session (session cookie, no hint) is re-planted once and logout clears without re-planting (#1048 B1)', async () => {
+    const db = pgDb()
+    const user = await signInTestUser(db, 'legacy-hint-replant-user')
+    const legacyHeaders = { cookie: `${SESSION_COOKIE}=${user.token}` }
+
+    // An authenticated response for a legacy session re-plants the hint cookie.
+    const me = await app.request(`${ORIGIN}/account/me`, { headers: legacyHeaders })
+    expect(me.status).toBe(200)
+    expect(me.headers.getSetCookie()).toEqual([sessionHintCookie(false)])
+
+    // Logout clears the session + hint cookies and the middleware does not
+    // append a fresh hint after the clear.
+    const logout = await app.request(`${ORIGIN}/account/logout`, {
+      method: 'POST',
+      headers: { ...legacyHeaders, origin: ORIGIN },
+    })
+    expect(logout.status).toBe(204)
+    expect(logout.headers.getSetCookie()).toEqual([
+      clearedSessionCookie(),
+      clearedSessionHintCookie(false),
+    ])
+  })
+
+  test('callback with a legacy session cookie still sets the hint cookie exactly once (#1048 B1)', async () => {
+    const signin = await app.request(`${ORIGIN}/account/signin`)
+    const txCookie = signin.headers.get('set-cookie') ?? ''
+    const txPair = txCookie.split(';', 1)[0] ?? ''
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    const browserHop = await fetch(authorize.href, { redirect: 'manual' })
+    const callbackUrl = new URL(browserHop.headers.get('location') as string)
+    const callback = await app.request(`${ORIGIN}/account/callback${callbackUrl.search}`, {
+      headers: { cookie: `${txPair}; ${SESSION_COOKIE}=legacy-stale-session` },
+    })
+
+    expect(callback.status).toBe(303)
+    const cookies = callback.headers.getSetCookie()
+    expect(cookies.filter((value) => value.startsWith(`${SESSION_HINT_COOKIE}=`))).toEqual([
+      sessionHintCookie(false),
+    ])
+    expect(cookies.filter((value) => value.startsWith(`${SESSION_COOKIE}=`))).toHaveLength(1)
   })
 
   test('settings GET/PATCH validates region, enforces expectedVersion 409, and rejects foreign origin', async () => {

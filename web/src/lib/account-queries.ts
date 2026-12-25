@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError, apiRequest, type JsonRequestBody, type JsonSuccessResponse } from './api-client'
 import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
-import { clearSignedInHint } from './session-hint'
+import { clearSignedInHint, hasSignedInHint } from './session-hint'
 
 export type AccountMeDto = JsonSuccessResponse<'/account/me', 'get'>
 export type AccountSettingsDto = JsonSuccessResponse<'/account/settings', 'get'>
@@ -56,6 +56,13 @@ export function accountMeQueryOptions() {
     queryFn: async ({ signal }) => {
       maybeThrowFixtureAccountError()
       if (readFixtureFromLocation()) {
+        return null
+      }
+      // No hint means guest: skip GET /account/me (which would only answer 401).
+      // The hint is a non-secret presence cookie/marker planted at sign-in and
+      // re-planted server-side for legacy sessions (#1048 B1). A stale hint still
+      // hits the server so the 401 path below can clear it.
+      if (!hasSignedInHint()) {
         return null
       }
       try {

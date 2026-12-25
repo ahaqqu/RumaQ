@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { createI18nInstance } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { HouseholdLayout } from '../../routes/household'
 
@@ -40,10 +41,13 @@ describe('/household route guard shell', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    window.sessionStorage.clear()
+    clearSignedInHint()
   })
 
   it('shows sign-in-required panel for guests with zero /account/household fetches', async () => {
     let householdCalls = 0
+    let accountMeCalls = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/account/household')) {
@@ -51,6 +55,7 @@ describe('/household route guard shell', () => {
         return jsonResponse({}, 401)
       }
       if (url.includes('/account/me')) {
+        accountMeCalls += 1
         return jsonResponse({ error: 'unauthorized' }, 401)
       }
       throw new Error(`Unexpected fetch: ${url}`)
@@ -68,9 +73,11 @@ describe('/household route guard shell', () => {
       )
     })
     expect(householdCalls).toBe(0)
+    expect(accountMeCalls).toBe(0)
   })
 
   it('shows disabled-module guard with link to /profile#household-modules when no module is enabled', async () => {
+    setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/account/me')) {
@@ -106,6 +113,7 @@ describe('/household route guard shell', () => {
   })
 
   it('shows active module links on /household index when a module is enabled', async () => {
+    setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/account/me')) {
