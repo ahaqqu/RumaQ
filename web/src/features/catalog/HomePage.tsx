@@ -26,6 +26,7 @@ import {
   daysLeftUntil,
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
+import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
@@ -481,11 +482,9 @@ export function HomePage({ search = {} }: HomePageProps) {
                         </span>
                         {campaign.validUntilInclusive !== null &&
                         daysLeftUntil(campaign.validUntilInclusive, asOf) !== null ? (
-                          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-                            {t('home.daysLeft', {
-                              count: daysLeftUntil(campaign.validUntilInclusive, asOf) as number,
-                            })}
-                          </span>
+                          <ExpiryBadge
+                            daysLeft={daysLeftUntil(campaign.validUntilInclusive, asOf) as number}
+                          />
                         ) : null}
                       </p>
                       <div className="mt-auto pt-3">

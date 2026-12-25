@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
+import { ExpiryBadge } from './ExpiryBadge'
 import { StoreBadge } from './StoreBadge'
 import { useIsMember } from '../lib/member-preference'
 import { getDemoProductImage } from '../lib/demo-product-images'
@@ -190,11 +191,7 @@ export function OfferTile({
                   -{discount}%
                 </span>
               ) : null}
-              {daysLeft !== null ? (
-                <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-                  {t('home.daysLeft', { count: daysLeft })}
-                </span>
-              ) : null}
+              {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
             </div>
           ) : null}
 

@@ -41,6 +41,7 @@ function jsonResponse(body: unknown, status = 200) {
 describe('WatchlistPage', () => {
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
     Object.defineProperty(window.navigator, 'onLine', {
@@ -132,5 +133,50 @@ describe('WatchlistPage', () => {
       screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
     ).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+  })
+
+  it('renders WIB expiry copy for the final day and the day before', async () => {
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [OFFER_SANIA],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    // OFFER_SANIA ends 2026-12-04; 10.00 WIB that day is 03.00Z.
+    vi.setSystemTime(new Date('2026-12-04T03:00:00Z'))
+    await renderWatchlist()
+    await waitFor(() => {
+      expect(screen.getByText('Berakhir hari ini')).toBeInTheDocument()
+    })
+    cleanup()
+
+    vi.setSystemTime(new Date('2026-12-03T03:00:00Z'))
+    await renderWatchlist()
+    await waitFor(() => {
+      expect(screen.getByText('Besok')).toBeInTheDocument()
+    })
   })
 })
