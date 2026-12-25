@@ -159,6 +159,120 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('365')).toBeInTheDocument()
   })
 
+  it('mounts the scope line above the grid on /promos and names the scoped store', async () => {
+    // The tile footer is hidden at one enabled store (UX_DESIGN_SYSTEM 5.1); the page
+    // scope line must still name the store and region the prices come from.
+    renderCatalogRoute(`/promos?fixture=two-region&region=${FIXTURE_REGION_SBY_ID}`)
+
+    const scope = await screen.findByRole('region', {
+      name: 'Superindo Surabaya · Surabaya-Jawa Timur',
+    })
+    expect(scope).toHaveTextContent('Superindo Surabaya')
+    expect(scope).toHaveTextContent('Surabaya-Jawa Timur')
+    expect(scope).toHaveTextContent('penawaran terverifikasi')
+    expect(scope).toHaveTextContent('Terakhir diperiksa')
+
+    // The scope line sits above the results grid, below the toolbar.
+    const firstTileText = screen.getAllByText('Kapal Api')[0]
+    const grid = firstTileText.closest('[class*="grid-cols-2"]') as HTMLElement
+    expect(grid).toBeTruthy()
+    expect(scope.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('holds the /promos scope line while meta is pending — it never claims "Semua toko" (A1)', async () => {
+    const one = getCatalogFixture('one')
+    const baseOffers = one.offersByRegion[FIXTURE_REGION_JKT_ID]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Promise<Response>(() => {}) // meta never resolves
+        }
+        return new Response(JSON.stringify(baseOffers), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+
+    renderCatalogRoute('/promos')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    // Until meta names the scope, the bar stays down rather than flashing "Semua toko".
+    expect(screen.queryByText(/Semua toko/)).not.toBeInTheDocument()
+  })
+
+  it('names the single store in the /promos scope line once meta resolves (A1)', async () => {
+    const one = getCatalogFixture('one')
+    const baseOffers = one.offersByRegion[FIXTURE_REGION_JKT_ID]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(one.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify(baseOffers), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+
+    renderCatalogRoute('/promos', { regionId: FIXTURE_REGION_JKT_ID })
+    const scope = await screen.findByRole('region', {
+      name: 'Superindo · Jabodetabek-Palembang',
+    })
+    expect(scope).toHaveTextContent('Superindo')
+    expect(scope).toHaveTextContent('Jabodetabek-Palembang')
+  })
+
+  it('shows the /promos scope line exactly once in the empty, no-filter-result, and list states', async () => {
+    // Empty: zero verified offers and no active filters — the scope line still names
+    // the store and region (StatePanel carries no scope of its own).
+    const emptyRender = renderCatalogRoute('/promos?fixture=empty', {
+      regionId: FIXTURE_REGION_JKT_ID,
+    })
+    expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
+    const emptyScope = await screen.findByRole('region', {
+      name: 'Superindo · Jabodetabek-Palembang',
+    })
+    expect(
+      screen.getAllByRole('region', { name: 'Superindo · Jabodetabek-Palembang' })
+    ).toHaveLength(1)
+    expect(emptyScope).toHaveTextContent('Jabodetabek-Palembang')
+    emptyRender.unmount()
+
+    // No-filter-result: a query that matches nothing still names the scope.
+    const noResultRender = renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini', {
+      regionId: FIXTURE_REGION_JKT_ID,
+    })
+    expect(
+      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: 'Superindo · Jabodetabek-Palembang' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('region', { name: 'Superindo · Jabodetabek-Palembang' })
+    ).toHaveLength(1)
+    noResultRender.unmount()
+
+    // List: the grid state keeps exactly one scope line above the results.
+    const listRender = renderCatalogRoute('/promos?fixture=one', {
+      regionId: FIXTURE_REGION_JKT_ID,
+    })
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    await screen.findByRole('region', { name: 'Superindo · Jabodetabek-Palembang' })
+    expect(
+      screen.getAllByRole('region', { name: 'Superindo · Jabodetabek-Palembang' })
+    ).toHaveLength(1)
+    listRender.unmount()
+  })
+
   it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {
     const { unmount } = renderCatalogRoute('/promos?fixture=no-reference')
     expect(await screen.findByText('Topi Koki')).toBeInTheDocument()
@@ -174,7 +288,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     multiRender.unmount()
 
     const capRender = renderCatalogRoute('/promos?fixture=quantity-cap')
-    expect(await screen.findByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    // Quantity-limit detail left the tile (issue #1000); the product page owns it.
+    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
     capRender.unmount()
 
     const longRender = renderCatalogRoute('/promos?fixture=long')
@@ -480,9 +596,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
 
     renderCatalogRoute('/promos')
-    expect(await screen.findAllByText('Termurah dari 3 toko yang tercakup')).toHaveLength(1)
-    expect(screen.getByText('Pasar Segar')).toBeInTheDocument()
-    expect(screen.getByText('Toko Member')).toBeInTheDocument()
+    // Termurah is a short emerald pill now, only on the lowest comparable offer (issue #1000).
+    expect(await screen.findAllByText('Termurah')).toHaveLength(1)
+    // At three stores the tile footer names the retailer (offer.retailerName); 'Pasar Segar'
+    // and 'Toko Member' are storeName overrides the tile never reads, so they never appear.
+    expect(screen.queryByText('Pasar Segar')).not.toBeInTheDocument()
+    expect(screen.queryByText('Toko Member')).not.toBeInTheDocument()
   })
 
   it('reactively loads signed-in watchlists for Dari Pantauanmu and never falls back to guest localStorage (A2 regression)', async () => {

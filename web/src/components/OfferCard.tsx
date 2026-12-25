@@ -6,7 +6,13 @@ import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
 import { retailerAccent } from '../lib/retailer-accent'
-import { formatPriceClaim, formatWibDateRange } from '../lib/truth-formatters'
+import {
+  dedupePackLabel,
+  formatPriceClaim,
+  formatWibDateRange,
+  stripLeadingBrand,
+  titleCaseBrand,
+} from '../lib/truth-formatters'
 import { ConditionBadges } from './ConditionBadges'
 
 export interface OfferCardProps {
@@ -43,10 +49,12 @@ export function OfferCard({
 
   const descriptorParts = [
     offer.product.sizeLabel,
-    offer.product.packLabel,
+    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
     offer.product.variant,
   ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
   const descriptor = descriptorParts.join(' · ')
+  const brandLabel = titleCaseBrand(offer.product.brand)
+  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
 
   const storeLine = formatPriceClaim(
     enabledPublicStoreCount,
@@ -86,7 +94,7 @@ export function OfferCard({
                 {isIllustrative ? (
                   <span
                     data-testid="illustrative-photo-badge"
-                    className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-dark/80 px-2 py-0.5 text-center text-[10px] font-bold text-ink-on-dark"
+                    className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-dark/80 px-2 py-0.5 text-center text-xs font-bold text-ink-on-dark"
                   >
                     {t('product.illustrativePhotoBadge')}
                   </span>
@@ -104,15 +112,15 @@ export function OfferCard({
             {hasBrand ? (
               <>
                 <p className="line-clamp-1 text-[0.9375rem] font-extrabold tracking-tight text-ink group-hover:text-berry-deep">
-                  {offer.product.brand}
+                  {brandLabel}
                 </p>
                 <h3 className="line-clamp-2 text-sm font-semibold text-ink-2 group-hover:text-ink">
-                  {offer.product.name}
+                  {displayName}
                 </h3>
               </>
             ) : (
               <h3 className="line-clamp-2 text-[0.9375rem] font-extrabold tracking-tight text-ink group-hover:text-berry-deep">
-                {offer.product.name}
+                {displayName}
               </h3>
             )}
             {descriptor ? (
@@ -171,7 +179,7 @@ export function OfferCard({
             onClick={() => onToggleShopping?.(offer)}
             aria-pressed={inShopping}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              'inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
               inShopping
                 ? 'bg-berry text-white'
                 : 'border border-line-control bg-surface text-ink hover:bg-surface-2'

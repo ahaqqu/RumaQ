@@ -14,7 +14,7 @@ export function StoreBadge({ retailerSlug, retailerName, label, className }: Sto
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 items-center gap-1.5 rounded-[11px] px-2 py-1 text-[10.5px] font-extrabold',
+        'inline-flex min-w-0 items-center gap-1.5 rounded-[11px] px-2 py-1 text-xs font-extrabold',
         className
       )}
       style={{ color: accent, backgroundColor: `${accent}14` }}

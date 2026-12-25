@@ -4,11 +4,14 @@ import {
   computeOfferDiscountPercent,
   computeShoppingSummary,
   daysLeftUntil,
+  dedupePackLabel,
   expiryCopy,
   formatIdr,
   formatPriceClaim,
   formatWibDate,
   formatWibDateRange,
+  stripLeadingBrand,
+  titleCaseBrand,
 } from './truth-formatters'
 
 describe('truth-formatters', () => {
@@ -64,6 +67,44 @@ describe('truth-formatters', () => {
     expect(expiryCopy(1)).toEqual({ key: 'home.expiryTomorrow', count: 1 })
     expect(expiryCopy(2)).toEqual({ key: 'home.daysLeft', count: 2 })
     expect(expiryCopy(6)).toEqual({ key: 'home.daysLeft', count: 6 })
+  })
+
+  it('drops pack labels that repeat a size token, keeps distinct ones (issue #1000)', () => {
+    expect(dedupePackLabel('1 kg', 'kg')).toBeNull()
+    expect(dedupePackLabel('100g', '100g')).toBeNull()
+    expect(dedupePackLabel('100g · 100g', '100g')).toBeNull()
+    expect(dedupePackLabel('1 KG', 'kg')).toBeNull()
+    expect(dedupePackLabel('2 L', 'Pouch')).toBe('Pouch')
+    expect(dedupePackLabel('5 × 85 g', 'Multipack')).toBe('Multipack')
+    expect(dedupePackLabel('36 × 110 ml', 'Kaleng')).toBe('Kaleng')
+    expect(dedupePackLabel('2 L', null)).toBeNull()
+    expect(dedupePackLabel(null, 'Pouch')).toBe('Pouch')
+  })
+
+  it('strips a case-insensitive leading brand from the product name (issue #1000)', () => {
+    expect(stripLeadingBrand('Chitato Chips', 'chitato')).toBe('Chips')
+    expect(stripLeadingBrand('just fry french fries pck', 'just fry')).toBe('french fries pck')
+    expect(stripLeadingBrand('Sania Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
+    expect(stripLeadingBrand('Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
+    expect(stripLeadingBrand('Chitato', 'chitato')).toBe('Chitato')
+    // Brand followed only by whitespace leaves nothing to strip; keep the name as is.
+    expect(stripLeadingBrand('Chitato ', 'Chitato')).toBe('Chitato ')
+    expect(stripLeadingBrand('Chitato Chips', null)).toBe('Chitato Chips')
+    expect(stripLeadingBrand('Chitato Chips', '')).toBe('Chitato Chips')
+  })
+
+  it('title-cases lowercase-only brands and never damages mixed-case brands (issue #1000)', () => {
+    expect(titleCaseBrand('bap')).toBe('Bap')
+    expect(titleCaseBrand('mama koko')).toBe('Mama Koko')
+    expect(titleCaseBrand('just fry')).toBe('Just Fry')
+    expect(titleCaseBrand('ABC')).toBe('ABC')
+    expect(titleCaseBrand('F&N')).toBe('F&N')
+    expect(titleCaseBrand('365')).toBe('365')
+    expect(titleCaseBrand('MamyPoko')).toBe('MamyPoko')
+    expect(titleCaseBrand('MintZ')).toBe('MintZ')
+    expect(titleCaseBrand("Wall's")).toBe("Wall's")
+    expect(titleCaseBrand(null)).toBe('')
+    expect(titleCaseBrand('')).toBe('')
   })
 
   it('computes discount percentage only when reference is strictly higher', () => {

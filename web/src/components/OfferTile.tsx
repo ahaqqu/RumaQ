@@ -12,8 +12,10 @@ import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
+  dedupePackLabel,
   formatIdr,
-  formatPriceClaim,
+  stripLeadingBrand,
+  titleCaseBrand,
 } from '../lib/truth-formatters'
 
 export interface OfferTileProps {
@@ -41,9 +43,11 @@ function resolveDisplayedPrice(
 }
 
 /**
- * Prototype "pcard": image + discount/days badges, brand-first title, promo price with the
- * approved reference struck through, and the store claim. Watch toggling stays available
- * inline; shopping actions live on the product and promos surfaces.
+ * Prototype "pcard": image + discount/days badges, brand-first title (name clamped to two
+ * lines, size/format on its own line), promo price with the approved reference struck
+ * through, and the store footer (retailer short name + Termurah, hidden while one store
+ * is enabled). Watch toggling stays available inline; shopping actions live on the
+ * product and promos surfaces.
  */
 export function OfferTile({
   offer,
@@ -75,23 +79,21 @@ export function OfferTile({
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
   const hasBrand = Boolean(offer.product.brand && offer.product.brand.trim().length > 0)
-  const descriptor = [offer.product.sizeLabel, offer.product.packLabel].filter(Boolean).join(' · ')
-  const storeClaim = formatPriceClaim(
-    enabledPublicStoreCount,
-    isCheapestAcrossStores,
-    offer.storeName,
-    locale
-  )
+  const brandLabel = titleCaseBrand(offer.product.brand)
+  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
+  const descriptor = [
+    offer.product.sizeLabel,
+    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
+  ]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join(' · ')
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
+  // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
   const conditionLabel = offer.multiBuyQuantity
     ? t('home.multiBuyChip', { qty: offer.multiBuyQuantity })
     : offer.memberRequired && !isMember
       ? t('truth.memberOnly')
-      : null
-  const quantityLimitLabel =
-    offer.quantityLimit !== null && offer.quantityLimit >= 1
-      ? t('truth.quantityLimit', { limit: offer.quantityLimit, unit: 'pcs' })
       : null
 
   return (
@@ -143,7 +145,7 @@ export function OfferTile({
                 <span
                   data-testid="illustrative-photo-badge"
                   title={t('product.illustrativePhotoBadge')}
-                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-[10px] font-bold text-ink-on-dark"
+                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
                 >
                   {t('product.illustrativePhotoShort')}
                 </span>
@@ -159,20 +161,20 @@ export function OfferTile({
         <div className="flex flex-1 flex-col p-3">
           {hasBrand ? (
             <strong className="block truncate text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
-              {offer.product.brand}
+              {brandLabel}
             </strong>
           ) : null}
-          <span className="mt-1 block truncate text-xs font-semibold text-ink-2">
-            {offer.product.name}
-            {descriptor ? ` · ${descriptor}` : ''}
-          </span>
+          <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">{displayName}</span>
+          {descriptor ? (
+            <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
+          ) : null}
 
-          <div className="mt-2 flex items-baseline gap-1.5 overflow-hidden">
-            <strong className="tabular-nums whitespace-nowrap text-[18px] font-extrabold leading-none tracking-tight text-berry-deep min-[420px]:text-[20px]">
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <strong className="tabular-nums whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-berry-deep">
               {amount ? `Rp ${formatIdr(amount, locale)}` : t('common.priceUnavailable')}
             </strong>
             {amount && referenceAmount ? (
-              <s className="tabular-nums hidden whitespace-nowrap text-[10.5px] font-semibold text-ink-3 min-[380px]:inline">
+              <s className="tabular-nums whitespace-nowrap text-xs font-semibold text-ink-3">
                 Rp {formatIdr(referenceAmount, locale)}
               </s>
             ) : null}
@@ -182,12 +184,12 @@ export function OfferTile({
           {showMemberTag || discount || daysLeft !== null ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {showMemberTag ? (
-                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-[10px] font-extrabold text-berry-deep">
+                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold text-berry-deep">
                   {t('home.memberTag')}
                 </span>
               ) : null}
               {discount ? (
-                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-extrabold text-gold-ink">
+                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
                   -{discount}%
                 </span>
               ) : null}
@@ -196,39 +198,25 @@ export function OfferTile({
           ) : null}
 
           {conditionLabel ? (
-            <span className="mt-1.5 line-clamp-1 text-[10.5px] font-bold text-gold-ink">
-              {conditionLabel}
-            </span>
+            <span className="mt-1.5 text-xs font-bold text-gold-ink">{conditionLabel}</span>
           ) : null}
 
-          {quantityLimitLabel ? (
-            <span className="mt-1.5 w-fit rounded-md bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold text-warn-ink">
-              {quantityLimitLabel}
-            </span>
-          ) : null}
-
-          {offer.pwpMinSpendIdr !== null ? (
-            <span
-              data-testid="pwp-badge"
-              className="mt-1.5 inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-md bg-berry-soft px-1.5 py-0.5 text-[10px] font-bold text-berry-deep"
-            >
-              <span>{t('truth.pwpBadge')}</span>
-              {offer.pwpMinSpendIdr > 0 ? (
-                <span className="font-semibold">
-                  {` · ${t('truth.pwpMinSpend', { amount: `Rp ${formatIdr(offer.pwpMinSpendIdr, locale)}` })}`}
+          {/* Store footer: retailer short name + Termurah; hidden while one store is enabled. */}
+          {enabledPublicStoreCount >= 2 ? (
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3">
+              <StoreBadge
+                retailerSlug={offer.retailerSlug}
+                retailerName={offer.retailerName}
+                label={offer.retailerName}
+                className="flex"
+              />
+              {isCheapestAcrossStores ? (
+                <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink">
+                  {t('home.cheapest')}
                 </span>
               ) : null}
-            </span>
+            </div>
           ) : null}
-
-          <div className="mt-auto pt-3">
-            <StoreBadge
-              retailerSlug={offer.retailerSlug}
-              retailerName={offer.retailerName}
-              label={storeClaim}
-              className="flex"
-            />
-          </div>
         </div>
       </Link>
     </article>

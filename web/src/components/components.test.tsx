@@ -10,6 +10,7 @@ import {
   OFFER_MEMBER_DUAL,
   OFFER_MEMBER_ONLY,
   OFFER_MISSING_IMAGE,
+  OFFER_LONG,
   OFFER_MULTI_BUY,
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
@@ -188,6 +189,24 @@ describe('shared UI primitives', () => {
         <OfferTile offer={{ ...OFFER_SANIA, pwpMinSpendIdr: 75000 }} />
       </Wrapper>
     )
+    // Quantity-limit and PWP detail left the tile (issue #1000); they live on the product page.
+    expect(screen.queryByTestId('pwp-badge')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '34900' }]}
+          memberRequired={false}
+          multiBuyQuantity={null}
+          multiBuyTotal={null}
+          quantityLimit={2}
+          pwpMinSpendIdr={75000}
+          locale="id"
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
     expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
       'Tebus Murah (PWP) · Min. belanja Rp 75.000'
     )
@@ -627,5 +646,88 @@ describe('shared UI primitives', () => {
       String(input).includes('/account/')
     )
     expect(accountCalls).toHaveLength(0)
+  })
+
+  it('OfferTile clamps names, keeps size untruncated, floors text at 12px, and pins media framing (issue #1000)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const assertNoSub12pxText = (root: HTMLElement | null) => {
+      expect(root).not.toBeNull()
+      for (const el of Array.from(root!.querySelectorAll('*'))) {
+        const cls = el.getAttribute('class') ?? ''
+        expect(cls).not.toContain('text-[10px]')
+        expect(cls).not.toContain('text-[10.5px]')
+        expect(cls).not.toContain('text-[11px]')
+      }
+    }
+
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_LONG} />
+      </Wrapper>
+    )
+
+    // Long name: clamped to two lines, never single-line truncated…
+    const nameEl = screen.getByText(/Deterjen Cair Konsentrat/)
+    expect(nameEl).toHaveClass('line-clamp-2')
+    expect(nameEl).not.toHaveClass('truncate')
+    // …and size/format is a separate element that is never truncated.
+    const sizeEl = screen.getByText('1.65 L · Pouch Besar Isi Ulang')
+    expect(sizeEl).not.toHaveClass('truncate')
+    expect(sizeEl).not.toHaveClass('line-clamp-1')
+    expect(sizeEl).not.toHaveClass('line-clamp-2')
+
+    // One enabled store: the whole footer (store badge + Termurah) is hidden.
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    // Quantity-limit detail left the tile; the product page owns it.
+    expect(screen.queryByText('Maks. 3 pcs/transaksi')).not.toBeInTheDocument()
+
+    // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} enabledPublicStoreCount={2} isCheapestAcrossStores />
+      </Wrapper>
+    )
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.getByText('Termurah')).toBeInTheDocument()
+
+    // One enabled store again: no footer, no Termurah.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} />
+      </Wrapper>
+    )
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+
+    // Multi-buy keeps the Beli 2 chip so bundle totals never read as unit prices;
+    // with two stores but not cheapest, the footer shows without the pill.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_MULTI_BUY} enabledPublicStoreCount={2} />
+      </Wrapper>
+    )
+    expect(screen.getByText('Beli 2')).toBeInTheDocument()
+    expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+
+    // Media framing is pinned (D3 untouched): packshots keep object-cover object-top.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_EXACT_PACKSHOT_WITH_BBOX} />
+      </Wrapper>
+    )
+    expect(screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })).toHaveClass(
+      'object-cover',
+      'object-top'
+    )
+    assertNoSub12pxText(container)
+
+    // The verified card stays above the 12px floor too.
+    const { container: cardContainer } = render(
+      <Wrapper>
+        <OfferCard offer={OFFER_LONG} />
+      </Wrapper>
+    )
+    assertNoSub12pxText(cardContainer)
   })
 })

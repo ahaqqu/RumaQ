@@ -7,6 +7,7 @@ import { useAppShell } from '../../components/AppShellContext'
 import { EspressoSelect } from '../../components/EspressoSelect'
 import { GlobalSearchBar } from '../../components/GlobalSearchBar'
 import { OfferTile } from '../../components/OfferTile'
+import { ScopeBar } from '../../components/ScopeBar'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -130,10 +131,19 @@ export function PromosPage({ search }: PromosPageProps) {
 
   const stores = resolveStoreList(metaQuery.data, effectiveRegionId)
   const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
-  const scopeLabel = t('truth.scopeLine', {
-    store: 'Superindo',
-    region: regionName ?? t('nav.allRegions'),
-  })
+  // The scope line names the store the prices come from — the selected store, the single
+  // store in scope, or all stores; the region goes in the scope line, never a hardcoded
+  // retailer (UX_DESIGN_SYSTEM 5.1). A selected store resolves against the unscoped list:
+  // the offers query sends storeSourceId verbatim, so the name must match it even when the
+  // store sits outside the effective region. The single-store rule applies only when no
+  // store is selected.
+  const allStores = resolveStoreList(metaQuery.data, null)
+  const scopedStore = search.store
+    ? allStores.find((store) => store.id === search.store)
+    : stores.length === 1
+      ? stores[0]
+      : undefined
+  const scopeStoreName = scopedStore?.name ?? copy.promosAllStores
 
   // Client-side date filtering that extends the API query params (fixture mode).
   const visibleOffers = useMemo(() => {
@@ -240,6 +250,19 @@ export function PromosPage({ search }: PromosPageProps) {
       </section>
 
       {/* Results & 7-State Handling */}
+      {/* The scope line renders once above every /promos state — loading, error, empty,
+          no-filter-result, and the list — so the store, region, count, and freshness are
+          always named. It waits for meta: before meta resolves the scope is unknown, and
+          printing the fallback would claim "Semua toko · semua wilayah" for a moment. */}
+      {metaQuery.data ? (
+        <ScopeBar
+          storeName={scopeStoreName}
+          regionName={regionName}
+          verifiedOfferCount={totalVerifiedInScope}
+          lastCheckedAt={lastCheckedAt}
+        />
+      ) : null}
+
       {offersQuery.isPending ? (
         <StatePanel state="loading" skeletonCount={6} />
       ) : offersQuery.isError ? (
@@ -253,14 +276,15 @@ export function PromosPage({ search }: PromosPageProps) {
           <StatePanel
             state="no-filter-result"
             query={activeFilterSummary}
-            scopeLabel={scopeLabel}
             onResetFilters={handleResetFilters}
           />
         ) : (
-          <StatePanel state="empty" scopeLabel={scopeLabel} lastCheckedAt={lastCheckedAt} />
+          <StatePanel state="empty" lastCheckedAt={lastCheckedAt} />
         )
       ) : (
         <div className="space-y-5">
+          {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the page scope
+              line above the results carries the store, region, count, and freshness. */}
           <p className="text-xs font-semibold text-ink-2">
             {t('common.showingCount', {
               shown: visibleOffers.length,
