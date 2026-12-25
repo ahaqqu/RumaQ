@@ -5,8 +5,11 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
   test('registers real sw.js, caches zero /api|/account|/internal|/admin responses, and keeps local guest flows working offline', async ({
     page,
     context,
+    baseURL,
   }) => {
+    let accountMeRequests = 0
     await page.route('**/account/me', async (route) => {
+      accountMeRequests += 1
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -33,7 +36,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ items: [], matchedOffers: [] }),
+        body: JSON.stringify({ watchlists: [] }),
       })
     })
     await page.route('**/account/lists*', async (route) => {
@@ -169,6 +172,16 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller))
     expect(controlled).toBe(true)
 
+    // Seed the non-secret signed-in hint cookie so the audit phase below
+    // requests the mocked /account/* routes instead of taking the guest path.
+    await context.addCookies([
+      {
+        name: 'rumaq_session_hint',
+        value: '1',
+        url: baseURL ?? 'http://127.0.0.1:4173',
+      },
+    ])
+
     // Visit key routes including mocked /account/* & /admin/review
     for (const path of [
       '/promos',
@@ -180,6 +193,9 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     ]) {
       await page.goto(path, { waitUntil: 'domcontentloaded' })
     }
+
+    // The signed-in hint made the audit phase exercise the mocked /account/* routes.
+    expect(accountMeRequests).toBeGreaterThan(0)
 
     // Verify zero /api/, /account/, /internal/, /admin, or offer JSON entries in Cache Storage
     const cacheAudit = await page.evaluate(async () => {
@@ -209,7 +225,8 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     expect(precachedPaths).toContain('/credits/index.html')
     expect(precachedPaths).toContain('/logo-rumaq-v3.svg')
 
-    // Switch back to guest mode (unroute account mocks so guest routes stay local) and seed local guest items
+    // Switch back to guest mode (drop the signed-in hint + account mocks so guest routes stay local) and seed local guest items
+    await context.clearCookies()
     await page.unrouteAll()
     await gotoWithLocale(page, '/watchlist', 'id')
     await page.getByPlaceholder(/mis\. minyak/i).fill('Minyak Sania')

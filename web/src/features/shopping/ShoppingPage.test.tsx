@@ -102,9 +102,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('supports adding & editing custom items, auto-sinking checked items, and WhatsApp export', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       throw new Error(`Unexpected fetch: ${url}`)
     })
     const writeText = vi.fn().mockResolvedValue(undefined)
@@ -167,9 +164,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('with 0 items hides the summary card and renders the empty title before the add-item input', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
@@ -205,9 +199,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('shows the guest device line only once the guest has saved something (#997)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
@@ -255,9 +246,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('shows the guest device line for a guest with only a watch, and in English (C4)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -316,9 +304,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('with 1 item shows the summary card and no empty card', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
@@ -458,9 +443,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
     let hasMoreValue = true
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
-      if (url.pathname === '/account/me') {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.pathname === '/api/v1/offers') {
         const limitParam = Number(url.searchParams.get('limit') ?? '0')
         requestedLimits.push(limitParam)

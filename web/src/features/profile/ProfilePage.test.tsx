@@ -97,9 +97,6 @@ describe('ProfilePage', () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
       }
@@ -164,9 +161,6 @@ describe('ProfilePage', () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
       }
@@ -208,9 +202,6 @@ describe('ProfilePage', () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
       }
@@ -238,9 +229,6 @@ describe('ProfilePage', () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
       }

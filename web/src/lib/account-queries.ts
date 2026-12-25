@@ -58,9 +58,10 @@ export function accountMeQueryOptions() {
       if (readFixtureFromLocation()) {
         return null
       }
-      // Guests have no session hint: resolve to null without firing GET /account/me
-      // (which would only answer 401). Signed-in loads plant the hint cookie, and a
-      // stale hint still hits the server so the 401 path below can clear it.
+      // No hint means guest: skip GET /account/me (which would only answer 401).
+      // The hint is a non-secret presence cookie/marker planted at sign-in and
+      // re-planted server-side for legacy sessions (#1048 B1). A stale hint still
+      // hits the server so the 401 path below can clear it.
       if (!hasSignedInHint()) {
         return null
       }

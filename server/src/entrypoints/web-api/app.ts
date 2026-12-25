@@ -3,6 +3,12 @@ import { internalRoutes } from '../../modules/internal'
 import { publicRoutes } from '../../modules/public'
 import { hasWebDist, webRoutes } from '../../modules/public/web'
 import { accountRoutes } from '../../modules/account'
+import {
+  SESSION_COOKIE,
+  SESSION_HINT_COOKIE,
+  cookieValueFrom,
+  sessionHintCookie,
+} from '../../modules/account/helpers'
 import { adminRoutes } from '../../modules/admin'
 import type { ProviderPort } from '../../platform/auth'
 import type { ReadinessReport } from '../../platform/db/migrate'
@@ -69,6 +75,28 @@ export function buildWebApiApp({
       internalRoutes({ sql, tokenHash: internal.tokenHash, storage: effectiveStorage })
     )
   }
+  // Legacy session transition (#1048 B1): sessions minted before the hint
+  // cookie shipped (#1027) carry only the HttpOnly session cookie. Re-plant
+  // the non-secret hint on any successful response for such a request so a
+  // returning signed-in user is recognised on their first page load. Skip
+  // responses that already set/clear the hint (login callback, logout), and
+  // leave the account module's own cookies untouched. Both cookies are
+  // session-scoped, so this bridge ends at browser restart.
+  const secureHintCookie =
+    typeof redirectUri === 'string' ? redirectUri.startsWith('https://') : true
+  app.use(async (c, next) => {
+    const legacySession =
+      cookieValueFrom(c.req.raw, SESSION_COOKIE) !== null &&
+      cookieValueFrom(c.req.raw, SESSION_HINT_COOKIE) === null
+    await next()
+    if (!legacySession || c.res.status >= 400) return
+    const setsHint = c.res.headers
+      .getSetCookie()
+      .some((value) => value.startsWith(`${SESSION_HINT_COOKIE}=`))
+    if (!setsHint) {
+      c.header('set-cookie', sessionHintCookie(secureHintCookie), { append: true })
+    }
+  })
   // R5's Origin rule sits in front of every route, whatever the
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
