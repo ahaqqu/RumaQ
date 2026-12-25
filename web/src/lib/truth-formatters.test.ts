@@ -30,6 +30,9 @@ describe('truth-formatters', () => {
   it('formats WIB dates and date ranges including cross-year ranges', () => {
     expect(formatWibDate('2026-11-28', 'id')).toBe('Sabtu, 28 Nov 2026')
     expect(formatWibDate('2026-11-28', 'en')).toBe('Saturday, 28 Nov 2026')
+    // Compact hero chip form keeps the full weekday and drops the year (#1032 A2).
+    expect(formatWibDate('2026-11-28', 'id', { year: false })).toBe('Sabtu, 28 Nov')
+    expect(formatWibDate('2026-11-28', 'en', { year: false })).toBe('Saturday 28 Nov')
 
     expect(formatWibDateRange('2026-11-28', '2026-12-04', 'id')).toBe('28 Nov – 4 Des 2026')
     expect(formatWibDateRange('2026-11-28', '2026-12-04', 'en')).toBe('28 Nov – 4 Dec 2026')

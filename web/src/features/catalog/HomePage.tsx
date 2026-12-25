@@ -138,7 +138,12 @@ export function HomePage({ search = {} }: HomePageProps) {
     })
   }
 
-  const dateLabel = search.date ? formatWibDate(search.date, locale) : t('promos.pickDate')
+  // The hero chip drops the year so the shared row still fits one line at
+  // 360px with a date and the Belanja CTA (#1032 A2); the picker keeps the
+  // full year.
+  const dateLabel = search.date
+    ? formatWibDate(search.date, locale, { year: false })
+    : t('promos.pickDate')
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
@@ -220,7 +225,10 @@ export function HomePage({ search = {} }: HomePageProps) {
           className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
         />
         <div className="relative z-10">
-          <div className="flex items-center justify-between gap-2">
+          {/* One line for both labels at 360px (#1032 A2); when even the
+              compact pair cannot fit (320px), the CTA drops under the chip
+              instead of squeezing either label onto two lines. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
               <button
                 type="button"
@@ -229,22 +237,24 @@ export function HomePage({ search = {} }: HomePageProps) {
                 title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
                 aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 px-3 text-xs font-bold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-bold transition-colors',
                   dateNoWindow
                     ? 'cursor-not-allowed text-ink-muted-dark opacity-60'
                     : 'text-ink-on-dark hover:bg-white/[0.14]'
                 )}
               >
-                <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                <span>{dateLabel}</span>
-                <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
+                <span className="whitespace-nowrap">{dateLabel}</span>
+                {search.date === undefined ? (
+                  <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                ) : null}
               </button>
               {search.date !== undefined ? (
                 <button
                   type="button"
                   onClick={() => selectDate(undefined)}
                   aria-label={t('promos.allActiveDates')}
-                  className="grid min-h-[44px] w-11 place-items-center text-ink-muted-dark transition-colors hover:text-white"
+                  className="grid min-h-[44px] w-11 shrink-0 place-items-center text-ink-muted-dark transition-colors hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -258,10 +268,10 @@ export function HomePage({ search = {} }: HomePageProps) {
             {uncheckedShoppingCount > 0 ? (
               <Link
                 to="/shopping"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-berry px-3 text-xs font-extrabold text-white transition-colors hover:bg-berry-hi"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-berry px-2 text-xs font-extrabold text-white transition-colors hover:bg-berry-hi"
               >
-                <ShoppingBasket className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                <span className="tabular-nums">
+                <ShoppingBasket className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
+                <span className="tabular-nums whitespace-nowrap">
                   {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
                 </span>
               </Link>
