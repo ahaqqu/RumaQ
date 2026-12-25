@@ -144,6 +144,8 @@ export function dedupePackLabel(
 /**
  * Removes the brand from the product name when the name merely starts with it
  * ("Chitato" + "Chitato Chips" → "Chips"), case-insensitively; otherwise returns the name.
+ * A name that is only the brand (plus whitespace) is returned unchanged, so the tile
+ * never renders an empty name line.
  */
 export function stripLeadingBrand(name: string, brand: string | null | undefined): string {
   const trimmedBrand = brand?.trim() ?? ''
@@ -151,7 +153,8 @@ export function stripLeadingBrand(name: string, brand: string | null | undefined
     return name
   }
   if (name.toLowerCase().startsWith(`${trimmedBrand.toLowerCase()} `)) {
-    return name.slice(trimmedBrand.length + 1).trimStart()
+    const rest = name.slice(trimmedBrand.length + 1).trimStart()
+    return rest.length > 0 ? rest : name
   }
   return name
 }

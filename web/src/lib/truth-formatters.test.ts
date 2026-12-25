@@ -87,6 +87,8 @@ describe('truth-formatters', () => {
     expect(stripLeadingBrand('Sania Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
     expect(stripLeadingBrand('Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
     expect(stripLeadingBrand('Chitato', 'chitato')).toBe('Chitato')
+    // Brand followed only by whitespace leaves nothing to strip; keep the name as is.
+    expect(stripLeadingBrand('Chitato ', 'Chitato')).toBe('Chitato ')
     expect(stripLeadingBrand('Chitato Chips', null)).toBe('Chitato Chips')
     expect(stripLeadingBrand('Chitato Chips', '')).toBe('Chitato Chips')
   })
