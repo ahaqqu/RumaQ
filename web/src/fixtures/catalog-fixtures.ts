@@ -93,11 +93,12 @@ export interface CatalogFixtureSet {
   shoppingItems: ShoppingSummaryInput[]
 }
 
+// Page 1 shares the default offer evidence hash so fixture offers belong to page 1.
 const DEFAULT_PAGE_1 = [
   {
     pageId: '01930000-0000-7000-8000-000000009001',
     pageNo: 1,
-    ...makeEvidence('c1', true),
+    ...makeEvidence('a1', true),
   },
 ]
 

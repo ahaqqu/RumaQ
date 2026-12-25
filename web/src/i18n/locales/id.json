@@ -200,7 +200,7 @@
     "statusWithdrawn": "Ditarik",
     "pageCount": "{{count}} halaman",
     "itemCount": "{{count}} produk",
-    "tabItems": "Daftar produk ({{count}})",
+    "tabItems": "Produk hal. {{page}}/{{pages}} ({{count}})",
     "tabBrochure": "Brosur asli ({{pages}} hal.)",
     "brochureAlt": "Brosur {{store}} {{title}} halaman {{page}} dari {{total}}",
     "attributionLabel": "Sumber resmi",

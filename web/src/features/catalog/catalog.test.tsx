@@ -22,6 +22,7 @@ import { accountMeQueryKey } from '../../lib/account-queries'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
+  publicCampaignPageOffersQueryKey,
   publicCampaignQueryKey,
   publicCampaignsQueryKey,
   publicHomeQueryKey,
@@ -1191,6 +1192,104 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(badge).toHaveTextContent('Foto ilustrasi')
     expect(badge).toHaveClass('text-xs')
     assertNoSub12pxText(document.body)
+  })
+
+  it('labels the product tab with the brochure page and pages through all 15 pages (#1046)', async () => {
+    const base = getCatalogFixture('one')
+    const campaignId = base.campaignDetail.campaign.campaignId
+    const pageOffer = (pageNo: number, sha256Hex: string) =>
+      makeOffer({
+        offerId: `01930000-0000-7000-8000-0000000011${String(pageNo).padStart(2, '0')}`,
+        productId: `01930000-0000-7000-8000-0000000021${String(pageNo).padStart(2, '0')}`,
+        product: {
+          ...OFFER_SANIA.product,
+          id: `01930000-0000-7000-8000-0000000021${String(pageNo).padStart(2, '0')}`,
+          name: `Produk Halaman ${pageNo}`,
+        },
+        evidence: [{ ...OFFER_SANIA.evidence[0], sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6] }],
+      })
+    const pages = Array.from({ length: 15 }, (_, idx) => {
+      const pageNo = idx + 1
+      return {
+        ...base.campaignDetail.pages[0],
+        pageId: `01930000-0000-7000-8000-0000000091${String(pageNo).padStart(2, '0')}`,
+        pageNo,
+        sha256Hex: String(pageNo).padStart(64, '0'),
+      }
+    })
+    const offers = pages.map((page) => pageOffer(page.pageNo, page.sha256Hex))
+    const detail = {
+      ...base.campaignDetail,
+      campaign: { ...base.campaignDetail.campaign, pageCount: 15, verifiedOfferCount: 15 },
+      pages,
+      offers: offers.slice(0, 3),
+    }
+    const seed = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicCampaignQueryKey(campaignId), detail)
+      pages.forEach((page, idx) => {
+        qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, page.pageNo), {
+          campaignId,
+          campaignRevisionId: detail.campaign.campaignRevisionId,
+          pageId: page.pageId,
+          pageNo: page.pageNo,
+          offers: [offers[idx]!],
+          meta: detail.meta,
+        })
+      })
+    }
+
+    const first = await renderCatalogRoute(`/campaigns/${campaignId}`, { seedQueryClient: seed })
+    const heading = await screen.findByRole('heading', { name: 'Produk hal. 1/15 (1)' })
+    const panel = heading.parentElement?.parentElement as HTMLElement
+    const prev = within(panel).getByTestId('campaign-items-pager-prev')
+    const next = within(panel).getByTestId('campaign-items-pager-next')
+    expect(prev).toBeDisabled()
+    expect(next).toBeEnabled()
+    // The product tab shows the active brochure page's offers, not the paginated detail list.
+    expect(within(panel).getByText('Produk Halaman 1')).toBeInTheDocument()
+    expect(within(panel).queryByText('Produk Halaman 2')).not.toBeInTheDocument()
+
+    for (let pageNo = 2; pageNo <= 15; pageNo++) {
+      fireEvent.click(next)
+      await screen.findByRole('heading', { name: `Produk hal. ${pageNo}/15 (1)` })
+      expect(within(panel).getByText(`Produk Halaman ${pageNo}`)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(first.router.state.location.search).toMatchObject({ page: pageNo })
+      )
+      if (pageNo < 15) {
+        expect(prev).toBeEnabled()
+        expect(next).toBeEnabled()
+      }
+    }
+    expect(next).toBeDisabled()
+    expect(prev).toBeEnabled()
+
+    fireEvent.click(prev)
+    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    expect(within(panel).getByText('Produk Halaman 14')).toBeInTheDocument()
+    await waitFor(() => expect(first.router.state.location.search).toMatchObject({ page: 14 }))
+    first.unmount()
+
+    // Out-of-range ?page= clamps to the last brochure page; prev returns to 14.
+    const clamped = await renderCatalogRoute(`/campaigns/${campaignId}?page=99`, {
+      seedQueryClient: seed,
+    })
+    const clampedHeading = await screen.findByRole('heading', { name: 'Produk hal. 15/15 (1)' })
+    const clampedPanel = clampedHeading.parentElement?.parentElement as HTMLElement
+    expect(within(clampedPanel).getByText('Produk Halaman 15')).toBeInTheDocument()
+    expect(within(clampedPanel).getByTestId('campaign-items-pager-next')).toBeDisabled()
+    fireEvent.click(within(clampedPanel).getByTestId('campaign-items-pager-prev'))
+    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    await waitFor(() => expect(clamped.router.state.location.search).toMatchObject({ page: 14 }))
+    clamped.unmount()
+
+    // English copy names the page count too.
+    await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      locale: 'en',
+      seedQueryClient: seed,
+    })
+    expect(await screen.findByRole('heading', { name: 'Products p. 1/15 (1)' })).toBeInTheDocument()
   })
 })
 

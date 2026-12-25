@@ -200,7 +200,7 @@
     "statusWithdrawn": "Withdrawn",
     "pageCount": "{{count}} pages",
     "itemCount": "{{count}} products",
-    "tabItems": "Product list ({{count}})",
+    "tabItems": "Products p. {{page}}/{{pages}} ({{count}})",
     "tabBrochure": "Original brochure ({{pages}} pp.)",
     "brochureAlt": "{{store}} {{title}} brochure page {{page}} of {{total}}",
     "attributionLabel": "Official source",
