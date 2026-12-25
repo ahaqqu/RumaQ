@@ -212,7 +212,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Switch back to guest mode (unroute account mocks so guest routes stay local) and seed local guest items
     await page.unrouteAll()
     await gotoWithLocale(page, '/watchlist', 'id')
-    await page.getByPlaceholder(/Tambah kata kunci/i).fill('Minyak Sania')
+    await page.getByPlaceholder(/mis\. minyak/i).fill('Minyak Sania')
     await page.getByRole('button', { name: 'Tambah pantauan' }).click()
     await expect(page.getByText('Minyak Sania')).toBeVisible()
 
@@ -227,7 +227,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Local watchlist & shopping remain readable and editable offline
     await page.goto('/watchlist', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Minyak Sania')).toBeVisible()
-    await page.getByPlaceholder(/Tambah kata kunci/i).fill('Gula Pasir')
+    await page.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
     await page.getByRole('button', { name: 'Tambah pantauan' }).click()
     await expect(page.getByText('Gula Pasir')).toBeVisible()
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -7,6 +7,7 @@ import {
   Package,
   Plus,
   Search,
+  Tag,
   Trash2,
   Undo2,
   WifiOff,
@@ -15,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { GuestDeviceLine } from '../../components/GuestDeviceLine'
+import { InputBar } from '../../components/InputBar'
 import { PersonalSegment } from '../../components/PersonalSegment'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import { PromosCta } from '../../components/PromosCta'
@@ -584,11 +586,6 @@ export function WatchlistPage() {
     }
   }
 
-  const handleAddKeyword = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    void addKeywordWatch(keywordDraft)
-  }
-
   const handleDeleteGuestItem = (item: GuestWatchItem) => {
     const res = removeGuestWatchItem(item.localId)
     if (res.removed) {
@@ -681,50 +678,35 @@ export function WatchlistPage() {
 
       {/* The title scrolls away; the add field stays floating. */}
       <div className="sticky top-2 z-30 -mx-4 -mt-4 px-4">
-        <form
-          onSubmit={(e) => {
-            void handleAddKeyword(e)
+        <InputBar
+          id="watchlist-keyword-input"
+          type="text"
+          value={keywordDraft}
+          onValueChange={setKeywordDraft}
+          onSubmit={() => {
+            void addKeywordWatch(keywordDraft)
           }}
-        >
-          <div className="flex h-12 items-center gap-2.5 rounded-2xl bg-dark pl-3.5 pr-1.5 shadow-[0_8px_20px_rgba(33,28,25,0.14)]">
-            <Search
-              className="h-[18px] w-[18px] shrink-0 text-placeholder-dark"
-              aria-hidden="true"
-            />
-            <label htmlFor="watchlist-keyword-input" className="sr-only">
-              {t('watchlist.keywordPlaceholder')}
-            </label>
-            <input
-              id="watchlist-keyword-input"
-              type="text"
-              value={keywordDraft}
-              onChange={(e) => setKeywordDraft(e.target.value)}
-              placeholder={t('watchlist.keywordPlaceholder')}
-              maxLength={120}
-              className="search-field min-h-[40px] min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-ink-muted-dark"
-            />
-            <button
-              type="submit"
-              aria-label={t('watchlist.addKeyword')}
-              disabled={addAccountWatchMutation.isPending}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-berry text-white transition-colors hover:bg-berry-hi disabled:opacity-60"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </button>
-          </div>
-          {formFeedback ? (
-            <p
-              role="status"
-              className={
-                formFeedback.kind === 'error'
-                  ? 'mt-2 text-xs font-bold text-danger'
-                  : 'mt-2 text-xs font-semibold text-ink-2'
-              }
-            >
-              {formFeedback.message}
-            </p>
-          ) : null}
-        </form>
+          label={t('watchlist.addKeyword')}
+          showLabel
+          placeholder={t('watchlist.keywordPlaceholder')}
+          icon={Tag}
+          submitIcon={Plus}
+          submitLabel={t('watchlist.addKeyword')}
+          maxLength={120}
+          submitDisabled={addAccountWatchMutation.isPending}
+        />
+        {formFeedback ? (
+          <p
+            role="status"
+            className={
+              formFeedback.kind === 'error'
+                ? 'mt-2 text-xs font-bold text-danger'
+                : 'mt-2 text-xs font-semibold text-ink-2'
+            }
+          >
+            {formFeedback.message}
+          </p>
+        ) : null}
       </div>
 
       {/* Honest storage mode banner */}
