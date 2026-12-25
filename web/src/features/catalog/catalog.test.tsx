@@ -241,14 +241,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('365')).toBeInTheDocument()
   })
 
-  it('an empty search shows one reset control — the filter chip — and clearing it restores results (#1049)', async () => {
+  it('a q-only empty search shows the filter chip × as its only reset and clearing it restores results (#1049)', async () => {
     const { router } = await renderCatalogRoute(
       `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&q=tidakadabarangini`
     )
     expect(
       await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
     ).toBeInTheDocument()
-    // The chip × is the single reset: the no-result panel drops its duplicate button.
+    // The chip × is the only reset here: the no-result panel drops its duplicate button.
     expect(
       screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
     ).toHaveLength(1)
@@ -277,6 +277,55 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
       expect(router.state.location.search).not.toHaveProperty('store')
     })
+  })
+
+  it('a date-only empty search keeps the date chip × as its only reset and clearing it keeps the region (#1049)', async () => {
+    const dateChipName = `Hapus filter ${formatWibDate('2026-12-20', 'id')}`
+    const { router } = await renderCatalogRoute(
+      `/promos?fixture=one&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-20`
+    )
+    expect(await screen.findByText(/Belum ada promo untuk .* 20 Des 2026/)).toBeInTheDocument()
+    // The date chip is the only filter-clearing control; no panel button or clear-all.
+    expect(
+      screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
+    ).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Reset filter' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus semua' })).not.toBeInTheDocument()
+    const remove = screen.getByRole('button', { name: dateChipName })
+
+    fireEvent.click(remove)
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
+      expect(router.state.location.search).not.toHaveProperty('date')
+    })
+  })
+
+  it('a q+date empty search leaves removal to the chip bar — no duplicate panel reset (#1049)', async () => {
+    const dateChipName = `Hapus filter ${formatWibDate('2026-12-20', 'id')}`
+    const { router } = await renderCatalogRoute(
+      `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-20&q=tidakadabarangini`
+    )
+    expect(
+      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini/)
+    ).toBeInTheDocument()
+    // The filter bar owns removal: two chip × buttons plus Hapus semua, and
+    // the panel adds no duplicate Reset filter button.
+    expect(screen.queryByRole('button', { name: 'Reset filter' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Hapus filter tidakadabarangini' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: dateChipName })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus semua' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus semua' }))
+    expect(await screen.findByText('365')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
+      expect(router.state.location.search).not.toHaveProperty('q')
+      expect(router.state.location.search).not.toHaveProperty('date')
+    })
+    expect(screen.queryByRole('button', { name: 'Hapus semua' })).not.toBeInTheDocument()
   })
 
   it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {

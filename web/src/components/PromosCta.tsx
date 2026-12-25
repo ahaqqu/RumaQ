@@ -22,7 +22,7 @@ export function PromosCta({ search, variant = 'button', className }: PromosCtaPr
   return (
     <Link
       to="/promos"
-      {...(search ? { search } : {})}
+      search={search}
       className={cn(
         'inline-flex min-h-[44px] min-w-[44px] items-center',
         variant === 'inline'
