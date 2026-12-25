@@ -53,6 +53,21 @@ describe('WatchlistPage', () => {
     })
   })
 
+  it('opens with the Favorit segment selected and marks Belanja as the other half (#997)', async () => {
+    await renderWatchlist('/watchlist')
+
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment).toBeInTheDocument()
+    const favorit = screen.getByRole('link', { name: 'Favorit' })
+    const belanja = screen.getByRole('link', { name: 'Belanja' })
+    expect(favorit).toHaveAttribute('aria-current', 'page')
+    expect(belanja).not.toHaveAttribute('aria-current')
+    expect(favorit.getAttribute('href')).toBe('/watchlist')
+    expect(belanja.getAttribute('href')).toBe('/shopping')
+    // The segment is a group of links, not a tablist.
+    expect(screen.queryAllByRole('tablist')).toEqual([])
+  })
+
   it('adds, deduplicates, deletes with undo in guest mode without push-alert toggles', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { PersonalSegment } from '../../components/PersonalSegment'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import { PromosCta } from '../../components/PromosCta'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -689,6 +690,10 @@ export function WatchlistPage() {
 
   return (
     <div className="space-y-6">
+      {/* First element of the tab on both segments (#997): the selected half
+          is the route, so /watchlist always opens with Favorit selected. */}
+      <PersonalSegment />
+
       <header>
         <div className="flex min-h-[44px] items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">

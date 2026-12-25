@@ -3,6 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Copy, FolderPlus, Plus, Store, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { PersonalSegment } from '../../components/PersonalSegment'
 import { PromosCta } from '../../components/PromosCta'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
@@ -614,6 +615,10 @@ export function ShoppingPage() {
 
   return (
     <div className="space-y-6">
+      {/* First element of the tab on both segments (#997): the selected half
+          is the route, so Favorit always opens with Favorit selected. */}
+      <PersonalSegment />
+
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">

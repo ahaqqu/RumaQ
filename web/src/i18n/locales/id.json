@@ -276,6 +276,9 @@
   "shopping": {
     "title": "Daftar Belanja",
     "subtitle": "Ringkasan belanja berbasis harga promo terverifikasi yang sedang berlaku.",
+    "segmentGroupLabel": "Bagian Belanja",
+    "segmentShopping": "Belanja",
+    "segmentFavorites": "Favorit",
     "listSwitcherLabel": "Pilih daftar belanja",
     "createList": "Buat daftar baru",
     "renameList": "Ubah nama daftar",

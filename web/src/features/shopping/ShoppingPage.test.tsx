@@ -49,6 +49,21 @@ describe('ShoppingPage & WhatsAppExport', () => {
     window.history.replaceState(null, '', '/')
   })
 
+  it('opens with the Belanja segment selected and keeps the segment a link group, not a tablist (#997)', async () => {
+    await renderShopping('/shopping')
+
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment).toBeInTheDocument()
+    const belanja = screen.getByRole('link', { name: 'Belanja' })
+    const favorit = screen.getByRole('link', { name: 'Favorit' })
+    expect(belanja).toHaveAttribute('aria-current', 'page')
+    expect(favorit).not.toHaveAttribute('aria-current')
+    expect(belanja.getAttribute('href')).toBe('/shopping')
+    expect(favorit.getAttribute('href')).toBe('/watchlist')
+    // The segment is a group of links, so no tablist exists on this page.
+    expect(screen.queryAllByRole('tablist')).toEqual([])
+  })
+
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 

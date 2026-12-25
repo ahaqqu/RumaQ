@@ -276,6 +276,9 @@
   "shopping": {
     "title": "Shopping List",
     "subtitle": "Condition-aware shopping checklist built from currently verified promos.",
+    "segmentGroupLabel": "Shopping sections",
+    "segmentShopping": "List",
+    "segmentFavorites": "Favorites",
     "listSwitcherLabel": "Select shopping list",
     "createList": "Create new list",
     "renameList": "Rename list",
