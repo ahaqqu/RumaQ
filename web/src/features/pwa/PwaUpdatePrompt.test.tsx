@@ -1,58 +1,81 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createI18nInstance } from '../../i18n'
-import { PwaUpdatePrompt } from './PwaUpdatePrompt'
+import { PWA_RELOAD_DELAY_MS, PwaUpdatePrompt } from './PwaUpdatePrompt'
 
 const mockState = vi.hoisted(() => ({
-  needRefresh: false,
-  setNeedRefresh: vi.fn(),
-  updateServiceWorker: vi.fn(async () => {}),
+  onNeedReload: undefined as (() => void) | undefined,
 }))
 
 vi.mock('virtual:pwa-register/react', () => ({
-  useRegisterSW: () => ({
-    needRefresh: [mockState.needRefresh, mockState.setNeedRefresh] as const,
-    offlineReady: [false, vi.fn()] as const,
-    updateServiceWorker: mockState.updateServiceWorker,
-  }),
+  useRegisterSW: (options?: { onNeedReload?: () => void }) => {
+    mockState.onNeedReload = options?.onNeedReload
+    return {
+      needRefresh: [false, vi.fn()] as const,
+      offlineReady: [false, vi.fn()] as const,
+      updateServiceWorker: async () => {},
+    }
+  },
 }))
+
+function renderPrompt(reloadPage = vi.fn()) {
+  const i18n = createI18nInstance('id')
+  const result = render(
+    <I18nextProvider i18n={i18n}>
+      <PwaUpdatePrompt reloadPage={reloadPage} />
+    </I18nextProvider>
+  )
+  return { reloadPage, ...result }
+}
 
 describe('PwaUpdatePrompt', () => {
   beforeEach(() => {
-    mockState.needRefresh = false
-    mockState.setNeedRefresh.mockReset()
-    mockState.updateServiceWorker.mockReset()
+    mockState.onNeedReload = undefined
   })
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
   })
 
-  it('renders nothing when no update is waiting', () => {
-    const i18n = createI18nInstance('id')
-    render(
-      <I18nextProvider i18n={i18n}>
-        <PwaUpdatePrompt />
-      </I18nextProvider>
-    )
+  it('renders nothing until the service worker announces an update reload', () => {
+    renderPrompt()
     expect(screen.queryByTestId('pwa-update-prompt')).not.toBeInTheDocument()
+    expect(mockState.onNeedReload).toBeTypeOf('function')
   })
 
-  it('renders update toast with reload and dismiss actions when needRefresh is true', () => {
-    mockState.needRefresh = true
-    const i18n = createI18nInstance('id')
-    render(
-      <I18nextProvider i18n={i18n}>
-        <PwaUpdatePrompt />
-      </I18nextProvider>
-    )
+  it('announces the automatic reload and reloads once after the notice delay', () => {
+    vi.useFakeTimers()
+    const { reloadPage } = renderPrompt()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Versi baru tersedia')
-    fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
-    expect(mockState.updateServiceWorker).toHaveBeenCalledWith(true)
+    act(() => {
+      mockState.onNeedReload?.()
+    })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tutup' }))
-    expect(mockState.setNeedRefresh).toHaveBeenCalledWith(false)
+    expect(screen.getByRole('status')).toHaveTextContent('Versi baru tersedia. Memuat ulang…')
+    expect(reloadPage).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(PWA_RELOAD_DELAY_MS)
+    })
+
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the pending reload when unmounted before the delay elapses', () => {
+    vi.useFakeTimers()
+    const { reloadPage, unmount } = renderPrompt()
+
+    act(() => {
+      mockState.onNeedReload?.()
+    })
+    unmount()
+
+    act(() => {
+      vi.advanceTimersByTime(PWA_RELOAD_DELAY_MS)
+    })
+
+    expect(reloadPage).not.toHaveBeenCalled()
   })
 })

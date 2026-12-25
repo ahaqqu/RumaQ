@@ -23,7 +23,10 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
       ...(!isSsrBuild && !isTest
         ? [
             VitePWA({
-              registerType: 'prompt',
+              // `autoUpdate` lets a new service worker activate and take over
+              // without waiting for a manual "Muat ulang" tap, so a returning
+              // visitor cannot stay pinned to an old build (#1047).
+              registerType: 'autoUpdate',
               injectRegister: 'script-defer',
               manifest: {
                 id: '/',
@@ -58,6 +61,11 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                   'icon-*.png',
                   'logo-rumaq-v3.svg',
                 ],
+                // vite-plugin-pwa only derives these from `autoUpdate` when
+                // `injectRegister` is `'auto'`/unset; it is `'script-defer'`
+                // here, so declare the auto-activation flags explicitly.
+                skipWaiting: true,
+                clientsClaim: true,
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: NAVIGATION_FALLBACK_DENYLIST,
                 // Zero runtime caching of JSON APIs or private routes (§5.3)

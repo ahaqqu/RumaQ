@@ -842,8 +842,7 @@
     "ossBody": "Uses self-hosted Fraunces and Plus Jakarta Sans (SIL OFL) alongside Lucide icons (ISC/MIT license)."
   },
   "pwa": {
-    "updateAvailable": "A new version is available",
-    "reload": "Reload"
+    "updateReloading": "A new version is available. Reloading…"
   },
   "household": {
     "title": "Household Modules (Optional)",

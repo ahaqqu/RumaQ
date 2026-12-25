@@ -37,7 +37,7 @@ High-level objectives and defaults for frontend work. Prefer these over one-off 
 
 ## PWA
 
-- Use the existing PWA update prompt; do not add custom service worker logic.
+- Use the existing PWA update notice; do not add custom service worker logic.
 
 ## Testing
 
