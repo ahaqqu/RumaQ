@@ -1,20 +1,10 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { BookOpen, Calendar, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
-import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
-import type { PublicCampaignSummaryDto } from '../../fixtures/catalog-fixtures'
-import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { publicCampaignsQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
-import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
-import { StoreBadge } from '../../components/StoreBadge'
-import { demoBrochureCover } from '../../lib/demo-brochures'
-import { daysLeftUntil } from '../../lib/truth-formatters'
-import { getCatalogCopy } from './catalog-copy'
+import { CampaignCard } from './CampaignCard'
 import {
   filterCampaignsByRegion,
   getRetryAfterSeconds,
@@ -23,125 +13,9 @@ import {
   resolveRegionName,
 } from './catalog-utils'
 
-function CampaignSummaryCard({
-  campaign,
-  locale,
-  failedUrls,
-  onImageError,
-  asOf,
-}: {
-  campaign: PublicCampaignSummaryDto
-  locale: AppLocale
-  failedUrls: ReadonlySet<string>
-  onImageError: (url: string) => void
-  asOf?: string | null
-}) {
-  const { t } = useTranslation()
-  const copy = getCatalogCopy(locale)
-  const coverUrl = demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url ?? null
-  const daysLeft = campaign.validUntilInclusive
-    ? daysLeftUntil(campaign.validUntilInclusive, asOf)
-    : null
-  const showCover = Boolean(coverUrl) && (!coverUrl || !failedUrls.has(coverUrl))
-
-  const statusPill = (() => {
-    if (campaign.status === 'current') {
-      return (
-        <span className="inline-flex rounded-full bg-emerald-soft px-2.5 py-0.5 text-xs font-bold text-emerald-ink">
-          {t('campaigns.statusCurrent')}
-        </span>
-      )
-    }
-    if (campaign.status === 'upcoming') {
-      const startLabel = campaign.validFrom ? formatWibDate(campaign.validFrom, locale) : '—'
-      return (
-        <span className="inline-flex rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
-          {t('states.upcoming.badge', { date: startLabel })}
-        </span>
-      )
-    }
-    if (campaign.status === 'withdrawn') {
-      return (
-        <span className="inline-flex rounded-full bg-danger-soft px-2.5 py-0.5 text-xs font-bold text-danger">
-          {t('campaigns.statusWithdrawn')}
-        </span>
-      )
-    }
-    return (
-      <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
-        {t('campaigns.statusEnded')}
-      </span>
-    )
-  })()
-
-  return (
-    <Link
-      to="/campaigns/$campaignId"
-      params={{ campaignId: campaign.campaignId }}
-      className={cn(
-        'group flex flex-col justify-between rounded-2xl border border-line-2 bg-surface p-4 transition-colors hover:border-line-control',
-        campaign.status !== 'current' && 'bg-surface-2/60'
-      )}
-    >
-      <div className="flex items-start gap-4">
-        <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2">
-          {showCover && coverUrl ? (
-            <img
-              src={coverUrl}
-              alt={campaign.title}
-              loading="lazy"
-              decoding="async"
-              onError={() => onImageError(coverUrl)}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-1 px-1 text-center text-ink-3">
-              <BookOpen className="h-6 w-6" aria-hidden="true" />
-              <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
-          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-ink group-hover:text-berry-deep">
-            {campaign.title}
-          </h3>
-          {campaign.validFrom && campaign.validUntilInclusive ? (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
-              <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
-              </span>
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="mt-4 space-y-3 border-t border-line pt-3 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">
-            {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
-          </span>
-          {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
-          <span className="text-xs font-semibold text-ink-3">
-            {t('campaigns.pageCount', { count: campaign.pageCount })}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <StoreBadge
-            retailerSlug={campaign.retailerSlug}
-            retailerName={campaign.retailerName}
-            label={campaign.storeName}
-          />
-          <span className="inline-flex items-center gap-1 font-bold text-berry-deep">
-            <span>{copy.campaignsViewDetail}</span>
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </div>
-      </div>
-    </Link>
-  )
+/** Two-up on desktop only when a section actually has a second brochure to fill the row. */
+function campaignGridClass(count: number) {
+  return cn('grid grid-cols-1 gap-4', count >= 2 && 'md:grid-cols-2')
 }
 
 /**
@@ -149,10 +23,8 @@ function CampaignSummaryCard({
  * Aktif sekarang (current), Akan datang (upcoming), and Berakhir (ended/withdrawn).
  */
 export function CampaignsPage() {
-  const { i18n, t } = useTranslation()
-  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
+  const { t } = useTranslation()
   const { regionId, activeFixture } = useAppShell()
-  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
@@ -171,15 +43,6 @@ export function CampaignsPage() {
     region: regionName ?? t('nav.allRegions'),
   })
 
-  const markImageFailed = (url: string) => {
-    setFailedUrls((prev) => {
-      if (prev.has(url)) return prev
-      const next = new Set(prev)
-      next.add(url)
-      return next
-    })
-  }
-
   const allCampaigns = campaignsQuery.data
     ? filterCampaignsByRegion(campaignsQuery.data.items, metaQuery.data, effectiveRegionId)
     : []
@@ -189,6 +52,7 @@ export function CampaignsPage() {
   const endedCampaigns = allCampaigns.filter(
     (c) => c.status === 'ended' || c.status === 'withdrawn'
   )
+  const asOf = campaignsQuery.data?.meta.asOf ?? null
 
   const isStaleFixture = activeFixture === 'stale'
 
@@ -224,16 +88,9 @@ export function CampaignsPage() {
               >
                 {t('campaigns.sectionCurrent')}
               </h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className={campaignGridClass(currentCampaigns.length)}>
                 {currentCampaigns.map((campaign) => (
-                  <CampaignSummaryCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    locale={locale}
-                    failedUrls={failedUrls}
-                    onImageError={markImageFailed}
-                    asOf={campaignsQuery.data?.meta.asOf ?? null}
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>
@@ -247,16 +104,9 @@ export function CampaignsPage() {
               >
                 {t('campaigns.sectionUpcoming')}
               </h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className={campaignGridClass(upcomingCampaigns.length)}>
                 {upcomingCampaigns.map((campaign) => (
-                  <CampaignSummaryCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    locale={locale}
-                    failedUrls={failedUrls}
-                    onImageError={markImageFailed}
-                    asOf={campaignsQuery.data?.meta.asOf ?? null}
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>
@@ -267,16 +117,9 @@ export function CampaignsPage() {
               <h2 id="campaigns-ended-heading" className="font-display text-xl font-bold text-ink">
                 {t('campaigns.sectionEnded')}
               </h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className={campaignGridClass(endedCampaigns.length)}>
                 {endedCampaigns.map((campaign) => (
-                  <CampaignSummaryCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    locale={locale}
-                    failedUrls={failedUrls}
-                    onImageError={markImageFailed}
-                    asOf={campaignsQuery.data?.meta.asOf ?? null}
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>

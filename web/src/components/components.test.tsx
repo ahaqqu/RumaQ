@@ -26,7 +26,6 @@ import { AppShellProvider, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
 import { ModalDialog } from './ModalDialog'
-import { OfferCard } from './OfferCard'
 import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
 import { ScopeBar } from './ScopeBar'
@@ -146,13 +145,13 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText(/-\d+%/)).not.toBeInTheDocument()
   })
 
-  it('OfferCard enforces truth claims, missing-image fallback, null-category omission, and action triggers', async () => {
+  it('OfferTile enforces truth claims, missing-image fallback, null-category omission, and action triggers', async () => {
     const Wrapper = await createRouterWrapper()
     const onToggleShopping = vi.fn()
 
     const { rerender } = render(
       <Wrapper>
-        <OfferCard
+        <OfferTile
           offer={OFFER_SANIA}
           enabledPublicStoreCount={1}
           isCheapestAcrossStores
@@ -162,24 +161,41 @@ describe('shared UI primitives', () => {
     )
 
     expect(screen.getByText('Sania')).toBeInTheDocument()
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
-    expect(screen.getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
+    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /\+ Belanja/i }))
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
 
     rerender(
       <Wrapper>
-        <OfferCard offer={OFFER_MISSING_IMAGE} enabledPublicStoreCount={2} isCheapestAcrossStores />
+        <OfferTile offer={OFFER_MISSING_IMAGE} enabledPublicStoreCount={2} isCheapestAcrossStores />
       </Wrapper>
     )
-    expect(screen.getByText('Gambar tidak tersedia')).toBeInTheDocument()
-    expect(screen.getByText('Termurah dari 2 toko yang tercakup')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.getByText('Termurah')).toBeInTheDocument()
+    expect(screen.getByTestId('offer-tile')).toBeInTheDocument()
+
+    // The footer can be suppressed when the surrounding surface already names the store.
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_SANIA}
+          enabledPublicStoreCount={2}
+          isCheapestAcrossStores
+          showStoreFooter={false}
+        />
+      </Wrapper>
+    )
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
-        <OfferCard offer={OFFER_NULL_CATEGORY} />
+        <OfferTile offer={OFFER_NULL_CATEGORY} />
       </Wrapper>
     )
     expect(screen.queryByText('null')).not.toBeInTheDocument()
@@ -189,9 +205,7 @@ describe('shared UI primitives', () => {
         <OfferTile offer={{ ...OFFER_SANIA, pwpMinSpendIdr: 75000 }} />
       </Wrapper>
     )
-    // Quantity-limit and PWP detail left the tile (issue #1000); they live on the product page.
     expect(screen.queryByTestId('pwp-badge')).not.toBeInTheDocument()
-    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -478,12 +492,12 @@ describe('shared UI primitives', () => {
     expect(stored.retailerRegionId).toBe('01930000-0000-7000-8000-000000000102')
   })
 
-  it('OfferCard and OfferTile render product.image, show illustrative disclaimer, and never fall back to brochure evidence', async () => {
+  it('OfferTile renders product.image, shows illustrative disclaimer, and never falls back to brochure evidence', async () => {
     const Wrapper = await createRouterWrapper()
 
     const { rerender } = render(
       <Wrapper>
-        <OfferCard offer={OFFER_EXACT_PACKSHOT_WITH_BBOX} />
+        <OfferTile offer={OFFER_EXACT_PACKSHOT_WITH_BBOX} />
       </Wrapper>
     )
     const exactImg = screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })
@@ -492,29 +506,19 @@ describe('shared UI primitives', () => {
 
     rerender(
       <Wrapper>
-        <OfferCard offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
-      </Wrapper>
-    )
-    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent(
-      'Foto ilustrasi — mungkin berbeda dari produk asli'
-    )
-
-    // Product with image: null must render Package fallback even when offer.evidence[0].url exists
-    rerender(
-      <Wrapper>
-        <OfferCard offer={OFFER_SANIA} />
-      </Wrapper>
-    )
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.getByText('Gambar tidak tersedia')).toBeInTheDocument()
-
-    // OfferTile also separates product.image and displays illustrative badge
-    rerender(
-      <Wrapper>
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
       </Wrapper>
     )
     expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+
+    // Product with image: null (and no demo packshot) falls back to the Package icon,
+    // never to the brochure evidence URL on offer.evidence.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_NULL_CATEGORY} />
+      </Wrapper>
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
   it('computePaddedCropBox adds 12% padding clamped to [0,1] and BrochureCropPreview hides for null bbox', () => {
@@ -801,14 +805,6 @@ describe('shared UI primitives', () => {
       'object-top'
     )
     assertNoSub12pxText(container)
-
-    // The verified card stays above the 12px floor too.
-    const { container: cardContainer } = render(
-      <Wrapper>
-        <OfferCard offer={OFFER_LONG} />
-      </Wrapper>
-    )
-    assertNoSub12pxText(cardContainer)
   })
 
   it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {
