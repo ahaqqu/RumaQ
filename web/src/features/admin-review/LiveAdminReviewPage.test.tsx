@@ -12,6 +12,7 @@ import type {
   AdminTaskDetailDto,
 } from '../../lib/admin-queries'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { LiveAdminReviewPage } from './LiveAdminReviewPage'
 
@@ -452,6 +453,7 @@ function makeTaskDetail(taskId: string): AdminTaskDetailDto {
 }
 
 async function renderLiveAdmin(initialUrl = '/admin/review') {
+  setSignedInHint()
   window.history.replaceState({}, '', initialUrl)
   const queryClient = createWebQueryClient()
   const i18n = createI18nInstance('id')
@@ -473,6 +475,7 @@ async function renderLiveAdmin(initialUrl = '/admin/review') {
 }
 
 async function renderWithAppShell(initialUrl: string) {
+  setSignedInHint()
   window.history.replaceState({}, '', initialUrl)
   const queryClient = createWebQueryClient()
   const i18n = createI18nInstance('id')
@@ -494,6 +497,8 @@ async function renderWithAppShell(initialUrl: string) {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  window.sessionStorage.clear()
+  clearSignedInHint()
   window.history.replaceState({}, '', '/')
 })
 
@@ -948,6 +953,12 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
             { status: 200, headers: { 'content-type': 'application/json' } }
           )
+        }
+        if (url.startsWith('/account/lists')) {
+          return new Response(JSON.stringify({ lists: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
         }
         if (url.startsWith('/api/admin/review/queues')) {
           return new Response(

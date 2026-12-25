@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { createI18nInstance } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { AdminReviewPage } from './AdminReviewPage'
 
@@ -52,11 +53,14 @@ async function renderAdminRoute(initialUrl = '/admin') {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  window.sessionStorage.clear()
+  clearSignedInHint()
   window.history.replaceState({}, '', '/')
 })
 
 describe('AdminReviewPage concept workbench', () => {
   it('enforces role gate on /admin index route as well as /admin/review', async () => {
+    setSignedInHint()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -76,10 +80,10 @@ describe('AdminReviewPage concept workbench', () => {
   })
 
   it('prompts sign-in for unauthenticated guests on /admin and /admin/review', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })
     )
+    vi.stubGlobal('fetch', fetchMock)
 
     await renderAdminReview('/admin/review')
 
@@ -91,9 +95,12 @@ describe('AdminReviewPage concept workbench', () => {
     const adminIndexSignIn = await screen.findByRole('link', { name: /Login dengan AutQ/i })
     expect(adminIndexSignIn).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin')
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
+    // Guests without a session hint never trigger the 401 /account/me request (#1048).
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('renders 403 access denied screen for non-admin accounts', async () => {
+    setSignedInHint()
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -113,6 +120,7 @@ describe('AdminReviewPage concept workbench', () => {
   })
 
   it('renders 5 queue tabs with keyboard roving focus, localized pan labels, zoom/rotate controls, and zero bulk-approve on identity tab', async () => {
+    setSignedInHint()
     vi.stubGlobal(
       'fetch',
       vi.fn(

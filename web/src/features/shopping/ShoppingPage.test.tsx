@@ -190,6 +190,18 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(form).not.toHaveClass('bg-surface')
   })
 
+  it('makes no GET /account/me request for a guest load (#1048)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderShopping('/shopping')
+
+    expect(screen.getByText('Daftar belanjamu masih kosong')).toBeInTheDocument()
+    const requested = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
+  })
+
   it('shows the guest device line only once the guest has saved something (#997)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)

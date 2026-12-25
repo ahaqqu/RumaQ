@@ -68,6 +68,18 @@ describe('WatchlistPage', () => {
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
+  it('makes no GET /account/me request for a guest load (#1048)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderWatchlist()
+
+    expect(screen.getByText('Belum ada pantauan')).toBeInTheDocument()
+    const requested = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
+  })
+
   it('adds, deduplicates, deletes with undo in guest mode without push-alert toggles', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)

@@ -143,6 +143,23 @@ describe('ProfilePage', () => {
     })
   })
 
+  it('makes no GET /account/me request for a guest profile load (#1048)', async () => {
+    const meta = getCatalogFixture('one').meta
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    const requested = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
+  })
+
   it('shows one sign-in choice for a guest and dismisses the sign-in card without navigating', async () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -245,6 +262,7 @@ describe('ProfilePage', () => {
   })
 
   it('gates admin entry to admin role, supports import trigger, and clears queryClient on logout without wiping guest data', async () => {
+    setSignedInHint()
     addGuestKeywordWatch('beras')
     let loggedOut = false
 
@@ -316,6 +334,7 @@ describe('ProfilePage', () => {
   })
 
   it('hides admin entry for standard non-admin accounts', async () => {
+    setSignedInHint()
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -360,6 +379,7 @@ describe('ProfilePage', () => {
   })
 
   it('syncs signed-in locale and region changes into AppShellContext without writing guest localStorage', async () => {
+    setSignedInHint()
     const meta = getCatalogFixture('two-region').meta
     let currentLocale: 'id' | 'en' = 'id'
     let currentRegion: string | null = FIXTURE_REGION_JKT_ID
