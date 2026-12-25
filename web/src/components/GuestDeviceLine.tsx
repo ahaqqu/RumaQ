@@ -1,15 +1,18 @@
 import { Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useGuestStore } from '../lib/guest-store'
 
 /**
  * Static device-only-storage notice (#997, owner ruling): it replaces the old
  * guest Bell popover, which promised alerts that do not exist. Shown only for
  * guests who have saved at least one watch or list item — with nothing saved
  * the empty states already teach the model. Sign-in itself stays on Profil.
+ * The rule lives here once; callers pass only the sign-in state.
  */
-export function GuestDeviceLine({ show }: { show: boolean }) {
+export function GuestDeviceLine({ isSignedIn }: { isSignedIn: boolean }) {
   const { t } = useTranslation()
-  if (!show) {
+  const { hasData } = useGuestStore()
+  if (isSignedIn || !hasData) {
     return null
   }
   return (

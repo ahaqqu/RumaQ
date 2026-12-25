@@ -648,11 +648,6 @@ export function WatchlistPage() {
   const accountProductItems = accountItems.filter((item) => item.kind === 'product')
   const accountKeywordItems = accountItems.filter((item) => item.kind === 'keyword')
 
-  // The guest device line (#997) teaches device-only storage once something is
-  // actually saved; with nothing saved the empty states already teach it.
-  const hasGuestPersonalData =
-    guestStore.watchlistItems.length > 0 || guestStore.shoppingList.items.length > 0
-
   const totalItemsCount = isSignedIn ? accountItems.length : guestStore.watchlistItems.length
 
   const firstGuestQueryError = !isSignedIn
@@ -681,8 +676,8 @@ export function WatchlistPage() {
         <p className="mt-1 text-sm text-ink-2">{t('watchlist.subtitle')}</p>
       </header>
 
-      {/* Static device line (#997): guests with at least one saved item. */}
-      <GuestDeviceLine show={!isSignedIn && hasGuestPersonalData} />
+      {/* Static device line (#997): the component owns the saved-item rule. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {/* The title scrolls away; the add field stays floating. */}
       <div className="sticky top-2 z-30 -mx-4 -mt-4 px-4">

@@ -640,13 +640,8 @@ export function ShoppingPage() {
         ) : null}
       </header>
 
-      {/* Static device line (#997): guests with at least one saved item. */}
-      <GuestDeviceLine
-        show={
-          !isSignedIn &&
-          (guestStore.watchlistItems.length > 0 || guestStore.shoppingList.items.length > 0)
-        }
-      />
+      {/* Static device line (#997): the component owns the saved-item rule. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {isSignedIn && accountLists.length > 1 && activeAccountList ? (
         <ShoppingListSwitcher
