@@ -1,12 +1,9 @@
 {
   "nav": {
     "skipToContent": "Lewati ke konten utama",
-    "home": "Beranda",
     "promos": "Promo",
     "watchlist": "Favorit",
     "shopping": "Belanja",
-    "brochures": "Brosur",
-    "profile": "Profil",
     "campaigns": "Brosur",
     "privacy": "Privasi",
     "credits": "Kredit",
@@ -28,6 +25,11 @@
       "profile": "Profil"
     },
     "shopBadge": "Daftar belanja: {{count}} belum selesai"
+  },
+  "guestDevice": {
+    "title": "Tersimpan di perangkat ini",
+    "body": "Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini",
+    "signIn": "Login untuk sinkronisasi"
   },
   "common": {
     "appName": "RumaQ",
@@ -255,8 +257,6 @@
   "watchlist": {
     "title": "Favorit & Pantauan",
     "subtitle": "Pantau produk dan kata kunci yang penting untuk keluarga.",
-    "guestBanner": "Tersimpan di perangkat ini",
-    "signInToSync": "Login untuk sinkronisasi",
     "syncedBanner": "Tersinkron ke akun",
     "keywordPlaceholder": "Tambah kata kunci (mis. minyak goreng, Sania)…",
     "addKeyword": "Tambah pantauan",
@@ -271,7 +271,6 @@
     "emptyTitle": "Belum ada pantauan",
     "emptyBody": "Buka promo, pilih produk, lalu ketuk Pantau. Kamu juga bisa menyimpan kata kunci di kolom atas.",
     "removedToast": "Pantauan dihapus",
-    "guestPopupBody": "Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini.",
     "availableAt": "Tersedia di {{count}} toko"
   },
   "shopping": {

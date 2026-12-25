@@ -1,12 +1,9 @@
 {
   "nav": {
     "skipToContent": "Skip to main content",
-    "home": "Home",
     "promos": "Promos",
     "watchlist": "Watchlist",
     "shopping": "Shopping",
-    "brochures": "Brochures",
-    "profile": "Profile",
     "campaigns": "Brochures",
     "privacy": "Privacy",
     "credits": "Credits",
@@ -28,6 +25,11 @@
       "profile": "Profile"
     },
     "shopBadge": "Shopping list: {{count}} unchecked"
+  },
+  "guestDevice": {
+    "title": "Saved on this device",
+    "body": "Your favorites and shopping list are saved on this device only",
+    "signIn": "Log in to sync"
   },
   "common": {
     "appName": "RumaQ",
@@ -255,8 +257,6 @@
   "watchlist": {
     "title": "Watchlist",
     "subtitle": "Track products and keywords that matter to your household.",
-    "guestBanner": "Saved on this device",
-    "signInToSync": "Log in to sync",
     "syncedBanner": "Synced to account",
     "keywordPlaceholder": "Add keyword (e.g. cooking oil, Sania)…",
     "addKeyword": "Add watch",
@@ -271,7 +271,6 @@
     "emptyTitle": "No watches yet",
     "emptyBody": "Open a promo, pick a product, then tap Watch. You can also save a keyword in the field above.",
     "removedToast": "Watch removed",
-    "guestPopupBody": "Your favorites and shopping list are saved on this device only.",
     "availableAt": "Available at {{count}} stores"
   },
   "shopping": {

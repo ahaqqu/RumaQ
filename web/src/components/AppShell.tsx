@@ -63,13 +63,11 @@ export function AppShell({ children }: AppShellProps) {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
-  // Chrome budget: the brand lockup is a home affordance, the search field
-  // belongs to the home tab. Every other tab starts at content, and the five
-  // labelled tabs (with Profil among them) cover the rest.
+  // Chrome budget: the brand lockup and search field belong to the home tab.
+  // Every other tab starts at content, and the five labelled tabs (with Profil
+  // among them) cover the rest.
   const isHomeTab = pathname === '/'
-  const showBrand = !isAdminRoute && isHomeTab
-  const showSearch = !isAdminRoute && isHomeTab
-  const showHeader = showBrand || showSearch
+  const activeTab = resolveActiveTab(pathname)
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
   const navDestinations = NAV_TABS.map(({ to, labelKey, Icon }) => ({
@@ -109,30 +107,28 @@ export function AppShell({ children }: AppShellProps) {
               </Link>
             </div>
           </header>
-        ) : showHeader ? (
+        ) : isHomeTab ? (
           <header className="px-4 pb-2 pt-4">
-            {showBrand ? (
-              // Brand lockup only (#997): Profil and Favorit are reachable from
-              // the bottom bar on every tab, so the header spends nothing on them.
-              <Link
-                to="/"
-                className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
-              >
-                <BrandLogo size={36} />
-                <span className="min-w-0">
-                  <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
-                    {t('common.appName')}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs font-bold text-berry">
-                    {t('common.tagline')}
-                  </span>
+            {/* Brand lockup only (#997): Profil and Favorit are reachable from
+                the bottom bar on every tab, so the header spends nothing on them. */}
+            <Link
+              to="/"
+              className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+            >
+              <BrandLogo size={36} />
+              <span className="min-w-0">
+                <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+                  {t('common.appName')}
                 </span>
-              </Link>
-            ) : null}
+                <span className="mt-0.5 block truncate text-xs font-bold text-berry">
+                  {t('common.tagline')}
+                </span>
+              </span>
+            </Link>
           </header>
         ) : null}
 
-        {showSearch ? (
+        {isHomeTab ? (
           <div className="sticky top-2 z-30 px-4">
             <GlobalSearchBar />
           </div>
@@ -150,7 +146,7 @@ export function AppShell({ children }: AppShellProps) {
                   // safe-area inset carried through. Home has no top padding:
                   // the hero starts right below the search bar (#996).
                   'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
-                  showHeader ? undefined : 'pt-4'
+                  isHomeTab ? undefined : 'pt-4'
                 )
           )}
         >
@@ -166,7 +162,7 @@ export function AppShell({ children }: AppShellProps) {
         >
           <div className="mx-auto grid max-w-[520px] grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
             {navDestinations.map(({ to, label, Icon }) => {
-              const active = resolveActiveTab(pathname) === to
+              const active = activeTab === to
               const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
               return (
                 <Link
