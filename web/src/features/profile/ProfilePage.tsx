@@ -299,7 +299,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                   type="button"
                   disabled={logoutMutation.isPending}
                   onClick={() => {
-                    void logoutMutation.mutateAsync({ clearGuestData: false })
+                    logoutMutation.mutate({ clearGuestData: false })
                   }}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
                 >
@@ -568,6 +568,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
       <ModalDialog
         open={signOutClearOpen}
         onClose={() => setSignOutClearOpen(false)}
+        closeDisabled={logoutMutation.isPending}
         title={t('profile.signOutClearLocalTitle')}
         description={t('profile.clearLocalBody', {
           watches: localWatchCount,
@@ -577,8 +578,9 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
         <div className="flex flex-wrap justify-end gap-2.5">
           <button
             type="button"
+            disabled={logoutMutation.isPending}
             onClick={() => setSignOutClearOpen(false)}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
           >
             {t('common.cancel')}
           </button>
@@ -586,7 +588,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
             type="button"
             disabled={logoutMutation.isPending}
             onClick={() => {
-              void logoutMutation.mutateAsync({ clearGuestData: true })
+              logoutMutation.mutate({ clearGuestData: true })
             }}
             className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
           >

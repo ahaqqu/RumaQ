@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { apiRequest } from '../../lib/api-client'
+import { ApiError, apiRequest } from '../../lib/api-client'
 import { clearGuestStoreSafe } from '../../lib/guest-contract'
 import { clearSignedInHint } from '../../lib/session-hint'
 import { clearImportDismissedForSession } from './guestSnapshotAdapter'
@@ -18,16 +18,26 @@ export interface PerformClientSignOutOptions {
  * Terminates the server session and clears client account cache, session hints,
  * and ephemeral AppShell preferences. Preserves guest localStorage
  * (`rumaq:v2:guest:v1`) unless `clearGuestData` is explicitly true (shared device).
+ *
+ * When `POST /account/logout` returns 401 (session already expired or revoked in
+ * another tab), local cleanup still runs so the user is never stranded with stale
+ * client state or shared-device data. Other failures (5xx/network) are rethrown.
  */
 export async function performClientSignOut({
   queryClient,
   shell,
   clearGuestData,
 }: PerformClientSignOutOptions): Promise<void> {
-  await apiRequest({
-    method: 'post',
-    path: '/account/logout',
-  })
+  try {
+    await apiRequest({
+      method: 'post',
+      path: '/account/logout',
+    })
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) {
+      throw error
+    }
+  }
   // Clear hint before queryClient.clear() so active observers gated on hasSignedInHint()
   // do not immediately re-fetch /account/me after cache eviction.
   clearSignedInHint()

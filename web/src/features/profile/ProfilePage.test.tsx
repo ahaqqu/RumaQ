@@ -421,4 +421,126 @@ describe('ProfilePage', () => {
     })
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
   })
+
+  it('completes local cleanup when POST /account/logout returns 401 (expired session) and preserves error on 500', async () => {
+    addGuestKeywordWatch('beras')
+    setSignedInHint()
+    document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
+    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
+    let logoutStatus = 500
+    let sessionAlive = true
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return sessionAlive
+          ? jsonResponse({ user_id: 'u-exp', email: 'exp@rumaq.test', roles: ['user'] })
+          : jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/logout')) {
+        if (logoutStatus === 401) {
+          sessionAlive = false
+        }
+        return jsonResponse(
+          { error: logoutStatus === 401 ? 'unauthorized' : 'internal' },
+          logoutStatus
+        )
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('exp@rumaq.test')).toBeInTheDocument()
+    })
+
+    // 500 preserves error banner and does not wipe hint or guest store
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Belum dapat keluar saat ini. Coba lagi.')
+    })
+    expect(hasSignedInHint()).toBe(true)
+    expect(readGuestStore().watchlistItems).toHaveLength(1)
+
+    // 401 on normal sign-out completes cleanup and preserves guest store
+    logoutStatus = 401
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    await waitFor(() => {
+      expect(hasSignedInHint()).toBe(false)
+      expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    })
+    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
+    expect(readGuestStore().watchlistItems).toHaveLength(1)
+  })
+
+  it('completes shared-device local wipe when POST /account/logout returns 401 and disables cancel while pending', async () => {
+    addGuestKeywordWatch('gula')
+    setSignedInHint()
+    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
+    let releaseLogout!: () => void
+    const logoutGate = new Promise<void>((resolve) => {
+      releaseLogout = resolve
+    })
+    let sessionAlive = true
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return sessionAlive
+          ? jsonResponse({ user_id: 'u-exp2', email: 'exp2@rumaq.test', roles: ['user'] })
+          : jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/logout')) {
+        await logoutGate
+        sessionAlive = false
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('exp2@rumaq.test')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Keluar & hapus data perangkat ini/i }))
+    const cancelBtn = screen.getByRole('button', { name: /Batal/i })
+    fireEvent.click(screen.getByRole('button', { name: /Ya, keluar & hapus/i }))
+
+    await waitFor(() => {
+      expect(cancelBtn).toBeDisabled()
+    })
+
+    releaseLogout()
+
+    await waitFor(() => {
+      expect(hasSignedInHint()).toBe(false)
+      expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+    })
+    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
+  })
 })
