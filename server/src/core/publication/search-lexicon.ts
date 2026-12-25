@@ -54,9 +54,10 @@ export function normalizeSearchTerm(term: string): string {
 export function fallbackCategoryForQuery(q: string | undefined): string | null {
   const normalized = normalizeSearchTerm(q ?? '')
   if (normalized.length === 0) return null
-  return (
-    (SEARCH_CATEGORY_TERMS.fallbackOnly as Readonly<Record<string, string>>)[normalized] ?? null
-  )
+  const fallbackOnly = SEARCH_CATEGORY_TERMS.fallbackOnly as Readonly<Record<string, string>>
+  // hasOwn: a query such as `constructor` or `__proto__` must not read an
+  // Object.prototype member as a category slug.
+  return Object.hasOwn(fallbackOnly, normalized) ? fallbackOnly[normalized] : null
 }
 
 /** Every lexicon term, normalized and de-duplicated, in a stable order. */
@@ -87,8 +88,11 @@ export function expandSearchTokens(q: string | undefined): ExpandedSearchToken[]
   const synonyms = SEARCH_WORD_SYNONYMS as Readonly<Record<string, string>>
   const directCategories = SEARCH_CATEGORY_TERMS.direct as Readonly<Record<string, string>>
   return normalized.split(' ').map((term) => {
-    const synonym = synonyms[term]
-    const directCategorySlug = directCategories[term] ?? null
+    // hasOwn on every lookup: `constructor`, `__proto__`, `toString` and the
+    // other Object.prototype names must resolve to no synonym and no category,
+    // never to an inherited member.
+    const synonym = Object.hasOwn(synonyms, term) ? synonyms[term] : undefined
+    const directCategorySlug = Object.hasOwn(directCategories, term) ? directCategories[term] : null
     return {
       term,
       patterns: synonym === undefined ? [term] : [term, synonym],

@@ -1888,7 +1888,7 @@ describe('search relevance UI (#999)', () => {
 
     const { router } = renderCatalogRoute('/promos?q=zzznomatch')
     expect(await screen.findByText('Coba:')).toBeInTheDocument()
-    const group = screen.getByRole('group', { name: 'Coba:' })
+    const group = screen.getByRole('group', { name: 'Saran pencarian' })
     const camilanChip = within(group).getByRole('button', { name: /camilan/ })
     expect(camilanChip).toHaveTextContent('2')
     const sampoChip = within(group).getByRole('button', { name: /sampo/ })

@@ -182,6 +182,7 @@
     "sortPriceDesc": "Highest price first",
     "fallbackHeading": "No \"{{query}}\". Other {{category}} promos:",
     "suggestionsLabel": "Try:",
+    "suggestionsGroupLabel": "Search suggestions",
     "chips": {
       "remove": "Remove filter {{name}}",
       "clearAll": "Clear all"

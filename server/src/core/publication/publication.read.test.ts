@@ -848,6 +848,44 @@ describePg('public offer search relevance, lexicon, fallback and suggestions (#9
     ])
   })
 
+  test('rank 0 puts an exact product name first even for a double-space query', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Corn Chips',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+      {
+        name: 'Corn Chips Pedas',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+    ])
+
+    // Both names are rank-1 word-start matches; only rank 0 puts the exact
+    // name ahead of the earlier-ending "Corn Chips Pedas".
+    const exact = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'Corn Chips',
+    })
+    expect(exact.data.items.map((offer) => offer.product.name)).toEqual([
+      'Corn Chips',
+      'Corn Chips Pedas',
+    ])
+
+    const doubleSpace = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'Corn  Chips',
+    })
+    expect(doubleSpace.data.items.map((offer) => offer.product.name)).toEqual([
+      'Corn Chips',
+      'Corn Chips Pedas',
+    ])
+  })
+
   test('multi-token rank prefers word starts over mid-word matches and ranks substring-only matches 2', async () => {
     const db = pgDb()
     const { source } = await publishSearchFixtures(db, [
@@ -1074,6 +1112,21 @@ describePg('public offer search relevance, lexicon, fallback and suggestions (#9
       { term: 'keripik', count: 1 },
       { term: 'sarden', count: 1 },
     ])
+
+    // Suggestions are first-page only: an empty non-first cursor page returns
+    // none (#1056 B1).
+    const cursor = Buffer.from(
+      JSON.stringify({ s: 'relevance', r: 2, k: '2026-12-03', id: newId() })
+    ).toString('base64url')
+    const cursorPage = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'zzznomatch',
+      cursor,
+    })
+    expect(cursorPage.data.items).toEqual([])
+    expect(cursorPage.data.fallback).toBeUndefined()
+    expect(cursorPage.data.suggestions).toBeUndefined()
 
     for (const suggestion of miss.data.suggestions ?? []) {
       const result = await queryPublicOffers(db.app, {

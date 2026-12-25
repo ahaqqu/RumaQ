@@ -160,7 +160,7 @@ export function StatePanel({
         {suggestions && suggestions.length > 0 && onSelectSuggestion ? (
           <div
             role="group"
-            aria-label={t('promos.suggestionsLabel')}
+            aria-label={t('promos.suggestionsGroupLabel')}
             className="mt-4 flex flex-wrap items-center justify-center gap-2"
           >
             <span className="text-xs font-bold text-ink-2">{t('promos.suggestionsLabel')}</span>

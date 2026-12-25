@@ -1659,4 +1659,66 @@ describePg('public offers search contract (#999)', () => {
     }
     expect(requeryBody.items.map((item) => item.product.name)).toContain('Shampoo Anti Ketombe')
   })
+
+  test('prototype-property names return 200 with empty items and no 500', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const source = await makeSource(db)
+    const shampoo = await makeProduct(db, {
+      name: 'Shampoo Anti Ketombe',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: shampoo.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+
+    const scope = `http://rumaq.test/api/v1/offers?storeSourceId=${source.storeSourceId}&asOf=2026-12-03`
+    for (const q of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+      const res = await app.request(`${scope}&q=${encodeURIComponent(q)}`)
+      expect(res.status, `q=${q}`).toBe(200)
+      const body = (await res.json()) as { items: unknown[]; fallback?: unknown }
+      expect(body.items, `q=${q}`).toEqual([])
+      expect(body.fallback, `q=${q}`).toBeUndefined()
+    }
+  })
+
+  test('wildcard and regex metacharacter queries return 200 with literal, non-match-all results', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const source = await makeSource(db)
+    const shampoo = await makeProduct(db, {
+      name: 'Shampoo Anti Ketombe',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    const pasta = await makeProduct(db, {
+      name: 'Pasta Gigi Herbal',
+      brand: 'Fixture Brand',
+      categorySlug: 'perawatan-mulut',
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: shampoo.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: pasta.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+
+    const scope = `http://rumaq.test/api/v1/offers?storeSourceId=${source.storeSourceId}&asOf=2026-12-03`
+    for (const q of ['%', '_', 'a.b', '(']) {
+      const res = await app.request(`${scope}&q=${encodeURIComponent(q)}`)
+      expect(res.status, `q=${q}`).toBe(200)
+      const body = (await res.json()) as { items: unknown[] }
+      expect(body.items, `q=${q} must not match every offer`).toEqual([])
+    }
+  })
 })

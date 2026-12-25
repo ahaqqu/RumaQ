@@ -16,6 +16,7 @@ import {
   expandSearchTokens,
   fallbackCategoryForQuery,
   lexiconSearchTerms,
+  normalizeSearchTerm,
   type ExpandedSearchToken,
 } from './search-lexicon'
 import type {
@@ -1556,7 +1557,9 @@ async function readOfferSuggestions(
     const count = Number((countRow as { total: number }).total)
     if (count > 0) matches.push({ term, count })
   }
-  matches.sort((a, b) => b.count - a.count || a.term.localeCompare(b.term))
+  // Code-unit tie-break, not localeCompare: ICU collation differs across
+  // runtimes and the 5-term cut must be deterministic.
+  matches.sort((a, b) => b.count - a.count || (a.term < b.term ? -1 : a.term > b.term ? 1 : 0))
   return matches.slice(0, 5)
 }
 
@@ -1575,7 +1578,9 @@ export async function queryPublicOffers(
   const campaignId = input.campaignId ?? null
   const productId = input.productId ?? null
   const memberOnly = input.memberOnly === true
-  const trimmedQuery = input.q?.trim() ?? ''
+  // Same whitespace-collapsing normalization the tokens use (#1056 B2), so a
+  // double-space query can still match a product name at rank 0.
+  const trimmedQuery = normalizeSearchTerm(input.q ?? '')
   const directCategorySlugs = [
     ...new Set(
       expandedTokens
@@ -1703,8 +1708,10 @@ export async function queryPublicOffers(
 
     let fallback: PublicOffersFallback | undefined
     let suggestions: PublicOfferSuggestion[] | undefined
-    if (items.length === 0) {
-      const fallbackCategory = decodedCursor === null ? fallbackCategoryForQuery(input.q) : null
+    // Fallback and suggestions are for an empty first page only (#1056 B1):
+    // an empty later cursor page stays empty with no extra queries.
+    if (items.length === 0 && decodedCursor === null) {
+      const fallbackCategory = fallbackCategoryForQuery(input.q)
       if (fallbackCategory !== null) {
         const resolvedFallback = await readOfferFallback(tx, {
           effectiveAsOf: clock.effectiveAsOf,

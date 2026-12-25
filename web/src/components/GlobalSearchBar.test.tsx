@@ -56,6 +56,16 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('date')).toBe('2026-12-01')
   })
 
+  it('submitting a new query keeps an explicit ending_soon sort with q', async () => {
+    const { history } = renderPromos('/promos?fixture=one&q=old&sort=ending_soon')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'new' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('new')
+    expect(search.get('sort')).toBe('ending_soon')
+  })
+
   it('clearing through the in-bar × removes q from the URL but keeps the date', async () => {
     const { history } = renderPromos('/promos?fixture=one&date=2026-12-01&q=chips')
     await searchInput()
