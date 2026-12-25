@@ -6,11 +6,19 @@ import {
   decodeCampaignCursor,
   decodeOfferCursor,
   encodeCursor,
+  escapeLikePattern,
   mapCampaignSummary,
   mapHydratedOffer,
   mapProductImage,
   tokenizeSearch,
 } from './public-helpers'
+import {
+  expandSearchTokens,
+  fallbackCategoryForQuery,
+  lexiconSearchTerms,
+  normalizeSearchTerm,
+  type ExpandedSearchToken,
+} from './search-lexicon'
 import type {
   CampaignPageEvidence,
   CampaignStatusFilter,
@@ -24,6 +32,8 @@ import type {
   PublicHomeResponse,
   PublicMetaResponse,
   PublicOffer,
+  PublicOfferSuggestion,
+  PublicOffersFallback,
   PublicOffersResponse,
   PublicProductDetailResponse,
   PublicProductImageKind,
@@ -988,6 +998,62 @@ function currentOfferFromSql(tx: PublicationTx, includeProducts: boolean) {
       join app.store_sources ss on ss.id = c.store_source_id`
 }
 
+function escapeRegexPattern(token: string): string {
+  return token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * One expanded query token: its text patterns OR-ed inside the token, plus a
+ * direct category match when the token names a category (`camilan` → `snack`).
+ */
+function expandedSearchTokenWhereSql(tx: PublicationTx, token: ExpandedSearchToken) {
+  const haystack = tx`(coalesce(prod.brand, '') || ' ' || prod.name || ' ' || coalesce(prod.variant, '') || ' ' || coalesce(prod.size_label, ''))`
+  const textCondition = token.patterns
+    .map((pattern) => tx`${haystack} ilike ${`%${escapeLikePattern(pattern)}%`} escape '\\'`)
+    .reduce((acc, part) => tx`${acc} or ${part}`)
+  return token.directCategorySlug === null
+    ? tx`(${textCondition})`
+    : tx`((${textCondition}) or prod.category_slug = ${token.directCategorySlug})`
+}
+
+/**
+ * Rank of a row for a query (#999): 0 when the whole query equals the product
+ * name (case-insensitive), 1 when every token matches at the start of a word
+ * in `brand || ' ' || name` (word synonyms included) or the row's category is
+ * a direct category term, and 2 for every other (substring) match.
+ */
+function offerRelevanceRankSql(
+  tx: PublicationTx,
+  opts: {
+    trimmedQuery: string
+    tokens: ExpandedSearchToken[]
+    directCategorySlugs: string[]
+  }
+) {
+  if (opts.tokens.length === 0) {
+    return tx`2`
+  }
+  const wordHaystack = tx`(coalesce(prod.brand, '') || ' ' || prod.name)`
+  const tokenWordStartClauses = opts.tokens.map((token) => {
+    const alternatives = token.patterns
+      .map((pattern) => tx`${wordHaystack} ~* ${`\\m${escapeRegexPattern(pattern)}`}`)
+      .reduce((acc, part) => tx`${acc} or ${part}`)
+    return tx`(${alternatives})`
+  })
+  const everyTokenWordStart = tokenWordStartClauses.reduce(
+    (acc, clause) => tx`${acc} and ${clause}`
+  )
+  const categoryClause =
+    opts.directCategorySlugs.length > 0
+      ? tx`or prod.category_slug = any(${opts.directCategorySlugs}::text[])`
+      : tx``
+  return tx`case
+    when lower(btrim(prod.name)) = lower(${opts.trimmedQuery}) then 0
+    when (${everyTokenWordStart}) ${categoryClause} then 1
+    else 2
+  end`
+}
+
 function currentOfferWhereSql(
   tx: PublicationTx,
   opts: {
@@ -999,9 +1065,12 @@ function currentOfferWhereSql(
     productId?: string | null
     memberOnly?: boolean
     searchTokens?: string[]
+    searchLexiconTokens?: ExpandedSearchToken[]
+    categorySlug?: string | null
   }
 ) {
   const tokens = opts.searchTokens ?? []
+  const lexiconTokens = opts.searchLexiconTokens ?? []
   return tx`
     pc.withdrawn_at is null
     and ov.state = 'accepted'
@@ -1018,9 +1087,14 @@ function currentOfferWhereSql(
     ${opts.campaignRevisionId ? tx`and ov.campaign_revision_id = ${opts.campaignRevisionId}::uuid` : tx``}
     ${opts.productId ? tx`and ov.product_id = ${opts.productId}::uuid` : tx``}
     ${opts.memberOnly ? tx`and ov.member_required = true` : tx``}
+    ${opts.categorySlug ? tx`and prod.category_slug = ${opts.categorySlug}` : tx``}
     ${tokens.reduce(
       (acc, pat) =>
         tx`${acc} and (coalesce(prod.brand, '') || ' ' || prod.name || ' ' || coalesce(prod.variant, '') || ' ' || coalesce(prod.size_label, '')) ilike ${pat} escape '\\'`,
+      tx``
+    )}
+    ${lexiconTokens.reduce(
+      (acc, token) => tx`${acc} and ${expandedSearchTokenWhereSql(tx, token)}`,
       tx``
     )}`
 }
@@ -1409,19 +1483,111 @@ export async function getPublicHome(
   })
 }
 
+async function readOfferFallback(
+  tx: PublicationTx,
+  opts: {
+    effectiveAsOf: string
+    regionId: string | null
+    storeSourceId: string | null
+    campaignId: string | null
+    productId: string | null
+    memberOnly: boolean
+    categorySlug: string
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<PublicOffersFallback | null> {
+  const where = currentOfferWhereSql(tx, {
+    effectiveAsOf: opts.effectiveAsOf,
+    regionId: opts.regionId,
+    storeSourceId: opts.storeSourceId,
+    campaignId: opts.campaignId,
+    productId: opts.productId,
+    memberOnly: opts.memberOnly,
+    categorySlug: opts.categorySlug,
+  })
+  const [countRow] = await tx`
+    select count(distinct pc.offer_id)::int as total
+    ${currentOfferFromSql(tx, true)}
+    where ${where}`
+  const rows = (await tx`
+    select pc.offer_id
+    ${currentOfferFromSql(tx, true)}
+    where ${where}
+    order by upper(ov.valid_during) asc, pc.offer_id asc
+    limit 6`) as unknown as Array<{ offer_id: string }>
+  const items = await hydrateOffersByIds(
+    tx,
+    rows.map((r) => r.offer_id),
+    opts.publicEvidenceBaseUrl
+  )
+  if (items.length === 0) return null
+  return {
+    categorySlug: opts.categorySlug,
+    totalVerifiedInScope: Number((countRow as { total: number }).total),
+    items,
+  }
+}
+
+async function readOfferSuggestions(
+  tx: PublicationTx,
+  opts: {
+    effectiveAsOf: string
+    regionId: string | null
+    storeSourceId: string | null
+    campaignId: string | null
+    productId: string | null
+    memberOnly: boolean
+  }
+): Promise<PublicOfferSuggestion[]> {
+  const matches: PublicOfferSuggestion[] = []
+  for (const term of lexiconSearchTerms()) {
+    const where = currentOfferWhereSql(tx, {
+      effectiveAsOf: opts.effectiveAsOf,
+      regionId: opts.regionId,
+      storeSourceId: opts.storeSourceId,
+      campaignId: opts.campaignId,
+      productId: opts.productId,
+      memberOnly: opts.memberOnly,
+      searchLexiconTokens: expandSearchTokens(term),
+    })
+    const [countRow] = await tx`
+      select count(distinct pc.offer_id)::int as total
+      ${currentOfferFromSql(tx, true)}
+      where ${where}`
+    const count = Number((countRow as { total: number }).total)
+    if (count > 0) matches.push({ term, count })
+  }
+  // Code-unit tie-break, not localeCompare: ICU collation differs across
+  // runtimes and the 5-term cut must be deterministic.
+  matches.sort((a, b) => b.count - a.count || (a.term < b.term ? -1 : a.term > b.term ? 1 : 0))
+  return matches.slice(0, 5)
+}
+
 export async function queryPublicOffers(
   sql: PublicationSql,
   input: QueryPublicOffersInput = {}
 ): Promise<PublicReadEnvelope<PublicOffersResponse>> {
-  const sort: OfferSort = input.sort ?? 'ending_soon'
   const limit = Math.max(1, Math.min(50, input.limit ?? 20))
+  const expandedTokens = expandSearchTokens(input.q)
+  // Effective sort: relevance is the default only when the query has tokens;
+  // an explicit sort always wins.
+  const sort: OfferSort = input.sort ?? (expandedTokens.length > 0 ? 'relevance' : 'ending_soon')
   const decodedCursor = decodeOfferCursor(input.cursor, sort)
   const regionId = input.regionId ?? null
   const storeSourceId = input.storeSourceId ?? null
   const campaignId = input.campaignId ?? null
   const productId = input.productId ?? null
   const memberOnly = input.memberOnly === true
-  const searchTokens = tokenizeSearch(input.q)
+  // Same whitespace-collapsing normalization the tokens use (#1056 B2), so a
+  // double-space query can still match a product name at rank 0.
+  const trimmedQuery = normalizeSearchTerm(input.q ?? '')
+  const directCategorySlugs = [
+    ...new Set(
+      expandedTokens
+        .map((token) => token.directCategorySlug)
+        .filter((slug): slug is string => slug !== null)
+    ),
+  ]
 
   return sql.begin('read only', async (tx) => {
     const clock = await readVersionClock(tx, input.asOf, input.now)
@@ -1433,7 +1599,7 @@ export async function queryPublicOffers(
       campaignId,
       productId,
       memberOnly,
-      searchTokens,
+      searchLexiconTokens: expandedTokens,
     })
 
     const [countRow] = await tx`
@@ -1442,7 +1608,7 @@ export async function queryPublicOffers(
       where ${baseWhere}`
     const totalVerifiedInScope = Number((countRow as { total: number }).total)
 
-    let pageRows: Array<{ offer_id: string; sort_key: string }>
+    let pageRows: Array<{ offer_id: string; sort_key: string; rank?: number }>
     if (sort === 'ending_soon') {
       const cKey = decodedCursor?.k ?? null
       const cId = decodedCursor?.id ?? null
@@ -1453,6 +1619,34 @@ export async function queryPublicOffers(
           and (${cKey}::date is null or (upper(ov.valid_during), pc.offer_id) > (${cKey}::date, ${cId}::uuid))
         order by upper(ov.valid_during) asc, pc.offer_id asc
         limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+    } else if (sort === 'relevance') {
+      const cKey = decodedCursor?.k ?? null
+      const cId = decodedCursor?.id ?? null
+      const cRank = decodedCursor?.r ?? null
+      const rankSql = offerRelevanceRankSql(tx, {
+        trimmedQuery,
+        tokens: expandedTokens,
+        directCategorySlugs,
+      })
+      pageRows = (await tx`
+        with candidates as (
+          select
+            pc.offer_id,
+            upper(ov.valid_during)::text as sort_key,
+            ${rankSql} as relevance_rank
+          ${currentOfferFromSql(tx, true)}
+          where ${baseWhere}
+        )
+        select offer_id, sort_key, relevance_rank as rank
+        from candidates
+        where ${cRank}::int is null
+          or (relevance_rank, sort_key::date, offer_id) > (${cRank}::int, ${cKey}::date, ${cId}::uuid)
+        order by relevance_rank asc, sort_key::date asc, offer_id asc
+        limit ${limit + 1}`) as unknown as Array<{
+        offer_id: string
+        sort_key: string
+        rank: number
+      }>
     } else if (sort === 'newest') {
       const cKey = decodedCursor?.k ?? null
       const cId = decodedCursor?.id ?? null
@@ -1502,8 +1696,47 @@ export async function queryPublicOffers(
     const last = slice.at(-1)
     const nextCursor =
       hasMore && last !== undefined
-        ? encodeCursor({ s: sort, k: last.sort_key, id: last.offer_id })
+        ? sort === 'relevance'
+          ? encodeCursor({
+              s: sort,
+              r: last.rank ?? 2,
+              k: last.sort_key,
+              id: last.offer_id,
+            })
+          : encodeCursor({ s: sort, k: last.sort_key, id: last.offer_id })
         : null
+
+    let fallback: PublicOffersFallback | undefined
+    let suggestions: PublicOfferSuggestion[] | undefined
+    // Fallback and suggestions are for an empty first page only (#1056 B1):
+    // an empty later cursor page stays empty with no extra queries.
+    if (items.length === 0 && decodedCursor === null) {
+      const fallbackCategory = fallbackCategoryForQuery(input.q)
+      if (fallbackCategory !== null) {
+        const resolvedFallback = await readOfferFallback(tx, {
+          effectiveAsOf: clock.effectiveAsOf,
+          regionId,
+          storeSourceId,
+          campaignId,
+          productId,
+          memberOnly,
+          categorySlug: fallbackCategory,
+          publicEvidenceBaseUrl: input.publicEvidenceBaseUrl,
+        })
+        if (resolvedFallback !== null) fallback = resolvedFallback
+      }
+      if (fallback === undefined) {
+        const resolvedSuggestions = await readOfferSuggestions(tx, {
+          effectiveAsOf: clock.effectiveAsOf,
+          regionId,
+          storeSourceId,
+          campaignId,
+          productId,
+          memberOnly,
+        })
+        if (resolvedSuggestions.length > 0) suggestions = resolvedSuggestions
+      }
+    }
 
     const data: PublicOffersResponse = {
       items,
@@ -1515,6 +1748,8 @@ export async function queryPublicOffers(
         lastCheckedAt: scopeStats.lastCheckedAt,
         enabledPublicStoreCount: scopeStats.enabledPublicStoreCount,
       },
+      ...(fallback !== undefined ? { fallback } : {}),
+      ...(suggestions !== undefined ? { suggestions } : {}),
     }
     const etag = computePublicationEtag(
       clock,

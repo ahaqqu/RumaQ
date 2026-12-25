@@ -175,10 +175,14 @@
     "conditionMember": "Khusus member",
     "conditionMultiBuy": "Beli banyak",
     "sortLabel": "Urutkan",
+    "sortRelevance": "Paling relevan",
     "sortEndingSoon": "Berakhir paling cepat",
     "sortNewest": "Baru diverifikasi dulu",
     "sortPriceAsc": "Harga termurah dulu",
     "sortPriceDesc": "Harga termahal dulu",
+    "fallbackHeading": "Tidak ada \"{{query}}\". {{category}} lain yang sedang promo:",
+    "suggestionsLabel": "Coba:",
+    "suggestionsGroupLabel": "Saran pencarian",
     "chips": {
       "remove": "Hapus filter {{name}}",
       "clearAll": "Hapus semua"

@@ -1538,7 +1538,7 @@ export interface operations {
                 productId?: string;
                 q?: string;
                 memberOnly?: "true" | "false";
-                sort?: "ending_soon" | "newest" | "price_asc" | "price_desc";
+                sort?: "ending_soon" | "newest" | "price_asc" | "price_desc" | "relevance";
                 asOf?: string;
                 limit?: string;
                 cursor?: string;
@@ -1628,6 +1628,74 @@ export interface operations {
                             lastCheckedAt: string | null;
                             enabledPublicStoreCount: number;
                         };
+                        fallback?: {
+                            categorySlug: string;
+                            totalVerifiedInScope: number;
+                            items: {
+                                offerId: string;
+                                offerVersionId: string;
+                                publishedByBatchId: string;
+                                campaignId: string;
+                                campaignRevisionId: string;
+                                campaignTitle: string;
+                                storeSourceId: string;
+                                storeName: string;
+                                retailerId: string;
+                                retailerSlug: string;
+                                retailerName: string;
+                                product: {
+                                    id: string;
+                                    name: string;
+                                    brand: string | null;
+                                    sizeLabel: string | null;
+                                    packLabel: string | null;
+                                    variant: string | null;
+                                    categorySlug: string | null;
+                                    image: {
+                                        sha256Hex: string;
+                                        url: string | null;
+                                        mimeType: string;
+                                        attribution: string | null;
+                                        /** @enum {string} */
+                                        kind: "exact_packshot" | "illustrative_placeholder";
+                                    } | null;
+                                };
+                                validFrom: string;
+                                validUntil: string;
+                                validUntilInclusive: string;
+                                memberRequired: boolean;
+                                multiBuyQuantity: number | null;
+                                multiBuyTotal: boolean | null;
+                                quantityLimit: number | null;
+                                referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                                referenceAmount: string | null;
+                                pwpMinSpendIdr: number | null;
+                                prices: {
+                                    /** @enum {string} */
+                                    basis: "shelf" | "member";
+                                    amount: string;
+                                }[];
+                                regionIds: string[];
+                                evidence: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    sourceUrl: string | null;
+                                    attribution: string | null;
+                                    bbox: [
+                                        number,
+                                        number,
+                                        number,
+                                        number
+                                    ] | null;
+                                }[];
+                                decidedAt: string | null;
+                            }[];
+                        };
+                        suggestions?: {
+                            term: string;
+                            count: number;
+                        }[];
                     };
                 };
             };

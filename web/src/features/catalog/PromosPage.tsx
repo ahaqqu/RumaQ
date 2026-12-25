@@ -22,7 +22,7 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
-import { getCatalogCopy } from './catalog-copy'
+import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getPrimaryOfferPriceNumber,
   getRetryAfterSeconds,
@@ -80,7 +80,9 @@ export function PromosPage({ search }: PromosPageProps) {
 
   const rawSelectedRegion = search.region ?? shellRegionId
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, rawSelectedRegion)
-  const sort: OfferSort = search.sort ?? 'ending_soon'
+  const hasQuery = Boolean(search.q && search.q.trim().length > 0)
+  const defaultSort: OfferSort = hasQuery ? 'relevance' : 'ending_soon'
+  const sort: OfferSort = search.sort ?? defaultSort
 
   const offersQuery = useInfiniteQuery({
     ...publicOffersInfiniteQueryOptions({
@@ -105,7 +107,9 @@ export function PromosPage({ search }: PromosPageProps) {
     if (merged.region) clean.region = merged.region
     if (merged.store) clean.store = merged.store
     if (merged.date) clean.date = merged.date
-    if (merged.sort && merged.sort !== 'ending_soon') clean.sort = merged.sort
+    const mergedHasQuery = Boolean(merged.q && merged.q.trim().length > 0)
+    const mergedDefaultSort: OfferSort = mergedHasQuery ? 'relevance' : 'ending_soon'
+    if (merged.sort && merged.sort !== mergedDefaultSort) clean.sort = merged.sort
 
     void navigate({
       to: '/promos',
@@ -124,7 +128,11 @@ export function PromosPage({ search }: PromosPageProps) {
     () => offersQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [offersQuery.data]
   )
-  const firstMeta = offersQuery.data?.pages[0]?.meta
+  const firstPage = offersQuery.data?.pages[0]
+  const firstMeta = firstPage?.meta
+  const fallback = firstPage && firstPage.items.length === 0 ? firstPage.fallback : undefined
+  const suggestions =
+    firstPage && firstPage.items.length === 0 && !fallback ? firstPage.suggestions : undefined
   const totalVerifiedInScope = firstMeta?.totalVerifiedInScope ?? allLoadedItems.length
   const lastCheckedAt =
     firstMeta?.lastCheckedAt ?? resolveLastCheckedAt(metaQuery.data, effectiveRegionId)
@@ -295,6 +303,7 @@ export function PromosPage({ search }: PromosPageProps) {
           value={sort}
           onChange={(nextSort) => updateSearch({ sort: nextSort as OfferSort })}
           options={[
+            ...(hasQuery ? [{ value: 'relevance', label: t('promos.sortRelevance') }] : []),
             { value: 'ending_soon', label: t('promos.sortEndingSoon') },
             { value: 'newest', label: t('promos.sortNewest') },
             { value: 'price_asc', label: t('promos.sortPriceAsc') },
@@ -327,12 +336,43 @@ export function PromosPage({ search }: PromosPageProps) {
         />
       ) : visibleOffers.length === 0 ? (
         hasActiveFilters || totalVerifiedInScope > 0 ? (
-          <StatePanel
-            state="no-filter-result"
-            query={activeFilterSummary}
-            note={dateNoResultNote}
-            onResetFilters={handleResetFilters}
-          />
+          <div className="space-y-5">
+            <StatePanel
+              state="no-filter-result"
+              query={activeFilterSummary}
+              note={dateNoResultNote}
+              suggestions={suggestions}
+              onSelectSuggestion={(term) => updateSearch({ q: term, sort: undefined })}
+              onResetFilters={handleResetFilters}
+            />
+            {fallback && fallback.items.length > 0 ? (
+              <section aria-labelledby="promos-fallback-heading" className="space-y-3">
+                <h2
+                  id="promos-fallback-heading"
+                  className="font-display text-lg font-bold text-ink"
+                >
+                  {t('promos.fallbackHeading', {
+                    query: search.q?.trim() ?? '',
+                    category: formatCategorySlugLabel(fallback.categorySlug),
+                  })}
+                </h2>
+                <div className="grid grid-cols-2 gap-3">
+                  {fallback.items.map((offer) => (
+                    <OfferTile
+                      key={offer.offerId}
+                      offer={offer}
+                      asOf={search.date}
+                      enabledPublicStoreCount={enabledStoreCount}
+                      isCheapestAcrossStores={isCheapestComparableOffer(fallback.items, offer)}
+                      muted={isStaleFixture}
+                      inShopping={personal.isOfferInShopping(offer.offerId)}
+                      onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
         ) : (
           <StatePanel state="empty" lastCheckedAt={lastCheckedAt} />
         )

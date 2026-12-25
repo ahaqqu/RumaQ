@@ -2313,6 +2313,423 @@
                         "lastCheckedAt",
                         "enabledPublicStoreCount"
                       ]
+                    },
+                    "fallback": {
+                      "type": "object",
+                      "properties": {
+                        "categorySlug": {
+                          "type": "string"
+                        },
+                        "totalVerifiedInScope": {
+                          "type": "number"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "offerId": {
+                                "type": "string"
+                              },
+                              "offerVersionId": {
+                                "type": "string"
+                              },
+                              "publishedByBatchId": {
+                                "type": "string"
+                              },
+                              "campaignId": {
+                                "type": "string"
+                              },
+                              "campaignRevisionId": {
+                                "type": "string"
+                              },
+                              "campaignTitle": {
+                                "type": "string"
+                              },
+                              "storeSourceId": {
+                                "type": "string"
+                              },
+                              "storeName": {
+                                "type": "string"
+                              },
+                              "retailerId": {
+                                "type": "string"
+                              },
+                              "retailerSlug": {
+                                "type": "string"
+                              },
+                              "retailerName": {
+                                "type": "string"
+                              },
+                              "product": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "brand": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sizeLabel": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "packLabel": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "variant": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "categorySlug": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "image": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "sha256Hex": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "mimeType": {
+                                            "type": "string"
+                                          },
+                                          "attribution": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "kind": {
+                                            "enum": [
+                                              "exact_packshot",
+                                              "illustrative_placeholder"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "sha256Hex",
+                                          "url",
+                                          "mimeType",
+                                          "attribution",
+                                          "kind"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "brand",
+                                  "sizeLabel",
+                                  "packLabel",
+                                  "variant",
+                                  "categorySlug",
+                                  "image"
+                                ]
+                              },
+                              "validFrom": {
+                                "type": "string"
+                              },
+                              "validUntil": {
+                                "type": "string"
+                              },
+                              "validUntilInclusive": {
+                                "type": "string"
+                              },
+                              "memberRequired": {
+                                "type": "boolean"
+                              },
+                              "multiBuyQuantity": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "multiBuyTotal": {
+                                "anyOf": [
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "quantityLimit": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "referenceBasis": {
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "printed_original",
+                                      "dated_prior_approved"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "referenceAmount": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "pwpMinSpendIdr": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "prices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "basis": {
+                                      "enum": [
+                                        "shelf",
+                                        "member"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "basis",
+                                    "amount"
+                                  ]
+                                }
+                              },
+                              "regionIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "evidence": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sha256Hex": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mimeType": {
+                                      "type": "string"
+                                    },
+                                    "sourceUrl": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "attribution": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "bbox": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "minItems": 4,
+                                          "prefixItems": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "number"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "sha256Hex",
+                                    "url",
+                                    "mimeType",
+                                    "sourceUrl",
+                                    "attribution",
+                                    "bbox"
+                                  ]
+                                }
+                              },
+                              "decidedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "offerId",
+                              "offerVersionId",
+                              "publishedByBatchId",
+                              "campaignId",
+                              "campaignRevisionId",
+                              "campaignTitle",
+                              "storeSourceId",
+                              "storeName",
+                              "retailerId",
+                              "retailerSlug",
+                              "retailerName",
+                              "product",
+                              "validFrom",
+                              "validUntil",
+                              "validUntilInclusive",
+                              "memberRequired",
+                              "multiBuyQuantity",
+                              "multiBuyTotal",
+                              "quantityLimit",
+                              "referenceBasis",
+                              "referenceAmount",
+                              "pwpMinSpendIdr",
+                              "prices",
+                              "regionIds",
+                              "evidence",
+                              "decidedAt"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "categorySlug",
+                        "totalVerifiedInScope",
+                        "items"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "term": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "term",
+                          "count"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -2420,7 +2837,8 @@
                 "ending_soon",
                 "newest",
                 "price_asc",
-                "price_desc"
+                "price_desc",
+                "relevance"
               ],
               "type": "string"
             }

@@ -175,10 +175,14 @@
     "conditionMember": "Member only",
     "conditionMultiBuy": "Multi-buy",
     "sortLabel": "Sort by",
+    "sortRelevance": "Most relevant",
     "sortEndingSoon": "Ending soonest",
     "sortNewest": "Newly verified first",
     "sortPriceAsc": "Lowest price first",
     "sortPriceDesc": "Highest price first",
+    "fallbackHeading": "No \"{{query}}\". Other {{category}} promos:",
+    "suggestionsLabel": "Try:",
+    "suggestionsGroupLabel": "Search suggestions",
     "chips": {
       "remove": "Remove filter {{name}}",
       "clearAll": "Clear all"

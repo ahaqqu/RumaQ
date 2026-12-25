@@ -103,6 +103,8 @@ export type {
   PageInfo,
   PublicMetaResponse,
   PublicHomeResponse,
+  PublicOffersFallback,
+  PublicOfferSuggestion,
   PublicOffersResponse,
   PublicCampaignsResponse,
   PublicCampaignDetailResponse,

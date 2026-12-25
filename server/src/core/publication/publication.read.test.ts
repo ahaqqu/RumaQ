@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import postgres from 'postgres'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
@@ -13,7 +14,12 @@ import {
   syntheticActor,
   syntheticEvidenceBytes,
 } from '../../../test-support/fixtures/registry'
-import type { CampaignFixture } from '../../../test-support/fixtures/registry'
+import type {
+  CampaignFixture,
+  ProductFixture,
+  PublishedOfferFixture,
+  SourceFixture,
+} from '../../../test-support/fixtures/registry'
 import {
   acceptOfferVersion,
   insertOffer,
@@ -37,11 +43,25 @@ import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import {
   commitPublicationBatch,
+  countCurrentKeywordMatches,
+  decodeOfferCursor,
   getPublicMeta,
   getPublishedPointer,
   listCurrentOffers,
+  listHeldTilesForRevision,
+  listLiveOffersForAdmin,
+  queryPublicOffers,
 } from './index'
 import type { CurrentOfferRead, CurrentOfferSet } from './index'
+import { insertExtractionItem, insertRawExtraction } from '../extractions'
+import { registerModelRelease, registerPipelineRelease, registerPromptVersion } from '../releases'
+import { insertRun } from '../runs'
+import {
+  SEARCH_CATEGORY_TERMS,
+  SEARCH_WORD_SYNONYMS,
+  expandSearchTokens,
+  lexiconSearchTerms,
+} from './search-lexicon'
 
 // R9's current-offer matrix (design §4.3, architecture §5.4): the 15 cases
 // of plan-R9, every case asserting through listCurrentOffers only. The read
@@ -119,6 +139,50 @@ async function buildConditionedVersion(
     )
   )
   return { offerId, offerVersionId, sha256Hex: asset.sha256Hex }
+}
+
+interface SearchFixtureSpec {
+  name: string
+  brand?: string | null
+  categorySlug?: string | null
+  variant?: string | null
+  sizeLabel?: string | null
+  price?: number
+  validDuring?: { lower: string; upper: string }
+}
+
+// One public store source per test keeps every search query scoped with
+// storeSourceId; the suite database is shared across tests in the block.
+async function publishSearchFixtures(
+  db: ReturnType<typeof pgDb>,
+  specs: SearchFixtureSpec[]
+): Promise<{
+  source: SourceFixture
+  offers: PublishedOfferFixture[]
+  products: ProductFixture[]
+}> {
+  const source = await makeSource(db)
+  const offers: PublishedOfferFixture[] = []
+  const products: ProductFixture[] = []
+  for (const spec of specs) {
+    const product = await makeProduct(db, {
+      name: spec.name,
+      brand: spec.brand === undefined ? 'Fixture Brand' : spec.brand,
+      categorySlug: spec.categorySlug === undefined ? null : spec.categorySlug,
+      variant: spec.variant === undefined ? null : spec.variant,
+      sizeLabel: spec.sizeLabel === undefined ? '1L' : spec.sizeLabel,
+    })
+    const offer = await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: product.productId,
+      validDuring: spec.validDuring ?? { lower: '2026-11-29', upper: '2026-12-31' },
+      prices: [{ basis: 'shelf', amount: spec.price ?? 15000 }],
+    })
+    products.push(product)
+    offers.push(offer)
+  }
+  return { source, offers, products }
 }
 
 describePg('the current-offer read (design §4.3, R9)', () => {
@@ -707,5 +771,625 @@ describePg('the meta promo window (promoRange)', () => {
     // the asOf viewed, even when asOf sits long after the window ended.
     expect(inside.data.promoRange!.from <= '2031-02-20').toBe(true)
     expect(inside.data.promoRange!.to >= '2031-03-10').toBe(true)
+  })
+})
+
+// Search relevance, Indonesian synonyms, whole-word ranking, fallback and
+// suggestions (#999). Every test owns a store source and scopes by
+// storeSourceId, so the tests can share one suite database.
+describePg('public offer search relevance, lexicon, fallback and suggestions (#999)', () => {
+  test('sampo returns the shampoo offers and camilan returns the snack offers', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Shampoo Anti Ketombe',
+        categorySlug: 'alat-mandi',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+      {
+        name: 'Sabun Mandi Wangi',
+        categorySlug: 'alat-mandi',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+      {
+        name: 'Snack Kentang Original',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+      {
+        name: 'Mi Instan Goreng',
+        categorySlug: 'mi-instan-pasta',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+    ])
+
+    const sampo = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+    })
+    expect(sampo.data.items.map((offer) => offer.product.name)).toEqual(['Shampoo Anti Ketombe'])
+    expect(sampo.data.fallback).toBeUndefined()
+    expect(sampo.data.suggestions).toBeUndefined()
+
+    const camilan = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'camilan',
+    })
+    expect(camilan.data.items.map((offer) => offer.product.name)).toEqual([
+      'Snack Kentang Original',
+    ])
+  })
+
+  test('chips ranks "Corn Chips" above "Good Time Cookies Chocochips"', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Good Time Cookies Chocochips',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+      {
+        name: 'Corn Chips',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-20' },
+      },
+    ])
+
+    const result = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'chips',
+    })
+    expect(result.data.items.map((offer) => offer.product.name)).toEqual([
+      'Corn Chips',
+      'Good Time Cookies Chocochips',
+    ])
+  })
+
+  test('rank 0 puts an exact product name first even for a double-space query', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Corn Chips',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+      {
+        name: 'Corn Chips Pedas',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+    ])
+
+    // Both names are rank-1 word-start matches; only rank 0 puts the exact
+    // name ahead of the earlier-ending "Corn Chips Pedas".
+    const exact = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'Corn Chips',
+    })
+    expect(exact.data.items.map((offer) => offer.product.name)).toEqual([
+      'Corn Chips',
+      'Corn Chips Pedas',
+    ])
+
+    const doubleSpace = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'Corn  Chips',
+    })
+    expect(doubleSpace.data.items.map((offer) => offer.product.name)).toEqual([
+      'Corn Chips',
+      'Corn Chips Pedas',
+    ])
+  })
+
+  test('multi-token rank prefers word starts over mid-word matches and ranks substring-only matches 2', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Asampo Dewangi',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+      {
+        name: 'Sampo Harumwangi',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-15' },
+      },
+      {
+        name: 'Sampo Wangi Harum',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-10' },
+      },
+      {
+        name: 'Sampo Wangi Lain',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-20' },
+      },
+    ])
+
+    // Page 1 ends on the earliest rank-2 offer; the rank-1 offers sort
+    // first despite an earlier validity end on the substring-only match.
+    const firstPage = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo wangi',
+      limit: 3,
+    })
+    expect(firstPage.data.items.map((offer) => offer.product.name)).toEqual([
+      'Sampo Wangi Harum',
+      'Sampo Wangi Lain',
+      'Asampo Dewangi',
+    ])
+    const cursor = firstPage.data.pageInfo.nextCursor
+    expect(cursor).not.toBeNull()
+    expect(decodeOfferCursor(cursor!, 'relevance')?.r).toBe(2)
+
+    const full = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo wangi',
+    })
+    expect(full.data.items.map((offer) => offer.product.name)).toEqual([
+      'Sampo Wangi Harum',
+      'Sampo Wangi Lain',
+      'Asampo Dewangi',
+      'Sampo Harumwangi',
+    ])
+  })
+
+  test('an explicit price_asc sort with q still orders by price', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Shampoo Mahal',
+        price: 50000,
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+      {
+        name: 'Shampoo Murah',
+        price: 15000,
+        validDuring: { lower: '2026-11-29', upper: '2026-12-20' },
+      },
+    ])
+
+    const priceSorted = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+      sort: 'price_asc',
+    })
+    expect(priceSorted.data.items.map((offer) => offer.product.name)).toEqual([
+      'Shampoo Murah',
+      'Shampoo Mahal',
+    ])
+
+    const defaultRelevance = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+    })
+    expect(defaultRelevance.data.items.map((offer) => offer.product.name)).toEqual([
+      'Shampoo Mahal',
+      'Shampoo Murah',
+    ])
+  })
+
+  test('a relevance cursor walks three pages of equal ranks with no duplicate and no skip', async () => {
+    const db = pgDb()
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf']
+    const { source, offers } = await publishSearchFixtures(
+      db,
+      names.map((name) => ({
+        name: `Shampoo ${name}`,
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      }))
+    )
+
+    const seen: string[] = []
+    let cursor: string | undefined
+    let pageCount = 0
+    for (;;) {
+      const page = await queryPublicOffers(db.app, {
+        storeSourceId: source.storeSourceId,
+        asOf: '2026-12-03',
+        q: 'sampo',
+        limit: 3,
+        cursor,
+      })
+      expect(page.data.items.length).toBeGreaterThan(0)
+      seen.push(...page.data.items.map((offer) => offer.offerId))
+      pageCount += 1
+      if (!page.data.pageInfo.hasMore) break
+      expect(page.data.pageInfo.nextCursor).not.toBeNull()
+      expect(decodeOfferCursor(page.data.pageInfo.nextCursor!, 'relevance')?.r).toBe(1)
+      cursor = page.data.pageInfo.nextCursor ?? undefined
+      if (pageCount > 5) throw new Error('relevance cursor did not terminate')
+    }
+    expect(pageCount).toBe(3)
+    expect(seen).toHaveLength(offers.length)
+    expect(new Set(seen).size).toBe(offers.length)
+    expect(new Set(seen)).toEqual(new Set(offers.map((offer) => offer.offerId)))
+  })
+
+  test('?q=x and ?q=x&sort=relevance share one ETag', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Shampoo Anti Ketombe', categorySlug: 'alat-mandi' },
+    ])
+
+    const implicit = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+    })
+    const explicit = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+      sort: 'relevance',
+    })
+    expect(explicit.etag).toBe(implicit.etag)
+    expect(explicit.data.items.map((offer) => offer.offerId)).toEqual(
+      implicit.data.items.map((offer) => offer.offerId)
+    )
+  })
+
+  test('sikat gigi returns 0 items and a perawatan-mulut fallback; an unmapped query has no fallback', async () => {
+    const db = pgDb()
+    const pastes = Array.from({ length: 7 }, (_, index) => ({
+      name: `Pasta Gigi Herbal ${index + 1}`,
+      categorySlug: 'perawatan-mulut',
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    }))
+    const { source } = await publishSearchFixtures(db, [
+      ...pastes,
+      {
+        name: 'Sabun Mandi Wangi',
+        categorySlug: 'alat-mandi',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      },
+    ])
+
+    const fallbackResult = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sikat gigi',
+    })
+    expect(fallbackResult.data.items).toEqual([])
+    expect(fallbackResult.data.fallback).toBeDefined()
+    const fallback = fallbackResult.data.fallback!
+    expect(fallback.categorySlug).toBe('perawatan-mulut')
+    expect(fallback.totalVerifiedInScope).toBe(7)
+    expect(fallback.items).toHaveLength(6)
+    expect(fallback.items.every((offer) => offer.product.categorySlug === 'perawatan-mulut')).toBe(
+      true
+    )
+    expect(fallbackResult.data.suggestions).toBeUndefined()
+
+    const unmapped = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'tidakadabarangini',
+    })
+    expect(unmapped.data.items).toEqual([])
+    expect(unmapped.data.fallback).toBeUndefined()
+
+    // Fallback is first-page only: a cursor request with the same empty result
+    // omits it even though the query still maps to perawatan-mulut.
+    const cursor = Buffer.from(
+      JSON.stringify({ s: 'relevance', r: 0, k: '2026-12-03', id: newId() })
+    ).toString('base64url')
+    const cursorPage = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sikat gigi',
+      cursor,
+    })
+    expect(cursorPage.data.items).toEqual([])
+    expect(cursorPage.data.fallback).toBeUndefined()
+  })
+
+  test('every suggested term returns at least one offer when re-queried', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Shampoo Alpha', categorySlug: 'alat-mandi' },
+      { name: 'Shampoo Beta', categorySlug: 'alat-mandi' },
+      { name: 'Keripik Kentang Pedas', categorySlug: 'snack' },
+      { name: 'Biskuit Cokelat', categorySlug: 'snack' },
+      { name: 'Sardines Kaleng', categorySlug: 'ikan-seafood' },
+    ])
+
+    const miss = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'zzznomatch',
+    })
+    expect(miss.data.items).toEqual([])
+    expect(miss.data.fallback).toBeUndefined()
+    expect(miss.data.suggestions).toEqual([
+      { term: 'camilan', count: 2 },
+      { term: 'sampo', count: 2 },
+      { term: 'keripik', count: 1 },
+      { term: 'sarden', count: 1 },
+    ])
+
+    // Suggestions are first-page only: an empty non-first cursor page returns
+    // none (#1056 B1).
+    const cursor = Buffer.from(
+      JSON.stringify({ s: 'relevance', r: 2, k: '2026-12-03', id: newId() })
+    ).toString('base64url')
+    const cursorPage = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'zzznomatch',
+      cursor,
+    })
+    expect(cursorPage.data.items).toEqual([])
+    expect(cursorPage.data.fallback).toBeUndefined()
+    expect(cursorPage.data.suggestions).toBeUndefined()
+
+    for (const suggestion of miss.data.suggestions ?? []) {
+      const result = await queryPublicOffers(db.app, {
+        storeSourceId: source.storeSourceId,
+        asOf: '2026-12-03',
+        q: suggestion.term,
+      })
+      expect(
+        result.data.items.length,
+        `suggestion ${suggestion.term} returned no offer`
+      ).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  test('lexicon keys are lowercase and unique and every category slug exists in the taxonomy', async () => {
+    const db = pgDb()
+    const categoryRows = await db.readonly`
+      select slug from app.categories where taxonomy_version = 'v0.4'`
+    const taxonomySlugs = new Set(
+      (categoryRows as unknown as Array<{ slug: string }>).map((row) => row.slug)
+    )
+
+    const wordEntries = Object.entries(SEARCH_WORD_SYNONYMS as Record<string, string>)
+    expect(wordEntries.length).toBeGreaterThan(0)
+    for (const [key, value] of wordEntries) {
+      expect(key).toBe(key.toLowerCase())
+      expect(key).toMatch(/^[a-z]+$/)
+      expect(value).toBe(value.toLowerCase())
+      expect(value).toMatch(/^[a-z]+$/)
+    }
+
+    const directEntries = Object.entries(SEARCH_CATEGORY_TERMS.direct as Record<string, string>)
+    const fallbackEntries = Object.entries(
+      SEARCH_CATEGORY_TERMS.fallbackOnly as Record<string, string>
+    )
+    expect(directEntries.length).toBeGreaterThan(0)
+    expect(fallbackEntries.length).toBeGreaterThan(0)
+    for (const [key, slug] of [...directEntries, ...fallbackEntries]) {
+      expect(key).toBe(key.toLowerCase())
+      expect(key).toBe(key.trim())
+      expect(slug).toMatch(/^[a-z0-9-]+$/)
+      expect(taxonomySlugs.has(slug), `category slug ${slug} is not in the taxonomy`).toBe(true)
+    }
+
+    const allKeys = [
+      ...wordEntries.map(([key]) => key),
+      ...directEntries.map(([key]) => key),
+      ...fallbackEntries.map(([key]) => key),
+    ]
+    expect(new Set(allKeys).size).toBe(allKeys.length)
+    expect(new Set(lexiconSearchTerms())).toEqual(new Set(allKeys))
+    expect(expandSearchTokens(undefined)).toEqual([])
+    expect(expandSearchTokens('   ')).toEqual([])
+    for (const term of lexiconSearchTerms()) {
+      const tokens = expandSearchTokens(term)
+      expect(tokens.length, `${term} expanded to no tokens`).toBeGreaterThan(0)
+      for (const token of tokens) {
+        expect(token.patterns.length, `${term} produced an empty pattern list`).toBeGreaterThan(0)
+      }
+    }
+  })
+})
+
+// Keyword watches and both admin lists keep exact matching for a synonym pair
+// (owner decision on #999): only queryPublicOffers expands the lexicon.
+describePg('keyword watches and admin lists keep exact matching (#999 regression)', () => {
+  test('countCurrentKeywordMatches, listLiveOffersForAdmin and listHeldTilesForRevision ignore synonyms and category terms', async () => {
+    const db = pgDb()
+    const source = await makeSource(db)
+    const sampoProduct = await makeProduct(db, {
+      name: 'Sampo Wangi',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    const shampooProduct = await makeProduct(db, {
+      name: 'Shampoo Wangi',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    const snackProduct = await makeProduct(db, {
+      name: 'Biskuit Cokelat',
+      brand: 'Fixture Brand',
+      categorySlug: 'snack',
+    })
+    const sampoOffer = await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: sampoProduct.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    const shampooOffer = await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: shampooProduct.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: snackProduct.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+
+    // The public search expands sampo to Shampoo, so both are returned...
+    const publicSearch = await queryPublicOffers(db.app, {
+      storeSourceId: source.storeSourceId,
+      asOf: '2026-12-03',
+      q: 'sampo',
+    })
+    expect(publicSearch.data.items.map((offer) => offer.offerId).sort()).toEqual(
+      [sampoOffer.offerId, shampooOffer.offerId].sort()
+    )
+
+    // ...while keyword watches keep the exact substring match.
+    const keywordMatches = await countCurrentKeywordMatches(db.app, {
+      keywords: ['sampo', 'camilan'],
+      asOf: '2026-12-03',
+    })
+    expect(keywordMatches.get('sampo')?.matchCount).toBe(1)
+    expect(keywordMatches.get('sampo')?.examples.map((offer) => offer.offerId)).toEqual([
+      sampoOffer.offerId,
+    ])
+    expect(keywordMatches.get('camilan')?.matchCount).toBe(0)
+
+    const adminSampo = await listLiveOffersForAdmin(db.app, {
+      q: 'sampo',
+      storeSourceId: source.storeSourceId,
+      limit: 50,
+    })
+    expect(adminSampo.total).toBe(1)
+    expect(adminSampo.items.map((item) => item.offerId)).toEqual([sampoOffer.offerId])
+
+    const adminCamilan = await listLiveOffersForAdmin(db.app, {
+      q: 'camilan',
+      storeSourceId: source.storeSourceId,
+      limit: 50,
+    })
+    expect(adminCamilan.total).toBe(0)
+
+    // Held tiles search keeps the exact match as well: raw_name "Sampo Wangi"
+    // matches q=sampo, raw_name "Shampoo Wangi" does not.
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `search-held-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: 2,
+      title: 'Fixture Held Tiles Campaign',
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9911),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/fixture-held',
+      attribution: 'fixture',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId: campaign.revisionId,
+      pageId: page.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+      reasonCode: 'fixture_held',
+    })
+    await insertSourceTile(db.app, {
+      id: newId(),
+      revisionId: campaign.revisionId,
+      pageId: page.pageId,
+      tileNo: 2,
+      disposition: 'quarantined',
+      reasonCode: 'fixture_held',
+    })
+
+    const suffix = newId()
+    const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+    const promptVersion = await registerPromptVersion(db.app, {
+      promptKey: `search-regression-${suffix}`,
+      version: 'v1',
+      sha256Hex: sha(`prompt-${suffix}`),
+      schemaVersion: 'v1',
+      schemaSha256Hex: sha(`schema-${suffix}`),
+    })
+    const modelRelease = await registerModelRelease(db.app, {
+      provider: 'google-ai-studio',
+      model: `fixture-model-${suffix}`,
+      pricingVersion: '2026-12-v1',
+    })
+    const pipelineRelease = await registerPipelineRelease(db.app, {
+      releaseRef: `search-regression-${suffix}`,
+      gitSha: 'e4132fba',
+    })
+    const runId = newId()
+    await insertRun(db.app, {
+      id: runId,
+      commandKind: 'extract',
+      pipelineReleaseRef: pipelineRelease.releaseRef,
+      config: { fixture: true },
+    })
+    const rawAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: new TextEncoder().encode(JSON.stringify({ fixture: suffix })),
+      mimeType: 'application/json',
+      kind: 'raw_ocr_response',
+      visibility: 'private',
+    })
+    const rawExtractionId = newId()
+    await insertRawExtraction(db.app, {
+      id: rawExtractionId,
+      campaignPageId: page.pageId,
+      revisionId: campaign.revisionId,
+      runId,
+      promptVersionId: promptVersion.id,
+      modelReleaseId: modelRelease.id,
+      pipelineReleaseId: pipelineRelease.id,
+      rawResponseSha256Hex: rawAsset.sha256Hex,
+      parseStatus: 'parsed',
+      parseError: null,
+    })
+    const insertHeldItem = async (tileNo: number, rawName: string) => {
+      await insertExtractionItem(db.app, {
+        id: newId(),
+        rawExtractionId,
+        campaignPageId: page.pageId,
+        tileNo,
+        rawName,
+        normalizedName: rawName.toLowerCase(),
+        rawBrand: 'Fixture Brand',
+        normalizedBrand: 'fixture brand',
+        sizeRaw: null,
+        sizeValue: null,
+        sizeUnit: null,
+        packCount: 1,
+        packLabel: null,
+        form: null,
+        variant: null,
+        shelfPriceIdr: 15000,
+        originalPriceIdr: null,
+        memberPriceIdr: null,
+        validFrom: null,
+        validUntil: null,
+        expectedDisposition: 'quarantined',
+        validatorWarnings: [],
+        identityDisposition: 'new_product_requires_approval',
+        matchedProductId: null,
+        evidenceBbox: null,
+        payloadJson: { fixture: true },
+      })
+    }
+    await insertHeldItem(1, 'Sampo Wangi')
+    await insertHeldItem(2, 'Shampoo Wangi')
+    await completeCampaignRevision(db.app, {
+      revisionId: campaign.revisionId,
+      expectedVersion: 1,
+      actor: syntheticActor('000000000077'),
+    })
+
+    const heldSampo = await listHeldTilesForRevision(db.app, {
+      revisionId: campaign.revisionId,
+      q: 'sampo',
+    })
+    expect(heldSampo).not.toBeNull()
+    expect(heldSampo?.total).toBe(1)
+    expect(heldSampo?.items.map((item) => item.rawName)).toEqual(['Sampo Wangi'])
   })
 })

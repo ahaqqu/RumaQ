@@ -1,4 +1,4 @@
-export type OfferSort = 'ending_soon' | 'newest' | 'price_asc' | 'price_desc'
+export type OfferSort = 'ending_soon' | 'newest' | 'price_asc' | 'price_desc' | 'relevance'
 export type CampaignStatusFilter = 'current' | 'upcoming' | 'ended' | 'all'
 export type PublicCampaignStatus = 'current' | 'upcoming' | 'ended' | 'withdrawn'
 export type PublicProductStatus = 'current' | 'expired' | 'withdrawn'
@@ -165,6 +165,18 @@ export interface PublicHomeResponse {
   campaigns: PublicCampaignSummary[]
 }
 
+export interface PublicOffersFallback {
+  categorySlug: string
+  /** Current verified offers in this category within the query's scope. */
+  totalVerifiedInScope: number
+  items: PublicOffer[]
+}
+
+export interface PublicOfferSuggestion {
+  term: string
+  count: number
+}
+
 export interface PublicOffersResponse {
   items: PublicOffer[]
   pageInfo: PageInfo
@@ -175,6 +187,10 @@ export interface PublicOffersResponse {
     lastCheckedAt: string | null
     enabledPublicStoreCount: number
   }
+  /** Present only when `items` is empty, on the first page, and the query names a fallback category. */
+  fallback?: PublicOffersFallback
+  /** Present only when `items` is empty and there is no fallback: lexicon terms with live offers. */
+  suggestions?: PublicOfferSuggestion[]
 }
 
 export interface PublicCampaignsResponse {
@@ -275,6 +291,8 @@ export class InvalidCursorError extends Error {
 
 export interface DecodedCursor<S extends string> {
   s: S
+  /** Relevance rank of the last item (0–2), present only for `relevance` cursors. */
+  r?: number
   k: string
   id: string
 }

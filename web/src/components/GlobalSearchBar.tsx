@@ -4,12 +4,21 @@ import { ArrowRight, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PromosSearchState } from '../features/catalog/PromosPage'
 import { cn } from '../lib/cn'
+import type { OfferSort } from '../lib/public-queries'
 
 export interface GlobalSearchBarProps {
   className?: string
 }
 
 type CommittedSearch = PromosSearchState
+
+const VALID_SORTS: readonly OfferSort[] = [
+  'ending_soon',
+  'relevance',
+  'newest',
+  'price_asc',
+  'price_desc',
+]
 
 /** Reads only the validated promos search fields from the URL search object. */
 function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
@@ -20,10 +29,7 @@ function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
   const store = readString(search.store)
   const date = readString(search.date)
   const rawSort = readString(search.sort)
-  const sort =
-    rawSort === 'newest' || rawSort === 'price_asc' || rawSort === 'price_desc'
-      ? rawSort
-      : undefined
+  const sort = VALID_SORTS.find((value) => value === rawSort)
   return {
     ...(q ? { q } : {}),
     ...(region ? { region } : {}),
@@ -62,7 +68,10 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
           ...(committed.region ? { region: committed.region } : {}),
           ...(committed.store ? { store: committed.store } : {}),
           ...(committed.date ? { date: committed.date } : {}),
-          ...(committed.sort && committed.sort !== 'ending_soon' ? { sort: committed.sort } : {}),
+          // Pass every explicit sort through, including ending_soon under q:
+          // the route validator (#1056) drops relevance without q and
+          // canonicalises the rest, so an explicit choice survives a submit.
+          ...(committed.sort ? { sort: committed.sort } : {}),
           ...(trimmed ? { q: trimmed } : {}),
         },
       })

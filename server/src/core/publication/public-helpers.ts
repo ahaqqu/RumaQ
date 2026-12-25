@@ -45,7 +45,8 @@ export function isStrictIsoTimestamp(value: string): boolean {
 }
 
 const offerCursorPayloadSchema = v.strictObject({
-  s: v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc']),
+  s: v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc', 'relevance']),
+  r: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2))),
   k: v.string(),
   id: v.pipe(v.string(), v.uuid()),
 })
@@ -68,7 +69,7 @@ function decodeBase64UrlJson(raw: string): unknown {
   }
 }
 
-export function encodeCursor(payload: { s: string; k: string; id: string }): string {
+export function encodeCursor(payload: { s: string; r?: number; k: string; id: string }): string {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
 }
 
@@ -81,12 +82,17 @@ export function decodeOfferCursor(
   if (!parsed.success || parsed.output.s !== expectedSort) {
     throw new InvalidCursorError()
   }
-  const { k } = parsed.output
-  if (expectedSort === 'ending_soon') {
+  const { k, r } = parsed.output
+  if (expectedSort === 'ending_soon' || expectedSort === 'relevance') {
     if (!isStrictIsoDate(k)) throw new InvalidCursorError()
   } else if (expectedSort === 'newest') {
     if (!isStrictIsoTimestamp(k)) throw new InvalidCursorError()
   } else if (!BIGINT_STR_RE.test(k) || BigInt(k) > MAX_PG_BIGINT) {
+    throw new InvalidCursorError()
+  }
+  // A relevance cursor carries the rank of the last item; the four existing
+  // sorts keep their old payload shape without `r`.
+  if (expectedSort === 'relevance' && r === undefined) {
     throw new InvalidCursorError()
   }
   return parsed.output
@@ -130,7 +136,7 @@ export function computePublicationEtag(
   return `W/"${digest.slice(0, 24)}"`
 }
 
-function escapeLikePattern(token: string): string {
+export function escapeLikePattern(token: string): string {
   return token.replace(/[\\%_]/g, '\\$&')
 }
 

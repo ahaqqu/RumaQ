@@ -1754,3 +1754,158 @@ describe('compact Home hero (#996)', () => {
     expect(within(hero).queryByText('Indomaret')).not.toBeInTheDocument()
   })
 })
+
+describe('search relevance UI (#999)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  function stubOffersApi(offersPayload: unknown) {
+    const one = getCatalogFixture('one')
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return new Response(JSON.stringify(one.meta), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/v1/offers')) {
+        return new Response(JSON.stringify(offersPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  function emptyOffersMeta() {
+    const one = getCatalogFixture('one')
+    return one.offersByRegion[FIXTURE_REGION_JKT_ID].meta
+  }
+
+  it('offers Paling relevan first and selected by default only when q is set', async () => {
+    const noQuery = renderCatalogRoute('/promos?fixture=null-category')
+    expect(await screen.findByText('365')).toBeInTheDocument()
+    const noQuerySort = screen.getByRole('button', { name: 'Urutkan' })
+    expect(noQuerySort).toHaveTextContent('Berakhir paling cepat')
+    fireEvent.click(noQuerySort)
+    expect(screen.queryByRole('option', { name: 'Paling relevan' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Berakhir paling cepat' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    noQuery.unmount()
+
+    const withQuery = renderCatalogRoute('/promos?fixture=null-category&q=zzz')
+    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
+    const withQuerySort = screen.getByRole('button', { name: 'Urutkan' })
+    expect(withQuerySort).toHaveTextContent('Paling relevan')
+    fireEvent.click(withQuerySort)
+    expect(screen.getByRole('option', { name: 'Paling relevan' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    fireEvent.click(screen.getByRole('option', { name: 'Harga termurah dulu' }))
+    await waitFor(() => {
+      expect(withQuery.router.state.location.search).toMatchObject({
+        q: 'zzz',
+        sort: 'price_asc',
+      })
+    })
+    withQuery.unmount()
+  })
+
+  it('keeps an explicit ending_soon sort in the URL when q is set', async () => {
+    const { router, unmount } = renderCatalogRoute(
+      '/promos?fixture=null-category&q=zzz&sort=ending_soon'
+    )
+    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
+    expect(router.state.location.search).toMatchObject({ q: 'zzz', sort: 'ending_soon' })
+    const sortButton = screen.getByRole('button', { name: 'Urutkan' })
+    expect(sortButton).toHaveTextContent('Berakhir paling cepat')
+    fireEvent.click(sortButton)
+    fireEvent.click(screen.getByRole('option', { name: 'Paling relevan' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ q: 'zzz' })
+      expect(router.state.location.search).not.toHaveProperty('sort')
+    })
+    unmount()
+  })
+
+  it('shows the fallback heading with the query and category, then the fallback tiles', async () => {
+    const meta = emptyOffersMeta()
+    const fallbackOffer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001399',
+      productId: '01930000-0000-7000-8000-000000002399',
+      product: {
+        id: '01930000-0000-7000-8000-000000002399',
+        name: 'Pasta Gigi Herbal',
+        brand: 'Fixture Brand',
+        sizeLabel: '100 g',
+        packLabel: null,
+        variant: null,
+        categorySlug: 'perawatan-mulut',
+        image: null,
+      },
+    })
+    stubOffersApi({
+      items: [],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { ...meta, totalVerifiedInScope: 3 },
+      fallback: {
+        categorySlug: 'perawatan-mulut',
+        totalVerifiedInScope: 3,
+        items: [fallbackOffer],
+      },
+    })
+
+    renderCatalogRoute('/promos?q=sikat%20gigi')
+    const heading = await screen.findByRole('heading', {
+      name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
+    })
+    expect(heading).toBeInTheDocument()
+    expect(await screen.findByText('Pasta Gigi Herbal')).toBeInTheDocument()
+    expect(screen.queryByText('Coba:')).not.toBeInTheDocument()
+  })
+
+  it('shows the suggestions row with counts and tapping a chip searches for that term', async () => {
+    const meta = emptyOffersMeta()
+    const fetchMock = stubOffersApi({
+      items: [],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { ...meta, totalVerifiedInScope: 3 },
+      suggestions: [
+        { term: 'camilan', count: 2 },
+        { term: 'sampo', count: 1 },
+      ],
+    })
+
+    const { router } = renderCatalogRoute('/promos?q=zzznomatch')
+    expect(await screen.findByText('Coba:')).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Saran pencarian' })
+    const camilanChip = within(group).getByRole('button', { name: /camilan/ })
+    expect(camilanChip).toHaveTextContent('2')
+    const sampoChip = within(group).getByRole('button', { name: /sampo/ })
+    expect(sampoChip).toHaveTextContent('1')
+
+    fireEvent.click(sampoChip)
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ q: 'sampo' })
+      expect(router.state.location.search).not.toHaveProperty('sort')
+    })
+    await waitFor(() => {
+      const offerUrls = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes('/api/v1/offers'))
+      expect(
+        offerUrls.some((url) => url.includes('q=sampo') && url.includes('sort=relevance'))
+      ).toBe(true)
+    })
+  })
+})
