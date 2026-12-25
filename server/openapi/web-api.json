@@ -14292,7 +14292,6 @@
                   },
                   "quantity": {
                     "type": "number",
-                    "minimum": 0,
                     "maximum": 999999
                   },
                   "unitLabel": {

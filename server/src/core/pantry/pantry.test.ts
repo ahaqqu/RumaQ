@@ -707,4 +707,167 @@ describePg('core/pantry RLS, DB invariants, CRUD, catalog search, cap, and lifec
       createPantryItem(d.app, { actor: actor(capUser), name: 'Item 501' })
     ).rejects.toThrow(PantryLimitExceededError)
   })
+
+  test('PATCH state machine, sub-millesimal quantity guard, and deadlock-free concurrent disable/purge vs member create', async () => {
+    const d = db()
+    const asOf = '2026-12-25'
+    const raceOwner = newId()
+    const raceMember = newId()
+    await seedUser(d, raceOwner)
+    await seedUser(d, raceMember)
+    const raceHousehold = (
+      await d.app.begin((tx) =>
+        withTenant(tx, actor(raceOwner), (t) => ensurePersonalHousehold(t, raceOwner))
+      )
+    ).id
+    await d.migrator`
+      insert into private.household_members (household_id, user_id, role)
+      values (${raceHousehold}::uuid, ${raceMember}::uuid, 'member')`
+    await setModuleEnabled(d.app, registry, {
+      moduleKey: 'pantry',
+      enabled: true,
+      actor: actor(raceOwner),
+    })
+
+    // Sub-millesimal quantity (rounds to 0.000 in numeric(10,3)) is rejected with PantryInvalidInputError.
+    await expect(
+      createPantryItem(d.app, { actor: actor(raceOwner), name: 'Trace Salt', quantity: 0.0004 })
+    ).rejects.toThrow(PantryInvalidInputError)
+
+    const item = await createPantryItem(d.app, {
+      actor: actor(raceOwner),
+      name: 'Gula Pasir',
+      quantity: 2,
+      asOf,
+    })
+
+    await expect(
+      updatePantryItem(d.app, {
+        actor: actor(raceOwner),
+        itemId: item.id,
+        quantity: 0.0004,
+        expectedVersion: item.version,
+        asOf,
+      })
+    ).rejects.toThrow(PantryInvalidInputError)
+
+    // status: 'consumed' with quantity > 0 rejects with 400.
+    await expect(
+      updatePantryItem(d.app, {
+        actor: actor(raceOwner),
+        itemId: item.id,
+        status: 'consumed',
+        quantity: 2,
+        expectedVersion: item.version,
+        asOf,
+      })
+    ).rejects.toThrow(PantryInvalidInputError)
+
+    // status: 'consumed' without quantity forces quantity = 0 and sets consumedAt.
+    const consumed = await updatePantryItem(d.app, {
+      actor: actor(raceOwner),
+      itemId: item.id,
+      status: 'consumed',
+      expectedVersion: item.version,
+      asOf,
+    })
+    expect(consumed.status).toBe('consumed')
+    expect(consumed.quantity).toBe(0)
+    expect(consumed.consumedAt).not.toBeNull()
+
+    // Updating quantity > 0 on a consumed item without status: 'active' rejects with 400.
+    await expect(
+      updatePantryItem(d.app, {
+        actor: actor(raceOwner),
+        itemId: item.id,
+        quantity: 2,
+        expectedVersion: consumed.version,
+        asOf,
+      })
+    ).rejects.toThrow(PantryInvalidInputError)
+
+    // Deterministic deadlock regression: member holds advisory lock (simulating pantry write)
+    // while owner calls setModuleEnabled(false) (which holds FOR NO KEY UPDATE on households
+    // and then waits for the advisory lock). Member INSERT takes FK FOR KEY SHARE on households
+    // and must NOT deadlock (40P01) against FOR NO KEY UPDATE.
+    const lockKey = `rumaq:household_module:${raceHousehold}:pantry`
+    let releaseMember!: () => void
+    const memberLocked = new Promise<void>((resolve) => {
+      releaseMember = resolve
+    })
+    let memberCanInsert!: () => void
+    const insertGate = new Promise<void>((resolve) => {
+      memberCanInsert = resolve
+    })
+
+    const memberTx = d.app.begin((tx) =>
+      withTenant(tx, actor(raceMember), async (t) => {
+        await t`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+        releaseMember()
+        await insertGate
+        await t`
+          insert into private.pantry_items (id, household_id, name, quantity, status, created_by_user_id, updated_by_user_id)
+          values (${newId()}::uuid, ${raceHousehold}::uuid, 'Concurrent Member Item', 1, 'active', ${raceMember}::uuid, ${raceMember}::uuid)`
+      })
+    )
+
+    await memberLocked
+    const disablePromise = setModuleEnabled(d.app, registry, {
+      moduleKey: 'pantry',
+      enabled: false,
+      actor: actor(raceOwner),
+    })
+    // Give owner tx time to acquire FOR NO KEY UPDATE on households and block on advisory lock.
+    await new Promise((r) => setTimeout(r, 80))
+    memberCanInsert()
+
+    const [memberRes, disableRes] = await Promise.allSettled([memberTx, disablePromise])
+    expect(memberRes.status).toBe('fulfilled')
+    expect(disableRes.status).toBe('fulfilled')
+    if (disableRes.status === 'fulfilled') {
+      expect(disableRes.value.enabled).toBe(false)
+      expect(disableRes.value.retainedItemCount).toBe(2)
+    }
+
+    // Same check for purgeHouseholdModule vs concurrent member write while enabled.
+    await setModuleEnabled(d.app, registry, {
+      moduleKey: 'pantry',
+      enabled: true,
+      actor: actor(raceOwner),
+    })
+    let releaseMember2!: () => void
+    const memberLocked2 = new Promise<void>((resolve) => {
+      releaseMember2 = resolve
+    })
+    let memberCanInsert2!: () => void
+    const insertGate2 = new Promise<void>((resolve) => {
+      memberCanInsert2 = resolve
+    })
+    const memberTx2 = d.app.begin((tx) =>
+      withTenant(tx, actor(raceMember), async (t) => {
+        await t`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+        releaseMember2()
+        await insertGate2
+        await t`
+          insert into private.pantry_items (id, household_id, name, quantity, status, created_by_user_id, updated_by_user_id)
+          values (${newId()}::uuid, ${raceHousehold}::uuid, 'Concurrent Purge Item', 1, 'active', ${raceMember}::uuid, ${raceMember}::uuid)`
+      })
+    )
+    await memberLocked2
+    const purgePromise = purgeHouseholdModule(d.app, registry, {
+      moduleKey: 'pantry',
+      confirmModuleKey: 'pantry',
+      confirmText: 'pantry',
+      actor: actor(raceOwner),
+    })
+    await new Promise((r) => setTimeout(r, 80))
+    memberCanInsert2()
+
+    const [memberRes2, purgeRes] = await Promise.allSettled([memberTx2, purgePromise])
+    expect(memberRes2.status).toBe('fulfilled')
+    expect(purgeRes.status).toBe('fulfilled')
+    if (purgeRes.status === 'fulfilled') {
+      expect(purgeRes.value.deletedCount).toBe(3)
+    }
+  })
 })

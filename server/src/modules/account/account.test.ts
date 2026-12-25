@@ -1319,5 +1319,13 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       { method: 'DELETE', headers: authedHeaders(userA.token) }
     )
     expect(okDel.status).toBe(204)
+
+    // Sub-millesimal quantity rejected with 400 at schema boundary.
+    const tinyQtyRes = await app.request(`${ORIGIN}/account/household/pantry/items`, {
+      method: 'POST',
+      headers: authedHeaders(userA.token, true),
+      body: JSON.stringify({ name: 'Trace Salt', quantity: 0.0004 }),
+    })
+    expect(tinyQtyRes.status).toBe(400)
   })
 })

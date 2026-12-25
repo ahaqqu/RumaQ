@@ -1,6 +1,7 @@
 import {
   MAX_PANTRY_ITEMS_PER_HOUSEHOLD,
   MAX_PANTRY_QUANTITY,
+  MIN_ACTIVE_PANTRY_QUANTITY,
   PANTRY_SOON_DAYS,
   PANTRY_URGENT_DAYS,
   comparePantryItemsForDisplay,
@@ -247,9 +248,13 @@ export async function createPantryItem(
     throw new PantryInvalidInputError('name must be between 1 and 160 characters')
   }
   const quantity = input.quantity ?? 1
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_PANTRY_QUANTITY) {
+  if (
+    !Number.isFinite(quantity) ||
+    quantity < MIN_ACTIVE_PANTRY_QUANTITY ||
+    quantity > MAX_PANTRY_QUANTITY
+  ) {
     throw new PantryInvalidInputError(
-      `quantity must be greater than 0 and at most ${MAX_PANTRY_QUANTITY}`
+      `quantity must be between ${MIN_ACTIVE_PANTRY_QUANTITY} and ${MAX_PANTRY_QUANTITY}`
     )
   }
   const asOfDate = input.asOf ?? currentWibDate()
@@ -348,9 +353,14 @@ export async function updatePantryItem(
   }
   if (
     input.quantity !== undefined &&
-    (!Number.isFinite(input.quantity) || input.quantity < 0 || input.quantity > MAX_PANTRY_QUANTITY)
+    (!Number.isFinite(input.quantity) ||
+      input.quantity < 0 ||
+      (input.quantity > 0 && input.quantity < MIN_ACTIVE_PANTRY_QUANTITY) ||
+      input.quantity > MAX_PANTRY_QUANTITY)
   ) {
-    throw new PantryInvalidInputError(`quantity must be between 0 and ${MAX_PANTRY_QUANTITY}`)
+    throw new PantryInvalidInputError(
+      `quantity must be 0 or between ${MIN_ACTIVE_PANTRY_QUANTITY} and ${MAX_PANTRY_QUANTITY}`
+    )
   }
   const asOfDate = input.asOf ?? currentWibDate()
 
@@ -421,9 +431,9 @@ export async function updatePantryItem(
         nextStatus = 'active'
         nextConsumedAt = null
         if (input.quantity !== undefined) {
-          if (input.quantity <= 0) {
+          if (input.quantity < MIN_ACTIVE_PANTRY_QUANTITY) {
             throw new PantryInvalidInputError(
-              'Active pantry items must have quantity greater than 0'
+              `Active pantry items must have quantity at least ${MIN_ACTIVE_PANTRY_QUANTITY}`
             )
           }
           nextQuantity = input.quantity
@@ -431,12 +441,18 @@ export async function updatePantryItem(
           nextQuantity = 1
         }
       } else if (input.status === 'consumed') {
-        nextStatus = 'consumed'
-        nextConsumedAt = existing.consumedAt ?? new Date()
-        if (input.quantity !== undefined) {
-          nextQuantity = input.quantity
+        if (input.quantity !== undefined && input.quantity > 0) {
+          throw new PantryInvalidInputError('Consumed pantry items must have quantity 0')
         }
+        nextStatus = 'consumed'
+        nextQuantity = 0
+        nextConsumedAt = existing.consumedAt ?? new Date()
       } else if (input.quantity !== undefined) {
+        if (existing.status === 'consumed' && input.quantity > 0) {
+          throw new PantryInvalidInputError(
+            'Consumed pantry items require status: "active" to restock'
+          )
+        }
         if (existing.status === 'active' && input.quantity === 0) {
           nextStatus = 'consumed'
           nextQuantity = 0

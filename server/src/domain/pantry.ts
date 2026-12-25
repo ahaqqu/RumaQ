@@ -1,6 +1,7 @@
 // Pure; no IO. Zero external imports (architecture rule R2).
 
 export const MAX_PANTRY_ITEMS_PER_HOUSEHOLD = 500
+export const MIN_ACTIVE_PANTRY_QUANTITY = 0.001
 export const MAX_PANTRY_QUANTITY = 999_999
 
 export const PANTRY_STORAGE_LOCATIONS = ['fridge', 'freezer', 'pantry', 'other'] as const

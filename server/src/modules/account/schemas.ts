@@ -628,7 +628,14 @@ export const createPantryItemBodySchema = v.strictObject({
 export const patchPantryItemBodySchema = v.strictObject({
   name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160))),
   productId: v.optional(v.nullable(uuidSchema)),
-  quantity: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(999999))),
+  quantity: v.optional(
+    v.pipe(
+      v.number(),
+      v.finite(),
+      v.maxValue(999999),
+      v.check((n) => n === 0 || n >= 0.001, 'must be 0 or at least 0.001')
+    )
+  ),
   unitLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
   storageLocation: v.optional(pantryStorageLocationSchema),
   categorySlug: v.optional(

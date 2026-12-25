@@ -53,7 +53,7 @@ function mapHouseholdModule(r: Record<string, unknown>): HouseholdModuleRow {
 }
 
 export async function lockUserRow(tx: HouseholdsTx, userId: string): Promise<void> {
-  await tx`select id from private.users where id = ${userId}::uuid for update`
+  await tx`select id from private.users where id = ${userId}::uuid for no key update`
 }
 
 export async function lockHouseholdRow(
@@ -64,7 +64,7 @@ export async function lockHouseholdRow(
     select id
     from private.households
     where id = ${householdId}::uuid
-    for update`
+    for no key update`
   const row = rows[0] as { id: string } | undefined
   return row ? String(row.id) : null
 }
