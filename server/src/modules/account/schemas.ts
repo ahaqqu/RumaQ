@@ -34,6 +34,7 @@ export const accountErrorSchema = v.object({
   error: v.string(),
   message: v.optional(v.string()),
   kind: v.optional(v.string()),
+  moduleKey: v.optional(v.string()),
   referenceId: v.optional(v.string()),
   issues: v.optional(
     v.array(
@@ -504,4 +505,65 @@ export const personalExportResponseSchema = v.object({
       ),
     })
   ),
+})
+
+// --- Household & optional modules (Milestone 8.1) ---
+
+export const householdModuleKeyParamSchema = v.object({
+  moduleKey: v.pipe(v.string(), v.minLength(1), v.maxLength(40)),
+})
+
+export const householdMemberRoleSchema = v.picklist(['owner', 'admin', 'member'])
+
+export const shippedHouseholdModuleKeySchema = v.picklist(['pantry'])
+
+export const householdSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  role: householdMemberRoleSchema,
+  version: v.number(),
+})
+
+export const householdModuleStateSchema = v.object({
+  moduleKey: shippedHouseholdModuleKeySchema,
+  enabled: v.boolean(),
+  enabledAt: v.nullable(v.string()),
+  disabledAt: v.nullable(v.string()),
+  retainedItemCount: v.number(),
+  version: v.number(),
+})
+
+export const householdOverviewResponseSchema = v.object({
+  household: householdSummarySchema,
+  modules: v.array(householdModuleStateSchema),
+})
+
+export const patchHouseholdModuleBodySchema = v.strictObject({
+  enabled: v.boolean(),
+  expectedVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+})
+
+export const householdModuleMutationResponseSchema = v.object({
+  module: householdModuleStateSchema,
+})
+
+export const householdModuleExportResponseSchema = v.object({
+  schemaVersion: v.literal(1),
+  moduleKey: shippedHouseholdModuleKeySchema,
+  householdId: v.string(),
+  exportedAt: v.string(),
+  data: v.record(v.string(), v.unknown()),
+})
+
+export const purgeHouseholdModuleBodySchema = v.strictObject({
+  confirmModuleKey: v.pipe(v.string(), v.minLength(1), v.maxLength(40)),
+  confirmText: v.pipe(v.string(), v.minLength(1), v.maxLength(40)),
+  disableAfterPurge: v.optional(v.boolean()),
+})
+
+export const purgeHouseholdModuleResponseSchema = v.object({
+  moduleKey: shippedHouseholdModuleKeySchema,
+  deletedCount: v.number(),
+  purgedAt: v.string(),
+  enabled: v.boolean(),
 })
