@@ -5,24 +5,24 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
-import { createI18nInstance } from '../../i18n'
+import { createI18nInstance, type AppLocale } from '../../i18n'
 import { addGuestKeywordWatch, addGuestProductWatch, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { clearSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { WatchlistPage } from './WatchlistPage'
 
-async function renderWatchlist(urlPath = '/watchlist') {
+async function renderWatchlist(urlPath = '/watchlist', locale: AppLocale = 'id') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: [urlPath] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   return render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <AppShellProvider initialLocale="id">
+        <AppShellProvider initialLocale={locale}>
           <RouterContextProvider router={router}>
             <WatchlistPage />
           </RouterContextProvider>
@@ -100,7 +100,7 @@ describe('WatchlistPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
 
-    const input = screen.getByPlaceholderText(/Tambah kata kunci/i)
+    const input = screen.getByPlaceholderText('mis. minyak')
     fireEvent.change(input, { target: { value: '  Sania  ' } })
     fireEvent.click(screen.getByRole('button', { name: /Tambah pantauan/i }))
 
@@ -301,5 +301,37 @@ describe('WatchlistPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Besok')).toBeInTheDocument()
     })
+  })
+
+  it('labels the Favorit keyword field as a watch with a tag icon and a short placeholder (#1041)', async () => {
+    await renderWatchlist('/watchlist')
+
+    const input = screen.getByPlaceholderText('mis. minyak')
+    const label = screen.getByText('Tambah pantauan', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveAttribute('for', 'watchlist-keyword-input')
+    expect(input).toHaveAccessibleName('Tambah pantauan')
+
+    const form = input.closest('form')
+    expect(form).not.toBeNull()
+    // A keyword watch is not a search: tag icon, no magnifier.
+    expect(form?.querySelector('.lucide-tag')).not.toBeNull()
+    expect(form?.querySelector('.lucide-search')).toBeNull()
+    // Shared 48px input bar with a 44px submit button (review 2026-12-24 M5).
+    expect(form?.querySelector('div.h-12')).not.toBeNull()
+    expect(input).toHaveClass('min-h-[44px]')
+    expect(input).toHaveClass('focus-visible:outline-gold')
+    expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')
+    // The sticky wrapper is opaque so page content never scrolls visibly
+    // through the label strip while the bar is pinned (#1065 B1).
+    expect(form?.parentElement).toHaveClass('sticky', 'top-2', 'bg-bg')
+  })
+
+  it('uses the English Favorit field label and placeholder in en (#1041)', async () => {
+    await renderWatchlist('/watchlist', 'en')
+
+    const input = screen.getByPlaceholderText('e.g. cooking oil')
+    expect(input).toHaveAccessibleName('Add watch')
+    expect(screen.getByText('Add watch', { selector: 'label' })).toBeVisible()
   })
 })

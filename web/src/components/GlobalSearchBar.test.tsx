@@ -92,4 +92,17 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(input).toHaveClass('focus-visible:outline-offset-2')
     expect(input).toHaveClass('focus-visible:outline-gold')
   })
+
+  it('mounts the shared 48px input bar with a 44px submit button on Promos and Home (#1041)', async () => {
+    const promos = renderPromos('/promos?fixture=one')
+    const promosInput = await searchInput()
+    expect(promosInput.closest('form')?.querySelector('div.h-12')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Cari' })).toHaveClass('h-11', 'w-11')
+    promos.unmount()
+
+    renderPromos('/?fixture=one')
+    const homeInput = await searchInput()
+    expect(homeInput.closest('form')?.querySelector('div.h-12')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Cari' })).toHaveClass('h-11', 'w-11')
+  })
 })
