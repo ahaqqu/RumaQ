@@ -95,12 +95,12 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 4.1 Top App Bar (Home)
 
-- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + tagline.
+- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + tagline. The tagline sits at the 12px text floor. The header is the brand lockup only — no tiles, no actions.
 - **Right**: nothing that duplicates a bottom-nav destination. Profil is a tab and Favorit lives inside the Belanja tab (§4.2), so neither gets a header shortcut. Bell is reserved for future account-only alerts (v2 Phase 8+) and must not open a guest storage notice.
 
 ### 4.2 Primary Navigation (5 Labelled Destinations)
 
-**Mobile** (`<md`): fixed bottom bar, `repeat(5, 1fr)`, `≥44×44px` hit targets, `safe-area-inset-bottom`, **visible text label under every icon**, and an active indicator that does not rely on colour alone.
+**Mobile** (`<md`): fixed bottom bar, `repeat(5, 1fr)`, `≥44×44px` hit targets, `safe-area-inset-bottom`, **visible text label under every icon** (12px floor; active label goes extra-bold), and an active indicator that does not rely on colour alone — a `3px` bar on the top edge of the active cell plus the label weight change and `aria-current="page"`. The bar is **65px tall** (64px cells + the 1px top border) plus the safe-area inset; `main` clears it with `pb-[calc(72px+env(safe-area-inset-bottom))]`. Each link fills its grid cell (~61×65 at 320px), and tab labels keep short English forms (`Flyers`, `Shop`) so they never wrap at 320px.
 
 | Slot | Destination | Route        | Icon (`lucide-react`) | Badge                                                   |
 | ---- | ----------- | ------------ | --------------------- | ------------------------------------------------------- |
@@ -110,21 +110,25 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 | 4    | **Belanja** | `/shopping`  | `ShoppingBasket`      | **Unchecked items only** (`tabular-nums`, hides at `0`) |
 | 5    | **Profil**  | `/profile`   | `User`                | —                                                       |
 
-- **Favorit is a segment inside Belanja** (owner decision 2026-12-24, amending v2-design §9.2). A `Belanja | Favorit` segmented control sits at the top of the tab, with Belanja as the default. `/watchlist` stays a route, so `Pantau` and other links land on Favorit with that segment selected.
+- **The active tab is a pure function of the pathname** (`resolveActiveTab` in `web/src/components/nav-tabs.ts`, explicit branches, one unit test per branch): `/promos…` and `/products/…` → Promo; `/campaigns…` → Brosur; `/shopping…` and `/watchlist…` → Belanja; `/profile…` → Profil; `/` → Beranda; anything else (`/privacy`, `/credits`, `/admin/**`, unknown) → no tab.
+- **Favorit is a segment inside Belanja** (owner decision 2026-12-24, amending v2-design §9.2). A `Belanja | Favorit` segmented control sits at the top of the tab (labels id `Belanja | Favorit` / en `List | Favorites`, group label `Bagian Belanja` / `Shopping sections`), with Belanja as the default. `/watchlist` stays a route, so `Pantau` and other links land on Favorit with that segment selected. The segment is a **labelled group of two links** carrying `aria-current="page"` — not a tablist — styled like the campaign tablist (dark fill on the selected half, 44px rows, bold 12px text); a page's only tablist remains the list switcher.
+- **Guest device line**: the personal tab shows a static `Smartphone` line ("Tersimpan di perangkat ini. …") **only for guests who have saved at least one watch or list item**; with nothing saved the empty states already teach the model. No Bell anywhere — a Bell would promise alerts that do not exist.
 - **Brosur keeps its tab.** With one store there are two live brochures, and both personal lists start empty for a guest. Replacing Brosur with Profil would have left two of five tabs empty at first run.
 - Detail routes keep their parent tab active (product → Promo, campaign pages → Brosur, `/watchlist` → Belanja).
 - No centre AI/Qila button (stripped by the phase 3 addendum).
 
-**Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar.
+**Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar. _Until that desktop shell ships, every width shows the same bottom bar inside the 520px column._
 
 ### 4.3 Home Screen Vertical Order
 
 1. **Top Bar** (brand only, §4.1)
-2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`)
-3. **Compact Summary** (`--dark`, one anchor, no CTA row duplicating tabs): verified promo count, scope/region, validity + last check (`Diperiksa 21 Des, 20.29 WIB`), and the date trigger. At most one contextual CTA (e.g. `Belanja (2)` when the list has items). No aggregate savings figure.
+2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`). No top padding between it and row 3.
+3. **Compact Summary** (`--dark`, one card, ≤130px at 390px, no CTA row duplicating tabs). Five lines in order: (1) the date chip — opens the single-date picker, with an inline × that clears the date — sharing one 44px row with (5) the at most one contextual CTA (`Belanja (2)`, only when the list has unchecked items); (2) the verified count as the page's `h1`, the full phrase (`311 promo terverifikasi`), never the bare number; (3) the scope line — region name when the API provides one, else the retailer short name alone; (4) validity + last check (`Berlaku s.d. 30 Des · Diperiksa 25 Des, 05.29 WIB`), dropping the validity part when `scope.validUntil` is null and reading `Belum ada pemeriksaan selesai` / `No completed check yet` when no check exists. No aggregate savings figure, no static `Lihat semua` pills.
 4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount of at least 1% after rounding, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists. The row is composed on the server from every current offer in scope, not from the other Home sections; it is shorter than eight when fewer offers qualify and is never padded.
-5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home).
-6. **`Brosur aktif`** — full-width campaign card (single column when only one is active).
+5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home). When a date filter is active, its `Lihat semua` link carries the date.
+6. **`Brosur aktif`** — full-width campaign card (single column when only one is active). The per-campaign expiry badge stays: it is validity truth.
+
+> Fold targets: first product card top ≤300px at 390×844; first price fully visible above the fixed nav at 375×667. If the page lands taller, cut hero padding first, then the gap to the first section — never the label row.
 
 > Category chips are optional (v2 §9.2) and belong on `/promos` once enough offers carry a category.
 
