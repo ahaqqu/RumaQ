@@ -35,7 +35,7 @@ export function ImportPreviewHost({ storagePort }: ImportPreviewHostProps) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-emerald/30 bg-emerald-soft px-4 py-3 text-sm font-semibold text-emerald-ink shadow-lg md:bottom-6"
+          className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-emerald/30 bg-emerald-soft px-4 py-3 text-sm font-semibold text-emerald-ink shadow-lg"
         >
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t('import.successToast')}</span>
