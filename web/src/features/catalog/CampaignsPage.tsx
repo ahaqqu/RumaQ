@@ -120,11 +120,11 @@ function CampaignSummaryCard({
 
       <div className="mt-4 space-y-3 border-t border-line pt-3 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">
             {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
           </span>
           {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
-          <span className="text-[10px] font-semibold text-ink-3">
+          <span className="text-xs font-semibold text-ink-3">
             {t('campaigns.pageCount', { count: campaign.pageCount })}
           </span>
         </div>

@@ -115,7 +115,7 @@ function WatchStatusStrip({
   return (
     <p
       className={cn(
-        'flex items-center gap-2 border-t px-3.5 py-3 text-[11.5px] font-semibold',
+        'flex items-center gap-2 border-t px-3.5 py-3 text-xs font-semibold',
         tone === 'neutral' && 'border-line bg-bg/60 text-ink-2',
         tone === 'warn' && 'border-warn-ink/20 bg-warn-soft text-warn-ink',
         tone === 'danger' && 'border-danger/20 bg-danger-soft text-danger'
@@ -266,11 +266,11 @@ function ProductWatchCard({
               label={best.storeName}
               className="max-w-full"
             />
-            <p className="mt-1 text-[11px] font-semibold text-ink-2">
+            <p className="mt-1 text-xs font-semibold text-ink-2">
               {formatWibDateRange(best.validFrom, best.validUntilInclusive, locale)}
             </p>
             {content.offers.length > 1 ? (
-              <p className="mt-0.5 text-[11px] font-semibold text-ink-3">
+              <p className="mt-0.5 text-xs font-semibold text-ink-3">
                 {t('watchlist.availableAt', {
                   count: new Set(content.offers.map((offer) => offer.storeSourceId)).size,
                 })}
@@ -287,7 +287,7 @@ function ProductWatchCard({
             {discount || daysLeft !== null ? (
               <div className="mt-1 flex flex-wrap items-center justify-end gap-1.5">
                 {discount ? (
-                  <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-extrabold text-gold-ink">
+                  <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
                     -{discount}%
                   </span>
                 ) : null}
@@ -330,7 +330,7 @@ function KeywordWatchCard({
             {content.matchCount !== null ? (
               <span
                 className={cn(
-                  'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold',
+                  'inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-bold',
                   hasMatches ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink-3'
                 )}
               >
@@ -383,7 +383,7 @@ function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLo
       <OfferThumb offer={offer} className="h-9 w-9 rounded-[10px]" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-bold text-ink">{title}</span>
-        <span className="block truncate text-[10.5px] font-medium text-ink-3">
+        <span className="block truncate text-xs font-medium text-ink-3">
           {formatPriceClaim(1, false, offer.storeName, locale)} ·{' '}
           {formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale)}
         </span>
