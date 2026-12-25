@@ -4,15 +4,31 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { FIXTURE_CAMPAIGN_CURRENT_ID } from '../../fixtures/catalog-fixtures'
+import {
+  FIXTURE_CAMPAIGN_CURRENT_ID,
+  OFFER_SANIA,
+  getCatalogFixture,
+  type PublicCampaignDetailDto,
+  type PublicOfferDto,
+} from '../../fixtures/catalog-fixtures'
+import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../../i18n'
-import { createWebQueryClient } from '../../lib/public-queries'
+import {
+  createWebQueryClient,
+  publicCampaignPageOffersQueryKey,
+  publicCampaignQueryKey,
+  publicMetaQueryKey,
+} from '../../lib/public-queries'
 import { formatWibDateRange } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 
-async function renderCatalogRoute(url: string) {
+async function renderCatalogRoute(
+  url: string,
+  opts: { seedQueryClient?: (qc: ReturnType<typeof createWebQueryClient>) => void } = {}
+) {
   window.history.replaceState(null, '', url)
   const queryClient = createWebQueryClient()
+  opts.seedQueryClient?.(queryClient)
   const i18n = createI18nInstance('id')
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createAppRouter({ queryClient, history })
@@ -32,6 +48,47 @@ async function renderCatalogRoute(url: string) {
       </QueryClientProvider>
     ),
   }
+}
+
+function campaignDetailWithOffers(offers: PublicOfferDto[]): PublicCampaignDetailDto {
+  return { ...getCatalogFixture('partial-total').campaignDetail, offers }
+}
+
+async function renderCampaignDetail(offers: PublicOfferDto[]) {
+  const base = getCatalogFixture('partial-total')
+  const detail = campaignDetailWithOffers(offers)
+  const campaignId = detail.campaign.campaignId
+  return renderCatalogRoute(`/campaigns/${campaignId}`, {
+    seedQueryClient: (qc) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicCampaignQueryKey(campaignId), detail)
+      qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), {
+        campaignId,
+        campaignRevisionId: detail.campaign.campaignRevisionId,
+        pageId: detail.pages[0]?.pageId ?? '',
+        pageNo: 1,
+        offers: [],
+        meta: detail.meta,
+      })
+    },
+  })
+}
+
+function makeBasisOffer(opts: {
+  offerId: string
+  productId: string
+  referenceBasis: 'printed_original' | 'dated_prior_approved' | null
+  referenceAmount: string | null
+  prices: PublicOfferDto['prices']
+}): PublicOfferDto {
+  return makeOffer({
+    ...opts,
+    product: {
+      ...OFFER_SANIA.product,
+      id: opts.productId,
+      name: `Produk ${opts.offerId.slice(-4)}`,
+    },
+  })
 }
 
 describe('one card anatomy and brochure card layout (M7, #1043)', () => {
@@ -72,12 +129,93 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       within(header).getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).toHaveLength(1)
     expect(within(header).getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(within(header).queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
 
     // Each repeated fact appears once on the page (in the header), not per card.
     expect(screen.getAllByText('Harga tertera di brosur')).toHaveLength(1)
     expect(screen.getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))).toHaveLength(
       1
     )
+  })
+
+  it('explains dated_prior_approved discounts once in the header and only when a discount is computable', async () => {
+    const datedPriorOffer = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001931',
+      productId: '01930000-0000-7000-8000-000000002931',
+      referenceBasis: 'dated_prior_approved',
+      referenceAmount: '20000', // 25% off the 15000 shelf price
+      prices: [{ basis: 'shelf', amount: '15000' }],
+    })
+    const printedNoDiscount = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001932',
+      productId: '01930000-0000-7000-8000-000000002932',
+      referenceBasis: 'printed_original',
+      referenceAmount: '15000', // below the 20000 shelf price: no computable discount
+      prices: [{ basis: 'shelf', amount: '20000' }],
+    })
+    const printedNoPrice = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001933',
+      productId: '01930000-0000-7000-8000-000000002933',
+      referenceBasis: 'printed_original',
+      referenceAmount: '20000',
+      prices: [],
+    })
+
+    await renderCampaignDetail([datedPriorOffer, printedNoDiscount, printedNoPrice])
+
+    const header = (
+      await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+    ).closest('header') as HTMLElement
+    // Only the dated_prior_approved offer shows a discount, so only its note renders, once.
+    expect(within(header).getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
+    expect(within(header).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
+    // The note explains a discount that is actually visible on that card.
+    expect(screen.getAllByText('-25%')).toHaveLength(1)
+  })
+
+  it('shows both discount-basis notes once each when printed and dated_prior_approved offers carry discounts', async () => {
+    const datedPriorOffer = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001941',
+      productId: '01930000-0000-7000-8000-000000002941',
+      referenceBasis: 'dated_prior_approved',
+      referenceAmount: '20000',
+      prices: [{ basis: 'shelf', amount: '15000' }],
+    })
+
+    await renderCampaignDetail([OFFER_SANIA, datedPriorOffer])
+
+    const header = (
+      await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+    ).closest('header') as HTMLElement
+    expect(within(header).getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(within(header).getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
+    expect(screen.getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(screen.getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
+  })
+
+  it('renders no discount-basis note when no rendered offer has a computable discount', async () => {
+    const printedNoDiscount = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001951',
+      productId: '01930000-0000-7000-8000-000000002951',
+      referenceBasis: 'printed_original',
+      referenceAmount: '15000',
+      prices: [{ basis: 'shelf', amount: '20000' }],
+    })
+    const datedPriorNoPrice = makeBasisOffer({
+      offerId: '01930000-0000-7000-8000-000000001952',
+      productId: '01930000-0000-7000-8000-000000002952',
+      referenceBasis: 'dated_prior_approved',
+      referenceAmount: '20000',
+      prices: [],
+    })
+
+    await renderCampaignDetail([printedNoDiscount, datedPriorNoPrice])
+
+    await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
+    expect(screen.queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
   })
 
   it('renders Home "Brosur Aktif" as the shared full-width campaign card in a single column', async () => {

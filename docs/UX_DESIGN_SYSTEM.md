@@ -147,7 +147,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 5.1 Unified Product Card (`pcard`)
 
-Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency). In the brochure product tab the card's store footer is hidden and the brochure header carries the store, validity dates and `Harga tertera di brosur` once instead of on every card:
+Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency). In the brochure product tab the card's store footer is hidden and the brochure header carries the store, validity dates and `Harga tertera di brosur` once instead of on every card.
 
 1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._ Interim (owner decision 2026-12-24, [#1006](https://github.com/ahaqqu/RumaQ/issues/1006)): an offer without a packshot shows its brochure evidence tile, whole (`contain`) on a neutral backing. Packshot framing stays pending D3.
    - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
