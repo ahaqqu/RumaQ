@@ -53,6 +53,10 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
         })
         expect(gridCols).toBe(5)
 
+        // At or below the 520px column the capped bar stays edge to edge (#1044).
+        const mobileNavBox = await mobileNav.boundingBox()
+        expect(mobileNavBox?.width ?? 0).toBe(vp.width)
+
         // All visible interactive targets in header/nav/main meet >=44x44px
         const undersized = await page.evaluate(() => {
           const issues: Array<{ tag: string; text: string; width: number; height: number }> = []
@@ -94,7 +98,18 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           return Math.abs((rect.left + rect.right) / 2 - window.innerWidth / 2)
         })
         expect(centerDelta).toBeLessThan(2)
-        await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toBeVisible()
+        // The bottom bar's chrome is capped at the column width and centred
+        // (#1044 M9 interim), with its 65px height (64px cells + 1px border).
+        const bottomNav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+        await expect(bottomNav).toBeVisible()
+        const navBox = await bottomNav.boundingBox()
+        expect(navBox?.width ?? 0).toBeLessThanOrEqual(521)
+        expect(navBox?.height ?? 0).toBe(65)
+        const navCenterDelta = await bottomNav.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          return Math.abs((rect.left + rect.right) / 2 - window.innerWidth / 2)
+        })
+        expect(navCenterDelta).toBeLessThan(2)
       }
     })
   }

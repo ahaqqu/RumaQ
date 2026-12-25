@@ -163,9 +163,13 @@ export function AppShell({ children }: AppShellProps) {
       {!isAdminRoute ? (
         <nav
           aria-label={t('nav.mobileNavLabel')}
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/96 backdrop-blur-md"
+          // Cap the bar's chrome at the 520px app column and centre it on wide
+          // screens (#1044 M9 interim): full-bleed at ≤520px, a column footer
+          // above that. The 1px top border still joins the 64px cells into the
+          // 65px --tabbar-h the sticky add bar docks against.
+          className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] border-t border-line bg-bg/96 backdrop-blur-md"
         >
-          <div className="mx-auto grid max-w-[520px] grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
+          <div className="grid grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
             {navDestinations.map(({ to, label, Icon }) => {
               const active = activeTab === to
               const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
