@@ -455,16 +455,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </p>
           </div>
 
-          <div className="mt-3">
-            <Link
-              to="/campaigns/$campaignId"
-              params={{ campaignId: selectedOffer.campaignId }}
-              className="text-sm font-bold text-berry-deep hover:underline"
-            >
-              {selectedOffer.campaignTitle}
-            </Link>
-          </div>
-
           <button
             type="button"
             disabled={isNonCurrent}
@@ -491,6 +481,28 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <p className="mt-1.5 text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
 
+          <div className="mt-1">
+            <Link
+              to="/campaigns/$campaignId"
+              params={{ campaignId: selectedOffer.campaignId }}
+              className="inline-flex min-h-9 w-fit items-center text-sm font-bold text-berry-deep hover:underline"
+            >
+              {selectedOffer.campaignTitle}
+            </Link>
+          </div>
+
+          <div className="mt-0.5">
+            <button
+              type="button"
+              data-testid={`report-offer-button-${selectedOffer.offerId}`}
+              onClick={() => openReportDialog(selectedOffer)}
+              className="inline-flex min-h-8 w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-3 hover:text-ink"
+            >
+              <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('report.buttonLabel')}</span>
+            </button>
+          </div>
+
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Link
               to="/campaigns/$campaignId"
@@ -516,16 +528,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <span>{t('product.brochureCropEvidence')}</span>
               </button>
             ) : null}
-
-            <button
-              type="button"
-              data-testid={`report-offer-button-${selectedOffer.offerId}`}
-              onClick={() => openReportDialog(selectedOffer)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-3 hover:border-line-control hover:bg-surface-2 hover:text-ink"
-            >
-              <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t('report.buttonLabel')}</span>
-            </button>
           </div>
 
           {/* Evidence preview block (Option A: full brochure proof + optional bbox crop) */}
