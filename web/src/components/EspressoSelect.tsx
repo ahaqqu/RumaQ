@@ -77,7 +77,7 @@ export function EspressoSelect({
             setOpen(true)
           }
         }}
-        className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 text-left text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
+        className="flex min-h-[44px] w-full items-center justify-between gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 text-left text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
       >
         <span className="truncate">{selected?.label}</span>
         <ChevronDown

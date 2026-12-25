@@ -1,0 +1,131 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider } from '../../components/AppShellContext'
+import { createI18nInstance, type AppLocale } from '../../i18n'
+import { createWebQueryClient } from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+
+async function renderRoute(url: string, opts: { locale?: AppLocale } = {}) {
+  const locale = opts.locale ?? 'id'
+  window.history.replaceState(null, '', url)
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance(locale)
+  const history = createMemoryHistory({ initialEntries: [url] })
+  const router = createAppRouter({ queryClient, history })
+  // Load the initial route matches before render so the query starts on mount.
+  await router.load()
+
+  return {
+    router,
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale={locale}>
+            <RouterProvider router={router} />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    ),
+  }
+}
+
+describe('Promo slab and search-to-hero spacing (#1042)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  it('omits the scope strip from /promos while keeping the empty panel notes', async () => {
+    const list = await renderRoute('/promos?fixture=one')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    // The old ScopeBar was a region labelled "store · region" and printed the
+    // verified count + last-checked time above every state.
+    expect(screen.queryByRole('region', { name: /Superindo · / })).not.toBeInTheDocument()
+    const main = document.querySelector('main#main-content') as HTMLElement
+    expect(main.textContent).not.toMatch(/penawaran terverifikasi/i)
+    expect(main.textContent).not.toMatch(/Terakhir diperiksa/i)
+    list.unmount()
+
+    // Empty keeps its own panel with the last-checked note, no scope strip.
+    await renderRoute('/promos?fixture=empty')
+    expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Superindo · / })).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Terakhir diperiksa: Belum ada pemeriksaan selesai/)
+    ).toBeInTheDocument()
+  })
+
+  it('gives Home 24px between the search bar and the hero, other tabs keep 16px', async () => {
+    await renderRoute('/?fixture=one')
+    const homeMain = document.querySelector('main#main-content') as HTMLElement
+    expect(homeMain).toHaveClass('pt-6')
+    expect(homeMain).not.toHaveClass('pt-4')
+    // The sticky search bar is the shell's sibling right before main.
+    expect(homeMain.previousElementSibling?.querySelector('#global-search-input')).toBeTruthy()
+    cleanup()
+
+    await renderRoute('/promos?fixture=one')
+    const promosMain = document.querySelector('main#main-content') as HTMLElement
+    expect(promosMain).toHaveClass('pt-4')
+    expect(promosMain).not.toHaveClass('pt-6')
+  })
+
+  it('places the date trigger and sort select side by side in one 24px-separated slab row', async () => {
+    await renderRoute('/promos?fixture=one')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+
+    const dateTrigger = screen.getByRole('button', { name: 'Pilih tanggal' })
+    const sortTrigger = screen.getByRole('button', { name: 'Urutkan' })
+    const row = dateTrigger.parentElement as HTMLElement
+
+    expect(row).toHaveAttribute('data-testid', 'promos-filter-row')
+    expect(row).toHaveClass('flex')
+    expect(row).toHaveClass('items-center')
+    // One row at the markup level: date button + sort select root, no stacked rows.
+    expect(row.children).toHaveLength(2)
+    expect(row.children[0]).toBe(dateTrigger)
+    expect(sortTrigger.parentElement?.parentElement).toBe(row)
+
+    // Both controls keep a 44px touch height inside the compact row.
+    expect(dateTrigger).toHaveClass('min-h-[44px]')
+    expect(sortTrigger).toHaveClass('min-h-[44px]')
+
+    // The slab sits 24px under the search bar (root rhythm stays space-y-4).
+    const slab = screen.getByRole('region', { name: 'Cari & Filter Promo' })
+    expect(slab).toHaveClass('mt-6')
+    expect(slab.parentElement).toHaveClass('space-y-4')
+  })
+
+  it('shows the active date compactly in the slab and keeps the full-date removable chip', async () => {
+    await renderRoute('/promos?fixture=one&date=2026-12-01')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+
+    const dateTrigger = screen.getByRole('button', { name: 'Selasa, 1 Des' })
+    expect(dateTrigger).toHaveTextContent('Selasa, 1 Des')
+    expect(dateTrigger).not.toHaveTextContent('2026')
+    expect(
+      screen.getByRole('button', { name: 'Hapus filter Selasa, 1 Des 2026' })
+    ).toBeInTheDocument()
+  })
+
+  it('preserves the date picker and sort URL behaviour', async () => {
+    const { router } = await renderRoute('/promos?fixture=one')
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Semua promo aktif' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Urutkan' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Harga termurah dulu' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ sort: 'price_asc' })
+    })
+  })
+})

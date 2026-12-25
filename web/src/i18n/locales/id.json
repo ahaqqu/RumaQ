@@ -111,8 +111,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "scopeBar": "{{store}} · {{region}} · {{count}} penawaran terverifikasi · Hanya produk yang lolos pemeriksaan ditampilkan · {{checkedStatus}}",
-    "scopeBarShort": "{{store}} · {{region}} · {{count}} penawaran terverifikasi",
     "onlyVerifiedShown": "Hanya produk yang lolos pemeriksaan ditampilkan",
     "campaignCoverage": "{{count}} penawaran terverifikasi · Hanya produk yang lolos pemeriksaan ditampilkan",
     "neverChecked": "Belum ada pemeriksaan selesai",

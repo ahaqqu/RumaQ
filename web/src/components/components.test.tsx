@@ -29,7 +29,6 @@ import { ModalDialog } from './ModalDialog'
 import { OfferCard } from './OfferCard'
 import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
-import { ScopeBar } from './ScopeBar'
 import { StatePanel, StatusBanner } from './StatePanel'
 
 function renderWithRouter(uiPath = '/') {
@@ -305,16 +304,6 @@ describe('shared UI primitives', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.activeElement).toBe(trigger)
-  })
-
-  it('ScopeBar displays verified count and never-checked fallback honestly', () => {
-    render(
-      <ScopeBar regionName="Jabodetabek-Palembang" verifiedOfferCount={0} lastCheckedAt={null} />
-    )
-    expect(
-      screen.getByText(/Superindo · Jabodetabek-Palembang · 0 penawaran terverifikasi/)
-    ).toBeInTheDocument()
-    expect(screen.getByText(/Belum ada pemeriksaan selesai/)).toBeInTheDocument()
   })
 
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
