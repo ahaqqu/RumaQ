@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,6 +19,7 @@ import { BrandLogo } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
+import { PriceDisplay } from '../../components/PriceDisplay'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -30,7 +31,11 @@ import {
   useReportOfferIssueMutation,
   type OfferIssueReason,
 } from '../../lib/public-queries'
-import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import {
+  computeOfferDiscountPercent,
+  formatWibDate,
+  formatWibDateRange,
+} from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
@@ -69,6 +74,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
+  const [stickyState, setStickyState] = useState<{ key: string; visible: boolean } | null>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
   const [reportTargetOffer, setReportTargetOffer] = useState<{
     offerId: string
     offerVersionId: string
@@ -123,6 +130,45 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const lastCheckedAt = resolveLastCheckedAt(metaQuery.data, effectiveRegionId)
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
+
+  const detailData = productQuery.data
+  const offerList = detailData?.currentOffers ?? []
+  const selectedOffer =
+    offerList.find((offer) => offer.offerId === selectedOfferId) ?? resolveCheapestOffer(offerList)
+  const isNonCurrent = detailData ? detailData.status !== 'current' || isStaleFixture : true
+  const stickyKey =
+    detailData && selectedOffer ? `${detailData.product.id}:${selectedOffer.offerId}` : null
+  const stickyVisible = Boolean(
+    stickyKey && !isNonCurrent && stickyState?.key === stickyKey && stickyState.visible
+  )
+
+  // First IntersectionObserver use in web/src: dock the sticky bar only after the
+  // price-block sentinel has scrolled out above the viewport (#1003 §4).
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      !stickyKey ||
+      !selectedOffer ||
+      isNonCurrent ||
+      !sentinel
+    ) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        setStickyState({
+          key: stickyKey,
+          visible: !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        })
+      },
+      { threshold: 0 }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [stickyKey, selectedOffer, isNonCurrent])
 
   const markEvidenceFailed = (url: string) => {
     setFailedEvidenceUrls((prev) => {
@@ -181,7 +227,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   }
 
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
-  const isNonCurrent = status !== 'current' || isStaleFixture
   const hasBrand = Boolean(product.brand && product.brand.trim().length > 0)
   const productImageUrl = product.image?.url ?? null
   const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
@@ -193,9 +238,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
-  const selectedOffer =
-    currentOffers.find((offer) => offer.offerId === selectedOfferId) ??
-    resolveCheapestOffer(currentOffers)
   const selectedEvidence = selectedOffer
     ? (selectedOffer.evidence.find((e) => e.url !== null) ?? selectedOffer.evidence[0] ?? null)
     : null
@@ -215,6 +257,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       ? `${selectedOffer.retailerName} · ${t('home.cheapest')}`
       : selectedOffer.retailerName
     : ''
+  const stickyPrimaryAmount = selectedOffer
+    ? (selectedOffer.prices.find((p) => p.basis === 'shelf')?.amount ??
+      selectedOffer.prices.find((p) => p.basis === 'member')?.amount ??
+      null)
+    : null
+  const stickyDiscountPct =
+    selectedOffer && stickyPrimaryAmount !== null && selectedOffer.referenceAmount !== null
+      ? computeOfferDiscountPercent(stickyPrimaryAmount, selectedOffer.referenceAmount)
+      : null
   const watchTargetOffer: PublicOfferDto =
     currentOffers[0] ??
     ({
@@ -392,6 +443,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         </section>
       ) : selectedOffer ? (
         <>
+          <div ref={sentinelRef} aria-hidden="true" className="h-0" />
           <div data-testid="product-price-section" className="mt-3">
             {currentOffers.length >= 2 ? (
               <div
@@ -712,6 +764,41 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           )}
         </div>
       </ModalDialog>
+
+      {stickyVisible && selectedOffer ? (
+        <div
+          data-testid="product-sticky-bar"
+          className="fixed inset-x-0 z-30 border-t border-line bg-surface/95 shadow-[0_-8px_20px_rgba(33,28,25,0.10)] backdrop-blur-md"
+          style={{ bottom: 'calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom))' }}
+        >
+          <div className="mx-auto flex h-14 max-w-[520px] items-center justify-between gap-3 px-4">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <PriceDisplay amount={stickyPrimaryAmount} locale={locale} size="md" />
+              {stickyDiscountPct !== null ? (
+                <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold text-ink">
+                  -{stickyDiscountPct}%
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              aria-pressed={selectedInShopping}
+              onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+              className={cn(
+                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white transition-colors',
+                selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+              )}
+            >
+              {selectedInShopping ? (
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{selectedInShopping ? t('truth.inShopping') : t('truth.addToShopping')}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

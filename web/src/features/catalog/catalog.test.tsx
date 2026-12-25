@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -29,6 +29,7 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
+import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
 import { isCheapestComparableOffer } from './catalog-utils'
@@ -576,6 +577,32 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(priceSection).toHaveTextContent('Rp 34.900')
     expect(priceSection).not.toHaveTextContent('Rp 33.900')
     expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
+  })
+
+  it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    await screen.findByTestId('product-price-section')
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    const observer = IntersectionObserverStub.instances.at(-1)
+    expect(observer).toBeDefined()
+
+    act(() => observer?.emit(true, 20))
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+
+    act(() => observer?.emit(false, -20))
+    const stickyBar = await screen.findByTestId('product-sticky-bar')
+    expect(stickyBar).toHaveTextContent('Rp 34.900')
+    expect(within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+
+    act(() => observer?.emit(true, 20))
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
