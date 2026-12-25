@@ -7,6 +7,7 @@ import { accountMeQueryKey } from './account-queries'
 import { GUEST_STORE_KEY, readGuestStoreSafe } from './guest-contract'
 import { usePersonalActions } from './personal-actions'
 import { createWebQueryClient } from './public-queries'
+import { dismissShoppingAddedToast, getShoppingAddedToastToken } from './shopping-toast'
 import {
   SESSION_HINT_COOKIE_NAME,
   clearSignedInHint,
@@ -41,9 +42,11 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
   afterEach(() => {
     cleanup()
     globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
     window.localStorage.clear()
     window.sessionStorage.clear()
     clearSignedInHint()
+    dismissShoppingAddedToast()
   })
 
   it('uses guest localStorage in guest mode with zero /account/* requests', async () => {
@@ -67,6 +70,42 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(readGuestStoreSafe().shoppingList.items).toHaveLength(1)
+    // Adding raises the confirmation toast (#1040)…
+    expect(getShoppingAddedToastToken()).not.toBeNull()
+
+    // …and removing never does.
+    dismissShoppingAddedToast()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle shopping' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('in-shopping')).toHaveTextContent('no')
+    })
+    expect(readGuestStoreSafe().shoppingList.items).toHaveLength(0)
+    expect(getShoppingAddedToastToken()).toBeNull()
+  })
+
+  it('does not raise the add toast when the guest localStorage write fails (B1)', async () => {
+    const fetchSpy = vi.fn()
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+
+    const qc = createWebQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <PersonalActionsHarness regionId={null} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle shopping' }))
+    await waitFor(() => {
+      expect(setItemSpy).toHaveBeenCalled()
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(readGuestStoreSafe().shoppingList.items).toHaveLength(0)
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+    expect(getShoppingAddedToastToken()).toBeNull()
   })
 
   it('reactively subscribes to account lists & watchlists when signed in and never falls back to guest localStorage', async () => {
@@ -193,6 +232,9 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('in-shopping')).toHaveTextContent('yes')
     })
+    await waitFor(() => {
+      expect(getShoppingAddedToastToken()).not.toBeNull()
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle watch' }))
     await waitFor(() => {
@@ -302,7 +344,89 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
       expect(calls).toContain(`POST /account/lists/${listId}/items`)
       expect(calls).toContain('POST /account/watchlists/items')
     })
+    await waitFor(() => {
+      expect(getShoppingAddedToastToken()).not.toBeNull()
+    })
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('does not raise the add toast when the account has no default list', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.startsWith('/account/lists')) {
+        return new Response(JSON.stringify({ lists: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    qc.setQueryData(accountMeQueryKey, {
+      user_id: '01930000-0000-7000-8000-000000009997',
+      email: 'nolist@rumaq.test',
+      roles: ['member'],
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePersonalActions(null), { wrapper })
+
+    await result.current.toggleOfferInShopping(OFFER_SANIA)
+    expect(getShoppingAddedToastToken()).toBeNull()
+  })
+
+  it('does not raise the add toast when the add-item POST rejects (B2)', async () => {
+    const listId = '01930000-0000-7000-8000-00000000ee01'
+    let postAttempted = false
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url.startsWith('/account/lists') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            lists: [
+              {
+                id: listId,
+                name: 'Belanja Utama',
+                isDefault: true,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url === `/account/lists/${listId}/items` && method === 'POST') {
+        postAttempted = true
+        return new Response(JSON.stringify({ error: 'internal_error' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    qc.setQueryData(accountMeQueryKey, {
+      user_id: '01930000-0000-7000-8000-000000009996',
+      email: 'postfail@rumaq.test',
+      roles: ['member'],
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePersonalActions(null), { wrapper })
+
+    await expect(result.current.toggleOfferInShopping(OFFER_SANIA)).rejects.toThrow()
+    expect(postAttempted).toBe(true)
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+    expect(getShoppingAddedToastToken()).toBeNull()
   })
 
   it('clears signed-in hint when /account/me returns 401 (G1)', async () => {
@@ -349,7 +473,10 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     )
     const { result } = renderHook(() => usePersonalActions(null), { wrapper })
 
+    // This /account/me failure rejects before any add mutation; the add-POST
+    // rejection path itself is covered by the B2 case above.
     await expect(result.current.toggleOfferInShopping(OFFER_SANIA)).rejects.toThrow()
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+    expect(getShoppingAddedToastToken()).toBeNull()
   })
 })

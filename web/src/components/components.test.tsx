@@ -150,7 +150,7 @@ describe('shared UI primitives', () => {
     const Wrapper = await createRouterWrapper()
     const onToggleShopping = vi.fn()
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <Wrapper>
         <OfferTile
           offer={OFFER_SANIA}
@@ -167,11 +167,29 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    const addButton = screen.getByRole('button', { name: /\+ Belanja/i })
-    // The card + keeps its 44x44 hit area (#1038).
-    expect(addButton).toHaveClass('h-11', 'w-11')
+    // The add-to-Belanja pill is recognisable without the aria-label (#1040):
+    // plus + visible "Belanja", accessible name matching the product page (#1003),
+    // and a 44x44 hit area (#1038).
+    const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
+    expect(addButton).toHaveAttribute('aria-pressed', 'false')
+    expect(addButton).toHaveClass('h-11', 'min-w-[44px]', 'text-xs')
+    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(within(addButton).queryByText('+ Belanja')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
+
+    // Pressed state: check + "Di Belanja" on the berry fill, announced via aria-pressed.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} inShopping onToggleShopping={onToggleShopping} />
+      </Wrapper>
+    )
+    const pressedButton = screen.getByRole('button', { name: 'Di Belanja' })
+    expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(pressedButton).toHaveClass('bg-berry', 'text-white', 'h-11', 'min-w-[44px]')
+    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    assertNoSub12pxText(container)
 
     rerender(
       <Wrapper>

@@ -134,7 +134,7 @@
     "pwpBadge": "Purchase w/ Purchase (PWP)",
     "pwpMinSpend": "Min. spend {{amount}}",
     "addToShopping": "Add to Shopping",
-    "addToShoppingShort": "+ Shopping",
+    "addToShoppingShort": "Shopping",
     "inShopping": "In Shopping",
     "watchProduct": "Watch",
     "watchingProduct": "Watching"
@@ -309,7 +309,8 @@
     "clearAllBody": "All items in this shopping list will be removed.",
     "emptyTitle": "Your shopping list is empty",
     "emptyBody": "Add verified promo items or enter your own everyday items above.",
-    "unpricedWhatsAppLabel": "price unavailable"
+    "unpricedWhatsAppLabel": "price unavailable",
+    "addedToast": "Added to Shopping"
   },
   "profile": {
     "title": "Profile & Settings",
