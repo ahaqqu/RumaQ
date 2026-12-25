@@ -357,13 +357,7 @@ function KeywordWatchCard({
           {content.offers.slice(0, 3).map((offer) => (
             <WatchOfferRow key={offer.offerId} offer={offer} locale={locale} />
           ))}
-          <Link
-            to="/promos"
-            search={{ q: content.keyword }}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center text-xs font-extrabold text-berry hover:underline"
-          >
-            {t('home.seeAllPromos')}
-          </Link>
+          <PromosCta variant="inline" search={{ q: content.keyword }} />
         </div>
       ) : null}
     </WatchCardShell>

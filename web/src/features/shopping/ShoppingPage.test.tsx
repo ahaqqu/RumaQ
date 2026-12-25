@@ -182,6 +182,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const form = customInput.closest('form') as HTMLElement
     expect(form).not.toHaveClass('border')
     expect(form).not.toHaveClass('bg-surface')
+    // The empty state ends in the shared "Lihat semua promo" CTA (#1049).
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(promosCta).toHaveAttribute('href', '/promos')
+    expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
+    expect(promosCta.querySelector('svg')).toBeInTheDocument()
   })
 
   it('makes no GET /account/me request for a guest load (#1048)', async () => {

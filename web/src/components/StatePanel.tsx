@@ -48,6 +48,11 @@ export interface StatePanelProps {
   /** Search terms with live offers offered on an empty result (no fallback). */
   suggestions?: readonly StatePanelSuggestion[]
   onSelectSuggestion?: (term: string) => void
+  /**
+   * The empty state's "browse brochures" CTA; a page already on /campaigns
+   * passes false so no empty state links to its own route (#1049).
+   */
+  showCampaignsCta?: boolean
   className?: string
 }
 
@@ -67,6 +72,7 @@ export function StatePanel({
   note,
   suggestions,
   onSelectSuggestion,
+  showCampaignsCta = true,
   className,
 }: StatePanelProps) {
   const { i18n, t } = useTranslation()
@@ -126,12 +132,14 @@ export function StatePanel({
           >
             {t('states.empty.ctaShopping')}
           </Link>
-          <Link
-            to="/campaigns"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-line"
-          >
-            {t('states.empty.ctaCampaigns')}
-          </Link>
+          {showCampaignsCta ? (
+            <Link
+              to="/campaigns"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-line"
+            >
+              {t('states.empty.ctaCampaigns')}
+            </Link>
+          ) : null}
         </div>
       </section>
     )

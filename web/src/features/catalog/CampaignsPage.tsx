@@ -77,7 +77,12 @@ export function CampaignsPage() {
           onRetry={() => void campaignsQuery.refetch()}
         />
       ) : allCampaigns.length === 0 ? (
-        <StatePanel state="empty" scopeLabel={scopeLabel} lastCheckedAt={lastCheckedAt} />
+        <StatePanel
+          state="empty"
+          scopeLabel={scopeLabel}
+          lastCheckedAt={lastCheckedAt}
+          showCampaignsCta={false}
+        />
       ) : (
         <div className="space-y-8">
           {currentCampaigns.length > 0 ? (
