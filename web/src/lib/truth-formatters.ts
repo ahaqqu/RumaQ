@@ -386,17 +386,65 @@ export interface ProductBrandName {
 }
 
 /**
+ * Cryptic pack/extraction codes from #1039 that sometimes leak into the raw product
+ * name and must never render on a card or product title (#1081).
+ */
+const CRYPTIC_PACK_CODE_TOKENS = ['pck', 'ikt', 'drg', 'tpk'] as const
+
+const TRAILING_PACK_CODE_PATTERN = new RegExp(
+  `(?:^|\\s)[(\\[]?(?:${CRYPTIC_PACK_CODE_TOKENS.join('|')})[)\\]]?\\s*[.,;:!?)\\]]*\\s*$`,
+  'i'
+)
+
+/**
+ * Removes trailing standalone cryptic pack-code tokens ("pck", "ikt", "drg", "tpk")
+ * from a name, repeatably and case-insensitively, trimming leftover whitespace.
+ * Only whole-word known codes match, so real product words are never damaged.
+ * May return an empty string when the name consisted only of those codes.
+ */
+function removeTrailingPackCodeTokens(name: string): string {
+  let current = name
+  while (true) {
+    const next = current.replace(TRAILING_PACK_CODE_PATTERN, '')
+    if (next === current) {
+      break
+    }
+    current = next
+  }
+  return current.trim()
+}
+
+/**
+ * Render-time product name sanitizer (#1081): drops trailing cryptic pack-code
+ * tokens so "ikan shisamo pck" renders as "ikan shisamo". Falls back to the trimmed
+ * original name when stripping would leave nothing, so no title renders blank.
+ */
+export function stripPackCodeTokens(name: string): string {
+  const stripped = removeTrailingPackCodeTokens(name)
+  if (stripped.length > 0) {
+    return stripped
+  }
+  return name.trim()
+}
+
+/**
  * Splits a product into its title-cased brand and brand-stripped name for the
  * two-line public card layouts (#1039). A name that is only the brand (equal
  * case-insensitively after trimming, e.g. "Sania" for brand "Sania") yields an
  * empty `name`, so the card renders a single brand line instead of repeating it.
+ * Trailing cryptic pack-code tokens are dropped from the name (#1081); when the
+ * name after the brand is only pack codes, the brand renders alone.
  */
 export function formatProductBrandName(product: ProductTitleFields): ProductBrandName {
   const brand = titleCaseBrand(product.brand)
-  const name = stripLeadingBrand(product.name, product.brand)
-  if (brand.length > 0 && name.trim().toLowerCase() === brand.toLowerCase()) {
-    return { brand, name: '' }
+  const nameAfterBrand = stripLeadingBrand(product.name, product.brand)
+  const strippedName = removeTrailingPackCodeTokens(nameAfterBrand)
+  if (brand.length > 0) {
+    if (strippedName.length === 0 || strippedName.toLowerCase() === brand.toLowerCase()) {
+      return { brand, name: '' }
+    }
   }
+  const name = strippedName.length > 0 ? strippedName : nameAfterBrand.trim()
   return { brand, name }
 }
 
