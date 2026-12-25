@@ -336,7 +336,7 @@
     "memberLabel": "Tipe harga",
     "memberOn": "Member",
     "memberOff": "Non-member",
-    "memberHint": "Harga member dipakai di kartu produk. Matikan untuk melihat harga umum."
+    "memberHint": "Pilih harga yang ditampilkan di kartu produk."
   },
   "auth": {
     "signInTitle": "Login dengan AutQ",

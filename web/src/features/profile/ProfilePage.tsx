@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -6,7 +6,6 @@ import {
   Download,
   ExternalLink,
   HardDrive,
-  LogIn,
   LogOut,
   ShieldCheck,
   Trash2,
@@ -16,7 +15,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { ModalDialog } from '../../components/ModalDialog'
-import { QilaDecoration } from '../../components/QilaDecoration'
 import { classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
 import {
@@ -30,15 +28,38 @@ import { cn } from '../../lib/cn'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
-import { performClientSignOut, setSignedInHint } from '../auth'
+import { SignInEntryCard, performClientSignOut } from '../auth'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
 
+const SIGN_IN_DISMISSED_KEY = 'rumaq:v2:profile-signin-dismissed'
+
+function readSignInCardDismissed(): boolean {
+  if (typeof window === 'undefined') {
+    return false
+  }
+  try {
+    return window.sessionStorage.getItem(SIGN_IN_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function persistSignInCardDismissed(): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.sessionStorage.setItem(SIGN_IN_DISMISSED_KEY, '1')
+  } catch {
+    // Ignore sessionStorage restrictions in private browsing.
+  }
+}
+
 export interface ProfilePageProps {
-  signInSlot?: ReactNode
   onOpenImportPreview?: () => void
 }
 
-export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProps) {
+export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   const { i18n, t } = useTranslation()
   const isMember = useIsMember()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
@@ -48,6 +69,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
   const [signOutClearOpen, setSignOutClearOpen] = useState(false)
+  const [signInCardDismissed, setSignInCardDismissed] = useState(readSignInCardDismissed)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
     text: string
@@ -217,6 +239,11 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
     }
   }
 
+  const handleDismissSignInCard = () => {
+    persistSignInCardDismissed()
+    setSignInCardDismissed(true)
+  }
+
   const handleConfirmClearLocal = () => {
     clearGuestStore()
     setClearLocalOpen(false)
@@ -353,42 +380,26 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
             </div>
           </section>
 
-          {/* RumaQ -> AutQ Sign-in Entry Card */}
-          {signInSlot ?? (
-            <section className="rounded-2xl border border-line-2 bg-surface p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <QilaDecoration size={68} />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <h2 className="font-display text-lg font-bold text-ink">
-                    {t('auth.signInTitle')}
-                  </h2>
-                  <p className="text-sm text-ink-2">{t('auth.signInSubtitle')}</p>
-                  <ul className="space-y-1 text-xs font-medium text-ink-2">
-                    <li>• {t('auth.signInBenefit1')}</li>
-                    <li>• {t('auth.signInBenefit2')}</li>
-                  </ul>
-                  <div className="pt-2">
-                    <a
-                      href="/account/signin?return_to=%2Fprofile"
-                      onClick={() => setSignedInHint()}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
-                    >
-                      <LogIn className="h-4 w-4" aria-hidden="true" />
-                      <span>{t('auth.signInCta')}</span>
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </section>
+          {/* RumaQ -> AutQ Sign-in Entry Card. The guest is already browsing, so the
+              only sign-in choice is the primary CTA; continuing without logging in
+              dismisses this card for the session instead of navigating away (#1045). */}
+          {signInCardDismissed ? null : (
+            <SignInEntryCard
+              onContinueGuest={handleDismissSignInCard}
+              continueGuestVariant="text"
+            />
           )}
         </>
       )}
 
       {/* Preferences (Region & Language) */}
-      <section className="space-y-4 rounded-2xl border border-line-2 bg-surface p-5">
+      <section className="@container space-y-4 rounded-2xl border border-line-2 bg-surface p-5">
         <h2 className="font-display text-lg font-bold text-ink">{t('profile.preferencesTitle')}</h2>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* The shell stays capped at 520px until the adaptive desktop layout (#1044);
+            size the two-column grid from the card's own width so the segmented labels
+            never wrap in a narrow column. */}
+        <div className="grid gap-4 @2xl:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor="profile-region-select" className="block text-xs font-bold text-ink-2">
               {t('profile.regionLabel')}
@@ -422,7 +433,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                   void handleLanguageChange('id')
                 }}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   effectiveLocale === 'id'
                     ? 'border-dark bg-dark text-ink-on-dark'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
@@ -438,7 +449,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                   void handleLanguageChange('en')
                 }}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   effectiveLocale === 'en'
                     ? 'border-dark bg-dark text-ink-on-dark'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
@@ -457,7 +468,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                 aria-pressed={isMember}
                 onClick={() => setMemberPreference(true)}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   isMember
                     ? 'border-dark bg-dark text-ink-on-dark'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
@@ -470,7 +481,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                 aria-pressed={!isMember}
                 onClick={() => setMemberPreference(false)}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   !isMember
                     ? 'border-dark bg-dark text-ink-on-dark'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
