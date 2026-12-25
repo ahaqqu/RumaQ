@@ -776,8 +776,9 @@ describe('shared UI primitives', () => {
     const nameEl = screen.getByText(/Deterjen Cair Konsentrat/)
     expect(nameEl).toHaveClass('line-clamp-2')
     expect(nameEl).not.toHaveClass('truncate')
-    // …and size/format is a separate element that is never truncated.
-    const sizeEl = screen.getByText('1.65 L · Pouch Besar Isi Ulang')
+    // …and size/format is a separate element that is never truncated. The
+    // non-canonical pack label is dropped at render time (#1039).
+    const sizeEl = screen.getByText('1.65 L')
     expect(sizeEl).not.toHaveClass('truncate')
     expect(sizeEl).not.toHaveClass('line-clamp-1')
     expect(sizeEl).not.toHaveClass('line-clamp-2')
@@ -851,6 +852,154 @@ describe('shared UI primitives', () => {
       'object-cover',
       'object-top'
     )
+    assertNoSub12pxText(container)
+  })
+
+  it('OfferTile applies card hygiene for brand casing, repeated brands, packs and units (#1039)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const baseProduct = OFFER_SANIA.product
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002901',
+              brand: 'chitato',
+              name: 'chitato potato chips',
+              sizeLabel: '115gr',
+              packLabel: 'ikt',
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Chitato')).toBeInTheDocument()
+    expect(screen.getByText('potato chips')).toBeInTheDocument()
+    expect(screen.getByText('115 g')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/ikt/i)
+    expect(container.textContent).not.toMatch(/115gr/i)
+    expect(container.textContent).not.toMatch(/chitato potato chips/i)
+
+    // Repeated brand in the name, unnormalised unit and another cryptic pack code.
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002902',
+              brand: 'naturally fresh',
+              name: 'naturally fresh naturally fresh wortel',
+              sizeLabel: '500GR',
+              packLabel: 'drg',
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Naturally Fresh')).toBeInTheDocument()
+    expect(screen.getByText('wortel')).toBeInTheDocument()
+    expect(screen.getByText('500 g')).toBeInTheDocument()
+    expect(container.textContent?.toLowerCase().match(/naturally fresh/g)).toHaveLength(1)
+    expect(container.textContent).not.toMatch(/drg/i)
+    expect(container.textContent).not.toMatch(/500GR/i)
+
+    // Duplicate units never render twice; "Melon · 1 kg · kg" becomes "1 kg".
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002903',
+              brand: null,
+              name: 'Melon',
+              sizeLabel: '1 kg',
+              packLabel: 'kg',
+              variant: 'Super',
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Melon')).toBeInTheDocument()
+    expect(screen.getByText('1 kg')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/1 kg\s*·\s*kg/i)
+
+    // "Pear Sweet · 100 g · 100g" keeps one unit only.
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002904',
+              brand: null,
+              name: 'Pear Sweet',
+              sizeLabel: '100 g',
+              packLabel: '100g',
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Pear Sweet')).toBeInTheDocument()
+    expect(screen.getByText('100 g')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/100g/i)
+
+    // Canonical pack labels still render, restored to Title Case.
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002905',
+              brand: 's26',
+              name: 's26 susu',
+              sizeLabel: '115gr',
+              packLabel: 'pouch',
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('S26')).toBeInTheDocument()
+    expect(screen.getByText('susu')).toBeInTheDocument()
+    expect(screen.getByText('115 g · Pouch')).toBeInTheDocument()
+
+    // Brand-only name renders a single brand line, never "Sania" twice (#1070 B1).
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002906',
+              brand: 'Sania',
+              name: 'sania',
+              sizeLabel: '1 kg',
+              packLabel: null,
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getAllByText(/^Sania$/i)).toHaveLength(1)
+    expect(container.textContent?.toLowerCase().match(/sania/g)).toHaveLength(1)
+    expect(screen.getByText('1 kg')).toBeInTheDocument()
     assertNoSub12pxText(container)
   })
 

@@ -7,11 +7,17 @@ import {
   dedupePackLabel,
   expiryCopy,
   formatIdr,
+  formatPackLabel,
   formatPriceClaim,
+  formatProductBrandName,
+  formatProductDescriptor,
+  formatProductTitle,
+  formatSizeLabel,
   formatWibDate,
   formatWibDateRange,
   formatWibDayMonth,
   formatWibShortDateTime,
+  sanitizePackLabel,
   stripLeadingBrand,
   titleCaseBrand,
 } from './truth-formatters'
@@ -103,11 +109,19 @@ describe('truth-formatters', () => {
     expect(dedupePackLabel(null, 'Pouch')).toBe('Pouch')
   })
 
-  it('strips a case-insensitive leading brand from the product name (issue #1000)', () => {
+  it('strips a case-insensitive leading brand from the product name (issue #1000, #1039)', () => {
     expect(stripLeadingBrand('Chitato Chips', 'chitato')).toBe('Chips')
+    expect(stripLeadingBrand('chitato potato chips', 'chitato')).toBe('potato chips')
     expect(stripLeadingBrand('just fry french fries pck', 'just fry')).toBe('french fries pck')
     expect(stripLeadingBrand('Sania Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
     expect(stripLeadingBrand('Minyak Goreng Pouch', 'Sania')).toBe('Minyak Goreng Pouch')
+    // A repeated brand in the name is stripped until none is left (#1039).
+    expect(stripLeadingBrand('naturally fresh naturally fresh wortel', 'naturally fresh')).toBe(
+      'wortel'
+    )
+    expect(
+      stripLeadingBrand('Naturally Fresh Naturally Fresh Naturally Fresh Wortel', 'naturally fresh')
+    ).toBe('Wortel')
     expect(stripLeadingBrand('Chitato', 'chitato')).toBe('Chitato')
     // Brand followed only by whitespace leaves nothing to strip; keep the name as is.
     expect(stripLeadingBrand('Chitato ', 'Chitato')).toBe('Chitato ')
@@ -115,10 +129,16 @@ describe('truth-formatters', () => {
     expect(stripLeadingBrand('Chitato Chips', '')).toBe('Chitato Chips')
   })
 
-  it('title-cases lowercase-only brands and never damages mixed-case brands (issue #1000)', () => {
+  it('title-cases lowercase-only brands and never damages mixed-case brands (issue #1000, #1039)', () => {
     expect(titleCaseBrand('bap')).toBe('Bap')
     expect(titleCaseBrand('mama koko')).toBe('Mama Koko')
     expect(titleCaseBrand('just fry')).toBe('Just Fry')
+    expect(titleCaseBrand('ultra milk')).toBe('Ultra Milk')
+    // Alphanumeric brand codes keep their digits and capitalise only the letter run (#1039).
+    expect(titleCaseBrand('s26')).toBe('S26')
+    expect(titleCaseBrand('s26 gold')).toBe('S26 Gold')
+    expect(titleCaseBrand('3m')).toBe('3M')
+    expect(titleCaseBrand("wall's")).toBe("Wall's")
     expect(titleCaseBrand('ABC')).toBe('ABC')
     expect(titleCaseBrand('F&N')).toBe('F&N')
     expect(titleCaseBrand('365')).toBe('365')
@@ -127,6 +147,131 @@ describe('truth-formatters', () => {
     expect(titleCaseBrand("Wall's")).toBe("Wall's")
     expect(titleCaseBrand(null)).toBe('')
     expect(titleCaseBrand('')).toBe('')
+  })
+
+  it('normalises size units and drops repeated unit segments (issue #1039)', () => {
+    expect(formatSizeLabel('115gr')).toBe('115 g')
+    expect(formatSizeLabel('500GR')).toBe('500 g')
+    expect(formatSizeLabel('100g')).toBe('100 g')
+    expect(formatSizeLabel('1KG')).toBe('1 kg')
+    expect(formatSizeLabel('520ML')).toBe('520 ml')
+    expect(formatSizeLabel('2l')).toBe('2 L')
+    expect(formatSizeLabel('1 liter')).toBe('1 L')
+    expect(formatSizeLabel('1.65 L')).toBe('1.65 L')
+    expect(formatSizeLabel('5 × 85 g')).toBe('5 × 85 g')
+    expect(formatSizeLabel('52 pcs')).toBe('52 pcs')
+    expect(formatSizeLabel('200 sheets')).toBe('200 sheets')
+    // Duplicate unit segments inside one size label collapse to one.
+    expect(formatSizeLabel('1 kg · kg')).toBe('1 kg')
+    expect(formatSizeLabel('100 g · 100g')).toBe('100 g')
+    expect(formatSizeLabel(null)).toBe('')
+    expect(formatSizeLabel('')).toBe('')
+  })
+
+  it('keeps only canonical pack labels and drops cryptic codes and unit repeats (issue #1039)', () => {
+    expect(sanitizePackLabel('Pack')).toBe('Pack')
+    expect(sanitizePackLabel('Pouch')).toBe('Pouch')
+    expect(sanitizePackLabel('Botol')).toBe('Botol')
+    expect(sanitizePackLabel('Box')).toBe('Box')
+    expect(sanitizePackLabel('Tepak')).toBe('Tepak')
+    expect(sanitizePackLabel('pouch')).toBe('Pouch')
+    expect(sanitizePackLabel('Bag')).toBe('Bag')
+    // Raw extraction codes and non-pack text never reach a card.
+    for (const code of ['ikt', 'drg', 'tpk', 'pck', 'PCK', 'Kotak', 'Sak', 'Pcs', 'Multipack']) {
+      expect(sanitizePackLabel(code)).toBeNull()
+    }
+    expect(sanitizePackLabel(null)).toBeNull()
+    expect(sanitizePackLabel('')).toBeNull()
+
+    // Known labels survive unless they repeat the size label/unit.
+    expect(formatPackLabel('2 L', 'Pouch')).toBe('Pouch')
+    expect(formatPackLabel('100 g', 'Pouch')).toBe('Pouch')
+    expect(formatPackLabel('1 pouch', 'Pouch')).toBeNull()
+    expect(formatPackLabel('1 kg', 'kg')).toBeNull()
+    expect(formatPackLabel('100 g', '100g')).toBeNull()
+    expect(formatPackLabel('2 L', 'ikt')).toBeNull()
+    expect(formatPackLabel('500GR', 'Pack')).toBe('Pack')
+  })
+
+  it('assembles card descriptors without repeated units, packs or variants (issue #1039)', () => {
+    expect(formatProductDescriptor({ sizeLabel: '1 kg', packLabel: 'kg', variant: 'Super' })).toBe(
+      '1 kg · Super'
+    )
+    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100g' })).toBe('100 g')
+    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100 g' })).toBe('100 g')
+    expect(formatProductDescriptor({ sizeLabel: '115gr', packLabel: 'Pouch' })).toBe(
+      '115 g · Pouch'
+    )
+    expect(
+      formatProductDescriptor({ sizeLabel: '500GR', packLabel: 'ikt', variant: 'Original' })
+    ).toBe('500 g · Original')
+    expect(
+      formatProductDescriptor({ sizeLabel: '200 sheets', packLabel: 'Pack', variant: '2 Ply' })
+    ).toBe('200 sheets · Pack · 2 Ply')
+    expect(formatProductDescriptor({ sizeLabel: '1 kg', packLabel: null, variant: '1 kg' })).toBe(
+      '1 kg'
+    )
+    expect(formatProductDescriptor({})).toBe('')
+  })
+
+  it('builds branded public titles without repeating the brand (issue #1039)', () => {
+    expect(formatProductTitle({ brand: 'Sania', name: 'Minyak Goreng Pouch' })).toBe(
+      'Sania Minyak Goreng Pouch'
+    )
+    expect(formatProductTitle({ brand: 'chitato', name: 'chitato potato chips' })).toBe(
+      'Chitato potato chips'
+    )
+    expect(
+      formatProductTitle({
+        brand: 'naturally fresh',
+        name: 'naturally fresh naturally fresh wortel',
+      })
+    ).toBe('Naturally Fresh wortel')
+    expect(formatProductTitle({ brand: 's26', name: 'S26 Gold' })).toBe('S26 Gold')
+    expect(formatProductTitle({ brand: 'Ultra Milk', name: 'Susu UHT Full Cream' })).toBe(
+      'Ultra Milk Susu UHT Full Cream'
+    )
+    expect(formatProductTitle({ brand: null, name: 'Melon' })).toBe('Melon')
+    expect(formatProductTitle({ brand: '  ', name: 'Melon' })).toBe('Melon')
+    // Brand-only names never repeat the brand in a single-line title.
+    expect(formatProductTitle({ brand: 'Sania', name: 'Sania' })).toBe('Sania')
+    expect(formatProductTitle({ brand: 'Sania', name: 'sania' })).toBe('Sania')
+  })
+
+  it('drops the secondary name line for brand-only product names (issue #1039, #1070 B1)', () => {
+    expect(formatProductBrandName({ brand: 'Sania', name: 'Sania' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: 'sania' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: '  Sania  ' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'chitato', name: 'Chitato Chitato' })).toEqual({
+      brand: 'Chitato',
+      name: '',
+    })
+    // Normal names keep the title-cased brand and the brand-stripped name.
+    expect(formatProductBrandName({ brand: 'Sania', name: 'Minyak Goreng Pouch' })).toEqual({
+      brand: 'Sania',
+      name: 'Minyak Goreng Pouch',
+    })
+    expect(formatProductBrandName({ brand: 'chitato', name: 'chitato potato chips' })).toEqual({
+      brand: 'Chitato',
+      name: 'potato chips',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'Melon' })).toEqual({
+      brand: '',
+      name: 'Melon',
+    })
+    expect(formatProductBrandName({ brand: '  ', name: 'Melon' })).toEqual({
+      brand: '',
+      name: 'Melon',
+    })
   })
 
   it('computes discount percentage only when reference is strictly higher', () => {

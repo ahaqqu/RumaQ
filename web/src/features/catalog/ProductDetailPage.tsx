@@ -32,6 +32,9 @@ import {
 } from '../../lib/public-queries'
 import {
   computeOfferDiscountPercent,
+  formatProductBrandName,
+  formatProductDescriptor,
+  formatProductTitle,
   formatWibDate,
   formatWibDateRange,
 } from '../../lib/truth-formatters'
@@ -216,14 +219,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   }
 
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
-  const hasBrand = Boolean(product.brand && product.brand.trim().length > 0)
+  const { brand: brandLabel, name: displayName } = formatProductBrandName(product)
+  const hasBrand = brandLabel.length > 0
   const productImageUrl = product.image?.url ?? null
   const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
   const isIllustrativeProductImage = product.image?.kind === 'illustrative_placeholder'
-  const productFullTitle = `${hasBrand ? `${product.brand} ` : ''}${product.name}`
-  const descriptor = [product.sizeLabel, product.packLabel, product.variant]
-    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
-    .join(' · ')
+  const productFullTitle = formatProductTitle(product)
+  const descriptor = formatProductDescriptor(product)
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
@@ -347,9 +349,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start gap-2">
-            {hasBrand ? (
+            {hasBrand && displayName ? (
               <strong className="min-w-0 flex-1 truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
-                {product.brand}
+                {brandLabel}
               </strong>
             ) : (
               <span className="min-w-0 flex-1" />
@@ -371,9 +373,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </button>
           </div>
 
-          <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
-            {product.name}
-          </h1>
+          {displayName || hasBrand ? (
+            <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
+              {displayName || brandLabel}
+            </h1>
+          ) : null}
 
           {hasCategory || descriptor ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">

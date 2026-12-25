@@ -458,6 +458,41 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
   })
 
+  it('renders one h1 with the brand and no duplicate brand line for a brand-only product (#1070 B1)', async () => {
+    const base = getCatalogFixture('one')
+    const brandOnlyOffer = {
+      ...OFFER_SANIA,
+      product: {
+        ...OFFER_SANIA.product,
+        brand: 'Sania',
+        name: 'Sania',
+      },
+    }
+    const brandOnlyDetail = {
+      ...base.productDetail,
+      product: brandOnlyOffer.product,
+      currentOffers: [brandOnlyOffer],
+    }
+    await renderCatalogRoute(`/products/${brandOnlyOffer.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(brandOnlyOffer.product.id), brandOnlyDetail)
+      },
+    })
+
+    // Every page has exactly one h1; a brand-only product uses the brand as the h1
+    // instead of rendering the brand twice or losing the heading (#1070 B1).
+    const headings = await screen.findAllByRole('heading', { level: 1 })
+    expect(headings).toHaveLength(1)
+    expect(headings[0]).toHaveTextContent('Sania')
+    const identityHeader = headings[0]?.closest('header')
+    expect(identityHeader).not.toBeNull()
+    expect(within(identityHeader as HTMLElement).getAllByText('Sania')).toHaveLength(1)
+    expect(
+      within(identityHeader as HTMLElement).getByRole('button', { name: 'Pantau produk ini' })
+    ).toBeInTheDocument()
+  })
+
   it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
     const base = getCatalogFixture('one')
     await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {

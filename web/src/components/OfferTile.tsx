@@ -12,10 +12,10 @@ import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
-  dedupePackLabel,
   formatIdr,
-  stripLeadingBrand,
-  titleCaseBrand,
+  formatProductBrandName,
+  formatProductDescriptor,
+  formatProductTitle,
 } from '../lib/truth-formatters'
 
 export interface OfferTileProps {
@@ -81,15 +81,12 @@ export function OfferTile({
   const discount =
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
-  const hasBrand = Boolean(offer.product.brand && offer.product.brand.trim().length > 0)
-  const brandLabel = titleCaseBrand(offer.product.brand)
-  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
-  const descriptor = [
-    offer.product.sizeLabel,
-    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
-  ]
-    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
-    .join(' · ')
+  const { brand: brandLabel, name: displayName } = formatProductBrandName(offer.product)
+  const hasBrand = brandLabel.length > 0
+  const descriptor = formatProductDescriptor({
+    sizeLabel: offer.product.sizeLabel,
+    packLabel: offer.product.packLabel,
+  })
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
   // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
@@ -139,7 +136,7 @@ export function OfferTile({
             <>
               <img
                 src={imageUrl}
-                alt={`${offer.product.brand ?? ''} ${offer.product.name}`.trim()}
+                alt={formatProductTitle(offer.product)}
                 loading="lazy"
                 decoding="async"
                 onError={() => setFailedImageUrl(imageUrl)}
@@ -168,7 +165,11 @@ export function OfferTile({
               {brandLabel}
             </strong>
           ) : null}
-          <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">{displayName}</span>
+          {displayName ? (
+            <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">
+              {displayName}
+            </span>
+          ) : null}
           {descriptor ? (
             <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
           ) : null}

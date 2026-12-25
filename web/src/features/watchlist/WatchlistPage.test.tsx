@@ -235,6 +235,50 @@ describe('WatchlistPage', () => {
     expect(screen.queryByRole('button', { name: '+ Minyak Goreng' })).not.toBeInTheDocument()
   })
 
+  it('renders a brand-only product watch once with a descriptor-only subtitle and clean delete label (#1070 B1)', async () => {
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: 'Sania',
+        name: 'sania',
+        sizeLabel: '1 kg',
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 5 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    const { container } = await renderWatchlist()
+
+    await waitFor(() => {
+      expect(screen.getByText('Sania')).toBeInTheDocument()
+    })
+    // Brand-only name: one title line, descriptor-only subtitle, clean delete label.
+    expect(screen.getAllByText(/^Sania$/i)).toHaveLength(1)
+    expect(screen.getByText('1 kg')).toBeInTheDocument()
+    expect(screen.queryByText(/Sania\s*·/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus Sania' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Hapus Sania Sania/i })).not.toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/Sania Sania/i)
+  })
+
   it('shows honest offline notice for guest matches instead of fake zero counts', async () => {
     addGuestKeywordWatch('minyak goreng')
     addGuestProductWatch({
