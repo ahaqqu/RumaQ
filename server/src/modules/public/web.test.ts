@@ -43,7 +43,7 @@ function createTempWebDist(): string {
 
   writeFileSync(
     join(dir, 'client', 'index.html'),
-    '<!doctype html><html><body><div id="root"></div></body></html>'
+    '<!doctype html><html lang="id"><body><div id="root"></div></body></html>'
   )
   writeFileSync(join(dir, 'client', 'assets', 'app-abc123.js'), 'console.log("rumaq")')
   writeFileSync(join(dir, 'client', 'assets', 'app-abc123.css'), 'body{margin:0}')
@@ -54,18 +54,21 @@ function createTempWebDist(): string {
     join(dir, 'client', 'logo-rumaq-v3.svg'),
     '<svg xmlns="http://www.w3.org/2000/svg"/>'
   )
-  writeFileSync(
-    join(dir, 'client', 'privacy', 'index.html'),
-    '<!doctype html><html><body>Privacy Static</body></html>'
-  )
-  writeFileSync(
-    join(dir, 'client', 'credits', 'index.html'),
-    '<!doctype html><html><body>Credits Static</body></html>'
-  )
-  writeFileSync(
-    join(dir, 'client', 'promos', 'index.html'),
-    '<!doctype html><html><body>Promos Static</body></html>'
-  )
+  for (const [route, label] of [
+    ['privacy', 'Privacy'],
+    ['credits', 'Credits'],
+    ['promos', 'Promos'],
+  ] as const) {
+    writeFileSync(
+      join(dir, 'client', route, 'index.html'),
+      `<!doctype html><html lang="id"><body>${label} Static</body></html>`
+    )
+    mkdirSync(join(dir, 'client', route, 'en'), { recursive: true })
+    writeFileSync(
+      join(dir, 'client', route, 'en', 'index.html'),
+      `<!doctype html><html lang="en"><body>${label} Static EN</body></html>`
+    )
+  }
   writeFileSync(
     join(dir, 'client', '.vite', 'manifest.json'),
     JSON.stringify({
@@ -341,12 +344,31 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(badIdHtml).toContain('data-url="/404"')
     expect(badIdHtml).not.toContain('not-a-uuid-probe')
 
+    const campaignBadIdEn = await app.request(
+      'http://rumaq.test/campaigns/not-a-uuid-probe?lang=en'
+    )
+    expect(campaignBadIdEn.status).toBe(404)
+    expect(await campaignBadIdEn.text()).toContain('<html lang="en">')
+    const campaignBadIdInvalidLang = await app.request(
+      'http://rumaq.test/campaigns/not-a-uuid-probe?lang=fr'
+    )
+    expect(campaignBadIdInvalidLang.status).toBe(400)
+    expect(campaignBadIdInvalidLang.headers.get('cache-control')).toBe('no-store')
+
     const enHome = await app.request('http://rumaq.test/?lang=en')
     expect(enHome.status).toBe(200)
     expect(await enHome.text()).toContain('data-url="/?lang=en"')
 
     const productOk = await app.request(`http://rumaq.test/products/${productId}`)
     expect(productOk.status).toBe(200)
+    const productBadIdEn = await app.request('http://rumaq.test/products/not-a-uuid-probe?lang=en')
+    expect(productBadIdEn.status).toBe(404)
+    expect(await productBadIdEn.text()).toContain('<html lang="en">')
+    const productBadIdInvalidLang = await app.request(
+      'http://rumaq.test/products/not-a-uuid-probe?lang=fr'
+    )
+    expect(productBadIdInvalidLang.status).toBe(400)
+    expect(productBadIdInvalidLang.headers.get('cache-control')).toBe('no-store')
     const productMissing = await app.request(`http://rumaq.test/products/${newId()}`)
     expect(productMissing.status).toBe(404)
     expect(productMissing.headers.get('cache-control')).toBe('no-store')
@@ -464,6 +486,90 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(sw.headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate')
   })
 
+  test('prerendered pages select the locale file by ?lang and reject invalid languages', async () => {
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+    })
+
+    for (const [route, label] of [
+      ['/privacy', 'Privacy'],
+      ['/credits', 'Credits'],
+      ['/promos', 'Promos'],
+    ] as const) {
+      for (const staticRoute of [route, `${route}/index.html`]) {
+        const idRes = await app.request(`http://rumaq.test${staticRoute}`)
+        expect(idRes.status).toBe(200)
+        const idHtml = await idRes.text()
+        expect(idHtml).toContain('<html lang="id">')
+        expect(idHtml).toContain(`${label} Static`)
+        expect(idHtml).not.toContain(`${label} Static EN`)
+
+        const idParamRes = await app.request(`http://rumaq.test${staticRoute}?lang=id`)
+        expect(idParamRes.status).toBe(200)
+        const idParamHtml = await idParamRes.text()
+        expect(idParamHtml).toContain('<html lang="id">')
+        expect(idParamHtml).not.toContain('Static EN')
+
+        const enRes = await app.request(`http://rumaq.test${staticRoute}?lang=en`)
+        expect(enRes.status).toBe(200)
+        expect(enRes.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
+        const enHtml = await enRes.text()
+        expect(enHtml).toContain('<html lang="en">')
+        expect(enHtml).toContain(`${label} Static EN`)
+        expect(enRes.headers.get('etag')).not.toBe(idRes.headers.get('etag'))
+
+        const en304 = await app.request(`http://rumaq.test${staticRoute}?lang=en`, {
+          headers: { 'if-none-match': enRes.headers.get('etag') as string },
+        })
+        expect(en304.status).toBe(304)
+
+        const invalidRes = await app.request(`http://rumaq.test${staticRoute}?lang=fr`)
+        expect(invalidRes.status).toBe(400)
+        expect(invalidRes.headers.get('cache-control')).toBe('no-store')
+      }
+    }
+  })
+
+  test('CSR shell routes set <html lang> from ?lang and reject invalid languages', async () => {
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+    })
+
+    for (const csrRoute of [
+      '/index.html',
+      '/watchlist',
+      '/shopping',
+      '/profile',
+      '/household',
+      '/household/pantry',
+      '/admin',
+      '/admin/review',
+    ]) {
+      const idRes = await app.request(`http://rumaq.test${csrRoute}`)
+      expect(idRes.status).toBe(200)
+      expect(idRes.headers.get('cache-control')).toBe('private, no-store')
+      const idHtml = await idRes.text()
+      expect(idHtml).toContain('<html lang="id">')
+      expect(idHtml).toContain('<div id="root"></div>')
+
+      const enRes = await app.request(`http://rumaq.test${csrRoute}?lang=en`)
+      expect(enRes.status).toBe(200)
+      expect(enRes.headers.get('cache-control')).toBe('private, no-store')
+      const enHtml = await enRes.text()
+      expect(enHtml).toContain('<html lang="en">')
+      expect(enHtml).toContain('<div id="root"></div>')
+      expect(enHtml).not.toContain('<html lang="id">')
+
+      const invalidRes = await app.request(`http://rumaq.test${csrRoute}?lang=fr`)
+      expect(invalidRes.status).toBe(400)
+      expect(invalidRes.headers.get('cache-control')).toBe('no-store')
+    }
+  })
+
   test('real built web/dist works when present on disk', async () => {
     if (!hasWebDist(REAL_WEB_DIST)) {
       return
@@ -511,6 +617,22 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       const precacheRes = await app.request(`http://rumaq.test/${url}`)
       expect(precacheRes.status, `precache URL ${url}`).toBe(200)
     }
+
+    for (const [route, text] of [
+      ['privacy', 'Data Transparency'],
+      ['credits', 'Attribution'],
+      ['promos', 'Filter Promos'],
+    ] as const) {
+      const enRes = await app.request(`http://rumaq.test/${route}?lang=en`)
+      expect(enRes.status).toBe(200)
+      const enHtml = await enRes.text()
+      expect(enHtml).toContain('<html lang="en">')
+      expect(enHtml).toContain(text)
+    }
+
+    const watchlistEn = await app.request('http://rumaq.test/watchlist?lang=en')
+    expect(watchlistEn.status).toBe(200)
+    expect(await watchlistEn.text()).toContain('<html lang="en">')
   })
 
   test('buildWebApiApp sets CSP, HSTS, X-Frame-Options, and threads publicOrigin to SSR HTML', async () => {
