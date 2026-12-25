@@ -26,11 +26,7 @@ import {
   publicMetaQueryKey,
   publicProductQueryKey,
 } from '../../lib/public-queries'
-import {
-  formatWibDate,
-  formatWibDayMonth,
-  formatWibShortDateTime,
-} from '../../lib/truth-formatters'
+import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
@@ -1360,10 +1356,11 @@ describe('compact Home hero (#996)', () => {
   it('renders the five hero lines: date chip, full-phrase h1, scope, validity and last check', async () => {
     renderCatalogRoute('/?fixture=one')
 
-    // Line 1: the date chip names the action, and no separate clear button
-    // sits outside the pill when no date is chosen.
-    expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Hapus tanggal' })).not.toBeInTheDocument()
+    // Line 1: the date chip names the action, and no clear control sits
+    // inside the pill when no date is chosen.
+    const dateChip = await screen.findByRole('button', { name: 'Pilih tanggal' })
+    const datePill = dateChip.parentElement as HTMLElement
+    expect(within(datePill).getAllByRole('button')).toHaveLength(1)
 
     // Line 2: the full phrase is the page's h1.
     expect(
@@ -1374,18 +1371,24 @@ describe('compact Home hero (#996)', () => {
     // Line 3: the fixture's scope names the region.
     expect(await within(hero).findByText('Jabodetabek-Palembang')).toBeInTheDocument()
 
-    // Line 4: validity from scope.validUntil plus the last-checked time.
-    const scope = getCatalogFixture('one').homeByRegion[FIXTURE_REGION_JKT_ID].scope
-    expect(scope.validUntil).toBeTruthy()
-    expect(scope.lastCheckedAt).toBeTruthy()
+    // Line 4: validity from scope.validUntil plus the last-checked time,
+    // pinned to literal output rather than the formatters under test.
     expect(
-      await within(hero).findByText(
-        `Berlaku s.d. ${formatWibDayMonth(scope.validUntil as string, 'id')} · Diperiksa ${formatWibShortDateTime(
-          scope.lastCheckedAt as string,
-          'id'
-        )}`
-      )
+      await within(hero).findByText('Berlaku s.d. 4 Des · Diperiksa 1 Des, 09.15 WIB')
     ).toBeInTheDocument()
+  })
+
+  it('shows the compact chosen date and one clear control that returns to / without date (C4)', async () => {
+    const dated = renderCatalogRoute('/?fixture=one&date=2026-12-01')
+
+    const clear = await screen.findByRole('button', { name: 'Semua promo aktif' })
+    const datePill = clear.parentElement as HTMLElement
+    expect(within(datePill).getAllByRole('button')).toHaveLength(2)
+    expect(within(datePill).getByText('Selasa, 1 Des')).toBeInTheDocument()
+
+    fireEvent.click(clear)
+    await waitFor(() => expect(dated.router.state.location.search).not.toHaveProperty('date'))
+    expect(dated.router.state.location.pathname).toBe('/')
   })
 
   it('keeps the hero quiet while /api/v1/home is pending — no count, scope or check claim (A1)', async () => {
@@ -1447,6 +1450,27 @@ describe('compact Home hero (#996)', () => {
     })
 
     expect(await screen.findByText('Belum ada pemeriksaan selesai')).toBeInTheDocument()
+    expect(screen.queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
+  })
+
+  it('drops validity but keeps the last-checked time when only validUntil is null (C4)', async () => {
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
+        qc.setQueryData(
+          publicHomeQueryKey(null, undefined),
+          seededHome({
+            scope: {
+              ...seededHome({}).scope,
+              validUntil: null,
+              lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            },
+          })
+        )
+      },
+    })
+
+    expect(await screen.findByText('Diperiksa 1 Des, 09.15 WIB')).toBeInTheDocument()
     expect(screen.queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
