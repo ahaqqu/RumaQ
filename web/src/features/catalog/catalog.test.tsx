@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -12,7 +12,9 @@ import {
   OFFER_MEMBER_DUAL,
   OFFER_SANIA,
   getCatalogFixture,
+  type PublicHomeDto,
 } from '../../fixtures/catalog-fixtures'
+import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { accountMeQueryKey } from '../../lib/account-queries'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
@@ -1222,5 +1224,90 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     expect(cell).toHaveAttribute('aria-pressed', 'false')
     expect(cell).not.toHaveClass('bg-berry')
     expect(cell).toHaveClass('text-ink-3/60')
+  })
+})
+
+describe('Home Diskon terbesar rail (#1002)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+  })
+
+  const smallerDiscount = makeOffer({
+    offerId: '01930000-0000-7000-8000-000000001901',
+    productId: '01930000-0000-7000-8000-000000002901',
+    product: {
+      id: '01930000-0000-7000-8000-000000002901',
+      name: 'Bubuk Cuci Tahan Lama',
+      brand: 'Rinso',
+      sizeLabel: '770 g',
+      packLabel: null,
+      variant: null,
+      categorySlug: 'deterjen',
+      image: null,
+    },
+    prices: [{ basis: 'shelf', amount: '15000' }],
+    referenceAmount: '20000', // 25%
+  })
+  const biggerDiscount = makeOffer({
+    offerId: '01930000-0000-7000-8000-000000001902',
+    productId: '01930000-0000-7000-8000-000000002902',
+    product: {
+      id: '01930000-0000-7000-8000-000000002902',
+      name: 'Minyak Kelapa Murni',
+      brand: 'Sania',
+      sizeLabel: '1 L',
+      packLabel: null,
+      variant: null,
+      categorySlug: 'minyak-goreng',
+      image: null,
+    },
+    prices: [{ basis: 'shelf', amount: '10000' }],
+    referenceAmount: '20000', // 50%
+  })
+
+  function seededHome(overrides: Partial<PublicHomeDto>) {
+    const base = getCatalogFixture('one').homeByRegion[FIXTURE_REGION_JKT_ID]
+    return { ...base, ...overrides }
+  }
+
+  it('renders topDiscount in the returned order under the Diskon terbesar heading, with no Top N meta', async () => {
+    // The server order deliberately puts the SMALLER discount first: a
+    // client-side re-sort would flip the rail.
+    const home = seededHome({ topDiscount: [smallerDiscount, biggerDiscount] })
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
+        qc.setQueryData(publicHomeQueryKey(null, undefined), home)
+      },
+    })
+
+    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const railSection = railHeading.closest('section') as HTMLElement
+    const brands = within(railSection).getAllByText(/^(Rinso|Sania)$/)
+    expect(brands.map((el) => el.textContent)).toEqual(['Rinso', 'Sania'])
+    // The static Top N meta is gone for good.
+    expect(screen.queryByText(/Top \d/)).not.toBeInTheDocument()
+  })
+
+  it('hides the rail section entirely when topDiscount is empty', async () => {
+    const home = seededHome({
+      topDiscount: [],
+      endingSoon: [smallerDiscount],
+      newlyApproved: [smallerDiscount],
+    })
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
+        qc.setQueryData(publicHomeQueryKey(null, undefined), home)
+      },
+    })
+
+    // Other sections still render…
+    expect(await screen.findByRole('heading', { name: 'Baru Diverifikasi' })).toBeInTheDocument()
+    // …but no rail heading, and no rail section container at all.
+    expect(screen.queryByRole('heading', { name: 'Diskon terbesar' })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-labelledby="home-top-promos-heading"]')).toBeNull()
   })
 })

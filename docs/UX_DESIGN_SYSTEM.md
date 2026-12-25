@@ -122,7 +122,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 1. **Top Bar** (brand only, §4.1)
 2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`)
 3. **Compact Summary** (`--dark`, one anchor, no CTA row duplicating tabs): verified promo count, scope/region, validity + last check (`Diperiksa 21 Des, 20.29 WIB`), and the date trigger. At most one contextual CTA (e.g. `Belanja (2)` when the list has items). No aggregate savings figure.
-4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount `> 0`, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists.
+4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount `> 0`, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists. The row is composed on the server from every current offer in scope, not from the other Home sections; it is shorter than eight when fewer offers qualify and is never padded.
 5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home).
 6. **`Brosur aktif`** — full-width campaign card (single column when only one is active).
 
