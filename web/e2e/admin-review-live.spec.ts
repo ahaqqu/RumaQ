@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { gotoWithLocale } from './helpers'
+import { gotoWithLocale, seedSignedInHint } from './helpers'
 
 const REV_ID = '01930000-0000-7000-8000-000000008001'
 const TASK_EXT_ID = '01930000-0000-7000-8000-000000008101'
@@ -22,6 +22,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
+    await seedSignedInHint(page)
 
     await page.route('**/account/me', async (route) => {
       await route.fulfill({
@@ -470,6 +471,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     const IMG_E2E_2 = '01930000-0000-7000-8000-000000009402'
 
     await page.setViewportSize({ width: 1280, height: 800 })
+    await seedSignedInHint(page)
 
     await page.route('**/account/me', async (route) => {
       await route.fulfill({
