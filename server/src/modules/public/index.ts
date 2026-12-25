@@ -9,8 +9,10 @@ import {
   getPublicMeta,
   getPublicProductById,
   InvalidCursorError,
+  purgePublicSearchTerms,
   queryPublicCampaigns,
   queryPublicOffers,
+  recordPublicSearchTerm,
   type PublicationSql,
 } from '../../core/publication'
 import {
@@ -21,6 +23,7 @@ import {
 } from '../../core/reports'
 import type { ReadinessReport } from '../../platform/db/migrate'
 import { noStoreJson } from '../../platform/http'
+import { noopLogger, type Logger } from '../../platform/log'
 import { respondCachedJson } from './cache'
 import {
   badRequestErrorSchema,
@@ -107,14 +110,48 @@ function requireSql(sql: PublicationSql | undefined): PublicationSql {
   return sql
 }
 
+const PUBLIC_SEARCH_TERM_RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000
+let lastPublicSearchTermRetentionAt: number | null = null
+
+function maybeRunPublicSearchTermRetention(sql: PublicationSql, log: Logger): void {
+  const now = Date.now()
+  if (
+    lastPublicSearchTermRetentionAt !== null &&
+    now - lastPublicSearchTermRetentionAt < PUBLIC_SEARCH_TERM_RETENTION_INTERVAL_MS
+  ) {
+    return
+  }
+  lastPublicSearchTermRetentionAt = now
+  void purgePublicSearchTerms(sql).catch((error: unknown) => {
+    log.warn('public search term retention failed', { error })
+  })
+}
+
+// Best effort, outside the response path: the write is detached, its errors
+// are caught and logged at warning level, and it never changes the response,
+// its status, or its timing (#1011 decision 5). The raw term is never logged.
+function recordPublicSearchTermBestEffort(
+  sql: PublicationSql,
+  rawTerm: string,
+  resultCount: number,
+  log: Logger
+): void {
+  void recordPublicSearchTerm(sql, { q: rawTerm, resultCount }).catch((error: unknown) => {
+    log.warn('public search term recording failed', { error })
+  })
+  maybeRunPublicSearchTermRetention(sql, log)
+}
+
 export function publicRoutes({
   ready,
   sql,
   publicEvidenceBaseUrl,
+  log = noopLogger,
 }: {
   ready: () => Promise<ReadinessReport>
   sql?: PublicationSql
   publicEvidenceBaseUrl?: string
+  log?: Logger
 }): Hono {
   const app = new Hono()
 
@@ -275,7 +312,8 @@ export function publicRoutes({
     async (c) => {
       const query = c.req.valid('query')
       try {
-        const envelope = await queryPublicOffers(requireSql(sql), {
+        const db = requireSql(sql)
+        const envelope = await queryPublicOffers(db, {
           regionId: query.regionId,
           storeSourceId: query.storeSourceId,
           campaignId: query.campaignId,
@@ -288,6 +326,14 @@ export function publicRoutes({
           cursor: query.cursor,
           publicEvidenceBaseUrl,
         })
+        if (query.q !== undefined) {
+          recordPublicSearchTermBestEffort(
+            db,
+            query.q,
+            envelope.data.meta.totalVerifiedInScope,
+            log
+          )
+        }
         return respondCachedJson(c, envelope)
       } catch (error) {
         if (error instanceof InvalidCursorError) {

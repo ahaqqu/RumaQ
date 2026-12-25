@@ -114,3 +114,11 @@ export type {
   ResolvedPublicProductState,
   KeywordMatchSummary,
 } from './public-types'
+export {
+  PUBLIC_SEARCH_TERM_MAX_LENGTH,
+  PUBLIC_SEARCH_TERM_RETENTION_DAYS,
+  normalizePublicSearchTerm,
+  isRecordablePublicSearchTerm,
+  recordPublicSearchTerm,
+  purgePublicSearchTerms,
+} from './repository'

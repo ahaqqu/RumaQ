@@ -73,7 +73,7 @@ export function buildWebApiApp({
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
   app.use(sameOriginMutations({ publicOrigin: normalizedPublicOrigin }))
-  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
+  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl, log }))
   app.route(
     '/',
     accountRoutes({

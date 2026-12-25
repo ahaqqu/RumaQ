@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import {
@@ -42,6 +42,11 @@ import type { ProviderPort } from '../../platform/auth'
 import { createLogger } from '../../platform/log'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
+import {
+  normalizePublicSearchTerm,
+  purgePublicSearchTerms,
+  recordPublicSearchTerm,
+} from '../../core/publication'
 import { computePublicCacheControl, etagMatches } from './cache'
 
 const stubProvider: ProviderPort = {
@@ -1246,5 +1251,261 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
         )
       ).status
     ).toBe(400)
+  })
+})
+
+describePg('public search-term recording (#1011)', () => {
+  let fake: FakeS3
+  let storage: StoragePort
+
+  beforeAll(async () => {
+    fake = await startFakeS3()
+    const config: R2StorageConfig = {
+      endpoint: fake.url,
+      publicBucket: 'evidence-public-test',
+      privateBucket: 'evidence-private-test',
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+    }
+    storage = createR2Storage(createR2Client(config), config)
+  })
+
+  afterAll(() => fake.stop())
+
+  beforeEach(async () => {
+    await pgDb().app`delete from app.public_search_term_daily`
+  })
+
+  type TermRow = {
+    term: string
+    day: string
+    searches: number
+    zero_result_searches: number
+    last_result_count: number
+  }
+
+  async function readTermRows(term?: string): Promise<TermRow[]> {
+    const db = pgDb()
+    const rows =
+      term === undefined
+        ? await db.readonly`
+            select term, day::text as day, searches, zero_result_searches, last_result_count
+            from app.public_search_term_daily
+            order by day asc, term asc`
+        : await db.readonly`
+            select term, day::text as day, searches, zero_result_searches, last_result_count
+            from app.public_search_term_daily
+            where term = ${term}
+            order by day asc`
+    return rows.map((raw) => {
+      const r = raw as TermRow
+      return {
+        term: r.term,
+        day: r.day,
+        searches: Number(r.searches),
+        zero_result_searches: Number(r.zero_result_searches),
+        last_result_count: Number(r.last_result_count),
+      }
+    })
+  }
+
+  async function waitFor<T>(
+    read: () => Promise<T | null | undefined>,
+    timeoutMs = 3000
+  ): Promise<T> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const value = await read()
+      if (value !== null && value !== undefined) return value
+      if (Date.now() > deadline) {
+        throw new Error('timed out waiting for public search-term row')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
+
+  test('a search with q records the normalised term and result count, and repeats aggregate into one row', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const src = await makeSource(db)
+    const prod = await makeProduct(db, { name: 'Sampo Botol', brand: 'RumaQ' })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: prod.productId,
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+      offerSeed: 301,
+    })
+
+    const first = await app.request(
+      'http://rumaq.test/api/v1/offers?q=%20%20SAMPO%20%20&asOf=2026-12-03'
+    )
+    expect(first.status).toBe(200)
+    const firstBody = (await first.json()) as { meta: { totalVerifiedInScope: number } }
+    expect(firstBody.meta.totalVerifiedInScope).toBe(1)
+
+    const created = await waitFor(async () => {
+      const rows = await readTermRows('sampo')
+      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
+    })
+    expect(created.term).toBe('sampo')
+    expect(created.last_result_count).toBe(1)
+    expect(created.zero_result_searches).toBe(0)
+
+    const second = await app.request('http://rumaq.test/api/v1/offers?q=sampo&asOf=2026-12-03')
+    expect(second.status).toBe(200)
+    const updated = await waitFor(async () => {
+      const rows = await readTermRows('sampo')
+      return rows[0] !== undefined && rows[0].searches === 2 ? rows[0] : null
+    })
+    expect(updated.last_result_count).toBe(1)
+    expect(updated.zero_result_searches).toBe(0)
+    expect(await readTermRows('sampo')).toHaveLength(1)
+  })
+
+  test('a zero-result search raises zero_result_searches', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const res = await app.request('http://rumaq.test/api/v1/offers?q=zzzznotfound&asOf=2026-12-03')
+    expect(res.status).toBe(200)
+    const row = await waitFor(async () => {
+      const rows = await readTermRows('zzzznotfound')
+      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
+    })
+    expect(row.zero_result_searches).toBe(1)
+    expect(row.last_result_count).toBe(0)
+  })
+
+  test('normalisation is NFKC, lowercase, whitespace-collapsed, trimmed and cut at 80 characters', () => {
+    expect(normalizePublicSearchTerm('  ＳＡＭＰＯ\t  Botol  ')).toBe('sampo botol')
+    expect(normalizePublicSearchTerm('e\u0301')).toBe('é')
+    expect(normalizePublicSearchTerm('a'.repeat(90))).toBe('a'.repeat(80))
+    expect(normalizePublicSearchTerm(`${'a'.repeat(79)} b`)).toBe('a'.repeat(79))
+  })
+
+  test('each exclusion guard records nothing and the allowed boundaries record', async () => {
+    const db = pgDb()
+    const guarded = [
+      '',
+      '   \t  ',
+      'satu dua tiga empat',
+      '123456',
+      'user@example.com',
+      'kode1234567890',
+    ]
+    for (const q of guarded) {
+      expect(await recordPublicSearchTerm(db.app, { q, resultCount: 0 })).toBe(false)
+    }
+    expect(await readTermRows()).toHaveLength(0)
+
+    expect(await recordPublicSearchTerm(db.app, { q: 'satu dua tiga', resultCount: 0 })).toBe(true)
+    expect(await recordPublicSearchTerm(db.app, { q: 'kode123456789', resultCount: 0 })).toBe(true)
+    const rows = await readTermRows()
+    expect(rows.map((row) => row.term).sort()).toEqual(['kode123456789', 'satu dua tiga'])
+  })
+
+  test('the search-term table has exactly the five listed columns and a (term, day) primary key', async () => {
+    const db = pgDb()
+    const columns = await db.migrator`
+      select column_name
+      from information_schema.columns
+      where table_schema = 'app' and table_name = 'public_search_term_daily'
+      order by ordinal_position`
+    expect(columns.map((row) => (row as { column_name: string }).column_name)).toEqual([
+      'term',
+      'day',
+      'searches',
+      'zero_result_searches',
+      'last_result_count',
+    ])
+    const pk = await db.migrator`
+      select a.attname as name
+      from pg_constraint c
+      join unnest(c.conkey) with ordinality as k(attnum, ord) on true
+      join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+      where c.conrelid = 'app.public_search_term_daily'::regclass and c.contype = 'p'
+      order by k.ord`
+    expect(pk.map((row) => (row as { name: string }).name)).toEqual(['term', 'day'])
+  })
+
+  test('recording runs on an ETag 304 hit too', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const url = 'http://rumaq.test/api/v1/offers?q=etagsearch&asOf=2026-12-03'
+    const first = await app.request(url)
+    expect(first.status).toBe(200)
+    const etag = first.headers.get('etag')
+    expect(etag).toBeTruthy()
+    await waitFor(async () => {
+      const rows = await readTermRows('etagsearch')
+      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
+    })
+    const second = await app.request(url, {
+      headers: { 'if-none-match': etag as string },
+    })
+    expect(second.status).toBe(304)
+    const updated = await waitFor(async () => {
+      const rows = await readTermRows('etagsearch')
+      return rows[0] !== undefined && rows[0].searches === 2 ? rows[0] : null
+    })
+    expect(updated.zero_result_searches).toBe(2)
+    expect(updated.last_result_count).toBe(0)
+  })
+
+  test('a recorder that throws leaves the response identical and logs a warning', async () => {
+    const db = pgDb()
+    const logLines: string[] = []
+    const failingLog = createLogger({
+      level: 'warn',
+      service: 'public-search-term-test',
+      write: (line) => logLines.push(line),
+    })
+    const workingApp = makeApp(db)
+    const failingApp = buildWebApiApp({
+      log: failingLog,
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+    const url = 'http://rumaq.test/api/v1/offers?q=rahasia&asOf=2026-12-03'
+
+    const baseline = await workingApp.request(url)
+    expect(baseline.status).toBe(200)
+    const baselineBody: unknown = await baseline.json()
+    const baselineEtag = baseline.headers.get('etag')
+    const baselineCache = baseline.headers.get('cache-control')
+
+    await db.migrator`revoke insert, update on app.public_search_term_daily from rumaq_app`
+    try {
+      const failing = await failingApp.request(url)
+      expect(failing.status).toBe(baseline.status)
+      expect(await failing.json()).toEqual(baselineBody)
+      expect(failing.headers.get('etag')).toBe(baselineEtag)
+      expect(failing.headers.get('cache-control')).toBe(baselineCache)
+
+      const line = await waitFor(async () => (logLines.length > 0 ? logLines[0] : null))
+      const parsed = JSON.parse(line) as { level: string; msg: string }
+      expect(parsed.level).toBe('warn')
+      expect(parsed.msg).toBe('public search term recording failed')
+      expect(logLines.join('\n')).not.toContain('rahasia')
+    } finally {
+      await db.migrator`
+        grant select, insert, update, delete on app.public_search_term_daily to rumaq_app`
+    }
+  })
+
+  test('retention deletes rows older than 400 days and keeps newer ones', async () => {
+    const db = pgDb()
+    await db.app`
+      insert into app.public_search_term_daily
+        (term, day, searches, zero_result_searches, last_result_count)
+      values
+        ('lama sekali', current_date - 401, 3, 1, 2),
+        ('batas', current_date - 400, 1, 0, 1),
+        ('baru', current_date - 399, 1, 0, 1)`
+    expect(await purgePublicSearchTerms(db.app)).toBe(1)
+    expect((await readTermRows()).map((row) => row.term)).toEqual(['batas', 'baru'])
   })
 })
