@@ -23,6 +23,7 @@ import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
   publicCampaignQueryKey,
+  publicCampaignsQueryKey,
   publicHomeQueryKey,
   publicMetaQueryKey,
   publicProductQueryKey,
@@ -270,6 +271,61 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('Katalog Mingguan Jawa Timur')).toBeInTheDocument()
     expect(screen.queryByText('Katalog Mingguan Superindo')).not.toBeInTheDocument()
     sbyRender.unmount()
+  })
+
+  it('names the store short name and region once in the campaign header and card (#1068)', async () => {
+    const base = getCatalogFixture('partial-total')
+    const verboseStore = 'Superindo (Jabodetabek-Palembang)'
+    const detail = {
+      ...base.campaignDetail,
+      campaign: {
+        ...base.campaignDetail.campaign,
+        storeName: verboseStore,
+        retailerName: 'Superindo',
+      },
+    }
+    const campaignId = detail.campaign.campaignId
+
+    for (const locale of ['id', 'en'] as const) {
+      const renderResult = await renderCatalogRoute(
+        `/campaigns/${campaignId}?fixture=partial-total`,
+        {
+          locale,
+          regionId: FIXTURE_REGION_JKT_ID,
+          seedQueryClient: (qc) => {
+            qc.setQueryData(publicMetaQueryKey(), base.meta)
+            qc.setQueryData(publicCampaignQueryKey(campaignId, FIXTURE_REGION_JKT_ID), detail)
+          },
+        }
+      )
+      const header = (
+        await screen.findByRole('heading', { level: 1, name: detail.campaign.title })
+      ).closest('header') as HTMLElement
+      expect(within(header).getAllByText('Superindo')).toHaveLength(1)
+      expect(within(header).getAllByText(/Jabodetabek-Palembang/)).toHaveLength(1)
+      expect(within(header).queryByText(verboseStore)).not.toBeInTheDocument()
+      renderResult.unmount()
+    }
+
+    const one = getCatalogFixture('one')
+    const verboseCampaign = {
+      ...one.campaigns.items[0]!,
+      storeName: verboseStore,
+      retailerName: 'Superindo',
+    }
+    const campaignsRender = await renderCatalogRoute('/campaigns', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), one.meta)
+        qc.setQueryData(publicCampaignsQueryKey({ status: 'all' }), {
+          ...one.campaigns,
+          items: [verboseCampaign],
+        })
+      },
+    })
+    const card = await screen.findByRole('link', { name: /Katalog Mingguan Superindo/ })
+    expect(within(card).getByText('Superindo')).toBeInTheDocument()
+    expect(within(card).queryByText(verboseStore)).not.toBeInTheDocument()
+    campaignsRender.unmount()
   })
 
   it('renders /campaigns/:id upcoming/expired/stale/missing-image/withdrawn states and 404 screen', async () => {
@@ -1245,6 +1301,20 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     await renderCatalogRoute('/promos?fixture=one&date=2026-12-01&q=zzz')
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz/)).toBeInTheDocument()
     expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
+  })
+
+  it('shows the last-checked line in the /promos no-result panel in id and en (#1069)', async () => {
+    const idRender = await renderCatalogRoute('/promos?fixture=one&q=zzzzqqq')
+    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzzzqqq"/)).toBeInTheDocument()
+    expect(screen.getByText('Terakhir diperiksa 1 Des 2026, 09.15 WIB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
+    idRender.unmount()
+
+    const enRender = await renderCatalogRoute('/promos?fixture=one&q=zzzzqqq', { locale: 'en' })
+    expect(await screen.findByText(/No promos match "zzzzqqq"/)).toBeInTheDocument()
+    expect(screen.getByText('Last checked 1 Dec 2026, 09:15 WIB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset filters' })).toBeInTheDocument()
+    enRender.unmount()
   })
 
   it('picker disables days outside the promo window, marks today, and has no range presets', () => {

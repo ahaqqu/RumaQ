@@ -316,6 +316,42 @@ describe('shared UI primitives', () => {
     expect(screen.getByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
   })
 
+  it('shows the last-checked line in the no-filter-result state only when present (#1069)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const onReset = vi.fn()
+    const onSelectSuggestion = vi.fn()
+    const baseProps = {
+      state: 'no-filter-result' as const,
+      query: 'zzz',
+      note: 'Belum ada promo untuk tanggal ini.',
+      suggestions: [{ term: 'susu', count: 4 }],
+      onSelectSuggestion,
+      onResetFilters: onReset,
+    }
+    const { rerender } = render(
+      <Wrapper>
+        <StatePanel {...baseProps} />
+      </Wrapper>
+    )
+    expect(screen.getByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
+    expect(screen.getByText('Belum ada promo untuk tanggal ini.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /susu/ })).toHaveClass('min-h-[44px]')
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
+    expect(screen.queryByText(/Terakhir diperiksa/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Belum ada pemeriksaan selesai/)).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <StatePanel {...baseProps} lastCheckedAt="2026-12-01T02:15:00.000Z" />
+      </Wrapper>
+    )
+    const lastChecked = screen.getByText('Terakhir diperiksa 1 Des 2026, 09.15 WIB')
+    expect(lastChecked).toHaveClass('text-xs', 'font-semibold', 'text-ink-3')
+    expect(screen.getByText('Belum ada promo untuk tanggal ini.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /susu/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
+  })
+
   it('ModalDialog traps dialog semantics, closes on Escape, and restores trigger focus', () => {
     function DialogHarness() {
       const [open, setOpen] = useState(false)

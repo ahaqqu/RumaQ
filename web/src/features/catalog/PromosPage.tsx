@@ -316,6 +316,7 @@ export function PromosPage({ search }: PromosPageProps) {
               state="no-filter-result"
               query={activeFilterSummary}
               note={dateNoResultNote}
+              lastCheckedAt={lastCheckedAt}
               suggestions={suggestions}
               onSelectSuggestion={(term) => updateSearch({ q: term, sort: undefined })}
               onResetFilters={handleResetFilters}

@@ -121,7 +121,7 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
           <StoreBadge
             retailerSlug={campaign.retailerSlug}
             retailerName={campaign.retailerName}
-            label={campaign.storeName}
+            label={campaign.retailerName}
           />
           <span className="inline-flex items-center gap-1 font-bold text-berry-deep">
             <span>{copy.campaignsViewDetail}</span>

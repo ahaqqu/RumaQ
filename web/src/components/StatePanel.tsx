@@ -157,6 +157,13 @@ export function StatePanel({
         </p>
         {note ? <p className="mt-1 max-w-md text-sm text-ink-2">{note}</p> : null}
         {scopeLabel ? <p className="mt-1 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}
+        {lastCheckedAt ? (
+          <p className="mt-1 text-xs font-semibold text-ink-3">
+            {t('truth.lastChecked', {
+              checkedAt: formatWibDateTime(lastCheckedAt, locale),
+            })}
+          </p>
+        ) : null}
         {suggestions && suggestions.length > 0 && onSelectSuggestion ? (
           <div
             role="group"
