@@ -688,6 +688,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists all registered store sources with run mode, visibility, certification state, optimistic version, and latest certification record. */
+        get: operations["getApiAdminSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sources/{storeSourceId}/certify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified). */
+        post: operations["postApiAdminSourcesByStoreSourceIdCertify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sources/{storeSourceId}/run-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed). */
+        post: operations["postApiAdminSourcesByStoreSourceIdRunMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sources/{storeSourceId}/visibility": {
         parameters: {
             query?: never;
@@ -6377,6 +6428,320 @@ export interface operations {
                 };
             };
             /** @description Version conflict, batch not approved, manifest mismatch, or precondition failed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Store sources list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: {
+                            id: string;
+                            storeCode: string;
+                            name: string;
+                            pluginSlug: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            regionId: string | null;
+                            regionCode: string | null;
+                            regionName: string | null;
+                            /** @enum {string} */
+                            runMode: "disabled" | "manual_only" | "scheduled" | "suspended";
+                            /** @enum {string} */
+                            publicVisibility: "public" | "hidden";
+                            /** @enum {string} */
+                            certificationState: "uncertified" | "certified" | "recertification_required";
+                            runnable: boolean;
+                            version: number;
+                            latestCertification: {
+                                id: string;
+                                certifiedBy: string;
+                                scope: string;
+                                createdAt: string;
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminSourcesByStoreSourceIdCertify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeSourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    scope: string;
+                    expectedVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Store source certified. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        storeSourceId: string;
+                        /** @enum {string} */
+                        certificationState: "uncertified" | "certified" | "recertification_required";
+                        version: number;
+                        certification: {
+                            id: string;
+                            certifiedBy: string;
+                            scope: string;
+                            createdAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid storeSourceId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Store source not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminSourcesByStoreSourceIdRunMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeSourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    runMode: "disabled" | "manual_only" | "scheduled" | "suspended";
+                    expectedVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Store source run mode updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        storeSourceId: string;
+                        /** @enum {string} */
+                        runMode: "disabled" | "manual_only" | "scheduled" | "suspended";
+                        version: number;
+                    };
+                };
+            };
+            /** @description Invalid storeSourceId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Store source not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic version conflict or source not certified for scheduled. */
             409: {
                 headers: {
                     [name: string]: unknown;

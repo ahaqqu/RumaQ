@@ -1,15 +1,22 @@
+import { newId } from '../../domain'
 import { withTenant, type TenantActor } from '../../platform/db'
 import { insertAuditEvent } from '../audit'
 import {
   findStoreSourceByCode,
   getStoreSource,
+  insertStoreCertification,
+  listStoreSources,
+  updateStoreSourceCertificationState,
   updateStoreSourceRunMode,
   updateStoreSourceVisibility,
+  type CertificationState,
   type SourceRunMode,
   type SourcesSql,
   type SourcesSqlOrTx,
   type SourceVisibility,
+  type StoreCertificationRecord,
   type StoreSourceRecord,
+  type StoreSourceWithCertificationRecord,
 } from './repository'
 
 export class SourceRegistryNotFoundError extends Error {
@@ -47,8 +54,20 @@ export interface StoreSourceDetails extends StoreSourceRecord {
   runnable: boolean
 }
 
+export interface StoreSourceListItem extends StoreSourceWithCertificationRecord {
+  runnable: boolean
+}
+
 export function isSourceRunnable(runMode: SourceRunMode): boolean {
   return runMode === 'manual_only' || runMode === 'scheduled'
+}
+
+export async function listSources(sql: SourcesSqlOrTx): Promise<StoreSourceListItem[]> {
+  const sources = await listStoreSources(sql)
+  return sources.map((source) => ({
+    ...source,
+    runnable: isSourceRunnable(source.runMode),
+  }))
 }
 
 export async function getStoreSourceByCode(
@@ -62,6 +81,69 @@ export async function getStoreSourceByCode(
   return {
     ...source,
     runnable: isSourceRunnable(source.runMode),
+  }
+}
+
+// Appends a signed certification record to app.store_certifications, projects
+// certification_state = 'certified' on app.store_sources (optimistic lock via
+// expectedVersion), and writes private.audit_events action 'source.certified'
+// inside the same transaction.
+export async function certifySource(
+  sql: SourcesSql,
+  input: {
+    storeSourceId: string
+    scope: string
+    expectedVersion: number
+    actor: SourceActor
+  }
+): Promise<{
+  storeSourceId: string
+  certificationState: CertificationState
+  version: number
+  certification: StoreCertificationRecord
+}> {
+  let nextVersion = 0
+  let certification: StoreCertificationRecord | null = null
+  await sql.begin(async (tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const prior = await getStoreSource(tx2, input.storeSourceId)
+      if (prior === null) {
+        throw new SourceRegistryNotFoundError(input.storeSourceId)
+      }
+      const ok = await updateStoreSourceCertificationState(tx2, {
+        storeSourceId: input.storeSourceId,
+        to: 'certified',
+        expectedVersion: input.expectedVersion,
+      })
+      if (!ok) {
+        throw new ConcurrentSourceChangeError(input.storeSourceId)
+      }
+      nextVersion = prior.version + 1
+      certification = await insertStoreCertification(tx2, {
+        id: newId(),
+        storeSourceId: input.storeSourceId,
+        certifiedBy: input.actor.userId,
+        scope: input.scope,
+      })
+      await insertAuditEvent(tx2, {
+        action: 'source.certified',
+        subjectType: 'store_source',
+        subjectId: input.storeSourceId,
+        before: { certificationState: prior.certificationState },
+        after: {
+          certificationState: 'certified',
+          certificationId: certification.id,
+          scope: certification.scope,
+        },
+        requestId: input.actor.requestId,
+      })
+    })
+  )
+  return {
+    storeSourceId: input.storeSourceId,
+    certificationState: 'certified',
+    version: nextVersion,
+    certification: certification!,
   }
 }
 
@@ -105,13 +187,10 @@ export async function setSourceVisibility(
   return { publicVisibility: input.to, version: nextVersion }
 }
 
-// The run-mode change writes its source_state_events row (the trigger) and
-// no audit row — there is no generic audit bus (plan Decided reading 8).
-// The §5.1 certification gate: only a certified source may enter
-// `scheduled` (the certification writer stays Phase 5 — until then no
-// source can go scheduled, which is the honest default). A missing source
-// skips the gate: the versioned update below fails it as a concurrent
-// change, exactly as before.
+// The run-mode change writes its source_state_events row (via trigger) and a
+// matching private.audit_events row ('source.run_mode_changed') in the same
+// transaction. The §5.1 certification gate: only a certified source may enter
+// `scheduled`. Switching away from `scheduled` (a kill switch) is never gated.
 export async function setRunMode(
   sql: SourcesSql,
   input: {
@@ -120,19 +199,31 @@ export async function setRunMode(
     expectedVersion: number
     actor: SourceActor
   }
-): Promise<void> {
+): Promise<{ runMode: SourceRunMode; version: number }> {
+  let nextVersion = 0
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      if (input.to === 'scheduled') {
-        const prior = await getStoreSource(tx2, input.storeSourceId)
-        if (prior !== null && prior.certificationState !== 'certified') {
-          throw new SourceNotCertifiedError(input.storeSourceId, prior.certificationState)
-        }
+      const prior = await getStoreSource(tx2, input.storeSourceId)
+      if (prior === null) {
+        throw new SourceRegistryNotFoundError(input.storeSourceId)
+      }
+      if (input.to === 'scheduled' && prior.certificationState !== 'certified') {
+        throw new SourceNotCertifiedError(input.storeSourceId, prior.certificationState)
       }
       const ok = await updateStoreSourceRunMode(tx2, input)
       if (!ok) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
+      nextVersion = prior.version + 1
+      await insertAuditEvent(tx2, {
+        action: 'source.run_mode_changed',
+        subjectType: 'store_source',
+        subjectId: input.storeSourceId,
+        before: { runMode: prior.runMode },
+        after: { runMode: input.to },
+        requestId: input.actor.requestId,
+      })
     })
   )
+  return { runMode: input.to, version: nextVersion }
 }

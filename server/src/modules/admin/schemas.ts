@@ -2,6 +2,9 @@ import * as v from 'valibot'
 import {
   canonicalPackLabelSchema,
   categoryInputModalitySchema,
+  sourceCertificationStateSchema,
+  sourceModeSchema,
+  sourceVisibilitySchema,
   suggestedSplitSkuSchema,
 } from '../../contract'
 import { isStrictIsoDate } from '../../core/publication'
@@ -314,7 +317,22 @@ export const commitPublicationBatchBodySchema = v.strictObject({
 })
 
 export const sourceVisibilityBodySchema = v.strictObject({
-  publicVisibility: v.picklist(['public', 'hidden']),
+  publicVisibility: sourceVisibilitySchema,
+  expectedVersion: positiveIntVersionSchema,
+})
+
+export const sourceCertifyBodySchema = v.strictObject({
+  scope: v.pipe(
+    v.string(),
+    v.trim(),
+    v.minLength(1, 'scope must not be empty'),
+    v.maxLength(500, 'scope must be at most 500 characters')
+  ),
+  expectedVersion: positiveIntVersionSchema,
+})
+
+export const sourceRunModeBodySchema = v.strictObject({
+  runMode: sourceModeSchema,
   expectedVersion: positiveIntVersionSchema,
 })
 
@@ -818,7 +836,50 @@ export const commitPublicationBatchResponseSchema = v.object({
 
 export const sourceVisibilityResponseSchema = v.object({
   storeSourceId: v.string(),
-  publicVisibility: v.picklist(['public', 'hidden']),
+  publicVisibility: sourceVisibilitySchema,
+  version: v.number(),
+})
+
+export const storeCertificationSummarySchema = v.object({
+  id: v.string(),
+  certifiedBy: v.string(),
+  scope: v.string(),
+  createdAt: v.string(),
+})
+
+export const adminStoreSourceSchema = v.object({
+  id: v.string(),
+  storeCode: v.string(),
+  name: v.string(),
+  pluginSlug: v.string(),
+  retailerId: v.string(),
+  retailerSlug: v.string(),
+  retailerName: v.string(),
+  regionId: v.nullable(v.string()),
+  regionCode: v.nullable(v.string()),
+  regionName: v.nullable(v.string()),
+  runMode: sourceModeSchema,
+  publicVisibility: sourceVisibilitySchema,
+  certificationState: sourceCertificationStateSchema,
+  runnable: v.boolean(),
+  version: v.number(),
+  latestCertification: v.nullable(storeCertificationSummarySchema),
+})
+
+export const adminSourcesResponseSchema = v.object({
+  sources: v.array(adminStoreSourceSchema),
+})
+
+export const sourceCertifyResponseSchema = v.object({
+  storeSourceId: v.string(),
+  certificationState: sourceCertificationStateSchema,
+  version: v.number(),
+  certification: storeCertificationSummarySchema,
+})
+
+export const sourceRunModeResponseSchema = v.object({
+  storeSourceId: v.string(),
+  runMode: sourceModeSchema,
   version: v.number(),
 })
 

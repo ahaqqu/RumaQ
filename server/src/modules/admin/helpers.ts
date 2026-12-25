@@ -54,7 +54,11 @@ import {
   TaskVersionConflictError,
   type ReviewActor,
 } from '../../core/review'
-import { ConcurrentSourceChangeError, SourceRegistryNotFoundError } from '../../core/sources'
+import {
+  ConcurrentSourceChangeError,
+  SourceNotCertifiedError,
+  SourceRegistryNotFoundError,
+} from '../../core/sources'
 import { noStoreJson, type ServeBindings } from '../../platform/http'
 import { adminErrorSchema } from './schemas'
 
@@ -170,7 +174,8 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof ProductNotResolvedError ||
     error instanceof AliasConflictError ||
     error instanceof ImageCandidateAlreadyDecidedError ||
-    error instanceof IllegalOfferTransitionError
+    error instanceof IllegalOfferTransitionError ||
+    error instanceof SourceNotCertifiedError
   ) {
     return noStoreJson(c, { error: 'conflict', message: error.message }, 409)
   }

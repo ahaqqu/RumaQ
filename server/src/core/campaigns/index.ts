@@ -14,6 +14,7 @@ export {
   capturePage,
   captureDiscoveryPage,
   completeCampaignRevision,
+  listStoreSourceRevisions,
   CampaignRevisionNotFoundError,
   CoverageIncompleteError,
   DiscoveredTilesImmutableError,
@@ -41,6 +42,7 @@ export {
   insertCampaignRevision,
   insertCampaignPage,
   insertSourceTile,
+  listSourceRevisionSummaries,
   lockCampaignRevision,
   nextCampaignRevisionNo,
   restoreSourceTileReview,
@@ -58,5 +60,6 @@ export type {
   CampaignsSqlOrTx,
   CampaignsTx,
   CampaignValidDuring,
+  SourceRevisionSummary,
   SourceTileDetail,
 } from './repository'

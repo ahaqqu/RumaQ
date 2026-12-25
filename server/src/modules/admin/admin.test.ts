@@ -211,6 +211,9 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       { method: 'POST', path: '/api/admin/publication-batches' },
       { method: 'POST', path: `/api/admin/publication-batches/${randomUuid}/approve` },
       { method: 'POST', path: `/api/admin/publication-batches/${randomUuid}/commit` },
+      { method: 'GET', path: '/api/admin/sources' },
+      { method: 'POST', path: `/api/admin/sources/${randomUuid}/certify` },
+      { method: 'POST', path: `/api/admin/sources/${randomUuid}/run-mode` },
       { method: 'POST', path: `/api/admin/sources/${randomUuid}/visibility` },
       { method: 'POST', path: '/api/admin/review/time' },
       { method: 'GET', path: `/api/admin/campaigns/revisions/${randomUuid}/report` },
@@ -4910,5 +4913,174 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       select action from private.audit_events
       where action = 'review.task_closed_orphan_by_auto_publish'`
     expect(orphanAudits.length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('source listing, audited certification, run-mode gate (409 uncertified), and kill switch', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-sources-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+      certificationState: 'uncertified',
+    })
+
+    // 1. GET /api/admin/sources includes created source with latestCertification = null
+    const list1Res = await app.request(`${ORIGIN}/api/admin/sources`, {
+      method: 'GET',
+      headers: adminHeaders(admin.token),
+    })
+    expect(list1Res.status).toBe(200)
+    expect(list1Res.headers.get('cache-control')).toBe('no-store')
+    const list1Body = (await list1Res.json()) as {
+      sources: Array<{
+        id: string
+        storeCode: string
+        runMode: string
+        publicVisibility: string
+        certificationState: string
+        runnable: boolean
+        version: number
+        latestCertification: {
+          id: string
+          certifiedBy: string
+          scope: string
+          createdAt: string
+        } | null
+      }>
+    }
+    const found1 = list1Body.sources.find((s) => s.id === source.storeSourceId)
+    expect(found1).toBeDefined()
+    expect(found1?.runMode).toBe('manual_only')
+    expect(found1?.certificationState).toBe('uncertified')
+    expect(found1?.runnable).toBe(true)
+    expect(found1?.latestCertification).toBeNull()
+
+    // 2. Entering scheduled while uncertified -> 409 conflict
+    const uncertScheduled = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/run-mode`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ runMode: 'scheduled', expectedVersion: found1!.version }),
+      }
+    )
+    expect(uncertScheduled.status).toBe(409)
+    expect(((await uncertScheduled.json()) as { error: string }).error).toBe('conflict')
+
+    // 3. Validation errors (400) & missing source (404)
+    const badCertScope = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/certify`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ scope: '   ', expectedVersion: 1 }),
+      }
+    )
+    expect(badCertScope.status).toBe(400)
+
+    const missingCert = await app.request(`${ORIGIN}/api/admin/sources/${newId()}/certify`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ scope: 'gate-c4', expectedVersion: 1 }),
+    })
+    expect(missingCert.status).toBe(404)
+
+    const missingRunMode = await app.request(`${ORIGIN}/api/admin/sources/${newId()}/run-mode`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ runMode: 'manual_only', expectedVersion: 1 }),
+    })
+    expect(missingRunMode.status).toBe(404)
+
+    // 4. Certify succeeds (200), stale version returns 409 version_conflict
+    const certRes = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/certify`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          scope: 'superindo-gate-c4-weekly',
+          expectedVersion: found1!.version,
+        }),
+      }
+    )
+    expect(certRes.status).toBe(200)
+    const certBody = (await certRes.json()) as {
+      storeSourceId: string
+      certificationState: string
+      version: number
+      certification: { id: string; certifiedBy: string; scope: string; createdAt: string }
+    }
+    expect(certBody.certificationState).toBe('certified')
+    expect(certBody.version).toBe(found1!.version + 1)
+    expect(certBody.certification.scope).toBe('superindo-gate-c4-weekly')
+
+    const staleCert = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/certify`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ scope: 'stale-attempt', expectedVersion: found1!.version }),
+      }
+    )
+    expect(staleCert.status).toBe(409)
+    expect(((await staleCert.json()) as { error: string }).error).toBe('version_conflict')
+
+    // 5. Run mode scheduled now succeeds, then instant pause to manual_only succeeds
+    const schedRes = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/run-mode`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ runMode: 'scheduled', expectedVersion: certBody.version }),
+      }
+    )
+    expect(schedRes.status).toBe(200)
+    const schedBody = (await schedRes.json()) as {
+      storeSourceId: string
+      runMode: string
+      version: number
+    }
+    expect(schedBody).toEqual({
+      storeSourceId: source.storeSourceId,
+      runMode: 'scheduled',
+      version: certBody.version + 1,
+    })
+
+    const pauseRes = await app.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/run-mode`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ runMode: 'manual_only', expectedVersion: schedBody.version }),
+      }
+    )
+    expect(pauseRes.status).toBe(200)
+    const pauseBody = (await pauseRes.json()) as { runMode: string; version: number }
+    expect(pauseBody.runMode).toBe('manual_only')
+    expect(pauseBody.version).toBe(schedBody.version + 1)
+
+    // 6. GET /api/admin/sources reflects latest state & certification; audit rows exist
+    const list2Res = await app.request(`${ORIGIN}/api/admin/sources`, {
+      method: 'GET',
+      headers: adminHeaders(admin.token),
+    })
+    const list2Body = (await list2Res.json()) as typeof list1Body
+    const found2 = list2Body.sources.find((s) => s.id === source.storeSourceId)
+    expect(found2?.runMode).toBe('manual_only')
+    expect(found2?.certificationState).toBe('certified')
+    expect(found2?.version).toBe(pauseBody.version)
+    expect(found2?.latestCertification?.scope).toBe('superindo-gate-c4-weekly')
+
+    const auditRows = await db.app`
+      select action from private.audit_events
+      where subject_id = ${source.storeSourceId}::uuid
+        and action in ('source.certified', 'source.run_mode_changed')
+      order by recorded_at asc, id asc`
+    expect(auditRows.map((r) => String((r as { action: string }).action))).toEqual([
+      'source.certified',
+      'source.run_mode_changed',
+      'source.run_mode_changed',
+    ])
   })
 })

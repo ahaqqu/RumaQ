@@ -504,6 +504,196 @@
         ]
       }
     },
+    "/internal/v1/sources/{storeCode}/revisions": {
+      "get": {
+        "operationId": "getInternalV1SourcesByStoreCodeRevisions",
+        "description": "Read-only revision listing for a store source: latest non-failed revision (capturing or complete) per sourceCampaignRef plus any open capturing revisions created in the last 14 days (deduped), with ordered page SHA-256 hexes and extracted page numbers.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Store source revision summaries for $0 deduplication and resume.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "storeSourceId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "storeCode": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+                    },
+                    "revisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revisionId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "revisionNo": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sourceCampaignRef": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "coverageState": {
+                            "enum": [
+                              "capturing",
+                              "complete"
+                            ],
+                            "type": "string"
+                          },
+                          "discoveredPages": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "extractedPageNos": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "discoveredTiles": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pageSha256Hexes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "revisionId",
+                          "revisionNo",
+                          "sourceCampaignRef",
+                          "coverageState",
+                          "discoveredPages",
+                          "extractedPageNos",
+                          "discoveredTiles",
+                          "pageSha256Hexes",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "storeSourceId",
+                    "storeCode",
+                    "revisions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid storeCode path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No store source is registered with that storeCode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "storeCode",
+            "required": true
+          }
+        ]
+      }
+    },
     "/internal/v1/runs/{runId}/events": {
       "post": {
         "operationId": "postInternalV1RunsByRunIdEvents",

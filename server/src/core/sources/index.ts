@@ -4,21 +4,26 @@
 // publication commit composes lives in core/publication (the pointer is
 // publication's table).
 export {
+  certifySource,
   getStoreSourceByCode,
   isSourceRunnable,
+  listSources,
   setSourceVisibility,
   setRunMode,
   ConcurrentSourceChangeError,
   SourceNotCertifiedError,
   SourceRegistryNotFoundError,
 } from './service'
-export type { SourceActor, StoreSourceDetails } from './service'
+export type { SourceActor, StoreSourceDetails, StoreSourceListItem } from './service'
 export {
   findStoreSourceByCode,
   insertRetailer,
   insertRetailerRegion,
+  insertStoreCertification,
   insertStoreSource,
   getStoreSource,
+  listStoreSources,
+  updateStoreSourceCertificationState,
   updateStoreSourceVisibility,
   updateStoreSourceRunMode,
   listSourceStateEvents,
@@ -31,6 +36,8 @@ export type {
   SourceRunMode,
   CertificationState,
   SourceStateEventRow,
+  StoreCertificationRecord,
   StoreSourceRecord,
   StoreSourceState,
+  StoreSourceWithCertificationRecord,
 } from './repository'

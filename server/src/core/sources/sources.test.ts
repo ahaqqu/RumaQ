@@ -4,15 +4,18 @@ import { makeSource, syntheticActor } from '../../../test-support/fixtures/regis
 import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import {
+  certifySource,
   ConcurrentSourceChangeError,
   getStoreSource,
   getStoreSourceByCode,
   insertRetailer,
   insertStoreSource,
+  listSources,
   listSourceStateEvents,
   setRunMode,
   setSourceVisibility,
   SourceNotCertifiedError,
+  SourceRegistryNotFoundError,
 } from './index'
 
 describePg('the source registry', () => {
@@ -127,24 +130,149 @@ describePg('the source registry', () => {
     expect(audits.length).toBe(0)
   })
 
-  test('a run_mode change writes a source_state_events row and no audit row', async () => {
+  test('a run_mode change returns next state/version and writes source_state_events + audit row', async () => {
     const db = pgDb()
+    const actor = syntheticActor()
     // Certified: §5.1 refuses scheduled on any other certification state.
     const { storeSourceId } = await makeSource(db, { certificationState: 'certified' })
-    await setRunMode(db.app, {
+    const res = await setRunMode(db.app, {
       storeSourceId,
       to: 'scheduled',
       expectedVersion: 1,
-      actor: syntheticActor(),
+      actor,
     })
+    expect(res).toEqual({ runMode: 'scheduled', version: 2 })
     const events = await listSourceStateEvents(db.app, storeSourceId)
     expect(events.length).toBe(1)
     expect(events[0]?.changedColumn).toBe('run_mode')
     expect(events[0]?.oldValue).toBe('manual_only')
     expect(events[0]?.newValue).toBe('scheduled')
     const audits = await db.app`
-      select 1 from private.audit_events where subject_id = ${storeSourceId}::uuid`
-    expect(audits.length).toBe(0)
+      select action, actor_user_id, actor_role, before, after
+      from private.audit_events
+      where action = 'source.run_mode_changed' and subject_id = ${storeSourceId}::uuid`
+    expect(audits.length).toBe(1)
+    const audit = audits[0] as {
+      action: string
+      actor_user_id: string
+      actor_role: string
+      before: { runMode: string }
+      after: { runMode: string }
+    }
+    expect(audit.actor_user_id).toBe(actor.userId)
+    expect(audit.actor_role).toBe('admin')
+    expect(audit.before).toEqual({ runMode: 'manual_only' })
+    expect(audit.after).toEqual({ runMode: 'scheduled' })
+  })
+
+  test('certifySource appends store_certifications, sets certified state, audits, and unlocks scheduled', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000042')
+    const storeCode = `cert-fixture-${newId()}`
+    const { storeSourceId } = await makeSource(db, {
+      storeCode,
+      certificationState: 'uncertified',
+    })
+
+    // Missing source -> 404 domain error
+    const missingErr = await certifySource(db.app, {
+      storeSourceId: newId(),
+      scope: 'missing-scope',
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(missingErr).toBeInstanceOf(SourceRegistryNotFoundError)
+
+    const missingRunModeErr = await setRunMode(db.app, {
+      storeSourceId: newId(),
+      to: 'manual_only',
+      expectedVersion: 1,
+      actor,
+    }).catch((e) => e)
+    expect(missingRunModeErr).toBeInstanceOf(SourceRegistryNotFoundError)
+
+    // Stale version -> ConcurrentSourceChangeError, zero side effects
+    const staleErr = await certifySource(db.app, {
+      storeSourceId,
+      scope: 'stale-scope',
+      expectedVersion: 99,
+      actor,
+    }).catch((e) => e)
+    expect(staleErr).toBeInstanceOf(ConcurrentSourceChangeError)
+    const certsAfterStale = await db.app`
+      select 1 from app.store_certifications where store_source_id = ${storeSourceId}::uuid`
+    expect(certsAfterStale.length).toBe(0)
+
+    // First certification
+    const first = await certifySource(db.app, {
+      storeSourceId,
+      scope: 'gate-c4-initial',
+      expectedVersion: 1,
+      actor,
+    })
+    expect(first.certificationState).toBe('certified')
+    expect(first.version).toBe(2)
+    expect(first.certification.scope).toBe('gate-c4-initial')
+    expect(first.certification.certifiedBy).toBe(actor.userId)
+
+    // Second certification appends history and updates latest returned by listSources
+    const second = await certifySource(db.app, {
+      storeSourceId,
+      scope: 'gate-c4-weekly',
+      expectedVersion: 2,
+      actor,
+    })
+    expect(second.version).toBe(3)
+    const certs = await db.app`
+      select scope from app.store_certifications where store_source_id = ${storeSourceId}::uuid order by created_at asc, id asc`
+    expect(certs.map((r) => String((r as { scope: string }).scope))).toEqual([
+      'gate-c4-initial',
+      'gate-c4-weekly',
+    ])
+
+    const audits = await db.app`
+      select action, actor_user_id, actor_role, before, after
+      from private.audit_events
+      where action = 'source.certified' and subject_id = ${storeSourceId}::uuid
+      order by recorded_at asc, id asc`
+    expect(audits.length).toBe(2)
+    const lastAudit = audits[1] as {
+      actor_user_id: string
+      before: { certificationState: string }
+      after: { certificationState: string; certificationId: string; scope: string }
+    }
+    expect(lastAudit.actor_user_id).toBe(actor.userId)
+    expect(lastAudit.before).toEqual({ certificationState: 'certified' })
+    expect(lastAudit.after).toEqual({
+      certificationState: 'certified',
+      certificationId: second.certification.id,
+      scope: 'gate-c4-weekly',
+    })
+
+    const listed = await listSources(db.app)
+    const entry = listed.find((s) => s.storeCode === storeCode)
+    expect(entry).toBeDefined()
+    expect(entry?.certificationState).toBe('certified')
+    expect(entry?.version).toBe(3)
+    expect(entry?.runnable).toBe(true)
+    expect(entry?.latestCertification?.id).toBe(second.certification.id)
+    expect(entry?.latestCertification?.scope).toBe('gate-c4-weekly')
+
+    // Entering scheduled now succeeds, and pausing back to manual_only succeeds
+    const scheduled = await setRunMode(db.app, {
+      storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 3,
+      actor,
+    })
+    expect(scheduled).toEqual({ runMode: 'scheduled', version: 4 })
+    const paused = await setRunMode(db.app, {
+      storeSourceId,
+      to: 'manual_only',
+      expectedVersion: 4,
+      actor,
+    })
+    expect(paused).toEqual({ runMode: 'manual_only', version: 5 })
   })
 
   test('setRunMode refuses scheduled unless the source is certified (§5.1, #814 W8)', async () => {

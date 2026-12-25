@@ -555,3 +555,127 @@ export async function setCoverageState(
 ): Promise<boolean> {
   return (await updateCoverageState(sql, { revisionId, to, expectedVersion })) !== null
 }
+
+export interface SourceRevisionSummary {
+  revisionId: string
+  revisionNo: number
+  sourceCampaignRef: string
+  coverageState: 'capturing' | 'complete'
+  discoveredPages: number
+  extractedPageNos: number[]
+  discoveredTiles: number | null
+  pageSha256Hexes: string[]
+  createdAt: Date
+}
+
+// Returns the latest non-failed revision (capturing | complete) per
+// sourceCampaignRef for the store plus any open capturing revisions created
+// in the last 14 days (deduped cleanly via SQL union).
+export async function listSourceRevisionSummaries(
+  sql: CampaignsSqlOrTx,
+  storeSourceId: string
+): Promise<SourceRevisionSummary[]> {
+  const revisionRows = await sql`
+    with latest_per_campaign as (
+      select distinct on (c.id)
+        cr.id as revision_id,
+        cr.revision_no,
+        c.source_campaign_ref,
+        cr.coverage_state,
+        cr.discovered_pages,
+        cr.discovered_tiles,
+        cr.created_at
+      from app.campaign_revisions cr
+      join app.campaigns c on c.id = cr.campaign_id
+      where c.store_source_id = ${storeSourceId}::uuid
+        and cr.coverage_state in ('capturing', 'complete')
+      order by c.id, cr.revision_no desc
+    ),
+    recent_capturing as (
+      select
+        cr.id as revision_id,
+        cr.revision_no,
+        c.source_campaign_ref,
+        cr.coverage_state,
+        cr.discovered_pages,
+        cr.discovered_tiles,
+        cr.created_at
+      from app.campaign_revisions cr
+      join app.campaigns c on c.id = cr.campaign_id
+      where c.store_source_id = ${storeSourceId}::uuid
+        and cr.coverage_state = 'capturing'
+        and cr.created_at >= now() - interval '14 days'
+    )
+    select revision_id, revision_no, source_campaign_ref, coverage_state,
+           discovered_pages, discovered_tiles, created_at
+    from latest_per_campaign
+    union
+    select revision_id, revision_no, source_campaign_ref, coverage_state,
+           discovered_pages, discovered_tiles, created_at
+    from recent_capturing
+    order by created_at desc, source_campaign_ref asc, revision_no desc`
+
+  if (revisionRows.length === 0) return []
+
+  const revisionIds = revisionRows.map((row) =>
+    String((row as { revision_id: string }).revision_id)
+  )
+
+  const [pageRows, extractedRows] = await Promise.all([
+    sql`
+      select
+        cp.campaign_revision_id,
+        encode(cp.evidence_sha256, 'hex') as sha256_hex
+      from app.campaign_pages cp
+      where cp.campaign_revision_id = any(${revisionIds}::uuid[])
+      order by cp.campaign_revision_id asc, cp.page_no asc`,
+    sql`
+      select distinct
+        re.revision_id,
+        cp.page_no
+      from app.raw_extractions re
+      join app.campaign_pages cp on cp.id = re.campaign_page_id
+      where re.revision_id = any(${revisionIds}::uuid[])
+        and re.parse_status = 'parsed'
+      order by re.revision_id asc, cp.page_no asc`,
+  ])
+
+  const pagesByRevision = new Map<string, string[]>()
+  for (const raw of pageRows) {
+    const r = raw as { campaign_revision_id: string; sha256_hex: string }
+    const list = pagesByRevision.get(r.campaign_revision_id) ?? []
+    list.push(r.sha256_hex)
+    pagesByRevision.set(r.campaign_revision_id, list)
+  }
+
+  const extractedByRevision = new Map<string, number[]>()
+  for (const raw of extractedRows) {
+    const r = raw as { revision_id: string; page_no: number }
+    const list = extractedByRevision.get(r.revision_id) ?? []
+    list.push(Number(r.page_no))
+    extractedByRevision.set(r.revision_id, list)
+  }
+
+  return revisionRows.map((raw) => {
+    const r = raw as {
+      revision_id: string
+      revision_no: number
+      source_campaign_ref: string
+      coverage_state: 'capturing' | 'complete'
+      discovered_pages: number
+      discovered_tiles: number | null
+      created_at: Date
+    }
+    return {
+      revisionId: r.revision_id,
+      revisionNo: Number(r.revision_no),
+      sourceCampaignRef: r.source_campaign_ref,
+      coverageState: r.coverage_state,
+      discoveredPages: Number(r.discovered_pages),
+      extractedPageNos: extractedByRevision.get(r.revision_id) ?? [],
+      discoveredTiles: r.discovered_tiles === null ? null : Number(r.discovered_tiles),
+      pageSha256Hexes: pagesByRevision.get(r.revision_id) ?? [],
+      createdAt: new Date(r.created_at),
+    }
+  })
+}

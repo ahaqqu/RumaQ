@@ -11,6 +11,7 @@ import {
   failRevisionCoverage,
   IllegalRevisionStateError,
 } from '../../core/campaigns'
+import { newId } from '../../domain'
 import { recordArtifactCorruption, RunQuarantinedError } from '../../core/runs'
 import { buildInternalApp } from '../../entrypoints/web-api/app'
 import { sha256Hex } from '../../platform/crypto'
@@ -774,5 +775,190 @@ describePg('internal discovery API routes', () => {
     expect(blockedByQuarantine.status).toBe(409)
     expect(await blockedByQuarantine.json()).toEqual({ error: 'run_quarantined' })
     expect(fakeS3.store.has(`${R2_PUBLIC_BUCKET}/public/${afterQuarHash}`)).toBe(false)
+  })
+
+  test('GET /internal/v1/sources/:storeCode/revisions returns latest non-failed per campaign plus recent open capturing revisions deduped', async () => {
+    const db = pgDb()
+    const app = appWithStorage(true)
+    const storeCode = `rev-list-${randomBytes(3).toString('hex')}`
+    const { storeSourceId } = await makeSource(db, { storeCode })
+
+    // 404 unknown / 400 invalid
+    const missing = await dispatch(app, '/internal/v1/sources/unknown-store-xyz/revisions')
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'source_not_found' })
+
+    const invalid = await dispatch(app, '/internal/v1/sources/Bad_Code/revisions')
+    expect(invalid.status).toBe(400)
+
+    // Empty store returns empty revisions array
+    const emptyRes = await dispatch(app, `/internal/v1/sources/${storeCode}/revisions`)
+    expect(emptyRes.status).toBe(200)
+    expect(await emptyRes.json()).toEqual({ storeSourceId, storeCode, revisions: [] })
+
+    const runId = await createDiscoverRun(app, `revlist-${randomBytes(3).toString('hex')}`)
+
+    // Campaign A: rev 1 (old capturing, 20 days ago -> excluded), rev 2 (recent capturing, 2 days ago -> included), rev 3 (complete -> latest included)
+    const campARef = `superindo:katalog-super-hemat:edisi-52`
+    const aRev1 = (
+      (await (
+        await registerRevision(app, {
+          runId,
+          storeSourceId,
+          sourceCampaignRef: campARef,
+          discoveredPages: 1,
+        })
+      ).json()) as { revisionId: string }
+    ).revisionId
+    const aRev2 = (
+      (await (
+        await registerRevision(app, {
+          runId,
+          storeSourceId,
+          sourceCampaignRef: campARef,
+          discoveredPages: 2,
+        })
+      ).json()) as { revisionId: string }
+    ).revisionId
+    const aRev3 = (await (
+      await registerRevision(app, {
+        runId,
+        storeSourceId,
+        sourceCampaignRef: campARef,
+        discoveredPages: 2,
+      })
+    ).json()) as { revisionId: string; version: number }
+
+    const p1Bytes = new TextEncoder().encode(`revlist-p1-${randomBytes(4).toString('hex')}`)
+    const p2Bytes = new TextEncoder().encode(`revlist-p2-${randomBytes(4).toString('hex')}`)
+    const p1Hash = sha256Hex(p1Bytes)
+    const p2Hash = sha256Hex(p2Bytes)
+
+    // Put page 2 before page 1 to verify pageSha256Hexes is ordered by page_no ASC
+    expect(
+      (await putPage(app, { revisionId: aRev3.revisionId, pageNo: 2, runId, bytes: p2Bytes }))
+        .status
+    ).toBe(201)
+    expect(
+      (await putPage(app, { revisionId: aRev3.revisionId, pageNo: 1, runId, bytes: p1Bytes }))
+        .status
+    ).toBe(201)
+
+    // Backdate aRev1 to 20 days ago (requires allow_mutation for immutable created_at)
+    await db.app.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', '1', true)`
+      await tx`
+        update app.campaign_revisions
+        set created_at = now() - interval '20 days'
+        where id = ${aRev1}::uuid`
+    })
+
+    // Mark aRev3 complete with declared discovered_tiles = 0 (no tiles)
+    await db.app`
+      update app.campaign_revisions
+      set discovered_tiles = 0
+      where id = ${aRev3.revisionId}::uuid`
+    await db.app`
+      update app.campaign_revisions
+      set coverage_state = 'complete'
+      where id = ${aRev3.revisionId}::uuid`
+
+    // Record a parsed raw_extraction row for aRev3 page 2 to verify extractedPageNos
+    const page2Row = await db.app`
+      select id from app.campaign_pages
+      where campaign_revision_id = ${aRev3.revisionId}::uuid and page_no = 2`
+    const page2Id = String((page2Row[0] as { id: string }).id)
+    const promptId = newId()
+    const modelId = newId()
+    const pipelineId = newId()
+    await db.app`
+      insert into app.prompt_versions (id, prompt_key, version, sha256, schema_version, schema_sha256)
+      values (${promptId}::uuid, 'ocr-test', 'v1', ${Buffer.from(sha256Hex('prompt'), 'hex')}::bytea, 's1', ${Buffer.from(sha256Hex('schema'), 'hex')}::bytea)`
+    await db.app`
+      insert into app.model_releases (id, provider, model, thinking_level, pricing_version)
+      values (${modelId}::uuid, 'google-ai-studio', 'gemini-test', '', 'p1')`
+    await db.app`
+      insert into app.pipeline_releases (id, release_ref, git_sha)
+      values (${pipelineId}::uuid, ${`pipeline-revlist-${randomBytes(3).toString('hex')}`}, '0000000')`
+    const rawSha = Buffer.from(sha256Hex('raw-json'), 'hex')
+    await db.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+      values
+        (${rawSha}::bytea, 10, 'application/json', 'raw_extraction', 'private', 'https://example.invalid/raw.json', 'test', now(), now())
+      on conflict do nothing`
+    await db.app`
+      insert into app.raw_extractions
+        (id, campaign_page_id, revision_id, run_id, prompt_version_id, model_release_id, pipeline_release_id, raw_response_sha256, parse_status)
+      values
+        (${newId()}::uuid, ${page2Id}::uuid, ${aRev3.revisionId}::uuid, ${runId}::uuid, ${promptId}::uuid, ${modelId}::uuid, ${pipelineId}::uuid, ${rawSha}::bytea, 'parsed')`
+
+    // Campaign B: rev 1 (capturing -> included once, deduped), rev 2 (coverage_failed -> excluded)
+    const campBRef = `superindo:promo-koran:4140`
+    const bRev1 = (
+      (await (
+        await registerRevision(app, {
+          runId,
+          storeSourceId,
+          sourceCampaignRef: campBRef,
+          discoveredPages: 1,
+        })
+      ).json()) as { revisionId: string }
+    ).revisionId
+    const bRev2 = (await (
+      await registerRevision(app, {
+        runId,
+        storeSourceId,
+        sourceCampaignRef: campBRef,
+        discoveredPages: 1,
+      })
+    ).json()) as { revisionId: string; version: number }
+    await failRevisionCoverage(db.app, {
+      revisionId: bRev2.revisionId,
+      to: 'coverage_failed',
+      expectedVersion: bRev2.version,
+    })
+
+    const res = await dispatch(app, `/internal/v1/sources/${storeCode}/revisions`)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      storeSourceId: string
+      storeCode: string
+      revisions: Array<{
+        revisionId: string
+        revisionNo: number
+        sourceCampaignRef: string
+        coverageState: string
+        discoveredPages: number
+        extractedPageNos: number[]
+        discoveredTiles: number | null
+        pageSha256Hexes: string[]
+        createdAt: string
+      }>
+    }
+    expect(body.storeSourceId).toBe(storeSourceId)
+    expect(body.storeCode).toBe(storeCode)
+
+    const returnedIds = body.revisions.map((r) => r.revisionId)
+    expect(new Set(returnedIds).size).toBe(returnedIds.length)
+    expect(returnedIds).toContain(aRev3.revisionId)
+    expect(returnedIds).toContain(aRev2)
+    expect(returnedIds).toContain(bRev1)
+    expect(returnedIds).not.toContain(aRev1)
+    expect(returnedIds).not.toContain(bRev2.revisionId)
+
+    const aRev3Summary = body.revisions.find((r) => r.revisionId === aRev3.revisionId)!
+    expect(aRev3Summary.coverageState).toBe('complete')
+    expect(aRev3Summary.revisionNo).toBe(3)
+    expect(aRev3Summary.discoveredPages).toBe(2)
+    expect(aRev3Summary.discoveredTiles).toBe(0)
+    expect(aRev3Summary.pageSha256Hexes).toEqual([p1Hash, p2Hash])
+    expect(aRev3Summary.extractedPageNos).toEqual([2])
+    expect(Number.isNaN(Date.parse(aRev3Summary.createdAt))).toBe(false)
+
+    const bRev1Summary = body.revisions.find((r) => r.revisionId === bRev1)!
+    expect(bRev1Summary.coverageState).toBe('capturing')
+    expect(bRev1Summary.discoveredTiles).toBeNull()
+    expect(bRev1Summary.extractedPageNos).toEqual([])
   })
 })
