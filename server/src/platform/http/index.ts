@@ -133,7 +133,11 @@ export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseApp
       strictTransportSecurity: 'max-age=31536000; includeSubDomains',
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // Cloudflare Web Analytics (#1036): the edge-injected beacon script
+        // loads from static.cloudflareinsights.com and reports to the
+        // same-origin /cdn-cgi/rum (covered by 'self'); manual embedding and
+        // the beacon's fallback report to cloudflareinsights.com/cdn-cgi/rum.
+        scriptSrc: ["'self'", 'https://static.cloudflareinsights.com'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: [
           "'self'",
@@ -142,7 +146,7 @@ export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseApp
           ...(parsedEvidenceOrigin ? [parsedEvidenceOrigin] : []),
         ],
         fontSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", 'https://cloudflareinsights.com'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'", ...(parsedOidcOrigin ? [parsedOidcOrigin] : [])],

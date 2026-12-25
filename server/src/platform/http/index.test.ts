@@ -181,11 +181,11 @@ describe('createBaseApp error cache hygiene', () => {
     )
     const defaultCsp = defaultRes.headers.get('content-security-policy') ?? ''
     expect(defaultCsp).toContain("default-src 'self'")
-    expect(defaultCsp).toContain("script-src 'self'")
+    expect(defaultCsp).toContain("script-src 'self' https://static.cloudflareinsights.com")
     expect(defaultCsp).toContain("style-src 'self' 'unsafe-inline'")
     expect(defaultCsp).toContain("img-src 'self' data: blob:")
     expect(defaultCsp).toContain("font-src 'self' data:")
-    expect(defaultCsp).toContain("connect-src 'self'")
+    expect(defaultCsp).toContain("connect-src 'self' https://cloudflareinsights.com")
     expect(defaultCsp).toContain("object-src 'none'")
     expect(defaultCsp).toContain("base-uri 'self'")
     expect(defaultCsp).toContain("form-action 'self'")
