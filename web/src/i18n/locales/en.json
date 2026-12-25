@@ -270,7 +270,7 @@
     "emptyTitle": "No watches yet",
     "emptyBody": "Open a promo, pick a product, then tap Watch. You can also save a keyword in the field above.",
     "removedToast": "Watch removed",
-    "guestPopupBody": "Your favorites are saved on this device only. Log in to sync them to your account.",
+    "guestPopupBody": "Your favorites and shopping list are saved on this device only.",
     "availableAt": "Available at {{count}} stores"
   },
   "shopping": {

@@ -3,6 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Copy, FolderPlus, Plus, Store, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { GuestDeviceLine } from '../../components/GuestDeviceLine'
 import { PersonalSegment } from '../../components/PersonalSegment'
 import { PromosCta } from '../../components/PromosCta'
 import { QilaDecoration } from '../../components/QilaDecoration'
@@ -638,6 +639,14 @@ export function ShoppingPage() {
           </button>
         ) : null}
       </header>
+
+      {/* Static device line (#997): guests with at least one saved item. */}
+      <GuestDeviceLine
+        show={
+          !isSignedIn &&
+          (guestStore.watchlistItems.length > 0 || guestStore.shoppingList.items.length > 0)
+        }
+      />
 
       {isSignedIn && accountLists.length > 1 && activeAccountList ? (
         <ShoppingListSwitcher

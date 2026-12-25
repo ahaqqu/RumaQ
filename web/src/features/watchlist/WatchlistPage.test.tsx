@@ -8,7 +8,7 @@ import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
 import { addGuestKeywordWatch, addGuestProductWatch } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
-import { clearSignedInHint, hasSignedInHint } from '../../lib/session-hint'
+import { clearSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { WatchlistPage } from './WatchlistPage'
 
@@ -92,16 +92,13 @@ describe('WatchlistPage', () => {
 
     await renderWatchlist()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tersimpan di perangkat ini' }))
-    expect(screen.getByText('Tersimpan di perangkat ini')).toBeInTheDocument()
-    const signInLink = screen.getByRole('link', { name: /Login untuk sinkronisasi/i })
-    expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
-    expect(hasSignedInHint()).toBe(false)
-    signInLink.addEventListener('click', (event) => event.preventDefault())
-    fireEvent.click(signInLink)
-    expect(hasSignedInHint()).toBe(true)
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByText(/Saat harga turun/i)).not.toBeInTheDocument()
+    // The guest header has no Bell and opens no dialog (#997): a Bell promised
+    // alerts that do not exist. The device line waits for a saved item.
+    expect(
+      screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
 
     const input = screen.getByPlaceholderText(/Tambah kata kunci/i)
     fireEvent.change(input, { target: { value: '  Sania  ' } })
@@ -110,6 +107,14 @@ describe('WatchlistPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })
+
+    // Once something is saved, the static device line replaces the old popover.
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
 
     // Duplicate keyword does not add a second item
     fireEvent.change(input, { target: { value: 'sania' } })

@@ -182,6 +182,56 @@ describe('ShoppingPage & WhatsAppExport', () => {
     ).toBeTruthy()
   })
 
+  it('shows the guest device line only once the guest has saved something (#997)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    // With nothing saved: no device line (the empty state teaches storage).
+    await renderShopping('/shopping')
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
+    cleanup()
+    window.localStorage.clear()
+
+    // One saved shopping item: the device line composes the three strings.
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: new Date().toISOString(),
+        items: [
+          {
+            localId: 'custom-test-gula',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+
+    await renderShopping('/shopping')
+    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
+    ).not.toBeInTheDocument()
+  })
+
   it('with 1 item shows the summary card and no empty card', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
