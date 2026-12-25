@@ -19,7 +19,14 @@
     "allRegions": "All regions",
     "localeSwitchLabel": "App language",
     "guestBadge": "Guest Mode",
-    "signedInBadge": "Synced account"
+    "signedInBadge": "Synced account",
+    "tabs": {
+      "home": "Home",
+      "promos": "Promos",
+      "flyers": "Flyers",
+      "shop": "Shop",
+      "profile": "Profile"
+    }
   },
   "common": {
     "appName": "RumaQ",

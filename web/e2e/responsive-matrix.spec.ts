@@ -42,7 +42,7 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       if (vp.isMobile) {
         const mobileNav = page.getByRole('navigation', { name: 'Navigasi bawah' })
         await expect(mobileNav).toBeVisible()
-        for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Brosur']) {
+        for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
           await expect(mobileNav.getByRole('link', { name: label })).toBeVisible()
         }
 

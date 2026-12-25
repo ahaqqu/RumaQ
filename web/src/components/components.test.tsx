@@ -320,10 +320,25 @@ describe('shared UI primitives', () => {
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
-    // Icon-only tabs keep their accessible names.
-    for (const label of ['Beranda', 'Promo', 'Favorit', 'Belanja', 'Brosur']) {
+    // Labelled tabs (#997): the visible label is the accessible name.
+    for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
+  })
+
+  it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile', async () => {
+    renderWithRouter('/')
+    expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+    const header = screen.getByRole('banner')
+    expect(header.querySelectorAll('a')).toHaveLength(1)
+    expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
+    expect(header.querySelector('a[href="/profile"]')).toBeNull()
+  })
+
+  it('AppShell marks Profil present and current on /profile', async () => {
+    renderWithRouter('/profile')
+    const profilTab = await screen.findByRole('link', { name: 'Profil' })
+    expect(profilTab).toHaveAttribute('aria-current', 'page')
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

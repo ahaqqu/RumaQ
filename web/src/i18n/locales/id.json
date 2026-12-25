@@ -19,7 +19,14 @@
     "allRegions": "Semua wilayah",
     "localeSwitchLabel": "Bahasa aplikasi",
     "guestBadge": "Mode Tamu",
-    "signedInBadge": "Akun tersinkron"
+    "signedInBadge": "Akun tersinkron",
+    "tabs": {
+      "home": "Beranda",
+      "promos": "Promo",
+      "flyers": "Brosur",
+      "shop": "Belanja",
+      "profile": "Profil"
+    }
   },
   "common": {
     "appName": "RumaQ",
