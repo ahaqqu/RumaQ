@@ -17,6 +17,7 @@ import { noStoreJson, type ServeBindings } from '../../platform/http'
 import { accountErrorSchema } from './schemas'
 
 export const SESSION_COOKIE = '__Host-rumaq_v2_session'
+export const SESSION_HINT_COOKIE = 'rumaq_session_hint'
 export const OIDC_TX_COOKIE = '__Host-rumaq_v2_oidc_tx'
 
 export type OidcTx = { state: string; verifier: string; nonce: string; returnTo?: string }
@@ -29,6 +30,16 @@ export function sessionCookie(token: string): string {
 
 export function clearedSessionCookie(): string {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+}
+
+// Non-secret client-readable presence hint so cold catalog pages know whether to
+// query /account/me without firing 401 noise for guests (never HttpOnly).
+export function sessionHintCookie(secure = true): string {
+  return `${SESSION_HINT_COOKIE}=1; Path=/;${secure ? ' Secure;' : ''} SameSite=Lax`
+}
+
+export function clearedSessionHintCookie(secure = true): string {
+  return `${SESSION_HINT_COOKIE}=; Path=/;${secure ? ' Secure;' : ''} SameSite=Lax; Max-Age=0`
 }
 
 function base64url(bytes: Uint8Array): string {

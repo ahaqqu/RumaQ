@@ -1,8 +1,11 @@
-import { type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, BookOpen, Bookmark, Home, ShoppingBasket, Tag, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
+import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
 import { BrandLogo } from './BrandLogo'
 import { GlobalSearchBar } from './GlobalSearchBar'
@@ -16,6 +19,43 @@ function isRouteActive(pathname: string, to: string): boolean {
     return pathname === '/'
   }
   return pathname === to || pathname.startsWith(`${to}/`)
+}
+
+/**
+ * Keeps the shell's unchecked shopping badge synchronized with the signed-in user's
+ * default account list across routes without firing /account/* requests for guests.
+ */
+function ShoppingBadgeSync() {
+  const { regionId, setUncheckedShoppingCount } = useAppShell()
+  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
+
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: signedInHint,
+  })
+  const isSignedIn = (meQuery.data ?? null) !== null
+
+  const listsQuery = useQuery({
+    ...accountListsQueryOptions(regionId),
+    enabled: isSignedIn,
+  })
+
+  const defaultList =
+    listsQuery.data?.lists.find((list) => list.isDefault) ?? listsQuery.data?.lists[0]
+  const syncedUncheckedCount =
+    isSignedIn && defaultList ? defaultList.items.filter((item) => !item.checked).length : null
+
+  useEffect(() => {
+    setUncheckedShoppingCount(syncedUncheckedCount)
+  }, [setUncheckedShoppingCount, syncedUncheckedCount])
+
+  useEffect(() => {
+    return () => {
+      setUncheckedShoppingCount(null)
+    }
+  }, [setUncheckedShoppingCount])
+
+  return null
 }
 
 /**
@@ -148,6 +188,7 @@ export function AppShell({ children }: AppShellProps) {
         </main>
       </div>
 
+      {!isAdminRoute ? <ShoppingBadgeSync /> : null}
       {!isAdminRoute ? (
         <nav
           aria-label={t('nav.mobileNavLabel')}

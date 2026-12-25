@@ -8,6 +8,7 @@ import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
 import { addGuestKeywordWatch, addGuestProductWatch } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { clearSignedInHint, hasSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { WatchlistPage } from './WatchlistPage'
 
@@ -44,6 +45,8 @@ describe('WatchlistPage', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
+    clearSignedInHint()
     Object.defineProperty(window.navigator, 'onLine', {
       configurable: true,
       value: true,
@@ -76,7 +79,12 @@ describe('WatchlistPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tersimpan di perangkat ini' }))
     expect(screen.getByText('Tersimpan di perangkat ini')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Login untuk sinkronisasi/i })).toBeInTheDocument()
+    const signInLink = screen.getByRole('link', { name: /Login untuk sinkronisasi/i })
+    expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
+    expect(hasSignedInHint()).toBe(false)
+    signInLink.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(signInLink)
+    expect(hasSignedInHint()).toBe(true)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByText(/Saat harga turun/i)).not.toBeInTheDocument()
 

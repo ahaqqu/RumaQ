@@ -16,6 +16,7 @@ import {
   type GuestStoreV1,
   type GuestWatchItem,
 } from './guest-contract'
+import { hasSignedInHint, subscribeSignedInHint } from './session-hint'
 
 const SERVER_EMPTY_GUEST_STORE: GuestStoreV1 = createEmptyGuestStore('id')
 let cachedRawGuestJson: string | null | undefined
@@ -82,9 +83,11 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
     () => SERVER_EMPTY_GUEST_STORE
   )
 
+  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
+
   const meQuery = useQuery({
     ...accountMeQueryOptions(),
-    enabled: false,
+    enabled: signedInHint,
   })
   const isSignedIn = (meQuery.data ?? null) !== null
 
@@ -194,11 +197,15 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
 
   const toggleOfferInShopping = useCallback(
     async (offer: PublicOfferDto) => {
-      if (isSignedIn) {
+      let resolvedAccount = meQuery.data ?? null
+      if (!resolvedAccount && hasSignedInHint()) {
+        resolvedAccount = await queryClient.fetchQuery(accountMeQueryOptions())
+      }
+      if (resolvedAccount) {
         let resolvedList = defaultAccountList
         if (!resolvedList) {
-          const refreshed = await listsQuery.refetch()
-          resolvedList = refreshed.data?.lists.find((l) => l.isDefault) ?? refreshed.data?.lists[0]
+          const listsData = await queryClient.fetchQuery(accountListsQueryOptions(regionId))
+          resolvedList = listsData.lists.find((l) => l.isDefault) ?? listsData.lists[0]
         }
         if (!resolvedList) {
           return
@@ -250,17 +257,30 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         },
       })
     },
-    [addAccountListItem, defaultAccountList, isSignedIn, listsQuery, removeAccountListItem]
+    [
+      addAccountListItem,
+      defaultAccountList,
+      meQuery.data,
+      queryClient,
+      regionId,
+      removeAccountListItem,
+    ]
   )
 
   const toggleProductWatch = useCallback(
     async (offer: PublicOfferDto) => {
-      if (isSignedIn) {
+      let resolvedAccount = meQuery.data ?? null
+      if (!resolvedAccount && hasSignedInHint()) {
+        resolvedAccount = await queryClient.fetchQuery(accountMeQueryOptions())
+      }
+      if (resolvedAccount) {
         let resolvedWatchlist = defaultAccountWatchlist
         if (!resolvedWatchlist) {
-          const refreshed = await watchlistsQuery.refetch()
+          const watchlistsData = await queryClient.fetchQuery(
+            accountWatchlistsQueryOptions(regionId)
+          )
           resolvedWatchlist =
-            refreshed.data?.watchlists.find((w) => w.isDefault) ?? refreshed.data?.watchlists[0]
+            watchlistsData.watchlists.find((w) => w.isDefault) ?? watchlistsData.watchlists[0]
         }
         if (!resolvedWatchlist) {
           return
@@ -310,9 +330,10 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
     [
       addAccountWatchItem,
       defaultAccountWatchlist,
-      isSignedIn,
+      meQuery.data,
+      queryClient,
+      regionId,
       removeAccountWatchItem,
-      watchlistsQuery,
     ]
   )
 

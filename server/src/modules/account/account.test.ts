@@ -21,7 +21,13 @@ import { createOidcProvider } from '../../platform/auth/oidc'
 import { createLogger } from '../../platform/log'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
-import { OIDC_TX_COOKIE, SESSION_COOKIE } from './index'
+import {
+  OIDC_TX_COOKIE,
+  SESSION_COOKIE,
+  SESSION_HINT_COOKIE,
+  clearedSessionHintCookie,
+  sessionHintCookie,
+} from './index'
 
 const ORIGIN = 'http://rumaq.test'
 
@@ -130,6 +136,26 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(cbValid.status).toBe(303)
     expect(cbValid.headers.get('cache-control')).toBe('no-store')
     expect(cbValid.headers.get('location')).toBe('/promos?q=beras')
+    const cbCookies = cbValid.headers.getSetCookie()
+    const hintCookie = cbCookies.find((c) => c.startsWith(`${SESSION_HINT_COOKIE}=`)) ?? ''
+    expect(hintCookie).toBe(sessionHintCookie(false))
+    expect(hintCookie).toContain('Path=/')
+    expect(hintCookie).toContain('SameSite=Lax')
+    expect(hintCookie).not.toContain('HttpOnly')
+    expect(sessionHintCookie(true)).toBe('rumaq_session_hint=1; Path=/; Secure; SameSite=Lax')
+    expect(clearedSessionHintCookie(true)).toBe(
+      'rumaq_session_hint=; Path=/; Secure; SameSite=Lax; Max-Age=0'
+    )
+
+    // Verify POST /account/logout clears both session cookie and session hint cookie
+    const sessionHeader = cbCookies.find((c) => c.startsWith(`${SESSION_COOKIE}=`)) ?? ''
+    const sessionPair = sessionHeader.split(';', 1)[0] ?? ''
+    const logoutRes = await app.request(`${ORIGIN}/account/logout`, {
+      method: 'POST',
+      headers: { cookie: sessionPair, origin: ORIGIN },
+    })
+    expect(logoutRes.status).toBe(204)
+    expect(logoutRes.headers.getSetCookie()).toContain(clearedSessionHintCookie(false))
 
     // 2. Evil open-redirect return_to -> safely falls back to /account/me
     const signinEvil = await app.request(

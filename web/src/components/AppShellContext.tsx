@@ -35,7 +35,8 @@ export interface AppShellContextValue {
   regionId: string | null
   setRegionId: (next: string | null, opts?: ShellPreferenceOptions) => void
   uncheckedShoppingCount: number
-  setUncheckedShoppingCount: (count: number) => void
+  setUncheckedShoppingCount: (count: number | null) => void
+  resetSessionState: () => void
   activeFixture: FixtureKey | null
   shellSlots: ShellSlots
   setShellSlots: (updater: (prev: ShellSlots) => ShellSlots) => void
@@ -51,6 +52,7 @@ const DEFAULT_CONTEXT: AppShellContextValue = {
   setRegionId: noop,
   uncheckedShoppingCount: 0,
   setUncheckedShoppingCount: noop,
+  resetSessionState: noop,
   activeFixture: null,
   shellSlots: {},
   setShellSlots: noop,
@@ -220,8 +222,14 @@ export function AppShellProvider({
     }
   }, [])
 
-  const setUncheckedShoppingCount = useCallback((count: number) => {
-    setOverrideCount(Math.max(0, Math.floor(count)))
+  const setUncheckedShoppingCount = useCallback((count: number | null) => {
+    setOverrideCount(count === null ? null : Math.max(0, Math.floor(count)))
+  }, [])
+
+  const resetSessionState = useCallback(() => {
+    setEphemeralLocale(undefined)
+    setEphemeralRegionId(undefined)
+    setOverrideCount(null)
   }, [])
 
   const value = useMemo<AppShellContextValue>(
@@ -233,6 +241,7 @@ export function AppShellProvider({
       setRegionId,
       uncheckedShoppingCount: overrideCount ?? guestUncheckedCount,
       setUncheckedShoppingCount,
+      resetSessionState,
       activeFixture,
       shellSlots,
       setShellSlots,
@@ -243,6 +252,7 @@ export function AppShellProvider({
       locale,
       overrideCount,
       regionId,
+      resetSessionState,
       setLocale,
       setRegionId,
       setUncheckedShoppingCount,
