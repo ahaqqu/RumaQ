@@ -322,6 +322,9 @@ describe('WatchlistPage', () => {
     expect(input).toHaveClass('min-h-[44px]')
     expect(input).toHaveClass('focus-visible:outline-gold')
     expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')
+    // The sticky wrapper is opaque so page content never scrolls visibly
+    // through the label strip while the bar is pinned (#1065 B1).
+    expect(form?.parentElement).toHaveClass('sticky', 'top-2', 'bg-bg')
   })
 
   it('uses the English Favorit field label and placeholder in en (#1041)', async () => {

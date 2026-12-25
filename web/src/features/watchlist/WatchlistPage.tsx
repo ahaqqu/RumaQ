@@ -676,8 +676,10 @@ export function WatchlistPage() {
       {/* Static device line (#997): the component owns the saved-item rule. */}
       <GuestDeviceLine isSignedIn={isSignedIn} />
 
-      {/* The title scrolls away; the add field stays floating. */}
-      <div className="sticky top-2 z-30 -mx-4 -mt-4 px-4">
+      {/* The title scrolls away; the add field stays floating. The opaque
+          background covers the label strip above the bar so page content
+          cannot scroll visibly through it while pinned (#1065 B1). */}
+      <div className="sticky top-2 z-30 -mx-4 -mt-4 bg-bg px-4">
         <InputBar
           id="watchlist-keyword-input"
           type="text"
