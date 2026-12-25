@@ -18,12 +18,7 @@ import {
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { publicHomeQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
-import {
-  computeOfferDiscountPercent,
-  formatWibDate,
-  formatWibDateRange,
-  daysLeftUntil,
-} from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange, daysLeftUntil } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { cn } from '../../lib/cn'
@@ -72,15 +67,6 @@ function getGuestWatchSnapshot(): readonly GuestWatchItem[] {
   } catch {
     return EMPTY_WATCHLIST
   }
-}
-
-function discountScore(offer: PublicOfferDto): number {
-  const amount =
-    offer.prices.find((price) => price.basis === 'shelf')?.amount ??
-    offer.prices.find((price) => price.basis === 'member')?.amount ??
-    null
-  const reference = offer.referenceBasis ? offer.referenceAmount : null
-  return amount && reference ? (computeOfferDiscountPercent(amount, reference) ?? 0) : 0
 }
 
 function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
@@ -209,9 +195,9 @@ export function HomePage({ search = {} }: HomePageProps) {
   const productCount =
     homeQuery.data?.scope.productCount ??
     new Set(allHomeOffers.map((offer) => offer.product.id)).size
-  const topPromos = [...allHomeOffers]
-    .sort((a, b) => discountScore(b) - discountScore(a))
-    .slice(0, 8)
+  // The "Diskon terbesar" rail is composed on the server from every current
+  // offer in scope — render it exactly as returned, never padded.
+  const topDiscount = homeQuery.data?.topDiscount ?? []
   return (
     <div className="space-y-6">
       {/* Espresso summary hero */}
@@ -330,6 +316,7 @@ export function HomePage({ search = {} }: HomePageProps) {
         />
       ) : homeQuery.data &&
         homeQuery.data.scope.verifiedOfferCount === 0 &&
+        homeQuery.data.topDiscount.length === 0 &&
         homeQuery.data.endingSoon.length === 0 &&
         homeQuery.data.newlyApproved.length === 0 &&
         homeQuery.data.campaigns.length === 0 ? (
@@ -340,16 +327,12 @@ export function HomePage({ search = {} }: HomePageProps) {
         />
       ) : homeQuery.data ? (
         <div className="space-y-7">
-          {/* Promo terpopuler — ranked horizontal row */}
-          {topPromos.length > 0 ? (
+          {/* Diskon terbesar — server-composed horizontal rail */}
+          {topDiscount.length > 0 ? (
             <section aria-labelledby="home-top-promos-heading">
-              <SectionHeading
-                id="home-top-promos-heading"
-                title={t('home.topPromos')}
-                meta={t('home.topPromosMeta', { count: topPromos.length })}
-              />
+              <SectionHeading id="home-top-promos-heading" title={t('home.topPromos')} />
               <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
-                {topPromos.map((offer) => (
+                {topDiscount.map((offer) => (
                   <OfferTile
                     key={`top-${offer.offerId}`}
                     offer={offer}

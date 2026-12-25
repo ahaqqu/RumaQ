@@ -1,5 +1,5 @@
 import type { JsonSuccessResponse } from '../lib/api-client'
-import type { ShoppingSummaryInput } from '../lib/truth-formatters'
+import { computeOfferDiscountPercent, type ShoppingSummaryInput } from '../lib/truth-formatters'
 
 export type PublicMetaDto = JsonSuccessResponse<'/api/v1/meta', 'get'>
 export type PublicHomeDto = JsonSuccessResponse<'/api/v1/home', 'get'>
@@ -458,6 +458,33 @@ export function buildHome(
     productCount?: number
   } = {}
 ): PublicHomeDto {
+  // The fixture mirrors the server contract: the rail is composed from every
+  // offer by the card's discount rule, disjoint from newlyApproved's input
+  // order, and validUntil is the latest inclusive end in scope.
+  const rail = offers
+    .map((offer) => {
+      const price =
+        offer.prices.find((p) => p.basis === 'shelf')?.amount ??
+        offer.prices.find((p) => p.basis === 'member')?.amount ??
+        null
+      const reference = offer.referenceBasis ? offer.referenceAmount : null
+      const percent = price && reference ? computeOfferDiscountPercent(price, reference) : null
+      return { offer, percent, saving: percent !== null ? Number(reference) - Number(price) : 0 }
+    })
+    .filter((entry) => entry.percent !== null)
+    .sort(
+      (a, b) =>
+        (b.percent as number) - (a.percent as number) ||
+        b.saving - a.saving ||
+        a.offer.offerId.localeCompare(b.offer.offerId)
+    )
+    .slice(0, 8)
+    .map((entry) => entry.offer)
+  const validUntil = offers.reduce<string | null>(
+    (max, offer) =>
+      max === null || offer.validUntilInclusive > max ? offer.validUntilInclusive : max,
+    null
+  )
   return {
     scope: {
       regionId: opts.regionId ?? FIXTURE_REGION_JKT_ID,
@@ -468,9 +495,9 @@ export function buildHome(
       lastCheckedAt: opts.lastCheckedAt !== undefined ? opts.lastCheckedAt : LAST_CHECKED_AT,
       verifiedOfferCount: offers.length,
       productCount: opts.productCount ?? new Set(offers.map((offer) => offer.product.id)).size,
-      validUntil: null,
+      validUntil,
     },
-    topDiscount: [],
+    topDiscount: rail,
     endingSoon: offers.slice(0, 6),
     newlyApproved: offers.slice(0, 6),
     campaigns,
