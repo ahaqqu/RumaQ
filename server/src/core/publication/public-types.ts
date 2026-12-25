@@ -148,7 +148,18 @@ export interface PublicHomeResponse {
     verifiedOfferCount: number
     /** Distinct products covered by the verified offers in this scope. */
     productCount: number
+    /**
+     * Latest inclusive validity end among the current offers in this scope,
+     * 'YYYY-MM-DD'. Null when the scope has no offer.
+     */
+    validUntil: string | null
   }
+  /**
+   * The current offers with the largest reference-backed discount in the
+   * whole scope, at most 8, composed server-side. Never padded: fewer
+   * eligible offers means a shorter list.
+   */
+  topDiscount: PublicOffer[]
   endingSoon: PublicOffer[]
   newlyApproved: PublicOffer[]
   campaigns: PublicCampaignSummary[]

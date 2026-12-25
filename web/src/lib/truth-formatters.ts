@@ -286,7 +286,7 @@ export function computeOfferDiscountPercent(
   if (shelf === null || ref === null || ref <= 0 || shelf <= 0 || ref <= shelf) {
     return null
   }
-  const pct = Math.round(((ref - shelf) / ref) * 100)
+  const pct = Math.round(((ref - shelf) * 100) / ref)
   return pct >= 1 ? pct : null
 }
 

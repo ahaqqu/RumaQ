@@ -114,6 +114,10 @@ describe('truth-formatters', () => {
     expect(computeOfferDiscountPercent('34900', '29900')).toBeNull()
   })
 
+  it('rounds an exact half percent up to match Postgres numeric rounding', () => {
+    expect(computeOfferDiscountPercent('197', '200')).toBe(2)
+  })
+
   it('computes multi-buy bundle math for both total-price and per-unit-price bundles', () => {
     expect(computeMultiBuyPricing('30000', 2, true)).toEqual({
       bundleTotalIdr: '30000',

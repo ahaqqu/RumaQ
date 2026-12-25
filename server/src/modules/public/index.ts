@@ -237,7 +237,7 @@ export function publicRoutes({
     '/api/v1/home',
     describeRoute({
       description:
-        'Single-hop home feed for the selected region: verified offer count, ending-soon offers, newly approved offers, and current campaigns.',
+        'Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns.',
       responses: {
         200: {
           description: 'Home feed for the requested region and effective Jakarta date.',

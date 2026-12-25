@@ -62,7 +62,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Single-hop home feed for the selected region: verified offer count, ending-soon offers, newly approved offers, and current campaigns. */
+        /** @description Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns. */
         get: operations["getApiV1Home"];
         put?: never;
         post?: never;
@@ -1295,7 +1295,68 @@ export interface operations {
                             lastCheckedAt: string | null;
                             verifiedOfferCount: number;
                             productCount: number;
+                            validUntil: string | null;
                         };
+                        topDiscount: {
+                            offerId: string;
+                            offerVersionId: string;
+                            publishedByBatchId: string;
+                            campaignId: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            storeSourceId: string;
+                            storeName: string;
+                            retailerId: string;
+                            retailerSlug: string;
+                            retailerName: string;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
+                            };
+                            validFrom: string;
+                            validUntil: string;
+                            validUntilInclusive: string;
+                            memberRequired: boolean;
+                            multiBuyQuantity: number | null;
+                            multiBuyTotal: boolean | null;
+                            quantityLimit: number | null;
+                            referenceBasis: ("printed_original" | "dated_prior_approved") | null;
+                            referenceAmount: string | null;
+                            pwpMinSpendIdr: number | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: string;
+                            }[];
+                            regionIds: string[];
+                            evidence: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                sourceUrl: string | null;
+                                attribution: string | null;
+                                bbox: [
+                                    number,
+                                    number,
+                                    number,
+                                    number
+                                ] | null;
+                            }[];
+                            decidedAt: string | null;
+                        }[];
                         endingSoon: {
                             offerId: string;
                             offerVersionId: string;
