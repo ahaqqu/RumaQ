@@ -1308,18 +1308,59 @@ export async function getPublicHome(
       order by upper(ov.valid_during) asc, pc.offer_id asc
       limit 6`
 
+    // The "Diskon terbesar" rail: the largest reference-backed discounts in
+    // the whole scope (same FROM and predicate as every other section), not
+    // the top of the other Home sections. Eligibility and rounding mirror
+    // the card's own rule (computeOfferDiscountPercent): shelf price, else
+    // member; round((ref - price) / ref * 100) >= 1 with price > 0 and
+    // ref > price. bigint columns cast to numeric so the division is not
+    // integer division. Never padded below 8.
+    const topDiscountRows = await tx`
+      with candidates as (
+        select
+          pc.offer_id,
+          ov.reference_amount as ref,
+          coalesce(
+            (select p1.amount from app.offer_version_prices p1 where p1.offer_version_id = ov.id and p1.basis = 'shelf'),
+            (select p2.amount from app.offer_version_prices p2 where p2.offer_version_id = ov.id and p2.basis = 'member')
+          ) as price
+        ${currentOfferFromSql(tx, false)}
+        where ${predicate}
+          and ov.reference_basis is not null
+          and ov.reference_amount is not null
+      )
+      select offer_id
+      from candidates
+      where price > 0 and ref > price
+        and round((ref - price)::numeric / ref * 100) >= 1
+      order by round((ref - price)::numeric / ref * 100) desc, (ref - price) desc, offer_id asc
+      limit 8`
+
+    const topDiscountIds = topDiscountRows.map((r) => (r as { offer_id: string }).offer_id)
+
     const newestRows = await tx`
       select pc.offer_id
       ${currentOfferFromSql(tx, false)}
       where ${predicate}
+        and pc.offer_id <> all(${topDiscountIds}::uuid[])
       order by coalesce(ov.decided_at, ov.created_at) desc, pc.offer_id asc
       limit 6`
 
+    const [validUntilRow] = await tx`
+      select max(upper(ov.valid_during) - 1)::text as valid_until
+      ${currentOfferFromSql(tx, false)}
+      where ${predicate}`
+
     const endingIds = endingRows.map((r) => (r as { offer_id: string }).offer_id)
     const newestIds = newestRows.map((r) => (r as { offer_id: string }).offer_id)
-    const uniqueIds = [...new Set([...endingIds, ...newestIds])]
+    const validUntil = (validUntilRow as { valid_until: string | null }).valid_until
+    const uniqueIds = [...new Set([...topDiscountIds, ...endingIds, ...newestIds])]
     const hydrated = await hydrateOffersByIds(tx, uniqueIds, input.publicEvidenceBaseUrl)
     const byId = new Map(hydrated.map((o) => [o.offerId, o]))
+    const topDiscount = topDiscountIds.flatMap((id) => {
+      const o = byId.get(id)
+      return o ? [o] : []
+    })
     const endingSoon = endingIds.flatMap((id) => {
       const o = byId.get(id)
       return o ? [o] : []
@@ -1351,7 +1392,9 @@ export async function getPublicHome(
         lastCheckedAt: scopeStats.lastCheckedAt,
         verifiedOfferCount,
         productCount,
+        validUntil,
       },
+      topDiscount,
       endingSoon,
       newlyApproved,
       campaigns,

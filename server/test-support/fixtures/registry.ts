@@ -252,6 +252,8 @@ export async function makeAcceptedOfferVersion(
     offerSeed?: number
     prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
     memberRequired?: boolean
+    referenceBasis?: 'printed_original' | 'dated_prior_approved'
+    referenceAmount?: number
   }
 ): Promise<OfferFixture> {
   const actor = opts.actor ?? syntheticActor()
@@ -268,6 +270,8 @@ export async function makeAcceptedOfferVersion(
     seed: opts.offerSeed ?? 0,
     prices: opts.prices,
     memberRequired: opts.memberRequired,
+    referenceBasis: opts.referenceBasis,
+    referenceAmount: opts.referenceAmount,
   })
 }
 
@@ -289,6 +293,8 @@ export async function makeAcceptedOfferWithVersionBump(
     offerSeed?: number
     prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
     memberRequired?: boolean
+    referenceBasis?: 'printed_original' | 'dated_prior_approved'
+    referenceAmount?: number
   }
 ): Promise<OfferFixture> {
   const actor = opts.actor ?? syntheticActor()
@@ -305,6 +311,8 @@ export async function makeAcceptedOfferWithVersionBump(
     seed: opts.offerSeed ?? 0,
     prices: opts.prices,
     memberRequired: opts.memberRequired,
+    referenceBasis: opts.referenceBasis,
+    referenceAmount: opts.referenceAmount,
   })
 }
 
@@ -323,6 +331,8 @@ async function buildAcceptedVersion(
     seed: number
     prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
     memberRequired?: boolean
+    referenceBasis?: 'printed_original' | 'dated_prior_approved'
+    referenceAmount?: number
   }
 ): Promise<OfferFixture> {
   const productId = opts.productId ?? (await makeProduct(db)).productId
@@ -339,6 +349,8 @@ async function buildAcceptedVersion(
     productId,
     validDuring: opts.validDuring,
     memberRequired: opts.memberRequired,
+    referenceBasis: opts.referenceBasis,
+    referenceAmount: opts.referenceAmount,
   })
   const prices = opts.prices ?? [{ basis: 'shelf' as const, amount: 15000 }]
   for (const price of prices) {
@@ -423,6 +435,8 @@ export async function makePublishedOffer(
     offerSeed?: number
     prices?: Array<{ basis: 'shelf' | 'member'; amount: number }>
     memberRequired?: boolean
+    referenceBasis?: 'printed_original' | 'dated_prior_approved'
+    referenceAmount?: number
   } = {}
 ): Promise<PublishedOfferFixture> {
   if (opts.storeSourceId !== undefined && opts.regionId === undefined) {
@@ -446,6 +460,8 @@ export async function makePublishedOffer(
     offerSeed: opts.offerSeed,
     prices: opts.prices,
     memberRequired: opts.memberRequired,
+    referenceBasis: opts.referenceBasis,
+    referenceAmount: opts.referenceAmount,
   })
   const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
     items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
