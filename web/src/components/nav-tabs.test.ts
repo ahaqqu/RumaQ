@@ -18,6 +18,8 @@ describe('resolveActiveTab (design §2 mapping table)', () => {
       ['/watchlist/deep', '/shopping'],
       ['/profile', '/profile'],
       ['/profile/details', '/profile'],
+      ['/household', '/profile'],
+      ['/household/pantry', '/profile'],
       ['/privacy', null],
       ['/credits', null],
       ['/admin', null],
@@ -30,6 +32,7 @@ describe('resolveActiveTab (design §2 mapping table)', () => {
       ['/shoppingX', null],
       ['/watchlistX', null],
       ['/profileX', null],
+      ['/householdX', null],
       ['/homepage', null],
     ]
 

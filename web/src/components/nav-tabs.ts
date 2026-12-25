@@ -53,5 +53,9 @@ export function resolveActiveTab(pathname: string): NavTabRoute | null {
   if (pathname === '/profile' || pathname.startsWith('/profile/')) {
     return '/profile'
   }
+  // Owner decision 2026-12-25 (#1032 A3): the Profil-module route highlights Profil.
+  if (pathname === '/household' || pathname.startsWith('/household/')) {
+    return '/profile'
+  }
   return null
 }
