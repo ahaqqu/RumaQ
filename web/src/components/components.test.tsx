@@ -977,6 +977,30 @@ describe('shared UI primitives', () => {
     expect(screen.getByText('S26')).toBeInTheDocument()
     expect(screen.getByText('susu')).toBeInTheDocument()
     expect(screen.getByText('115 g · Pouch')).toBeInTheDocument()
+
+    // Brand-only name renders a single brand line, never "Sania" twice (#1070 B1).
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: '01930000-0000-7000-8000-000000002906',
+              brand: 'Sania',
+              name: 'sania',
+              sizeLabel: '1 kg',
+              packLabel: null,
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getAllByText(/^Sania$/i)).toHaveLength(1)
+    expect(container.textContent?.toLowerCase().match(/sania/g)).toHaveLength(1)
+    expect(screen.getByText('1 kg')).toBeInTheDocument()
+    assertNoSub12pxText(container)
   })
 
   it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {

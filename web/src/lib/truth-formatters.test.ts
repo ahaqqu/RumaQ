@@ -9,6 +9,7 @@ import {
   formatIdr,
   formatPackLabel,
   formatPriceClaim,
+  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
   formatSizeLabel,
@@ -232,6 +233,45 @@ describe('truth-formatters', () => {
     )
     expect(formatProductTitle({ brand: null, name: 'Melon' })).toBe('Melon')
     expect(formatProductTitle({ brand: '  ', name: 'Melon' })).toBe('Melon')
+    // Brand-only names never repeat the brand in a single-line title.
+    expect(formatProductTitle({ brand: 'Sania', name: 'Sania' })).toBe('Sania')
+    expect(formatProductTitle({ brand: 'Sania', name: 'sania' })).toBe('Sania')
+  })
+
+  it('drops the secondary name line for brand-only product names (issue #1039, #1070 B1)', () => {
+    expect(formatProductBrandName({ brand: 'Sania', name: 'Sania' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: 'sania' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: '  Sania  ' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'chitato', name: 'Chitato Chitato' })).toEqual({
+      brand: 'Chitato',
+      name: '',
+    })
+    // Normal names keep the title-cased brand and the brand-stripped name.
+    expect(formatProductBrandName({ brand: 'Sania', name: 'Minyak Goreng Pouch' })).toEqual({
+      brand: 'Sania',
+      name: 'Minyak Goreng Pouch',
+    })
+    expect(formatProductBrandName({ brand: 'chitato', name: 'chitato potato chips' })).toEqual({
+      brand: 'Chitato',
+      name: 'potato chips',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'Melon' })).toEqual({
+      brand: '',
+      name: 'Melon',
+    })
+    expect(formatProductBrandName({ brand: '  ', name: 'Melon' })).toEqual({
+      brand: '',
+      name: 'Melon',
+    })
   })
 
   it('computes discount percentage only when reference is strictly higher', () => {

@@ -46,12 +46,11 @@ import {
   computeOfferDiscountPercent,
   daysLeftUntil,
   formatPriceClaim,
+  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
   formatSizeLabel,
   formatWibDateRange,
-  stripLeadingBrand,
-  titleCaseBrand,
 } from '../../lib/truth-formatters'
 import { STAPLE_KEYWORDS } from './staple-keywords'
 
@@ -852,8 +851,9 @@ export function WatchlistPage() {
                       const offers = item.productState?.currentOffers ?? []
                       const descriptor = prod ? formatProductDescriptor(prod) : ''
                       const fullTitle = prod ? formatProductTitle(prod) : (item.productId ?? '')
-                      const brandLabel = titleCaseBrand(prod?.brand)
-                      const displayName = prod ? stripLeadingBrand(prod.name, prod.brand) : ''
+                      const { brand: brandLabel, name: displayName } = prod
+                        ? formatProductBrandName(prod)
+                        : { brand: '', name: '' }
                       const title = brandLabel || displayName || item.productId || ''
                       const subtitle = brandLabel
                         ? [displayName, descriptor].filter(Boolean).join(' · ')
@@ -884,8 +884,11 @@ export function WatchlistPage() {
                       const firstOfferProd = offers[0]?.product
                       const brand = snap?.brand ?? firstOfferProd?.brand ?? null
                       const rawName = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
-                      const brandLabel = titleCaseBrand(brand)
-                      const name = stripLeadingBrand(rawName, brand)
+                      const fullTitle = formatProductTitle({ brand, name: rawName })
+                      const { brand: brandLabel, name } = formatProductBrandName({
+                        brand,
+                        name: rawName,
+                      })
                       const sizeLabel =
                         formatSizeLabel(snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null) ||
                         null
@@ -910,7 +913,7 @@ export function WatchlistPage() {
                             productId: item.productId ?? null,
                             offers,
                             state,
-                            deleteLabel: `${t('common.delete')} ${brandLabel ? `${brandLabel} ${name}` : name}`,
+                            deleteLabel: `${t('common.delete')} ${fullTitle}`,
                           }}
                           locale={locale}
                           onDelete={() => handleDeleteGuestItem(item)}

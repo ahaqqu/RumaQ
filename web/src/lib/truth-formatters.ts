@@ -380,18 +380,37 @@ export interface ProductTitleFields {
   name: string
 }
 
+export interface ProductBrandName {
+  brand: string
+  name: string
+}
+
+/**
+ * Splits a product into its title-cased brand and brand-stripped name for the
+ * two-line public card layouts (#1039). A name that is only the brand (equal
+ * case-insensitively after trimming, e.g. "Sania" for brand "Sania") yields an
+ * empty `name`, so the card renders a single brand line instead of repeating it.
+ */
+export function formatProductBrandName(product: ProductTitleFields): ProductBrandName {
+  const brand = titleCaseBrand(product.brand)
+  const name = stripLeadingBrand(product.name, product.brand)
+  if (brand.length > 0 && name.trim().toLowerCase() === brand.toLowerCase()) {
+    return { brand, name: '' }
+  }
+  return { brand, name }
+}
+
 /**
  * Combined brand + name for single-line public titles, image alt text and ARIA
  * labels, with the brand title-cased and a repeated leading brand stripped from the
  * name so "chitato potato chips" never renders as "chitato chitato potato chips" (#1039).
  */
 export function formatProductTitle(product: ProductTitleFields): string {
-  const brand = titleCaseBrand(product.brand)
-  const name = stripLeadingBrand(product.name, product.brand)
+  const { brand, name } = formatProductBrandName(product)
   if (brand.length === 0) {
     return name
   }
-  if (name.trim().toLowerCase() === brand.toLowerCase()) {
+  if (name.length === 0) {
     return brand
   }
   return `${brand} ${name}`.trim()

@@ -22,11 +22,10 @@ import { cn } from '../../lib/cn'
 import type { PersonalActionsResult } from '../../lib/personal-actions'
 import {
   formatIdr,
+  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
   formatWibDateRange,
-  stripLeadingBrand,
-  titleCaseBrand,
 } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
 
@@ -334,8 +333,7 @@ export function BrochureViewer({
         <ul className="space-y-2.5">
           {selectedGroup.offers.map((offer) => {
             const descriptor = formatProductDescriptor(offer.product)
-            const brandLabel = titleCaseBrand(offer.product.brand)
-            const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
+            const { brand: brandLabel, name: displayName } = formatProductBrandName(offer.product)
             const inShopping = personal?.isOfferInShopping(offer.offerId) ?? false
             const isWatched = personal?.isProductWatched(offer.product.id) ?? false
 
@@ -352,7 +350,9 @@ export function BrochureViewer({
                     {brandLabel ? (
                       <p className="text-xs font-extrabold text-ink">{brandLabel}</p>
                     ) : null}
-                    <h4 className="text-sm font-bold text-ink">{displayName}</h4>
+                    {displayName ? (
+                      <h4 className="text-sm font-bold text-ink">{displayName}</h4>
+                    ) : null}
                     {descriptor ? (
                       <p className="text-xs font-medium text-ink-3">{descriptor}</p>
                     ) : null}

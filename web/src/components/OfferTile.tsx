@@ -13,10 +13,9 @@ import {
   computeOfferDiscountPercent,
   daysLeftUntil,
   formatIdr,
+  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
-  stripLeadingBrand,
-  titleCaseBrand,
 } from '../lib/truth-formatters'
 
 export interface OfferTileProps {
@@ -82,9 +81,8 @@ export function OfferTile({
   const discount =
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
-  const brandLabel = titleCaseBrand(offer.product.brand)
+  const { brand: brandLabel, name: displayName } = formatProductBrandName(offer.product)
   const hasBrand = brandLabel.length > 0
-  const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
   const descriptor = formatProductDescriptor({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
@@ -167,7 +165,11 @@ export function OfferTile({
               {brandLabel}
             </strong>
           ) : null}
-          <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">{displayName}</span>
+          {displayName ? (
+            <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">
+              {displayName}
+            </span>
+          ) : null}
           {descriptor ? (
             <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
           ) : null}

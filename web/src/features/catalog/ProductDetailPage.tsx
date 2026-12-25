@@ -32,12 +32,11 @@ import {
 } from '../../lib/public-queries'
 import {
   computeOfferDiscountPercent,
+  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
   formatWibDate,
   formatWibDateRange,
-  stripLeadingBrand,
-  titleCaseBrand,
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
@@ -220,13 +219,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   }
 
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
-  const brandLabel = titleCaseBrand(product.brand)
+  const { brand: brandLabel, name: displayName } = formatProductBrandName(product)
   const hasBrand = brandLabel.length > 0
   const productImageUrl = product.image?.url ?? null
   const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
   const isIllustrativeProductImage = product.image?.kind === 'illustrative_placeholder'
   const productFullTitle = formatProductTitle(product)
-  const displayName = stripLeadingBrand(product.name, product.brand)
   const descriptor = formatProductDescriptor(product)
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
@@ -375,9 +373,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </button>
           </div>
 
-          <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
-            {displayName}
-          </h1>
+          {displayName ? (
+            <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
+              {displayName}
+            </h1>
+          ) : null}
 
           {hasCategory || descriptor ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
