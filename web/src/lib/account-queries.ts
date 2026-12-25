@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError, apiRequest, type JsonRequestBody, type JsonSuccessResponse } from './api-client'
 import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
+import { clearSignedInHint } from './session-hint'
 
 export type AccountMeDto = JsonSuccessResponse<'/account/me', 'get'>
 export type AccountSettingsDto = JsonSuccessResponse<'/account/settings', 'get'>
@@ -61,6 +62,7 @@ export function accountMeQueryOptions() {
         return await apiRequest({ method: 'get', path: '/account/me', signal })
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
+          clearSignedInHint()
           return null
         }
         throw error

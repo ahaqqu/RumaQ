@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
@@ -18,7 +18,9 @@ import {
 import { createI18nInstance } from '../i18n'
 import { GUEST_STORE_KEY } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
+import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
+import { AppShell } from './AppShell'
 import { AppShellProvider, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
@@ -66,6 +68,13 @@ async function createRouterWrapper() {
 }
 
 describe('shared UI primitives', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+    clearSignedInHint()
+  })
+
   it('PriceDisplay renders formatted IDR and never renders Rp0 for null', () => {
     const { rerender } = render(<PriceDisplay amount="34900" locale="id" />)
     expect(screen.getByText('Rp 34.900')).toBeInTheDocument()
@@ -461,5 +470,162 @@ describe('shared UI primitives', () => {
       />
     )
     expect(screen.getByTestId('brochure-crop-preview')).toBeInTheDocument()
+  })
+
+  it('AppShellContext supports null shopping count fallback and resetSessionState (G3/G5)', () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: null,
+        watchlistItems: [],
+        shoppingList: {
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          items: [
+            {
+              localId: 'g-1',
+              kind: 'custom',
+              customLabel: 'Gula',
+              quantity: 1,
+              unitLabel: null,
+              checked: false,
+              note: null,
+              addedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        },
+      })
+    )
+
+    const i18n = createI18nInstance('id')
+    function ShellHarness() {
+      const {
+        locale,
+        regionId,
+        uncheckedShoppingCount,
+        setLocale,
+        setRegionId,
+        setUncheckedShoppingCount,
+        resetSessionState,
+      } = useAppShell()
+      return (
+        <div>
+          <span data-testid="loc">{locale}</span>
+          <span data-testid="reg">{regionId ?? 'none'}</span>
+          <span data-testid="cnt">{uncheckedShoppingCount}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLocale('en', { persistGuest: false })
+              setRegionId('r-1', { persistGuest: false })
+              setUncheckedShoppingCount(5)
+            }}
+          >
+            Override
+          </button>
+          <button type="button" onClick={() => setUncheckedShoppingCount(null)}>
+            Clear count
+          </button>
+          <button type="button" onClick={() => resetSessionState()}>
+            Reset
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('cnt')).toHaveTextContent('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Override' }))
+    expect(screen.getByTestId('loc')).toHaveTextContent('en')
+    expect(screen.getByTestId('reg')).toHaveTextContent('r-1')
+    expect(screen.getByTestId('cnt')).toHaveTextContent('5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear count' }))
+    expect(screen.getByTestId('cnt')).toHaveTextContent('1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Override' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByTestId('loc')).toHaveTextContent('id')
+    expect(screen.getByTestId('reg')).toHaveTextContent('none')
+    expect(screen.getByTestId('cnt')).toHaveTextContent('1')
+  })
+
+  it('AppShell syncs bottom-nav shopping badge from signed-in default list when hint cookie is present (G5)', async () => {
+    document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/account/me') {
+        return new Response(
+          JSON.stringify({ user_id: 'u-badge', email: 'badge@rumaq.test', roles: ['user'] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url.startsWith('/account/lists')) {
+        return new Response(
+          JSON.stringify({
+            lists: [
+              {
+                id: 'list-default',
+                name: 'Belanja',
+                isDefault: true,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [
+                  { id: 'i-1', checked: false },
+                  { id: 'i-2', checked: true },
+                  { id: 'i-3', checked: false },
+                  { id: 'i-4', checked: false },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+      </Wrapper>
+    )
+    const shoppingNav = await screen.findByRole('link', { name: 'Belanja' })
+    await waitFor(() => {
+      expect(shoppingNav).toHaveTextContent('3')
+    })
+  })
+
+  it('AppShell makes zero /account/* requests for pure guests without hint cookie (G1/G5)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+      </Wrapper>
+    )
+    await screen.findByRole('link', { name: 'Belanja' })
+    const accountCalls = fetchSpy.mock.calls.filter(([input]) =>
+      String(input).includes('/account/')
+    )
+    expect(accountCalls).toHaveLength(0)
   })
 })

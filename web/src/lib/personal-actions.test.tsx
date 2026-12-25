@@ -1,11 +1,18 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { OFFER_SANIA } from '../fixtures/catalog-fixtures'
 import { accountMeQueryKey } from './account-queries'
 import { GUEST_STORE_KEY, readGuestStoreSafe } from './guest-contract'
 import { usePersonalActions } from './personal-actions'
 import { createWebQueryClient } from './public-queries'
+import {
+  SESSION_HINT_COOKIE_NAME,
+  clearSignedInHint,
+  hasSignedInHint,
+  setSignedInHint,
+} from './session-hint'
 
 function PersonalActionsHarness({ regionId }: { regionId?: string | null }) {
   const actions = usePersonalActions(regionId)
@@ -32,7 +39,11 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
   const originalFetch = globalThis.fetch
 
   afterEach(() => {
+    cleanup()
     globalThis.fetch = originalFetch
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+    clearSignedInHint()
   })
 
   it('uses guest localStorage in guest mode with zero /account/* requests', async () => {
@@ -188,6 +199,157 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
       expect(screen.getByTestId('watched')).toHaveTextContent('yes')
     })
 
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('resolves /account/me before mutating on cold session with hint cookie and never writes guest localStorage (G1)', async () => {
+    const listId = '01930000-0000-7000-8000-00000000cc01'
+    const watchlistId = '01930000-0000-7000-8000-00000000dd01'
+    document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
+    expect(hasSignedInHint()).toBe(true)
+
+    let releaseMe!: () => void
+    const meDeferred = new Promise<void>((resolve) => {
+      releaseMe = resolve
+    })
+    const calls: string[] = []
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method ?? 'GET').toUpperCase()
+      calls.push(`${method} ${url}`)
+
+      if (url === '/account/me' && method === 'GET') {
+        await meDeferred
+        return new Response(
+          JSON.stringify({
+            user_id: '01930000-0000-7000-8000-000000009998',
+            email: 'cold@rumaq.test',
+            roles: ['member'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url.startsWith('/account/lists') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            lists: [
+              {
+                id: listId,
+                name: 'Belanja Utama',
+                isDefault: true,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url === `/account/lists/${listId}/items` && method === 'POST') {
+        return new Response(JSON.stringify({ item: { id: 'item-cold-1' } }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/account/watchlists') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            watchlists: [
+              {
+                id: watchlistId,
+                name: 'Favorit',
+                isDefault: true,
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url === '/account/watchlists/items' && method === 'POST') {
+        return new Response(JSON.stringify({ item: { id: 'watch-cold-1' }, created: true }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <PersonalActionsHarness regionId={null} />
+      </QueryClientProvider>
+    )
+
+    // Immediate tap while /account/me is still in-flight
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle shopping' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle watch' }))
+
+    // Guest localStorage must remain untouched while resolving
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+
+    releaseMe()
+
+    await waitFor(() => {
+      expect(calls).toContain(`POST /account/lists/${listId}/items`)
+      expect(calls).toContain('POST /account/watchlists/items')
+    })
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('clears signed-in hint when /account/me returns 401 (G1)', async () => {
+    setSignedInHint()
+    document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
+    expect(hasSignedInHint()).toBe(true)
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/account/me') {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <PersonalActionsHarness regionId={null} />
+      </QueryClientProvider>
+    )
+
+    await waitFor(() => {
+      expect(hasSignedInHint()).toBe(false)
+    })
+    expect(screen.getByTestId('signed-in')).toHaveTextContent('no')
+  })
+
+  it('does not silently fall back to guest localStorage when hinted /account/me errors (G1)', async () => {
+    setSignedInHint()
+    globalThis.fetch = vi.fn(async () => {
+      return new Response(JSON.stringify({ error: 'internal_error' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePersonalActions(null), { wrapper })
+
+    await expect(result.current.toggleOfferInShopping(OFFER_SANIA)).rejects.toThrow()
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
   })
 })

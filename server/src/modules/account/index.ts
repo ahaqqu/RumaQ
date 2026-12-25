@@ -21,12 +21,14 @@ import {
   actorFromSession,
   clearedOidcTxCookie,
   clearedSessionCookie,
+  clearedSessionHintCookie,
   cookieValueFrom,
   decodeOidcTx,
   oidcTxCookie,
   pkceS256Challenge,
   randomB64u,
   sessionCookie,
+  sessionHintCookie,
   validationHook,
   type AccountEnv,
   type OidcTx,
@@ -37,10 +39,13 @@ import { signinQuerySchema } from './schemas'
 export {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
+  SESSION_HINT_COOKIE,
   clearedOidcTxCookie,
   clearedSessionCookie,
+  clearedSessionHintCookie,
   oidcTxCookie,
   sessionCookie,
+  sessionHintCookie,
   type OidcTx,
 } from './helpers'
 
@@ -58,6 +63,8 @@ export function accountRoutes({
   publicEvidenceBaseUrl?: string
 }): Hono<AccountEnv> {
   const app = new Hono<AccountEnv>()
+  const secureHintCookie =
+    typeof redirectUri === 'string' ? redirectUri.startsWith('https://') : true
 
   // Authentication precedes tenant context (design §5.4 item 6): resolveSession's
   // UPDATE is the expiry check, answering 401 before any request tx opens.
@@ -134,6 +141,7 @@ export function accountRoutes({
         withTenant(tx, actorFromSession(session), (tx2) => terminateSession(tx2, session.token))
       )
       c.header('set-cookie', clearedSessionCookie())
+      c.header('set-cookie', clearedSessionHintCookie(secureHintCookie), { append: true })
       return c.body(null, 204)
     }
   )
@@ -236,6 +244,7 @@ export function accountRoutes({
       const { token } = session
       const target = sanitizeReturnTo(tx.returnTo) ?? '/account/me'
       c.header('set-cookie', sessionCookie(token))
+      c.header('set-cookie', sessionHintCookie(secureHintCookie), { append: true })
       c.header('set-cookie', clearedOidcTxCookie(), { append: true })
       return c.redirect(target, 303)
     }

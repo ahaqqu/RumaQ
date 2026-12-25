@@ -30,6 +30,7 @@ import { cn } from '../../lib/cn'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
+import { performClientSignOut, setSignedInHint } from '../auth'
 
 export interface ProfilePageProps {
   signInSlot?: ReactNode
@@ -55,11 +56,12 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
   const { i18n, t } = useTranslation()
   const isMember = useIsMember()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
-  const { regionId, setRegionId, setLocale, activeFixture } = useAppShell()
+  const { regionId, setRegionId, setLocale, resetSessionState, activeFixture } = useAppShell()
   const queryClient = useQueryClient()
 
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
+  const [signOutClearOpen, setSignOutClearOpen] = useState(false)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
     text: string
@@ -105,29 +107,29 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
   })
 
   const logoutMutation = useMutation({
-    mutationFn: async () =>
-      apiRequest({
-        method: 'post',
-        path: '/account/logout',
-      }),
-    onSuccess: () => {
-      if (typeof window !== 'undefined') {
-        try {
-          window.sessionStorage.removeItem('rumaq:v2:import-dismissed')
-        } catch {
-          // Ignore unavailable sessionStorage
-        }
-      }
-      queryClient.clear()
+    mutationFn: async (opts: { clearGuestData: boolean }) => {
+      await performClientSignOut({
+        queryClient,
+        shell: { resetSessionState },
+        clearGuestData: opts.clearGuestData,
+      })
+      return opts
+    },
+    onSuccess: ({ clearGuestData }) => {
+      setSignOutClearOpen(false)
       setStatusMessage({
         kind: 'info',
-        text:
-          locale === 'en'
+        text: clearGuestData
+          ? locale === 'en'
+            ? "Signed out and cleared this device's local data."
+            : 'Berhasil keluar dan menghapus data lokal perangkat ini.'
+          : locale === 'en'
             ? 'Signed out. Switched back to local Guest Mode.'
             : 'Berhasil keluar. Kembali ke Mode Tamu lokal.',
       })
     },
     onError: () => {
+      setSignOutClearOpen(false)
       setStatusMessage({
         kind: 'error',
         text:
@@ -292,17 +294,28 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={logoutMutation.isPending}
-                onClick={() => {
-                  void logoutMutation.mutateAsync()
-                }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span>{t('profile.signOut')}</span>
-              </button>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={logoutMutation.isPending}
+                  onClick={() => {
+                    void logoutMutation.mutateAsync({ clearGuestData: false })
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('profile.signOut')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={logoutMutation.isPending}
+                  onClick={() => setSignOutClearOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('profile.signOutClearLocal')}</span>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -371,6 +384,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                   <div className="pt-2">
                     <a
                       href="/account/signin?return_to=%2Fprofile"
+                      onClick={() => setSignedInHint()}
                       className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
                     >
                       <LogIn className="h-4 w-4" aria-hidden="true" />
@@ -549,6 +563,37 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
           </button>
         </section>
       ) : null}
+
+      {/* Shared-device sign out & clear local data confirmation modal */}
+      <ModalDialog
+        open={signOutClearOpen}
+        onClose={() => setSignOutClearOpen(false)}
+        title={t('profile.signOutClearLocalTitle')}
+        description={t('profile.clearLocalBody', {
+          watches: localWatchCount,
+          items: localShoppingCount,
+        })}
+      >
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSignOutClearOpen(false)}
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            disabled={logoutMutation.isPending}
+            onClick={() => {
+              void logoutMutation.mutateAsync({ clearGuestData: true })
+            }}
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
+          >
+            {t('profile.signOutClearLocalConfirm')}
+          </button>
+        </div>
+      </ModalDialog>
 
       {/* Clear local data confirmation modal */}
       <ModalDialog

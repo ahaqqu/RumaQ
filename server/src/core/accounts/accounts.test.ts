@@ -11,9 +11,12 @@ import { insertUserWithIdentity } from './repository'
 import {
   OIDC_TX_COOKIE,
   SESSION_COOKIE,
+  SESSION_HINT_COOKIE,
   clearedOidcTxCookie,
   clearedSessionCookie,
+  clearedSessionHintCookie,
   sessionCookie,
+  sessionHintCookie,
 } from '../../modules/account'
 import { createOidcProvider } from '../../platform/auth/oidc'
 import { createLogger } from '../../platform/log'
@@ -331,7 +334,9 @@ describePg('the session spine, lived as rumaq_app', () => {
     })
     expect(logout.status).toBe(204)
     expect(logout.headers.get('cache-control')).toBe('no-store')
-    expect(logout.headers.get('set-cookie')).toBe(clearedSessionCookie())
+    const logoutCookies = logout.headers.getSetCookie()
+    expect(logoutCookies).toContain(clearedSessionCookie())
+    expect(logoutCookies).toContain(clearedSessionHintCookie(false))
     const replay = await app.request('http://rumaq.test/account/me', {
       headers: { cookie: `${SESSION_COOKIE}=${signed.token}` },
     })
@@ -502,14 +507,17 @@ describePg('the session spine, lived as rumaq_app', () => {
     expect(callback.status).toBe(303)
     expect(callback.headers.get('location')).toBe('/account/me')
     const setCookies = (callback.headers.get('set-cookie') ?? '').split(', ')
-    // Exactly two cookies: the session cookie — the 43-char base64url
-    // token and the exact attribute tail — and the tx cookie cleared
-    // (Max-Age=0); nothing else rides along.
-    expect(setCookies.length).toBe(2)
+    // Exactly three cookies: the session cookie — the 43-char base64url
+    // token and the exact attribute tail — the non-HttpOnly session presence
+    // hint cookie, and the tx cookie cleared (Max-Age=0); nothing else rides along.
+    expect(setCookies.length).toBe(3)
     const session = setCookies.find((value) => value.startsWith(`${SESSION_COOKIE}=`)) ?? ''
     expect(session).toMatch(
       /^__Host-rumaq_v2_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax$/
     )
+    const hint = setCookies.find((value) => value.startsWith(`${SESSION_HINT_COOKIE}=`)) ?? ''
+    expect(hint).toBe(sessionHintCookie(false))
+    expect(hint).not.toContain('HttpOnly')
     const tx = setCookies.find((value) => value.startsWith(`${OIDC_TX_COOKIE}=`)) ?? ''
     expect(tx).toBe(clearedOidcTxCookie())
     const token = session.slice(SESSION_COOKIE.length + 1, session.indexOf(';'))

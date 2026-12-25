@@ -3,9 +3,17 @@ import type { GuestStoreV1 } from '../../lib/guest-contract'
 
 export const SESSION_IMPORT_DISMISSED_KEY = 'rumaq:v2:import-dismissed'
 export const SESSION_IMPORT_DISMISSED_EVENT = 'rumaq:import-dismissed-changed'
-export const SESSION_SIGNED_IN_HINT_KEY = 'rumaq:v2:signed-in-hint'
-export const SESSION_SIGNED_IN_HINT_EVENT = 'rumaq:signed-in-hint-changed'
 export const OPEN_IMPORT_PREVIEW_EVENT = 'rumaq:open-import-preview'
+
+export {
+  SESSION_HINT_COOKIE_NAME,
+  SESSION_SIGNED_IN_HINT_EVENT,
+  SESSION_SIGNED_IN_HINT_KEY,
+  clearSignedInHint,
+  hasSignedInHint,
+  setSignedInHint,
+  subscribeSignedInHint,
+} from '../../lib/session-hint'
 
 const MAX_IMPORT_ITEMS = 200
 const MAX_KEYWORD_LENGTH = 80
@@ -167,51 +175,6 @@ export function subscribeImportDismissed(onStoreChange: () => void): () => void 
   window.addEventListener(SESSION_IMPORT_DISMISSED_EVENT, onStoreChange)
   return () => {
     window.removeEventListener(SESSION_IMPORT_DISMISSED_EVENT, onStoreChange)
-  }
-}
-
-export function hasSignedInHint(): boolean {
-  if (typeof window === 'undefined') {
-    return false
-  }
-  try {
-    return window.sessionStorage.getItem(SESSION_SIGNED_IN_HINT_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function setSignedInHint(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  try {
-    window.sessionStorage.setItem(SESSION_SIGNED_IN_HINT_KEY, '1')
-    window.dispatchEvent(new CustomEvent(SESSION_SIGNED_IN_HINT_EVENT))
-  } catch {
-    // Ignore sessionStorage restrictions in private browsing.
-  }
-}
-
-export function clearSignedInHint(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  try {
-    window.sessionStorage.removeItem(SESSION_SIGNED_IN_HINT_KEY)
-    window.dispatchEvent(new CustomEvent(SESSION_SIGNED_IN_HINT_EVENT))
-  } catch {
-    // Ignore sessionStorage restrictions in private browsing.
-  }
-}
-
-export function subscribeSignedInHint(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return () => {}
-  }
-  window.addEventListener(SESSION_SIGNED_IN_HINT_EVENT, onStoreChange)
-  return () => {
-    window.removeEventListener(SESSION_SIGNED_IN_HINT_EVENT, onStoreChange)
   }
 }
 

@@ -161,6 +161,14 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     expect(hasSignedInHint()).toBe(true)
     expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
     expect(screen.getByRole('link', { name: /Lanjut tanpa login/i })).toBeInTheDocument()
+
+    // Cookie-only session hint also satisfies hasSignedInHint() and clears cleanly (G1/G2)
+    window.sessionStorage.clear()
+    expect(hasSignedInHint()).toBe(false)
+    document.cookie = 'rumaq_session_hint=1; Path=/'
+    expect(hasSignedInHint()).toBe(true)
+    clearSignedInHint()
+    expect(hasSignedInHint()).toBe(false)
   })
 
   it('sanitizes malformed UUIDs, oversized arrays (>200), strings, and quantities in toGuestSnapshotDto', () => {

@@ -30,6 +30,7 @@ import {
   type AccountWatchlistsDto,
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
+import { setSignedInHint } from '../../lib/session-hint'
 import {
   addGuestKeywordWatch,
   removeGuestWatchItem,
@@ -717,6 +718,7 @@ export function WatchlistPage() {
                   </p>
                   <a
                     href="/account/signin?return_to=%2Fwatchlist"
+                    onClick={() => setSignedInHint()}
                     className="mt-3 inline-flex min-h-[34px] items-center rounded-full bg-berry px-3.5 text-[11px] font-extrabold text-white transition-colors hover:bg-berry-hi"
                   >
                     {t('watchlist.signInToSync')}
