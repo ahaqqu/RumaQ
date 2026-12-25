@@ -1174,9 +1174,13 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
         })
       })
     )
-    renderCatalogRoute('/promos')
+    const { queryClient } = renderCatalogRoute('/promos')
     const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
-    await waitFor(() => expect(trigger).toBeEnabled())
+    // The trigger is enabled while meta is still pending, too: click only
+    // once the window (1–10 Mar 2027) has actually landed in the cache.
+    await waitFor(() =>
+      expect(queryClient.getQueryState(publicMetaQueryKey())).toMatchObject({ status: 'success' })
+    )
     fireEvent.click(trigger)
     expect(screen.getByText('Maret 2027')).toBeInTheDocument()
     const dayLabel = (iso: string): string =>
