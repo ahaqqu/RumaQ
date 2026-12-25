@@ -567,3 +567,122 @@ export const purgeHouseholdModuleResponseSchema = v.object({
   purgedAt: v.string(),
   enabled: v.boolean(),
 })
+
+// --- Household Pantry (Milestone 8.2) ---
+
+export const pantryStorageLocationSchema = v.picklist(['fridge', 'freezer', 'pantry', 'other'])
+export const pantryItemStatusSchema = v.picklist(['active', 'consumed'])
+export const pantryExpiryStatusSchema = v.picklist([
+  'expired',
+  'expiring_urgent',
+  'expiring_soon',
+  'safe',
+  'undated',
+])
+
+export const pantryItemsQuerySchema = v.object({
+  status: v.optional(v.picklist(['active', 'consumed', 'all'])),
+  location: v.optional(pantryStorageLocationSchema),
+  q: v.optional(v.pipe(v.string(), v.maxLength(120))),
+  asOf: v.optional(strictDateSchema),
+})
+
+export const pantryCatalogSearchQuerySchema = v.object({
+  q: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d+$/),
+      v.check((raw) => {
+        const n = Number(raw)
+        return n >= 1 && n <= 15
+      }, 'must be an integer between 1 and 15')
+    )
+  ),
+})
+
+export const deletePantryItemQuerySchema = v.object({
+  expectedVersion: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^[1-9]\d*$/),
+      v.check((raw) => Number.isSafeInteger(Number(raw)), 'must be a positive integer')
+    )
+  ),
+})
+
+export const createPantryItemBodySchema = v.strictObject({
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160)),
+  productId: v.optional(v.nullable(uuidSchema)),
+  quantity: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0.001), v.maxValue(999999))),
+  unitLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
+  storageLocation: v.optional(pantryStorageLocationSchema),
+  categorySlug: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+  ),
+  expiresOn: v.optional(v.nullable(strictDateSchema)),
+  note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(300)))),
+  asOf: v.optional(strictDateSchema),
+})
+
+export const patchPantryItemBodySchema = v.strictObject({
+  name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160))),
+  productId: v.optional(v.nullable(uuidSchema)),
+  quantity: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(999999))),
+  unitLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(40)))),
+  storageLocation: v.optional(pantryStorageLocationSchema),
+  categorySlug: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+  ),
+  expiresOn: v.optional(v.nullable(strictDateSchema)),
+  status: v.optional(pantryItemStatusSchema),
+  note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(300)))),
+  expectedVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  asOf: v.optional(strictDateSchema),
+})
+
+export const hydratedPantryItemSchema = v.object({
+  id: v.string(),
+  householdId: v.string(),
+  productId: v.nullable(v.string()),
+  product: v.nullable(publicProductSummarySchema),
+  name: v.string(),
+  quantity: v.number(),
+  unitLabel: v.nullable(v.string()),
+  storageLocation: pantryStorageLocationSchema,
+  categorySlug: v.nullable(v.string()),
+  taxonomyVersion: v.nullable(v.string()),
+  expiresOn: v.nullable(v.string()),
+  expiryStatus: pantryExpiryStatusSchema,
+  daysUntilExpiry: v.nullable(v.number()),
+  status: pantryItemStatusSchema,
+  consumedAt: v.nullable(v.string()),
+  note: v.nullable(v.string()),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+})
+
+export const pantrySummarySchema = v.object({
+  activeCount: v.number(),
+  expiredCount: v.number(),
+  expiringUrgentCount: v.number(),
+  expiringSoonCount: v.number(),
+  consumedCount: v.number(),
+})
+
+export const pantryListResponseSchema = v.object({
+  items: v.array(hydratedPantryItemSchema),
+  summary: pantrySummarySchema,
+  urgentThresholdDays: v.number(),
+  expiringThresholdDays: v.number(),
+  asOfDate: v.string(),
+})
+
+export const pantryItemMutationResponseSchema = v.object({
+  item: hydratedPantryItemSchema,
+})
+
+export const pantryCatalogSearchResponseSchema = v.object({
+  products: v.array(publicProductSummarySchema),
+})

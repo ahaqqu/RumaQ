@@ -70,6 +70,23 @@ export async function lockHouseholdRow(
 }
 
 /**
+ * Transaction-scoped advisory lock per `(householdId, moduleKey)`.
+ * Works for all household member roles (including plain `member`, who cannot
+ * `FOR UPDATE` `private.households` or `private.household_modules` under RLS)
+ * and serializes module operational writes against disable/purge and item caps.
+ * Lock order: `private.households` (if acquired by owner/admin) -> advisory lock
+ * -> `private.household_modules` / module data tables.
+ */
+export async function acquireHouseholdModuleWriteLock(
+  tx: HouseholdsTx,
+  householdId: string,
+  moduleKey: ShippedHouseholdModuleKey
+): Promise<void> {
+  const key = `rumaq:household_module:${householdId}:${moduleKey}`
+  await tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+}
+
+/**
  * Re-reads and row-locks the actor's membership row inside an active write tx
  * so a concurrent demotion to `member` blocks or returns null under `members_update`
  * RLS (eliminating role-demotion TOCTOU in `setModuleEnabled` / `purgeHouseholdModule`).

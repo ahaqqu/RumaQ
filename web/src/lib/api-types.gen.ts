@@ -501,6 +501,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/household/pantry/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists household pantry items with two-tier WIB expiry urgency (0..3d urgent, 4..7d soon), summary counts, and approved catalog product hydration. Requires pantry module enabled. */
+        get: operations["getAccountHouseholdPantryItems"];
+        put?: never;
+        /** @description Creates a pantry item inside the caller household (max 500 items). Optionally links an approved catalog product and inherits its v0.4 category when omitted. Requires pantry module enabled. */
+        post: operations["postAccountHouseholdPantryItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/household/pantry/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Permanently deletes a single pantry item inside the caller household (optional expectedVersion query check). Requires pantry module enabled. */
+        delete: operations["deleteAccountHouseholdPantryItemsByItemId"];
+        options?: never;
+        head?: never;
+        /** @description Updates a pantry item with FOR UPDATE locking and optional optimistic concurrency (expectedVersion). Stepping quantity to 0 marks an active item consumed; restocking to active without explicit quantity resets quantity to 1 and clears consumedAt. Requires pantry module enabled. */
+        patch: operations["patchAccountHouseholdPantryItemsByItemId"];
+        trace?: never;
+    };
+    "/account/household/pantry/catalog-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Searches approved public catalog products (app.products with approved_at IS NOT NULL) for optional pantry linking. Requires pantry module enabled. */
+        get: operations["getAccountHouseholdPantryCatalogSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/review/queues": {
         parameters: {
             query?: never;
@@ -4566,6 +4619,682 @@ export interface operations {
             };
             /** @description Concurrent state conflict while disabling after purge. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountHouseholdPantryItems: {
+        parameters: {
+            query?: {
+                status?: "active" | "consumed" | "all";
+                location?: "fridge" | "freezer" | "pantry" | "other";
+                q?: string;
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered pantry items and household-wide summary counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            householdId: string;
+                            productId: string | null;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
+                            } | null;
+                            name: string;
+                            quantity: number;
+                            unitLabel: string | null;
+                            /** @enum {string} */
+                            storageLocation: "fridge" | "freezer" | "pantry" | "other";
+                            categorySlug: string | null;
+                            taxonomyVersion: string | null;
+                            expiresOn: string | null;
+                            /** @enum {string} */
+                            expiryStatus: "expired" | "expiring_urgent" | "expiring_soon" | "safe" | "undated";
+                            daysUntilExpiry: number | null;
+                            /** @enum {string} */
+                            status: "active" | "consumed";
+                            consumedAt: string | null;
+                            note: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        }[];
+                        summary: {
+                            activeCount: number;
+                            expiredCount: number;
+                            expiringUrgentCount: number;
+                            expiringSoonCount: number;
+                            consumedCount: number;
+                        };
+                        urgentThresholdDays: number;
+                        expiringThresholdDays: number;
+                        asOfDate: string;
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry module is disabled for this household. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountHouseholdPantryItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    productId?: string | null;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    /** @enum {string} */
+                    storageLocation?: "fridge" | "freezer" | "pantry" | "other";
+                    categorySlug?: string | null;
+                    expiresOn?: string | null;
+                    note?: string | null;
+                    asOf?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created pantry item. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            householdId: string;
+                            productId: string | null;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
+                            } | null;
+                            name: string;
+                            quantity: number;
+                            unitLabel: string | null;
+                            /** @enum {string} */
+                            storageLocation: "fridge" | "freezer" | "pantry" | "other";
+                            categorySlug: string | null;
+                            taxonomyVersion: string | null;
+                            expiresOn: string | null;
+                            /** @enum {string} */
+                            expiryStatus: "expired" | "expiring_urgent" | "expiring_soon" | "safe" | "undated";
+                            daysUntilExpiry: number | null;
+                            /** @enum {string} */
+                            status: "active" | "consumed";
+                            consumedAt: string | null;
+                            note: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body, productId, or categorySlug. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry module is disabled for this household. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Household pantry item cap (500) reached. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    deleteAccountHouseholdPantryItemsByItemId: {
+        parameters: {
+            query?: {
+                expectedVersion?: string;
+            };
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pantry item deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid itemId or expectedVersion parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry module is disabled for this household. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry item not found in caller household. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchAccountHouseholdPantryItemsByItemId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    productId?: string | null;
+                    quantity?: number;
+                    unitLabel?: string | null;
+                    /** @enum {string} */
+                    storageLocation?: "fridge" | "freezer" | "pantry" | "other";
+                    categorySlug?: string | null;
+                    expiresOn?: string | null;
+                    /** @enum {string} */
+                    status?: "active" | "consumed";
+                    note?: string | null;
+                    expectedVersion?: number;
+                    asOf?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated pantry item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            id: string;
+                            householdId: string;
+                            productId: string | null;
+                            product: {
+                                id: string;
+                                name: string;
+                                brand: string | null;
+                                sizeLabel: string | null;
+                                packLabel: string | null;
+                                variant: string | null;
+                                categorySlug: string | null;
+                                image: {
+                                    sha256Hex: string;
+                                    url: string | null;
+                                    mimeType: string;
+                                    attribution: string | null;
+                                    /** @enum {string} */
+                                    kind: "exact_packshot" | "illustrative_placeholder";
+                                } | null;
+                            } | null;
+                            name: string;
+                            quantity: number;
+                            unitLabel: string | null;
+                            /** @enum {string} */
+                            storageLocation: "fridge" | "freezer" | "pantry" | "other";
+                            categorySlug: string | null;
+                            taxonomyVersion: string | null;
+                            expiresOn: string | null;
+                            /** @enum {string} */
+                            expiryStatus: "expired" | "expiring_urgent" | "expiring_soon" | "safe" | "undated";
+                            daysUntilExpiry: number | null;
+                            /** @enum {string} */
+                            status: "active" | "consumed";
+                            consumedAt: string | null;
+                            note: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body, quantity state, productId, or categorySlug. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry module is disabled for this household. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry item not found in caller household. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountHouseholdPantryCatalogSearch: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching approved catalog products. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        products: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            sizeLabel: string | null;
+                            packLabel: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                            image: {
+                                sha256Hex: string;
+                                url: string | null;
+                                mimeType: string;
+                                attribution: string | null;
+                                /** @enum {string} */
+                                kind: "exact_packshot" | "illustrative_placeholder";
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid search query or limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Pantry module is disabled for this household. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

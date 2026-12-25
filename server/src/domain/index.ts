@@ -38,6 +38,25 @@ export type {
   ShippedHouseholdModuleKey,
 } from './households'
 export {
+  MAX_PANTRY_ITEMS_PER_HOUSEHOLD,
+  MAX_PANTRY_QUANTITY,
+  PANTRY_EXPIRY_STATES,
+  PANTRY_ITEM_STATUSES,
+  PANTRY_SOON_DAYS,
+  PANTRY_STORAGE_LOCATIONS,
+  PANTRY_URGENT_DAYS,
+  comparePantryItemsForDisplay,
+  computePantryExpiry,
+  currentWibDate,
+} from './pantry'
+export type {
+  PantryExpiryInfo,
+  PantryExpiryState,
+  PantryItemStatus,
+  PantrySortableItem,
+  PantryStorageLocation,
+} from './pantry'
+export {
   MAX_ITEMS_PER_LIST,
   MAX_ITEMS_PER_WATCHLIST,
   MAX_LISTS_PER_USER,

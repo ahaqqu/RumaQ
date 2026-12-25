@@ -10,7 +10,8 @@ import {
   type ResolvedSession,
   type Sql,
 } from '../../core/accounts'
-import type { HouseholdModuleRegistry } from '../../core/households'
+import { createHouseholdModuleRegistry, type HouseholdModuleRegistry } from '../../core/households'
+import { pantryModuleHandler } from '../../core/pantry'
 import { sanitizeReturnTo } from '../../domain'
 import type { ProviderPort } from '../../platform/auth'
 import { withTenant } from '../../platform/db'
@@ -35,6 +36,7 @@ import {
   type OidcTx,
 } from './helpers'
 import { registerHouseholdRoutes } from './household-routes'
+import { registerPantryRoutes } from './pantry-routes'
 import { registerPersonalRoutes } from './personal-routes'
 import { signinQuerySchema } from './schemas'
 
@@ -254,8 +256,11 @@ export function accountRoutes({
     }
   )
 
+  const effectiveRegistry =
+    householdModuleRegistry ?? createHouseholdModuleRegistry([pantryModuleHandler])
   registerPersonalRoutes(app, { sql, publicEvidenceBaseUrl })
-  registerHouseholdRoutes(app, { sql, householdModuleRegistry })
+  registerHouseholdRoutes(app, { sql, householdModuleRegistry: effectiveRegistry })
+  registerPantryRoutes(app, { sql, publicEvidenceBaseUrl })
 
   return app
 }

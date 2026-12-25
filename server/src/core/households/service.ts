@@ -209,6 +209,7 @@ export async function setModuleEnabled(
       }
 
       await requireManageRoleInTx(tx2, household.id, input.actor.userId)
+      await repository.acquireHouseholdModuleWriteLock(tx2, household.id, handler.key)
 
       const existing = await repository.findHouseholdModule(tx2, household.id, handler.key, {
         forUpdate: true,
@@ -347,6 +348,7 @@ export async function purgeHouseholdModule(
       }
 
       await requireManageRoleInTx(tx2, household.id, input.actor.userId)
+      await repository.acquireHouseholdModuleWriteLock(tx2, household.id, handler.key)
 
       const existing = await repository.findHouseholdModule(tx2, household.id, handler.key, {
         forUpdate: true,
