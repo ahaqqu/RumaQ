@@ -3,6 +3,8 @@ import type { GuestStoreV1 } from '../../lib/guest-contract'
 
 export const SESSION_IMPORT_DISMISSED_KEY = 'rumaq:v2:import-dismissed'
 export const SESSION_IMPORT_DISMISSED_EVENT = 'rumaq:import-dismissed-changed'
+export const PROFILE_SIGN_IN_DISMISSED_KEY = 'rumaq:v2:profile-signin-dismissed'
+export const PROFILE_SIGN_IN_DISMISSED_EVENT = 'rumaq:profile-signin-dismissed-changed'
 export const OPEN_IMPORT_PREVIEW_EVENT = 'rumaq:open-import-preview'
 
 export {
@@ -133,50 +135,81 @@ export function toGuestSnapshotDto(store: GuestStoreV1): GuestSnapshotDto {
   }
 }
 
-export function isImportDismissedForSession(): boolean {
-  if (typeof window === 'undefined') {
-    return false
-  }
-  try {
-    return window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY) === '1'
-  } catch {
-    return false
+interface SessionDismissal {
+  read: () => boolean
+  mark: () => void
+  clear: () => void
+  subscribe: (onStoreChange: () => void) => () => void
+}
+
+/**
+ * One-shot `'1'` flag in sessionStorage, cleared on sign-out, with a window event so
+ * mounted consumers re-read through useSyncExternalStore.
+ */
+function createSessionDismissal(key: string, eventName: string): SessionDismissal {
+  return {
+    read() {
+      if (typeof window === 'undefined') {
+        return false
+      }
+      try {
+        return window.sessionStorage.getItem(key) === '1'
+      } catch {
+        return false
+      }
+    },
+    mark() {
+      if (typeof window === 'undefined') {
+        return
+      }
+      try {
+        window.sessionStorage.setItem(key, '1')
+        window.dispatchEvent(new CustomEvent(eventName))
+      } catch {
+        // Ignore sessionStorage restrictions in private browsing.
+      }
+    },
+    clear() {
+      if (typeof window === 'undefined') {
+        return
+      }
+      try {
+        window.sessionStorage.removeItem(key)
+        window.dispatchEvent(new CustomEvent(eventName))
+      } catch {
+        // Ignore sessionStorage restrictions in private browsing.
+      }
+    },
+    subscribe(onStoreChange: () => void) {
+      if (typeof window === 'undefined') {
+        return () => {}
+      }
+      window.addEventListener(eventName, onStoreChange)
+      return () => {
+        window.removeEventListener(eventName, onStoreChange)
+      }
+    },
   }
 }
 
-export function markImportDismissedForSession(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  try {
-    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
-    window.dispatchEvent(new CustomEvent(SESSION_IMPORT_DISMISSED_EVENT))
-  } catch {
-    // Ignore sessionStorage restrictions in private browsing.
-  }
-}
+const importDismissal = createSessionDismissal(
+  SESSION_IMPORT_DISMISSED_KEY,
+  SESSION_IMPORT_DISMISSED_EVENT
+)
+const profileSignInDismissal = createSessionDismissal(
+  PROFILE_SIGN_IN_DISMISSED_KEY,
+  PROFILE_SIGN_IN_DISMISSED_EVENT
+)
 
-export function clearImportDismissedForSession(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  try {
-    window.sessionStorage.removeItem(SESSION_IMPORT_DISMISSED_KEY)
-    window.dispatchEvent(new CustomEvent(SESSION_IMPORT_DISMISSED_EVENT))
-  } catch {
-    // Ignore sessionStorage restrictions in private browsing.
-  }
-}
+export const isImportDismissedForSession = importDismissal.read
+export const markImportDismissedForSession = importDismissal.mark
+export const clearImportDismissedForSession = importDismissal.clear
+export const subscribeImportDismissed = importDismissal.subscribe
 
-export function subscribeImportDismissed(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return () => {}
-  }
-  window.addEventListener(SESSION_IMPORT_DISMISSED_EVENT, onStoreChange)
-  return () => {
-    window.removeEventListener(SESSION_IMPORT_DISMISSED_EVENT, onStoreChange)
-  }
-}
+export const isProfileSignInDismissedForSession = profileSignInDismissal.read
+export const markProfileSignInDismissedForSession = profileSignInDismissal.mark
+export const clearProfileSignInDismissedForSession = profileSignInDismissal.clear
+export const subscribeProfileSignInDismissed = profileSignInDismissal.subscribe
 
 /**
  * Triggers the mounted ImportPreviewHost to open the explicit import preview modal.

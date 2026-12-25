@@ -9,8 +9,13 @@ import { buildAutqSignInUrl } from './returnTo'
 export interface SignInEntryCardProps {
   /** Optional explicit relative return_to path; defaults to the current router location. */
   returnTo?: string
-  /** Optional callback for tests or custom guest continuation; defaults to navigating to /promos. */
+  /**
+   * Optional callback for tests or custom guest continuation (for example dismissing the
+   * card on /profile); when omitted the continuation links to /promos.
+   */
   onContinueGuest?: () => void
+  /** Guest continuation treatment: an outline button, or plain text for a low-emphasis dismiss. */
+  continueGuestVariant?: 'outline' | 'text'
   /** Optional override for navigation in unit tests without full browser reload. */
   onNavigateSignIn?: (url: string) => void
   className?: string
@@ -23,12 +28,19 @@ export interface SignInEntryCardProps {
 export function SignInEntryCard({
   returnTo,
   onContinueGuest,
+  continueGuestVariant = 'outline',
   onNavigateSignIn,
   className,
 }: SignInEntryCardProps) {
   const { t } = useTranslation()
   const routerHref = useRouterState({ select: (s) => s.location.href })
   const signInUrl = buildAutqSignInUrl(returnTo ?? routerHref)
+  const continueGuestClass = cn(
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center',
+    continueGuestVariant === 'text'
+      ? 'px-2 text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink'
+      : 'rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2'
+  )
 
   return (
     <section
@@ -79,18 +91,11 @@ export function SignInEntryCard({
         </a>
 
         {onContinueGuest ? (
-          <button
-            type="button"
-            onClick={onContinueGuest}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-          >
+          <button type="button" onClick={onContinueGuest} className={continueGuestClass}>
             {t('auth.continueGuest')}
           </button>
         ) : (
-          <Link
-            to="/promos"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-          >
+          <Link to="/promos" className={continueGuestClass}>
             {t('auth.continueGuest')}
           </Link>
         )}

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider, useAppShell } from '../../components/AppShellContext'
@@ -25,7 +25,7 @@ import {
   setSignedInHint,
 } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
-import { SESSION_IMPORT_DISMISSED_KEY } from '../auth'
+import { PROFILE_SIGN_IN_DISMISSED_KEY, SESSION_IMPORT_DISMISSED_KEY } from '../auth'
 import { ProfilePage } from './ProfilePage'
 
 function ShellStateProbe() {
@@ -45,17 +45,17 @@ function ShellStateProbe() {
   )
 }
 
-async function renderProfile(urlPath = '/profile') {
+async function renderProfile(urlPath = '/profile', locale: 'id' | 'en' = 'id') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: [urlPath] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   const rendered = render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <AppShellProvider initialLocale="id">
+        <AppShellProvider initialLocale={locale}>
           <RouterContextProvider router={router}>
             <ShellStateProbe />
             <ProfilePage />
@@ -64,7 +64,7 @@ async function renderProfile(urlPath = '/profile') {
       </I18nextProvider>
     </QueryClientProvider>
   )
-  return { ...rendered, queryClient }
+  return { ...rendered, queryClient, router }
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -110,12 +110,12 @@ describe('ProfilePage', () => {
 
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
 
-    // The price-type helper keeps the 12px type floor (QA-F2 / #1060).
-    const memberHint = screen.getByText(
-      'Harga member dipakai di kartu produk. Matikan untuk melihat harga umum.'
-    )
+    // The price-type helper keeps the 12px type floor (QA-F2 / #1060) and uses the
+    // price-type copy instead of the old switch wording (#1045).
+    const memberHint = screen.getByText('Pilih harga yang ditampilkan di kartu produk.')
     expect(memberHint).toHaveClass('text-xs')
     expect(memberHint.className).not.toContain('text-[11px]')
+    expect(screen.queryByText(/Matikan untuk melihat harga umum/i)).not.toBeInTheDocument()
 
     const signInLink = screen.getByRole('link', { name: /Login dengan AutQ/i })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fprofile')
@@ -141,6 +141,107 @@ describe('ProfilePage', () => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
       expect(readGuestStore().shoppingList.items).toHaveLength(0)
     })
+  })
+
+  it('shows one sign-in choice for a guest and dismisses the sign-in card without navigating', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { router } = await renderProfile()
+
+    // One sign-in choice: the primary AutQ CTA. "Lanjut tanpa login" is a
+    // plain-text dismiss, not a second outline sign-in button or a navigation link.
+    const signInRegion = screen.getByRole('region', { name: /Login dengan AutQ/i })
+    expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
+    expect(within(signInRegion).getByRole('link', { name: /Login dengan AutQ/i })).toHaveAttribute(
+      'href',
+      '/account/signin?return_to=%2Fprofile'
+    )
+    const continueGuest = within(signInRegion).getByRole('button', {
+      name: /Lanjut tanpa login/i,
+    })
+    expect(screen.queryByRole('link', { name: /Lanjut tanpa login/i })).not.toBeInTheDocument()
+    expect(continueGuest.className).not.toContain('border-line-control')
+
+    fireEvent.click(continueGuest)
+    expect(window.sessionStorage.getItem(PROFILE_SIGN_IN_DISMISSED_KEY)).toBe('1')
+
+    expect(screen.queryByRole('region', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+
+    // The dismissal hides the card for the rest of the browser session.
+    cleanup()
+    await renderProfile()
+    expect(screen.queryByRole('region', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+  })
+
+  it('sizes the preferences grid from its container and keeps segmented labels on one line', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+
+    const preferencesHeading = screen.getByRole('heading', { name: 'Preferensi' })
+    const preferencesSection = preferencesHeading.closest('section')
+    expect(preferencesSection).toHaveClass('@container')
+    const preferencesGrid = preferencesSection?.querySelector('div.grid')
+    expect(preferencesGrid).toHaveClass('@2xl:grid-cols-2')
+    expect(preferencesGrid).not.toHaveClass('sm:grid-cols-2')
+
+    for (const groupName of ['Bahasa', 'Tipe harga']) {
+      const group = screen.getByRole('group', { name: groupName })
+      for (const button of within(group).getAllByRole('button')) {
+        expect(button).toHaveClass('sm:whitespace-nowrap')
+      }
+    }
+  })
+
+  it('renders the price-type helper copy in English on the guest profile', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile', 'en')
+
+    const memberHint = screen.getByText('Choose which price is shown on product cards.')
+    expect(memberHint).toHaveClass('text-xs')
+    expect(screen.queryByText(/Turn it off to see general prices/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Matikan untuk melihat harga umum/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Guest Mode (Local)')).toBeInTheDocument()
+    const signInRegion = screen.getByRole('region', { name: /Log in with AutQ/i })
+    expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
+    expect(
+      within(signInRegion).getByRole('button', { name: /Continue without logging in/i })
+    ).toBeInTheDocument()
   })
 
   it('gates admin entry to admin role, supports import trigger, and clears queryClient on logout without wiping guest data', async () => {
@@ -247,6 +348,8 @@ describe('ProfilePage', () => {
       expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
     })
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
     const modulesSection = document.getElementById('household-modules')
     expect(modulesSection).toBeInTheDocument()
     await waitFor(() => {
@@ -404,6 +507,55 @@ describe('ProfilePage', () => {
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-region', '')
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-badge', '0')
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+  })
+
+  it('clears the profile sign-in dismissal on sign-out so a mounted profile shows the sign-in card again (#1045)', async () => {
+    setSignedInHint()
+    window.sessionStorage.setItem(PROFILE_SIGN_IN_DISMISSED_KEY, '1')
+    let loggedOut = false
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return loggedOut
+          ? jsonResponse({ error: 'unauthorized' }, 401)
+          : jsonResponse({ user_id: 'u-3', email: 'return-guest@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/account/logout')) {
+        loggedOut = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('return-guest@rumaq.test')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    await waitFor(() => {
+      expect(hasSignedInHint()).toBe(false)
+    })
+    expect(window.sessionStorage.getItem(PROFILE_SIGN_IN_DISMISSED_KEY)).toBeNull()
+    // Logout keeps the guest profile mounted, so the card must come back in this session.
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: /Login dengan AutQ/i })).toBeInTheDocument()
   })
 
   it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {

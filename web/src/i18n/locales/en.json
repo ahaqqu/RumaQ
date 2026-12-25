@@ -334,7 +334,7 @@
     "memberLabel": "Price type",
     "memberOn": "Member",
     "memberOff": "Non-member",
-    "memberHint": "Member pricing is used on product cards. Turn it off to see general prices."
+    "memberHint": "Choose which price is shown on product cards."
   },
   "auth": {
     "signInTitle": "Log in with AutQ",
