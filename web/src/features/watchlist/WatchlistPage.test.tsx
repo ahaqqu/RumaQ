@@ -286,14 +286,16 @@ describe('WatchlistPage', () => {
       throw new Error(`Unexpected fetch call: ${url}`)
     })
 
-    // OFFER_SANIA ends 2026-12-04; 10.00 WIB that day is 03.00Z.
-    vi.setSystemTime(new Date('2026-12-04T03:00:00Z'))
+    // OFFER_SANIA ends 2026-12-04; 00.30 WIB that day is 17.30Z on 3 Dec, so
+    // the UTC date is still 3 Dec while the WIB day is the final day.
+    vi.setSystemTime(new Date('2026-12-03T17:30:00Z'))
     await renderWatchlist()
     await waitFor(() => {
       expect(screen.getByText('Berakhir hari ini')).toBeInTheDocument()
     })
     cleanup()
 
+    // 10.00 WIB on 3 Dec is the day before.
     vi.setSystemTime(new Date('2026-12-03T03:00:00Z'))
     await renderWatchlist()
     await waitFor(() => {

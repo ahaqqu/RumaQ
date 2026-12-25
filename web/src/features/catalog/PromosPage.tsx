@@ -14,8 +14,10 @@ import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
+  PROMO_WINDOW_DESCRIPTION_ID,
   publicMetaQueryOptions,
   publicOffersInfiniteQueryOptions,
+  usePromoWindow,
   type OfferSort,
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
@@ -181,8 +183,9 @@ export function PromosPage({ search }: PromosPageProps) {
   // instead of offering days that cannot have promos; a set window names
   // itself in the date no-result state, but only when the date is the only
   // possible cause of the miss (not under a query or store miss).
-  const promoRange = metaQuery.data?.promoRange ?? null
-  const dateNoWindow = metaQuery.data !== undefined && promoRange === null
+  const { promoRange, dateNoWindow, disabledTriggerProps, noWindowMessage } = usePromoWindow(
+    metaQuery.data
+  )
   const dateNoResultNote =
     search.date && !search.q && !search.store && promoRange
       ? t('promos.noPromoOnDate', {
@@ -232,8 +235,7 @@ export function PromosPage({ search }: PromosPageProps) {
             type="button"
             onClick={() => setDateModalOpen(true)}
             disabled={dateNoWindow}
-            title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
-            aria-describedby={dateNoWindow ? 'promos-date-no-window' : undefined}
+            {...disabledTriggerProps}
             className={cn(
               'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
               dateNoWindow
@@ -250,9 +252,9 @@ export function PromosPage({ search }: PromosPageProps) {
                 : t('promos.pickDate')}
             </span>
           </button>
-          {dateNoWindow ? (
-            <span id="promos-date-no-window" className="sr-only">
-              {t('promos.dateNoWindow')}
+          {noWindowMessage ? (
+            <span id={PROMO_WINDOW_DESCRIPTION_ID} className="sr-only">
+              {noWindowMessage}
             </span>
           ) : null}
         </div>

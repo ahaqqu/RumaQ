@@ -736,6 +736,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     // Quantity-limit detail left the tile; the product page owns it.
     expect(screen.queryByText('Maks. 3 pcs/transaksi')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
 
     // Badge-bearing card (QA-F1 of QA run #1031): with an asOf inside the offer window
     // the expiry pill mounts and must also sit at the 12px floor, never text-[10px].
@@ -756,6 +757,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Superindo')).toBeInTheDocument()
     expect(screen.getByText('Termurah')).toBeInTheDocument()
+    assertNoSub12pxText(container)
 
     // One enabled store again: no footer, no Termurah.
     rerender(
@@ -765,6 +767,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
 
     // Multi-buy keeps the Beli 2 chip so bundle totals never read as unit prices;
     // with two stores but not cheapest, the footer shows without the pill.
@@ -775,6 +778,17 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Beli 2')).toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+
+    // Illustrative packshot: the overlay badge and store footer both stay at the floor.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} enabledPublicStoreCount={2} />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    assertNoSub12pxText(container)
 
     // Media framing is pinned (D3 untouched): packshots keep object-cover object-top.
     rerender(
@@ -795,5 +809,25 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     assertNoSub12pxText(cardContainer)
+  })
+
+  it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Berakhir hari ini')).toHaveClass('bg-warn-soft')
+    expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Besok')).toHaveClass('bg-surface-2')
+    expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
   })
 })

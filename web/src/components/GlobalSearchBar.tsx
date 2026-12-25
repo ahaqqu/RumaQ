@@ -2,18 +2,35 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowRight, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { PromosSearchState } from '../features/catalog/PromosPage'
 import { cn } from '../lib/cn'
 
 export interface GlobalSearchBarProps {
   className?: string
 }
 
-interface CommittedSearch {
-  q?: string
-  region?: string
-  store?: string
-  date?: string
-  sort?: string
+type CommittedSearch = PromosSearchState
+
+/** Reads only the validated promos search fields from the URL search object. */
+function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
+  const readString = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+  const q = readString(search.q)
+  const region = readString(search.region)
+  const store = readString(search.store)
+  const date = readString(search.date)
+  const rawSort = readString(search.sort)
+  const sort =
+    rawSort === 'newest' || rawSort === 'price_asc' || rawSort === 'price_desc'
+      ? rawSort
+      : undefined
+  return {
+    ...(q ? { q } : {}),
+    ...(region ? { region } : {}),
+    ...(store ? { store } : {}),
+    ...(date ? { date } : {}),
+    ...(sort ? { sort } : {}),
+  }
 }
 
 /** Dark espresso search field; submits into the promo explorer's `q` filter. */
@@ -24,7 +41,7 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
   // back/forward, or the other bar's submit re-seeds this draft. Only the
   // draft follows the keystrokes; typing alone never navigates.
   const location = useRouterState({ select: (s) => s.location })
-  const committed = location.search as CommittedSearch
+  const committed = readCommittedSearch(location.search)
   const committedQ = committed.q ?? ''
 
   const [searchDraft, setSearchDraft] = useState(committedQ)
@@ -45,9 +62,7 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
           ...(committed.region ? { region: committed.region } : {}),
           ...(committed.store ? { store: committed.store } : {}),
           ...(committed.date ? { date: committed.date } : {}),
-          ...(committed.sort && committed.sort !== 'ending_soon'
-            ? { sort: committed.sort as CommittedSearch['sort'] }
-            : {}),
+          ...(committed.sort && committed.sort !== 'ending_soon' ? { sort: committed.sort } : {}),
           ...(trimmed ? { q: trimmed } : {}),
         },
       })

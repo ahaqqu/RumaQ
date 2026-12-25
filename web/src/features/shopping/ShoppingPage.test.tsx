@@ -116,12 +116,16 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping')
 
     const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    customInput.focus()
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
     fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
 
-    // The first add swaps the empty state for the list view, remounting the form.
-    const remountedInput = screen.getByPlaceholderText('Tambah barang sendiri…')
-    fireEvent.change(remountedInput, { target: { value: 'Gula Pasir' } })
+    // Hoisting the form keeps the same input mounted and focused across the
+    // empty-to-list swap, so the mobile keyboard stays open (#1025).
+    const keptInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    expect(keptInput).toBe(customInput)
+    expect(customInput).toHaveFocus()
+    fireEvent.change(keptInput, { target: { value: 'Gula Pasir' } })
     fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
 
     await waitFor(() => {
@@ -180,6 +184,10 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(
       emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
+    // The empty panel is the card; the nested form drops its own frame (#1025).
+    const form = customInput.closest('form') as HTMLElement
+    expect(form).not.toHaveClass('border')
+    expect(form).not.toHaveClass('bg-surface')
   })
 
   it('shows the guest device line only once the guest has saved something (#997)', async () => {

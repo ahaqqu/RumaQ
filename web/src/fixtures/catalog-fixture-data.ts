@@ -462,6 +462,11 @@ export function buildHome(
   // offer by the card's discount rule, newlyApproved excludes the rail's offer
   // ids so no offer shows twice on Home, and validUntil is the latest
   // inclusive end in scope.
+  interface ScoredEntry {
+    offer: PublicOfferDto
+    percent: number
+    saving: number
+  }
   const rail = offers
     .map((offer) => {
       const price =
@@ -472,10 +477,10 @@ export function buildHome(
       const percent = price && reference ? computeOfferDiscountPercent(price, reference) : null
       return { offer, percent, saving: percent !== null ? Number(reference) - Number(price) : 0 }
     })
-    .filter((entry) => entry.percent !== null)
+    .filter((entry): entry is ScoredEntry => entry.percent !== null)
     .sort(
       (a, b) =>
-        (b.percent as number) - (a.percent as number) ||
+        b.percent - a.percent ||
         b.saving - a.saving ||
         a.offer.offerId.localeCompare(b.offer.offerId)
     )
