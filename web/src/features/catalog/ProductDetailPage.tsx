@@ -298,7 +298,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     } satisfies PublicOfferDto)
 
   return (
-    <div>
+    <div className={cn(stickyVisible && 'pb-14')}>
       {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1). */}
       <header className="pb-2">
         <Link

@@ -599,10 +599,40 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     act(() => observer?.emit(false, -20))
     const stickyBar = await screen.findByTestId('product-sticky-bar')
     expect(stickyBar).toHaveTextContent('Rp 34.900')
-    expect(within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+    const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
+    expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
+    // The page's bottom padding grows by the bar's height while it is docked.
+    const root = stickyBar.parentElement
+    expect(root).toHaveClass('pb-14')
+
+    fireEvent.click(stickyAdd)
+    expect(await within(stickyBar).findByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
 
     act(() => observer?.emit(true, 20))
     expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    expect(root).not.toHaveClass('pb-14')
+  })
+
+  it('never renders the sticky bar for an inactive offer', async () => {
+    const base = getCatalogFixture('one')
+    const withdrawnDetail = { ...base.productDetail, status: 'withdrawn' as const }
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), withdrawnDetail)
+      },
+    })
+
+    await screen.findByTestId('product-price-section')
+    expect(IntersectionObserverStub.instances).toHaveLength(0)
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+    expect(
+      screen.getByText('Penawaran tidak aktif (tidak dapat ditambahkan ke Belanja)')
+    ).toBeInTheDocument()
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
