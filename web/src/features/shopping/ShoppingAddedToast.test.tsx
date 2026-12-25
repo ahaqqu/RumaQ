@@ -37,6 +37,7 @@ describe('ShoppingAddedToast (#1040)', () => {
     })
     const toast = screen.getByRole('status')
     expect(toast).toHaveAttribute('aria-live', 'polite')
+    expect(toast).toHaveClass('pointer-events-none')
     expect(toast).toHaveTextContent('Ditambahkan ke Belanja')
 
     act(() => {
@@ -70,6 +71,34 @@ describe('ShoppingAddedToast (#1040)', () => {
     act(() => {
       vi.advanceTimersByTime(1000)
     })
+    expect(screen.queryByTestId('shopping-added-toast')).not.toBeInTheDocument()
+  })
+
+  it('ignores a stale dismiss token from a replaced toast (C1)', () => {
+    vi.useFakeTimers()
+    renderToast()
+    act(() => {
+      showShoppingAddedToast()
+    })
+    const firstToken = getShoppingAddedToastToken()
+    expect(firstToken).not.toBeNull()
+    act(() => {
+      showShoppingAddedToast()
+    })
+    const secondToken = getShoppingAddedToastToken()
+    expect(secondToken).not.toBeNull()
+    expect(secondToken).not.toBe(firstToken)
+
+    act(() => {
+      dismissShoppingAddedToast(firstToken ?? undefined)
+    })
+    expect(getShoppingAddedToastToken()).toBe(secondToken)
+    expect(screen.getByTestId('shopping-added-toast')).toBeInTheDocument()
+
+    act(() => {
+      dismissShoppingAddedToast(secondToken ?? undefined)
+    })
+    expect(getShoppingAddedToastToken()).toBeNull()
     expect(screen.queryByTestId('shopping-added-toast')).not.toBeInTheDocument()
   })
 

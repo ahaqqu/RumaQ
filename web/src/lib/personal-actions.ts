@@ -251,14 +251,14 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
             },
           ]
 
-      defaultPersonalStoragePort.write({
+      const saved = defaultPersonalStoragePort.write({
         ...current,
         shoppingList: {
           updatedAt: nowIso,
           items: nextItems,
         },
       })
-      if (!exists) {
+      if (saved && !exists) {
         showShoppingAddedToast()
       }
     },
