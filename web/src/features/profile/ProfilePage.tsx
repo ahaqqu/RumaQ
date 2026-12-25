@@ -479,7 +479,7 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
                 {t('profile.memberOff')}
               </button>
             </div>
-            <p className="text-[11px] font-medium text-ink-3">{t('profile.memberHint')}</p>
+            <p className="text-xs font-medium text-ink-3">{t('profile.memberHint')}</p>
           </div>
         </div>
       </section>

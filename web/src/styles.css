@@ -80,9 +80,10 @@ body {
   outline-offset: 2px;
 }
 
-/* The espresso search bar owns its own dark surface: no berry box while typing. */
+/* The espresso search bar owns its own dark surface: gold ring instead of berry. */
 .search-field:focus-visible {
-  outline: none;
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
   caret-color: var(--gold);
 }
 

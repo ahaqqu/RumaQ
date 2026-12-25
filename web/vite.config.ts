@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { NAVIGATION_FALLBACK_DENYLIST } from './src/lib/navigation-fallback'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -58,15 +59,7 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                   'logo-rumaq-v3.svg',
                 ],
                 navigateFallback: '/index.html',
-                navigateFallbackDenylist: [
-                  /^\/api\//,
-                  /^\/account\//,
-                  /^\/internal\//,
-                  /^\/healthz$/,
-                  /^\/readyz$/,
-                  /^\/admin(\/|$)/,
-                  /^\/household(\/|$)/,
-                ],
+                navigateFallbackDenylist: NAVIGATION_FALLBACK_DENYLIST,
                 // Zero runtime caching of JSON APIs or private routes (§5.3)
                 runtimeCaching: [],
               },
