@@ -435,4 +435,67 @@ describe('HouseholdModulesCard', () => {
       expect(householdFetches).toBeGreaterThan(initialFetches)
     })
   })
+
+  it('shows inline alert inside the open purge dialog on failure and refetches household state on 403', async () => {
+    let householdFetches = 0
+    let purgeStatus = 500
+    const overview: HouseholdOverviewDto = {
+      household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+      modules: [
+        {
+          moduleKey: 'pantry',
+          enabled: true,
+          enabledAt: '2026-12-25T05:00:00.000Z',
+          disabledAt: null,
+          retainedItemCount: 3,
+          version: 2,
+        },
+      ],
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/account/household/modules/pantry/purge') && init?.method === 'POST') {
+        return jsonResponse(
+          { error: purgeStatus === 403 ? 'forbidden_role' : 'internal_error' },
+          purgeStatus
+        )
+      }
+      if (url.endsWith('/account/household')) {
+        householdFetches += 1
+        return jsonResponse(overview)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderCard('id')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Hapus Permanen Data/i })).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Hapus Permanen Data/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/Ketik pantry/i), {
+      target: { value: 'pantry' },
+    })
+
+    // 500 error shows alert directly inside open aria-modal dialog
+    fireEvent.click(within(dialog).getByRole('button', { name: /Ya, hapus permanen/i }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Gagal menghapus data modul. Periksa kata konfirmasi lalu coba lagi.'
+      )
+    })
+
+    // 403 forbidden_role shows forbidden alert inside modal and refetches household state
+    const fetchesBefore403 = householdFetches
+    purgeStatus = 403
+    fireEvent.click(within(dialog).getByRole('button', { name: /Ya, hapus permanen/i }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Hanya pemilik atau admin rumah tangga yang dapat melakukan tindakan ini.'
+      )
+      expect(householdFetches).toBeGreaterThan(fetchesBefore403)
+    })
+  })
 })

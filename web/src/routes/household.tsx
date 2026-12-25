@@ -5,13 +5,19 @@ import { useTranslation } from 'react-i18next'
 import { StatePanel, classifyApiError } from '../components/StatePanel'
 import { SignInEntryCard } from '../features/auth'
 import { accountMeQueryOptions } from '../lib/account-queries'
-import { householdQueryOptions, type HouseholdModuleKey } from '../lib/household-queries'
+import { householdQueryOptions } from '../lib/household-queries'
 
-const MODULE_LABELS: Record<HouseholdModuleKey, { titleKey: string; href: string }> = {
+const MODULE_LABELS: Readonly<Partial<Record<string, { titleKey: string; href: string }>>> = {
   pantry: {
     titleKey: 'household.modules.pantry.title',
     href: '/household/pantry',
   },
+}
+
+function getModuleLabel(moduleKey: string): { titleKey: string; href: string } | null {
+  return Object.prototype.hasOwnProperty.call(MODULE_LABELS, moduleKey)
+    ? (MODULE_LABELS[moduleKey] ?? null)
+    : null
 }
 
 export function HouseholdLayout() {
@@ -108,7 +114,10 @@ export function HouseholdLayout() {
       </div>
       <div className="flex flex-wrap gap-2.5">
         {enabledModules.map((mod) => {
-          const info = MODULE_LABELS[mod.moduleKey]
+          const info = getModuleLabel(mod.moduleKey)
+          if (!info) {
+            return null
+          }
           return (
             <Link
               key={mod.moduleKey}

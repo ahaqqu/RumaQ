@@ -41,13 +41,19 @@ interface ModulePresentation {
   href: string
 }
 
-const MODULE_PRESENTATION: Record<HouseholdModuleKey, ModulePresentation> = {
+const MODULE_PRESENTATION: Readonly<Partial<Record<string, ModulePresentation>>> = {
   pantry: {
     titleKey: 'household.modules.pantry.title',
     descriptionKey: 'household.modules.pantry.description',
     openCtaKey: 'household.modules.pantry.openCta',
     href: '/household/pantry',
   },
+}
+
+function getModulePresentation(moduleKey: string): ModulePresentation | null {
+  return Object.prototype.hasOwnProperty.call(MODULE_PRESENTATION, moduleKey)
+    ? (MODULE_PRESENTATION[moduleKey] ?? null)
+    : null
 }
 
 export interface HouseholdModulesCardProps {
@@ -73,6 +79,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
   const [purgeTarget, setPurgeTarget] = useState<HouseholdModuleDto | null>(null)
   const [confirmText, setConfirmText] = useState('')
   const [disableAfterPurge, setDisableAfterPurge] = useState(false)
+  const [purgeError, setPurgeError] = useState<string | null>(null)
   const [activeExportKey, setActiveExportKey] = useState<HouseholdModuleKey | null>(null)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
@@ -88,6 +95,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
 
   const handleOpenPurgeModal = (mod: HouseholdModuleDto) => {
     setStatusMessage(null)
+    setPurgeError(null)
     setConfirmText('')
     setDisableAfterPurge(false)
     setPurgeTarget(mod)
@@ -98,12 +106,15 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
       return
     }
     setPurgeTarget(null)
+    setPurgeError(null)
     setConfirmText('')
     setDisableAfterPurge(false)
   }
 
-  const getModuleTitle = (moduleKey: HouseholdModuleKey): string =>
-    t(MODULE_PRESENTATION[moduleKey].titleKey)
+  const getModuleTitle = (moduleKey: string): string => {
+    const presentation = getModulePresentation(moduleKey)
+    return presentation ? t(presentation.titleKey) : moduleKey
+  }
 
   const handleEnableModule = async (mod: HouseholdModuleDto) => {
     setStatusMessage(null)
@@ -125,6 +136,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
         return
       }
       if (error instanceof ApiError && error.status === 403) {
+        await queryClient.invalidateQueries({ queryKey: householdQueryKey })
         setStatusMessage({ kind: 'error', text: t('household.errorForbidden') })
         return
       }
@@ -158,6 +170,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
         return
       }
       if (error instanceof ApiError && error.status === 403) {
+        await queryClient.invalidateQueries({ queryKey: householdQueryKey })
         setStatusMessage({ kind: 'error', text: t('household.errorForbidden') })
         return
       }
@@ -192,6 +205,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
     const moduleTitle = getModuleTitle(target.moduleKey)
     const shouldDisable = target.enabled ? disableAfterPurge : false
     setStatusMessage(null)
+    setPurgeError(null)
     try {
       const receipt = await purgeMutation.mutateAsync({
         moduleKey: target.moduleKey,
@@ -200,6 +214,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
         disableAfterPurge: shouldDisable,
       })
       setPurgeTarget(null)
+      setPurgeError(null)
       setConfirmText('')
       setDisableAfterPurge(false)
       setStatusMessage({
@@ -217,19 +232,26 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         await queryClient.invalidateQueries({ queryKey: householdQueryKey })
-        setStatusMessage({ kind: 'error', text: t('household.errorConflict') })
+        setPurgeError(t('household.errorConflict'))
         return
       }
       if (error instanceof ApiError && error.status === 403) {
-        setStatusMessage({ kind: 'error', text: t('household.errorForbidden') })
+        await queryClient.invalidateQueries({ queryKey: householdQueryKey })
+        setPurgeError(t('household.errorForbidden'))
         return
       }
-      setStatusMessage({ kind: 'error', text: t('household.errorPurge') })
+      setPurgeError(t('household.errorPurge'))
     }
   }
 
   const household = householdQuery.data?.household ?? null
   const modules = householdQuery.data?.modules ?? []
+  const visibleModules = modules
+    .map((mod) => ({ mod, presentation: getModulePresentation(mod.moduleKey) }))
+    .filter(
+      (entry): entry is { mod: HouseholdModuleDto; presentation: ModulePresentation } =>
+        entry.presentation !== null
+    )
   const canManage = household ? canManageHouseholdModules(household.role) : false
   const isMutationBusy = toggleMutation.isPending || purgeMutation.isPending
   const isPurgeConfirmed =
@@ -295,14 +317,13 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
             </div>
           ) : null}
 
-          {modules.length === 0 ? (
+          {visibleModules.length === 0 ? (
             <p className="rounded-xl border border-line-2 bg-bg px-4 py-3 text-sm text-ink-2">
               {t('household.empty')}
             </p>
           ) : (
             <ul className="space-y-3">
-              {modules.map((mod) => {
-                const presentation = MODULE_PRESENTATION[mod.moduleKey]
+              {visibleModules.map(({ mod, presentation }) => {
                 const moduleTitle = t(presentation.titleKey)
                 const showDataControls = mod.enabled || mod.retainedItemCount > 0
                 const isExporting = activeExportKey === mod.moduleKey && exportMutation.isPending
@@ -390,6 +411,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                       <div className="flex flex-wrap gap-2.5 border-t border-line-2 pt-3">
                         <button
                           type="button"
+                          aria-busy={isExporting || undefined}
                           disabled={isExporting || exportMutation.isPending}
                           onClick={() => {
                             void handleExportModule(mod)
@@ -474,6 +496,15 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
       >
         {purgeTarget ? (
           <div className="space-y-4">
+            {purgeError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm font-semibold text-danger"
+              >
+                {purgeError}
+              </div>
+            ) : null}
+
             <p className="rounded-xl border border-warn-ink/30 bg-warn-soft px-3.5 py-2.5 text-xs font-semibold text-warn-ink">
               {t('household.purgeExportAdvice')}
             </p>
