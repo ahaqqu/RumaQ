@@ -1,4 +1,4 @@
-export function useRegisterSW(_options?: { onNeedReload?: () => void }) {
+export function useRegisterSW() {
   return {
     needRefresh: [false, () => {}] as const,
     offlineReady: [false, () => {}] as const,
