@@ -65,6 +65,7 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                   /^\/healthz$/,
                   /^\/readyz$/,
                   /^\/admin(\/|$)/,
+                  /^\/household(\/|$)/,
                 ],
                 // Zero runtime caching of JSON APIs or private routes (§5.3)
                 runtimeCaching: [],

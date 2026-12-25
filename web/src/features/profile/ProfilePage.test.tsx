@@ -74,6 +74,13 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function emptyHouseholdResponse() {
+  return jsonResponse({
+    household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+    modules: [],
+  })
+}
+
 describe('ProfilePage', () => {
   afterEach(() => {
     cleanup()
@@ -153,6 +160,9 @@ describe('ProfilePage', () => {
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
       }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
       if (url.includes('/account/logout')) {
         loggedOut = true
         return new Response(null, { status: 204 })
@@ -215,6 +225,9 @@ describe('ProfilePage', () => {
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
       }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
       }
@@ -226,6 +239,13 @@ describe('ProfilePage', () => {
       expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
     })
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).not.toBeInTheDocument()
+    const modulesSection = document.getElementById('household-modules')
+    expect(modulesSection).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        screen.getByText('Belum ada modul rumah tangga opsional yang aktif.')
+      ).toBeInTheDocument()
+    })
   })
 
   it('syncs signed-in locale and region changes into AppShellContext without writing guest localStorage', async () => {
@@ -263,6 +283,9 @@ describe('ProfilePage', () => {
           version: 1,
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
       }
       if (url.includes('/api/v1/meta')) {
         return jsonResponse(meta)
@@ -330,6 +353,9 @@ describe('ProfilePage', () => {
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
       }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
       if (url.includes('/account/logout')) {
         loggedOut = true
         return new Response(null, { status: 204 })
@@ -395,6 +421,9 @@ describe('ProfilePage', () => {
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
       }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
       if (url.includes('/account/logout')) {
         loggedOut = true
         return new Response(null, { status: 204 })
@@ -445,6 +474,9 @@ describe('ProfilePage', () => {
           version: 1,
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
       }
       if (url.includes('/account/logout')) {
         if (logoutStatus === 401) {
@@ -510,6 +542,9 @@ describe('ProfilePage', () => {
           version: 1,
           updatedAt: '2026-12-01T00:00:00.000Z',
         })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
       }
       if (url.includes('/account/logout')) {
         await logoutGate

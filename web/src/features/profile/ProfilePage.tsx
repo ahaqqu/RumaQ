@@ -31,25 +31,11 @@ import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
 import { performClientSignOut, setSignedInHint } from '../auth'
+import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
 
 export interface ProfilePageProps {
   signInSlot?: ReactNode
   onOpenImportPreview?: () => void
-}
-
-function triggerJsonDownload(filename: string, data: unknown): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return
-  }
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }
 
 export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProps) {
@@ -497,6 +483,9 @@ export function ProfilePage({ signInSlot, onOpenImportPreview }: ProfilePageProp
           </div>
         </div>
       </section>
+
+      {/* Optional Household Modules (signed-in only) */}
+      {isSignedIn ? <HouseholdModulesCard /> : null}
 
       {/* Account export & Admin entry */}
       {isSignedIn ? (

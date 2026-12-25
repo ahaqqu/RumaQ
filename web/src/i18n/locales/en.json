@@ -827,5 +827,49 @@
   "pwa": {
     "updateAvailable": "A new version is available",
     "reload": "Reload"
+  },
+  "household": {
+    "title": "Household Modules (Optional)",
+    "subtitle": "Enable only the extra tools your household needs. Every module starts off and disabling never deletes your data.",
+    "loading": "Loading household modules…",
+    "empty": "No optional household modules are active yet.",
+    "indexSubtitle": "Choose an active module for your household or manage module settings in Profile.",
+    "readOnlyHint": "Only household owners or admins can enable, disable, or permanently delete module data. You can still export JSON.",
+    "statusActive": "Active",
+    "statusInactive": "Inactive",
+    "retainedCount": "Stored: {{count}}",
+    "toggleAriaLabel": "Toggle {{module}} module",
+    "exportJsonCta": "Export JSON",
+    "purgeDataCta": "Permanently Delete Data",
+    "disableModalTitle": "Turn off {{module}}?",
+    "disableModalBody": "Data is kept, not deleted. Menus and new edits will be turned off.",
+    "disableModalConfirm": "Turn off module",
+    "purgeModalTitle": "Permanently delete {{module}} data?",
+    "purgeModalBody": "This permanently deletes {{count}} stored records in {{module}}. This action cannot be undone.",
+    "purgeExportAdvice": "Tip: export JSON first if you want a backup copy before deleting.",
+    "purgeConfirmLabel": "Type {{key}} to confirm permanent deletion",
+    "purgeDisableAfterCheckbox": "Also disable module after data is deleted",
+    "purgeModalConfirm": "Yes, delete permanently",
+    "statusEnabled": "{{module}} module enabled.",
+    "statusDisabled": "{{module}} module turned off. Your stored data is kept.",
+    "statusExported": "{{module}} data exported as {{filename}}.",
+    "statusPurged": "Deleted {{count}} records from {{module}}.",
+    "statusPurgedAndDisabled": "Deleted {{count}} records from {{module}} and turned the module off.",
+    "errorToggle": "Could not update module status. Please try again.",
+    "errorExport": "Failed to export module data. Please try again.",
+    "errorPurge": "Failed to delete module data. Please verify the confirmation word and try again.",
+    "errorConflict": "Module status changed on another session (409). Reloaded latest status.",
+    "errorForbidden": "Only household owners or admins can perform this action.",
+    "guestGuardBody": "Log in to open your household modules. No household data is loaded in Guest Mode.",
+    "disabledGuardTitle": "No household modules are active",
+    "disabledGuardBody": "Enable an optional module in your Profile settings to open this page.",
+    "disabledGuardCta": "Open Module Settings",
+    "modules": {
+      "pantry": {
+        "title": "Pantry",
+        "description": "Track ingredients at home, expiration dates, and move low stock to your shopping list.",
+        "openCta": "Open Pantry"
+      }
+    }
   }
 }
