@@ -50,6 +50,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
         body: JSON.stringify({
           asOf: '2026-12-01',
           nextTransitionAt: '2026-12-01T17:00:00.000Z',
+          promoRange: { from: '2026-11-21', to: '2026-12-16' },
           enabledPublicStoreCount: 1,
           retailers: [
             {

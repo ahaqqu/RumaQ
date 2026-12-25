@@ -1088,6 +1088,14 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     expect(note).toBeInTheDocument()
   })
 
+  it('a query miss does not blame the date: the date note stays hidden under q', async () => {
+    // 2026-12-01 has promos in the fixture; the miss is caused by q, so the
+    // date note must not claim the date is empty.
+    renderCatalogRoute('/promos?fixture=one&date=2026-12-01&q=zzz')
+    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz/)).toBeInTheDocument()
+    expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
+  })
+
   it('picker disables days outside the promo window, marks today, and has no range presets', () => {
     const i18n = createI18nInstance('id')
     // Mirror todayJakarta() so the window always contains today and the
@@ -1141,5 +1149,74 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     expect(screen.getByText('Maret 2027')).toBeInTheDocument()
     // The header names the window in words.
     expect(screen.getByText('1 Mar – 10 Mar 2027')).toBeInTheDocument()
+  })
+
+  it('picker re-anchors to the window first month when meta resolves after mount', async () => {
+    // Cold load: the modal is mounted with the page while meta is pending,
+    // and the window (1–10 Mar 2027) arrives after today is already outside
+    // it. The picker must still open on March 2027 with enabled days.
+    const one = getCatalogFixture('one')
+    const metaFutureWindow = { ...one.meta, promoRange: { from: '2027-03-01', to: '2027-03-10' } }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          return new Response(JSON.stringify(metaFutureWindow), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify(one.offersByRegion[FIXTURE_REGION_JKT_ID]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+    )
+    renderCatalogRoute('/promos')
+    const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
+    await waitFor(() => expect(trigger).toBeEnabled())
+    fireEvent.click(trigger)
+    expect(screen.getByText('Maret 2027')).toBeInTheDocument()
+    const dayLabel = (iso: string): string =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${iso}T12:00:00Z`))
+    expect(screen.getByRole('button', { name: dayLabel('2027-03-01') })).toBeEnabled()
+    expect(screen.getByRole('button', { name: dayLabel('2027-03-10') })).toBeEnabled()
+  })
+
+  it('a selected day outside the window renders muted, not selected, and stays disabled', () => {
+    const i18n = createI18nInstance('id')
+    const dayLabel = (iso: string): string =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${iso}T12:00:00Z`))
+    render(
+      <I18nextProvider i18n={i18n}>
+        <DatePickerModal
+          open
+          selectedDate="2027-03-20"
+          minDate="2027-03-01"
+          maxDate="2027-03-10"
+          onClose={() => {}}
+        />
+      </I18nextProvider>
+    )
+    const cell = screen.getByRole('button', { name: dayLabel('2027-03-20') })
+    expect(cell).toBeDisabled()
+    expect(cell).toHaveAttribute('aria-disabled', 'true')
+    expect(cell).toHaveAttribute('aria-pressed', 'false')
+    expect(cell).not.toHaveClass('bg-berry')
+    expect(cell).toHaveClass('text-ink-3/60')
   })
 })

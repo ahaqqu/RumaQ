@@ -93,6 +93,18 @@ export function DatePickerModal({
     }
   }
 
+  // The modal is mounted with the page while meta is still pending, so the
+  // cursor was constructed from today's month. Re-anchor on every open: the
+  // window that arrives after mount (every cold load outside the window)
+  // must win, and a month browsed before reopening must not linger.
+  const [mirroredOpen, setMirroredOpen] = useState(false)
+  if (open !== mirroredOpen) {
+    setMirroredOpen(open)
+    if (open) {
+      setCursor(parseYearMonth(anchor))
+    }
+  }
+
   const firstWeekday = new Date(Date.UTC(cursor.year, cursor.month, 1)).getUTCDay()
   const daysInMonth = new Date(Date.UTC(cursor.year, cursor.month + 1, 0)).getUTCDate()
   const monthLabel = new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-US', {
@@ -178,10 +190,10 @@ export function DatePickerModal({
                 onClick={() => setDraftDate(iso)}
                 className={cn(
                   'relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-xs font-bold tabular-nums transition-colors',
-                  isSelected
-                    ? 'bg-berry text-white'
-                    : outOfWindow
-                      ? 'cursor-not-allowed border border-transparent bg-surface-2/40 text-ink-3/60'
+                  outOfWindow
+                    ? 'cursor-not-allowed border border-transparent bg-surface-2/40 text-ink-3/60'
+                    : isSelected
+                      ? 'bg-berry text-white'
                       : 'border border-transparent bg-surface-2/60 text-ink hover:border-line-control hover:bg-surface-2'
                 )}
               >

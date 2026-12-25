@@ -90,7 +90,10 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
           type="button"
           onClick={() => {
             setSearchDraft('')
-            commitQuery('')
+            // Only a committed query is committed away: with a draft alone
+            // there is nothing to clear in the URL, and committing would
+            // navigate away from the page the shopper is on.
+            if (committedQ) commitQuery('')
           }}
           aria-label={t('nav.clearSearch')}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-dark-2 text-ink-muted-dark transition-colors hover:text-white"

@@ -64,4 +64,14 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('q')).toBeNull()
     expect(search.get('date')).toBe('2026-12-01')
   })
+
+  it('the in-bar × clears a draft on a non-promos page without navigating', async () => {
+    const { history } = renderPromos('/?fixture=one')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'draft tanpa commit' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    expect(input).toHaveValue('')
+    expect(history.location.pathname).toBe('/')
+    expect(new URLSearchParams(history.location.search).get('q')).toBeNull()
+  })
 })

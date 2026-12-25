@@ -179,11 +179,12 @@ export function PromosPage({ search }: PromosPageProps) {
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
   // instead of offering days that cannot have promos; a set window names
-  // itself in the date no-result state.
+  // itself in the date no-result state, but only when the date is the only
+  // possible cause of the miss (not under a query or store miss).
   const promoRange = metaQuery.data?.promoRange ?? null
   const dateNoWindow = metaQuery.data !== undefined && promoRange === null
   const dateNoResultNote =
-    search.date && promoRange
+    search.date && !search.q && !search.store && promoRange
       ? t('promos.noPromoOnDate', {
           date: formatWibDate(search.date, locale),
           range: formatWibDateRange(promoRange.from, promoRange.to, locale),
