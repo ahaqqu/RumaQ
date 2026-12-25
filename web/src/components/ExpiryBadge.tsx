@@ -18,7 +18,7 @@ export function ExpiryBadge({ daysLeft, className }: ExpiryBadgeProps) {
   return (
     <span
       className={cn(
-        'tabular-nums rounded-md px-1.5 py-0.5 text-[10px] font-bold',
+        'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
         daysLeft === 0 ? 'bg-warn-soft text-warn-ink' : 'bg-surface-2 text-ink-2',
         className
       )}

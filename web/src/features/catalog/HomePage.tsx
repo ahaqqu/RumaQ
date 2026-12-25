@@ -462,7 +462,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                       <h3 className="line-clamp-2 font-display text-[15px] font-bold leading-tight text-ink group-hover:text-berry-deep">
                         {campaign.title}
                       </h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-ink-3">
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-3">
                         <span>
                           {campaign.validFrom && campaign.validUntilInclusive
                             ? formatWibDateRange(
@@ -472,7 +472,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                               )
                             : ''}
                         </span>
-                        <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
+                        <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">
                           {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
                         </span>
                         {campaign.validUntilInclusive !== null &&

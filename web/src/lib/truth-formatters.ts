@@ -127,8 +127,17 @@ function labelTokens(label: string): string[] {
 }
 
 /**
- * Drops the pack label when it repeats a token already present in the size label
- * ("1 kg" + "kg", "100g" + "100g"), so the card never renders "1 kg · kg".
+ * Comparison form of a label: lowercase with every whitespace removed, so labels that
+ * differ only by spacing or letter case ("100 g" vs "100g", "1 KG" vs "1kg") are equal.
+ */
+function compactLabel(label: string): string {
+  return label.toLowerCase().replace(/\s+/g, '')
+}
+
+/**
+ * Drops the pack label when it repeats the size label or one of its tokens, compared
+ * ignoring whitespace and letter case ("1 kg" + "kg", "100 g" + "100g"), so the card
+ * never renders "1 kg · kg" or "100 g · 100g".
  */
 export function dedupePackLabel(
   sizeLabel: string | null | undefined,
@@ -138,7 +147,11 @@ export function dedupePackLabel(
   if (pack.length === 0) {
     return null
   }
-  return labelTokens(sizeLabel ?? '').includes(pack.toLowerCase()) ? null : pack
+  const compactPack = compactLabel(pack)
+  const repeats =
+    compactLabel(sizeLabel ?? '') === compactPack ||
+    labelTokens(sizeLabel ?? '').includes(compactPack)
+  return repeats ? null : pack
 }
 
 /**

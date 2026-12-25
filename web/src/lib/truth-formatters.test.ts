@@ -74,6 +74,13 @@ describe('truth-formatters', () => {
     expect(dedupePackLabel('100g', '100g')).toBeNull()
     expect(dedupePackLabel('100g · 100g', '100g')).toBeNull()
     expect(dedupePackLabel('1 KG', 'kg')).toBeNull()
+    // Whitespace/case-insensitive equality (QA-F2 of QA run #1031; live sample below).
+    expect(dedupePackLabel('100 g', '100g')).toBeNull()
+    expect(dedupePackLabel('100g', '100 g')).toBeNull()
+    expect(dedupePackLabel('100 G', '100g')).toBeNull()
+    expect(dedupePackLabel('2 L', '2L')).toBeNull()
+    // Distinct labels stay, even when they share digits or a unit word.
+    expect(dedupePackLabel('100 g', 'Pouch')).toBe('Pouch')
     expect(dedupePackLabel('2 L', 'Pouch')).toBe('Pouch')
     expect(dedupePackLabel('5 × 85 g', 'Multipack')).toBe('Multipack')
     expect(dedupePackLabel('36 × 110 ml', 'Kaleng')).toBe('Kaleng')

@@ -657,6 +657,8 @@ describe('shared UI primitives', () => {
         expect(cls).not.toContain('text-[10px]')
         expect(cls).not.toContain('text-[10.5px]')
         expect(cls).not.toContain('text-[11px]')
+        expect(cls).not.toContain('text-[9px]')
+        expect(cls).not.toContain('text-[8px]')
       }
     }
 
@@ -681,6 +683,17 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     // Quantity-limit detail left the tile; the product page owns it.
     expect(screen.queryByText('Maks. 3 pcs/transaksi')).not.toBeInTheDocument()
+
+    // Badge-bearing card (QA-F1 of QA run #1031): with an asOf inside the offer window
+    // the expiry pill mounts and must also sit at the 12px floor, never text-[10px].
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_LONG} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    const expiryBadge = screen.getByText('Sisa 3 hari')
+    expect(expiryBadge).toHaveClass('text-xs')
+    assertNoSub12pxText(container)
 
     // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
     rerender(
