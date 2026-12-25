@@ -7,7 +7,6 @@ import { useAppShell } from '../../components/AppShellContext'
 import { EspressoSelect } from '../../components/EspressoSelect'
 import { GlobalSearchBar } from '../../components/GlobalSearchBar'
 import { OfferTile } from '../../components/OfferTile'
-import { ScopeBar } from '../../components/ScopeBar'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -29,7 +28,6 @@ import {
   isCheapestComparableOffer,
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
-  resolveRegionName,
   resolveStoreList,
 } from './catalog-utils'
 
@@ -61,8 +59,8 @@ function sortOffersClientSide(offers: PublicOfferDto[], sort: OfferSort): Public
 }
 
 /**
- * URL-backed Promo Explorer (/promos) with ScopeBar, category chips (including null-category items),
- * accessible WIB date picker modal, condition & sort filters, and cursor pagination.
+ * URL-backed Promo Explorer (/promos) with a compact one-row date/sort filter slab,
+ * removable filter chips, an accessible WIB date picker modal, and cursor pagination.
  */
 export function PromosPage({ search }: PromosPageProps) {
   const { i18n, t } = useTranslation()
@@ -140,20 +138,11 @@ export function PromosPage({ search }: PromosPageProps) {
     firstMeta?.enabledPublicStoreCount ?? metaQuery.data?.enabledPublicStoreCount ?? 1
 
   const stores = resolveStoreList(metaQuery.data, effectiveRegionId)
-  const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
-  // The scope line names the store the prices come from — the selected store, the single
-  // store in scope, or all stores; the region goes in the scope line, never a hardcoded
-  // retailer (UX_DESIGN_SYSTEM 5.1). A selected store resolves against the unscoped list:
-  // the offers query sends storeSourceId verbatim, so the name must match it even when the
-  // store sits outside the effective region. The single-store rule applies only when no
-  // store is selected.
-  const allStores = resolveStoreList(metaQuery.data, null)
-  const scopedStore = search.store
-    ? allStores.find((store) => store.id === search.store)
-    : stores.length === 1
-      ? stores[0]
-      : undefined
-  const scopeStoreName = scopedStore?.name ?? copy.promosAllStores
+  // The slab date chip drops the year so the date + sort row keeps both controls
+  // visible at 360px; the removable filter chip and the picker keep the full date.
+  const dateLabel = search.date
+    ? formatWibDate(search.date, locale, { year: false })
+    : t('promos.pickDate')
 
   // Client-side date filtering that extends the API query params (fixture mode).
   const visibleOffers = useMemo(() => {
@@ -219,33 +208,35 @@ export function PromosPage({ search }: PromosPageProps) {
 
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
-      {/* Search + Filters */}
+      {/* Search + Filters — 24px below the search bar (#1042): two dark
+          espresso blocks need real air between them. */}
       <section
         aria-label={t('promos.title')}
-        className="space-y-2 rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="mt-6 space-y-2 rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
-        {/* Store + date + reset */}
-        <div className="flex items-center gap-2">
-          {stores.length > 1 ? (
-            <EspressoSelect
-              className="flex-1"
-              ariaLabel={copy.promosStoreLabel}
-              value={search.store ?? ''}
-              onChange={(nextStore) => updateSearch({ store: nextStore || undefined })}
-              options={[
-                { value: '', label: copy.promosAllStores },
-                ...stores.map((store) => ({ value: store.id, label: store.name })),
-              ]}
-            />
-          ) : null}
+        {stores.length > 1 ? (
+          <EspressoSelect
+            ariaLabel={copy.promosStoreLabel}
+            value={search.store ?? ''}
+            onChange={(nextStore) => updateSearch({ store: nextStore || undefined })}
+            options={[
+              { value: '', label: copy.promosAllStores },
+              ...stores.map((store) => ({ value: store.id, label: store.name })),
+            ]}
+          />
+        ) : null}
 
+        {/* One compact row: date trigger + sort side by side (#1042). At 320px
+            the date keeps its intrinsic width and the sort label truncates;
+            neither control wraps or overflows. */}
+        <div className="flex items-center gap-2" data-testid="promos-filter-row">
           <button
             type="button"
             onClick={() => setDateModalOpen(true)}
             disabled={dateNoWindow}
             {...disabledTriggerProps}
             className={cn(
-              'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
+              'inline-flex min-h-[44px] min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors',
               dateNoWindow
                 ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
                 : search.date
@@ -254,18 +245,28 @@ export function PromosPage({ search }: PromosPageProps) {
             )}
           >
             <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-            <span>
-              {search.date
-                ? copy.promosActiveDateChip(formatWibDate(search.date, locale))
-                : t('promos.pickDate')}
-            </span>
+            <span className="truncate">{dateLabel}</span>
           </button>
-          {noWindowMessage ? (
-            <span id={PROMO_WINDOW_DESCRIPTION_ID} className="sr-only">
-              {noWindowMessage}
-            </span>
-          ) : null}
+          <EspressoSelect
+            className="min-w-0 flex-1"
+            ariaLabel={t('promos.sortLabel')}
+            value={sort}
+            onChange={(nextSort) => updateSearch({ sort: nextSort as OfferSort })}
+            options={[
+              ...(hasQuery ? [{ value: 'relevance', label: t('promos.sortRelevance') }] : []),
+              { value: 'ending_soon', label: t('promos.sortEndingSoon') },
+              { value: 'newest', label: t('promos.sortNewest') },
+              { value: 'price_asc', label: t('promos.sortPriceAsc') },
+              { value: 'price_desc', label: t('promos.sortPriceDesc') },
+            ]}
+          />
         </div>
+
+        {noWindowMessage ? (
+          <span id={PROMO_WINDOW_DESCRIPTION_ID} className="sr-only">
+            {noWindowMessage}
+          </span>
+        ) : null}
 
         {activeChips.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -296,36 +297,9 @@ export function PromosPage({ search }: PromosPageProps) {
             ) : null}
           </div>
         ) : null}
-
-        {/* Sort */}
-        <EspressoSelect
-          ariaLabel={t('promos.sortLabel')}
-          value={sort}
-          onChange={(nextSort) => updateSearch({ sort: nextSort as OfferSort })}
-          options={[
-            ...(hasQuery ? [{ value: 'relevance', label: t('promos.sortRelevance') }] : []),
-            { value: 'ending_soon', label: t('promos.sortEndingSoon') },
-            { value: 'newest', label: t('promos.sortNewest') },
-            { value: 'price_asc', label: t('promos.sortPriceAsc') },
-            { value: 'price_desc', label: t('promos.sortPriceDesc') },
-          ]}
-        />
       </section>
 
       {/* Results & 7-State Handling */}
-      {/* The scope line renders once above every /promos state — loading, error, empty,
-          no-filter-result, and the list — so the store, region, count, and freshness are
-          always named. It waits for meta: before meta resolves the scope is unknown, and
-          printing the fallback would claim "Semua toko · semua wilayah" for a moment. */}
-      {metaQuery.data ? (
-        <ScopeBar
-          storeName={scopeStoreName}
-          regionName={regionName}
-          verifiedOfferCount={totalVerifiedInScope}
-          lastCheckedAt={lastCheckedAt}
-        />
-      ) : null}
-
       {offersQuery.isPending ? (
         <StatePanel state="loading" skeletonCount={6} />
       ) : offersQuery.isError ? (
@@ -378,8 +352,8 @@ export function PromosPage({ search }: PromosPageProps) {
         )
       ) : (
         <div className="space-y-5">
-          {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the page scope
-              line above the results carries the store, region, count, and freshness. */}
+          {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the count
+              line above the grid carries the shown/total result count. */}
           <p className="text-xs font-semibold text-ink-2">
             {t('common.showingCount', {
               shown: visibleOffers.length,

@@ -148,10 +148,10 @@ export function AppShell({ children }: AppShellProps) {
               ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
               : cn(
                   // Clears the 65px labelled bar (64px + 1px border) with the
-                  // safe-area inset carried through. Home has no top padding:
-                  // the hero starts right below the search bar (#996).
+                  // safe-area inset carried through. Home starts 24px below
+                  // the search bar (#1042); every other tab starts at 16px.
                   'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
-                  isHomeTab ? undefined : 'pt-4'
+                  isHomeTab ? 'pt-6' : 'pt-4'
                 )
           )}
         >

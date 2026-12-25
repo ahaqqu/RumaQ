@@ -111,8 +111,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "scopeBar": "{{store}} · {{region}} · {{count}} verified offers · Only verified products are shown · {{checkedStatus}}",
-    "scopeBarShort": "{{store}} · {{region}} · {{count}} verified offers",
     "onlyVerifiedShown": "Only verified products are shown",
     "campaignCoverage": "{{count}} verified offers · Only verified products are shown",
     "neverChecked": "No completed check yet",

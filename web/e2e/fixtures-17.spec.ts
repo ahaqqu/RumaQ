@@ -114,8 +114,9 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, `/promos?fixture=two-region&region=${REGION_SBY_ID}`, 'id')
+    // The Surabaya offer is in scope; the Jakarta-only Sania offer is not.
     await expect(page.getByText('Kapal Api').first()).toBeVisible()
-    await expect(page.getByText('Superindo Surabaya').first()).toBeVisible()
+    await expect(page.getByText('Sania')).toHaveCount(0)
   })
 
   test('14. partial-total: reports verified subtotal plus unpriced item count', async ({
