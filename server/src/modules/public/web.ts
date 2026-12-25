@@ -192,6 +192,14 @@ function serveStaticFile(c: Context, filePath: string, headers: Record<string, s
   return new Response(file, { status: 200, headers: responseHeaders })
 }
 
+function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok: false } {
+  const langParsed = v.safeParse(localeSchema, c.req.query('lang'))
+  if (!langParsed.success) {
+    return { ok: false }
+  }
+  return { ok: true, locale: langParsed.output }
+}
+
 function parsePublicQueryParams(c: Context):
   | {
       ok: true
@@ -201,9 +209,8 @@ function parsePublicQueryParams(c: Context):
   | {
       ok: false
     } {
-  const rawLang = c.req.query('lang')
-  const langParsed = v.safeParse(localeSchema, rawLang)
-  if (!langParsed.success) {
+  const langParsed = parseLocaleQuery(c)
+  if (!langParsed.ok) {
     return { ok: false }
   }
   const rawRegionId = c.req.query('regionId')
@@ -212,9 +219,20 @@ function parsePublicQueryParams(c: Context):
     if (!regionParsed.success) {
       return { ok: false }
     }
-    return { ok: true, locale: langParsed.output, regionId: regionParsed.output }
+    return { ok: true, locale: langParsed.locale, regionId: regionParsed.output }
   }
-  return { ok: true, locale: langParsed.output }
+  return { ok: true, locale: langParsed.locale }
+}
+
+function prerenderedHtmlPath(
+  clientDir: string,
+  route: '/privacy' | '/credits' | '/promos',
+  locale: 'id' | 'en'
+): string {
+  const routeDir = route.slice(1)
+  return locale === 'en'
+    ? join(clientDir, routeDir, 'en', 'index.html')
+    : join(clientDir, routeDir, 'index.html')
 }
 
 export interface WebSsrLoaders {
@@ -374,12 +392,16 @@ export function webRoutes({
   // and a stale worker can never be replaced.
   for (const prerenderRoute of ['/privacy', '/credits', '/promos'] as const) {
     const servePrerenderedPage = async (c: Context) => {
-      const htmlPath = join(clientDir, prerenderRoute.slice(1), 'index.html')
+      const localeParsed = parseLocaleQuery(c)
+      if (!localeParsed.ok) {
+        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
+      }
+      const htmlPath = prerenderedHtmlPath(clientDir, prerenderRoute, localeParsed.locale)
       if (!existsSync(htmlPath)) {
         return c.text('Not Found', 404, { 'cache-control': 'no-store' })
       }
       const renderer = await loadWebRenderer(rootDir)
-      const etag = `W/"${sha256Hex(`prerender|${renderer.manifestHash}|${prerenderRoute}`).slice(0, 24)}"`
+      const etag = `W/"${sha256Hex(`prerender|${renderer.manifestHash}|${prerenderRoute}|${localeParsed.locale}`).slice(0, 24)}"`
       const headers = {
         'cache-control': 'public, max-age=300, s-maxage=300',
         etag,
@@ -400,14 +422,26 @@ export function webRoutes({
   // CSR app shell — no-store; never read cookies for SSR. /index.html is the
   // build artifact the generated Workbox manifest precaches for every
   // navigation fallback; a 404 there fails install() just like the prerender
-  // aliases above.
+  // aliases above. The client reads <html lang> at startup, so the shell is
+  // localized per request to carry ?lang=en into the first client render.
   const serveCsrShell = (c: Context) => {
+    const localeParsed = parseLocaleQuery(c)
+    if (!localeParsed.ok) {
+      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
+    }
     if (!existsSync(csrShellPath)) {
       return c.text('Not Found', 404, { 'cache-control': 'no-store' })
     }
-    return serveStaticFile(c, csrShellPath, {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'private, no-store',
+    const html = readFileSync(csrShellPath, 'utf8').replace(
+      /<html\s+lang="[^"]*"/i,
+      `<html lang="${localeParsed.locale}"`
+    )
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'private, no-store',
+      },
     })
   }
   app.get('/index.html', serveCsrShell)
@@ -446,7 +480,11 @@ export function webRoutes({
     }
   }
 
-  async function renderInvalidIdNotFound(c: Context, head: PublicSsrHead): Promise<Response> {
+  async function renderInvalidIdNotFound(
+    c: Context,
+    head: PublicSsrHead,
+    locale: 'id' | 'en'
+  ): Promise<Response> {
     try {
       const renderer = await loadWebRenderer(rootDir)
       return await renderSsrResponse(
@@ -454,7 +492,7 @@ export function webRoutes({
         renderer,
         {
           url: '/404',
-          locale: 'id',
+          locale,
           dehydratedState: null,
           head,
           manifest: renderer.manifest,
@@ -603,11 +641,19 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      return renderInvalidIdNotFound(c, {
-        title: 'Kampanye Tidak Ditemukan — RumaQ',
-        description: 'Kampanye tidak ditemukan.',
-        canonicalPath: '/campaigns',
-      })
+      const localeParsed = parseLocaleQuery(c)
+      if (!localeParsed.ok) {
+        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
+      }
+      return renderInvalidIdNotFound(
+        c,
+        {
+          title: 'Kampanye Tidak Ditemukan — RumaQ',
+          description: 'Kampanye tidak ditemukan.',
+          canonicalPath: '/campaigns',
+        },
+        localeParsed.locale
+      )
     }
     const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {
@@ -626,11 +672,19 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      return renderInvalidIdNotFound(c, {
-        title: 'Produk Tidak Ditemukan — RumaQ',
-        description: 'Produk tidak ditemukan.',
-        canonicalPath: '/products',
-      })
+      const localeParsed = parseLocaleQuery(c)
+      if (!localeParsed.ok) {
+        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
+      }
+      return renderInvalidIdNotFound(
+        c,
+        {
+          title: 'Produk Tidak Ditemukan — RumaQ',
+          description: 'Produk tidak ditemukan.',
+          canonicalPath: '/products',
+        },
+        localeParsed.locale
+      )
     }
     const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {

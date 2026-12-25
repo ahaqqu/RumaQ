@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { dehydrate } from '@tanstack/react-query'
 import { renderPublicPage } from './entry-server'
 import { getCatalogFixture } from './fixtures'
+import { PRERENDER_LOCALES, PRERENDER_ROUTES } from './lib/prerender'
 import { createWebQueryClient, publicHomeQueryKey } from './lib/public-queries'
 
 const TEST_MANIFEST = {
@@ -97,6 +98,34 @@ describe('renderPublicPage SSR', () => {
     expect(result.html).toContain(
       '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
     )
+  })
+
+  it('renders every prerendered route in both locales with matching html lang and copy', async () => {
+    const expectedCopy = {
+      privacy: { id: 'Kebijakan Privasi', en: 'Data Transparency' },
+      credits: { id: 'Kredit', en: 'Attribution' },
+      promos: { id: 'Cari', en: 'Filter Promos' },
+    } as const
+
+    for (const page of PRERENDER_ROUTES) {
+      const canonicalPath = `/${page.route}`
+      for (const locale of PRERENDER_LOCALES) {
+        const result = await renderPublicPage({
+          url: locale === 'en' ? `${canonicalPath}?lang=en` : canonicalPath,
+          locale,
+          dehydratedState: null,
+          head: {
+            title: page.title,
+            description: page.description,
+            canonicalPath,
+          },
+          manifest: TEST_MANIFEST,
+        })
+        expect(result.status).toBe(200)
+        expect(result.html).toContain(`<html lang="${locale}">`)
+        expect(result.html).toContain(expectedCopy[page.route][locale])
+      }
+    }
   })
 
   it('renders campaign and product proof routes and 404 for unknown route', async () => {
