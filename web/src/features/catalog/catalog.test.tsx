@@ -497,6 +497,29 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
   })
 
+  it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const caption = await screen.findByText('Gambar tidak tersedia')
+    expect(caption).toHaveClass('text-xs')
+
+    const watchButton = screen.getByRole('button', { name: 'Pantau produk ini' })
+    expect(watchButton).toHaveAttribute('aria-pressed', 'false')
+    expect(watchButton).toHaveClass('h-11', 'w-11')
+
+    fireEvent.click(watchButton)
+
+    const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
+    expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(watchedButton.querySelector('svg')).toHaveClass('fill-current')
+  })
+
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
     const offlineRender = renderCatalogRoute('/?fixture=offline')
     expect(await screen.findByText('Kamu sedang offline')).toBeInTheDocument()
