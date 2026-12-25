@@ -13,6 +13,7 @@ import type { FixtureKey } from '../../fixtures/types'
 import type { AppLocale } from '../../i18n'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
+import { cn } from '../../lib/cn'
 import {
   addGuestCustomShoppingItem,
   clearGuestShoppingList,
@@ -581,13 +582,13 @@ export function ShoppingPage() {
   const showAccountLoading = isSignedIn && accountListsQuery.isPending
   const showAccountError = isSignedIn && accountListsQuery.isError
 
-  /** Add-item form, written once and used by both the list view and the empty state. */
-  const renderAddCustomForm = () => (
+  /** Add-item form, written once and rendered at one stable tree position (#1025). */
+  const renderAddCustomForm = (framed = true) => (
     <form
       onSubmit={(e) => {
         void handleAddCustomSubmit(e)
       }}
-      className="w-full rounded-2xl border border-line-2 bg-surface p-4"
+      className={cn('w-full', framed ? 'rounded-2xl border border-line-2 bg-surface p-4' : 'mt-4')}
     >
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <label htmlFor="shopping-custom-input" className="sr-only">
@@ -701,90 +702,102 @@ export function ShoppingPage() {
             void accountListsQuery.refetch()
           }}
         />
-      ) : totalItems === 0 ? (
-        <section className="flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center">
-          <QilaDecoration size={80} />
-          <h2 className="mt-3 font-display text-xl font-bold text-ink">
-            {t('shopping.emptyTitle')}
-          </h2>
-          <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
-          {renderAddCustomForm()}
-          <PromosCta />
-        </section>
       ) : (
-        <>
-          <ShoppingSummaryCard
-            totalItems={totalItems}
-            checkedItems={checkedItems}
-            summary={summary}
-            locale={locale}
-          />
+        <div
+          className={cn(
+            totalItems === 0
+              ? 'flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center'
+              : 'contents space-y-6'
+          )}
+        >
+          {totalItems === 0 ? (
+            <>
+              <QilaDecoration size={80} />
+              <h2 className="mt-3 font-display text-xl font-bold text-ink">
+                {t('shopping.emptyTitle')}
+              </h2>
+              <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
+            </>
+          ) : (
+            <ShoppingSummaryCard
+              totalItems={totalItems}
+              checkedItems={checkedItems}
+              summary={summary}
+              locale={locale}
+            />
+          )}
 
-          {renderAddCustomForm()}
+          {renderAddCustomForm(totalItems !== 0)}
 
-          <div className="space-y-5">
-            {storeGroups.map((group) => (
-              <section
-                key={group.key}
-                aria-label={group.storeLabel}
-                className="space-y-2.5 rounded-2xl border border-line-2 bg-surface p-4"
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
-                  <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
-                    <Store className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                    <span>{group.storeLabel}</span>
-                  </h2>
-                  <span className="tabular-nums text-xs font-bold text-ink-3">
-                    {group.items.filter((i) => i.checked).length} / {group.items.length}
+          {totalItems === 0 ? (
+            <PromosCta />
+          ) : (
+            <div className="space-y-5">
+              {storeGroups.map((group) => (
+                <section
+                  key={group.key}
+                  aria-label={group.storeLabel}
+                  className="space-y-2.5 rounded-2xl border border-line-2 bg-surface p-4"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                    <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
+                      <Store className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                      <span>{group.storeLabel}</span>
+                    </h2>
+                    <span className="tabular-nums text-xs font-bold text-ink-3">
+                      {group.items.filter((i) => i.checked).length} / {group.items.length}
+                    </span>
+                  </div>
+
+                  <ul className="divide-y divide-line">
+                    {group.items.map((item) => (
+                      <ShoppingItemRow
+                        key={item.id}
+                        item={item}
+                        lineResult={lineSummaryById.get(item.id)}
+                        locale={locale}
+                        onEditCustom={setEditingItem}
+                        onStepQuantity={(row, delta) => {
+                          void handleStepQuantity(row, delta)
+                        }}
+                        onDeleteItem={(row) => {
+                          void handleDeleteItem(row)
+                        }}
+                        onToggleChecked={(row) => {
+                          void handleToggleChecked(row)
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopyWhatsApp()
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-soft px-4 text-sm font-bold text-emerald-ink hover:bg-emerald-soft/80"
+                >
+                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
                   </span>
-                </div>
+                </button>
 
-                <ul className="divide-y divide-line">
-                  {group.items.map((item) => (
-                    <ShoppingItemRow
-                      key={item.id}
-                      item={item}
-                      lineResult={lineSummaryById.get(item.id)}
-                      locale={locale}
-                      onEditCustom={setEditingItem}
-                      onStepQuantity={(row, delta) => {
-                        void handleStepQuantity(row, delta)
-                      }}
-                      onDeleteItem={(row) => {
-                        void handleDeleteItem(row)
-                      }}
-                      onToggleChecked={(row) => {
-                        void handleToggleChecked(row)
-                      }}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  void handleCopyWhatsApp()
-                }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-soft px-4 text-sm font-bold text-emerald-ink hover:bg-emerald-soft/80"
-              >
-                <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setClearAllOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-              >
-                <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t('shopping.clearAll')}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setClearAllOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('shopping.clearAll')}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </>
+          )}
+        </div>
       )}
 
       <ShoppingModals

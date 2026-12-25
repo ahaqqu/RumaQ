@@ -85,6 +85,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
   })
 
+  it('renders the shared expiry badge on Home tiles without bare units (#1009 C1)', async () => {
+    renderCatalogRoute('/?fixture=one')
+    expect((await screen.findAllByText('Sisa 3 hari')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
+  })
+
   it('persists + Belanja actions to guest store without importing P3-8', async () => {
     renderCatalogRoute('/?fixture=one')
     const addBtns = await screen.findAllByRole('button', { name: /\+ Belanja/i })
@@ -1104,7 +1110,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     const trigger = await screen.findByRole('button', { name: 'Pilih tanggal' })
     await waitFor(() => expect(trigger).toBeDisabled())
     expect(trigger).toHaveAttribute('title', 'Belum ada promo terjadwal')
-    expect(trigger).toHaveAttribute('aria-describedby', 'promos-date-no-window')
+    expect(trigger).toHaveAttribute('aria-describedby', 'date-no-window')
     expect(screen.getByText('Belum ada promo terjadwal')).toBeInTheDocument()
   })
 
@@ -1336,7 +1342,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
     expect(await screen.findByRole('heading', { name: 'Baru Diverifikasi' })).toBeInTheDocument()
     // …but no rail heading, and no rail section container at all.
     expect(screen.queryByRole('heading', { name: 'Diskon terbesar' })).not.toBeInTheDocument()
-    expect(document.querySelector('[aria-labelledby="home-top-promos-heading"]')).toBeNull()
+    expect(document.querySelector('[aria-labelledby="home-top-discount-heading"]')).toBeNull()
   })
 })
 
@@ -1537,7 +1543,12 @@ describe('compact Home hero (#996)', () => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
         qc.setQueryData(
           publicHomeQueryKey(null, undefined),
-          seededHome({ scope: { ...seededHome({}).scope, regionName: null } })
+          seededHome({
+            scope: { ...seededHome({}).scope, regionName: null },
+            // No campaign cards: the step-6 hero scope line still names the
+            // single retailer (#1014 C1, closed by #1032).
+            campaigns: [],
+          })
         )
       },
     })

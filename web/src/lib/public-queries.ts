@@ -1,4 +1,5 @@
 import { QueryClient, infiniteQueryOptions, queryOptions, useMutation } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   FIXTURE_REGION_JKT_ID,
   getCatalogFixture,
@@ -107,6 +108,40 @@ export function publicMetaQueryOptions(asOf?: string) {
       })
     },
   })
+}
+
+export const PROMO_WINDOW_DESCRIPTION_ID = 'date-no-window'
+
+export interface PromoWindowState {
+  promoRange: PublicMetaDto['promoRange']
+  dateNoWindow: boolean
+  /** Props for the date trigger: `title` + `aria-describedby` while the window is empty. */
+  disabledTriggerProps: {
+    title?: string
+    'aria-describedby'?: string
+  }
+  /** sr-only message explaining the disabled date trigger, or null while a window exists. */
+  noWindowMessage: string | null
+}
+
+/**
+ * Derives the promo-window state shared by Home and Promos from the meta query:
+ * the window bounds for the picker and the disabled-trigger description when
+ * meta has loaded with an empty window.
+ */
+export function usePromoWindow(meta: PublicMetaDto | undefined): PromoWindowState {
+  const { t } = useTranslation()
+  const promoRange = meta?.promoRange ?? null
+  const dateNoWindow = meta !== undefined && promoRange === null
+  const noWindowMessage = dateNoWindow ? t('promos.dateNoWindow') : null
+  return {
+    promoRange,
+    dateNoWindow,
+    disabledTriggerProps: noWindowMessage
+      ? { title: noWindowMessage, 'aria-describedby': PROMO_WINDOW_DESCRIPTION_ID }
+      : {},
+    noWindowMessage,
+  }
 }
 
 export function publicHomeQueryKey(regionId?: string | null, asOf?: string) {

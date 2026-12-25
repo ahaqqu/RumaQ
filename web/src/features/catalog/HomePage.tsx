@@ -17,7 +17,12 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
-import { publicHomeQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
+import {
+  PROMO_WINDOW_DESCRIPTION_ID,
+  publicHomeQueryOptions,
+  publicMetaQueryOptions,
+  usePromoWindow,
+} from '../../lib/public-queries'
 import {
   formatWibDate,
   formatWibDateRange,
@@ -140,8 +145,9 @@ export function HomePage({ search = {} }: HomePageProps) {
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
   // instead of offering days that cannot have promos.
-  const promoRange = metaQuery.data?.promoRange ?? null
-  const dateNoWindow = metaQuery.data !== undefined && promoRange === null
+  const { promoRange, dateNoWindow, disabledTriggerProps, noWindowMessage } = usePromoWindow(
+    metaQuery.data
+  )
 
   const personal = usePersonalActions(regionId)
   const guestWatchlistItems = useSyncExternalStore(
@@ -223,8 +229,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 type="button"
                 onClick={() => setDateModalOpen(true)}
                 disabled={dateNoWindow}
-                title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
-                aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
+                {...disabledTriggerProps}
                 className={cn(
                   'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-bold transition-colors',
                   dateNoWindow
@@ -249,9 +254,9 @@ export function HomePage({ search = {} }: HomePageProps) {
                 </button>
               ) : null}
             </div>
-            {dateNoWindow ? (
-              <span id="home-date-no-window" className="sr-only">
-                {t('promos.dateNoWindow')}
+            {noWindowMessage ? (
+              <span id={PROMO_WINDOW_DESCRIPTION_ID} className="sr-only">
+                {noWindowMessage}
               </span>
             ) : null}
             {uncheckedShoppingCount > 0 ? (
@@ -340,8 +345,8 @@ export function HomePage({ search = {} }: HomePageProps) {
         <div className="space-y-7">
           {/* Diskon terbesar — server-composed horizontal rail */}
           {topDiscount.length > 0 ? (
-            <section aria-labelledby="home-top-promos-heading">
-              <SectionHeading id="home-top-promos-heading" title={t('home.topPromos')} />
+            <section aria-labelledby="home-top-discount-heading">
+              <SectionHeading id="home-top-discount-heading" title={t('home.topDiscount')} />
               <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
                 {topDiscount.map((offer) => (
                   <OfferTile
