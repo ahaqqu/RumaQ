@@ -206,7 +206,7 @@ export function HomePage({ search = {} }: HomePageProps) {
           first deals land on the first screen. Line 1 (date) and line 5 (the
           one contextual action) share the top row. */}
       <section
-        aria-labelledby={homeQuery.data ? 'home-hero-heading' : undefined}
+        aria-labelledby="home-hero-heading"
         className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] px-2 py-[7px] text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         <span
@@ -301,7 +301,17 @@ export function HomePage({ search = {} }: HomePageProps) {
                   : t('truth.neverChecked')}
               </p>
             </>
-          ) : null}
+          ) : (
+            // A visible page-title h1 keeps the heading structure and the a11y
+            // audit while no data claim is safe to print; the loading or error
+            // panel below carries the state on its own.
+            <h1
+              id="home-hero-heading"
+              className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
+            >
+              {t('nav.tabs.home')}
+            </h1>
+          )}
         </div>
       </section>
 

@@ -1408,8 +1408,10 @@ describe('compact Home hero (#996)', () => {
     )
 
     renderCatalogRoute('/')
-    // The chip renders at once; lines 2-4 wait for a loaded response.
+    // The chip renders at once; lines 2-4 wait for a loaded response, while a
+    // neutral page-title h1 keeps the heading structure (web-qa a11y audit).
     expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
     ).not.toBeInTheDocument()
@@ -1431,6 +1433,7 @@ describe('compact Home hero (#996)', () => {
 
     renderCatalogRoute('/')
     expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
     ).not.toBeInTheDocument()
