@@ -14,10 +14,10 @@
     "live-r2-check": "bun src/entrypoints/live-r2-check/main.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1194.0",
-    "@hono/standard-validator": "0.4.2",
-    "hono": "5.0.3",
-    "hono-openapi": "1.6.1",
+    "@aws-sdk/client-s3": "3.1195.0",
+    "@hono/standard-validator": "0.4.3",
+    "hono": "5.0.4",
+    "hono-openapi": "1.7.0",
     "openid-client": "6.9.1",
     "postgres": "4.3.0",
     "valibot": "1.6.0"
