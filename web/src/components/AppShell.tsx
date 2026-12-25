@@ -123,7 +123,7 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
                     {t('common.appName')}
                   </span>
-                  <span className="mt-0.5 block truncate text-[11px] font-bold text-berry">
+                  <span className="mt-0.5 block truncate text-xs font-bold text-berry">
                     {t('common.tagline')}
                   </span>
                 </span>
@@ -147,9 +147,10 @@ export function AppShell({ children }: AppShellProps) {
               ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
               : cn(
                   // Clears the 65px labelled bar (64px + 1px border) with the
-                  // safe-area inset carried through.
+                  // safe-area inset carried through. Home has no top padding:
+                  // the hero starts right below the search bar (#996).
                   'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
-                  showHeader ? 'pt-2' : 'pt-4'
+                  showHeader ? undefined : 'pt-4'
                 )
           )}
         >

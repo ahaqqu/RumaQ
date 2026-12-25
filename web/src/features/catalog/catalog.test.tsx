@@ -9,6 +9,7 @@ import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
+  OFFER_LONG,
   OFFER_MEMBER_DUAL,
   OFFER_SANIA,
   getCatalogFixture,
@@ -25,7 +26,7 @@ import {
   publicMetaQueryKey,
   publicProductQueryKey,
 } from '../../lib/public-queries'
-import { formatWibDate } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateTime, formatWibDayMonth } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
@@ -990,15 +991,42 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('queries Home with search.date as asOf, normalises /?to=, and carries the date into Lihat semua promo', async () => {
+  it('queries Home with search.date as asOf, normalises /?to=, and carries the date into the section Lihat semua link', async () => {
     const dated = renderCatalogRoute('/?fixture=one&date=2026-12-01')
     expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
     expect(dated.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-01'))).toMatchObject({
       status: 'success',
     })
-    const link = screen.getByRole('link', { name: 'Lihat semua promo' })
-    expect(link.getAttribute('href')).toContain('date=2026-12-01')
     dated.unmount()
+
+    // The hero's static "Lihat semua promo" pill is gone (#996); the date now
+    // rides on the "Baru diverifikasi" section link. Give the payload a
+    // newly-approved offer so that section renders.
+    const one = getCatalogFixture('one')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(one.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/api/v1/home')) {
+          const base = one.homeByRegion[FIXTURE_REGION_JKT_ID]
+          return new Response(JSON.stringify({ ...base, newlyApproved: [OFFER_LONG] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })
+      })
+    )
+    const withSections = renderCatalogRoute('/?date=2026-12-01')
+    const link = await screen.findByRole('link', { name: 'Lihat semua' })
+    expect(link.getAttribute('href')).toContain('date=2026-12-01')
+    withSections.unmount()
 
     // A legacy range link behaves as the single date it always was.
     const legacy = renderCatalogRoute('/?fixture=one&to=2026-12-26')
@@ -1309,5 +1337,141 @@ describe('Home Diskon terbesar rail (#1002)', () => {
     // …but no rail heading, and no rail section container at all.
     expect(screen.queryByRole('heading', { name: 'Diskon terbesar' })).not.toBeInTheDocument()
     expect(document.querySelector('[aria-labelledby="home-top-promos-heading"]')).toBeNull()
+  })
+})
+
+describe('compact Home hero (#996)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+    window.localStorage.clear()
+  })
+
+  function seededHome(overrides: Partial<PublicHomeDto>) {
+    const base = getCatalogFixture('one').homeByRegion[FIXTURE_REGION_JKT_ID]
+    return { ...base, ...overrides }
+  }
+
+  it('renders the five hero lines: date chip, full-phrase h1, scope, validity and last check', async () => {
+    renderCatalogRoute('/?fixture=one')
+
+    // Line 1: the date chip names the action, and no separate clear button
+    // sits outside the pill when no date is chosen.
+    expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus tanggal' })).not.toBeInTheDocument()
+
+    // Line 2: the full phrase is the page's h1.
+    expect(
+      screen.getByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
+
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    // Line 3: the fixture's scope names the region.
+    expect(await within(hero).findByText('Jabodetabek-Palembang')).toBeInTheDocument()
+
+    // Line 4: validity from scope.validUntil plus the last-checked time.
+    const scope = getCatalogFixture('one').homeByRegion[FIXTURE_REGION_JKT_ID].scope
+    expect(scope.validUntil).toBeTruthy()
+    expect(scope.lastCheckedAt).toBeTruthy()
+    expect(
+      await within(hero).findByText(
+        `Berlaku s.d. ${formatWibDayMonth(scope.validUntil as string, 'id')} · Diperiksa ${formatWibDateTime(
+          scope.lastCheckedAt as string,
+          'id'
+        )}`
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('drops the validity part when scope.validUntil is null and says so when never checked', async () => {
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
+        qc.setQueryData(
+          publicHomeQueryKey(null, undefined),
+          seededHome({ scope: { ...seededHome({}).scope, validUntil: null, lastCheckedAt: null } })
+        )
+      },
+    })
+
+    expect(await screen.findByText('Belum ada pemeriksaan selesai')).toBeInTheDocument()
+    expect(screen.queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
+  })
+
+  it('shows Belanja (n) only when the guest list has unchecked items', async () => {
+    renderCatalogRoute('/?fixture=one')
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
+    cleanup()
+
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: new Date().toISOString(),
+        items: [
+          {
+            localId: 'hero-1',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: new Date().toISOString(),
+          },
+          {
+            localId: 'hero-2',
+            kind: 'custom',
+            customLabel: 'Garam Dapur',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+
+    renderCatalogRoute('/?fixture=one')
+    const cta = await screen.findByRole('link', { name: 'Belanja (2)' })
+    expect(cta.getAttribute('href')).toBe('/shopping')
+  })
+
+  it('retires the three static hero actions and the repeated count line', async () => {
+    renderCatalogRoute('/?fixture=one')
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Lihat semua promo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Lihat brosur' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Favorit/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Belanja/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/toko aktif/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/produk dalam promo/)).not.toBeInTheDocument()
+  })
+
+  it('falls back to the retailer short name when the API gives no region name', async () => {
+    renderCatalogRoute('/', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
+        qc.setQueryData(
+          publicHomeQueryKey(null, undefined),
+          seededHome({ scope: { ...seededHome({}).scope, regionName: null } })
+        )
+      },
+    })
+
+    // Scope the assertion to the hero: store badges elsewhere legitimately
+    // carry the retailer name too. Await the mount first: the router paints
+    // its first frame asynchronously.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    expect(await within(hero).findByText('Superindo')).toBeInTheDocument()
+    expect(within(hero).queryByText('Jabodetabek-Palembang')).not.toBeInTheDocument()
   })
 })

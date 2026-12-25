@@ -81,6 +81,22 @@ export function formatWibDate(isoDate: string, locale: AppLocale): string {
 }
 
 /**
+ * Formats a calendar date in Asia/Jakarta (WIB) as day and short month only,
+ * e.g. "30 Des" / "30 Dec" — the compact form the Home hero's validity line uses.
+ */
+export function formatWibDayMonth(isoDate: string, locale: AppLocale): string {
+  const date = parseIsoDateToJakartaNoon(isoDate)
+  if (!date) {
+    return isoDate
+  }
+  return new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
+    timeZone: JAKARTA_TZ,
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+}
+
+/**
  * Calendar days from the as-of date to the inclusive validity end; null once past.
  * The implicit as-of is the WIB calendar day, never the UTC day.
  */

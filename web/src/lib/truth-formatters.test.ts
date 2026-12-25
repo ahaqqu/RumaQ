@@ -10,6 +10,7 @@ import {
   formatPriceClaim,
   formatWibDate,
   formatWibDateRange,
+  formatWibDayMonth,
   stripLeadingBrand,
   titleCaseBrand,
 } from './truth-formatters'
@@ -33,6 +34,11 @@ describe('truth-formatters', () => {
     expect(formatWibDateRange('2026-11-28', '2026-12-04', 'en')).toBe('28 Nov – 4 Dec 2026')
     expect(formatWibDateRange('2026-12-28', '2027-01-03', 'id')).toBe('28 Des 2026 – 3 Jan 2027')
     expect(formatWibDateRange('2026-12-28', '2027-01-03', 'en')).toBe('28 Dec 2026 – 3 Jan 2027')
+  })
+
+  it('formats the compact day-month form for the hero validity line', () => {
+    expect(formatWibDayMonth('2026-12-30', 'id')).toBe('30 Des')
+    expect(formatWibDayMonth('2026-12-30', 'en')).toBe('30 Dec')
   })
 
   it('never claims cheapest when fewer than 2 public stores are covered', () => {

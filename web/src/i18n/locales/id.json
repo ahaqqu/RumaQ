@@ -141,7 +141,6 @@
   "home": {
     "verifiedOffersCount": "{{count}} penawaran terverifikasi",
     "seeAllPromos": "Lihat semua promo",
-    "seeBrochures": "Lihat brosur",
     "endingSoon": "Segera Berakhir",
     "newlyApproved": "Baru Diverifikasi",
     "fromYourWatchlist": "Dari Pantauanmu",
@@ -149,8 +148,6 @@
     "activeCampaigns": "Brosur Aktif",
     "topPromos": "Diskon terbesar",
     "heroCountUnit": "promo terverifikasi",
-    "activeStores": "{{count}} toko aktif",
-    "productsInPromo": "{{count}} produk dalam promo",
     "seeAll": "Lihat semua",
     "cheapest": "Termurah",
     "daysLeft": "Sisa {{count}} hari",
@@ -159,7 +156,10 @@
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
     "partialTotalNote": "+ {{count}} produk tanpa harga terverifikasi (belum termasuk)",
-    "memberNotice": "Termasuk {{count}} produk harga khusus member"
+    "memberNotice": "Termasuk {{count}} produk harga khusus member",
+    "validThrough": "Berlaku s.d. {{date}}",
+    "lastCheckedShort": "Diperiksa {{checkedAt}}",
+    "heroShoppingCta": "Belanja ({{count}})"
   },
   "promos": {
     "title": "Cari & Filter Promo",

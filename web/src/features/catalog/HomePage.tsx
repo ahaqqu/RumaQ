@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Bookmark, BookOpen, Calendar, ChevronDown, ShoppingBasket, Tag, X } from 'lucide-react'
+import { BookOpen, Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -18,7 +18,13 @@ import {
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { publicHomeQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
-import { formatWibDate, formatWibDateRange, daysLeftUntil } from '../../lib/truth-formatters'
+import {
+  formatWibDate,
+  formatWibDateRange,
+  formatWibDayMonth,
+  formatWibDateTime,
+  daysLeftUntil,
+} from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { cn } from '../../lib/cn'
@@ -31,6 +37,12 @@ import {
   resolveRegionName,
   useIsClient,
 } from './catalog-utils'
+
+/**
+ * Hero scope fallback (#996): the live API returns no region name yet, so the
+ * scope line reads the retailer short name alone until the API provides one.
+ */
+const RETAILER_SHORT_NAME = 'Superindo'
 
 const EMPTY_WATCHLIST: readonly GuestWatchItem[] = []
 let cachedGuestWatchRaw: string | null | undefined
@@ -126,7 +138,7 @@ export function HomePage({ search = {} }: HomePageProps) {
     })
   }
 
-  const dateLabel = search.date ? formatWibDate(search.date, locale) : t('promos.allActiveDates')
+  const dateLabel = search.date ? formatWibDate(search.date, locale) : t('promos.pickDate')
 
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
@@ -176,7 +188,7 @@ export function HomePage({ search = {} }: HomePageProps) {
       : guestWatchlistItems
 
   const regionName = resolveRegionName(metaQuery.data, regionId, homeQuery.data?.scope.regionName)
-  const scopeLabel = regionName ?? t('nav.allRegions')
+  const scopeLabel = regionName ?? RETAILER_SHORT_NAME
 
   const allHomeOffers = homeQuery.data
     ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
@@ -189,118 +201,98 @@ export function HomePage({ search = {} }: HomePageProps) {
   const verifiedCount = homeQuery.data?.scope.verifiedOfferCount ?? 0
   const lastCheckedAt = homeQuery.data?.scope.lastCheckedAt ?? null
   const asOf = homeQuery.data?.scope.asOf ?? null
+  const validUntil = homeQuery.data?.scope.validUntil ?? null
 
-  // Scope is the source of truth; the fallback keeps older/stub payloads (pre
-  // productCount) from rendering a misleading zero.
-  const productCount =
-    homeQuery.data?.scope.productCount ??
-    new Set(allHomeOffers.map((offer) => offer.product.id)).size
   // The "Diskon terbesar" rail is composed on the server from every current
   // offer in scope — render it exactly as returned, never padded.
   const topDiscount = homeQuery.data?.topDiscount ?? []
   return (
-    <div className="space-y-6">
-      {/* Espresso summary hero */}
+    <div className="space-y-4">
+      {/* Espresso summary hero (#996): five lines in one compact card so the
+          first deals land on the first screen. Line 1 (date) and line 5 (the
+          one contextual action) share the top row. */}
       <section
         aria-labelledby="home-hero-heading"
-        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-[18px] text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-2 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
         />
         <div className="relative z-10">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setDateModalOpen(true)}
-              disabled={dateNoWindow}
-              title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
-              aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
-              className={cn(
-                'inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors',
-                dateNoWindow
-                  ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
-                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
-              )}
-            >
-              <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-              <span>{dateLabel}</span>
-              <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setDateModalOpen(true)}
+                disabled={dateNoWindow}
+                title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
+                aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
+                className={cn(
+                  'inline-flex min-w-[44px] items-center gap-1.5 px-3 text-xs font-bold transition-colors',
+                  dateNoWindow
+                    ? 'cursor-not-allowed text-ink-muted-dark opacity-60'
+                    : 'text-ink-on-dark hover:bg-white/[0.14]'
+                )}
+              >
+                <Calendar className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                <span>{dateLabel}</span>
+                <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+              </button>
+              {search.date !== undefined ? (
+                <button
+                  type="button"
+                  onClick={() => selectDate(undefined)}
+                  aria-label={t('promos.allActiveDates')}
+                  className="grid w-11 place-items-center text-ink-muted-dark transition-colors hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
             {dateNoWindow ? (
               <span id="home-date-no-window" className="sr-only">
                 {t('promos.dateNoWindow')}
               </span>
             ) : null}
-            {search.date !== undefined ? (
-              <button
-                type="button"
-                onClick={() => selectDate(undefined)}
-                aria-label={t('promos.allActiveDates')}
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-ink-muted-dark transition-colors hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <h1
-              id="home-hero-heading"
-              data-testid="verified-offer-count"
-              className="tabular-nums font-display text-[36px] font-bold leading-none tracking-tight text-white"
-            >
-              {verifiedCount}
-            </h1>
-            <span className="text-sm font-bold text-ink-muted-dark">{t('home.heroCountUnit')}</span>
-          </div>
-
-          <p className="mt-1.5 text-xs font-medium text-ink-muted-dark">
-            {t('home.activeStores', { count: enabledStoreCount })}
-            {` · ${t('home.productsInPromo', { count: productCount })}`}
-          </p>
-
-          <div className="mt-3.5 flex flex-wrap gap-2">
-            <Link
-              to="/promos"
-              search={search.date ? { date: search.date } : {}}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-berry px-3 text-[11.5px] font-extrabold text-white transition-colors hover:bg-berry-hi"
-            >
-              <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('home.seeAllPromos')}</span>
-            </Link>
-            <Link
-              to="/campaigns"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-gold px-3 text-[11.5px] font-extrabold text-[#2A1A02] transition-colors hover:bg-gold/90"
-            >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('home.seeBrochures')}</span>
-            </Link>
-            {isClient ? (
+            {uncheckedShoppingCount > 0 ? (
               <Link
-                to={uncheckedShoppingCount > 0 ? '/shopping' : '/watchlist'}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.12] px-3 text-[11.5px] font-extrabold text-ink-on-dark transition-colors hover:bg-white/20"
+                to="/shopping"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-berry px-3 text-xs font-extrabold text-white transition-colors hover:bg-berry-hi"
               >
-                {uncheckedShoppingCount > 0 ? (
-                  <>
-                    <ShoppingBasket className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                    <span>
-                      {copy.homeQuickShopping} ({uncheckedShoppingCount})
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Bookmark className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                    <span>
-                      {copy.homeQuickWatchlist}
-                      {activeWatchItems.length > 0 ? ` (${activeWatchItems.length})` : ''}
-                    </span>
-                  </>
-                )}
+                <ShoppingBasket className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
+                </span>
               </Link>
             ) : null}
           </div>
+
+          {/* Line 2: the full phrase is the h1, so the digits stop being the
+              largest type on the page. */}
+          <h1
+            id="home-hero-heading"
+            data-testid="verified-offer-count"
+            className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
+          >
+            <span className="tabular-nums">{verifiedCount}</span> {t('home.heroCountUnit')}
+          </h1>
+
+          {/* Line 3: scope — region name when the API gives one, else the
+              retailer short name alone. */}
+          <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
+            {scopeLabel}
+          </p>
+
+          {/* Line 4: validity (dropped when null) and last check. */}
+          <p className="mt-0.5 text-xs font-medium leading-[17px] text-ink-muted-dark">
+            {validUntil !== null
+              ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
+              : ''}
+            {lastCheckedAt !== null
+              ? t('home.lastCheckedShort', { checkedAt: formatWibDateTime(lastCheckedAt, locale) })
+              : t('truth.neverChecked')}
+          </p>
         </div>
       </section>
 
