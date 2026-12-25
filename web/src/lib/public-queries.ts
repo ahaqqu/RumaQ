@@ -428,10 +428,11 @@ export function publicCampaignPageOffersQueryOptions(
       if (fixture) {
         const detail = getCatalogFixture(fixture).campaignDetail
         const matchedPage = detail.pages.find((p) => p.pageNo === pageNo) ?? detail.pages[0] ?? null
+        // Approximates the server's offer-to-page membership (server keys by source tile
+        // page id via st.page_id): fixtures only carry evidence hashes, matched with or
+        // without a bbox.
         const matchingOffers = detail.offers.filter((offer) =>
-          matchedPage
-            ? offer.evidence.some((e) => e.sha256Hex === matchedPage.sha256Hex && e.bbox !== null)
-            : false
+          matchedPage ? offer.evidence.some((e) => e.sha256Hex === matchedPage.sha256Hex) : false
         )
         return {
           campaignId: detail.campaign.campaignId,

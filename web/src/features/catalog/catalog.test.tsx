@@ -14,7 +14,9 @@ import {
   OFFER_SANIA,
   OFFER_SANIA_INDOMARET,
   getCatalogFixture,
+  type PublicCampaignDetailDto,
   type PublicHomeDto,
+  type PublicOfferDto,
 } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
@@ -22,6 +24,7 @@ import { accountMeQueryKey } from '../../lib/account-queries'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
+  publicCampaignPageOffersQueryKey,
   publicCampaignQueryKey,
   publicCampaignsQueryKey,
   publicHomeQueryKey,
@@ -71,6 +74,60 @@ async function renderCatalogRoute(
       </QueryClientProvider>
     ),
   }
+}
+
+function buildPagedCampaign(pageCount: number) {
+  const base = getCatalogFixture('one')
+  const campaignId = base.campaignDetail.campaign.campaignId
+  const pages: PublicCampaignDetailDto['pages'] = Array.from({ length: pageCount }, (_, idx) => {
+    const pageNo = idx + 1
+    return {
+      ...base.campaignDetail.pages[0],
+      pageId: `01930000-0000-7000-8000-0000000091${String(pageNo).padStart(2, '0')}`,
+      pageNo,
+      sha256Hex: String(pageNo).padStart(64, '0'),
+    }
+  })
+  const offers: PublicOfferDto[] = pages.map((page) => {
+    const productId = `01930000-0000-7000-8000-0000000021${String(page.pageNo).padStart(2, '0')}`
+    return makeOffer({
+      offerId: `01930000-0000-7000-8000-0000000011${String(page.pageNo).padStart(2, '0')}`,
+      productId,
+      product: {
+        ...OFFER_SANIA.product,
+        id: productId,
+        name: `Produk Halaman ${page.pageNo}`,
+      },
+      evidence: [
+        { ...OFFER_SANIA.evidence[0], sha256Hex: page.sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6] },
+      ],
+    })
+  })
+  const detail: PublicCampaignDetailDto = {
+    ...base.campaignDetail,
+    campaign: { ...base.campaignDetail.campaign, pageCount, verifiedOfferCount: pageCount },
+    pages,
+    offers,
+  }
+  const pageOffersPayload = (
+    pageNo: number,
+    pageOffers: PublicOfferDto[] = [offers[pageNo - 1]]
+  ) => ({
+    campaignId,
+    campaignRevisionId: detail.campaign.campaignRevisionId,
+    pageId: pages[pageNo - 1].pageId,
+    pageNo,
+    offers: pageOffers,
+    meta: detail.meta,
+  })
+  const seedDetail = (
+    qc: ReturnType<typeof createWebQueryClient>,
+    detailOverride: PublicCampaignDetailDto = detail
+  ) => {
+    qc.setQueryData(publicMetaQueryKey(), base.meta)
+    qc.setQueryData(publicCampaignQueryKey(campaignId), detailOverride)
+  }
+  return { base, campaignId, pages, offers, detail, pageOffersPayload, seedDetail }
 }
 
 describe('P3-7 Public Explorer & Evidence routes', () => {
@@ -1191,6 +1248,239 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(badge).toHaveTextContent('Foto ilustrasi')
     expect(badge).toHaveClass('text-xs')
     assertNoSub12pxText(document.body)
+  })
+
+  it('labels the product tab with the brochure page and pages through all 15 pages (#1046)', async () => {
+    const base = getCatalogFixture('one')
+    const campaignId = base.campaignDetail.campaign.campaignId
+    const pageOffer = (pageNo: number, sha256Hex: string) =>
+      makeOffer({
+        offerId: `01930000-0000-7000-8000-0000000011${String(pageNo).padStart(2, '0')}`,
+        productId: `01930000-0000-7000-8000-0000000021${String(pageNo).padStart(2, '0')}`,
+        product: {
+          ...OFFER_SANIA.product,
+          id: `01930000-0000-7000-8000-0000000021${String(pageNo).padStart(2, '0')}`,
+          name: `Produk Halaman ${pageNo}`,
+        },
+        evidence: [{ ...OFFER_SANIA.evidence[0], sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6] }],
+      })
+    const pages = Array.from({ length: 15 }, (_, idx) => {
+      const pageNo = idx + 1
+      return {
+        ...base.campaignDetail.pages[0],
+        pageId: `01930000-0000-7000-8000-0000000091${String(pageNo).padStart(2, '0')}`,
+        pageNo,
+        sha256Hex: String(pageNo).padStart(64, '0'),
+      }
+    })
+    const offers = pages.map((page) => pageOffer(page.pageNo, page.sha256Hex))
+    const detail = {
+      ...base.campaignDetail,
+      campaign: { ...base.campaignDetail.campaign, pageCount: 15, verifiedOfferCount: 15 },
+      pages,
+      offers: offers.slice(0, 3),
+    }
+    const seed = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicCampaignQueryKey(campaignId), detail)
+      pages.forEach((page, idx) => {
+        qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, page.pageNo), {
+          campaignId,
+          campaignRevisionId: detail.campaign.campaignRevisionId,
+          pageId: page.pageId,
+          pageNo: page.pageNo,
+          offers: [offers[idx]!],
+          meta: detail.meta,
+        })
+      })
+    }
+
+    const first = await renderCatalogRoute(`/campaigns/${campaignId}`, { seedQueryClient: seed })
+    const heading = await screen.findByRole('heading', { name: 'Produk hal. 1/15 (1)' })
+    const panel = heading.parentElement?.parentElement as HTMLElement
+    const prev = within(panel).getByTestId('campaign-items-pager-prev')
+    const next = within(panel).getByTestId('campaign-items-pager-next')
+    expect(prev).toBeDisabled()
+    expect(next).toBeEnabled()
+    // The product tab shows the active brochure page's offers, not the paginated detail list.
+    expect(within(panel).getByText('Produk Halaman 1')).toBeInTheDocument()
+    expect(within(panel).queryByText('Produk Halaman 2')).not.toBeInTheDocument()
+
+    for (let pageNo = 2; pageNo <= 15; pageNo++) {
+      fireEvent.click(next)
+      await screen.findByRole('heading', { name: `Produk hal. ${pageNo}/15 (1)` })
+      expect(within(panel).getByText(`Produk Halaman ${pageNo}`)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(first.router.state.location.search).toMatchObject({ page: pageNo })
+      )
+      if (pageNo < 15) {
+        expect(prev).toBeEnabled()
+        expect(next).toBeEnabled()
+      }
+    }
+    expect(next).toBeDisabled()
+    expect(prev).toBeEnabled()
+
+    fireEvent.click(prev)
+    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    expect(within(panel).getByText('Produk Halaman 14')).toBeInTheDocument()
+    await waitFor(() => expect(first.router.state.location.search).toMatchObject({ page: 14 }))
+    first.unmount()
+
+    // Out-of-range ?page= clamps to the last brochure page; prev returns to 14.
+    const clamped = await renderCatalogRoute(`/campaigns/${campaignId}?page=99`, {
+      seedQueryClient: seed,
+    })
+    const clampedHeading = await screen.findByRole('heading', { name: 'Produk hal. 15/15 (1)' })
+    const clampedPanel = clampedHeading.parentElement?.parentElement as HTMLElement
+    expect(within(clampedPanel).getByText('Produk Halaman 15')).toBeInTheDocument()
+    expect(within(clampedPanel).getByTestId('campaign-items-pager-next')).toBeDisabled()
+    fireEvent.click(within(clampedPanel).getByTestId('campaign-items-pager-prev'))
+    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    await waitFor(() => expect(clamped.router.state.location.search).toMatchObject({ page: 14 }))
+    clamped.unmount()
+
+    // English copy names the page count too.
+    await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      locale: 'en',
+      seedQueryClient: seed,
+    })
+    expect(await screen.findByRole('heading', { name: 'Products p. 1/15 (1)' })).toBeInTheDocument()
+  })
+
+  it('shows a page-offers error with retry even when detail.offers has a matching fallback (#1046)', async () => {
+    const { campaignId, pages, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(2)
+    let page2Requests = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith(`/api/v1/campaigns/${campaignId}/pages/2/offers`)) {
+          page2Requests += 1
+          if (page2Requests === 1) {
+            return new Response(JSON.stringify({ error: 'internal_error', message: 'boom' }), {
+              status: 500,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(JSON.stringify(pageOffersPayload(2)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    // detail.offers contains the page-2 offer, so fallbackPageOffers is non-empty:
+    // the error must still win over rendering that partial fallback slice.
+    expect(
+      detail.offers.some((offer) =>
+        offer.evidence.some((evidence) => evidence.sha256Hex === pages[1].sha256Hex)
+      )
+    ).toBe(true)
+
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2`, {
+      seedQueryClient: (qc) => seedDetail(qc),
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server sedang mengalami gangguan')
+    expect(await screen.findByRole('heading', { name: 'Produk hal. 2/2' })).toBeInTheDocument()
+    expect(screen.queryByText('Produk Halaman 2')).not.toBeInTheDocument()
+    expect(page2Requests).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(await screen.findByText('Produk Halaman 2')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Produk hal. 2/2 (1)' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(page2Requests).toBe(2)
+    view.unmount()
+  })
+
+  it('shows the no-offers and archived notices when a page succeeds with zero offers (#1046)', async () => {
+    const current = buildPagedCampaign(2)
+    const emptyPageDetail: PublicCampaignDetailDto = { ...current.detail, offers: [] }
+    const currentView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
+      seedQueryClient: (qc) => {
+        current.seedDetail(qc, emptyPageDetail)
+        qc.setQueryData(
+          publicCampaignPageOffersQueryKey(current.campaignId, 1),
+          current.pageOffersPayload(1, [])
+        )
+      },
+    })
+    expect(
+      await screen.findByText('Belum ada penawaran aktif yang ditampilkan untuk kampanye ini.')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Produk hal. 1/2 (0)' })).toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        'Kampanye ini tidak sedang aktif sehingga penawaran tidak ditayangkan sebagai promo berlaku.'
+      )
+    ).not.toBeInTheDocument()
+    currentView.unmount()
+
+    const archivedDetail: PublicCampaignDetailDto = {
+      ...emptyPageDetail,
+      status: 'ended',
+      campaign: { ...emptyPageDetail.campaign, status: 'ended' },
+    }
+    const archivedView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
+      seedQueryClient: (qc) => {
+        current.seedDetail(qc, archivedDetail)
+        qc.setQueryData(
+          publicCampaignPageOffersQueryKey(current.campaignId, 1),
+          current.pageOffersPayload(1, [])
+        )
+      },
+    })
+    expect(
+      await screen.findByText(
+        'Kampanye ini tidak sedang aktif sehingga penawaran tidak ditayangkan sebagai promo berlaku.'
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Belum ada penawaran aktif yang ditampilkan untuk kampanye ini.')
+    ).not.toBeInTheDocument()
+    archivedView.unmount()
+  })
+
+  it('shows a loading skeleton without a (0) count while the page-offers query is pending (#1046)', async () => {
+    const { campaignId, detail, seedDetail } = buildPagedCampaign(2)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {}))
+    )
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: (qc) => seedDetail(qc, { ...detail, offers: [] }),
+    })
+    expect(await screen.findByRole('heading', { name: 'Produk hal. 1/2' })).toBeInTheDocument()
+    const loadingLabel = await screen.findByText('Memuat data promo…')
+    expect(loadingLabel.closest('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByTestId('offer-tile')).not.toBeInTheDocument()
+    view.unmount()
+  })
+
+  it('drops ?page when paging back from page 2 to page 1 (#1046)', async () => {
+    const { campaignId, seedDetail, pageOffersPayload } = buildPagedCampaign(2)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2`, {
+      seedQueryClient: (qc) => {
+        seedDetail(qc)
+        qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
+        qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 2), pageOffersPayload(2))
+      },
+    })
+    const page2Heading = await screen.findByRole('heading', { name: 'Produk hal. 2/2 (1)' })
+    const page2Panel = page2Heading.parentElement?.parentElement as HTMLElement
+    fireEvent.click(within(page2Panel).getByTestId('campaign-items-pager-prev'))
+
+    const page1Heading = await screen.findByRole('heading', { name: 'Produk hal. 1/2 (1)' })
+    const page1Panel = page1Heading.parentElement?.parentElement as HTMLElement
+    expect(within(page1Panel).getByText('Produk Halaman 1')).toBeInTheDocument()
+    await waitFor(() => {
+      const search = view.router.state.location.search as { page?: number }
+      expect(search.page).toBeUndefined()
+    })
+    view.unmount()
   })
 })
 

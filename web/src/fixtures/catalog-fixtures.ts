@@ -93,11 +93,13 @@ export interface CatalogFixtureSet {
   shoppingItems: ShoppingSummaryInput[]
 }
 
+// Page 1's `a1…` hash matches the `makeOffer` default evidence so fixture offers belong to
+// page 1. Nothing in the client correlates this page with `coverEvidence` (which uses `c1…`).
 const DEFAULT_PAGE_1 = [
   {
     pageId: '01930000-0000-7000-8000-000000009001',
     pageNo: 1,
-    ...makeEvidence('c1', true),
+    ...makeEvidence('a1', true),
   },
 ]
 

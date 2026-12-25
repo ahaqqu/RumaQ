@@ -28,7 +28,8 @@ describe('glossary guard', () => {
   it('uses produk in catalog contexts', () => {
     expect(id.nav.searchPlaceholder).toContain('produk')
     expect(id.campaigns.itemCount).toContain('produk')
-    expect(id.campaigns.tabItems).toContain('produk')
+    expect(id.campaigns.tabItems).toMatch(/\bproduk\b/i)
+    expect(en.campaigns.tabItems).toMatch(/\bproducts?\b/i)
     expect(id.watchlist.productsCount).toContain('produk')
     expect(id.truth.onlyVerifiedShown).toContain('produk')
     expect(en.nav.searchPlaceholder).toContain('product')
