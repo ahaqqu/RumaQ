@@ -213,7 +213,7 @@ export function HomePage({ search = {} }: HomePageProps) {
           one contextual action) share the top row. */}
       <section
         aria-labelledby="home-hero-heading"
-        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-2 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] px-2 py-[7px] text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         <span
           aria-hidden="true"
@@ -229,7 +229,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 title={dateNoWindow ? t('promos.dateNoWindow') : undefined}
                 aria-describedby={dateNoWindow ? 'home-date-no-window' : undefined}
                 className={cn(
-                  'inline-flex min-w-[44px] items-center gap-1.5 px-3 text-xs font-bold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 px-3 text-xs font-bold transition-colors',
                   dateNoWindow
                     ? 'cursor-not-allowed text-ink-muted-dark opacity-60'
                     : 'text-ink-on-dark hover:bg-white/[0.14]'
@@ -244,7 +244,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   type="button"
                   onClick={() => selectDate(undefined)}
                   aria-label={t('promos.allActiveDates')}
-                  className="grid w-11 place-items-center text-ink-muted-dark transition-colors hover:text-white"
+                  className="grid min-h-[44px] w-11 place-items-center text-ink-muted-dark transition-colors hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
