@@ -1367,7 +1367,7 @@ describe('compact Home hero (#996)', () => {
 
     // Line 2: the full phrase is the page's h1.
     expect(
-      screen.getByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
     ).toBeInTheDocument()
 
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
@@ -1386,6 +1386,53 @@ describe('compact Home hero (#996)', () => {
         )}`
       )
     ).toBeInTheDocument()
+  })
+
+  it('keeps the hero quiet while /api/v1/home is pending — no count, scope or check claim (A1)', async () => {
+    const one = getCatalogFixture('one')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return new Response(JSON.stringify(one.meta), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Promise<Response>(() => {}) // home never resolves
+      })
+    )
+
+    renderCatalogRoute('/')
+    // The chip renders at once; lines 2-4 wait for a loaded response.
+    expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
+  })
+
+  it('keeps the hero quiet when /api/v1/home fails — the error panel speaks for itself (A1)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: 'internal_error' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          })
+      )
+    )
+
+    renderCatalogRoute('/')
+    expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
   })
 
   it('drops the validity part when scope.validUntil is null and says so when never checked', async () => {

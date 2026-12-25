@@ -212,7 +212,7 @@ export function HomePage({ search = {} }: HomePageProps) {
           first deals land on the first screen. Line 1 (date) and line 5 (the
           one contextual action) share the top row. */}
       <section
-        aria-labelledby="home-hero-heading"
+        aria-labelledby={homeQuery.data ? 'home-hero-heading' : undefined}
         className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] px-2 py-[7px] text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         <span
@@ -268,33 +268,41 @@ export function HomePage({ search = {} }: HomePageProps) {
             ) : null}
           </div>
 
-          {/* Line 2: the full phrase is the h1, so the digits stop being the
-              largest type on the page. */}
-          <h1
-            id="home-hero-heading"
-            data-testid="verified-offer-count"
-            className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
-          >
-            <span className="tabular-nums">{verifiedCount}</span> {t('home.heroCountUnit')}
-          </h1>
+          {/* Lines 2-4 describe a loaded response only (A1): while the home
+              query is pending or failed, the hero claims no count, no scope
+              and no check state — the panel below carries loading or the
+              error on its own. */}
+          {homeQuery.data ? (
+            <>
+              {/* Line 2: the full phrase is the h1, so the digits stop being
+                  the largest type on the page. */}
+              <h1
+                id="home-hero-heading"
+                data-testid="home-hero-count"
+                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
+              >
+                <span className="tabular-nums">{verifiedCount}</span> {t('home.heroCountUnit')}
+              </h1>
 
-          {/* Line 3: scope — region name when the API gives one, else the
-              retailer short name alone. */}
-          <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
-            {scopeLabel}
-          </p>
+              {/* Line 3: scope — region name when the API gives one, else the
+                  retailer short name alone. */}
+              <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
+                {scopeLabel}
+              </p>
 
-          {/* Line 4: validity (dropped when null) and last check. */}
-          <p className="mt-0.5 text-xs font-medium leading-[17px] text-ink-muted-dark">
-            {validUntil !== null
-              ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
-              : ''}
-            {lastCheckedAt !== null
-              ? t('home.lastCheckedShort', {
-                  checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
-                })
-              : t('truth.neverChecked')}
-          </p>
+              {/* Line 4: validity (dropped when null) and last check. */}
+              <p className="mt-0.5 text-xs font-medium leading-[17px] text-ink-muted-dark">
+                {validUntil !== null
+                  ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
+                  : ''}
+                {lastCheckedAt !== null
+                  ? t('home.lastCheckedShort', {
+                      checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
+                    })
+                  : t('truth.neverChecked')}
+              </p>
+            </>
+          ) : null}
         </div>
       </section>
 
