@@ -323,6 +323,20 @@ Schema lives in numbered SQL files under [`backend/migrations/`](../backend/migr
 - **Writing one:** take the next free number and never edit an applied migration (the recipe is in [`docs/BACKEND_CONVENTIONS.md`](BACKEND_CONVENTIONS.md)). Prefer additive changes (new table/column/index); there are no down migrations — a bad migration is reverted by a forward fix.
 - **Testing:** `backend/src/__tests__/migrations.test.ts` applies the full chain to a real SQLite engine (`node:sqlite` — D1 is SQLite); rebuild-style migrations (0021) carry before/after assertions there, and the restore drill (below) round-trips the whole chain through a dump.
 
+### Public search-term log (v2, #1011)
+
+The v2 public route (`GET /api/v1/offers?q=`, `server/`) records aggregate search terms in the PostgreSQL table `app.public_search_term_daily`: one row per `(term, day)` with `term`, the Asia/Jakarta `day`, `searches`, `zero_result_searches`, and `last_result_count`. Terms are NFKC-normalised, lowercased, whitespace-collapsed, trimmed, and cut at 80 characters. Terms that are empty after normalisation, have four or more tokens, are digits only, contain `@`, or contain a run of ten or more digits are not recorded. There is no column for an IP address, account, device, or session — the table is readable by SQL only, with no API or admin view; the owner reads it through the database access on the VPS.
+
+Rows older than 400 days are deleted automatically: each server process runs `delete from app.public_search_term_daily where day < current_date - 400` at most once a day. The write is best-effort and detached from the response (errors are caught and logged at warning level), and it runs on every validated request carrying `q`, including an ETag 304 hit.
+
+```sql
+select term, sum(searches) as searches, sum(zero_result_searches) as zero_result_searches
+from app.public_search_term_daily
+where day >= current_date - 30
+group by term
+order by zero_result_searches desc, searches desc;
+```
+
 ## 7. AI integration
 
 Each household configures its own AI providers and assigns one provider + model to each of three capabilities: `decision`, `reasoning`, and `vision` (ahaqqu/RumaQ#523). A provider's key is sealed with `WORKER_ENCRYPTION_KEY` (AES-GCM via Web Crypto) before it is stored in D1; the Worker decrypts it only when making a call the household assigned. Every call site routes by the capability it needs, so a scan never reaches the text model (the P4 fix):

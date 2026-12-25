@@ -3789,3 +3789,69 @@ export async function getRevisionPageTiles(
     }
   })
 }
+
+// ---------------------------------------------------------------------------
+// Public search-term aggregate log (#1011)
+// One row per (normalised term, Asia/Jakarta day), with no identifier columns.
+// Normalisation and guards live here so the route only fires the best-effort
+// write. Readable by SQL only — there is no API or admin view.
+// ---------------------------------------------------------------------------
+
+export const PUBLIC_SEARCH_TERM_MAX_LENGTH = 80
+export const PUBLIC_SEARCH_TERM_RETENTION_DAYS = 400
+
+export function normalizePublicSearchTerm(raw: string): string {
+  const collapsed = raw.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+  return Array.from(collapsed).slice(0, PUBLIC_SEARCH_TERM_MAX_LENGTH).join('').trimEnd()
+}
+
+// Decision 4's privacy guards: an empty term, four or more tokens, digits
+// only, an @ (email-shaped), or a run of ten or more digits is never stored.
+export function isRecordablePublicSearchTerm(term: string): boolean {
+  if (term === '') return false
+  if (term.split(' ').filter(Boolean).length >= 4) return false
+  if (/^[0-9]+$/.test(term)) return false
+  if (term.includes('@')) return false
+  if (/[0-9]{10,}/.test(term)) return false
+  return true
+}
+
+export async function recordPublicSearchTerm(
+  sql: PublicationSql,
+  input: { q: string; resultCount: number; now?: Date }
+): Promise<boolean> {
+  const term = normalizePublicSearchTerm(input.q)
+  if (!isRecordablePublicSearchTerm(term)) return false
+  const zeroResult = input.resultCount === 0 ? 1 : 0
+  const nowInstant = input.now ? input.now.toISOString() : null
+  await sql.begin(async (tx) => {
+    await tx`
+      insert into app.public_search_term_daily
+        (term, day, searches, zero_result_searches, last_result_count)
+      values (
+        ${term},
+        (
+          coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta'
+        )::date,
+        1,
+        ${zeroResult},
+        ${input.resultCount}
+      )
+      on conflict (term, day) do update
+      set searches = app.public_search_term_daily.searches + 1,
+          zero_result_searches =
+            app.public_search_term_daily.zero_result_searches + excluded.zero_result_searches,
+          last_result_count = excluded.last_result_count`
+  })
+  return true
+}
+
+// 400-day retention (plan decision 6): each process runs this at most once a
+// day. Several instances each running it is harmless because the delete is
+// idempotent by the day predicate.
+export async function purgePublicSearchTerms(sql: PublicationSql): Promise<number> {
+  const result = await sql`
+    delete from app.public_search_term_daily
+    where day < current_date - ${PUBLIC_SEARCH_TERM_RETENTION_DAYS}::int`
+  return result.count
+}
