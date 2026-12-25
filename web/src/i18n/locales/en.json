@@ -218,9 +218,9 @@
   "product": {
     "offersSectionTitle": "Current Verified Offers",
     "historicalSectionTitle": "Prior Offer Summary",
-    "viewBrochureEvidence": "View brochure evidence (Page {{page}})",
+    "chooseStore": "Choose store",
+    "viewBrochureEvidence": "View brochure (Page {{page}})",
     "brochureProofTitle": "Brochure proof",
-    "brochureCropEvidence": "Product proof from brochure crop",
     "brochureCropCaption": "Cropped product area from the official brochure page.",
     "brochureCropZoomTitle": "Product proof from brochure crop",
     "illustrativePhotoBadge": "Illustrative photo — may differ from actual product",

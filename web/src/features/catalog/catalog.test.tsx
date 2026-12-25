@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -12,6 +12,7 @@ import {
   OFFER_LONG,
   OFFER_MEMBER_DUAL,
   OFFER_SANIA,
+  OFFER_SANIA_INDOMARET,
   getCatalogFixture,
   type PublicHomeDto,
 } from '../../fixtures/catalog-fixtures'
@@ -28,6 +29,7 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
+import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
 import { isCheapestComparableOffer } from './catalog-utils'
@@ -477,9 +479,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const nullCatRender = renderCatalogRoute('/products/p1?fixture=null-category')
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
@@ -495,6 +495,142 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+  })
+
+  it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const caption = await screen.findByText('Gambar tidak tersedia')
+    expect(caption).toHaveClass('text-xs')
+
+    const watchButton = screen.getByRole('button', { name: 'Pantau produk ini' })
+    expect(watchButton).toHaveAttribute('aria-pressed', 'false')
+    expect(watchButton).toHaveClass('h-11', 'w-11')
+
+    fireEvent.click(watchButton)
+
+    const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
+    expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(watchedButton.querySelector('svg')).toHaveClass('fill-current')
+  })
+
+  it('shows no store chooser or offers heading for one offer and keeps the quantity-limit chip beside the price', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const priceSection = await screen.findByTestId('product-price-section')
+    expect(within(priceSection).getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Penawaran Terverifikasi Saat Ini' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows Pilih toko for two offers with the cheapest selected and swaps the price on tap', async () => {
+    const base = getCatalogFixture('one')
+    const indomaretOffer = {
+      ...OFFER_SANIA_INDOMARET,
+      retailerSlug: 'indomaret',
+      retailerName: 'Indomaret',
+    }
+    const twoOfferDetail = {
+      ...base.productDetail,
+      product: OFFER_SANIA.product,
+      currentOffers: [OFFER_SANIA, indomaretOffer],
+      meta: { ...base.productDetail.meta, enabledPublicStoreCount: 2 },
+    }
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), { ...base.meta, enabledPublicStoreCount: 2 })
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), twoOfferDetail)
+      },
+    })
+
+    const chooser = await screen.findByRole('group', { name: 'Pilih toko' })
+    const indomaret = within(chooser).getByRole('button', { name: 'Indomaret' })
+    const superindo = within(chooser).getByRole('button', { name: 'Superindo' })
+    expect(indomaret).toHaveAttribute('aria-pressed', 'true')
+    expect(superindo).toHaveAttribute('aria-pressed', 'false')
+
+    const priceSection = screen.getByTestId('product-price-section')
+    expect(priceSection).toHaveTextContent('Rp 33.900')
+    expect(within(priceSection).getByText('Indomaret · Termurah')).toBeInTheDocument()
+
+    fireEvent.click(superindo)
+
+    expect(superindo).toHaveAttribute('aria-pressed', 'true')
+    expect(indomaret).toHaveAttribute('aria-pressed', 'false')
+    expect(priceSection).toHaveTextContent('Rp 34.900')
+    expect(priceSection).not.toHaveTextContent('Rp 33.900')
+    expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
+  })
+
+  it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    await screen.findByTestId('product-price-section')
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    const observer = IntersectionObserverStub.instances.at(-1)
+    expect(observer).toBeDefined()
+
+    act(() => observer?.emit(true, 20))
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+
+    act(() => observer?.emit(false, -20))
+    const stickyBar = await screen.findByTestId('product-sticky-bar')
+    expect(stickyBar).toHaveTextContent('Rp 34.900')
+    const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
+    expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
+    // The page's bottom padding grows by the bar's height while it is docked.
+    const root = stickyBar.parentElement
+    expect(root).toHaveClass('pb-14')
+
+    fireEvent.click(stickyAdd)
+    expect(await within(stickyBar).findByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    act(() => observer?.emit(true, 20))
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    expect(root).not.toHaveClass('pb-14')
+  })
+
+  it('never renders the sticky bar for an inactive offer', async () => {
+    const base = getCatalogFixture('one')
+    const withdrawnDetail = { ...base.productDetail, status: 'withdrawn' as const }
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), withdrawnDetail)
+      },
+    })
+
+    await screen.findByTestId('product-price-section')
+    expect(IntersectionObserverStub.instances).toHaveLength(0)
+    expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+    expect(
+      screen.getByText('Penawaran tidak aktif (tidak dapat ditambahkan ke Belanja)')
+    ).toBeInTheDocument()
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
@@ -701,7 +837,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(watchSection).not.toHaveTextContent('Ultra Milk')
   })
 
-  it('renders Option A dual proof links and illustrative badge on ProductDetailPage and hides crop when bbox is null', async () => {
+  it('renders one merged brochure proof tile and hides the crop when bbox is null', async () => {
     const base = getCatalogFixture('one')
     const detailWithBbox = {
       status: 'current' as const,
@@ -722,20 +858,29 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
-      'Foto ilustrasi — mungkin berbeda dari produk asli'
+      'Foto ilustrasi'
     )
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Buka sumber resmi/i })).toBeInTheDocument()
+    expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Bukti produk dari potongan brosur/i })
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
+    ).not.toBeInTheDocument()
+
+    const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
+    expect(proofTile).toBeInTheDocument()
     expect(
       screen.getByTestId(`offer-crop-preview-${OFFER_ILLUSTRATIVE_WITH_BBOX.offerId}`)
     ).toBeInTheDocument()
+
+    fireEvent.click(proofTile)
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Bukti produk dari potongan brosur' })
+    ).toBeInTheDocument()
     withBbox.unmount()
 
-    // When evidence.bbox is null, crop proof is gracefully hidden
+    // When evidence.bbox is null, the crop tile is gracefully hidden
     renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
@@ -743,11 +888,10 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
+      await screen.findByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bukti brosur' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
   })
 
   it('renders tile highlight overlay in BrochureViewer when highlightBbox is set', () => {
@@ -845,11 +989,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const badges = await screen.findAllByTestId('pwp-badge')
-    expect(badges).toHaveLength(2)
+    expect(badges).toHaveLength(1)
     expect(badges[0]).toHaveTextContent('Tebus Murah (PWP)')
     expect(badges[0]).toHaveTextContent('Min. belanja Rp 50.000')
-    expect(badges[1]).toHaveTextContent('Tebus Murah (PWP)')
-    expect(badges[1]).not.toHaveTextContent('Min. belanja')
 
     // Open report modal and verify 429 error feedback
     fireEvent.click(screen.getByTestId(`report-offer-button-${pwpWithMin.offerId}`))

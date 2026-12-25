@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -7,7 +7,6 @@ import {
   Bookmark,
   Calendar,
   Check,
-  Crop,
   ExternalLink,
   Flag,
   Package,
@@ -15,9 +14,11 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { BrandLogo } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
+import { PriceDisplay } from '../../components/PriceDisplay'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -29,12 +30,17 @@ import {
   useReportOfferIssueMutation,
   type OfferIssueReason,
 } from '../../lib/public-queries'
-import { formatPriceClaim, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import {
+  computeOfferDiscountPercent,
+  formatWibDate,
+  formatWibDateRange,
+} from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
   isNotFoundError,
+  resolveCheapestOffer,
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
 } from './catalog-utils'
@@ -63,9 +69,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture } = useAppShell()
-  const [failedEvidenceUrls, setFailedEvidenceUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
+  const [stickyState, setStickyState] = useState<{ key: string; visible: boolean } | null>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
   const [reportTargetOffer, setReportTargetOffer] = useState<{
     offerId: string
     offerVersionId: string
@@ -121,14 +129,44 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
 
-  const markEvidenceFailed = (url: string) => {
-    setFailedEvidenceUrls((prev) => {
-      if (prev.has(url)) return prev
-      const next = new Set(prev)
-      next.add(url)
-      return next
-    })
-  }
+  const detailData = productQuery.data
+  const offerList = detailData?.currentOffers ?? []
+  const selectedOffer =
+    offerList.find((offer) => offer.offerId === selectedOfferId) ?? resolveCheapestOffer(offerList)
+  const isNonCurrent = detailData ? detailData.status !== 'current' || isStaleFixture : true
+  const stickyKey =
+    detailData && selectedOffer ? `${detailData.product.id}:${selectedOffer.offerId}` : null
+  const stickyVisible = Boolean(
+    stickyKey && !isNonCurrent && stickyState?.key === stickyKey && stickyState.visible
+  )
+
+  // First IntersectionObserver use in web/src: dock the sticky bar only after the
+  // price-block sentinel has scrolled out above the viewport (#1003 §4).
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      !stickyKey ||
+      !selectedOffer ||
+      isNonCurrent ||
+      !sentinel
+    ) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        setStickyState({
+          key: stickyKey,
+          visible: !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        })
+      },
+      { threshold: 0 }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [stickyKey, selectedOffer, isNonCurrent])
 
   if (productQuery.isPending) {
     return (
@@ -178,7 +216,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   }
 
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
-  const isNonCurrent = status !== 'current' || isStaleFixture
   const hasBrand = Boolean(product.brand && product.brand.trim().length > 0)
   const productImageUrl = product.image?.url ?? null
   const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
@@ -190,6 +227,33 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
+  const selectedEvidence = selectedOffer
+    ? (selectedOffer.evidence.find((e) => e.url !== null) ?? selectedOffer.evidence[0] ?? null)
+    : null
+  const selectedEvidenceUrl = selectedEvidence?.url ?? null
+  const selectedBbox = parseEvidenceBbox(selectedEvidence?.bbox)
+  const showSelectedEvidenceImg = selectedEvidenceUrl !== null
+  const selectedInShopping = selectedOffer
+    ? personal.isOfferInShopping(selectedOffer.offerId)
+    : false
+  const showCheapestChip =
+    selectedOffer !== null &&
+    meta.enabledPublicStoreCount >= 2 &&
+    isCheapestComparableOffer(currentOffers, selectedOffer)
+  const selectedStoreChipLabel = selectedOffer
+    ? showCheapestChip
+      ? `${selectedOffer.retailerName} · ${t('home.cheapest')}`
+      : selectedOffer.retailerName
+    : ''
+  const stickyPrimaryAmount = selectedOffer
+    ? (selectedOffer.prices.find((p) => p.basis === 'shelf')?.amount ??
+      selectedOffer.prices.find((p) => p.basis === 'member')?.amount ??
+      null)
+    : null
+  const stickyDiscountPct =
+    selectedOffer && stickyPrimaryAmount !== null && selectedOffer.referenceAmount !== null
+      ? computeOfferDiscountPercent(stickyPrimaryAmount, selectedOffer.referenceAmount)
+      : null
   const watchTargetOffer: PublicOfferDto =
     currentOffers[0] ??
     ({
@@ -222,8 +286,26 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     } satisfies PublicOfferDto)
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className={cn(stickyVisible && 'pb-14')}>
+      {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1). */}
+      <header className="pb-2">
+        <Link
+          to="/"
+          className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+        >
+          <BrandLogo size={36} />
+          <span className="min-w-0">
+            <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+              {t('common.appName')}
+            </span>
+            <span className="mt-0.5 block truncate text-xs font-bold text-berry">
+              {t('common.tagline')}
+            </span>
+          </span>
+        </Link>
+      </header>
+
+      <div className="mt-2">
         <Link
           to="/promos"
           className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-ink-2 hover:text-berry-deep"
@@ -234,78 +316,77 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       </div>
 
       {/* Product Identity */}
-      <header className="rounded-2xl border border-line-2 bg-surface p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
-              {showProductImage && productImageUrl ? (
-                <img
-                  src={productImageUrl}
-                  alt={productFullTitle}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setFailedProductImageUrl(productImageUrl)}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-1 px-2 text-center text-ink-3">
-                  <Package className="h-7 w-7" aria-hidden="true" />
-                  <span className="text-[11px] font-semibold">{t('common.imageUnavailable')}</span>
-                </div>
+      <header className="flex items-start gap-3 rounded-[22px] border border-line-2 bg-surface p-3 shadow-[0_6px_18px_rgba(33,28,25,0.05)]">
+        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-surface-2 min-[361px]:h-28 min-[361px]:w-28">
+          {showProductImage && productImageUrl ? (
+            <>
+              <img
+                src={productImageUrl}
+                alt={productFullTitle}
+                loading="lazy"
+                decoding="async"
+                onError={() => setFailedProductImageUrl(productImageUrl)}
+                className="h-full w-full object-contain"
+              />
+              {isIllustrativeProductImage ? (
+                <span
+                  data-testid="product-illustrative-badge"
+                  className="absolute bottom-1 left-1 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
+                >
+                  {t('product.illustrativePhotoShort')}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-1 px-1.5 text-center text-ink-3">
+              <Package className="h-7 w-7" aria-hidden="true" />
+              <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start gap-2">
+            {hasBrand ? (
+              <strong className="min-w-0 flex-1 truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
+                {product.brand}
+              </strong>
+            ) : (
+              <span className="min-w-0 flex-1" />
+            )}
+            <button
+              type="button"
+              onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
+              aria-pressed={watched}
+              aria-label={watched ? t('product.watchingFull') : t('product.watchFull')}
+              title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
+              className={cn(
+                'grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition-colors',
+                watched
+                  ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
+                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
               )}
-            </div>
-
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {hasCategory && product.categorySlug ? (
-                  <span className="inline-flex rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
-                    {formatCategorySlugLabel(product.categorySlug)}
-                  </span>
-                ) : null}
-                {showProductImage && isIllustrativeProductImage ? (
-                  <span
-                    data-testid="product-illustrative-badge"
-                    className="inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold-ink"
-                  >
-                    {t('product.illustrativePhotoBadge')}
-                  </span>
-                ) : null}
-              </div>
-
-              <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[2rem]">
-                {hasBrand ? (
-                  <>
-                    <span className="block font-sans text-base font-extrabold text-ink-2">
-                      {product.brand}{' '}
-                    </span>
-                    <span>{product.name}</span>
-                  </>
-                ) : (
-                  product.name
-                )}
-              </h1>
-
-              {descriptor ? <p className="text-sm font-semibold text-ink-2">{descriptor}</p> : null}
-            </div>
+            >
+              <Bookmark className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
-            aria-pressed={watched}
-            className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold transition-colors',
-              watched
-                ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
-                : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-            )}
-          >
-            <Bookmark
-              className={cn('h-4 w-4 shrink-0', watched && 'fill-current')}
-              aria-hidden="true"
-            />
-            <span>{watched ? t('product.watchingFull') : t('product.watchFull')}</span>
-          </button>
+          <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
+            {product.name}
+          </h1>
+
+          {hasCategory || descriptor ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {hasCategory && product.categorySlug ? (
+                <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
+                  {formatCategorySlugLabel(product.categorySlug)}
+                </span>
+              ) : null}
+              {descriptor ? (
+                <span className="text-[13px] font-semibold text-ink-2">{descriptor}</span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -316,22 +397,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {status === 'withdrawn' ? <StatusBanner status="withdrawn" /> : null}
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
-      {/* Offers Comparison & Evidence Section */}
-      <section aria-labelledby="product-offers-heading" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Archived products keep the prior-offer summary; current products show one price block. */}
+      {currentOffers.length === 0 ? (
+        <section aria-labelledby="product-offers-heading" className="mt-4 space-y-4">
           <h2 id="product-offers-heading" className="font-display text-xl font-bold text-ink">
-            {currentOffers.length > 0
-              ? t('product.offersSectionTitle')
-              : t('product.historicalSectionTitle')}
+            {t('product.historicalSectionTitle')}
           </h2>
-          {currentOffers.length > 0 ? (
-            <span className="text-xs font-semibold text-ink-2">
-              {copy.productActiveOffersCount(currentOffers.length)}
-            </span>
-          ) : null}
-        </div>
-
-        {currentOffers.length === 0 ? (
           <div className="space-y-4 rounded-2xl border border-line-2 bg-surface-2 p-5">
             <p className="text-sm font-semibold text-ink">{copy.productArchivedSummary}</p>
             {lastKnownValidUntilInclusive ? (
@@ -357,235 +428,187 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </div>
             <p className="text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {currentOffers.map((offer) => {
-              const primaryEvidence =
-                offer.evidence.find((e) => e.url !== null) ?? offer.evidence[0] ?? null
-              const evidenceUrl = primaryEvidence?.url ?? null
-              const validBbox = parseEvidenceBbox(primaryEvidence?.bbox)
-              const showEvidenceImg =
-                Boolean(evidenceUrl) && (!evidenceUrl || !failedEvidenceUrls.has(evidenceUrl))
-              const inShopping = personal.isOfferInShopping(offer.offerId)
-              const isCheapestForOffer = isCheapestComparableOffer(currentOffers, offer)
-              const storeClaim = formatPriceClaim(
-                meta.enabledPublicStoreCount,
-                isCheapestForOffer,
-                offer.storeName,
-                locale
-              )
-
-              return (
-                <article
-                  key={offer.offerId}
-                  className={cn(
-                    'grid grid-cols-1 gap-5 rounded-2xl border border-line-2 bg-surface p-5 lg:grid-cols-12',
-                    isNonCurrent && 'bg-surface-2'
-                  )}
-                >
-                  <div className="space-y-4 lg:col-span-7">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={cn(
-                          'inline-flex rounded-full px-3 py-1 text-xs font-bold',
-                          meta.enabledPublicStoreCount >= 2 && isCheapestForOffer
-                            ? 'bg-emerald-soft text-emerald-ink'
-                            : 'bg-surface-2 text-ink'
-                        )}
-                      >
-                        {storeClaim}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2">
-                        <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
-                        <span>
-                          {t('truth.validRange', {
-                            dateRange: formatWibDateRange(
-                              offer.validFrom,
-                              offer.validUntilInclusive,
-                              locale
-                            ),
-                          })}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div>
-                      <Link
-                        to="/campaigns/$campaignId"
-                        params={{ campaignId: offer.campaignId }}
-                        className="text-sm font-bold text-berry-deep hover:underline"
-                      >
-                        {offer.campaignTitle}
-                      </Link>
-                    </div>
-
-                    <ConditionBadges
-                      prices={offer.prices}
-                      memberRequired={offer.memberRequired}
-                      multiBuyQuantity={offer.multiBuyQuantity}
-                      multiBuyTotal={offer.multiBuyTotal}
-                      quantityLimit={offer.quantityLimit}
-                      pwpMinSpendIdr={offer.pwpMinSpendIdr}
-                      referenceBasis={offer.referenceBasis}
-                      referenceAmount={offer.referenceAmount}
-                      muted={isNonCurrent}
-                      locale={locale}
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                      <button
-                        type="button"
-                        disabled={isNonCurrent}
-                        onClick={() => void personal.toggleOfferInShopping(offer)}
-                        aria-pressed={inShopping}
-                        className={cn(
-                          'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                          inShopping
-                            ? 'bg-berry-deep text-white'
-                            : 'bg-berry text-white hover:bg-berry-deep'
-                        )}
-                      >
-                        {inShopping ? (
-                          <>
-                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{t('truth.inShopping')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{t('truth.addToShopping')}</span>
-                          </>
-                        )}
-                      </button>
-
-                      <Link
-                        to="/campaigns/$campaignId"
-                        params={{ campaignId: offer.campaignId }}
-                        search={{
-                          view: 'brochure',
-                          page: 1,
-                          ...(validBbox ? { bbox: validBbox.join(',') } : {}),
-                        }}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
-                      >
-                        <BookOpen className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
-                        <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
-                      </Link>
-
-                      {validBbox && showEvidenceImg && evidenceUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setCropDialogOfferId(offer.offerId)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-berry-softer"
-                        >
-                          <Crop className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>{t('product.brochureCropEvidence')}</span>
-                        </button>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        data-testid={`report-offer-button-${offer.offerId}`}
-                        onClick={() => openReportDialog(offer)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-3 hover:border-line-control hover:bg-surface-2 hover:text-ink"
-                      >
-                        <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{t('report.buttonLabel')}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Evidence preview column (Option A: full brochure proof + optional bbox crop) */}
-                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4 lg:col-span-5">
-                    {validBbox && showEvidenceImg && evidenceUrl ? (
-                      <div className="space-y-1.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
-                          {t('product.brochureCropEvidence')}
-                        </p>
-                        <BrochureCropPreview
-                          imageUrl={evidenceUrl}
-                          bbox={validBbox}
-                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
-                          className="max-h-40"
-                          testId={`offer-crop-preview-${offer.offerId}`}
-                        />
-                      </div>
-                    ) : null}
-
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">
-                        {t('product.brochureProofTitle')}
-                      </p>
-                      <div className="flex h-44 items-center justify-center overflow-hidden rounded-lg bg-surface">
-                        {showEvidenceImg && evidenceUrl ? (
-                          <div className="relative inline-block h-full max-w-full">
-                            <img
-                              src={evidenceUrl}
-                              alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
-                              loading="lazy"
-                              decoding="async"
-                              onError={() => markEvidenceFailed(evidenceUrl)}
-                              className="h-full w-auto object-contain"
-                            />
-                            {validBbox ? (
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute rounded-sm border-2 border-berry bg-berry/15"
-                                style={{
-                                  left: `${validBbox[0] * 100}%`,
-                                  top: `${validBbox[1] * 100}%`,
-                                  width: `${(validBbox[2] - validBbox[0]) * 100}%`,
-                                  height: `${(validBbox[3] - validBbox[1]) * 100}%`,
-                                }}
-                              />
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-ink-3">
-                            <Package className="h-7 w-7" aria-hidden="true" />
-                            <span className="text-xs font-semibold">
-                              {t('common.imageUnavailable')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {primaryEvidence?.sourceUrl ? (
-                      <a
-                        href={primaryEvidence.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-berry-deep hover:bg-surface-2"
-                      >
-                        <span>{t('common.openOfficialSource')}</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    ) : null}
-
-                    <ModalDialog
-                      open={cropDialogOfferId === offer.offerId}
-                      onClose={() => setCropDialogOfferId(null)}
-                      title={t('product.brochureCropZoomTitle')}
-                      description={t('product.brochureCropCaption')}
-                      className="max-w-xl"
+        </section>
+      ) : selectedOffer ? (
+        <>
+          <div ref={sentinelRef} aria-hidden="true" className="h-0" />
+          <div data-testid="product-price-section" className="mt-3">
+            {currentOffers.length >= 2 ? (
+              <div
+                role="group"
+                aria-label={t('product.chooseStore')}
+                className="mb-2.5 flex flex-wrap items-center gap-2"
+              >
+                <span className="text-xs font-bold text-ink-3">{t('product.chooseStore')}</span>
+                {currentOffers.map((offer) => {
+                  const active = offer.offerId === selectedOffer.offerId
+                  return (
+                    <button
+                      key={offer.offerId}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedOfferId(offer.offerId)}
+                      className={cn(
+                        'inline-flex min-h-8 items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
+                        active
+                          ? 'border-dark bg-dark text-ink-on-dark'
+                          : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                      )}
                     >
-                      {validBbox && showEvidenceImg && evidenceUrl ? (
-                        <BrochureCropPreview
-                          imageUrl={evidenceUrl}
-                          bbox={validBbox}
-                          alt={`${productFullTitle} — ${t('product.brochureCropEvidence')}`}
-                          className="max-h-[65dvh]"
-                        />
-                      ) : null}
-                    </ModalDialog>
-                  </div>
-                </article>
-              )
-            })}
+                      {offer.retailerName}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+            <ConditionBadges
+              prices={selectedOffer.prices}
+              memberRequired={selectedOffer.memberRequired}
+              multiBuyQuantity={selectedOffer.multiBuyQuantity}
+              multiBuyTotal={selectedOffer.multiBuyTotal}
+              quantityLimit={selectedOffer.quantityLimit}
+              pwpMinSpendIdr={selectedOffer.pwpMinSpendIdr}
+              referenceBasis={selectedOffer.referenceBasis}
+              referenceAmount={selectedOffer.referenceAmount}
+              muted={isNonCurrent}
+              locale={locale}
+            />
+            <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-2">
+              <span
+                className={cn(
+                  'inline-flex items-center whitespace-nowrap rounded-[11px] px-2 py-0.5 text-xs font-extrabold',
+                  showCheapestChip ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink'
+                )}
+              >
+                {selectedStoreChipLabel}
+              </span>
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+              <span>
+                {t('truth.validRange', {
+                  dateRange: formatWibDateRange(
+                    selectedOffer.validFrom,
+                    selectedOffer.validUntilInclusive,
+                    locale
+                  ),
+                })}
+              </span>
+            </p>
           </div>
-        )}
-      </section>
+
+          <button
+            type="button"
+            disabled={isNonCurrent}
+            onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+            aria-pressed={selectedInShopping}
+            className={cn(
+              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+            )}
+          >
+            {selectedInShopping ? (
+              <>
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('truth.inShopping')}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('truth.addToShopping')}</span>
+              </>
+            )}
+          </button>
+          {isNonCurrent ? (
+            <p className="mt-1.5 text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
+          ) : null}
+
+          <div className="mt-1">
+            <Link
+              to="/campaigns/$campaignId"
+              params={{ campaignId: selectedOffer.campaignId }}
+              className="inline-flex min-h-9 w-fit items-center text-sm font-bold text-berry-deep hover:underline"
+            >
+              {selectedOffer.campaignTitle}
+            </Link>
+          </div>
+
+          <div className="mt-0.5">
+            <button
+              type="button"
+              data-testid={`report-offer-button-${selectedOffer.offerId}`}
+              onClick={() => openReportDialog(selectedOffer)}
+              className="inline-flex min-h-8 w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-3 hover:text-ink"
+            >
+              <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('report.buttonLabel')}</span>
+            </button>
+          </div>
+
+          <section className="mt-3 rounded-2xl border border-line bg-surface px-3 py-2.5">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
+              {t('product.brochureProofTitle')}
+            </p>
+            {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+              <button
+                type="button"
+                aria-label={t('product.brochureProofTitle')}
+                aria-haspopup="dialog"
+                onClick={() => setCropDialogOfferId(selectedOffer.offerId)}
+                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-line-2 bg-surface-2 p-1 transition-colors hover:border-line-control"
+              >
+                <BrochureCropPreview
+                  imageUrl={selectedEvidenceUrl}
+                  bbox={selectedBbox}
+                  alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                  className="h-[72px] w-auto max-w-full"
+                  testId={`offer-crop-preview-${selectedOffer.offerId}`}
+                />
+              </button>
+            ) : null}
+            <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+              <Link
+                to="/campaigns/$campaignId"
+                params={{ campaignId: selectedOffer.campaignId }}
+                search={{
+                  view: 'brochure',
+                  page: 1,
+                  ...(selectedBbox ? { bbox: selectedBbox.join(',') } : {}),
+                }}
+                className="inline-flex min-h-7 items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+              >
+                <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
+              </Link>
+              {selectedEvidence?.sourceUrl ? (
+                <a
+                  href={selectedEvidence.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-7 items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+                >
+                  <span>{t('common.openOfficialSource')}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+            <ModalDialog
+              open={cropDialogOfferId === selectedOffer.offerId}
+              onClose={() => setCropDialogOfferId(null)}
+              title={t('product.brochureCropZoomTitle')}
+              description={t('product.brochureCropCaption')}
+              className="max-w-xl"
+            >
+              {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+                <BrochureCropPreview
+                  imageUrl={selectedEvidenceUrl}
+                  bbox={selectedBbox}
+                  alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                  className="max-h-[65dvh]"
+                />
+              ) : null}
+            </ModalDialog>
+          </section>
+        </>
+      ) : null}
 
       <ModalDialog
         open={reportTargetOffer !== null}
@@ -656,7 +679,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   placeholder={t('report.notesPlaceholder')}
                   className="w-full rounded-xl border border-line-control bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3"
                 />
-                <span className="block text-right text-[11px] font-semibold text-ink-3">
+                <span className="block text-right text-xs font-semibold text-ink-3">
                   {t('report.charCount', { count: reportNotes.length })}
                 </span>
               </label>
@@ -683,6 +706,41 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           )}
         </div>
       </ModalDialog>
+
+      {stickyVisible && selectedOffer ? (
+        <div
+          data-testid="product-sticky-bar"
+          className="fixed inset-x-0 z-30 h-14 border-t border-line bg-surface/95 shadow-[0_-8px_20px_rgba(33,28,25,0.10)] backdrop-blur-md"
+          style={{ bottom: 'calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom))' }}
+        >
+          <div className="mx-auto flex h-full max-w-[520px] items-center justify-between gap-3 px-4">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <PriceDisplay amount={stickyPrimaryAmount} locale={locale} size="md" />
+              {stickyDiscountPct !== null ? (
+                <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold text-ink">
+                  -{stickyDiscountPct}%
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              aria-pressed={selectedInShopping}
+              onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+              className={cn(
+                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white transition-colors',
+                selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+              )}
+            >
+              {selectedInShopping ? (
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{selectedInShopping ? t('truth.inShopping') : t('truth.addToShopping')}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

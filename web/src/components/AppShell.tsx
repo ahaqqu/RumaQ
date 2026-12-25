@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -77,7 +77,12 @@ export function AppShell({ children }: AppShellProps) {
   }))
 
   return (
-    <div className="min-h-dvh bg-bg text-ink">
+    <div
+      className="min-h-dvh bg-bg text-ink"
+      // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that
+      // dock above the bar (product-detail sticky add bar, #1003) read this variable.
+      style={{ '--tabbar-h': '65px' } as CSSProperties}
+    >
       <a href="#main-content" className="skip-link">
         {t('nav.skipToContent')}
       </a>
