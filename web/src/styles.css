@@ -70,7 +70,8 @@ body {
 }
 
 .price-rp {
-  font-size: 0.58em;
+  /* 0.58em on the price digits, never below the 12px type floor (#1003). */
+  font-size: max(12px, 0.58em);
   font-weight: 700;
 }
 

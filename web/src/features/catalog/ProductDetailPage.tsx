@@ -553,13 +553,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 aria-label={t('product.brochureProofTitle')}
                 aria-haspopup="dialog"
                 onClick={() => setCropDialogOfferId(selectedOffer.offerId)}
-                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-line-2 bg-surface-2 p-2 transition-colors hover:border-line-control"
+                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-line-2 bg-surface-2 p-1 transition-colors hover:border-line-control"
               >
                 <BrochureCropPreview
                   imageUrl={selectedEvidenceUrl}
                   bbox={selectedBbox}
                   alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
-                  className="max-h-32"
+                  className="h-[72px] w-auto max-w-full"
                   testId={`offer-crop-preview-${selectedOffer.offerId}`}
                 />
               </button>
