@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { BrandLogo } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
@@ -222,8 +223,26 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     } satisfies PublicOfferDto)
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div>
+      {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1). */}
+      <header className="pb-2">
+        <Link
+          to="/"
+          className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+        >
+          <BrandLogo size={36} />
+          <span className="min-w-0">
+            <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+              {t('common.appName')}
+            </span>
+            <span className="mt-0.5 block truncate text-xs font-bold text-berry">
+              {t('common.tagline')}
+            </span>
+          </span>
+        </Link>
+      </header>
+
+      <div className="mt-2">
         <Link
           to="/promos"
           className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-ink-2 hover:text-berry-deep"
@@ -234,78 +253,77 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       </div>
 
       {/* Product Identity */}
-      <header className="rounded-2xl border border-line-2 bg-surface p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
-              {showProductImage && productImageUrl ? (
-                <img
-                  src={productImageUrl}
-                  alt={productFullTitle}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setFailedProductImageUrl(productImageUrl)}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-1 px-2 text-center text-ink-3">
-                  <Package className="h-7 w-7" aria-hidden="true" />
-                  <span className="text-[11px] font-semibold">{t('common.imageUnavailable')}</span>
-                </div>
+      <header className="flex items-start gap-3 rounded-[22px] border border-line-2 bg-surface p-3 shadow-[0_6px_18px_rgba(33,28,25,0.05)]">
+        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-surface-2 min-[361px]:h-28 min-[361px]:w-28">
+          {showProductImage && productImageUrl ? (
+            <>
+              <img
+                src={productImageUrl}
+                alt={productFullTitle}
+                loading="lazy"
+                decoding="async"
+                onError={() => setFailedProductImageUrl(productImageUrl)}
+                className="h-full w-full object-contain"
+              />
+              {isIllustrativeProductImage ? (
+                <span
+                  data-testid="product-illustrative-badge"
+                  className="absolute bottom-1 left-1 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
+                >
+                  {t('product.illustrativePhotoShort')}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-1 px-1.5 text-center text-ink-3">
+              <Package className="h-7 w-7" aria-hidden="true" />
+              <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start gap-2">
+            {hasBrand ? (
+              <strong className="min-w-0 flex-1 truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
+                {product.brand}
+              </strong>
+            ) : (
+              <span className="min-w-0 flex-1" />
+            )}
+            <button
+              type="button"
+              onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
+              aria-pressed={watched}
+              aria-label={watched ? t('product.watchingFull') : t('product.watchFull')}
+              title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
+              className={cn(
+                'grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition-colors',
+                watched
+                  ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
+                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
               )}
-            </div>
-
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {hasCategory && product.categorySlug ? (
-                  <span className="inline-flex rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
-                    {formatCategorySlugLabel(product.categorySlug)}
-                  </span>
-                ) : null}
-                {showProductImage && isIllustrativeProductImage ? (
-                  <span
-                    data-testid="product-illustrative-badge"
-                    className="inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold-ink"
-                  >
-                    {t('product.illustrativePhotoBadge')}
-                  </span>
-                ) : null}
-              </div>
-
-              <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[2rem]">
-                {hasBrand ? (
-                  <>
-                    <span className="block font-sans text-base font-extrabold text-ink-2">
-                      {product.brand}{' '}
-                    </span>
-                    <span>{product.name}</span>
-                  </>
-                ) : (
-                  product.name
-                )}
-              </h1>
-
-              {descriptor ? <p className="text-sm font-semibold text-ink-2">{descriptor}</p> : null}
-            </div>
+            >
+              <Bookmark className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
-            aria-pressed={watched}
-            className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold transition-colors',
-              watched
-                ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
-                : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-            )}
-          >
-            <Bookmark
-              className={cn('h-4 w-4 shrink-0', watched && 'fill-current')}
-              aria-hidden="true"
-            />
-            <span>{watched ? t('product.watchingFull') : t('product.watchFull')}</span>
-          </button>
+          <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
+            {product.name}
+          </h1>
+
+          {hasCategory || descriptor ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {hasCategory && product.categorySlug ? (
+                <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
+                  {formatCategorySlugLabel(product.categorySlug)}
+                </span>
+              ) : null}
+              {descriptor ? (
+                <span className="text-[13px] font-semibold text-ink-2">{descriptor}</span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -317,7 +335,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
       {/* Offers Comparison & Evidence Section */}
-      <section aria-labelledby="product-offers-heading" className="space-y-4">
+      <section aria-labelledby="product-offers-heading" className="mt-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="product-offers-heading" className="font-display text-xl font-bold text-ink">
             {currentOffers.length > 0

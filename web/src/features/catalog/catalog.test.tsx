@@ -722,7 +722,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
-      'Foto ilustrasi — mungkin berbeda dari produk asli'
+      'Foto ilustrasi'
     )
     expect(
       screen.getByRole('link', { name: /Lihat bukti brosur \(Hal\. 1\)/i })
