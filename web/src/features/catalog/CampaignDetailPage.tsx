@@ -225,7 +225,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               <StoreBadge
                 retailerSlug={campaign.retailerSlug}
                 retailerName={campaign.retailerName}
-                label={campaign.storeName}
+                label={campaign.retailerName}
               />
               <span className="text-xs font-bold text-ink-2">
                 {regionName ?? t('nav.allRegions')}
