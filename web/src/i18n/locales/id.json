@@ -842,8 +842,7 @@
     "ossBody": "Menggunakan Fraunces dan Plus Jakarta Sans (SIL OFL) yang di-host mandiri serta ikon Lucide (lisensi ISC/MIT)."
   },
   "pwa": {
-    "updateAvailable": "Versi baru tersedia",
-    "reload": "Muat ulang"
+    "updateReloading": "Versi baru tersedia. Memuat ulang…"
   },
   "household": {
     "title": "Modul Rumah Tangga (Opsional)",
