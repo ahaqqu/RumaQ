@@ -76,6 +76,11 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
 
     expect(screen.getByText('Belum ada pantauan')).toBeInTheDocument()
+    // Favorit's empty state ends in the same PromosCta as Belanja (#1049).
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(promosCta).toHaveAttribute('href', '/promos')
+    expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
+    expect(promosCta.querySelector('svg')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
   })
@@ -120,10 +125,13 @@ describe('WatchlistPage', () => {
     // Watchlist controls keep 44x44 hit areas (#1038): the keyword delete
     // button and the "Lihat semua promo" link under a matched keyword card.
     expect(screen.getByRole('button', { name: 'Hapus Sania' })).toHaveClass('h-11', 'w-11')
-    expect(screen.getByRole('link', { name: 'Lihat semua promo' })).toHaveClass(
-      'min-h-[44px]',
-      'min-w-[44px]'
-    )
+    const keywordCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(keywordCta).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+    // The keyword card keeps the inline variant: same Search icon, not a berry
+    // button, still forwarding the watched term (#1049).
+    expect(keywordCta.querySelector('svg')).toBeInTheDocument()
+    expect(keywordCta).not.toHaveClass('bg-berry')
+    expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
 
     // Once something is saved, the static device line replaces the old popover.
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()

@@ -319,7 +319,11 @@ export function PromosPage({ search }: PromosPageProps) {
               lastCheckedAt={lastCheckedAt}
               suggestions={suggestions}
               onSelectSuggestion={(term) => updateSearch({ q: term, sort: undefined })}
-              onResetFilters={handleResetFilters}
+              // No duplicate reset button on an empty search (#1049): the
+              // filter bar owns filter removal (chip ×, plus Hapus semua with
+              // two chips); the panel's button only covers chip-less misses
+              // (e.g. a store-only filter).
+              onResetFilters={activeChips.length === 0 ? handleResetFilters : undefined}
             />
             {fallback && fallback.items.length > 0 ? (
               <section aria-labelledby="promos-fallback-heading" className="space-y-3">

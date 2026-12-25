@@ -29,6 +29,7 @@ import { ConditionBadges } from './ConditionBadges'
 import { ModalDialog } from './ModalDialog'
 import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
+import { PromosCta } from './PromosCta'
 import { StatePanel, StatusBanner } from './StatePanel'
 
 function renderWithRouter(uiPath = '/') {
@@ -250,6 +251,26 @@ describe('shared UI primitives', () => {
     expect(
       screen.getByText('Terakhir diperiksa: Belum ada pemeriksaan selesai')
     ).toBeInTheDocument()
+    // The default empty state keeps all three entry CTAs.
+    expect(screen.getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute('href', '/watchlist')
+    expect(screen.getByRole('link', { name: 'Buka Daftar Belanja' })).toHaveAttribute(
+      'href',
+      '/shopping'
+    )
+    expect(screen.getByRole('link', { name: 'Lihat arsip brosur' })).toHaveAttribute(
+      'href',
+      '/campaigns'
+    )
+
+    // A page already on /campaigns suppresses the self-link (#1049).
+    rerender(
+      <Wrapper>
+        <StatePanel state="empty" lastCheckedAt={null} showCampaignsCta={false} />
+      </Wrapper>
+    )
+    expect(screen.getByRole('link', { name: 'Buka Favorit' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buka Daftar Belanja' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Lihat arsip brosur' })).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -314,6 +335,32 @@ describe('shared UI primitives', () => {
     expect(screen.getByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
     expect(screen.getByText(/Promo ini berakhir pada/)).toBeInTheDocument()
     expect(screen.getByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+  })
+
+  it('PromosCta keeps one button shape for empty states and an inline keyword variant (#1049)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const { rerender } = render(
+      <Wrapper>
+        <PromosCta />
+      </Wrapper>
+    )
+    const button = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(button).toHaveAttribute('href', '/promos')
+    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'bg-berry')
+    expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+
+    // The keyword card keeps the compact text link, shares the icon, and
+    // forwards its term as /promos?q=… .
+    rerender(
+      <Wrapper>
+        <PromosCta variant="inline" search={{ q: 'sania' }} />
+      </Wrapper>
+    )
+    const inline = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(inline).toHaveAttribute('href', '/promos?q=sania')
+    expect(inline).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+    expect(inline).not.toHaveClass('bg-berry')
+    expect(inline.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('shows the last-checked line in the no-filter-result state only when present (#1069)', async () => {
