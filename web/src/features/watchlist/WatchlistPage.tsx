@@ -46,7 +46,12 @@ import {
   computeOfferDiscountPercent,
   daysLeftUntil,
   formatPriceClaim,
+  formatProductDescriptor,
+  formatProductTitle,
+  formatSizeLabel,
   formatWibDateRange,
+  stripLeadingBrand,
+  titleCaseBrand,
 } from '../../lib/truth-formatters'
 import { STAPLE_KEYWORDS } from './staple-keywords'
 
@@ -368,9 +373,7 @@ function KeywordWatchCard({
 
 /** Compact matched-offer preview inside a keyword watch card. */
 function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLocale }) {
-  const title = offer.product.brand
-    ? `${offer.product.brand} ${offer.product.name}`
-    : offer.product.name
+  const title = formatProductTitle(offer.product)
 
   return (
     <Link
@@ -847,17 +850,13 @@ export function WatchlistPage() {
                   ? accountProductItems.map((item) => {
                       const prod = item.productState?.product
                       const offers = item.productState?.currentOffers ?? []
-                      const descriptor = [prod?.sizeLabel, prod?.packLabel, prod?.variant]
-                        .filter(Boolean)
-                        .join(' · ')
-                      const fullTitle = prod
-                        ? prod.brand
-                          ? `${prod.brand} ${prod.name}`
-                          : prod.name
-                        : (item.productId ?? '')
-                      const title = prod?.brand ?? prod?.name ?? item.productId ?? ''
-                      const subtitle = prod?.brand
-                        ? [prod.name, descriptor].filter(Boolean).join(' · ')
+                      const descriptor = prod ? formatProductDescriptor(prod) : ''
+                      const fullTitle = prod ? formatProductTitle(prod) : (item.productId ?? '')
+                      const brandLabel = titleCaseBrand(prod?.brand)
+                      const displayName = prod ? stripLeadingBrand(prod.name, prod.brand) : ''
+                      const title = brandLabel || displayName || item.productId || ''
+                      const subtitle = brandLabel
+                        ? [displayName, descriptor].filter(Boolean).join(' · ')
                         : descriptor
 
                       return (
@@ -884,10 +883,14 @@ export function WatchlistPage() {
                       const snap = item.displaySnapshot
                       const firstOfferProd = offers[0]?.product
                       const brand = snap?.brand ?? firstOfferProd?.brand ?? null
-                      const name = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
-                      const sizeLabel = snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null
-                      const title = brand ?? name
-                      const subtitle = brand
+                      const rawName = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
+                      const brandLabel = titleCaseBrand(brand)
+                      const name = stripLeadingBrand(rawName, brand)
+                      const sizeLabel =
+                        formatSizeLabel(snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null) ||
+                        null
+                      const title = brandLabel || name
+                      const subtitle = brandLabel
                         ? [name, sizeLabel].filter(Boolean).join(' · ')
                         : sizeLabel
                       const state: WatchContentState = guestQueryOffline
@@ -907,7 +910,7 @@ export function WatchlistPage() {
                             productId: item.productId ?? null,
                             offers,
                             state,
-                            deleteLabel: `${t('common.delete')} ${brand ? `${brand} ${name}` : name}`,
+                            deleteLabel: `${t('common.delete')} ${brandLabel ? `${brandLabel} ${name}` : name}`,
                           }}
                           locale={locale}
                           onDelete={() => handleDeleteGuestItem(item)}

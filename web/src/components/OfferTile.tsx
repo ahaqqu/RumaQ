@@ -12,8 +12,9 @@ import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
-  dedupePackLabel,
   formatIdr,
+  formatProductDescriptor,
+  formatProductTitle,
   stripLeadingBrand,
   titleCaseBrand,
 } from '../lib/truth-formatters'
@@ -81,15 +82,13 @@ export function OfferTile({
   const discount =
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
-  const hasBrand = Boolean(offer.product.brand && offer.product.brand.trim().length > 0)
   const brandLabel = titleCaseBrand(offer.product.brand)
+  const hasBrand = brandLabel.length > 0
   const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
-  const descriptor = [
-    offer.product.sizeLabel,
-    dedupePackLabel(offer.product.sizeLabel, offer.product.packLabel),
-  ]
-    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
-    .join(' · ')
+  const descriptor = formatProductDescriptor({
+    sizeLabel: offer.product.sizeLabel,
+    packLabel: offer.product.packLabel,
+  })
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
   // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
@@ -139,7 +138,7 @@ export function OfferTile({
             <>
               <img
                 src={imageUrl}
-                alt={`${offer.product.brand ?? ''} ${offer.product.name}`.trim()}
+                alt={formatProductTitle(offer.product)}
                 loading="lazy"
                 decoding="async"
                 onError={() => setFailedImageUrl(imageUrl)}

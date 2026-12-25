@@ -20,7 +20,14 @@ import type { PublicCampaignDetailDto, PublicOfferDto } from '../../fixtures/cat
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import type { PersonalActionsResult } from '../../lib/personal-actions'
-import { formatIdr, formatWibDateRange } from '../../lib/truth-formatters'
+import {
+  formatIdr,
+  formatProductDescriptor,
+  formatProductTitle,
+  formatWibDateRange,
+  stripLeadingBrand,
+  titleCaseBrand,
+} from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
 
 export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
@@ -125,11 +132,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
         <>
           <img
             src={imageUrl}
-            alt={
-              offer.product.brand
-                ? `${offer.product.brand} ${offer.product.name}`
-                : offer.product.name
-            }
+            alt={formatProductTitle(offer.product)}
             loading="lazy"
             decoding="async"
             onError={() => setFailedUrl(imageUrl)}
@@ -261,9 +264,7 @@ export function BrochureViewer({
         ? hotspotGroups.map((group) => {
             const isSelected = group.key === selectedGroup?.key
             const firstOffer = group.offers[0]
-            const baseName = firstOffer.product.brand
-              ? `${firstOffer.product.brand} ${firstOffer.product.name}`
-              : firstOffer.product.name
+            const baseName = formatProductTitle(firstOffer.product)
             const ariaLabel =
               group.offers.length > 1
                 ? t('campaigns.hotspotAriaMulti', {
@@ -332,13 +333,9 @@ export function BrochureViewer({
 
         <ul className="space-y-2.5">
           {selectedGroup.offers.map((offer) => {
-            const descriptor = [
-              offer.product.sizeLabel,
-              offer.product.packLabel,
-              offer.product.variant,
-            ]
-              .filter((p): p is string => Boolean(p && p.trim()))
-              .join(' · ')
+            const descriptor = formatProductDescriptor(offer.product)
+            const brandLabel = titleCaseBrand(offer.product.brand)
+            const displayName = stripLeadingBrand(offer.product.name, offer.product.brand)
             const inShopping = personal?.isOfferInShopping(offer.offerId) ?? false
             const isWatched = personal?.isProductWatched(offer.product.id) ?? false
 
@@ -352,10 +349,10 @@ export function BrochureViewer({
 
                 <div className="min-w-0 flex-1 space-y-2">
                   <div>
-                    {offer.product.brand ? (
-                      <p className="text-xs font-extrabold text-ink">{offer.product.brand}</p>
+                    {brandLabel ? (
+                      <p className="text-xs font-extrabold text-ink">{brandLabel}</p>
                     ) : null}
-                    <h4 className="text-sm font-bold text-ink">{offer.product.name}</h4>
+                    <h4 className="text-sm font-bold text-ink">{displayName}</h4>
                     {descriptor ? (
                       <p className="text-xs font-medium text-ink-3">{descriptor}</p>
                     ) : null}

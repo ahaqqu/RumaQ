@@ -178,37 +178,223 @@ export function dedupePackLabel(
 
 /**
  * Removes the brand from the product name when the name merely starts with it
- * ("Chitato" + "Chitato Chips" → "Chips"), case-insensitively; otherwise returns the name.
- * A name that is only the brand (plus whitespace) is returned unchanged, so the tile
- * never renders an empty name line.
+ * ("Chitato" + "Chitato Chips" → "Chips"), case-insensitively, and keeps stripping
+ * repeated leading occurrences ("Naturally Fresh Naturally Fresh Wortel" → "Wortel",
+ * #1039). Otherwise returns the name. A name that is only the brand (plus whitespace)
+ * is returned unchanged, so the tile never renders an empty name line.
  */
 export function stripLeadingBrand(name: string, brand: string | null | undefined): string {
   const trimmedBrand = brand?.trim() ?? ''
   if (trimmedBrand.length === 0) {
     return name
   }
-  if (name.toLowerCase().startsWith(`${trimmedBrand.toLowerCase()} `)) {
-    const rest = name.slice(trimmedBrand.length + 1).trimStart()
-    return rest.length > 0 ? rest : name
+  const brandLower = trimmedBrand.toLowerCase()
+  let current = name
+  let stripped = false
+  while (current.length > trimmedBrand.length) {
+    const prefix = current.slice(0, trimmedBrand.length)
+    if (prefix.toLowerCase() !== brandLower || current.charAt(trimmedBrand.length) !== ' ') {
+      break
+    }
+    const rest = current.slice(trimmedBrand.length).trimStart()
+    if (rest.length === 0) {
+      break
+    }
+    current = rest
+    stripped = true
   }
-  return name
+  return stripped ? current : name
 }
 
 /**
- * Title-cases only a brand written entirely in lowercase letters and spaces
- * ("bap" → "Bap", "mama koko" → "Mama Koko"). Any brand containing an uppercase
- * letter, a digit or punctuation is returned unchanged, so "ABC", "F&N", "365",
- * "MamyPoko" and "Wall's" are never damaged.
+ * Title-cases a brand written without uppercase letters ("bap" → "Bap",
+ * "mama koko" → "Mama Koko", "ultra milk" → "Ultra Milk", "s26" → "S26", "3m" → "3M").
+ * Any brand containing an uppercase letter is returned unchanged, so "ABC", "F&N",
+ * "MamyPoko", "MintZ" and "Wall's" are never damaged; digits stay intact so
+ * alphanumeric brand codes remain readable (#1039).
  */
 export function titleCaseBrand(brand: string | null | undefined): string {
   const trimmed = brand?.trim() ?? ''
-  if (!/^[a-z]+( [a-z]+)*$/.test(trimmed)) {
+  if (trimmed.length === 0 || /[A-Z]/.test(trimmed)) {
     return trimmed
   }
-  return trimmed
-    .split(' ')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
+  return trimmed.replace(
+    /(^|[\s&+\-/\d])([a-z])/g,
+    (_match, boundary: string, letter: string) => `${boundary}${letter.toUpperCase()}`
+  )
+}
+
+/** Canonical pack labels from docs/CANONICAL_SKU_STANDARD.md §4, keyed by lowercase form. */
+const CANONICAL_PACK_BY_LOWER = new Map<string, string>(
+  [
+    'Bag',
+    'Pouch',
+    'Botol',
+    'Box',
+    'Kaleng',
+    'Pack',
+    'Sachet',
+    'Cup',
+    'Tub',
+    'Toples',
+    'Karton',
+    'Tepak',
+  ].map((label) => [label.toLowerCase(), label])
+)
+
+const SIZE_UNIT_CANONICAL: Record<string, string> = {
+  g: 'g',
+  gr: 'g',
+  grm: 'g',
+  gram: 'g',
+  grams: 'g',
+  kg: 'kg',
+  kgs: 'kg',
+  kilo: 'kg',
+  kilogram: 'kg',
+  kilograms: 'kg',
+  mg: 'mg',
+  ml: 'ml',
+  mls: 'ml',
+  milliliter: 'ml',
+  millilitre: 'ml',
+  l: 'L',
+  lt: 'L',
+  ltr: 'L',
+  liter: 'L',
+  litre: 'L',
+  liters: 'L',
+  litres: 'L',
+  pcs: 'pcs',
+  pc: 'pcs',
+  piece: 'pcs',
+  pieces: 'pcs',
+  sheets: 'sheets',
+  sheet: 'sheets',
+  lembar: 'sheets',
+}
+
+/** Normalises unit spacing/casing inside one label ("115gr" → "115 g", "500GR" → "500 g"). */
+function normalizeUnitSpacing(label: string): string {
+  return label
+    .replace(/(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)/g, (full, amount: string, unit: string) => {
+      const canonical = SIZE_UNIT_CANONICAL[unit.toLowerCase()]
+      return canonical ? `${amount} ${canonical}` : full
+    })
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Render-time size label hygiene (#1039): unit spacing and casing ("115gr" →
+ * "115 g", "500GR" → "500 g", "2l" → "2 L") plus dropping repeated unit segments
+ * ("1 kg · kg" → "1 kg", "100 g · 100g" → "100 g").
+ */
+export function formatSizeLabel(sizeLabel: string | null | undefined): string {
+  const raw = sizeLabel?.trim() ?? ''
+  if (raw.length === 0) {
+    return ''
+  }
+  const accepted: string[] = []
+  const seenTokens = new Set<string>()
+  for (const rawPart of raw.split('·')) {
+    const part = normalizeUnitSpacing(rawPart)
+    if (part.length === 0) {
+      continue
+    }
+    const tokens = labelTokens(part)
+    if (tokens.length === 0 || tokens.every((token) => seenTokens.has(token))) {
+      continue
+    }
+    for (const token of tokens) {
+      seenTokens.add(token)
+    }
+    accepted.push(part)
+  }
+  return accepted.join(' · ')
+}
+
+/**
+ * Returns the canonical pack label when it is in the closed enum, else null, so raw
+ * extraction codes ("ikt", "drg", "tpk", "pck") and non-pack text never reach a card
+ * (#1039). Lowercase canonical labels are restored to Title Case.
+ */
+export function sanitizePackLabel(packLabel: string | null | undefined): string | null {
+  const pack = packLabel?.trim() ?? ''
+  if (pack.length === 0) {
+    return null
+  }
+  return CANONICAL_PACK_BY_LOWER.get(pack.toLowerCase()) ?? null
+}
+
+/**
+ * Sanitises a pack label and drops it when it repeats the normalised size label or
+ * one of its tokens, so a card never renders "1 kg · kg" / "100 g · 100g" (#1039).
+ */
+export function formatPackLabel(
+  sizeLabel: string | null | undefined,
+  packLabel: string | null | undefined
+): string | null {
+  const pack = sanitizePackLabel(packLabel)
+  if (!pack) {
+    return null
+  }
+  return dedupePackLabel(formatSizeLabel(sizeLabel), pack)
+}
+
+export interface ProductDescriptorFields {
+  sizeLabel?: string | null
+  packLabel?: string | null
+  variant?: string | null
+}
+
+/**
+ * Shared public card descriptor line (#1039): normalised, deduplicated
+ * size/pack/variant joined with `·`, never repeating a unit, pack or size token.
+ */
+export function formatProductDescriptor(product: ProductDescriptorFields): string {
+  const size = formatSizeLabel(product.sizeLabel)
+  const pack = formatPackLabel(product.sizeLabel, product.packLabel)
+  const variantRaw = product.variant?.trim() ?? ''
+  const variant = variantRaw.length > 0 ? normalizeUnitSpacing(variantRaw) : ''
+  const parts: string[] = []
+  const seenTokens = new Set<string>()
+  for (const candidate of [size, pack ?? '', variant]) {
+    if (candidate.length === 0) {
+      continue
+    }
+    const tokens = labelTokens(candidate)
+    if (tokens.length === 0 || tokens.every((token) => seenTokens.has(token))) {
+      continue
+    }
+    for (const token of tokens) {
+      seenTokens.add(token)
+    }
+    parts.push(candidate)
+  }
+  return parts.join(' · ')
+}
+
+export interface ProductTitleFields {
+  brand?: string | null
+  name: string
+}
+
+/**
+ * Combined brand + name for single-line public titles, image alt text and ARIA
+ * labels, with the brand title-cased and a repeated leading brand stripped from the
+ * name so "chitato potato chips" never renders as "chitato chitato potato chips" (#1039).
+ */
+export function formatProductTitle(product: ProductTitleFields): string {
+  const brand = titleCaseBrand(product.brand)
+  const name = stripLeadingBrand(product.name, product.brand)
+  if (brand.length === 0) {
+    return name
+  }
+  if (name.trim().toLowerCase() === brand.toLowerCase()) {
+    return brand
+  }
+  return `${brand} ${name}`.trim()
 }
 
 /**
