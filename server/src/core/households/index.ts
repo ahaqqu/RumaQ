@@ -25,6 +25,11 @@ export {
   purgeHouseholdModule,
   setModuleEnabled,
 } from './service'
+export {
+  acquireHouseholdModuleWriteLock,
+  findPrimaryHousehold,
+  lockHouseholdRow,
+} from './repository'
 export type {
   HouseholdMembershipRow,
   HouseholdModuleRow,

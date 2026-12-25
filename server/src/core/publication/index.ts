@@ -48,6 +48,8 @@ export {
   getPublicProductById,
   resolvePublicOffersByIds,
   resolvePublicProductsByIds,
+  findApprovedProductSummariesByIds,
+  searchApprovedProducts,
   countCurrentKeywordMatches,
 } from './repository'
 export type {

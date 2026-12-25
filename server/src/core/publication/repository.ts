@@ -2196,6 +2196,144 @@ export async function resolvePublicOffersByIds(
   })
 }
 
+export async function findApprovedProductSummariesByIds(
+  sql: PublicationSqlOrTx,
+  input: {
+    productIds: string[]
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<Map<string, PublicProductSummary>> {
+  const uniqueIds = [...new Set(input.productIds)]
+  const result = new Map<string, PublicProductSummary>()
+  if (uniqueIds.length === 0) return result
+
+  const prodRows = await sql`
+    select
+      p.id,
+      p.name,
+      p.brand,
+      p.size_label,
+      p.pack_label,
+      p.variant,
+      p.category_slug,
+      encode(prod_img.sha256, 'hex') as image_sha256_hex,
+      prod_img.mime_type as image_mime_type,
+      prod_img.attribution as image_attribution,
+      p.image_kind::text as image_kind
+    from app.products p
+    left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
+    where p.id = any(${uniqueIds}::uuid[])
+      and p.approved_at is not null`
+
+  for (const raw of prodRows) {
+    const r = raw as {
+      id: string
+      name: string
+      brand: string | null
+      size_label: string | null
+      pack_label: string | null
+      variant: string | null
+      category_slug: string | null
+      image_sha256_hex: string | null
+      image_mime_type: string | null
+      image_attribution: string | null
+      image_kind: PublicProductImageKind | null
+    }
+    result.set(r.id, {
+      id: r.id,
+      name: r.name,
+      brand: r.brand,
+      sizeLabel: r.size_label,
+      packLabel: r.pack_label,
+      variant: r.variant,
+      categorySlug: r.category_slug,
+      image: mapProductImage(
+        {
+          sha256Hex: r.image_sha256_hex,
+          mimeType: r.image_mime_type,
+          attribution: r.image_attribution,
+          kind: r.image_kind,
+        },
+        input.publicEvidenceBaseUrl
+      ),
+    })
+  }
+  return result
+}
+
+export async function searchApprovedProducts(
+  sql: PublicationSqlOrTx,
+  input: {
+    q: string
+    limit: number
+    publicEvidenceBaseUrl?: string | null
+  }
+): Promise<PublicProductSummary[]> {
+  const tokens = tokenizeSearch(input.q)
+  if (tokens.length === 0) return []
+  const clampedLimit = Math.max(1, Math.min(15, Math.floor(input.limit)))
+
+  const patternClause = tokens.reduce(
+    (acc, pat) =>
+      sql`${acc} and (coalesce(p.brand, '') || ' ' || p.name || ' ' || coalesce(p.variant, '') || ' ' || coalesce(p.size_label, '')) ilike ${pat} escape '\\'`,
+    sql`true`
+  )
+
+  const rows = await sql`
+    select
+      p.id,
+      p.name,
+      p.brand,
+      p.size_label,
+      p.pack_label,
+      p.variant,
+      p.category_slug,
+      encode(prod_img.sha256, 'hex') as image_sha256_hex,
+      prod_img.mime_type as image_mime_type,
+      prod_img.attribution as image_attribution,
+      p.image_kind::text as image_kind
+    from app.products p
+    left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
+    where p.approved_at is not null
+      and ${patternClause}
+    order by p.name asc, p.id asc
+    limit ${clampedLimit}`
+
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      name: string
+      brand: string | null
+      size_label: string | null
+      pack_label: string | null
+      variant: string | null
+      category_slug: string | null
+      image_sha256_hex: string | null
+      image_mime_type: string | null
+      image_attribution: string | null
+      image_kind: PublicProductImageKind | null
+    }
+    return {
+      id: r.id,
+      name: r.name,
+      brand: r.brand,
+      sizeLabel: r.size_label,
+      packLabel: r.pack_label,
+      variant: r.variant,
+      categorySlug: r.category_slug,
+      image: mapProductImage(
+        {
+          sha256Hex: r.image_sha256_hex,
+          mimeType: r.image_mime_type,
+          attribution: r.image_attribution,
+          kind: r.image_kind,
+        },
+        input.publicEvidenceBaseUrl
+      ),
+    }
+  })
+}
+
 export async function resolvePublicProductsByIds(
   sql: PublicationSql,
   input: {

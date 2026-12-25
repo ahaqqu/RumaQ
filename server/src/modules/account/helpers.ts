@@ -8,6 +8,13 @@ import {
   HouseholdVersionConflictError,
 } from '../../core/households'
 import {
+  PantryInvalidInputError,
+  PantryInvalidReferenceError,
+  PantryItemNotFoundError,
+  PantryLimitExceededError,
+  PantryVersionConflictError,
+} from '../../core/pantry'
+import {
   CannotDeleteDefaultListError,
   InvalidKeywordError,
   InvalidListItemMutationError,
@@ -226,6 +233,41 @@ export function mapHouseholdError(c: Context, error: unknown): Response {
   }
   if (error instanceof HouseholdPurgeConfirmationError) {
     return noStoreJson(c, { error: 'invalid_purge_confirmation', message: error.message }, 400)
+  }
+  throw error
+}
+
+export function mapPantryError(c: Context, error: unknown): Response {
+  if (error instanceof HouseholdModuleDisabledError) {
+    return noStoreJson(
+      c,
+      { error: 'module_disabled', moduleKey: error.moduleKey, message: error.message },
+      403
+    )
+  }
+  if (error instanceof PantryItemNotFoundError) {
+    return noStoreJson(c, { error: 'not_found', message: error.message }, 404)
+  }
+  if (error instanceof PantryVersionConflictError) {
+    return noStoreJson(c, { error: 'version_conflict', message: error.message }, 409)
+  }
+  if (error instanceof PantryLimitExceededError) {
+    return noStoreJson(c, { error: 'limit_exceeded', message: error.message }, 409)
+  }
+  if (error instanceof PantryInvalidReferenceError) {
+    return noStoreJson(
+      c,
+      {
+        error: `invalid_${error.kind}`,
+        kind: error.kind,
+        referenceId: error.referenceId,
+        message: error.message,
+      },
+      400
+    )
+  }
+  if (error instanceof PantryInvalidInputError) {
+    return noStoreJson(c, { error: 'bad_request', message: error.message }, 400)
   }
   throw error
 }

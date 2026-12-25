@@ -53,7 +53,7 @@ function mapHouseholdModule(r: Record<string, unknown>): HouseholdModuleRow {
 }
 
 export async function lockUserRow(tx: HouseholdsTx, userId: string): Promise<void> {
-  await tx`select id from private.users where id = ${userId}::uuid for update`
+  await tx`select id from private.users where id = ${userId}::uuid for no key update`
 }
 
 export async function lockHouseholdRow(
@@ -64,9 +64,26 @@ export async function lockHouseholdRow(
     select id
     from private.households
     where id = ${householdId}::uuid
-    for update`
+    for no key update`
   const row = rows[0] as { id: string } | undefined
   return row ? String(row.id) : null
+}
+
+/**
+ * Transaction-scoped advisory lock per `(householdId, moduleKey)`.
+ * Works for all household member roles (including plain `member`, who cannot
+ * `FOR UPDATE` `private.households` or `private.household_modules` under RLS)
+ * and serializes module operational writes against disable/purge and item caps.
+ * Lock order: `private.households` (if acquired by owner/admin) -> advisory lock
+ * -> `private.household_modules` / module data tables.
+ */
+export async function acquireHouseholdModuleWriteLock(
+  tx: HouseholdsTx,
+  householdId: string,
+  moduleKey: ShippedHouseholdModuleKey
+): Promise<void> {
+  const key = `rumaq:household_module:${householdId}:${moduleKey}`
+  await tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`
 }
 
 /**
