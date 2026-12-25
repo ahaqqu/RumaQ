@@ -465,32 +465,33 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </Link>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={isNonCurrent}
-              onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
-              aria-pressed={selectedInShopping}
-              className={cn(
-                'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                selectedInShopping
-                  ? 'bg-berry-deep text-white'
-                  : 'bg-berry text-white hover:bg-berry-deep'
-              )}
-            >
-              {selectedInShopping ? (
-                <>
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('truth.inShopping')}</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('truth.addToShopping')}</span>
-                </>
-              )}
-            </button>
+          <button
+            type="button"
+            disabled={isNonCurrent}
+            onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+            aria-pressed={selectedInShopping}
+            className={cn(
+              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+            )}
+          >
+            {selectedInShopping ? (
+              <>
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('truth.inShopping')}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('truth.addToShopping')}</span>
+              </>
+            )}
+          </button>
+          {isNonCurrent ? (
+            <p className="mt-1.5 text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
+          ) : null}
 
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Link
               to="/campaigns/$campaignId"
               params={{ campaignId: selectedOffer.campaignId }}
