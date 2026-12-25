@@ -13,6 +13,7 @@ import {
   makeSource,
 } from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity } from '../../core/accounts'
+import { createHouseholdModuleRegistry, type HouseholdModuleHandler } from '../../core/households'
 import { commitPublicationBatch } from '../../core/publication'
 import { setSourceVisibility, getStoreSource } from '../../core/sources'
 import { newId } from '../../domain'
@@ -108,6 +109,10 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       { method: 'POST', path: '/account/import/preview' },
       { method: 'POST', path: '/account/import' },
       { method: 'GET', path: '/account/export' },
+      { method: 'GET', path: '/account/household' },
+      { method: 'PATCH', path: '/account/household/modules/pantry' },
+      { method: 'GET', path: '/account/household/modules/pantry/export' },
+      { method: 'POST', path: '/account/household/modules/pantry/purge' },
     ]
     for (const { method, path } of paths) {
       const res = await app.request(`${ORIGIN}${path}`, {
@@ -763,5 +768,244 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       locale: 'en',
       version: 1,
     })
+  })
+
+  test('default production app hides unregistered household modules and returns 404 on module routes', async () => {
+    const user = await signInTestUser(pgDb(), 'hh-empty-registry-owner')
+
+    const overviewRes = await app.request(`${ORIGIN}/account/household`, {
+      headers: authedHeaders(user.token),
+    })
+    expect(overviewRes.status).toBe(200)
+    expect(overviewRes.headers.get('cache-control')).toBe('no-store')
+    const overview = (await overviewRes.json()) as {
+      household: { id: string; name: string; role: string; version: number }
+      modules: unknown[]
+    }
+    expect(overview.household.name).toBe('Rumahku')
+    expect(overview.household.role).toBe('owner')
+    expect(overview.modules).toEqual([])
+
+    const patchRes = await app.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(patchRes.status).toBe(404)
+    expect((await patchRes.json()) as { error: string }).toMatchObject({
+      error: 'module_not_found',
+      moduleKey: 'pantry',
+    })
+
+    const exportRes = await app.request(`${ORIGIN}/account/household/modules/pantry/export`, {
+      headers: authedHeaders(user.token),
+    })
+    expect(exportRes.status).toBe(404)
+
+    const purgeRes = await app.request(`${ORIGIN}/account/household/modules/pantry/purge`, {
+      method: 'POST',
+      headers: authedHeaders(user.token, true),
+      body: JSON.stringify({ confirmModuleKey: 'pantry', confirmText: 'pantry' }),
+    })
+    expect(purgeRes.status).toBe(404)
+  })
+
+  test('household module API supports enable, conflict, retain-on-disable, export-while-disabled, purge, RBAC, and CSRF', async () => {
+    const db = pgDb()
+    const rowsByHousehold = new Map<string, Array<{ id: string; name: string }>>()
+    const fakeHandler: HouseholdModuleHandler = {
+      key: 'pantry',
+      async countRows(_tx, householdId) {
+        return (rowsByHousehold.get(householdId) ?? []).length
+      },
+      async exportData(_tx, householdId) {
+        return { items: [...(rowsByHousehold.get(householdId) ?? [])] }
+      },
+      async purgeData(_tx, householdId) {
+        const items = rowsByHousehold.get(householdId) ?? []
+        rowsByHousehold.delete(householdId)
+        return { deletedCount: items.length }
+      },
+    }
+    const moduleApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'account-household-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.invalid',
+      householdModuleRegistry: createHouseholdModuleRegistry([fakeHandler]),
+    })
+
+    const owner = await signInTestUser(db, 'hh-api-owner')
+    const member = await signInTestUser(db, 'hh-api-member')
+
+    const overviewRes = await moduleApp.request(`${ORIGIN}/account/household`, {
+      headers: authedHeaders(owner.token),
+    })
+    expect(overviewRes.status).toBe(200)
+    const overview = (await overviewRes.json()) as {
+      household: { id: string; role: string }
+      modules: Array<{
+        moduleKey: string
+        enabled: boolean
+        enabledAt: string | null
+        disabledAt: string | null
+        retainedItemCount: number
+        version: number
+      }>
+    }
+    const householdId = overview.household.id
+    expect(overview.modules).toEqual([
+      {
+        moduleKey: 'pantry',
+        enabled: false,
+        enabledAt: null,
+        disabledAt: null,
+        retainedItemCount: 0,
+        version: 0,
+      },
+    ])
+
+    await db.migrator`
+      insert into private.household_members (household_id, user_id, role)
+      values (${householdId}::uuid, ${member.userId}::uuid, 'member')`
+
+    // Cross-origin CSRF mutation rejected.
+    const csrfRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: {
+        cookie: `${SESSION_COOKIE}=${owner.token}`,
+        origin: 'https://evil.example',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(csrfRes.status).toBe(403)
+
+    // Unshipped module rejected with 404.
+    const unshippedRes = await moduleApp.request(`${ORIGIN}/account/household/modules/receipts`, {
+      method: 'PATCH',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(unshippedRes.status).toBe(404)
+
+    // Enable -> version 1.
+    const enableRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ enabled: true, expectedVersion: 0 }),
+    })
+    expect(enableRes.status).toBe(200)
+    expect(enableRes.headers.get('cache-control')).toBe('no-store')
+    expect(
+      (await enableRes.json()) as { module: { enabled: boolean; version: number } }
+    ).toMatchObject({
+      module: { enabled: true, version: 1 },
+    })
+
+    // Stale version -> 409.
+    const conflictRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ enabled: false, expectedVersion: 0 }),
+    })
+    expect(conflictRes.status).toBe(409)
+    expect((await conflictRes.json()) as { error: string }).toMatchObject({
+      error: 'version_conflict',
+    })
+
+    // Member cannot toggle or purge (403 forbidden_role).
+    const memberPatch = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: authedHeaders(member.token, true),
+      body: JSON.stringify({ enabled: false }),
+    })
+    expect(memberPatch.status).toBe(403)
+    expect((await memberPatch.json()) as { error: string }).toMatchObject({
+      error: 'forbidden_role',
+    })
+
+    const memberPurge = await moduleApp.request(
+      `${ORIGIN}/account/household/modules/pantry/purge`,
+      {
+        method: 'POST',
+        headers: authedHeaders(member.token, true),
+        body: JSON.stringify({ confirmModuleKey: 'pantry', confirmText: 'pantry' }),
+      }
+    )
+    expect(memberPurge.status).toBe(403)
+
+    // Seed fake items and disable -> data retained.
+    rowsByHousehold.set(householdId, [{ id: newId(), name: 'Kopi Tubruk' }])
+    const disableRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry`, {
+      method: 'PATCH',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ enabled: false, expectedVersion: 1 }),
+    })
+    expect(disableRes.status).toBe(200)
+    expect(
+      (await disableRes.json()) as {
+        module: { enabled: boolean; retainedItemCount: number; version: number }
+      }
+    ).toMatchObject({
+      module: { enabled: false, retainedItemCount: 1, version: 2 },
+    })
+
+    // Export works for member even while disabled with attachment + no-store headers.
+    const exportRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry/export`, {
+      headers: authedHeaders(member.token),
+    })
+    expect(exportRes.status).toBe(200)
+    expect(exportRes.headers.get('cache-control')).toBe('no-store')
+    expect(exportRes.headers.get('content-disposition')).toBe(
+      'attachment; filename="rumaq-pantry-export.json"'
+    )
+    const exportBody = (await exportRes.json()) as {
+      schemaVersion: number
+      moduleKey: string
+      householdId: string
+      data: { items: Array<{ name: string }> }
+    }
+    expect(exportBody.schemaVersion).toBe(1)
+    expect(exportBody.moduleKey).toBe('pantry')
+    expect(exportBody.householdId).toBe(householdId)
+    expect(exportBody.data.items.map((i) => i.name)).toEqual(['Kopi Tubruk'])
+
+    // Bad confirmation -> 400.
+    const badPurge = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry/purge`, {
+      method: 'POST',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ confirmModuleKey: 'pantry', confirmText: 'wrong' }),
+    })
+    expect(badPurge.status).toBe(400)
+    expect((await badPurge.json()) as { error: string }).toMatchObject({
+      error: 'invalid_purge_confirmation',
+    })
+
+    // Valid purge while disabled deletes items and preserves disabled state.
+    const purgeRes = await moduleApp.request(`${ORIGIN}/account/household/modules/pantry/purge`, {
+      method: 'POST',
+      headers: authedHeaders(owner.token, true),
+      body: JSON.stringify({ confirmModuleKey: 'pantry', confirmText: 'Pantry' }),
+    })
+    expect(purgeRes.status).toBe(200)
+    expect(
+      (await purgeRes.json()) as { moduleKey: string; deletedCount: number; enabled: boolean }
+    ).toMatchObject({
+      moduleKey: 'pantry',
+      deletedCount: 1,
+      enabled: false,
+    })
+
+    // Personal /account/export stays personal-only schemaVersion 1 (P5=A).
+    const personalExportRes = await moduleApp.request(`${ORIGIN}/account/export`, {
+      headers: authedHeaders(owner.token),
+    })
+    expect(personalExportRes.status).toBe(200)
+    const personalExport = (await personalExportRes.json()) as Record<string, unknown>
+    expect(personalExport.schemaVersion).toBe(1)
+    expect('household' in personalExport).toBe(false)
   })
 })

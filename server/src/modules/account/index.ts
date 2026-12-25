@@ -10,6 +10,7 @@ import {
   type ResolvedSession,
   type Sql,
 } from '../../core/accounts'
+import type { HouseholdModuleRegistry } from '../../core/households'
 import { sanitizeReturnTo } from '../../domain'
 import type { ProviderPort } from '../../platform/auth'
 import { withTenant } from '../../platform/db'
@@ -33,6 +34,7 @@ import {
   type AccountEnv,
   type OidcTx,
 } from './helpers'
+import { registerHouseholdRoutes } from './household-routes'
 import { registerPersonalRoutes } from './personal-routes'
 import { signinQuerySchema } from './schemas'
 
@@ -55,12 +57,14 @@ export function accountRoutes({
   provider,
   redirectUri,
   publicEvidenceBaseUrl,
+  householdModuleRegistry,
 }: {
   log: Logger
   sql: Sql
   provider: ProviderPort
   redirectUri: string
   publicEvidenceBaseUrl?: string
+  householdModuleRegistry?: HouseholdModuleRegistry
 }): Hono<AccountEnv> {
   const app = new Hono<AccountEnv>()
   const secureHintCookie =
@@ -251,6 +255,7 @@ export function accountRoutes({
   )
 
   registerPersonalRoutes(app, { sql, publicEvidenceBaseUrl })
+  registerHouseholdRoutes(app, { sql, householdModuleRegistry })
 
   return app
 }

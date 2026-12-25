@@ -10,6 +10,7 @@ import { createBaseApp, parseOrigin, sameOriginMutations } from '../../platform/
 import type { Logger } from '../../platform/log'
 import type { StoragePort } from '../../platform/storage/port'
 import type { Sql } from '../../core/accounts'
+import type { HouseholdModuleRegistry } from '../../core/households'
 
 export interface WebApiInternal {
   readonly tokenHash: string
@@ -28,6 +29,7 @@ export function buildWebApiApp({
   internal,
   storage,
   webDistDir,
+  householdModuleRegistry,
 }: {
   log: Logger
   ready: () => Promise<ReadinessReport>
@@ -43,6 +45,7 @@ export function buildWebApiApp({
   internal?: WebApiInternal
   storage?: StoragePort
   webDistDir?: string
+  householdModuleRegistry?: HouseholdModuleRegistry
 }): Hono {
   const normalizedPublicOrigin = parseOrigin(publicOrigin)
   const normalizedEvidenceOrigin = parseOrigin(publicEvidenceBaseUrl)
@@ -71,7 +74,17 @@ export function buildWebApiApp({
   // is bearer-token and mounts nothing.
   app.use(sameOriginMutations({ publicOrigin: normalizedPublicOrigin }))
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl }))
-  app.route('/', accountRoutes({ log, sql, provider, redirectUri, publicEvidenceBaseUrl }))
+  app.route(
+    '/',
+    accountRoutes({
+      log,
+      sql,
+      provider,
+      redirectUri,
+      publicEvidenceBaseUrl,
+      householdModuleRegistry,
+    })
+  )
   app.route('/', adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl }))
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
     app.route(

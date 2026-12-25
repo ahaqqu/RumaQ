@@ -24,6 +24,20 @@ export type {
   ManualImageValidationResult,
 } from './image'
 export {
+  DEFAULT_HOUSEHOLD_NAME,
+  KNOWN_HOUSEHOLD_MODULE_KEYS,
+  SHIPPED_HOUSEHOLD_MODULE_KEYS,
+  canManageHouseholdModules,
+  isKnownHouseholdModuleKey,
+  isShippedHouseholdModuleKey,
+  isValidPurgeConfirmation,
+} from './households'
+export type {
+  HouseholdMemberRole,
+  KnownHouseholdModuleKey,
+  ShippedHouseholdModuleKey,
+} from './households'
+export {
   MAX_ITEMS_PER_LIST,
   MAX_ITEMS_PER_WATCHLIST,
   MAX_LISTS_PER_USER,

@@ -4772,6 +4772,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -4870,6 +4873,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -4914,6 +4920,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -4956,6 +4965,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -6117,6 +6129,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -6159,6 +6174,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -6404,6 +6422,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -6446,6 +6467,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -6492,6 +6516,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -6534,6 +6561,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -6645,6 +6675,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -6689,6 +6722,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -6731,6 +6767,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -7932,6 +7971,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -7974,6 +8016,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8097,6 +8142,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8141,6 +8189,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8183,6 +8234,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8312,6 +8366,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8354,6 +8411,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8400,6 +8460,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8442,6 +8505,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8533,6 +8599,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8577,6 +8646,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8619,6 +8691,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8798,6 +8873,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8840,6 +8918,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -8886,6 +8967,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -8928,6 +9012,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -9271,6 +9358,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -9313,6 +9403,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -9359,6 +9452,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -9401,6 +9497,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -9528,6 +9627,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -9572,6 +9674,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -9614,6 +9719,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -10218,6 +10326,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -10260,6 +10371,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -10675,6 +10789,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -10719,6 +10836,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -10761,6 +10881,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
                       "type": "string"
                     },
                     "referenceId": {
@@ -11433,6 +11556,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "moduleKey": {
+                      "type": "string"
+                    },
                     "referenceId": {
                       "type": "string"
                     },
@@ -11458,6 +11584,1017 @@
                     "error"
                   ]
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/household": {
+      "get": {
+        "operationId": "getAccountHousehold",
+        "description": "Returns the authenticated user primary household (lazily provisioning a solo default household on first visit) and only registered shipped optional modules.",
+        "responses": {
+          "200": {
+            "description": "Household summary and registered module states.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "household": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "version"
+                      ]
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "moduleKey": {
+                            "enum": [
+                              "pantry"
+                            ],
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "enabledAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "disabledAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "retainedItemCount": {
+                            "type": "number"
+                          },
+                          "version": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "moduleKey",
+                          "enabled",
+                          "enabledAt",
+                          "disabledAt",
+                          "retainedItemCount",
+                          "version"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "household",
+                    "modules"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/household/modules/{moduleKey}": {
+      "patch": {
+        "operationId": "patchAccountHouseholdModulesByModuleKey",
+        "description": "Enables or disables a registered optional household module (owner/admin only). Disabling retains all stored module data.",
+        "responses": {
+          "200": {
+            "description": "Updated module state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "module": {
+                      "type": "object",
+                      "properties": {
+                        "moduleKey": {
+                          "enum": [
+                            "pantry"
+                          ],
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "enabledAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "disabledAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "retainedItemCount": {
+                          "type": "number"
+                        },
+                        "version": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "moduleKey",
+                        "enabled",
+                        "enabledAt",
+                        "disabledAt",
+                        "retainedItemCount",
+                        "version"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "module"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body or moduleKey parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only household owners or admins can toggle modules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or unregistered module key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Optimistic concurrency version conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleKey",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/household/modules/{moduleKey}/export": {
+      "get": {
+        "operationId": "getAccountHouseholdModulesByModuleKeyExport",
+        "description": "Downloads a JSON export of all household-scoped data for a registered module. Accessible to any household member even when the module is disabled.",
+        "responses": {
+          "200": {
+            "description": "Downloadable JSON export of module data (schemaVersion 1).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schemaVersion": {
+                      "const": 1
+                    },
+                    "moduleKey": {
+                      "enum": [
+                        "pantry"
+                      ],
+                      "type": "string"
+                    },
+                    "householdId": {
+                      "type": "string"
+                    },
+                    "exportedAt": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "schemaVersion",
+                    "moduleKey",
+                    "householdId",
+                    "exportedAt",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid moduleKey parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or unregistered module key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleKey",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true
+          }
+        ]
+      }
+    },
+    "/account/household/modules/{moduleKey}/purge": {
+      "post": {
+        "operationId": "postAccountHouseholdModulesByModuleKeyPurge",
+        "description": "Permanently deletes all household-scoped data for a registered module (owner/admin only). Works whether the module is enabled or disabled and requires exact typed confirmation. Disabling is separate and only runs if disableAfterPurge is true.",
+        "responses": {
+          "200": {
+            "description": "Purge receipt with deleted row count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "moduleKey": {
+                      "enum": [
+                        "pantry"
+                      ],
+                      "type": "string"
+                    },
+                    "deletedCount": {
+                      "type": "number"
+                    },
+                    "purgedAt": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "moduleKey",
+                    "deletedCount",
+                    "purgedAt",
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body or typed confirmation mismatch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only household owners or admins can purge module data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or unregistered module key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrent state conflict while disabling after purge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "moduleKey": {
+                      "type": "string"
+                    },
+                    "referenceId": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "moduleKey",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmModuleKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "confirmText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "disableAfterPurge": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "confirmModuleKey",
+                  "confirmText"
+                ],
+                "additionalProperties": false
               }
             }
           }

@@ -1,6 +1,13 @@
 import type { Context } from 'hono'
 import { resolver } from 'hono-openapi'
 import {
+  HouseholdForbiddenRoleError,
+  HouseholdModuleDisabledError,
+  HouseholdModuleNotFoundError,
+  HouseholdPurgeConfirmationError,
+  HouseholdVersionConflictError,
+} from '../../core/households'
+import {
   CannotDeleteDefaultListError,
   InvalidKeywordError,
   InvalidListItemMutationError,
@@ -192,6 +199,33 @@ export function mapPersonalError(c: Context, error: unknown): Response {
   }
   if (error instanceof PersonalNotFoundError) {
     return noStoreJson(c, { error: 'not_found', message: error.message }, 404)
+  }
+  throw error
+}
+
+export function mapHouseholdError(c: Context, error: unknown): Response {
+  if (error instanceof HouseholdModuleDisabledError) {
+    return noStoreJson(
+      c,
+      { error: 'module_disabled', moduleKey: error.moduleKey, message: error.message },
+      403
+    )
+  }
+  if (error instanceof HouseholdForbiddenRoleError) {
+    return noStoreJson(c, { error: 'forbidden_role', message: error.message }, 403)
+  }
+  if (error instanceof HouseholdVersionConflictError) {
+    return noStoreJson(c, { error: 'version_conflict', message: error.message }, 409)
+  }
+  if (error instanceof HouseholdModuleNotFoundError) {
+    return noStoreJson(
+      c,
+      { error: 'module_not_found', moduleKey: error.moduleKey, message: error.message },
+      404
+    )
+  }
+  if (error instanceof HouseholdPurgeConfirmationError) {
+    return noStoreJson(c, { error: 'invalid_purge_confirmation', message: error.message }, 400)
   }
   throw error
 }
