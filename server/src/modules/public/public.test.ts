@@ -1509,3 +1509,154 @@ describePg('public search-term recording (#1011)', () => {
     expect((await readTermRows()).map((row) => row.term)).toEqual(['batas', 'baru'])
   })
 })
+
+describePg('public offers search contract (#999)', () => {
+  let fake: FakeS3
+  let storage: StoragePort
+
+  beforeAll(async () => {
+    fake = await startFakeS3()
+    const config: R2StorageConfig = {
+      endpoint: fake.url,
+      publicBucket: 'evidence-public-test',
+      privateBucket: 'evidence-private-test',
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+    }
+    storage = createR2Storage(createR2Client(config), config)
+  })
+
+  afterAll(() => {
+    return fake.stop()
+  })
+
+  test('q defaults to relevance, explicit price_asc wins, and q vs sort=relevance share an ETag', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const source = await makeSource(db)
+    const mahal = await makeProduct(db, {
+      name: 'Shampoo Mahal',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    const murah = await makeProduct(db, {
+      name: 'Shampoo Murah',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: mahal.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      prices: [{ basis: 'shelf', amount: 50000 }],
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: murah.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-20' },
+      prices: [{ basis: 'shelf', amount: 15000 }],
+    })
+
+    const base = `http://rumaq.test/api/v1/offers?storeSourceId=${source.storeSourceId}&asOf=2026-12-03&q=sampo`
+    const implicitRes = await app.request(base)
+    expect(implicitRes.status).toBe(200)
+    const implicitBody = (await implicitRes.json()) as {
+      items: Array<{ product: { name: string } }>
+      fallback?: unknown
+      suggestions?: unknown
+    }
+    expect(implicitBody.items.map((item) => item.product.name)).toEqual([
+      'Shampoo Mahal',
+      'Shampoo Murah',
+    ])
+    expect('fallback' in implicitBody).toBe(false)
+    expect('suggestions' in implicitBody).toBe(false)
+
+    const explicitRes = await app.request(`${base}&sort=relevance`)
+    expect(explicitRes.status).toBe(200)
+    expect(explicitRes.headers.get('etag')).toBe(implicitRes.headers.get('etag'))
+
+    const priceRes = await app.request(`${base}&sort=price_asc`)
+    expect(priceRes.status).toBe(200)
+    const priceBody = (await priceRes.json()) as { items: Array<{ product: { name: string } }> }
+    expect(priceBody.items.map((item) => item.product.name)).toEqual([
+      'Shampoo Murah',
+      'Shampoo Mahal',
+    ])
+
+    const cursorWithoutRank = Buffer.from(
+      JSON.stringify({ s: 'relevance', k: '2026-12-03', id: newId() })
+    ).toString('base64url')
+    const badCursorRes = await app.request(`${base}&cursor=${cursorWithoutRank}`)
+    expect(badCursorRes.status).toBe(400)
+    expect(await badCursorRes.json()).toEqual({ error: 'invalid_cursor' })
+  })
+
+  test('sikat gigi returns an empty list with a perawatan-mulut fallback and unmapped misses get suggestions that re-query', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const source = await makeSource(db)
+    const pasta = await makeProduct(db, {
+      name: 'Pasta Gigi Herbal',
+      brand: 'Fixture Brand',
+      categorySlug: 'perawatan-mulut',
+    })
+    const shampoo = await makeProduct(db, {
+      name: 'Shampoo Anti Ketombe',
+      brand: 'Fixture Brand',
+      categorySlug: 'alat-mandi',
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: pasta.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      productId: shampoo.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+    })
+
+    const scopeBase = `http://rumaq.test/api/v1/offers?storeSourceId=${source.storeSourceId}&asOf=2026-12-03`
+    const fallbackRes = await app.request(`${scopeBase}&q=sikat+gigi`)
+    expect(fallbackRes.status).toBe(200)
+    const fallbackBody = (await fallbackRes.json()) as {
+      items: unknown[]
+      fallback?: {
+        categorySlug: string
+        totalVerifiedInScope: number
+        items: Array<{ product: { categorySlug: string | null } }>
+      }
+      suggestions?: unknown
+    }
+    expect(fallbackBody.items).toEqual([])
+    expect(fallbackBody.fallback?.categorySlug).toBe('perawatan-mulut')
+    expect(fallbackBody.fallback?.totalVerifiedInScope).toBe(1)
+    expect(fallbackBody.fallback?.items.map((item) => item.product.categorySlug)).toEqual([
+      'perawatan-mulut',
+    ])
+    expect(fallbackBody.suggestions).toBeUndefined()
+
+    const missRes = await app.request(`${scopeBase}&q=tidakadabarangini`)
+    expect(missRes.status).toBe(200)
+    const missBody = (await missRes.json()) as {
+      items: unknown[]
+      fallback?: unknown
+      suggestions?: Array<{ term: string; count: number }>
+    }
+    expect(missBody.items).toEqual([])
+    expect(missBody.fallback).toBeUndefined()
+    const sampoSuggestion = missBody.suggestions?.find((suggestion) => suggestion.term === 'sampo')
+    expect(sampoSuggestion).toEqual({ term: 'sampo', count: 1 })
+
+    const requeryRes = await app.request(`${scopeBase}&q=sampo`)
+    const requeryBody = (await requeryRes.json()) as {
+      items: Array<{ product: { name: string } }>
+    }
+    expect(requeryBody.items.map((item) => item.product.name)).toContain('Shampoo Anti Ketombe')
+  })
+})

@@ -34,7 +34,7 @@ export const offersQuerySchema = v.object({
   productId: v.optional(uuidSchema),
   q: v.optional(v.pipe(v.string(), v.maxLength(100))),
   memberOnly: v.optional(v.picklist(['true', 'false'])),
-  sort: v.optional(v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc'])),
+  sort: v.optional(v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc', 'relevance'])),
   asOf: v.optional(strictDateSchema),
   limit: limitQuerySchema,
   cursor: cursorQuerySchema,
@@ -249,6 +249,21 @@ export const publicOffersResponseSchema = v.object({
     lastCheckedAt: v.nullable(v.string()),
     enabledPublicStoreCount: v.number(),
   }),
+  fallback: v.optional(
+    v.object({
+      categorySlug: v.string(),
+      totalVerifiedInScope: v.number(),
+      items: v.array(publicOfferSchema),
+    })
+  ),
+  suggestions: v.optional(
+    v.array(
+      v.object({
+        term: v.string(),
+        count: v.number(),
+      })
+    )
+  ),
 })
 
 export const publicCampaignsResponseSchema = v.object({

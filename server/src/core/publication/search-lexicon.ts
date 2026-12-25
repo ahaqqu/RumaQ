@@ -1,0 +1,98 @@
+// Reviewed Indonesian search terms (#999). Two small constants — word
+// synonyms and category terms — plus the pure expansion helpers. Only the
+// public offer search (queryPublicOffers) expands through this module:
+// keyword watches and the admin lists keep the exact tokenizeSearch
+// behaviour on purpose.
+
+/**
+ * Indonesian query word → the English word a brochure is likely to print.
+ * Values are single lowercase words; synonyms are OR-ed inside a token.
+ */
+export const SEARCH_WORD_SYNONYMS = {
+  sampo: 'shampoo',
+  keripik: 'chips',
+  sarden: 'sardines',
+  tisue: 'tissue',
+  baterai: 'battery',
+  masker: 'mask',
+  permen: 'candy',
+} as const satisfies Readonly<Record<string, string>>
+
+/**
+ * Query term → category slug. `direct` terms pull the whole category into the
+ * result set as a match; `fallbackOnly` terms never match a product directly
+ * and are offered only as a labelled fallback when the query has no matches.
+ */
+export const SEARCH_CATEGORY_TERMS = {
+  direct: {
+    camilan: 'snack',
+  },
+  fallbackOnly: {
+    'sikat gigi': 'perawatan-mulut',
+    odol: 'perawatan-mulut',
+  },
+} as const satisfies {
+  direct: Readonly<Record<string, string>>
+  fallbackOnly: Readonly<Record<string, string>>
+}
+
+export interface ExpandedSearchToken {
+  /** Lowercased query token as typed. */
+  term: string
+  /** Text patterns the token matches: the token itself plus any word synonym. */
+  patterns: readonly string[]
+  /** Category slug when this token names a category directly. */
+  directCategorySlug: string | null
+}
+
+/** Trim, lowercase, and collapse internal whitespace for lexicon lookups. */
+export function normalizeSearchTerm(term: string): string {
+  return term.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** The category slug when the full trimmed query is a fallback-only term. */
+export function fallbackCategoryForQuery(q: string | undefined): string | null {
+  const normalized = normalizeSearchTerm(q ?? '')
+  if (normalized.length === 0) return null
+  return (
+    (SEARCH_CATEGORY_TERMS.fallbackOnly as Readonly<Record<string, string>>)[normalized] ?? null
+  )
+}
+
+/** Every lexicon term, normalized and de-duplicated, in a stable order. */
+export function lexiconSearchTerms(): string[] {
+  const terms: string[] = []
+  const seen = new Set<string>()
+  for (const rawTerm of [
+    ...Object.keys(SEARCH_WORD_SYNONYMS),
+    ...Object.keys(SEARCH_CATEGORY_TERMS.direct),
+    ...Object.keys(SEARCH_CATEGORY_TERMS.fallbackOnly),
+  ]) {
+    const term = normalizeSearchTerm(rawTerm)
+    if (!seen.has(term)) {
+      seen.add(term)
+      terms.push(term)
+    }
+  }
+  return terms
+}
+
+/**
+ * Expand a query into its per-token text patterns and direct category match.
+ * Tokens are AND-ed by the caller; patterns within a token are OR-ed.
+ */
+export function expandSearchTokens(q: string | undefined): ExpandedSearchToken[] {
+  const normalized = normalizeSearchTerm(q ?? '')
+  if (normalized.length === 0) return []
+  const synonyms = SEARCH_WORD_SYNONYMS as Readonly<Record<string, string>>
+  const directCategories = SEARCH_CATEGORY_TERMS.direct as Readonly<Record<string, string>>
+  return normalized.split(' ').map((term) => {
+    const synonym = synonyms[term]
+    const directCategorySlug = directCategories[term] ?? null
+    return {
+      term,
+      patterns: synonym === undefined ? [term] : [term, synonym],
+      directCategorySlug,
+    }
+  })
+}

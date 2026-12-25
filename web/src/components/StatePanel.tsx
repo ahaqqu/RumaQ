@@ -29,6 +29,11 @@ export function classifyApiError(error: unknown): 'offline' | 'error-429' | 'err
   return 'error-5xx'
 }
 
+export interface StatePanelSuggestion {
+  term: string
+  count: number
+}
+
 export interface StatePanelProps {
   state: RequestStateKind
   query?: string
@@ -40,6 +45,9 @@ export interface StatePanelProps {
   skeletonCount?: number
   /** Extra context under the headline (e.g. the promo window on a date miss). */
   note?: string
+  /** Search terms with live offers offered on an empty result (no fallback). */
+  suggestions?: readonly StatePanelSuggestion[]
+  onSelectSuggestion?: (term: string) => void
   className?: string
 }
 
@@ -57,6 +65,8 @@ export function StatePanel({
   onResetFilters,
   skeletonCount = 4,
   note,
+  suggestions,
+  onSelectSuggestion,
   className,
 }: StatePanelProps) {
   const { i18n, t } = useTranslation()
@@ -147,6 +157,26 @@ export function StatePanel({
         </p>
         {note ? <p className="mt-1 max-w-md text-sm text-ink-2">{note}</p> : null}
         {scopeLabel ? <p className="mt-1 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}
+        {suggestions && suggestions.length > 0 && onSelectSuggestion ? (
+          <div
+            role="group"
+            aria-label={t('promos.suggestionsLabel')}
+            className="mt-4 flex flex-wrap items-center justify-center gap-2"
+          >
+            <span className="text-xs font-bold text-ink-2">{t('promos.suggestionsLabel')}</span>
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion.term}
+                type="button"
+                onClick={() => onSelectSuggestion(suggestion.term)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line-control bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+              >
+                <span>{suggestion.term}</span>
+                <span className="text-ink-3">{suggestion.count}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {onResetFilters ? (
           <button
             type="button"
