@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CreditsRouteImport } from './routes/credits'
+import { Route as HouseholdRouteImport } from './routes/household'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PromosRouteImport } from './routes/promos'
@@ -35,6 +36,11 @@ const AdminRoute = AdminRouteImport.update({
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HouseholdRoute = HouseholdRouteImport.update({
+  id: '/household',
+  path: '/household',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
+  '/household': typeof HouseholdRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
+  '/household': typeof HouseholdRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
+  '/household': typeof HouseholdRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/credits'
+    | '/household'
     | '/privacy'
     | '/profile'
     | '/promos'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/credits'
+    | '/household'
     | '/privacy'
     | '/profile'
     | '/promos'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/credits'
+    | '/household'
     | '/privacy'
     | '/profile'
     | '/promos'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   CreditsRoute: typeof CreditsRoute
+  HouseholdRoute: typeof HouseholdRoute
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   PromosRoute: typeof PromosRoute
@@ -206,6 +219,13 @@ declare module '@tanstack/react-router' {
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/household': {
+      id: '/household'
+      path: '/household'
+      fullPath: '/household'
+      preLoaderRoute: typeof HouseholdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -288,6 +308,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   CreditsRoute: CreditsRoute,
+  HouseholdRoute: HouseholdRoute,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   PromosRoute: PromosRoute,

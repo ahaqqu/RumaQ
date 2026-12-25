@@ -827,5 +827,49 @@
   "pwa": {
     "updateAvailable": "Versi baru tersedia",
     "reload": "Muat ulang"
+  },
+  "household": {
+    "title": "Modul Rumah Tangga (Opsional)",
+    "subtitle": "Aktifkan hanya fitur tambahan yang keluargamu butuhkan. Semua modul nonaktif secara bawaan dan menonaktifkan tidak menghapus data.",
+    "loading": "Memuat modul rumah tangga…",
+    "empty": "Belum ada modul rumah tangga opsional yang aktif.",
+    "indexSubtitle": "Pilih modul aktif keluargamu atau kelola pengaturannya di Profil.",
+    "readOnlyHint": "Hanya pemilik atau admin rumah tangga yang dapat mengaktifkan, menonaktifkan, atau menghapus permanen data modul. Kamu tetap bisa mengekspor JSON.",
+    "statusActive": "Aktif",
+    "statusInactive": "Nonaktif",
+    "retainedCount": "{{count}} barang tersimpan",
+    "toggleAriaLabel": "Aktifkan atau nonaktifkan modul {{module}}",
+    "exportJsonCta": "Ekspor JSON",
+    "purgeDataCta": "Hapus Permanen Data",
+    "disableModalTitle": "Nonaktifkan {{module}}?",
+    "disableModalBody": "Data tetap disimpan, tidak dihapus. Menu dan penulisan baru akan dimatikan.",
+    "disableModalConfirm": "Nonaktifkan modul",
+    "purgeModalTitle": "Hapus permanen data {{module}}?",
+    "purgeModalBody": "Tindakan ini akan menghapus permanen {{count}} data tersimpan di {{module}} dan tidak bisa dibatalkan.",
+    "purgeExportAdvice": "Disarankan ekspor JSON terlebih dahulu jika kamu ingin menyimpan cadangan data.",
+    "purgeConfirmLabel": "Ketik {{key}} untuk mengonfirmasi penghapusan permanen",
+    "purgeDisableAfterCheckbox": "Juga nonaktifkan modul setelah data dihapus",
+    "purgeModalConfirm": "Ya, hapus permanen",
+    "statusEnabled": "Modul {{module}} diaktifkan.",
+    "statusDisabled": "Modul {{module}} dinonaktifkan. Datamu tetap disimpan.",
+    "statusExported": "Data {{module}} berhasil diekspor sebagai {{filename}}.",
+    "statusPurged": "{{count}} data dari {{module}} telah dihapus permanen.",
+    "statusPurgedAndDisabled": "{{count}} data dari {{module}} telah dihapus permanen dan modul dinonaktifkan.",
+    "errorToggle": "Gagal mengubah status modul. Coba lagi.",
+    "errorExport": "Gagal mengekspor data modul. Coba lagi.",
+    "errorPurge": "Gagal menghapus data modul. Periksa kata konfirmasi lalu coba lagi.",
+    "errorConflict": "Status modul berubah di sesi lain (409). Status terbaru dimuat ulang.",
+    "errorForbidden": "Hanya pemilik atau admin rumah tangga yang dapat melakukan tindakan ini.",
+    "guestGuardBody": "Login untuk membuka modul rumah tangga keluargamu. Tidak ada data rumah tangga yang dimuat pada Mode Tamu.",
+    "disabledGuardTitle": "Belum ada modul rumah tangga aktif",
+    "disabledGuardBody": "Aktifkan modul opsional di pengaturan Profil untuk membuka halaman ini.",
+    "disabledGuardCta": "Buka Pengaturan Modul",
+    "modules": {
+      "pantry": {
+        "title": "Stok Dapur",
+        "description": "Catat stok bahan di rumah, tanggal kedaluwarsa, dan pindahkan ke daftar belanja saat hampir habis.",
+        "openCta": "Buka Stok Dapur"
+      }
+    }
   }
 }
