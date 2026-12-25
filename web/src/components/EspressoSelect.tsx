@@ -106,7 +106,8 @@ export function EspressoSelect({
                   aria-selected={isSelected}
                   onClick={() => choose(option.value)}
                   className={cn(
-                    'flex w-full items-center rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors',
+                    // 44px touch row (#1038); label stays at the 12px floor.
+                    'flex min-h-[44px] w-full items-center rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors',
                     isSelected
                       ? 'bg-white/[0.14] text-gold'
                       : 'text-ink-on-dark hover:bg-white/[0.08]'

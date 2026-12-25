@@ -271,26 +271,27 @@ export function PromosPage({ search }: PromosPageProps) {
         {activeChips.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             {activeChips.map((chip) => (
-              <span
-                key={chip.key}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] py-0.5 pl-3 pr-1 text-xs font-bold text-ink-on-dark"
-              >
-                <span className="truncate">{chip.name}</span>
-                <button
-                  type="button"
-                  onClick={() => removeChip(chip.key)}
-                  aria-label={t('promos.chips.remove', { name: chip.name })}
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-ink-muted-dark transition-colors hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+              // The 44px wrapper gives the chip × a 44x44 hit area without
+              // growing the visual pill (#1038).
+              <span key={chip.key} className="inline-flex min-h-[44px] max-w-full items-center">
+                <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] py-0.5 pl-3 pr-1 text-xs font-bold text-ink-on-dark">
+                  <span className="truncate">{chip.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeChip(chip.key)}
+                    aria-label={t('promos.chips.remove', { name: chip.name })}
+                    className="grid h-11 w-11 shrink-0 -mx-2.5 -my-2.5 place-items-center rounded-full text-ink-muted-dark transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </span>
               </span>
             ))}
             {activeChips.length >= 2 ? (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex min-h-[36px] items-center rounded-full border border-gold/50 px-3 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-gold/50 px-3 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
               >
                 {t('promos.chips.clearAll')}
               </button>

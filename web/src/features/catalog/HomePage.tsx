@@ -371,7 +371,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   <Link
                     to="/promos"
                     search={{ sort: 'newest', ...(search.date ? { date: search.date } : {}) }}
-                    className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-berry hover:underline"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
                   >
                     {t('home.seeAll')}
                   </Link>
@@ -403,7 +403,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 action={
                   <Link
                     to="/watchlist"
-                    className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-berry hover:underline"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
                   >
                     {copy.homeManageWatchlist}
                   </Link>
@@ -441,7 +441,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 action={
                   <Link
                     to="/campaigns"
-                    className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-berry hover:underline"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
                   >
                     {copy.homeSeeAllCampaigns}
                   </Link>

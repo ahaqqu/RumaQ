@@ -245,7 +245,7 @@ function ProductWatchCard({
             <Link
               to="/products/$productId"
               params={{ productId: content.productId }}
-              className="block rounded-lg focus-visible:outline-2 focus-visible:outline-berry"
+              className="block min-h-[44px] rounded-lg focus-visible:outline-2 focus-visible:outline-berry"
             >
               {titleBody}
             </Link>
@@ -343,11 +343,7 @@ function KeywordWatchCard({
             ) : null}
           </div>
         </div>
-        <WatchDeleteButton
-          label={content.deleteLabel}
-          onClick={onDelete}
-          className="h-9 w-9 rounded-[12px]"
-        />
+        <WatchDeleteButton label={content.deleteLabel} onClick={onDelete} />
       </div>
 
       {content.state !== 'ok' ? (
@@ -360,7 +356,7 @@ function KeywordWatchCard({
           <Link
             to="/promos"
             search={{ q: content.keyword }}
-            className="inline-flex items-center py-0.5 text-xs font-extrabold text-berry hover:underline"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center text-xs font-extrabold text-berry hover:underline"
           >
             {t('home.seeAllPromos')}
           </Link>

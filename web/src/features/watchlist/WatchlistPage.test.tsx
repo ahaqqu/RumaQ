@@ -108,6 +108,14 @@ describe('WatchlistPage', () => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })
 
+    // Watchlist controls keep 44x44 hit areas (#1038): the keyword delete
+    // button and the "Lihat semua promo" link under a matched keyword card.
+    expect(screen.getByRole('button', { name: 'Hapus Sania' })).toHaveClass('h-11', 'w-11')
+    expect(screen.getByRole('link', { name: 'Lihat semua promo' })).toHaveClass(
+      'min-h-[44px]',
+      'min-w-[44px]'
+    )
+
     // Once something is saved, the static device line replaces the old popover.
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
     expect(
@@ -250,6 +258,7 @@ describe('WatchlistPage', () => {
     expect(screen.getByText('minyak goreng')).toBeInTheDocument()
     expect(screen.getByText('Sania')).toBeInTheDocument()
     expect(screen.getByText(/Minyak Goreng Pouch/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Sania/ })).toHaveClass('min-h-[44px]')
     expect(
       screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
     ).toBeGreaterThanOrEqual(1)

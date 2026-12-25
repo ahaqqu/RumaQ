@@ -84,9 +84,20 @@ describe('InputBar shared 48px input bar (#1041)', () => {
       submitDisabled: true,
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    const clear = screen.getByRole('button', { name: 'Hapus pencarian' })
+    fireEvent.click(clear)
     expect(onClear).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Cari' })).toBeDisabled()
+  })
+
+  it('gives the clear control a 44x44 hit area while keeping the 32px visual chip (#1038)', () => {
+    renderBar({
+      clear: { label: 'Hapus pencarian', onClick: vi.fn() },
+    })
+
+    const clear = screen.getByRole('button', { name: 'Hapus pencarian' })
+    expect(clear).toHaveClass('h-11', 'w-11')
+    expect(clear.querySelector('span')).toHaveClass('h-8', 'w-8')
   })
 
   it('omits the clear button without a clear handler', () => {

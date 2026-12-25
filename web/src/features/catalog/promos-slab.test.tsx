@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 
 async function renderRoute(url: string, opts: { locale?: AppLocale } = {}) {
@@ -111,6 +112,33 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(
       screen.getByRole('button', { name: 'Hapus filter Selasa, 1 Des 2026' })
     ).toBeInTheDocument()
+  })
+
+  it('keeps 44px hit areas on the sort options, the removable chip × and Hapus semua (#1038)', async () => {
+    await renderRoute('/promos?fixture=null-category&date=2026-12-01&q=chips')
+    expect(await screen.findByText('chips')).toBeInTheDocument()
+
+    const dateChipRemove = screen.getByRole('button', {
+      name: `Hapus filter ${formatWibDate('2026-12-01', 'id')}`,
+    })
+    const queryChipRemove = screen.getByRole('button', { name: 'Hapus filter chips' })
+    for (const remove of [dateChipRemove, queryChipRemove]) {
+      expect(remove).toHaveClass('h-11', 'w-11')
+    }
+    expect(screen.getByRole('button', { name: 'Hapus semua' })).toHaveClass('min-h-[44px]')
+
+    // The compact chip pills stay visually small while their wrapper reserves a
+    // 44px row for the remove hit area.
+    expect(queryChipRemove.parentElement?.parentElement).toHaveClass('min-h-[44px]')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Urutkan' }))
+    const options = screen.getAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    for (const option of options) {
+      expect(option).toHaveClass('min-h-[44px]')
+      // Option labels stay at the 12px text floor.
+      expect(option).toHaveClass('text-xs')
+    }
   })
 
   it('preserves the date picker and sort URL behaviour', async () => {

@@ -465,6 +465,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const chooser = await screen.findByRole('group', { name: 'Pilih toko' })
     const indomaret = within(chooser).getByRole('button', { name: 'Indomaret' })
     const superindo = within(chooser).getByRole('button', { name: 'Superindo' })
+    expect(indomaret).toHaveClass('min-h-[44px]')
+    expect(superindo).toHaveClass('min-h-[44px]')
     expect(indomaret).toHaveAttribute('aria-pressed', 'true')
     expect(superindo).toHaveAttribute('aria-pressed', 'false')
 
@@ -479,6 +481,36 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(priceSection).toHaveTextContent('Rp 34.900')
     expect(priceSection).not.toHaveTextContent('Rp 33.900')
     expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
+  })
+
+  it('gives product-detail secondary links and the campaign link 44px hit areas with a 12px text floor (#1038)', async () => {
+    const base = getCatalogFixture('one')
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const campaignLink = await screen.findByRole('link', { name: 'Katalog Mingguan Superindo' })
+    expect(campaignLink).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+
+    const reportButton = screen.getByTestId(`report-offer-button-${OFFER_SANIA.offerId}`)
+    expect(reportButton).toHaveClass('min-h-[44px]')
+
+    const brochureLink = screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
+    expect(brochureLink).toHaveClass('min-h-[44px]')
+    const sourceLink = screen.getByRole('link', { name: /Buka sumber resmi/i })
+    expect(sourceLink).toHaveClass('min-h-[44px]')
+
+    // Nothing on the public product page drops below the 12px type floor.
+    for (const el of Array.from(document.querySelectorAll('main#main-content *'))) {
+      const cls = el.getAttribute('class') ?? ''
+      for (const match of cls.matchAll(/text-\[([0-9.]+)(px|rem|em)\]/g)) {
+        const sizePx = Number(match[1]) * (match[2] === 'px' ? 1 : 16)
+        expect(sizePx).toBeGreaterThanOrEqual(12)
+      }
+    }
   })
 
   it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
@@ -1075,6 +1107,8 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     const withSections = await renderCatalogRoute('/?date=2026-12-01')
     const link = await screen.findByRole('link', { name: 'Lihat semua' })
     expect(link.getAttribute('href')).toContain('date=2026-12-01')
+    // The short "See all" label still fills a 44x44 target (#1038 QA-F4).
+    expect(link).toHaveClass('min-h-[44px]', 'min-w-[44px]')
     withSections.unmount()
 
     // A legacy range link behaves as the single date it always was.

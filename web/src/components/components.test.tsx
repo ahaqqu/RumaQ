@@ -165,7 +165,10 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /\+ Belanja/i }))
+    const addButton = screen.getByRole('button', { name: /\+ Belanja/i })
+    // The card + keeps its 44x44 hit area (#1038).
+    expect(addButton).toHaveClass('h-11', 'w-11')
+    fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
 
     rerender(
@@ -255,6 +258,24 @@ describe('shared UI primitives', () => {
     expect(screen.getByText(/Tidak ada promo cocok untuk "susu"/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reset filter' }))
     expect(onReset).toHaveBeenCalledTimes(1)
+
+    // Suggestion chips stay at a 44px touch height (#1038).
+    const onSelectSuggestion = vi.fn()
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="susu"
+          suggestions={[{ term: 'susu', count: 4 }]}
+          onSelectSuggestion={onSelectSuggestion}
+          onResetFilters={onReset}
+        />
+      </Wrapper>
+    )
+    const suggestion = screen.getByRole('button', { name: /susu/ })
+    expect(suggestion).toHaveClass('min-h-[44px]')
+    fireEvent.click(suggestion)
+    expect(onSelectSuggestion).toHaveBeenCalledWith('susu')
 
     rerender(
       <Wrapper>
@@ -700,11 +721,10 @@ describe('shared UI primitives', () => {
       expect(root).not.toBeNull()
       for (const el of Array.from(root!.querySelectorAll('*'))) {
         const cls = el.getAttribute('class') ?? ''
-        expect(cls).not.toContain('text-[10px]')
-        expect(cls).not.toContain('text-[10.5px]')
-        expect(cls).not.toContain('text-[11px]')
-        expect(cls).not.toContain('text-[9px]')
-        expect(cls).not.toContain('text-[8px]')
+        for (const match of cls.matchAll(/text-\[([0-9.]+)(px|rem|em)\]/g)) {
+          const sizePx = Number(match[1]) * (match[2] === 'px' ? 1 : 16)
+          expect(sizePx).toBeGreaterThanOrEqual(12)
+        }
       }
     }
 
@@ -713,6 +733,17 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_LONG} />
       </Wrapper>
     )
+
+    // Card price contract (#1038 M2, fixed by #1014): the promo price is 22px
+    // and the struck reference price sits at the 12px floor, visible at every
+    // width (never hidden below 380px).
+    const promoPrice = screen.getByText('Rp 35.500')
+    expect(promoPrice).toHaveClass('text-[22px]')
+    const referencePrice = screen.getByText('Rp 52.900')
+    expect(referencePrice.tagName).toBe('S')
+    expect(referencePrice).toHaveClass('text-xs')
+    expect(referencePrice).not.toHaveClass('hidden')
+    expect(referencePrice.getAttribute('class') ?? '').not.toMatch(/380px/)
 
     // Long name: clamped to two lines, never single-line truncated…
     const nameEl = screen.getByText(/Deterjen Cair Konsentrat/)
