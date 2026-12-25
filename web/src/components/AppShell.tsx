@@ -172,6 +172,7 @@ export function AppShell({ children }: AppShellProps) {
                 <Link
                   key={to}
                   to={to}
+                  aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     // 64px cell + the nav's 1px top border = the 65px labelled
@@ -186,7 +187,13 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="relative inline-flex">
                     <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     {showBadge ? (
-                      <span className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-xs font-extrabold leading-tight text-white">
+                      // A4: the link keeps its label as the accessible name;
+                      // the count is exposed on the badge node itself.
+                      <span
+                        role="img"
+                        aria-label={t('nav.shopBadge', { count: uncheckedShoppingCount })}
+                        className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-xs font-extrabold leading-tight text-white"
+                      >
                         {uncheckedShoppingCount}
                       </span>
                     ) : null}

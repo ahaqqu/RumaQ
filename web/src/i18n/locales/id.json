@@ -26,7 +26,8 @@
       "flyers": "Brosur",
       "shop": "Belanja",
       "profile": "Profil"
-    }
+    },
+    "shopBadge": "Daftar belanja: {{count}} belum selesai"
   },
   "common": {
     "appName": "RumaQ",

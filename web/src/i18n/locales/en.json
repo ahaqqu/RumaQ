@@ -26,7 +26,8 @@
       "flyers": "Flyers",
       "shop": "Shop",
       "profile": "Profile"
-    }
+    },
+    "shopBadge": "Shopping list: {{count}} unchecked"
   },
   "common": {
     "appName": "RumaQ",
