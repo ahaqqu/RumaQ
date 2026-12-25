@@ -285,7 +285,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     staleRender.unmount()
 
     const missingImgRender = await renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
-    expect(await screen.findAllByText('Gambar tidak tersedia')).not.toHaveLength(0)
+    // The brochure product tab renders the offer as an OfferTile; a missing product
+    // image falls back to the package placeholder, never a broken <img>.
+    expect(await screen.findByText('Kecap Manis Refill')).toBeInTheDocument()
+    const missingTiles = screen.getAllByTestId('offer-tile')
+    expect(missingTiles.length).toBeGreaterThanOrEqual(1)
+    expect(within(missingTiles[0]!).queryByRole('img')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('link', { name: /Buka sumber resmi/i }).length
     ).toBeGreaterThanOrEqual(1)

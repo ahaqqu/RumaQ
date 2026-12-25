@@ -5,7 +5,7 @@ import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
-import { OfferCard } from '../../components/OfferCard'
+import { OfferTile } from '../../components/OfferTile'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
@@ -15,14 +15,18 @@ import {
   publicCampaignQueryOptions,
   publicMetaQueryOptions,
 } from '../../lib/public-queries'
-import { formatWibDateRange, formatWibDateTime } from '../../lib/truth-formatters'
+import {
+  computeOfferDiscountPercent,
+  formatWibDateRange,
+  formatWibDateTime,
+} from '../../lib/truth-formatters'
+import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
-  isCheapestComparableOffer,
   isNotFoundError,
   resolveEffectiveRegionId,
   resolveRegionName,
@@ -37,6 +41,28 @@ export interface CampaignDetailSearch {
 export interface CampaignDetailPageProps {
   campaignId: string
   search: CampaignDetailSearch
+}
+
+/**
+ * Returns the offer's discount basis only when OfferTile renders a struck reference
+ * and a discount pill for it (same shelf-first price rule as the old ConditionBadges).
+ */
+function discountedOfferBasis(
+  offer: PublicOfferDto
+): 'printed_original' | 'dated_prior_approved' | null {
+  if (!offer.referenceBasis || !offer.referenceAmount) {
+    return null
+  }
+  const primaryAmount =
+    offer.prices.find((price) => price.basis === 'shelf')?.amount ??
+    offer.prices.find((price) => price.basis === 'member')?.amount ??
+    null
+  if (primaryAmount === null) {
+    return null
+  }
+  return computeOfferDiscountPercent(primaryAmount, offer.referenceAmount) !== null
+    ? offer.referenceBasis
+    : null
 }
 
 /**
@@ -67,7 +93,6 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
   const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
   const personal = usePersonalActions(effectiveRegionId)
-  const enabledStoreCount = metaQuery.data?.enabledPublicStoreCount ?? 1
   const isStaleFixture = activeFixture === 'stale'
 
   const activeTab: 'items' | 'brochure' = search.view === 'brochure' ? 'brochure' : 'items'
@@ -151,6 +176,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   }
 
   const { campaign, pages, offers, status } = detail
+  // The per-card discount basis moved to the brochure header (one note, not one per tile),
+  // derived from the offers that actually show a computable discount.
+  const hasDiscountedBasis = (basis: 'printed_original' | 'dated_prior_approved') =>
+    offers.some((offer) => discountedOfferBasis(offer) === basis)
+  const hasPrintedReference = hasDiscountedBasis('printed_original')
+  const hasPriorReference = hasDiscountedBasis('dated_prior_approved')
+  const offerAsOf = detail.meta?.asOf ?? null
   const officialSourceUrl =
     campaign.coverEvidence?.sourceUrl ??
     pages.find((p) => p.sourceUrl !== null)?.sourceUrl ??
@@ -235,6 +267,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               checkedAt: formatWibDateTime(campaign.createdAt, locale),
             })}
           </span>
+          {hasPrintedReference ? (
+            <span className="text-ink-3">{t('truth.discountBasisPrinted')}</span>
+          ) : null}
+          {hasPriorReference ? (
+            <span className="text-ink-3">{t('truth.discountBasisPriorUndated')}</span>
+          ) : null}
         </div>
       </header>
 
@@ -302,16 +340,18 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3">
               {offers.map((offer) => (
-                <OfferCard
+                <OfferTile
                   key={offer.offerId}
                   offer={offer}
-                  enabledPublicStoreCount={enabledStoreCount}
-                  isCheapestAcrossStores={isCheapestComparableOffer(offers, offer)}
+                  asOf={offerAsOf}
                   muted={isNonCurrent}
+                  showStoreFooter={false}
                   inShopping={personal.isOfferInShopping(offer.offerId)}
-                  onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
+                  onToggleShopping={
+                    isNonCurrent ? undefined : (item) => void personal.toggleOfferInShopping(item)
+                  }
                 />
               ))}
             </div>

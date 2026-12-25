@@ -4,7 +4,7 @@
 
 ## 1. Public UI Display Contract & Non-Duplication Rule
 
-The shopper-facing UI (`web/src/components/OfferCard.tsx`, `web/src/components/OfferTile.tsx`, `web/src/features/catalog/ProductDetailPage.tsx`) composes product identity directly from structured `app.products` fields:
+The shopper-facing UI (`web/src/components/OfferTile.tsx`, `web/src/features/catalog/ProductDetailPage.tsx`) composes product identity directly from structured `app.products` fields:
 
 - **Title:** `${brand ? `${brand} ` : ''}${name}` (`brand` rendered first, followed by `name`)
 - **Descriptor line:** `[sizeLabel, packLabel, variant].filter(Boolean).join(' · ')` (`OfferTile` renders `[sizeLabel, packLabel]`)

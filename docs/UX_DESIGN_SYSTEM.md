@@ -126,7 +126,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 3. **Compact Summary** (`--dark`, one card, ≤130px at 390px, no CTA row duplicating tabs). Five lines in order: (1) the date chip — opens the single-date picker, with an inline × that clears the date — sharing one 44px row with (5) the at most one contextual CTA (`Belanja (2)`, only when the list has unchecked items); (2) the verified count as the page's `h1`, the full phrase (`311 promo terverifikasi`), never the bare number; (3) the scope line — region name when the API provides one, else the retailer short name alone; (4) validity + last check (`Berlaku s.d. 30 Des · Diperiksa 25 Des, 05.29 WIB`), dropping the validity part when `scope.validUntil` is null and reading `Belum ada pemeriksaan selesai` / `No completed check yet` when no check exists. No aggregate savings figure, no static `Lihat semua` pills.
 4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount of at least 1% after rounding, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists. The row is composed on the server from every current offer in scope, not from the other Home sections; it is shorter than eight when fewer offers qualify and is never padded.
 5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home). When a date filter is active, its `Lihat semua` link carries the date.
-6. **`Brosur aktif`** — full-width campaign card (single column when only one is active). The per-campaign expiry badge stays: it is validity truth.
+6. **`Brosur aktif`** — the shared full-width campaign card, single column (same card as `/campaigns`; single column there too when only one brochure is active). The per-campaign expiry badge stays: it is validity truth.
 
 > Fold targets: first product card top ≤325px at 390×844 (owner relaxed the 300px line for the 24px search→hero gap, #1042); first price fully visible above the fixed nav at 375×667. If the page lands taller, cut hero padding first, then the gap to the first section — never the label row.
 
@@ -147,7 +147,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 5.1 Unified Product Card (`pcard`)
 
-Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency):
+Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**, **Promo/Search grid**, and **Brochure parsed view** (never add one-off badges like `#1` that break card consistency). In the brochure product tab the card's store footer is hidden and the brochure header carries the store, validity dates and `Harga tertera di brosur` once instead of on every card.
 
 1. **Media**: Full-bleed photo. _Framing (ratio and `cover` vs `contain`) is pending owner decision D3, which is tied to the owner's upcoming image-sourcing plan. Until then, do not change the framing, and never silently crop pack-size text._ Interim (owner decision 2026-12-24, [#1006](https://github.com/ahaqqu/RumaQ/issues/1006)): an offer without a packshot shows its brochure evidence tile, whole (`contain`) on a neutral backing. Packshot framing stays pending D3.
    - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
@@ -157,6 +157,8 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
    - Line 2 (Secondary): Product name (`12px+`, `600`, `--ink-2`, up to 2 lines) with size/format on its own line. Never repeat the brand or the unit (`1 kg · kg`).
    - Line 3 (Price): Promo price (`22px`, `800`, `--berry-deep`, `.rp` at `0.58em`) + strikethrough normal price (`12px`, `--ink-3`, wraps to its own line rather than clipping).
    - Line 4 (Store Footer): Concise pill (`--bg` fill, `--line` border) with `8px` store color dot + **retailer short name** (`Superindo`, region goes in the Home hero scope line) on left, and **`Termurah`** (`--emerald-soft` / `--emerald-ink`) on right **only when ≥2 stores are enabled and it is true**. Hide the footer when only one store is enabled. **NEVER** cram verbose strings like `"-Rp3rb vs 3 toko"` onto cards; put multi-store breakdowns inside the Item Detail Sheet.
+
+**Rail width variant (owner decision, 2026-12-26)**: the Home `Diskon terbesar` horizontal rail fixes its card at `192px` (`w-[192px] shrink-0`), a deliberate wider variant of the ~`173px` two-column grid card used by Home "Baru diverifikasi" and the Promo/Search grid (approved step-6 prototype `.pcard.rail-w{width:192px}`). Keep the rail at 192px — do not unify its width with the 173px grid.
 
 ### 5.2 Daftar Belanja (Shopping Checklist)
 

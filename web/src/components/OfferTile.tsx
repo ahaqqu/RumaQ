@@ -27,6 +27,8 @@ export interface OfferTileProps {
   muted?: boolean
   inShopping?: boolean
   onToggleShopping?: (offer: PublicOfferDto) => void
+  /** Hide the per-card store footer when the surrounding surface already names the store. */
+  showStoreFooter?: boolean
   className?: string
 }
 
@@ -57,6 +59,7 @@ export function OfferTile({
   muted = false,
   inShopping = false,
   onToggleShopping,
+  showStoreFooter = true,
   className,
 }: OfferTileProps) {
   const { t, i18n } = useTranslation()
@@ -98,6 +101,7 @@ export function OfferTile({
 
   return (
     <article
+      data-testid="offer-tile"
       className={cn(
         'relative flex flex-col overflow-hidden rounded-[22px] border border-line bg-surface shadow-[0_6px_18px_rgba(33,28,25,0.05)]',
         muted && 'bg-surface-2',
@@ -202,7 +206,7 @@ export function OfferTile({
           ) : null}
 
           {/* Store footer: retailer short name + Termurah; hidden while one store is enabled. */}
-          {enabledPublicStoreCount >= 2 ? (
+          {showStoreFooter && enabledPublicStoreCount >= 2 ? (
             <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3">
               <StoreBadge
                 retailerSlug={offer.retailerSlug}

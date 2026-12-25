@@ -1,11 +1,9 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { BookOpen, Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
+import { Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
-import { StoreBadge } from '../../components/StoreBadge'
-import { demoBrochureCover } from '../../lib/demo-brochures'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import { useAppShell } from '../../components/AppShellContext'
 import type { AppLocale } from '../../i18n'
@@ -25,14 +23,12 @@ import {
 } from '../../lib/public-queries'
 import {
   formatWibDate,
-  formatWibDateRange,
   formatWibDayMonth,
   formatWibShortDateTime,
-  daysLeftUntil,
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
-import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { cn } from '../../lib/cn'
+import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
@@ -451,63 +447,9 @@ export function HomePage({ search = {} }: HomePageProps) {
                   </Link>
                 }
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-4">
                 {homeQuery.data.campaigns.map((campaign) => (
-                  <Link
-                    key={campaign.campaignId}
-                    to="/campaigns/$campaignId"
-                    params={{ campaignId: campaign.campaignId }}
-                    className="group flex flex-col overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_6px_16px_rgba(33,28,25,0.05)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
-                  >
-                    <div className="relative flex h-28 items-center justify-center overflow-hidden bg-dark">
-                      {(demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url) ? (
-                        <img
-                          src={
-                            (demoBrochureCover(campaign.title) ??
-                              campaign.coverEvidence?.url) as string
-                          }
-                          alt={campaign.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover object-top"
-                        />
-                      ) : (
-                        <BookOpen className="h-7 w-7 text-ink-on-dark" aria-hidden="true" />
-                      )}
-                    </div>
-                    <div className="flex flex-1 flex-col p-3">
-                      <h3 className="line-clamp-2 font-display text-[15px] font-bold leading-tight text-ink group-hover:text-berry-deep">
-                        {campaign.title}
-                      </h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-3">
-                        <span>
-                          {campaign.validFrom && campaign.validUntilInclusive
-                            ? formatWibDateRange(
-                                campaign.validFrom,
-                                campaign.validUntilInclusive,
-                                locale
-                              )
-                            : ''}
-                        </span>
-                        <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">
-                          {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
-                        </span>
-                        {campaign.validUntilInclusive !== null &&
-                        daysLeftUntil(campaign.validUntilInclusive, asOf) !== null ? (
-                          <ExpiryBadge
-                            daysLeft={daysLeftUntil(campaign.validUntilInclusive, asOf) as number}
-                          />
-                        ) : null}
-                      </p>
-                      <div className="mt-auto pt-3">
-                        <StoreBadge
-                          retailerSlug={campaign.retailerSlug}
-                          retailerName={campaign.retailerName}
-                          label={campaign.storeName}
-                          className="w-fit"
-                        />
-                      </div>
-                    </div>
-                  </Link>
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>
