@@ -401,4 +401,114 @@ describePg('the source registry', () => {
     }).catch((e) => e)
     expect((duplicateError as { code?: string }).code).toBe('23505')
   })
+
+  test('lockStoreSource serializes concurrent setRunMode calls under READ COMMITTED (no EvalPlanQual bypass or stale audit before)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000099')
+
+    // Case 1: Concurrent certification revocation blocks entering scheduled
+    const revoking = await makeSource(db, {
+      runMode: 'manual_only',
+      certificationState: 'certified',
+    })
+    let releaseRevoke!: () => void
+    const revokeHeld = new Promise<void>((resolve) => {
+      releaseRevoke = resolve
+    })
+    let notifyRevokeLocked!: () => void
+    const revokeLocked = new Promise<void>((resolve) => {
+      notifyRevokeLocked = resolve
+    })
+
+    const txRevoke = db.app.begin(async (tx) => {
+      await tx`
+        update app.store_sources
+        set certification_state = 'recertification_required'
+        where id = ${revoking.storeSourceId}::uuid`
+      notifyRevokeLocked()
+      await revokeHeld
+    })
+    await revokeLocked
+
+    let settledBeforeCommit = false
+    const schedPromise = setRunMode(db.app, {
+      storeSourceId: revoking.storeSourceId,
+      to: 'scheduled',
+      expectedVersion: 2,
+      actor,
+    })
+      .catch((e) => e)
+      .finally(() => {
+        settledBeforeCommit = true
+      })
+
+    // Give Postgres time to hit the FOR UPDATE wait; it must NOT settle while txRevoke holds the row lock.
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(settledBeforeCommit).toBe(false)
+
+    releaseRevoke()
+    await txRevoke
+    const schedErr = await schedPromise
+    expect(schedErr).toBeInstanceOf(SourceNotCertifiedError)
+    const revokingAfter = await getStoreSource(db.app, revoking.storeSourceId)
+    expect(revokingAfter?.runMode).toBe('manual_only')
+    expect(revokingAfter?.version).toBe(2)
+    expect(await listSourceStateEvents(db.app, revoking.storeSourceId)).toHaveLength(0)
+
+    // Case 2: Concurrent run_mode update (v1->v2 manual_only->suspended) then expectedVersion=2
+    // sees the committed before-state ('suspended') and returns DB-committed version (3).
+    const racing = await makeSource(db, {
+      runMode: 'manual_only',
+      certificationState: 'certified',
+    })
+    let releaseSuspend!: () => void
+    const suspendHeld = new Promise<void>((resolve) => {
+      releaseSuspend = resolve
+    })
+    let notifySuspendLocked!: () => void
+    const suspendLocked = new Promise<void>((resolve) => {
+      notifySuspendLocked = resolve
+    })
+
+    const txSuspend = db.app.begin(async (tx) =>
+      withTenant(tx, actor, async (tx2) => {
+        await tx2`
+          update app.store_sources
+          set run_mode = 'suspended'::app.source_mode
+          where id = ${racing.storeSourceId}::uuid`
+        notifySuspendLocked()
+        await suspendHeld
+      })
+    )
+    await suspendLocked
+
+    const pausePromise = setRunMode(db.app, {
+      storeSourceId: racing.storeSourceId,
+      to: 'manual_only',
+      expectedVersion: 2,
+      actor,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    releaseSuspend()
+    await txSuspend
+
+    const pauseResult = await pausePromise
+    expect(pauseResult).toEqual({ runMode: 'manual_only', version: 3 })
+
+    const events = await listSourceStateEvents(db.app, racing.storeSourceId)
+    expect(events.map((e) => ({ seq: e.seq, oldValue: e.oldValue, newValue: e.newValue }))).toEqual(
+      [
+        { seq: 1, oldValue: 'manual_only', newValue: 'suspended' },
+        { seq: 2, oldValue: 'suspended', newValue: 'manual_only' },
+      ]
+    )
+    const audits = await db.app`
+      select before, after
+      from private.audit_events
+      where action = 'source.run_mode_changed' and subject_id = ${racing.storeSourceId}::uuid`
+    expect(audits.length).toBe(1)
+    const audit = audits[0] as { before: { runMode: string }; after: { runMode: string } }
+    expect(audit.before).toEqual({ runMode: 'suspended' })
+    expect(audit.after).toEqual({ runMode: 'manual_only' })
+  })
 })

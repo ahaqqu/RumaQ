@@ -287,6 +287,14 @@ export function PublicationAndOpsPanel({
   const visibilityMutation = useSourceVisibilityMutation()
   const runModeMutation = useSourceRunModeMutation()
   const certifyMutation = useCertifySourceMutation()
+  const sourceActionPending =
+    visibilityMutation.isPending || runModeMutation.isPending || certifyMutation.isPending
+
+  const resetSourceErrors = () => {
+    visibilityMutation.reset()
+    runModeMutation.reset()
+    certifyMutation.reset()
+  }
 
   const reportQuery = useQuery({
     ...adminRevisionReportQueryOptions(manualRevisionId),
@@ -311,7 +319,7 @@ export function PublicationAndOpsPanel({
         expectedVersion: Number(revisionVersionInput) || 1,
       })
       setRevisionVersionInput(String(res.version))
-      setStatusMessage(`Revision complete (v${res.version})`)
+      setStatusMessage(t('admin.statusRevisionComplete', { version: res.version }))
     } catch {
       // Surfacing via anyError
     }
@@ -331,7 +339,7 @@ export function PublicationAndOpsPanel({
         manifestHashHex: res.batch.manifestHashHex,
         preview: res.preview,
       })
-      setStatusMessage(`Batch drafted (${res.batch.id.slice(0, 8)})`)
+      setStatusMessage(t('admin.statusBatchDrafted', { batchId: res.batch.id.slice(0, 8) }))
     } catch {
       // Surfacing via anyError
     }
@@ -352,7 +360,7 @@ export function PublicationAndOpsPanel({
         manifestHashHex: res.manifestHashHex,
         preview: activeBatch.preview,
       })
-      setStatusMessage(`Batch approved (v${res.version})`)
+      setStatusMessage(t('admin.statusBatchApproved', { version: res.version }))
     } catch {
       // Surfacing via anyError
     }
@@ -373,7 +381,10 @@ export function PublicationAndOpsPanel({
         version: res.version,
       })
       setStatusMessage(
-        `Batch committed: ${res.published.length} published, ${res.withdrawn.length} withdrawn`
+        t('admin.statusBatchCommitted', {
+          published: res.published.length,
+          withdrawn: res.withdrawn.length,
+        })
       )
     } catch {
       // Surfacing via anyError
@@ -383,6 +394,7 @@ export function PublicationAndOpsPanel({
   const handleVisibility = async (publicVisibility: 'public' | 'hidden') => {
     if (!effectiveStoreSourceId) return
     setStatusMessage(null)
+    resetSourceErrors()
     try {
       const res = await visibilityMutation.mutateAsync({
         storeSourceId: effectiveStoreSourceId,
@@ -390,7 +402,12 @@ export function PublicationAndOpsPanel({
         expectedVersion: Number(sourceVersionInput) || 1,
       })
       setSourceVersionInput(String(res.version))
-      setStatusMessage(`Source visibility -> ${res.publicVisibility} (v${res.version})`)
+      setStatusMessage(
+        t('admin.statusSourceVisibilityUpdated', {
+          visibility: res.publicVisibility,
+          version: res.version,
+        })
+      )
     } catch {
       // Surfacing via anyError
     }
@@ -399,6 +416,7 @@ export function PublicationAndOpsPanel({
   const handleRunMode = async (runMode: AdminSourceRunMode) => {
     if (!effectiveStoreSourceId) return
     setStatusMessage(null)
+    resetSourceErrors()
     try {
       const res = await runModeMutation.mutateAsync({
         storeSourceId: effectiveStoreSourceId,
@@ -406,7 +424,12 @@ export function PublicationAndOpsPanel({
         expectedVersion: Number(sourceVersionInput) || 1,
       })
       setSourceVersionInput(String(res.version))
-      setStatusMessage(`Source run_mode -> ${res.runMode} (v${res.version})`)
+      setStatusMessage(
+        t('admin.statusSourceRunModeUpdated', {
+          runMode: res.runMode,
+          version: res.version,
+        })
+      )
     } catch {
       // Surfacing via anyError
     }
@@ -416,6 +439,7 @@ export function PublicationAndOpsPanel({
     const scope = certifyScopeInput.trim()
     if (!effectiveStoreSourceId || !scope) return
     setStatusMessage(null)
+    resetSourceErrors()
     try {
       const res = await certifyMutation.mutateAsync({
         storeSourceId: effectiveStoreSourceId,
@@ -424,7 +448,12 @@ export function PublicationAndOpsPanel({
       })
       setSourceVersionInput(String(res.version))
       setCertifyScopeInput('')
-      setStatusMessage(`Source certified: ${res.certification.scope} (v${res.version})`)
+      setStatusMessage(
+        t('admin.statusSourceCertified', {
+          scope: res.certification.scope,
+          version: res.version,
+        })
+      )
     } catch {
       // Surfacing via anyError
     }
@@ -589,7 +618,7 @@ export function PublicationAndOpsPanel({
                 </label>
                 <button
                   type="button"
-                  disabled={visibilityMutation.isPending}
+                  disabled={sourceActionPending || sourcesQuery.isLoading}
                   onClick={() => void handleVisibility('hidden')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-bold text-danger disabled:opacity-50"
                 >
@@ -598,7 +627,7 @@ export function PublicationAndOpsPanel({
                 </button>
                 <button
                   type="button"
-                  disabled={visibilityMutation.isPending}
+                  disabled={sourceActionPending || sourcesQuery.isLoading}
                   onClick={() => void handleVisibility('public')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink disabled:opacity-50"
                 >
@@ -621,7 +650,7 @@ export function PublicationAndOpsPanel({
                 <button
                   type="button"
                   aria-pressed={activeSource?.runMode === 'manual_only'}
-                  disabled={runModeMutation.isPending}
+                  disabled={sourceActionPending || sourcesQuery.isLoading}
                   onClick={() => void handleRunMode('manual_only')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink aria-pressed:border-berry aria-pressed:bg-berry/10 disabled:opacity-50"
                 >
@@ -632,8 +661,9 @@ export function PublicationAndOpsPanel({
                   type="button"
                   aria-pressed={activeSource?.runMode === 'scheduled'}
                   disabled={
-                    runModeMutation.isPending ||
-                    (activeSource !== null && activeSource.certificationState !== 'certified')
+                    sourceActionPending ||
+                    sourcesQuery.isLoading ||
+                    activeSource?.certificationState !== 'certified'
                   }
                   onClick={() => void handleRunMode('scheduled')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink aria-pressed:border-emerald-ink aria-pressed:bg-emerald-soft disabled:opacity-50"
@@ -644,7 +674,7 @@ export function PublicationAndOpsPanel({
                 <button
                   type="button"
                   aria-pressed={activeSource?.runMode === 'suspended'}
-                  disabled={runModeMutation.isPending}
+                  disabled={sourceActionPending || sourcesQuery.isLoading}
                   onClick={() => void handleRunMode('suspended')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-bold text-danger aria-pressed:ring-2 aria-pressed:ring-danger/40 disabled:opacity-50"
                 >
@@ -653,7 +683,7 @@ export function PublicationAndOpsPanel({
                 <button
                   type="button"
                   aria-pressed={activeSource?.runMode === 'disabled'}
-                  disabled={runModeMutation.isPending}
+                  disabled={sourceActionPending || sourcesQuery.isLoading}
                   onClick={() => void handleRunMode('disabled')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 text-xs font-bold text-danger aria-pressed:ring-2 aria-pressed:ring-danger/40 disabled:opacity-50"
                 >
@@ -690,7 +720,11 @@ export function PublicationAndOpsPanel({
                 </label>
                 <button
                   type="button"
-                  disabled={certifyMutation.isPending || certifyScopeInput.trim().length === 0}
+                  disabled={
+                    sourceActionPending ||
+                    sourcesQuery.isLoading ||
+                    certifyScopeInput.trim().length === 0
+                  }
                   onClick={() => void handleCertifySource()}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-dark px-3.5 text-xs font-bold text-ink-on-dark hover:bg-dark-2 disabled:opacity-50"
                 >

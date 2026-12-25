@@ -2782,6 +2782,104 @@ describe('LiveAdminReviewPage (P5-5)', () => {
         body: { runMode: 'manual_only', expectedVersion: 5 },
       })
     )
+    expect(
+      await screen.findByText(/Mode operasi sumber diubah ke manual_only \(v6\)/i)
+    ).toBeInTheDocument()
+  })
+
+  it('clears sibling 409 error when a subsequent source mutation succeeds', async () => {
+    const base = makeBaseQueues()
+    let failNextRunMode = true
+    const sourceState = {
+      id: '01930000-0000-7000-8000-000000000301',
+      storeCode: 'superindo-jabodetabek-palembang',
+      name: 'Superindo (Jabodetabek-Palembang)',
+      pluginSlug: 'superindo',
+      retailerId: '01930000-0000-7000-8000-000000000001',
+      retailerSlug: 'superindo',
+      retailerName: 'Superindo',
+      regionId: '01930000-0000-7000-8000-000000000101',
+      regionCode: 'jabodetabek-palembang',
+      regionName: 'Jabodetabek-Palembang',
+      runMode: 'manual_only' as const,
+      publicVisibility: 'public' as const,
+      certificationState: 'certified' as const,
+      runnable: true,
+      version: 2,
+      latestCertification: {
+        id: 'cert-1',
+        certifiedBy: 'admin-1',
+        scope: 'gate-c4',
+        createdAt: '2026-12-25T06:00:00.000Z',
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/account/me') {
+          return new Response(
+            JSON.stringify({ user_id: 'admin-1', email: 'admin@rumaq.test', roles: ['admin'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.startsWith('/api/admin/review/queues')) {
+          return new Response(
+            JSON.stringify({
+              counts: {
+                coverage: 0,
+                extraction: 0,
+                identity: 0,
+                category: 0,
+                publication: 0,
+                total: 0,
+              },
+              tasks: [],
+              revisions: base.revisions,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === '/api/admin/sources') {
+          return new Response(JSON.stringify({ sources: [sourceState] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === `/api/admin/sources/${sourceState.id}/run-mode` && failNextRunMode) {
+          failNextRunMode = false
+          return new Response(
+            JSON.stringify({ error: 'version_conflict', message: 'Stale source version' }),
+            { status: 409, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/sources/${sourceState.id}/visibility`) {
+          return new Response(
+            JSON.stringify({
+              storeSourceId: sourceState.id,
+              publicVisibility: 'hidden',
+              version: 3,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
+    const scheduledBtn = await screen.findByRole('button', { name: /Aktifkan terjadwal/i })
+    await waitFor(() => expect(scheduledBtn).not.toBeDisabled())
+
+    fireEvent.click(scheduledBtn)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stale source version')
+
+    fireEvent.click(screen.getByRole('button', { name: /Sembunyikan sumber \(hidden\)/i }))
+    expect(
+      await screen.findByText(/Visibilitas sumber diubah ke hidden \(v3\)/i)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('runs Auto-Publish Revisi in chunks, accumulates totals, and surfaces 409 errors clearly', async () => {

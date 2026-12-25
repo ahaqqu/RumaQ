@@ -3,9 +3,9 @@ import { withTenant, type TenantActor } from '../../platform/db'
 import { insertAuditEvent } from '../audit'
 import {
   findStoreSourceByCode,
-  getStoreSource,
   insertStoreCertification,
   listStoreSources,
+  lockStoreSource,
   updateStoreSourceCertificationState,
   updateStoreSourceRunMode,
   updateStoreSourceVisibility,
@@ -106,19 +106,22 @@ export async function certifySource(
   let certification: StoreCertificationRecord | null = null
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      const prior = await getStoreSource(tx2, input.storeSourceId)
+      const prior = await lockStoreSource(tx2, input.storeSourceId)
       if (prior === null) {
         throw new SourceRegistryNotFoundError(input.storeSourceId)
       }
-      const ok = await updateStoreSourceCertificationState(tx2, {
+      if (prior.version !== input.expectedVersion) {
+        throw new ConcurrentSourceChangeError(input.storeSourceId)
+      }
+      const committedVersion = await updateStoreSourceCertificationState(tx2, {
         storeSourceId: input.storeSourceId,
         to: 'certified',
         expectedVersion: input.expectedVersion,
       })
-      if (!ok) {
+      if (committedVersion === null) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
-      nextVersion = prior.version + 1
+      nextVersion = committedVersion
       certification = await insertStoreCertification(tx2, {
         id: newId(),
         storeSourceId: input.storeSourceId,
@@ -165,15 +168,18 @@ export async function setSourceVisibility(
   let nextVersion = 0
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      const prior = await getStoreSource(tx2, input.storeSourceId)
+      const prior = await lockStoreSource(tx2, input.storeSourceId)
       if (prior === null) {
         throw new SourceRegistryNotFoundError(input.storeSourceId)
       }
-      const ok = await updateStoreSourceVisibility(tx2, input)
-      if (!ok) {
+      if (prior.version !== input.expectedVersion) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
-      nextVersion = prior.version + 1
+      const committedVersion = await updateStoreSourceVisibility(tx2, input)
+      if (committedVersion === null) {
+        throw new ConcurrentSourceChangeError(input.storeSourceId)
+      }
+      nextVersion = committedVersion
       await insertAuditEvent(tx2, {
         action: 'source.visibility_changed',
         subjectType: 'store_source',
@@ -203,18 +209,21 @@ export async function setRunMode(
   let nextVersion = 0
   await sql.begin(async (tx) =>
     withTenant(tx, input.actor, async (tx2) => {
-      const prior = await getStoreSource(tx2, input.storeSourceId)
+      const prior = await lockStoreSource(tx2, input.storeSourceId)
       if (prior === null) {
         throw new SourceRegistryNotFoundError(input.storeSourceId)
+      }
+      if (prior.version !== input.expectedVersion) {
+        throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
       if (input.to === 'scheduled' && prior.certificationState !== 'certified') {
         throw new SourceNotCertifiedError(input.storeSourceId, prior.certificationState)
       }
-      const ok = await updateStoreSourceRunMode(tx2, input)
-      if (!ok) {
+      const committedVersion = await updateStoreSourceRunMode(tx2, input)
+      if (committedVersion === null) {
         throw new ConcurrentSourceChangeError(input.storeSourceId)
       }
-      nextVersion = prior.version + 1
+      nextVersion = committedVersion
       await insertAuditEvent(tx2, {
         action: 'source.run_mode_changed',
         subjectType: 'store_source',

@@ -142,6 +142,36 @@ export async function getStoreSource(
   }
 }
 
+// Acquires a row-level FOR UPDATE lock before checking certification_state,
+// expectedVersion, or recording before-state in audit_events so READ COMMITTED
+// EvalPlanQual cannot replay an UPDATE against stale pre-lock snapshots.
+export async function lockStoreSource(tx: SourcesTx, id: string): Promise<StoreSourceState | null> {
+  const rows = await tx`
+    select id, run_mode, public_visibility, certification_state, version
+    from app.store_sources
+    where id = ${id}::uuid
+    for update`
+  const row = rows[0] as
+    | {
+        id: string
+        run_mode: SourceRunMode
+        public_visibility: SourceVisibility
+        certification_state: CertificationState
+        version: number
+      }
+    | undefined
+  if (row === undefined) {
+    return null
+  }
+  return {
+    id: row.id,
+    runMode: row.run_mode,
+    publicVisibility: row.public_visibility,
+    certificationState: row.certification_state,
+    version: Number(row.version),
+  }
+}
+
 export async function findStoreSourceByCode(
   sql: SourcesSqlOrTx,
   storeCode: string
@@ -345,13 +375,14 @@ export async function updateStoreSourceCertificationState(
     to,
     expectedVersion,
   }: { storeSourceId: string; to: CertificationState; expectedVersion: number }
-): Promise<boolean> {
+): Promise<number | null> {
   const rows = await tx`
     update app.store_sources
     set certification_state = ${to}
     where id = ${storeSourceId}::uuid and version = ${expectedVersion}::int
-    returning id`
-  return rows.length === 1
+    returning version`
+  const row = rows[0] as { version: number } | undefined
+  return row === undefined ? null : Number(row.version)
 }
 
 export async function updateStoreSourceVisibility(
@@ -361,13 +392,14 @@ export async function updateStoreSourceVisibility(
     to,
     expectedVersion,
   }: { storeSourceId: string; to: SourceVisibility; expectedVersion: number }
-): Promise<boolean> {
+): Promise<number | null> {
   const rows = await tx`
     update app.store_sources
     set public_visibility = ${to}
     where id = ${storeSourceId}::uuid and version = ${expectedVersion}::int
-    returning id`
-  return rows.length === 1
+    returning version`
+  const row = rows[0] as { version: number } | undefined
+  return row === undefined ? null : Number(row.version)
 }
 
 export async function updateStoreSourceRunMode(
@@ -377,13 +409,14 @@ export async function updateStoreSourceRunMode(
     to,
     expectedVersion,
   }: { storeSourceId: string; to: SourceRunMode; expectedVersion: number }
-): Promise<boolean> {
+): Promise<number | null> {
   const rows = await tx`
     update app.store_sources
     set run_mode = ${to}::app.source_mode
     where id = ${storeSourceId}::uuid and version = ${expectedVersion}::int
-    returning id`
-  return rows.length === 1
+    returning version`
+  const row = rows[0] as { version: number } | undefined
+  return row === undefined ? null : Number(row.version)
 }
 
 export async function listSourceStateEvents(

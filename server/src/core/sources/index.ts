@@ -23,6 +23,7 @@ export {
   insertStoreSource,
   getStoreSource,
   listStoreSources,
+  lockStoreSource,
   updateStoreSourceCertificationState,
   updateStoreSourceVisibility,
   updateStoreSourceRunMode,
