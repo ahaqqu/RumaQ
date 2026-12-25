@@ -433,6 +433,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns the authenticated user primary household (lazily provisioning a solo default household on first visit) and only registered shipped optional modules. */
+        get: operations["getAccountHousehold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/household/modules/{moduleKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Enables or disables a registered optional household module (owner/admin only). Disabling retains all stored module data. */
+        patch: operations["patchAccountHouseholdModulesByModuleKey"];
+        trace?: never;
+    };
+    "/account/household/modules/{moduleKey}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Downloads a JSON export of all household-scoped data for a registered module. Accessible to any household member even when the module is disabled. */
+        get: operations["getAccountHouseholdModulesByModuleKeyExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/household/modules/{moduleKey}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes all household-scoped data for a registered module (owner/admin only). Works whether the module is enabled or disabled and requires exact typed confirmation. Disabling is separate and only runs if disableAfterPurge is true. */
+        post: operations["postAccountHouseholdModulesByModuleKeyPurge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/review/queues": {
         parameters: {
             query?: never;
@@ -2222,6 +2290,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2275,6 +2344,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2293,6 +2363,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2311,6 +2382,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2519,6 +2591,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2537,6 +2610,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2629,6 +2703,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2647,6 +2722,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2665,6 +2741,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2683,6 +2760,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2721,6 +2799,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2739,6 +2818,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2757,6 +2837,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2974,6 +3055,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -2992,6 +3074,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3047,6 +3130,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3065,6 +3149,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3083,6 +3168,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3121,6 +3207,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3139,6 +3226,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3157,6 +3245,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3215,6 +3304,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3233,6 +3323,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3251,6 +3342,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3269,6 +3361,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3357,6 +3450,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3375,6 +3469,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3393,6 +3488,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3411,6 +3507,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3450,6 +3547,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3468,6 +3566,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3486,6 +3585,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3555,6 +3655,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3573,6 +3674,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3591,6 +3693,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3609,6 +3712,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3790,6 +3894,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3808,6 +3913,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3921,6 +4027,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3939,6 +4046,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -3957,6 +4065,7 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;
@@ -4055,6 +4164,417 @@ export interface operations {
                         error: string;
                         message?: string;
                         kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Household summary and registered module states. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        household: {
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            role: "owner" | "admin" | "member";
+                            version: number;
+                        };
+                        modules: {
+                            /** @enum {string} */
+                            moduleKey: "pantry";
+                            enabled: boolean;
+                            enabledAt: string | null;
+                            disabledAt: string | null;
+                            retainedItemCount: number;
+                            version: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    patchAccountHouseholdModulesByModuleKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    expectedVersion?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated module state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        module: {
+                            /** @enum {string} */
+                            moduleKey: "pantry";
+                            enabled: boolean;
+                            enabledAt: string | null;
+                            disabledAt: string | null;
+                            retainedItemCount: number;
+                            version: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body or moduleKey parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Only household owners or admins can toggle modules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unknown or unregistered module key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Optimistic concurrency version conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getAccountHouseholdModulesByModuleKeyExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloadable JSON export of module data (schemaVersion 1). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        schemaVersion: 1;
+                        /** @enum {string} */
+                        moduleKey: "pantry";
+                        householdId: string;
+                        exportedAt: string;
+                        data: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid moduleKey parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unknown or unregistered module key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postAccountHouseholdModulesByModuleKeyPurge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirmModuleKey: string;
+                    confirmText: string;
+                    disableAfterPurge?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Purge receipt with deleted row count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        moduleKey: "pantry";
+                        deletedCount: number;
+                        purgedAt: string;
+                        enabled: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body or typed confirmation mismatch. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Only household owners or admins can purge module data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unknown or unregistered module key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
+                        referenceId?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Concurrent state conflict while disabling after purge. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        kind?: string;
+                        moduleKey?: string;
                         referenceId?: string;
                         issues?: {
                             path?: string;

@@ -69,6 +69,26 @@ export async function lockHouseholdRow(
   return row ? String(row.id) : null
 }
 
+/**
+ * Re-reads and row-locks the actor's membership row inside an active write tx
+ * so a concurrent demotion to `member` blocks or returns null under `members_update`
+ * RLS (eliminating role-demotion TOCTOU in `setModuleEnabled` / `purgeHouseholdModule`).
+ */
+export async function lockMemberRole(
+  tx: HouseholdsTx,
+  householdId: string,
+  userId: string
+): Promise<HouseholdMemberRole | null> {
+  const rows = await tx`
+    select role
+    from private.household_members
+    where household_id = ${householdId}::uuid
+      and user_id = ${userId}::uuid
+    for share`
+  const row = rows[0] as { role: HouseholdMemberRole } | undefined
+  return row ? row.role : null
+}
+
 export async function findPrimaryHousehold(
   tx: HouseholdsTx,
   userId: string

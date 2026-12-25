@@ -53,6 +53,7 @@ function createFakePantryStore() {
   const rowsByHousehold = new Map<string, FakePantryItem[]>()
   let purgeCalls = 0
   let exportReadOnlyVerified = false
+  let exportRepeatableReadVerified = false
   let probeWriteOnExport = false
 
   const handler: HouseholdModuleHandler = {
@@ -67,6 +68,8 @@ function createFakePantryStore() {
       }
       const modeRows = await tx`show transaction_read_only`
       exportReadOnlyVerified = String(modeRows[0].transaction_read_only) === 'on'
+      const isoRows = await tx`show transaction_isolation`
+      exportRepeatableReadVerified = String(isoRows[0].transaction_isolation) === 'repeatable read'
       return { items: [...(rowsByHousehold.get(householdId) ?? [])] }
     },
     async purgeData(_tx, householdId) {
@@ -82,6 +85,7 @@ function createFakePantryStore() {
     rowsByHousehold,
     getPurgeCalls: () => purgeCalls,
     wasExportReadOnly: () => exportReadOnlyVerified,
+    wasExportRepeatableRead: () => exportRepeatableReadVerified,
     setProbeWriteOnExport: (value: boolean) => {
       probeWriteOnExport = value
     },
@@ -255,6 +259,7 @@ describePg('core/households lifecycle, RBAC, RLS, and privacy-safe audit', () =>
       actor: actor(ownerId),
     })
     expect(store.wasExportReadOnly()).toBe(true)
+    expect(store.wasExportRepeatableRead()).toBe(true)
     expect(exported.schemaVersion).toBe(1)
     expect(exported.moduleKey).toBe('pantry')
     expect(exported.householdId).toBe(householdId)
@@ -405,6 +410,99 @@ describePg('core/households lifecycle, RBAC, RLS, and privacy-safe audit', () =>
       actor: actor(adminId),
     })
     expect(adminPurged.enabled).toBe(false)
+  })
+
+  test('concurrent role demotion blocks setModuleEnabled and purgeHouseholdModule with 403 forbidden_role', async () => {
+    const d = db()
+    const store = createFakePantryStore()
+    const registry = createHouseholdModuleRegistry([store.handler])
+    const raceAdminId = newId()
+    await seedUser(d, raceAdminId)
+
+    const ownerOverview = await getHouseholdOverview(d.app, actor(ownerId), registry)
+    const householdId = ownerOverview.household.id
+    await d.migrator`
+      insert into private.household_members (household_id, user_id, role)
+      values (${householdId}::uuid, ${raceAdminId}::uuid, 'admin')`
+    store.rowsByHousehold.set(householdId, [
+      { id: newId(), name: 'Item protected from demoted admin', quantity: 1, note: 'keep' },
+    ])
+
+    // 1. Concurrent demotion while purgeHouseholdModule awaits lockMemberRole.
+    let releaseDemotion!: () => void
+    let demotionStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      demotionStarted = resolve
+    })
+    const release = new Promise<void>((resolve) => {
+      releaseDemotion = resolve
+    })
+
+    const demotionTx = d.migrator.begin(async (tx) => {
+      await tx`
+        update private.household_members
+        set role = 'member'
+        where household_id = ${householdId}::uuid
+          and user_id = ${raceAdminId}::uuid`
+      demotionStarted()
+      await release
+    })
+
+    await started
+    const purgePromise = purgeHouseholdModule(d.app, registry, {
+      moduleKey: 'pantry',
+      confirmModuleKey: 'pantry',
+      confirmText: 'pantry',
+      disableAfterPurge: false,
+      actor: actor(raceAdminId),
+    })
+    // Wait until the purge tx is blocked on the membership row lock, then commit demotion.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    releaseDemotion()
+    await demotionTx
+
+    await expect(purgePromise).rejects.toBeInstanceOf(HouseholdForbiddenRoleError)
+    expect(store.getPurgeCalls()).toBe(0)
+    expect((store.rowsByHousehold.get(householdId) ?? []).length).toBe(1)
+
+    // 2. Concurrent demotion while setModuleEnabled awaits lockMemberRole.
+    await d.migrator`
+      update private.household_members
+      set role = 'admin'
+      where household_id = ${householdId}::uuid
+        and user_id = ${raceAdminId}::uuid`
+
+    let releaseDemotion2!: () => void
+    let demotionStarted2!: () => void
+    const started2 = new Promise<void>((resolve) => {
+      demotionStarted2 = resolve
+    })
+    const release2 = new Promise<void>((resolve) => {
+      releaseDemotion2 = resolve
+    })
+
+    const demotionTx2 = d.migrator.begin(async (tx) => {
+      await tx`
+        update private.household_members
+        set role = 'member'
+        where household_id = ${householdId}::uuid
+          and user_id = ${raceAdminId}::uuid`
+      demotionStarted2()
+      await release2
+    })
+
+    await started2
+    const togglePromise = setModuleEnabled(d.app, registry, {
+      moduleKey: 'pantry',
+      enabled: true,
+      actor: actor(raceAdminId),
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    releaseDemotion2()
+    await demotionTx2
+
+    await expect(togglePromise).rejects.toBeInstanceOf(HouseholdForbiddenRoleError)
+    expect(store.getPurgeCalls()).toBe(0)
   })
 
   test('RLS, grants, and check constraints fail closed at PostgreSQL', async () => {

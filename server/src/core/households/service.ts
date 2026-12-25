@@ -63,6 +63,23 @@ function requireRegisteredHandler(
   return handler
 }
 
+async function requireManageRoleInTx(
+  tx: HouseholdsTx,
+  householdId: string,
+  userId: string
+): Promise<void> {
+  const lockedId = await repository.lockHouseholdRow(tx, householdId)
+  if (lockedId === null) {
+    throw new HouseholdForbiddenRoleError()
+  }
+  // Re-read and lock the membership row: blocks concurrent demotions until commit
+  // and fails closed with 403 forbidden_role if the actor was already demoted.
+  const currentRole = await repository.lockMemberRole(tx, householdId, userId)
+  if (currentRole === null || !canManageHouseholdModules(currentRole)) {
+    throw new HouseholdForbiddenRoleError()
+  }
+}
+
 async function resolveOrProvisionHousehold(
   sql: HouseholdsSql,
   actor: TenantActor
@@ -191,12 +208,7 @@ export async function setModuleEnabled(
         throw new HouseholdForbiddenRoleError()
       }
 
-      // Lock the household row (owner/admin RLS checked again by Postgres) to
-      // serialize concurrent first-inserts and guard against role demotion TOCTOU.
-      const lockedId = await repository.lockHouseholdRow(tx2, household.id)
-      if (lockedId === null) {
-        throw new HouseholdForbiddenRoleError()
-      }
+      await requireManageRoleInTx(tx2, household.id, input.actor.userId)
 
       const existing = await repository.findHouseholdModule(tx2, household.id, handler.key, {
         forUpdate: true,
@@ -275,12 +287,14 @@ export async function exportHouseholdModule(
   const handler = requireRegisteredHandler(registry, input.moduleKey)
   const household = await resolveOrProvisionHousehold(sql, input.actor)
 
-  const { exportedCount, data } = await sql.begin('read only', (tx) =>
-    withTenant(tx, input.actor, async (tx2) => {
-      const exportedCount = await handler.countRows(tx2, household.id)
-      const data = await handler.exportData(tx2, household.id)
-      return { exportedCount, data }
-    })
+  const { exportedCount, data } = await sql.begin(
+    'isolation level repeatable read read only',
+    (tx) =>
+      withTenant(tx, input.actor, async (tx2) => {
+        const exportedCount = await handler.countRows(tx2, household.id)
+        const data = await handler.exportData(tx2, household.id)
+        return { exportedCount, data }
+      })
   )
 
   await sql.begin((tx) =>
@@ -332,10 +346,7 @@ export async function purgeHouseholdModule(
         throw new HouseholdForbiddenRoleError()
       }
 
-      const lockedId = await repository.lockHouseholdRow(tx2, household.id)
-      if (lockedId === null) {
-        throw new HouseholdForbiddenRoleError()
-      }
+      await requireManageRoleInTx(tx2, household.id, input.actor.userId)
 
       const existing = await repository.findHouseholdModule(tx2, household.id, handler.key, {
         forUpdate: true,
