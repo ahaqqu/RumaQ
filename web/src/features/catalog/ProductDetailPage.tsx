@@ -349,7 +349,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start gap-2">
-            {hasBrand ? (
+            {hasBrand && displayName ? (
               <strong className="min-w-0 flex-1 truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
                 {brandLabel}
               </strong>
@@ -373,9 +373,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </button>
           </div>
 
-          {displayName ? (
+          {displayName || hasBrand ? (
             <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
-              {displayName}
+              {displayName || brandLabel}
             </h1>
           ) : null}
 
