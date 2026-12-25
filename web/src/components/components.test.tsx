@@ -21,6 +21,7 @@ import { GUEST_STORE_KEY } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
 import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
+import { assertNoSub12pxText } from '../test-assertions'
 import { AppShell } from './AppShell'
 import { AppShellProvider, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
@@ -717,16 +718,6 @@ describe('shared UI primitives', () => {
 
   it('OfferTile clamps names, keeps size untruncated, floors text at 12px, and pins media framing (issue #1000)', async () => {
     const Wrapper = await createRouterWrapper()
-    const assertNoSub12pxText = (root: HTMLElement | null) => {
-      expect(root).not.toBeNull()
-      for (const el of Array.from(root!.querySelectorAll('*'))) {
-        const cls = el.getAttribute('class') ?? ''
-        for (const match of cls.matchAll(/text-\[([0-9.]+)(px|rem|em)\]/g)) {
-          const sizePx = Number(match[1]) * (match[2] === 'px' ? 1 : 16)
-          expect(sizePx).toBeGreaterThanOrEqual(12)
-        }
-      }
-    }
 
     const { container, rerender } = render(
       <Wrapper>

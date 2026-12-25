@@ -29,6 +29,7 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
+import { assertNoSub12pxText } from '../../test-assertions'
 import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
@@ -504,13 +505,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(sourceLink).toHaveClass('min-h-[44px]')
 
     // Nothing on the public product page drops below the 12px type floor.
-    for (const el of Array.from(document.querySelectorAll('main#main-content *'))) {
-      const cls = el.getAttribute('class') ?? ''
-      for (const match of cls.matchAll(/text-\[([0-9.]+)(px|rem|em)\]/g)) {
-        const sizePx = Number(match[1]) * (match[2] === 'px' ? 1 : 16)
-        expect(sizePx).toBeGreaterThanOrEqual(12)
-      }
-    }
+    assertNoSub12pxText(document.querySelector<HTMLElement>('main#main-content'))
   })
 
   it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
@@ -1062,6 +1057,49 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     fireEvent.click(screen.getByTestId('brochure-toggle-hotspots'))
     expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+  })
+
+  it('keeps the public brochure view at the 12px text floor, including the selected-offer illustrative badge (#1038)', async () => {
+    const base = getCatalogFixture('one')
+    const campaignId = base.campaignDetail.campaign.campaignId
+    const illustrativeOffer = OFFER_ILLUSTRATIVE_WITH_BBOX
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith(`/api/v1/campaigns/${campaignId}/pages/1/offers`)) {
+          return new Response(
+            JSON.stringify({
+              campaignId,
+              campaignRevisionId: base.campaignDetail.campaign.campaignRevisionId,
+              pageId: base.campaignDetail.pages[0].pageId,
+              pageNo: 1,
+              offers: [illustrativeOffer],
+              meta: base.campaignDetail.meta,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicCampaignQueryKey(campaignId), base.campaignDetail)
+      },
+    })
+
+    const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
+    fireEvent.click(hotspot)
+
+    // The "Foto ilustrasi" badge is public brochure copy at the 12px floor (#1038 B1).
+    const badge = await screen.findByTestId('brochure-selected-illustrative-badge')
+    expect(badge).toHaveTextContent('Foto ilustrasi')
+    expect(badge).toHaveClass('text-xs')
+    assertNoSub12pxText(document.body)
   })
 })
 

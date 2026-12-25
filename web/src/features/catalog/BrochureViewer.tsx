@@ -138,7 +138,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
           {isIllustrative ? (
             <span
               data-testid="brochure-selected-illustrative-badge"
-              className="absolute bottom-0 left-0 right-0 bg-dark/80 px-1 py-0.5 text-center text-[9px] font-bold text-ink-on-dark"
+              className="absolute bottom-0 left-0 right-0 bg-dark/80 px-1 py-0.5 text-center text-xs leading-tight font-bold text-ink-on-dark"
             >
               {t('product.illustrativePhotoShort')}
             </span>
