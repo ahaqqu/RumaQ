@@ -22,7 +22,7 @@ import {
   formatWibDate,
   formatWibDateRange,
   formatWibDayMonth,
-  formatWibDateTime,
+  formatWibShortDateTime,
   daysLeftUntil,
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
@@ -290,7 +290,9 @@ export function HomePage({ search = {} }: HomePageProps) {
               ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
               : ''}
             {lastCheckedAt !== null
-              ? t('home.lastCheckedShort', { checkedAt: formatWibDateTime(lastCheckedAt, locale) })
+              ? t('home.lastCheckedShort', {
+                  checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
+                })
               : t('truth.neverChecked')}
           </p>
         </div>

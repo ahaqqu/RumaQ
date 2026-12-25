@@ -226,6 +226,30 @@ export function formatWibDateTime(isoTimestamp: string, locale: AppLocale): stri
 }
 
 /**
+ * Formats a WIB timestamp without the year, e.g. "25 Des, 05.29 WIB" — the
+ * compact form the Home hero's last-checked line uses (#996).
+ */
+export function formatWibShortDateTime(isoTimestamp: string, locale: AppLocale): string {
+  const date = new Date(isoTimestamp)
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp
+  }
+  const intlLocale = locale === 'id' ? 'id-ID' : 'en-GB'
+  const day = new Intl.DateTimeFormat(intlLocale, {
+    timeZone: JAKARTA_TZ,
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+  const time = new Intl.DateTimeFormat(intlLocale, {
+    timeZone: JAKARTA_TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+  return `${day}, ${time} WIB`
+}
+
+/**
  * Formats an inclusive WIB date range, omitting duplicate year when both dates share the same year.
  */
 export function formatWibDateRange(

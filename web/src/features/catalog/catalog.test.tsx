@@ -26,7 +26,11 @@ import {
   publicMetaQueryKey,
   publicProductQueryKey,
 } from '../../lib/public-queries'
-import { formatWibDate, formatWibDateTime, formatWibDayMonth } from '../../lib/truth-formatters'
+import {
+  formatWibDate,
+  formatWibDayMonth,
+  formatWibShortDateTime,
+} from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
@@ -1376,7 +1380,7 @@ describe('compact Home hero (#996)', () => {
     expect(scope.lastCheckedAt).toBeTruthy()
     expect(
       await within(hero).findByText(
-        `Berlaku s.d. ${formatWibDayMonth(scope.validUntil as string, 'id')} · Diperiksa ${formatWibDateTime(
+        `Berlaku s.d. ${formatWibDayMonth(scope.validUntil as string, 'id')} · Diperiksa ${formatWibShortDateTime(
           scope.lastCheckedAt as string,
           'id'
         )}`
