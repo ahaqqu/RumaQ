@@ -159,6 +159,26 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('365')).toBeInTheDocument()
   })
 
+  it('mounts the scope line above the grid on /promos and names the scoped store', async () => {
+    // The tile footer is hidden at one enabled store (UX_DESIGN_SYSTEM 5.1); the page
+    // scope line must still name the store and region the prices come from.
+    renderCatalogRoute(`/promos?fixture=two-region&region=${FIXTURE_REGION_SBY_ID}`)
+
+    const scope = await screen.findByRole('region', {
+      name: 'Superindo Surabaya · Surabaya-Jawa Timur',
+    })
+    expect(scope).toHaveTextContent('Superindo Surabaya')
+    expect(scope).toHaveTextContent('Surabaya-Jawa Timur')
+    expect(scope).toHaveTextContent('penawaran terverifikasi')
+    expect(scope).toHaveTextContent('Terakhir diperiksa')
+
+    // The scope line sits above the results grid, below the toolbar.
+    const firstTileText = screen.getAllByText('Kapal Api')[0]
+    const grid = firstTileText.closest('[class*="grid-cols-2"]') as HTMLElement
+    expect(grid).toBeTruthy()
+    expect(scope.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {
     const { unmount } = renderCatalogRoute('/promos?fixture=no-reference')
     expect(await screen.findByText('Topi Koki')).toBeInTheDocument()

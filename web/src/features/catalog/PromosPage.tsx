@@ -7,6 +7,7 @@ import { useAppShell } from '../../components/AppShellContext'
 import { EspressoSelect } from '../../components/EspressoSelect'
 import { GlobalSearchBar } from '../../components/GlobalSearchBar'
 import { OfferTile } from '../../components/OfferTile'
+import { ScopeBar } from '../../components/ScopeBar'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -130,8 +131,15 @@ export function PromosPage({ search }: PromosPageProps) {
 
   const stores = resolveStoreList(metaQuery.data, effectiveRegionId)
   const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
+  // The scope line names the store the prices come from — the selected store, the single
+  // store in scope, or all stores; the region goes in the scope line, never a hardcoded
+  // retailer (UX_DESIGN_SYSTEM 5.1).
+  const scopedStore =
+    stores.find((store) => store.id === search.store) ??
+    (stores.length === 1 ? stores[0] : undefined)
+  const scopeStoreName = scopedStore?.name ?? copy.promosAllStores
   const scopeLabel = t('truth.scopeLine', {
-    store: 'Superindo',
+    store: scopeStoreName,
     region: regionName ?? t('nav.allRegions'),
   })
 
@@ -261,6 +269,15 @@ export function PromosPage({ search }: PromosPageProps) {
         )
       ) : (
         <div className="space-y-5">
+          {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the page scope
+              line above the results carries the store, region, count, and freshness. */}
+          <ScopeBar
+            storeName={scopeStoreName}
+            regionName={regionName}
+            verifiedOfferCount={totalVerifiedInScope}
+            lastCheckedAt={lastCheckedAt}
+          />
+
           <p className="text-xs font-semibold text-ink-2">
             {t('common.showingCount', {
               shown: visibleOffers.length,
