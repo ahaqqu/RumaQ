@@ -68,6 +68,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [failedEvidenceUrls, setFailedEvidenceUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
   const [reportTargetOffer, setReportTargetOffer] = useState<{
     offerId: string
     offerVersionId: string
@@ -192,7 +193,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
-  const selectedOffer = resolveCheapestOffer(currentOffers)
+  const selectedOffer =
+    currentOffers.find((offer) => offer.offerId === selectedOfferId) ??
+    resolveCheapestOffer(currentOffers)
   const selectedEvidence = selectedOffer
     ? (selectedOffer.evidence.find((e) => e.url !== null) ?? selectedOffer.evidence[0] ?? null)
     : null
@@ -390,6 +393,34 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       ) : selectedOffer ? (
         <>
           <div data-testid="product-price-section" className="mt-3">
+            {currentOffers.length >= 2 ? (
+              <div
+                role="group"
+                aria-label={t('product.chooseStore')}
+                className="mb-2.5 flex flex-wrap items-center gap-2"
+              >
+                <span className="text-xs font-bold text-ink-3">{t('product.chooseStore')}</span>
+                {currentOffers.map((offer) => {
+                  const active = offer.offerId === selectedOffer.offerId
+                  return (
+                    <button
+                      key={offer.offerId}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedOfferId(offer.offerId)}
+                      className={cn(
+                        'inline-flex min-h-8 items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
+                        active
+                          ? 'border-dark bg-dark text-ink-on-dark'
+                          : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                      )}
+                    >
+                      {offer.retailerName}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
             <ConditionBadges
               prices={selectedOffer.prices}
               memberRequired={selectedOffer.memberRequired}

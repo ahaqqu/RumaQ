@@ -218,6 +218,7 @@
   "product": {
     "offersSectionTitle": "Current Verified Offers",
     "historicalSectionTitle": "Prior Offer Summary",
+    "chooseStore": "Choose store",
     "viewBrochureEvidence": "View brochure evidence (Page {{page}})",
     "brochureProofTitle": "Brochure proof",
     "brochureCropEvidence": "Product proof from brochure crop",

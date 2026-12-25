@@ -218,6 +218,7 @@
   "product": {
     "offersSectionTitle": "Penawaran Terverifikasi Saat Ini",
     "historicalSectionTitle": "Ringkasan Penawaran Sebelumnya",
+    "chooseStore": "Pilih toko",
     "viewBrochureEvidence": "Lihat bukti brosur (Hal. {{page}})",
     "brochureProofTitle": "Bukti brosur",
     "brochureCropEvidence": "Bukti produk dari potongan brosur",

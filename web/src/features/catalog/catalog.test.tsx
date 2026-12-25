@@ -12,6 +12,7 @@ import {
   OFFER_LONG,
   OFFER_MEMBER_DUAL,
   OFFER_SANIA,
+  OFFER_SANIA_INDOMARET,
   getCatalogFixture,
   type PublicHomeDto,
 } from '../../fixtures/catalog-fixtures'
@@ -518,6 +519,63 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
     expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
     expect(watchedButton.querySelector('svg')).toHaveClass('fill-current')
+  })
+
+  it('shows no store chooser or offers heading for one offer and keeps the quantity-limit chip beside the price', async () => {
+    const base = getCatalogFixture('one')
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+      },
+    })
+
+    const priceSection = await screen.findByTestId('product-price-section')
+    expect(within(priceSection).getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Penawaran Terverifikasi Saat Ini' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows Pilih toko for two offers with the cheapest selected and swaps the price on tap', async () => {
+    const base = getCatalogFixture('one')
+    const indomaretOffer = {
+      ...OFFER_SANIA_INDOMARET,
+      retailerSlug: 'indomaret',
+      retailerName: 'Indomaret',
+    }
+    const twoOfferDetail = {
+      ...base.productDetail,
+      product: OFFER_SANIA.product,
+      currentOffers: [OFFER_SANIA, indomaretOffer],
+      meta: { ...base.productDetail.meta, enabledPublicStoreCount: 2 },
+    }
+    renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), { ...base.meta, enabledPublicStoreCount: 2 })
+        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), twoOfferDetail)
+      },
+    })
+
+    const chooser = await screen.findByRole('group', { name: 'Pilih toko' })
+    const indomaret = within(chooser).getByRole('button', { name: 'Indomaret' })
+    const superindo = within(chooser).getByRole('button', { name: 'Superindo' })
+    expect(indomaret).toHaveAttribute('aria-pressed', 'true')
+    expect(superindo).toHaveAttribute('aria-pressed', 'false')
+
+    const priceSection = screen.getByTestId('product-price-section')
+    expect(priceSection).toHaveTextContent('Rp 33.900')
+    expect(within(priceSection).getByText('Indomaret · Termurah')).toBeInTheDocument()
+
+    fireEvent.click(superindo)
+
+    expect(superindo).toHaveAttribute('aria-pressed', 'true')
+    expect(indomaret).toHaveAttribute('aria-pressed', 'false')
+    expect(priceSection).toHaveTextContent('Rp 34.900')
+    expect(priceSection).not.toHaveTextContent('Rp 33.900')
+    expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
