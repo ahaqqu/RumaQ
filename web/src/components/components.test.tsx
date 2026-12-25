@@ -433,6 +433,11 @@ describe('shared UI primitives', () => {
     for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
+    // The bar's chrome is capped at the 520px app column and centred (#1044),
+    // so the inner grid no longer repeats the cap.
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(nav).toHaveClass('mx-auto', 'w-full', 'max-w-[520px]')
+    expect(nav.firstElementChild).not.toHaveClass('max-w-[520px]')
   })
 
   it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {

@@ -117,7 +117,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 - Detail routes keep their parent tab active (product → Promo, campaign pages → Brosur, `/watchlist` → Belanja).
 - No centre AI/Qila button (stripped by the phase 3 addendum).
 
-**Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar. _Until that desktop shell ships, every width shows the same bottom bar inside the 520px column._
+**Desktop** (`≥md`): adaptive header or side rail with the same five labelled destinations, a ~1100–1200px content width, and multi-column grids (3–4 product columns). No fixed phone-width frame, and no bottom bar. _Until that desktop shell ships, every width shows the same bottom bar inside the 520px column — full-bleed at ≤520px, and its chrome capped at the 520px column width and centred on wider screens (#1044 interim)._
 
 ### 4.3 Home Screen Vertical Order
 
