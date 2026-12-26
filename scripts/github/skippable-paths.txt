@@ -22,7 +22,8 @@
 # suite, bundle, audit or generator reads them, so every v1 target below has
 # `skip ^server/` and `skip ^web/` rows. The v2 suites (unit/server, unit/web)
 # are fed by their own workspace, the shared test plumbing under scripts/, root
-# manifests and anything unknown; unit/web also runs on server/openapi/web-api.json.
+# manifests and anything unknown; unit/web also runs on server/openapi/web-api.json
+# and the server CSP/SSR paths its e2e harness imports.
 
 # unit-test-scope — the frontend suite tests frontend/src (and
 # frontend-dom); the backend suite tests backend/src with contract/.
@@ -60,9 +61,17 @@ unit/server skip    ^tools/
 unit/server skip    ^web/
 
 # unit-test-scope — the v2 web suite runs `vp test` from web/ (wired in P3-1/P3-2);
-# server/openapi/web-api.json feeds web/ typegen, so changes to it run web tests
-# while the rest of server/ skips. scripts/, root manifests and unknown paths run it.
+# server/openapi/web-api.json feeds web/ typegen, so changes to it run web tests.
+# web/e2e/ssr-csp-server.ts imports the production server CSP/SSR code, so the
+# server paths it reaches (HTTP/CSP, crypto, log, publication types/date checks,
+# and the public SSR route module) also run the web suite and web-qa e2e; the
+# rest of server/ skips. scripts/, root manifests and unknown paths run it.
 unit/web run   ^server/openapi/web-api\.json$
+unit/web run   ^server/src/platform/http/
+unit/web run   ^server/src/platform/crypto/
+unit/web run   ^server/src/platform/log/
+unit/web run   ^server/src/core/publication/
+unit/web run   ^server/src/modules/public/web\.ts$
 unit/web skip  ^docs/
 unit/web skip  ^\.agents/
 unit/web skip  ^automation/

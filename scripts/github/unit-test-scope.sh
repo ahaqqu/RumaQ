@@ -22,8 +22,10 @@
 #   - The v2 suites (`server`, `web`) run from their standalone directories:
 #     each runs on its own workspace, the shared test plumbing under scripts/,
 #     root manifests and anything unknown; `web` also runs on
-#     server/openapi/web-api.json. The v1 workspaces, docs and unrelated v2
-#     sources skip them.
+#     server/openapi/web-api.json and the server CSP/SSR paths imported by
+#     web/e2e/ssr-csp-server.ts (platform/http, platform/crypto, platform/log,
+#     core/publication and modules/public/web.ts). The v1 workspaces, docs and
+#     unrelated v2 sources skip them.
 #
 # --from-stdin takes the path list from stdin, which the offline guard test
 # uses and a shell can use to check a hypothetical change set. Without it the

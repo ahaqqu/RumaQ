@@ -4,13 +4,14 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
-import { parseOrigin } from '../../platform/http'
+import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import {
   getPublicCampaignById,
   getPublicHome,
   getPublicMeta,
   getPublicProductById,
+  isStrictIsoDate,
   queryPublicCampaigns,
   type PublicationSql,
   type PublicCampaignDetailResponse,
@@ -54,6 +55,9 @@ export interface PublicSsrInput {
   manifest: Record<string, { file: string; css?: string[]; isEntry?: boolean }>
   status?: number
   publicOrigin?: string
+  // Per-response CSP nonce (#1116): React Fizz stamps it on the inline
+  // reveal scripts it emits for suspended content.
+  cspNonce?: string
 }
 
 export interface PublicSsrOutput {
@@ -165,6 +169,7 @@ export interface SsrEtagInput {
   canonicalPath: string
   locale: 'id' | 'en'
   head: PublicSsrHead
+  renderSearch: string
   dataEtag: string
   metaEtag: string
 }
@@ -172,12 +177,15 @@ export interface SsrEtagInput {
 export function computeSsrEtag(input: SsrEtagInput): string {
   // Resolved head copy lives in server route definitions rather than in the
   // SSR bundle, so fingerprint it alongside the renderer version. A copy-only
-  // deploy must not let a 304 preserve the previous title/description.
+  // deploy must not let a 304 preserve the previous title/description. The
+  // normalized render search (without any nonce) distinguishes representations
+  // sharing a canonical path, e.g. `/` vs `/?date=2026-02-31` or brochure page
+  // 2 vs the default campaign view.
   const headHash = sha256Hex(
     JSON.stringify([input.head.title, input.head.description, input.head.canonicalPath])
   ).slice(0, 16)
   return `W/"${sha256Hex(
-    `ssr|${input.manifestHash}|${input.ssrBundleHash}|${headHash}|${input.publicOrigin}|${input.canonicalPath}|${input.locale}|${input.dataEtag}|${input.metaEtag}`
+    `ssr|${input.manifestHash}|${input.ssrBundleHash}|${headHash}|${input.publicOrigin}|${input.canonicalPath}|${input.locale}|${input.renderSearch}|${input.dataEtag}|${input.metaEtag}`
   ).slice(0, 24)}"`
 }
 
@@ -197,6 +205,28 @@ export function matchesIfNoneMatch(headerValue: string | undefined, etag: string
   return headerValue.split(',').some((candidate) => stripWeakPrefix(candidate) === target)
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (Object.prototype.toString.call(value) !== '[object Object]') return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+// TanStack Query keys plain objects with sorted keys before hashing. The
+// dehydrated entry's queryHash must match the hash useQuery computes on the
+// client, otherwise hydrate() stores the data under a hash the client lookup
+// never asks for and the SSR page falls back to its loading state (#1116).
+function canonicalQueryHash(queryKey: readonly unknown[]): string {
+  return JSON.stringify(queryKey, (_key, value) => {
+    if (!isPlainObject(value)) return value
+    return Object.keys(value)
+      .sort()
+      .reduce<Record<string, unknown>>((sorted, key) => {
+        sorted[key] = value[key]
+        return sorted
+      }, {})
+  })
+}
+
 function buildDehydratedQueryState(
   entries: ReadonlyArray<{ queryKey: readonly unknown[]; data: unknown }>
 ) {
@@ -204,7 +234,7 @@ function buildDehydratedQueryState(
     mutations: [],
     queries: entries.map((entry) => ({
       queryKey: entry.queryKey,
-      queryHash: JSON.stringify(entry.queryKey),
+      queryHash: canonicalQueryHash(entry.queryKey),
       state: {
         data: entry.data,
         dataUpdateCount: 1,
@@ -280,6 +310,108 @@ function parseOptionalRegionId(raw: string | undefined): string | undefined {
   return parsed.success ? parsed.output : undefined
 }
 
+const SSR_ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+// TanStack Router's default search parser uses qss decoding followed by
+// JSON.parse on JSON-looking values. Mirror it before applying the same
+// validators as the client routes so duplicate keys, quoted strings, leading
+// whitespace and numeric/float forms normalize identically on both sides
+// (#1116). Keep this in sync with @tanstack/router-core searchParams/qss.
+const TANSTACK_JSON_START = /^(?:\s|["[{\d-]|fa|nu|tr)/
+
+function tanstackQueryValue(value: string): unknown {
+  if (!value) return ''
+  if (value === 'false') return false
+  if (value === 'true') return true
+  return +value * 0 === 0 && +value + '' === value ? +value : value
+}
+
+function parseRouteSearch(c: Context): Record<string, unknown> {
+  const searchStr = new URL(c.req.url).search.replace(/^\?/, '')
+  const searchParams = new URLSearchParams(searchStr)
+  const query: Record<string, unknown> = Object.create(null) as Record<string, unknown>
+  for (const [key, value] of searchParams.entries()) {
+    const decoded = tanstackQueryValue(value)
+    const existing = query[key]
+    if (existing == null) {
+      query[key] = decoded
+    } else if (Array.isArray(existing)) {
+      existing.push(decoded)
+    } else {
+      query[key] = [existing, decoded]
+    }
+  }
+  for (const key in query) {
+    const value = query[key]
+    if (typeof value === 'string' && TANSTACK_JSON_START.test(value)) {
+      try {
+        query[key] = JSON.parse(value)
+      } catch {
+        // Malformed JSON-looking values stay strings, as on the client.
+      }
+    }
+  }
+  return query
+}
+
+// Mirrors web/src/routes/index.tsx `validateHomeSearch` so the server render
+// uses the same `?date=` the client router will validate after hydration
+// (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the date).
+function parseHomeSearch(c: Context): { date?: string } {
+  const search = parseRouteSearch(c)
+  const read = (value: unknown): string | undefined => {
+    const text = typeof value === 'string' ? value.trim() : ''
+    return SSR_ISO_DATE.test(text) ? text : undefined
+  }
+  const date = read(search.date) ?? read(search.to) ?? read(search.from)
+  return date === undefined ? {} : { date }
+}
+
+function parseSsrEvidenceBbox(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const parts = raw.split(',').map((segment) => Number(segment.trim()))
+  if (parts.length !== 4) return undefined
+  const [x1, y1, x2, y2] = parts as [number, number, number, number]
+  if (
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1) ||
+    !Number.isFinite(x2) ||
+    !Number.isFinite(y2)
+  ) {
+    return undefined
+  }
+  if (x1 < 0 || y1 < 0 || x2 > 1 || y2 > 1 || x2 <= x1 || y2 <= y1) return undefined
+  return parts.join(',')
+}
+
+// Mirrors web/src/routes/campaigns.$campaignId.tsx `validateCampaignDetailSearch`
+// so /campaigns/:id?view=brochure&page=2 server HTML matches the client router
+// search and hydrates without a #418 mismatch (#1116).
+function parseCampaignDetailSearch(c: Context): Record<string, string> {
+  const search = parseRouteSearch(c)
+  const params: Record<string, string> = {}
+  const view =
+    search.view === 'brochure' ? 'brochure' : search.view === 'items' ? 'items' : undefined
+  if (view !== undefined) {
+    params.view = view
+  }
+  const rawPage = search.page
+  const parsedPage =
+    typeof rawPage === 'number'
+      ? rawPage
+      : typeof rawPage === 'string' && /^\d+$/.test(rawPage)
+        ? Number(rawPage)
+        : undefined
+  if (parsedPage !== undefined && Number.isInteger(parsedPage) && parsedPage >= 1) {
+    params.page = String(parsedPage)
+  }
+  const bbox = parseSsrEvidenceBbox(search.bbox)
+  if (bbox !== undefined) {
+    params.bbox = bbox
+  }
+  return params
+}
+
 function parsePublicQueryParams(c: Context):
   | {
       ok: true
@@ -315,6 +447,7 @@ export interface WebSsrLoaders {
   getMeta?: (opts: { now?: Date }) => Promise<PublicReadEnvelope<PublicMetaResponse>>
   getHome?: (opts: {
     regionId?: string
+    asOf?: string
     now?: Date
   }) => Promise<PublicReadEnvelope<PublicHomeResponse>>
   queryCampaigns?: (opts: {
@@ -365,9 +498,10 @@ export function webRoutes({
     ((opts: { now?: Date }) => getPublicMeta(sql, { now: opts.now, publicEvidenceBaseUrl }))
   const loadHome =
     loaders?.getHome ??
-    ((opts: { regionId?: string; now?: Date }) =>
+    ((opts: { regionId?: string; asOf?: string; now?: Date }) =>
       getPublicHome(sql, {
         regionId: opts.regionId,
+        asOf: opts.asOf,
         now: opts.now,
         publicEvidenceBaseUrl,
       }))
@@ -548,9 +682,15 @@ export function webRoutes({
     headers: Record<string, string>
   ): Promise<Response> {
     try {
+      // Every SSR document — including 404 and invalid-id pages — renders
+      // React, so each gets a fresh nonce that contentSecurityPolicy() echoes
+      // in the response header. Static/prerendered pages and CSR shells never
+      // reach this path and keep the nonce-less static policy.
+      const cspNonce = allocateCspNonce(c)
       const rendered = await renderer.renderPublicPage({
         ...input,
         status,
+        cspNonce,
       })
       return c.html(rendered.html, status, headers)
     } catch (error) {
@@ -599,8 +739,13 @@ export function webRoutes({
     opts: {
       canonicalPath: string
       head: LocalizedPublicSsrHead
-      queryKey: (regionId: string | null) => readonly unknown[]
-      load: (params: { regionId?: string; now: Date }) => Promise<PublicReadEnvelope<T> | null>
+      routeSearch?: (c: Context) => { asOf?: string; renderParams?: Record<string, string> }
+      queryKey: (regionId: string | null, asOf: string | null) => readonly unknown[]
+      load: (params: {
+        regionId?: string
+        asOf?: string
+        now: Date
+      }) => Promise<PublicReadEnvelope<T> | null>
     }
   ): Promise<Response> {
     const params = parsePublicQueryParams(c)
@@ -608,7 +753,9 @@ export function webRoutes({
       return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
     }
     const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
-    const queryKey = opts.queryKey(params.regionId ?? null)
+    const routeSearch = opts.routeSearch?.(c)
+    const asOf = routeSearch?.asOf
+    const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null)
 
     const currentNow = now()
     let renderer: WebRendererBundle
@@ -617,7 +764,14 @@ export function webRoutes({
     try {
       ;[renderer, envelope, metaEnvelope] = await Promise.all([
         loadWebRenderer(rootDir),
-        opts.load({ regionId: params.regionId, now: currentNow }),
+        opts.load({
+          regionId: params.regionId,
+          // Only a real calendar date may reach PostgreSQL `::date`; the
+          // route still keys state by the client-validated string above so
+          // hydration matches even for a malformed calendar date.
+          asOf: asOf !== undefined && isStrictIsoDate(asOf) ? asOf : undefined,
+          now: currentNow,
+        }),
         loadMeta({ now: currentNow }),
       ])
     } catch (error) {
@@ -647,6 +801,19 @@ export function webRoutes({
       )
     }
 
+    const renderSearchParams = new URLSearchParams()
+    if (params.regionId !== undefined) {
+      renderSearchParams.set('regionId', params.regionId)
+    }
+    if (params.locale !== 'id') {
+      renderSearchParams.set('lang', params.locale)
+    }
+    for (const [key, value] of Object.entries(routeSearch?.renderParams ?? {})) {
+      renderSearchParams.set(key, value)
+    }
+    const renderSearch = renderSearchParams.toString()
+    const renderUrl = renderSearch ? `${opts.canonicalPath}?${renderSearch}` : opts.canonicalPath
+
     const etag = computeSsrEtag({
       manifestHash: renderer.manifestHash,
       ssrBundleHash: renderer.ssrBundleHash,
@@ -654,6 +821,7 @@ export function webRoutes({
       canonicalPath: opts.canonicalPath,
       locale: params.locale,
       head,
+      renderSearch,
       dataEtag: envelope.etag,
       metaEtag: metaEnvelope.etag,
     })
@@ -668,21 +836,11 @@ export function webRoutes({
       return new Response(null, { status: 304, headers: cacheHeaders })
     }
 
-    const search = new URLSearchParams()
-    if (params.regionId !== undefined) {
-      search.set('regionId', params.regionId)
-    }
-    if (params.locale !== 'id') {
-      search.set('lang', params.locale)
-    }
-    const query = search.toString()
-    const canonicalUrl = query ? `${opts.canonicalPath}?${query}` : opts.canonicalPath
-
     return renderSsrResponse(
       c,
       renderer,
       {
-        url: canonicalUrl,
+        url: renderUrl,
         locale: params.locale,
         dehydratedState: buildDehydratedQueryState([
           { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
@@ -710,7 +868,11 @@ export function webRoutes({
           description: 'List of verified supermarket promos from official publications.',
         },
       },
-      queryKey: (regionId) => ['public', 'home', { regionId, asOf: null }],
+      routeSearch: (ctx) => {
+        const { date } = parseHomeSearch(ctx)
+        return date === undefined ? {} : { asOf: date, renderParams: { date } }
+      },
+      queryKey: (regionId, asOf) => ['public', 'home', { regionId, asOf }],
       load: (opts) => loadHome(opts),
     })
   )
@@ -776,6 +938,7 @@ export function webRoutes({
           description: 'Verified promo campaign details.',
         },
       },
+      routeSearch: (ctx) => ({ renderParams: parseCampaignDetailSearch(ctx) }),
       queryKey: (regionId) => ['public', 'campaign', id, { regionId, asOf: null }],
       load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
     })

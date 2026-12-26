@@ -1,4 +1,5 @@
 import { newId } from '../../domain'
+import { base64url } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
 import type { OidcIdentity } from '../../platform/auth'
 import { insertAuditEvent } from '../audit'
@@ -22,12 +23,6 @@ function randomToken(): Uint8Array<ArrayBuffer> {
 // does not accept the default Uint8Array<ArrayBufferLike> spelling.
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-}
-
-function base64url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
 
 function decodeBase64url(token: string): Uint8Array<ArrayBuffer> | null {

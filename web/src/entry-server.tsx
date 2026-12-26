@@ -117,6 +117,25 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     // Rendering the app subtree into a hand-written <div id="root"> leaves
     // those links inside #root, where the client tree has no matching node and
     // hydration fails (#1034). Head text and attributes are escaped by React.
+    // React Fizz stamps this nonce on every inline script it emits (the shell
+    // time marker, $RV helper runtime and $RC reveal calls for suspended
+    // content); the server echoes the same value in the CSP header (#1116).
+    //
+    // React Fizz outlines a completed, outline-eligible Suspense boundary into
+    // a hidden segment once the bytes already flushed plus the boundary's bytes
+    // exceed `progressiveChunkSize` (default 12,800): that boundary moves
+    // behind `<template id="B:0">` / `<div hidden id="S:0">` and is restored by
+    // an inline `$RC(...)` script, leaving `<main>` empty without JS until the
+    // reveal runs. The response is buffered (`await stream.allReady`) before it
+    // is returned, so flushing early buys no network streaming here. Raising
+    // the threshold keeps normal pages inline in the shell for SSR content at
+    // DOMContentLoaded; pages larger than it still outline their boundary and
+    // emit the nonce-stamped inline Fizz scripts.
+    const PROGRESSIVE_CHUNK_SIZE = 1_000_000
+    const streamOptions = {
+      nonce: input.cspNonce,
+      progressiveChunkSize: PROGRESSIVE_CHUNK_SIZE,
+    }
     const stream = await renderToReadableStream(
       <html lang={locale}>
         <head>
@@ -165,7 +184,8 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
           />
           {entry ? <script type="module" src={normalizeAssetHref(entry.file)} /> : null}
         </body>
-      </html>
+      </html>,
+      streamOptions
     )
     await stream.allReady
     const html = await new Response(stream).text()

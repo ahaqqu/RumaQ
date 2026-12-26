@@ -19,6 +19,10 @@ set -euo pipefail
 # `scripts/`, root manifests and unknown paths run it; docs, the v1 workspaces
 # and codegen tools skip it. `server/` itself skips the two v1 suites.
 #
+# The v2 `web` suite (and CI's web-qa e2e job) also runs on server/openapi/
+# web-api.json and the server CSP/SSR paths imported by
+# web/e2e/ssr-csp-server.ts; the rest of server/ skips it.
+#
 # Offline only: the rule is exercised through --from-stdin, no git, no network.
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -144,12 +148,19 @@ expect server 'web beside server runs'     run  web/src/App.tsx server/src/index
 expect server 'docs beside server runs'    run  docs/API.md server/src/index.ts
 expect server 'empty set runs'             run  ''
 
-# --- web suite (v2): web/, server/openapi/web-api.json, scripts/, root
-# manifests and unknown paths run it; docs, v1 workspaces, codegen tools and
-# the rest of server/ cannot reach it ---
+# --- web suite (v2): web/, server/openapi/web-api.json, the server CSP/SSR
+# paths imported by web/e2e/ssr-csp-server.ts, scripts/, root manifests and
+# unknown paths run it; docs, v1 workspaces, codegen tools and the rest of
+# server/ cannot reach it ---
 expect web 'web source runs'               run  web/src/App.tsx
 expect web 'web lockfile runs'             run  web/bun.lock
 expect web 'web-api spec runs'             run  server/openapi/web-api.json
+expect web 'server CSP HTTP source runs'   run  server/src/platform/http/index.ts
+expect web 'server CSP test runs'          run  server/src/platform/http/index.test.ts
+expect web 'server crypto source runs'     run  server/src/platform/crypto/index.ts
+expect web 'server log source runs'        run  server/src/platform/log/index.ts
+expect web 'server publication source runs' run server/src/core/publication/public-helpers.ts
+expect web 'server public SSR source runs' run  server/src/modules/public/web.ts
 expect web 'test runner runs'              run  scripts/test/unit.sh
 expect web 'workflow runs'                 run  .github/workflows/ci.yml
 expect web 'root manifest runs'            run  package.json

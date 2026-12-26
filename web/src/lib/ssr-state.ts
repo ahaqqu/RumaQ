@@ -26,6 +26,9 @@ export interface SsrRenderInput {
   manifest: ViteManifest
   status?: number
   publicOrigin?: string
+  // Per-response CSP nonce from the server (#1116); omitted by the
+  // deterministic build-time prerender so static HTML stays byte-stable.
+  cspNonce?: string
 }
 
 export function normalizeOrigin(origin: string): string {
