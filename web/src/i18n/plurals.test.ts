@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vite-plus/test'
+import { createI18nInstance } from './index'
+
+describe('counted copy plurals', () => {
+  it('uses English singular and plural forms for 0, 1, and 2', () => {
+    const i18n = createI18nInstance('en')
+
+    expect(i18n.t('watchlist.productsCount', { count: 0 })).toBe('0 products')
+    expect(i18n.t('watchlist.productsCount', { count: 1 })).toBe('1 product')
+    expect(i18n.t('watchlist.productsCount', { count: 2 })).toBe('2 products')
+
+    expect(i18n.t('watchlist.keywordsCount', { count: 0 })).toBe('0 keywords')
+    expect(i18n.t('watchlist.keywordsCount', { count: 1 })).toBe('1 keyword')
+    expect(i18n.t('watchlist.keywordsCount', { count: 2 })).toBe('2 keywords')
+
+    expect(i18n.t('watchlist.matchesCount', { count: 0 })).toBe('0 promos')
+    expect(i18n.t('watchlist.matchesCount', { count: 1 })).toBe('1 promo')
+    expect(i18n.t('watchlist.matchesCount', { count: 2 })).toBe('2 promos')
+    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 active promos')
+
+    expect(i18n.t('watchlist.availableAt', { count: 1 })).toBe('Available at 1 store')
+    expect(i18n.t('watchlist.availableAt', { count: 2 })).toBe('Available at 2 stores')
+
+    expect(i18n.t('shopping.partialTotalNote', { count: 0 })).toBe(
+      '+ 0 items without a verified price (not included yet)'
+    )
+    expect(i18n.t('shopping.partialTotalNote', { count: 1 })).toBe(
+      '+ 1 item without a verified price (not included yet)'
+    )
+    expect(i18n.t('shopping.partialTotalNote', { count: 2 })).toBe(
+      '+ 2 items without a verified price (not included yet)'
+    )
+
+    expect(i18n.t('shopping.memberNotice', { count: 0 })).toBe(
+      'Includes 0 items with member pricing'
+    )
+    expect(i18n.t('shopping.memberNotice', { count: 1 })).toBe(
+      'Includes 1 item with member pricing'
+    )
+    expect(i18n.t('shopping.memberNotice', { count: 2 })).toBe(
+      'Includes 2 items with member pricing'
+    )
+  })
+
+  it('keeps Indonesian counted copy unchanged for 0, 1, and 2', () => {
+    const i18n = createI18nInstance('id')
+
+    for (const count of [0, 1, 2]) {
+      expect(i18n.t('watchlist.productsCount', { count })).toBe(`${count} produk`)
+      expect(i18n.t('watchlist.keywordsCount', { count })).toBe(`${count} kata kunci`)
+      expect(i18n.t('watchlist.matchesCount', { count })).toBe(`${count} promo`)
+      expect(i18n.t('watchlist.availableAt', { count })).toBe(`Tersedia di ${count} toko`)
+      expect(i18n.t('shopping.partialTotalNote', { count })).toBe(
+        `+ ${count} barang tanpa harga terverifikasi (belum termasuk)`
+      )
+      expect(i18n.t('shopping.memberNotice', { count })).toBe(
+        `Termasuk ${count} barang harga khusus member`
+      )
+    }
+    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo aktif')
+  })
+})

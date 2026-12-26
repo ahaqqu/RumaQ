@@ -4,9 +4,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
-import { addGuestKeywordWatch, addGuestProductWatch, writeGuestStore } from '../../lib/guest-store'
+import {
+  addGuestKeywordWatch,
+  addGuestProductWatch,
+  readGuestStore,
+  writeGuestStore,
+} from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
@@ -479,6 +485,112 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
     await waitFor(() => {
       expect(screen.getByText('Besok')).toBeInTheDocument()
+    })
+  })
+
+  it('renders English singular counts and one-store availability (#1128)', async () => {
+    const sameStoreTwin = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001013',
+      productId: OFFER_SANIA.product.id,
+      product: OFFER_SANIA.product,
+      storeSourceId: OFFER_SANIA.storeSourceId,
+      storeName: OFFER_SANIA.storeName,
+      prices: [{ basis: 'shelf', amount: '35900' }],
+    })
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('minyak goreng')
+    writeGuestStore({ ...readGuestStore(), locale: 'en' })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const limit = url.searchParams.get('productId') ? 5 : 3
+        const items =
+          url.searchParams.get('productId') !== null ? [OFFER_SANIA, sameStoreTwin] : [OFFER_SANIA]
+        return jsonResponse({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist('/watchlist', 'en')
+
+    await waitFor(() => {
+      expect(screen.getByText('1 product')).toBeInTheDocument()
+      expect(screen.getByText('1 keyword')).toBeInTheDocument()
+      expect(screen.getByText('1 promo')).toBeInTheDocument()
+      expect(screen.getByText('Available at 1 store')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('1 products')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 keywords')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 promos')).not.toBeInTheDocument()
+  })
+
+  it('renders English plural counts and keeps the zero-match copy (#1128)', async () => {
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+    addGuestProductWatch({
+      productId: OFFER_MEMBER_DUAL.product.id,
+      displaySnapshot: {
+        brand: OFFER_MEMBER_DUAL.product.brand,
+        name: OFFER_MEMBER_DUAL.product.name,
+        sizeLabel: OFFER_MEMBER_DUAL.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('minyak goreng')
+    addGuestKeywordWatch('susu')
+    writeGuestStore({ ...readGuestStore(), locale: 'en' })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const q = url.searchParams.get('q')
+        const limit = url.searchParams.get('productId') ? 5 : 3
+        const items = q === 'minyak goreng' ? [OFFER_SANIA, OFFER_MEMBER_DUAL] : []
+        return jsonResponse({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist('/watchlist', 'en')
+
+    await waitFor(() => {
+      expect(screen.getByText('2 products')).toBeInTheDocument()
+      expect(screen.getByText('2 keywords')).toBeInTheDocument()
+      expect(screen.getByText('2 promos')).toBeInTheDocument()
+      expect(screen.getByText('0 active promos')).toBeInTheDocument()
     })
   })
 

@@ -94,6 +94,35 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByText('Termasuk 1 barang harga khusus member')).toBeInTheDocument()
   })
 
+  it('renders English singular and plural item notes for 1 and 2 items (#1128)', async () => {
+    const one = await renderShopping('/shopping?fixture=expired', 'en')
+    expect(
+      screen.getByText('+ 1 item without a verified price (not included yet)')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('+ 1 items without a verified price (not included yet)')
+    ).not.toBeInTheDocument()
+    one.unmount()
+
+    const two = await renderShopping('/shopping?fixture=partial-total', 'en')
+    expect(
+      screen.getByText('+ 2 items without a verified price (not included yet)')
+    ).toBeInTheDocument()
+    two.unmount()
+
+    await renderShopping('/shopping?fixture=member', 'en')
+    expect(screen.getByText('Includes 1 item with member pricing')).toBeInTheDocument()
+    expect(screen.queryByText('Includes 1 items with member pricing')).not.toBeInTheDocument()
+  })
+
+  it('keeps Indonesian singular item notes unchanged (#1128)', async () => {
+    await renderShopping('/shopping?fixture=expired')
+
+    expect(
+      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeInTheDocument()
+  })
+
   it('renders Harga belum tersedia (never Rp0) when all items are expired or unpriced', async () => {
     await renderShopping('/shopping?fixture=expired')
 
