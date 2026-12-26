@@ -4,6 +4,10 @@ import { join, normalize, resolve } from 'node:path'
 
 const DIST_CLIENT = resolve(import.meta.dirname, '..', 'dist', 'client')
 const PORT = Number(process.env.RUMAQ_PREVIEW_PORT ?? '4173')
+// Production serves `/<route>?lang=en` from `dist/client/<route>/en/index.html`
+// (server/src/modules/public/web.ts); mirror that so e2e hydration runs against
+// the real English prerendered HTML.
+const PRERENDER_ROUTES = new Set(['privacy', 'credits', 'promos'])
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -27,10 +31,26 @@ function resolveMimeType(filePath: string): string {
   return MIME_TYPES[filePath.slice(dot)] ?? 'application/octet-stream'
 }
 
-function resolveStaticFile(pathname: string): string | null {
+function resolvePrerenderedLocaleFile(trimmed: string, lang: string | null): string | null {
+  if (lang !== 'en') {
+    return null
+  }
+  const route = trimmed.replace(/\/index\.html$/, '')
+  if (!PRERENDER_ROUTES.has(route)) {
+    return null
+  }
+  const enPath = join(DIST_CLIENT, route, 'en', 'index.html')
+  return existsSync(enPath) && statSync(enPath).isFile() ? enPath : null
+}
+
+function resolveStaticFile(pathname: string, lang: string | null): string | null {
   const decoded = decodeURIComponent(pathname)
   const clean = normalize(decoded).replace(/^(\.\.[/\\])+/, '')
   const trimmed = clean === '/' ? 'index.html' : clean.replace(/^\/+/, '')
+  const localized = resolvePrerenderedLocaleFile(trimmed, lang)
+  if (localized) {
+    return localized
+  }
   const directPath = join(DIST_CLIENT, trimmed)
 
   if (directPath.startsWith(DIST_CLIENT) && existsSync(directPath)) {
@@ -80,7 +100,7 @@ const server = createServer((req, res) => {
     return
   }
 
-  const staticFile = resolveStaticFile(pathname)
+  const staticFile = resolveStaticFile(pathname, url.searchParams.get('lang'))
   if (staticFile) {
     const headers: Record<string, string> = {
       'content-type': resolveMimeType(staticFile),

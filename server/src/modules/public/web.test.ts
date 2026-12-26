@@ -585,16 +585,32 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const html = await res.text()
     expect(html).toContain('Promo Terverifikasi')
     expect(html).toContain('id="__RUMAQ_SSR_STATE__"')
-    expect(html).toContain('<link rel="canonical" href="https://rumaq.example/" />')
-    expect(html).toContain('<meta property="og:type" content="website" />')
-    expect(html).toContain('<meta property="og:site_name" content="RumaQ" />')
-    expect(html).toContain('<meta property="og:title" content="RumaQ — Promo Terverifikasi" />')
-    expect(html).toContain('<meta property="og:url" content="https://rumaq.example/" />')
-    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />')
-    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
+    // React owns the full document (#1034), so attributes serialize the React
+    // way: no space before "/>" and `defer=""` rather than bare `defer`.
+    expect(html).toContain('<link rel="canonical" href="https://rumaq.example/"/>')
+    expect(html).toContain('<meta property="og:type" content="website"/>')
+    expect(html).toContain('<meta property="og:site_name" content="RumaQ"/>')
+    expect(html).toContain('<meta property="og:title" content="RumaQ — Promo Terverifikasi"/>')
+    expect(html).toContain('<meta property="og:url" content="https://rumaq.example/"/>')
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg"/>')
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"/>')
     expect(html).toContain(
-      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+      '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer=""></script>'
     )
+    // The React image preload for the eager BrandLogo must sit in <head>;
+    // #root must not carry it or hydration breaks on the client (#1034).
+    const headEnd = html.indexOf('</head>')
+    const rootStart = html.indexOf('<div id="root">')
+    const stateStart = html.indexOf('<script id="__RUMAQ_SSR_STATE__"')
+    expect(headEnd).toBeGreaterThan(0)
+    expect(rootStart).toBeGreaterThan(headEnd)
+    expect(stateStart).toBeGreaterThan(rootStart)
+    expect(html.slice(0, headEnd)).toContain(
+      '<link rel="preload" href="/logo-rumaq-v3.svg" as="image"/>'
+    )
+    const appRootHtml = html.slice(rootStart, stateStart)
+    expect(appRootHtml).toContain('<img src="/logo-rumaq-v3.svg"')
+    expect(appRootHtml).not.toContain('rel="preload"')
     const manifest = JSON.parse(
       readFileSync(join(REAL_WEB_DIST, 'client', '.vite', 'manifest.json'), 'utf8')
     ) as Record<string, { file: string }>
