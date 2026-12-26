@@ -5,9 +5,11 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { buildOffersDto, makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { ShoppingPage } from './ShoppingPage'
@@ -45,6 +47,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    clearSignedInHint()
     window.localStorage.clear()
     window.history.replaceState(null, '', '/')
   })
@@ -397,6 +400,247 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+  })
+
+  it('renders clean guest names, size labels, aria labels, and WhatsApp copy from raw snapshots (#1092)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    const liveOffer = makeOffer({
+      offerId: 'offer-guest-live-raw',
+      productId: 'prod-guest-live-raw',
+      storeName: 'Superindo',
+      product: {
+        id: 'prod-guest-live-raw',
+        name: 'ikan shisamo pck',
+        brand: null,
+        sizeLabel: '150GR',
+        packLabel: 'pck',
+        variant: null,
+        categorySlug: 'seafood',
+        image: null,
+      },
+      prices: [{ basis: 'shelf', amount: '25900' }],
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        if (url.searchParams.get('productId') === liveOffer.product.id) {
+          return jsonResponse(buildOffersDto([liveOffer]))
+        }
+        return jsonResponse(buildOffersDto([]))
+      }
+      throw new Error(`Unexpected fetch: ${url.pathname}`)
+    })
+
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'guest-live-raw',
+            kind: 'offer',
+            offerId: liveOffer.offerId,
+            productId: liveOffer.product.id,
+            displaySnapshot: {
+              brand: null,
+              name: 'ikan shisamo pck',
+              storeName: 'Superindo',
+              sizeLabel: '150GR',
+              lastSeenPrice: '25900',
+            },
+            quantity: 1,
+            unitLabel: 'pcs',
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            localId: 'guest-snap-raw',
+            kind: 'offer',
+            offerId: 'offer-guest-missing',
+            productId: null,
+            displaySnapshot: {
+              brand: 'Mama Koko',
+              name: 'santan pck',
+              storeName: 'Superindo',
+              sizeLabel: '65ML',
+              lastSeenPrice: '5000',
+            },
+            quantity: 2,
+            unitLabel: 'pcs',
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            localId: 'guest-custom-clean',
+            kind: 'custom',
+            customLabel: 'Garam Dapur',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+
+    await renderShopping('/shopping')
+
+    await waitFor(() => {
+      expect(screen.getByText('Ikan Shisamo')).toBeInTheDocument()
+      expect(screen.getByText('Mama Koko Santan')).toBeInTheDocument()
+    })
+    expect(screen.getByText('150 g')).toBeInTheDocument()
+    expect(screen.getByText('65 ml')).toBeInTheDocument()
+    expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
+    expect(screen.queryByText(/pck/i)).not.toBeInTheDocument()
+
+    expect(screen.getByRole('link', { name: 'Ikan Shisamo' })).toHaveAttribute(
+      'href',
+      `/products/${liveOffer.product.id}`
+    )
+    expect(screen.getByRole('button', { name: 'Kurangi jumlah Ikan Shisamo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tambah jumlah Ikan Shisamo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus Ikan Shisamo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tandai selesai Ikan Shisamo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus Mama Koko Santan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /pck/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Salin untuk WhatsApp/i }))
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const exportedText = String(writeText.mock.calls[0]?.[0] ?? '')
+    expect(exportedText).toContain('- [ ] Ikan Shisamo (1 pcs)')
+    expect(exportedText).toContain('- [ ] Mama Koko Santan (2 pcs)')
+    expect(exportedText).toContain('- [ ] Garam Dapur (1)')
+    expect(exportedText).not.toMatch(/pck/i)
+  })
+
+  it('renders clean account names and descriptors from raw hydrated products (#1092)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    setSignedInHint()
+
+    const rawOffer = makeOffer({
+      offerId: 'offer-account-raw',
+      productId: 'prod-account-raw',
+      storeName: 'Superindo',
+      product: {
+        id: 'prod-account-raw',
+        name: 'french fries pck',
+        brand: 'Just Fry',
+        sizeLabel: '900GR',
+        packLabel: 'pck',
+        variant: null,
+        categorySlug: 'frozen-food',
+        image: null,
+      },
+      prices: [{ basis: 'shelf', amount: '19900' }],
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-1092', email: 'u1092@example.com', roles: [] })
+      }
+      if (url.startsWith('/account/lists')) {
+        return jsonResponse({
+          lists: [
+            {
+              id: 'list-default',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [
+                {
+                  id: 'item-account-raw',
+                  listId: 'list-default',
+                  kind: 'offer',
+                  offerId: rawOffer.offerId,
+                  productId: rawOffer.product.id,
+                  customLabel: null,
+                  quantity: 1,
+                  unitLabel: 'pcs',
+                  checked: false,
+                  note: null,
+                  version: 1,
+                  createdAt: '2026-12-01T00:00:00.000Z',
+                  updatedAt: '2026-12-01T00:00:00.000Z',
+                  offerStatus: 'current',
+                  offer: rawOffer,
+                  currentPrices: rawOffer.prices,
+                  productState: {
+                    exists: true,
+                    status: 'current',
+                    product: rawOffer.product,
+                    currentOfferCount: 1,
+                    currentOffers: [rawOffer],
+                  },
+                },
+                {
+                  id: 'item-account-custom',
+                  listId: 'list-default',
+                  kind: 'custom',
+                  offerId: null,
+                  productId: null,
+                  customLabel: 'Garam Dapur',
+                  quantity: 1,
+                  unitLabel: null,
+                  checked: false,
+                  note: null,
+                  version: 1,
+                  createdAt: '2026-12-01T00:00:00.000Z',
+                  updatedAt: '2026-12-01T00:00:00.000Z',
+                  offerStatus: null,
+                  offer: null,
+                  currentPrices: [],
+                  productState: null,
+                },
+              ],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderShopping('/shopping')
+
+    await waitFor(() => {
+      expect(screen.getByText('Just Fry French Fries')).toBeInTheDocument()
+    })
+    expect(screen.getByText('900 g')).toBeInTheDocument()
+    expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
+    expect(screen.queryByText(/pck/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus Just Fry French Fries' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /pck/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Salin untuk WhatsApp/i }))
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const exportedText = String(writeText.mock.calls[0]?.[0] ?? '')
+    expect(exportedText).toContain('- [ ] Just Fry French Fries (1 pcs)')
+    expect(exportedText).toContain('- [ ] Garam Dapur (1)')
+    expect(exportedText).not.toMatch(/pck/i)
   })
 
   it('hydrates guest catalog items with limit <= 50 and does not infer expired when pageInfo.hasMore is true', async () => {
