@@ -94,6 +94,29 @@ describe('ProfilePage', () => {
     clearSignedInHint()
   })
 
+  it('keeps the page title in the accessibility tree on phones (#1161)', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Profil & Pengaturan' })
+    const header = heading.closest('header')
+    expect(header).not.toBeNull()
+    expect(header).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(
+      screen.getByText('Kelola preferensi wilayah, bahasa, dan data belanjamu.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+  })
+
   it('renders Guest Mode, AutQ sign-in link, zero household module toggles, and clears local data with counts', async () => {
     addGuestKeywordWatch('Sania')
     addGuestCustomShoppingItem({ customLabel: 'Garam' })

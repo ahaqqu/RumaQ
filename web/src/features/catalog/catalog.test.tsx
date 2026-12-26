@@ -1480,7 +1480,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const tag = within(watchSection).getByTestId('offer-watch-keyword')
     expect(tag).toHaveTextContent('Favorit: goreng')
     expect(tag).toHaveClass('bg-berry-soft', 'text-berry-deep', 'text-xs', 'min-w-0', 'max-w-full')
-    expect(tag.querySelector('svg')).toHaveClass('lucide-tag', 'h-3', 'w-3', 'shrink-0')
+    expect(tag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
     expect(within(tag).getByText('Favorit: goreng')).toHaveClass('min-w-0', 'truncate')
 
     expect(fetchedOffersUrls).toHaveLength(2)

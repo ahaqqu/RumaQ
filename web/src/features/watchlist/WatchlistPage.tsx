@@ -3,11 +3,11 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link } from '@tanstack/react-router'
 import {
   CheckCircle2,
+  Heart,
   LoaderCircle,
   Package,
   Plus,
   Search,
-  Tag,
   Trash2,
   Undo2,
   WifiOff,
@@ -658,15 +658,12 @@ export function WatchlistPage() {
           is the route, so /watchlist always opens with Favorit selected. */}
       <PersonalSegment />
 
-      <header>
+      <header className="sr-only sm:not-sr-only">
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {t('watchlist.title')}
         </h1>
         <p className="mt-1 text-sm text-ink-2">{t('watchlist.subtitle')}</p>
       </header>
-
-      {/* Static device line (#997): the component owns the saved-item rule. */}
-      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {/* The title scrolls away; the add field stays floating. The opaque
           background covers the label strip above the bar so page content
@@ -683,7 +680,7 @@ export function WatchlistPage() {
           label={t('watchlist.addKeyword')}
           showLabel
           placeholder={t('watchlist.keywordPlaceholder')}
-          icon={Tag}
+          icon={Heart}
           submitIcon={Plus}
           submitLabel={t('watchlist.addKeyword')}
           maxLength={120}
@@ -981,6 +978,10 @@ export function WatchlistPage() {
           ) : null}
         </div>
       )}
+
+      {/* Static device line (#997): the component owns the saved-item rule.
+          It sits below the watch sections so the content leads on phones. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
     </div>
   )
 }

@@ -139,7 +139,7 @@ describe('OfferTile compact card mode (#1105)', () => {
       'text-berry-deep',
       'text-xs'
     )
-    expect(imageTag.querySelector('svg')).toHaveClass('lucide-tag', 'h-3', 'w-3', 'shrink-0')
+    expect(imageTag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
     expect(within(imageTag).getByText('Favorit: minyak goreng')).toHaveClass('min-w-0', 'truncate')
     assertNoSub12pxText(container)
 

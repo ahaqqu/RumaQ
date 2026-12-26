@@ -248,7 +248,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
+      <header className="sr-only space-y-1 sm:not-sr-only">
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {t('profile.title')}
         </h1>

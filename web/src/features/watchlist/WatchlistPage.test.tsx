@@ -74,6 +74,62 @@ describe('WatchlistPage', () => {
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
+  it('keeps the title in the accessibility tree on phones and puts the guest device line after the sections (#1161)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'watch-bottom-1',
+          kind: 'keyword',
+          keyword: 'Sania',
+          keywordNormalized: 'sania',
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    await renderWatchlist()
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Favorit & Pantauan' })
+    const header = heading.closest('header') as HTMLElement
+    expect(header).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(
+      screen.getByText('Pantau produk dan kata kunci yang penting untuk keluarga.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    expect(
+      keywordSection.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
   it('makes no GET /account/me request for a guest load (#1048)', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       throw new Error(`Unexpected fetch: ${String(input)}`)
@@ -139,13 +195,24 @@ describe('WatchlistPage', () => {
     expect(keywordCta).not.toHaveClass('bg-berry')
     expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
 
-    // Once something is saved, the static device line replaces the old popover.
+    // Once something is saved, the static device line replaces the old popover
+    // and sits below the watch sections and their CTA (#1161).
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+    expect(
+      keywordSection.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      keywordCta.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
 
     // Duplicate keyword does not add a second item
     fireEvent.change(input, { target: { value: 'sania' } })
@@ -213,6 +280,11 @@ describe('WatchlistPage', () => {
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(
+      promosCta.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('empty state renders honest copy and staple chips that add a keyword once without duplicates', async () => {
@@ -781,7 +853,7 @@ describe('WatchlistPage', () => {
     expect(screen.getAllByText(/^\d+ promo$/)).toHaveLength(1)
   })
 
-  it('labels the Favorit keyword field as a watch with a tag icon and a short placeholder (#1041)', async () => {
+  it('labels the Favorit keyword field as a watch with a heart icon and a short placeholder (#1041, #1161)', async () => {
     await renderWatchlist('/watchlist')
 
     const input = screen.getByPlaceholderText('mis. minyak')
@@ -792,8 +864,9 @@ describe('WatchlistPage', () => {
 
     const form = input.closest('form')
     expect(form).not.toBeNull()
-    // A keyword watch is not a search: tag icon, no magnifier.
-    expect(form?.querySelector('.lucide-tag')).not.toBeNull()
+    // Favorit uses one Heart icon everywhere, not a tag or magnifier (#1161).
+    expect(form?.querySelector('.lucide-heart')).not.toBeNull()
+    expect(form?.querySelector('.lucide-tag')).toBeNull()
     expect(form?.querySelector('.lucide-search')).toBeNull()
     // Shared A1 52px search pill with a 44px submit button (review 2026-12-24 M5; #1161).
     expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()

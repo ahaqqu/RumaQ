@@ -67,6 +67,84 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
+  it('keeps the title in the accessibility tree on phones and shows the create-list action for signed-in shoppers (#1161)', async () => {
+    await renderShopping('/shopping')
+
+    const guestHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    const guestHeader = guestHeading.closest('header')
+    expect(guestHeader).not.toBeNull()
+    expect(guestHeader).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(guestHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(
+      screen.getByText('Ringkasan belanja berbasis harga promo terverifikasi yang sedang berlaku.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Buat daftar baru' })).not.toBeInTheDocument()
+    cleanup()
+    window.localStorage.clear()
+
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'signed-in-hidden-guest-line',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-shopping-header', email: null, roles: [] })
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({
+          lists: [
+            {
+              id: 'list-header',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderShopping('/shopping')
+    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    const signedHeader = createButton.closest('header')
+    const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    expect(signedHeader).not.toBeNull()
+    expect(signedHeader).toBe(signedHeading.closest('header'))
+    expect(signedHeader).toHaveClass('flex')
+    expect(signedHeader).not.toHaveClass('sr-only')
+    expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(createButton).toBeVisible()
+    expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
+    expect(createButton).not.toHaveClass('sr-only')
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 
@@ -324,6 +402,19 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(
       screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
     ).not.toBeInTheDocument()
+
+    // The device line sits below the list and the copy/clear actions (#1161).
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    const list = screen.getByRole('list')
+    const copyButton = screen.getByRole('button', { name: 'Salin untuk WhatsApp' })
+    const clearButton = screen.getByRole('button', { name: 'Hapus semua' })
+    expect(list.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      copyButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      clearButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('shows the guest device line for a guest with only a watch, and in English (C4)', async () => {
@@ -361,7 +452,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
       shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
     }
 
-    // Only a watch is saved, no list items: /shopping still shows the line.
+    // Only a watch is saved, no list items: /shopping still shows the line,
+    // and the empty-state CTA comes first (#1161).
     writeGuestStore(watchOnly)
     await renderShopping('/shopping')
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
@@ -370,6 +462,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const emptyDeviceLine = screen
+      .getByText('Tersimpan di perangkat ini.')
+      .closest('p') as HTMLElement
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(
+      promosCta.compareDocumentPosition(emptyDeviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     cleanup()
     window.localStorage.clear()
 

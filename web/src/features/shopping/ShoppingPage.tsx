@@ -588,8 +588,13 @@ export function ShoppingPage() {
           is the route, so Favorit always opens with Favorit selected. */}
       <PersonalSegment />
 
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <header
+        className={cn(
+          'flex flex-wrap items-start justify-between gap-3',
+          !isSignedIn && 'sr-only sm:not-sr-only'
+        )}
+      >
+        <div className="sr-only space-y-1 sm:not-sr-only">
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {t('shopping.title')}
           </h1>
@@ -600,16 +605,13 @@ export function ShoppingPage() {
           <button
             type="button"
             onClick={() => setCreateListOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-ink hover:bg-surface-2"
+            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-ink hover:bg-surface-2 sm:ml-0"
           >
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
             <span>{t('shopping.createList')}</span>
           </button>
         ) : null}
       </header>
-
-      {/* Static device line (#997): the component owns the saved-item rule. */}
-      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {isSignedIn && accountLists.length > 1 && activeAccountList ? (
         <ShoppingListSwitcher
@@ -783,6 +785,10 @@ export function ShoppingPage() {
           )}
         </div>
       )}
+
+      {/* Static device line (#997): the component owns the saved-item rule.
+          It sits below the list and actions so the content leads on phones. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       <ShoppingModals
         locale={locale}

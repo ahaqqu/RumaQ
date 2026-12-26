@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Check, Package, ShoppingBasket, Tag } from 'lucide-react'
+import { Check, Heart, Package, ShoppingBasket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
@@ -136,7 +136,7 @@ function ConditionBadges({
           title={t('home.watchKeywordTag', { keyword: watchKeyword })}
           className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep"
         >
-          <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0 truncate">
             {t('home.watchKeywordTag', { keyword: watchKeyword })}
           </span>
