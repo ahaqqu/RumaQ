@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { VitePluginPWAAPI } from 'vite-plugin-pwa'
@@ -9,24 +9,12 @@ import {
   prerenderHead,
   prerenderRelativePath,
 } from '../src/lib/prerender'
+import { assertNoSourceMaps } from '../src/lib/sourcemap-guard'
 import type { SsrRenderInput, SsrRenderOutput, ViteManifest } from '../src/lib/ssr-state'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
 const DIST_CLIENT = join(WEB_ROOT, 'dist', 'client')
 const DIST_SSR = join(WEB_ROOT, 'dist', 'ssr')
-
-function findSourceMaps(dir: string): string[] {
-  if (!existsSync(dir)) {
-    return []
-  }
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const fullPath = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      return findSourceMaps(fullPath)
-    }
-    return entry.name.endsWith('.map') ? [fullPath] : []
-  })
-}
 
 async function main(): Promise<void> {
   const manifestPath = join(DIST_CLIENT, '.vite', 'manifest.json')
@@ -42,12 +30,7 @@ async function main(): Promise<void> {
 
   // Production serves dist/client/assets at /assets/*; a .map there exposes
   // sourcesContent (full client source) to anyone who requests it (#1147).
-  const sourceMaps = findSourceMaps(join(WEB_ROOT, 'dist'))
-  if (sourceMaps.length > 0) {
-    throw new Error(
-      `Source maps must not be emitted into web/dist (#1147): ${sourceMaps.join(', ')}`
-    )
-  }
+  assertNoSourceMaps(join(WEB_ROOT, 'dist'))
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ViteManifest
   const ssrMod = (await import(pathToFileURL(ssrEntryPath).href)) as {

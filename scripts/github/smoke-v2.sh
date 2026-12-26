@@ -87,19 +87,27 @@ pass "GET / -> 200 (SSR HTML contains __RUMAQ_SSR_STATE__)"
 
 # 4b. Client source maps must not be served: a .map next to a client chunk
 #     exposes sourcesContent (full client source, #1147). Derive a real
-#     /assets/*.js chunk from the home HTML just fetched and request its map.
+#     /assets/*.js chunk from the home HTML just fetched, prove the chunk
+#     itself is served, then require its map to answer exactly 404 (fail
+#     closed on any other status) and expose no sourcesContent.
 entry_asset="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$BODY_FILE" | head -n 1 || true)"
 if [[ -z "$entry_asset" ]]; then
   fail "GET / HTML did not reference an /assets/*.js chunk"
 fi
+status="$(request "${entry_asset}")"
+if [[ "$status" != "200" ]]; then
+  fail "GET ${entry_asset} expected HTTP 200 for the entry chunk, got ${status}"
+fi
+pass "GET ${entry_asset} -> 200 (entry chunk)"
 status="$(request "${entry_asset}.map")"
-if [[ "$status" == "200" ]]; then
-  fail "GET ${entry_asset}.map expected non-200 (source maps must not be public), got ${status}"
-fi
 if grep -qF 'sourcesContent' "$BODY_FILE"; then
-  fail "GET ${entry_asset}.map body exposes sourcesContent"
+  fail "GET ${entry_asset}.map body exposes sourcesContent (status ${status})"
 fi
-pass "GET ${entry_asset}.map -> ${status} (source map not served)"
+case "$status" in
+  404) ;;
+  *) fail "GET ${entry_asset}.map expected HTTP 404 (source maps must not be public), got ${status}" ;;
+esac
+pass "GET ${entry_asset}.map -> 404 (source map not served)"
 
 # 5. Workbox precache URLs -> HTTP 200. The service worker's install() rejects
 #    the whole precache on any 404, leaving the previous worker (and its old

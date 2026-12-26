@@ -28,7 +28,6 @@ import {
   hasWebDist,
   matchesIfNoneMatch,
   publicCacheControl,
-  resolveSafeSubpath,
   webRoutes,
   type WebSsrLoaders,
 } from './web'
@@ -107,6 +106,7 @@ function expectRealHeadMetadata(
 function createTempWebDist(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rumaq-web-dist-'))
   mkdirSync(join(dir, 'client', 'assets'), { recursive: true })
+  mkdirSync(join(dir, 'client', 'assets', 'nested'), { recursive: true })
   mkdirSync(join(dir, 'client', '.vite'), { recursive: true })
   mkdirSync(join(dir, 'client', 'privacy'), { recursive: true })
   mkdirSync(join(dir, 'client', 'credits'), { recursive: true })
@@ -122,6 +122,15 @@ function createTempWebDist(): string {
   writeFileSync(
     join(dir, 'client', 'assets', 'app-abc123.js.map'),
     '{"version":3,"sources":["src/secret.ts"],"sourcesContent":["console.log(\\"leak\\")"]}'
+  )
+  writeFileSync(
+    join(dir, 'client', 'assets', 'app-abc123.css.map'),
+    '{"version":3,"sources":["src/style.css"],"sourcesContent":["body{margin:0}"]}'
+  )
+  writeFileSync(join(dir, 'client', 'assets', 'nested', 'chunk-abc123.js'), 'console.log("nested")')
+  writeFileSync(
+    join(dir, 'client', 'assets', 'nested', 'chunk-abc123.js.map'),
+    '{"version":3,"sources":["src/nested.ts"],"sourcesContent":["nested leak"]}'
   )
   writeFileSync(join(dir, 'client', 'assets', 'logo-abc123.png'), 'png-bytes')
   writeFileSync(join(dir, 'client', 'assets', 'font-abc123.woff2'), 'woff2-bytes')
@@ -431,7 +440,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     rmSync(tempDist, { recursive: true, force: true })
   })
 
-  test('helper unit checks: WIB TTL clamp, ETag matching, and path traversal guard', () => {
+  test('helper unit checks: WIB TTL clamp and ETag matching', () => {
     const nowMs = Date.parse('2026-12-01T16:59:30.000Z')
     expect(computePublicTtlSeconds('2026-12-01T17:00:00.000Z', nowMs)).toBe(30)
     expect(computePublicTtlSeconds('2026-12-02T17:00:00.000Z', nowMs)).toBe(60)
@@ -445,13 +454,6 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(matchesIfNoneMatch('"other", W/"abc"', 'W/"abc"')).toBe(true)
     expect(matchesIfNoneMatch('*', 'W/"abc"')).toBe(true)
     expect(matchesIfNoneMatch('W/"xyz"', 'W/"abc"')).toBe(false)
-
-    const assetsRoot = join(tempDist, 'client', 'assets')
-    expect(resolveSafeSubpath(assetsRoot, 'app-abc123.js')).toBe(join(assetsRoot, 'app-abc123.js'))
-    expect(resolveSafeSubpath(assetsRoot, '../index.html')).toBeNull()
-    expect(resolveSafeSubpath(assetsRoot, '%2e%2e/index.html')).toBeNull()
-    expect(resolveSafeSubpath(assetsRoot, 'app%00.js')).toBeNull()
-    expect(resolveSafeSubpath(assetsRoot, '')).toBeNull()
   })
 
   test('ETag seeds cover renderer/head/HTML content and stay deterministic for identical inputs', () => {
@@ -1536,10 +1538,17 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(assetOk.headers.get('content-type'), assetPath).toContain(expectedContentType)
     }
 
-    // Source maps are rejected even though the fixture file exists on disk:
+    const nestedAsset = await app.request('http://rumaq.test/assets/nested/chunk-abc123.js')
+    expect(nestedAsset.status).toBe(200)
+    expect(nestedAsset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(nestedAsset.headers.get('content-type')).toContain('javascript')
+
+    // Source maps are rejected even though the fixture files exist on disk:
     // answering 200 would expose sourcesContent under immutable caching (#1147).
     for (const mapPath of [
       '/assets/app-abc123.js.map',
+      '/assets/app-abc123.css.map',
+      '/assets/nested/chunk-abc123.js.map',
       '/assets/app-abc123.js%2emap',
       '/assets/app-abc123.js.MAP',
     ]) {
@@ -1549,10 +1558,39 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(await sourceMap.text(), mapPath).not.toContain('sourcesContent')
     }
 
+    // Query strings do not change the asset / map decision.
+    const queryAsset = await app.request('http://rumaq.test/assets/app-abc123.js?v=20261226')
+    expect(queryAsset.status).toBe(200)
+    expect(queryAsset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    const queryMap = await app.request('http://rumaq.test/assets/app-abc123.js.map?v=20261226')
+    expect(queryMap.status).toBe(404)
+    expect(queryMap.headers.get('cache-control')).toBe('no-store')
+
     // Unknown extensions are not public assets either, even when present.
     const unknownAsset = await app.request('http://rumaq.test/assets/notes-abc123.txt')
     expect(unknownAsset.status).toBe(404)
     expect(unknownAsset.headers.get('cache-control')).toBe('no-store')
+
+    // HEAD mirrors GET headers and status without a body.
+    const headAsset = await app.request('http://rumaq.test/assets/app-abc123.js', {
+      method: 'HEAD',
+    })
+    expect(headAsset.status).toBe(200)
+    expect(headAsset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(headAsset.headers.get('content-type')).toContain('javascript')
+    expect(await headAsset.text()).toBe('')
+    const headMap = await app.request('http://rumaq.test/assets/app-abc123.js.map', {
+      method: 'HEAD',
+    })
+    expect(headMap.status).toBe(404)
+    expect(headMap.headers.get('cache-control')).toBe('no-store')
+    expect(await headMap.text()).toBe('')
+    const headUnknown = await app.request('http://rumaq.test/assets/notes-abc123.txt', {
+      method: 'HEAD',
+    })
+    expect(headUnknown.status).toBe(404)
+    expect(headUnknown.headers.get('cache-control')).toBe('no-store')
+    expect(await headUnknown.text()).toBe('')
 
     const traversal = await app.request('http://rumaq.test/assets/%2e%2e%2findex.html')
     expect(traversal.status).toBe(404)
@@ -1710,10 +1748,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     // The production client and SSR builds must not emit source maps (#1147):
     // any .map under dist/client would expose sourcesContent; the asset route
     // also answers 404 for the entry map even if one were left on disk.
-    const emittedSourceMaps = [
-      ...listFilesRecursive(join(REAL_WEB_DIST, 'client')),
-      ...listFilesRecursive(join(REAL_WEB_DIST, 'ssr')),
-    ].filter((file) => file.endsWith('.map'))
+    const emittedSourceMaps = listFilesRecursive(REAL_WEB_DIST).filter((file) =>
+      file.toLowerCase().endsWith('.map')
+    )
     expect(emittedSourceMaps).toEqual([])
     const assetMapRes = await app.request(`http://rumaq.test/${assetPath}.map`)
     expect(assetMapRes.status).toBe(404)
