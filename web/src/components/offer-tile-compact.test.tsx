@@ -74,10 +74,12 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(title).not.toHaveClass('truncate')
     expect(screen.getByText(/2 L/)).toBeInTheDocument()
     const promoPrice = screen.getByText('Rp 34.900')
-    expect(promoPrice).toHaveClass('text-[22px]', 'font-extrabold')
-    const referencePrice = screen.getByText('Rp 48.900')
-    expect(referencePrice.tagName).toBe('S')
-    expect(referencePrice).toHaveClass('text-xs')
+    expect(promoPrice).toHaveClass('sr-only')
+    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold')
+    const referencePrice = screen.getAllByText('Rp 48.900')[0]
+    const referencePriceEl = referencePrice.closest('s')
+    expect(referencePriceEl).not.toBeNull()
+    expect(referencePriceEl).toHaveClass('text-xs')
     expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
     expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
 
@@ -163,7 +165,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
     assertNoSub12pxText(container)
 
@@ -175,10 +177,10 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const imageTile = screen.getByTestId('offer-tile')
     expect(imageTile).not.toHaveAttribute('data-card-mode')
-    expect(imageTile).toHaveClass('rounded-[22px]')
+    expect(imageTile).toHaveClass('rounded-[20px]')
     // The image card keeps its media block (Package placeholder here: no packshot).
     expect(imageTile.querySelector('svg.lucide-package')).not.toBeNull()
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 

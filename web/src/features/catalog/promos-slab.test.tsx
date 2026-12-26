@@ -61,19 +61,23 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     ).toBeInTheDocument()
   })
 
-  it('gives Home 12px between the search bar and the hero, other tabs keep 16px', async () => {
+  it('gives Home the A1 4px top pad under the search wrap, other tabs keep 16px', async () => {
     await renderRoute('/?fixture=one')
     const homeMain = document.querySelector('main#main-content') as HTMLElement
-    expect(homeMain).toHaveClass('pt-3')
+    expect(homeMain).toHaveClass('pt-1')
     expect(homeMain).not.toHaveClass('pt-4')
-    // The sticky search bar is the shell's sibling right before main.
-    expect(homeMain.previousElementSibling?.querySelector('#global-search-input')).toBeTruthy()
+    expect(homeMain).not.toHaveClass('pt-3')
+    // The sticky search bar is the shell's sibling right before main, with the
+    // A1 10px bottom pad (total 14px to the hero, matching the mockup).
+    const searchWrap = homeMain.previousElementSibling as HTMLElement
+    expect(searchWrap).toHaveClass('a1-searchwrap', 'pb-2.5')
+    expect(searchWrap.querySelector('#global-search-input')).toBeTruthy()
     cleanup()
 
     await renderRoute('/promos?fixture=one')
     const promosMain = document.querySelector('main#main-content') as HTMLElement
     expect(promosMain).toHaveClass('pt-4')
-    expect(promosMain).not.toHaveClass('pt-3')
+    expect(promosMain).not.toHaveClass('pt-1')
   })
 
   it('keeps the Promos h1 accessible while hiding the header on mobile and restoring it on sm+ (#1114)', async () => {

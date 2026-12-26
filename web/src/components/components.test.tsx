@@ -1401,12 +1401,14 @@ describe('shared UI primitives', () => {
     // and the struck reference price sits at the 12px floor, visible at every
     // width (never hidden below 380px).
     const promoPrice = screen.getByText('Rp 35.500')
-    expect(promoPrice).toHaveClass('text-[22px]')
-    const referencePrice = screen.getByText('Rp 52.900')
-    expect(referencePrice.tagName).toBe('S')
-    expect(referencePrice).toHaveClass('text-xs')
-    expect(referencePrice).not.toHaveClass('hidden')
-    expect(referencePrice.getAttribute('class') ?? '').not.toMatch(/380px/)
+    expect(promoPrice).toHaveClass('sr-only')
+    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold', 'text-berry-deep')
+    const referencePrice = screen.getAllByText('Rp 52.900')[0]
+    const referencePriceEl = referencePrice.closest('s')
+    expect(referencePriceEl).not.toBeNull()
+    expect(referencePriceEl).toHaveClass('text-xs')
+    expect(referencePriceEl).not.toHaveClass('hidden')
+    expect(referencePriceEl?.getAttribute('class') ?? '').not.toMatch(/380px/)
 
     // Combined Brand + Product title: clamped to two lines, never single-line truncated…
     const titleEl = screen.getByText(/^Rinso Molto Anti Noda Deterjen Cair Konsentrat/)
@@ -1845,7 +1847,7 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" />
       </Wrapper>
     )
-    expect(screen.getByText('Besok')).toHaveClass('bg-surface-2')
+    expect(screen.getByText('Besok')).toHaveClass('bg-a1-espresso', 'text-a1-cream')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
   })

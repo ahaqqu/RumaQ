@@ -795,8 +795,8 @@ describe('WatchlistPage', () => {
     // A keyword watch is not a search: tag icon, no magnifier.
     expect(form?.querySelector('.lucide-tag')).not.toBeNull()
     expect(form?.querySelector('.lucide-search')).toBeNull()
-    // Shared 48px input bar with a 44px submit button (review 2026-12-24 M5).
-    expect(form?.querySelector('div.h-12')).not.toBeNull()
+    // Shared A1 52px search pill with a 44px submit button (review 2026-12-24 M5; #1161).
+    expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
     expect(input).toHaveClass('min-h-[44px]')
     expect(input).toHaveClass('focus-visible:outline-gold')
     expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')

@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } f
 import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Sparkle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
@@ -84,7 +84,13 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div
-      className="min-h-dvh bg-bg text-ink"
+      className={cn(
+        'min-h-dvh',
+        // A1 “Roast & Ember” (#1161): the Home tab owns the espresso outer
+        // stage + canvas. Still-light pages (waves 2-4) and /admin* keep the
+        // warm porcelain root so their dark ink stays readable until restyled.
+        isHomeTab ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
+      )}
       // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that
       // dock above the bar (product-detail sticky add bar, #1003) read this variable.
       style={{ '--tabbar-h': '65px' } as CSSProperties}
@@ -96,7 +102,8 @@ export function AppShell({ children }: AppShellProps) {
       <div
         className={cn(
           'mx-auto flex min-h-dvh w-full flex-col',
-          isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]'
+          isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]',
+          isHomeTab && 'a1-canvas'
         )}
       >
         {isAdminRoute ? (
@@ -119,25 +126,37 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </header>
         ) : isHomeTab ? (
-          <header className="px-4 pb-2 pt-4">
-            {/* Brand lockup only (#997): Profil and Favorit are reachable from
-                the bottom bar on every tab, so the header spends nothing on them. */}
+          // A1 lockup (#1161): transparent BrandLogo inside a porcelain tile
+          // with a gold ring, cream Fraunces wordmark and gold sparkle. No
+          // divider under the top bar (owner review). Brand lockup only (#997):
+          // Profil and Favorit stay in the bottom bar.
+          <header className="px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
-              className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
             >
-              <BrandLogo size={36} />
+              <span
+                aria-hidden="true"
+                className="a1-brand-tile grid h-10 w-10 shrink-0 place-items-center rounded-[13px]"
+              >
+                <BrandLogo size={32} />
+              </span>
               <span className="min-w-0">
-                <span className="block truncate font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+                <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
                   {t('common.appName')}
                 </span>
               </span>
+              <Sparkle
+                className="h-[15px] w-[15px] shrink-0 text-gold"
+                fill="currentColor"
+                aria-hidden="true"
+              />
             </Link>
           </header>
         ) : null}
 
         {isHomeTab ? (
-          <div className="sticky top-2 z-30 px-4">
+          <div className="a1-searchwrap sticky top-0 z-30 px-4 pb-2.5 pt-2">
             <GlobalSearchBar />
           </div>
         ) : null}
@@ -151,11 +170,11 @@ export function AppShell({ children }: AppShellProps) {
               ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
               : cn(
                   // Clears the 65px labelled bar (64px + 1px border) with the
-                  // safe-area inset carried through. Home starts 12px below
-                  // the search bar (#1090, was 24px in #1042); every other
-                  // tab starts at 16px.
+                  // safe-area inset carried through. Home's A1 column starts
+                  // 4px below the sticky search wrap (mockup spacing); every
+                  // other tab starts at 16px.
                   'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
-                  isHomeTab ? 'pt-3' : 'pt-4'
+                  isHomeTab ? 'pt-1' : 'pt-4'
                 )
           )}
         >
@@ -167,13 +186,14 @@ export function AppShell({ children }: AppShellProps) {
       {!isAdminRoute ? (
         <nav
           aria-label={t('nav.mobileNavLabel')}
-          // Cap the bar's chrome at the 520px app column and centre it on wide
-          // screens (#1044 M9 interim): full-bleed at ≤520px, a column footer
-          // above that. The 1px top border still joins the 64px cells into the
-          // 65px --tabbar-h the sticky add bar docks against.
-          className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] border-t border-line bg-bg/96 backdrop-blur-md"
+          // A1 shared bottom bar (#1161): dark espresso glass, gold hairline
+          // top rule, berry active cell with a gold dot. Chrome is capped at
+          // the 520px app column and centred on wide screens (#1044). The 1px
+          // top border still joins the 64px cells into the 65px --tabbar-h the
+          // sticky add bar docks against.
+          className="a1-tabbar fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] backdrop-blur-[14px]"
         >
-          <div className="grid grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
+          <div className="grid grid-cols-5 px-1.5 pb-[env(safe-area-inset-bottom)]">
             {navDestinations.map(({ to, label, Icon }) => {
               const active = activeTab === to
               const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
@@ -187,32 +207,31 @@ export function AppShell({ children }: AppShellProps) {
                     // 64px cell + the nav's 1px top border = the 65px labelled
                     // bar (#997). Each link fills its grid cell, so the tap
                     // target stays above 44x44 even at 320px.
-                    'relative flex min-h-[64px] flex-col items-center justify-center gap-[2px] px-1 py-1.5 transition-colors',
-                    active
-                      ? 'text-berry before:absolute before:inset-x-2 before:top-0 before:h-[3px] before:rounded-b-[3px] before:bg-berry'
-                      : 'text-ink-3 hover:text-ink'
+                    'a1-tab flex min-h-[64px] flex-col items-center justify-center gap-[2px] rounded-[14px] px-0.5 py-1.5 transition-colors',
+                    active ? 'a1-tab-active text-white' : 'text-a1-muted hover:text-a1-cream'
                   )}
                 >
                   <span className="relative inline-flex">
-                    <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                    <Icon className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
                     {showBadge ? (
                       // A4: the link keeps its label as the accessible name;
                       // the count is exposed on the badge node itself.
                       <span
                         role="img"
                         aria-label={t('nav.shopBadge', { count: uncheckedShoppingCount })}
-                        className="tabular-nums absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-berry px-1 text-xs font-extrabold leading-tight text-white"
+                        className="a1-badge tabular-nums absolute -right-2.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-extrabold leading-none"
                       >
                         {uncheckedShoppingCount}
                       </span>
                     ) : null}
                   </span>
-                  {/* 12px floor label; active doubles the weight so the state
-                      never relies on colour alone. */}
+                  {/* 12px floor label; active doubles the weight and adds the
+                      gold dot (a1-tab-active::after) so the state never relies
+                      on colour alone. */}
                   <span
                     className={cn(
-                      'max-w-full overflow-hidden text-nowrap text-xs leading-[15px]',
-                      active ? 'font-extrabold' : 'font-medium'
+                      'max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[15px]',
+                      active ? 'font-extrabold' : 'font-bold'
                     )}
                   >
                     {label}

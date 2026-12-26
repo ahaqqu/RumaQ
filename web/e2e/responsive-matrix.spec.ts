@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
@@ -169,6 +170,9 @@ async function readHeroGeometry(page: Page) {
     }
 
     const svgRect = svg.getBoundingClientRect()
+    const h1 = hero.querySelector('h1')
+    const h1Rect = h1?.getBoundingClientRect() ?? null
+    const h1LineHeight = h1 ? parseFloat(window.getComputedStyle(h1).lineHeight) : 0
     return {
       widthAttr: svg.getAttribute('width'),
       heightAttr: svg.getAttribute('height'),
@@ -178,6 +182,13 @@ async function readHeroGeometry(page: Page) {
       dataLines,
       controls,
       chip: chipGeometry,
+      h1: h1Rect
+        ? {
+            text: (h1?.textContent ?? '').trim(),
+            height: round(h1Rect.height),
+            lineHeight: round(h1LineHeight),
+          }
+        : null,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }
@@ -250,6 +261,18 @@ function expectHeroGeometry(geometry: HeroGeometry): void {
   expect(overlaps).toEqual([])
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
   expectChipGeometry(geometry)
+}
+
+function expectH1SingleLine(geometry: HeroGeometry): void {
+  expect(geometry.h1, 'hero h1 missing').not.toBeNull()
+  if (!geometry.h1) {
+    return
+  }
+  expect(geometry.h1.lineHeight).toBeGreaterThan(0)
+  expect(
+    geometry.h1.height,
+    `hero h1 "${geometry.h1.text}" wrapped onto more than one line`
+  ).toBeLessThanOrEqual(geometry.h1.lineHeight * 1.5)
 }
 
 test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', () => {
@@ -384,10 +407,14 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           const url = variant === 'date+cta' ? '/?fixture=one&date=2026-12-01' : '/?fixture=one'
           await gotoWithLocale(page, url, locale)
 
-          // The loaded hero renders home-hero-count plus both data lines; the
-          // neutral fallback h1 alone must not make these checks pass.
+          // The loaded hero renders home-hero-count plus the scope and
+          // last-checked data lines; the neutral fallback h1 alone must not
+          // make these checks pass.
           await expect(page.getByTestId('home-hero-count')).toContainText(
-            locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+            locale === 'id' ? 'promo' : 'promos'
+          )
+          await expect(page.getByTestId('home-hero-count')).not.toContainText(
+            locale === 'id' ? 'terverifikasi' : 'verified'
           )
           const hero = page.locator('[aria-labelledby="home-hero-heading"]')
           await expect(hero.locator('p')).toHaveCount(2)
@@ -438,6 +465,9 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
             return
           }
           expectHeroGeometry(geometry)
+          if (width === 390) {
+            expectH1SingleLine(geometry)
+          }
           if (variant === 'date+cta') {
             expect(geometry.chip?.text).toBe(locale === 'id' ? 'Selasa, 1 Des' : 'Tuesday 1 Dec')
             expect(geometry.chip?.clearRect).not.toBeNull()
@@ -451,6 +481,48 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
     }
   }
 
+  for (const locale of ['id', 'en'] as const) {
+    test(`Home hero production-like 312 count stays one line beside mascot at 390x844 (${locale}) (#1161)`, async ({
+      page,
+    }) => {
+      const fixture = getCatalogFixture('partial-total')
+      const home =
+        fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
+      expect(home).toBeDefined()
+      const payload = {
+        ...home,
+        scope: { ...home!.scope, verifiedOfferCount: 312 },
+      }
+      await page.route('**/api/v1/meta*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(fixture.meta),
+        })
+      })
+      await page.route('**/api/v1/home*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(payload),
+        })
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await gotoWithLocale(page, '/', locale)
+
+      await expect(page.getByTestId('home-hero-count')).toHaveText(
+        locale === 'id' ? '312 promo' : '312 promos'
+      )
+      const geometry = await readHeroGeometry(page)
+      expect(geometry, 'hero geometry missing').not.toBeNull()
+      if (!geometry) {
+        return
+      }
+      expectHeroGeometry(geometry)
+      expectH1SingleLine(geometry)
+    })
+  }
+
   for (const { locale, date, label } of LONG_SELECTED_DATES) {
     test(`Home hero selected date chip keeps "${label}" clear of × and mascot at 320px (${locale}) (#1104 A1)`, async ({
       page,
@@ -459,7 +531,10 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       await gotoWithLocale(page, `/?fixture=one&date=${date}`, locale)
 
       await expect(page.getByTestId('home-hero-count')).toContainText(
-        locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+        locale === 'id' ? 'promo' : 'promos'
+      )
+      await expect(page.getByTestId('home-hero-count')).not.toContainText(
+        locale === 'id' ? 'terverifikasi' : 'verified'
       )
       await expect(page.locator('[aria-labelledby="home-hero-heading"] p')).toHaveCount(2)
       const clearButton = page.getByRole('button', {

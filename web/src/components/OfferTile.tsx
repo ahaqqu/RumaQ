@@ -6,6 +6,7 @@ import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
 import { ExpiryBadge } from './ExpiryBadge'
+import { PriceDisplay } from './PriceDisplay'
 import { StoreBadge } from './StoreBadge'
 import { useIsMember } from '../lib/member-preference'
 import { useCardMode, type CardMode } from '../lib/card-mode'
@@ -13,7 +14,6 @@ import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
-  formatIdr,
   formatProductDescriptor,
   formatProductTitle,
 } from '../lib/truth-formatters'
@@ -47,17 +47,32 @@ function resolveDisplayedPrice(
 }
 
 /**
- * Prototype "pcard": image + discount/days badges, one combined Brand + Product title
- * (clamped to two lines, size/format on its own line), promo price with the approved
- * reference struck through, and the store footer (retailer short name + Termurah, hidden
- * while one store is enabled). A labelled 44px add-to-Belanja pill overlays the image
- * top-right (#1040): plus + "Belanja" idle, check + "Di Belanja" pressed, with the
- * accessible name "Tambah ke Belanja" / "Di Belanja" matching the product page (#1003).
+ * Deterministic gold/berry media gradient per offer (A1 mockup alternates both
+ * across a rail). Derived from the offer id so SSR and hydration pick the
+ * same tone without passing an index down.
+ */
+function mediaToneFor(offerId: string): 'a1-media-gold' | 'a1-media-berry' {
+  let parity = 0
+  for (let index = 0; index < offerId.length; index += 1) {
+    parity = (parity + offerId.charCodeAt(index)) % 2
+  }
+  return parity === 0 ? 'a1-media-gold' : 'a1-media-berry'
+}
+
+/**
+ * A1 “Roast & Ember” pcard (#1161): a porcelain slab with a gold hairline and
+ * gold/berry media gradient, gold discount pill, espresso add pill (berry when
+ * pressed), berry 22px price with small `.rp` prefix, espresso days badge and
+ * ink body text. Combined Brand + Product title (clamped to two lines,
+ * size/format on its own line), approved reference struck through, and the
+ * store footer (retailer short name + Termurah, hidden while one store is
+ * enabled). Shared with still-light surfaces; dark ink on porcelain keeps it
+ * readable until waves 2-4 restyle them.
  *
- * In the compact device view (#1105) the card becomes a dense full-width list row: no
- * image block, no illustrative badge and no overlay pill, keeping the combined title,
- * descriptor, price, condition badges, store footer and an in-flow labelled 44px add
- * button beside the text column.
+ * In the compact device view (#1105) the card becomes a dense full-width list
+ * row: no image block, no illustrative badge and no overlay pill, keeping the
+ * combined title, descriptor, price, condition badges, store footer and an
+ * in-flow labelled 44px add button beside the text column.
  */
 export function OfferTile({
   offer,
@@ -100,11 +115,22 @@ export function OfferTile({
   // Member-only pricing is already covered by the inline "Member" tag; keep the
   // member note only for non-members, and always surface multi-buy conditions.
   // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
+  const isMemberCondition = !offer.multiBuyQuantity && offer.memberRequired && !isMember
   const conditionLabel = offer.multiBuyQuantity
     ? t('home.multiBuyChip', { qty: offer.multiBuyQuantity })
-    : offer.memberRequired && !isMember
+    : isMemberCondition
       ? t('truth.memberOnly')
       : null
+  const mediaTone = mediaToneFor(offer.offerId)
+  const priceUnavailable = t('common.priceUnavailable')
+
+  const addButtonClassName = cn(
+    'inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[12px] border px-2 text-xs font-extrabold transition-colors',
+    inShopping
+      ? 'border-white/[0.28] bg-berry bg-[image:var(--a1-berry-cta)] text-white'
+      : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] hover:bg-a1-espresso-2'
+  )
+  const addIconClassName = cn('h-3.5 w-3.5 shrink-0', inShopping ? 'text-a1-gold-hi' : 'text-gold')
 
   if (isCompact) {
     return (
@@ -112,8 +138,8 @@ export function OfferTile({
         data-testid="offer-tile"
         data-card-mode="compact"
         className={cn(
-          'relative flex items-start gap-2 overflow-hidden rounded-[16px] border border-line bg-surface px-3 py-1 shadow-[0_2px_8px_rgba(33,28,25,0.04)]',
-          muted && 'bg-surface-2',
+          'relative flex items-start gap-2 overflow-hidden rounded-[16px] px-3 py-1',
+          muted ? 'border border-line bg-surface-2' : 'a1-panel',
           className
         )}
       >
@@ -134,36 +160,42 @@ export function OfferTile({
           ) : null}
 
           <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <strong className="tabular-nums whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-berry-deep">
-              {amount ? `Rp ${formatIdr(amount, locale)}` : t('common.priceUnavailable')}
-            </strong>
+            {amount ? (
+              <PriceDisplay amount={amount} locale={locale} size="lg" />
+            ) : (
+              <span className="text-sm font-semibold text-ink-2">{priceUnavailable}</span>
+            )}
             {amount && referenceAmount ? (
-              <s className="tabular-nums whitespace-nowrap text-xs font-semibold text-ink-3">
-                Rp {formatIdr(referenceAmount, locale)}
-              </s>
+              <PriceDisplay amount={referenceAmount} locale={locale} strikethrough />
             ) : null}
           </div>
 
-          {showMemberTag || discount || daysLeft !== null ? (
+          {showMemberTag || discount || daysLeft !== null || conditionLabel ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-1">
               {showMemberTag ? (
-                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold text-berry-deep">
+                <span className="inline-flex items-center rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep">
                   {t('home.memberTag')}
                 </span>
               ) : null}
               {discount ? (
-                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
+                <span className="a1-gold-pill tabular-nums inline-flex items-center rounded-[7px] bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35]">
                   -{discount}%
+                </span>
+              ) : null}
+              {conditionLabel ? (
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-[7px] px-1.5 py-0.5 text-xs font-extrabold leading-[1.35]',
+                    isMemberCondition
+                      ? 'bg-berry-soft text-berry-deep'
+                      : 'bg-gold-soft text-gold-ink'
+                  )}
+                >
+                  {conditionLabel}
                 </span>
               ) : null}
               {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
             </div>
-          ) : null}
-
-          {conditionLabel ? (
-            <span className="mt-0.5 text-xs font-bold leading-none text-gold-ink">
-              {conditionLabel}
-            </span>
           ) : null}
 
           {showStoreFooter && enabledPublicStoreCount >= 2 ? (
@@ -175,7 +207,7 @@ export function OfferTile({
                 className="flex"
               />
               {isCheapestAcrossStores ? (
-                <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink">
+                <span className="rounded-full bg-emerald-soft px-1.5 py-0.5 text-xs font-bold text-emerald-ink">
                   {t('home.cheapest')}
                 </span>
               ) : null}
@@ -190,16 +222,16 @@ export function OfferTile({
             aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShopping')}
             onClick={() => onToggleShopping(offer)}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[13px] border px-2 text-xs font-bold transition-colors',
+              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[12px] border px-2 text-xs font-extrabold transition-colors',
               inShopping
-                ? 'border-berry bg-berry text-white'
-                : 'border-ink/10 bg-white/95 text-ink hover:bg-surface'
+                ? 'border-white/[0.28] bg-berry bg-[image:var(--a1-berry-cta)] text-white'
+                : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] hover:bg-a1-espresso-2'
             )}
           >
             {inShopping ? (
-              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Check className={addIconClassName} aria-hidden="true" />
             ) : (
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Plus className={addIconClassName} aria-hidden="true" />
             )}
             <span>{inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}</span>
           </button>
@@ -212,8 +244,8 @@ export function OfferTile({
     <article
       data-testid="offer-tile"
       className={cn(
-        'relative flex flex-col overflow-hidden rounded-[22px] border border-line bg-surface shadow-[0_6px_18px_rgba(33,28,25,0.05)]',
-        muted && 'bg-surface-2',
+        'relative flex flex-col overflow-hidden rounded-[20px]',
+        muted ? 'border border-line bg-surface-2' : 'a1-card',
         className
       )}
     >
@@ -224,16 +256,14 @@ export function OfferTile({
           aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShopping')}
           onClick={() => onToggleShopping(offer)}
           className={cn(
-            'absolute right-2.5 top-2.5 z-10 inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[13px] border px-2.5 text-xs font-bold shadow-[0_3px_10px_rgba(33,28,25,0.12)] transition-colors',
-            inShopping
-              ? 'border-berry bg-berry text-white'
-              : 'border-ink/10 bg-white/95 text-ink hover:bg-surface'
+            addButtonClassName,
+            'absolute right-2 top-2 z-10 shadow-[var(--a1-shadow-add)]'
           )}
         >
           {inShopping ? (
-            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Check className={addIconClassName} aria-hidden="true" />
           ) : (
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Plus className={addIconClassName} aria-hidden="true" />
           )}
           <span>{inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}</span>
         </button>
@@ -242,9 +272,14 @@ export function OfferTile({
       <Link
         to="/products/$productId"
         params={{ productId: offer.product.id }}
-        className="flex flex-1 flex-col rounded-[22px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+        className="flex flex-1 flex-col rounded-[20px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
+        <div
+          className={cn(
+            'relative flex aspect-[4/3] items-center justify-center overflow-hidden',
+            mediaTone
+          )}
+        >
           {showImage && imageUrl ? (
             <>
               <img
@@ -259,7 +294,7 @@ export function OfferTile({
                 <span
                   data-testid="illustrative-photo-badge"
                   title={t('product.illustrativePhotoBadge')}
-                  className="absolute bottom-1.5 left-1.5 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
+                  className="absolute left-2 top-2 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
                 >
                   {t('product.illustrativePhotoShort')}
                 </span>
@@ -270,53 +305,63 @@ export function OfferTile({
               <Package className="h-8 w-8" aria-hidden="true" />
             </span>
           )}
+          {discount ? (
+            <span className="a1-gold-pill tabular-nums absolute bottom-2 left-2 z-[2] inline-flex items-center rounded-[9px] bg-gold-soft px-2 py-[3px] text-xs font-extrabold leading-[1.25] tracking-[0.01em]">
+              -{discount}%
+            </span>
+          ) : null}
         </div>
 
-        <div className="flex flex-1 flex-col p-3">
+        <div className="flex flex-1 flex-col p-2.5 pb-[11px] text-ink">
           {productTitle ? (
             <strong className="line-clamp-2 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
               {productTitle}
             </strong>
           ) : null}
           {descriptor ? (
-            <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
+            <span className="mt-0.5 block break-words text-xs font-semibold leading-[1.3] text-ink-3">
+              {descriptor}
+            </span>
           ) : null}
 
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <strong className="tabular-nums whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-berry-deep">
-              {amount ? `Rp ${formatIdr(amount, locale)}` : t('common.priceUnavailable')}
-            </strong>
+          <div className="mt-[7px] flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            {amount ? (
+              <PriceDisplay amount={amount} locale={locale} size="lg" />
+            ) : (
+              <span className="text-sm font-semibold text-ink-2">{priceUnavailable}</span>
+            )}
             {amount && referenceAmount ? (
-              <s className="tabular-nums whitespace-nowrap text-xs font-semibold text-ink-3">
-                Rp {formatIdr(referenceAmount, locale)}
-              </s>
+              <PriceDisplay amount={referenceAmount} locale={locale} strikethrough />
             ) : null}
           </div>
 
           {/* Secondary facts sit under the price, never above the product name. */}
-          {showMemberTag || discount || daysLeft !== null ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {showMemberTag || daysLeft !== null || conditionLabel ? (
+            <div className="mt-[7px] flex flex-wrap items-center gap-1">
               {showMemberTag ? (
-                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold text-berry-deep">
+                <span className="inline-flex items-center rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep">
                   {t('home.memberTag')}
                 </span>
               ) : null}
-              {discount ? (
-                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
-                  -{discount}%
+              {conditionLabel ? (
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-[7px] px-1.5 py-0.5 text-xs font-extrabold leading-[1.35]',
+                    isMemberCondition
+                      ? 'bg-berry-soft text-berry-deep'
+                      : 'bg-gold-soft text-gold-ink'
+                  )}
+                >
+                  {conditionLabel}
                 </span>
               ) : null}
               {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
             </div>
           ) : null}
 
-          {conditionLabel ? (
-            <span className="mt-1.5 text-xs font-bold text-gold-ink">{conditionLabel}</span>
-          ) : null}
-
           {/* Store footer: retailer short name + Termurah; hidden while one store is enabled. */}
           {showStoreFooter && enabledPublicStoreCount >= 2 ? (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-1 pt-2">
               <StoreBadge
                 retailerSlug={offer.retailerSlug}
                 retailerName={offer.retailerName}
@@ -324,7 +369,7 @@ export function OfferTile({
                 className="flex"
               />
               {isCheapestAcrossStores ? (
-                <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink">
+                <span className="rounded-full bg-emerald-soft px-1.5 py-0.5 text-xs font-bold text-emerald-ink">
                   {t('home.cheapest')}
                 </span>
               ) : null}

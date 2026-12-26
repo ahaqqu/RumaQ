@@ -106,7 +106,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const tiles = within(itemsPanel).getAllByTestId('offer-tile')
     expect(tiles).toHaveLength(4)
     for (const tile of tiles) {
-      expect(tile).toHaveClass('rounded-[22px]')
+      expect(tile).toHaveClass('rounded-[20px]')
     }
 
     // The removed OfferCard anatomy (rounded-2xl article, per-card store/dates/price

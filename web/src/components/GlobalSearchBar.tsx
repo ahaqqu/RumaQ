@@ -41,7 +41,7 @@ function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
   }
 }
 
-/** Dark espresso search field; submits into the promo explorer's `q` filter. */
+/** A1 gold-edged search pill; submits into the promo explorer's `q` filter. */
 export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
