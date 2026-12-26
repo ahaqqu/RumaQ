@@ -719,6 +719,32 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
   })
 
+  it('localises the product-detail category chip in id and en (#1086)', async () => {
+    const base = getCatalogFixture('one')
+    const seed = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+    }
+
+    const idRender = await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      seedQueryClient: seed,
+    })
+    const idHeading = await screen.findByRole('heading', { level: 1 })
+    const idHeader = idHeading.closest('header') as HTMLElement
+    expect(within(idHeader).getByText('Minyak Goreng')).toBeInTheDocument()
+    idRender.unmount()
+
+    const enRender = await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      locale: 'en',
+      seedQueryClient: seed,
+    })
+    const enHeading = await screen.findByRole('heading', { level: 1 })
+    const enHeader = enHeading.closest('header') as HTMLElement
+    expect(within(enHeader).getByText('Cooking Oil')).toBeInTheDocument()
+    expect(within(enHeader).queryByText('Minyak Goreng')).not.toBeInTheDocument()
+    enRender.unmount()
+  })
+
   it('renders one h1 with the brand and no duplicate brand line for a brand-only product (#1070 B1)', async () => {
     const base = getCatalogFixture('one')
     const brandOnlyOffer = {
@@ -2578,6 +2604,41 @@ describe('search relevance UI (#999)', () => {
     expect(heading).toBeInTheDocument()
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
     expect(screen.queryByText('Coba:')).not.toBeInTheDocument()
+  })
+
+  it('shows the English fallback heading with the localised category label (#1086)', async () => {
+    const meta = emptyOffersMeta()
+    const fallbackOffer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001398',
+      productId: '01930000-0000-7000-8000-000000002398',
+      product: {
+        id: '01930000-0000-7000-8000-000000002398',
+        name: 'Pasta Gigi Herbal',
+        brand: 'Fixture Brand',
+        sizeLabel: '100 g',
+        packLabel: null,
+        variant: null,
+        categorySlug: 'perawatan-mulut',
+        image: null,
+      },
+    })
+    stubOffersApi({
+      items: [],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { ...meta, totalVerifiedInScope: 3 },
+      fallback: {
+        categorySlug: 'perawatan-mulut',
+        totalVerifiedInScope: 3,
+        items: [fallbackOffer],
+      },
+    })
+
+    await renderCatalogRoute('/promos?q=sikat%20gigi&lang=en', { locale: 'en' })
+    const heading = await screen.findByRole('heading', {
+      name: 'No "sikat gigi". Other Oral Care promos:',
+    })
+    expect(heading).toBeInTheDocument()
+    expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
   })
 
   it('shows the suggestions row with counts and tapping a chip searches for that term', async () => {

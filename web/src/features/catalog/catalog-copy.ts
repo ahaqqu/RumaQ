@@ -109,7 +109,68 @@ export function getCatalogCopy(locale: AppLocale) {
   return CATALOG_COPY[locale]
 }
 
-export function formatCategorySlugLabel(slug: string): string {
+// English display labels for the sealed v0.4 taxonomy buckets
+// (`contract/src/index.ts` TAXONOMY_BUCKETS). Copied rather than imported
+// because web does not depend on the contract package; an unknown slug (a
+// future taxonomy bucket or legacy fixture slug) falls back to the humanised
+// slug so the label is never blank or broken. Indonesian keeps the humanised
+// slug, which is already the display copy for that locale.
+export const CATEGORY_LABELS_EN: Readonly<Record<string, string>> = {
+  sayuran: 'Vegetables',
+  buah: 'Fruits',
+  telur: 'Eggs',
+  'susu-uht': 'Milk',
+  'susu-formula': 'Formula Milk',
+  'makanan-bayi': 'Baby Food',
+  'popok-perlengkapan-bayi': 'Diapers & Baby Care',
+  'ayam-unggas': 'Chicken & Poultry',
+  'sapi-beef': 'Beef',
+  'ikan-seafood': 'Fish & Seafood',
+  'makanan-beku': 'Frozen Food',
+  'makanan-siap-saji': 'Ready Meals',
+  'makanan-hewan': 'Pet Food',
+  beras: 'Rice',
+  'minyak-goreng': 'Cooking Oil',
+  'mi-instan-pasta': 'Noodles & Pasta',
+  'tepung-bahan-kue': 'Flour & Baking',
+  'kacang-bijian': 'Nuts & Grains',
+  'bumbu-bahan-masak': 'Spices & Seasonings',
+  'saus-kecap': 'Sauces & Condiments',
+  'keju-yogurt': 'Cheese & Yogurt',
+  snack: 'Snacks',
+  'es-krim-dessert': 'Ice Cream & Desserts',
+  'roti-bakery-cake': 'Bakery & Cakes',
+  'suplemen-herbal-obat': 'Vitamins & Medicine',
+  'teh-kopi': 'Tea & Coffee',
+  'minuman-lain': 'Beverages',
+  kosmetik: 'Cosmetics',
+  'alat-mandi': 'Bath & Toiletries',
+  'parfum-deodoran': 'Perfume & Deodorant',
+  'pewangi-ruangan': 'Air Fresheners',
+  'perawatan-mulut': 'Oral Care',
+  pembalut: 'Sanitary Pads',
+  'alat-tulis-kantor': 'Stationery & Office',
+  'tissue-towel': 'Tissues & Towels',
+  'cuci-baju': 'Laundry',
+  'cuci-piring': 'Dishwashing',
+  'pembersih-rumah': 'Home Cleaners',
+  elektronik: 'Electronics',
+  'alat-makan': 'Tableware',
+  'perlengkapan-rumah': 'Home Essentials',
+  pakaian: 'Clothing',
+  'pakaian-dalam': 'Underwear',
+  'alas-kaki': 'Footwear',
+  mainan: 'Toys',
+  otomotif: 'Automotive',
+  'cocok-tanam': 'Gardening',
+  'pembasmi-serangga': 'Pest Control',
+  lainnya: 'Others',
+}
+
+export function formatCategorySlugLabel(slug: string, locale: AppLocale = 'id'): string {
+  if (locale === 'en' && Object.hasOwn(CATEGORY_LABELS_EN, slug)) {
+    return CATEGORY_LABELS_EN[slug]
+  }
   return slug
     .split('-')
     .filter((part) => part.length > 0)

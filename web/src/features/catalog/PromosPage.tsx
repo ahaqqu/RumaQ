@@ -351,7 +351,7 @@ export function PromosPage({ search }: PromosPageProps) {
                 >
                   {t('promos.fallbackHeading', {
                     query: q,
-                    category: formatCategorySlugLabel(fallback.categorySlug),
+                    category: formatCategorySlugLabel(fallback.categorySlug, locale),
                   })}
                 </h2>
                 <div className="grid grid-cols-2 gap-3">
