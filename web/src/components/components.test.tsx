@@ -295,6 +295,17 @@ describe('shared UI primitives', () => {
     const Wrapper = await createRouterWrapper()
     const onRetry = vi.fn()
     const onReset = vi.fn()
+    const expectGoldRetry = ({ mt4 = false }: { mt4?: boolean } = {}) => {
+      const retry = screen.getByRole('button', { name: 'Coba lagi' })
+      expect(retry).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'gap-2', 'text-a1-espresso')
+      if (mt4) {
+        expect(retry).toHaveClass('mt-4')
+      }
+      expect(retry).not.toHaveClass('bg-dark')
+      expect(retry).not.toHaveClass('bg-danger')
+      expect(retry).not.toHaveClass('text-ink-on-dark')
+      expect(retry.querySelector('svg')).not.toBeNull()
+    }
 
     const { rerender } = render(
       <Wrapper>
@@ -371,6 +382,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Kamu sedang offline')).toBeInTheDocument()
+    expectGoldRetry()
 
     rerender(
       <Wrapper>
@@ -379,6 +391,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Terlalu banyak permintaan')).toBeInTheDocument()
     expect(screen.getByText(/30 detik/)).toBeInTheDocument()
+    expectGoldRetry({ mt4: true })
 
     rerender(
       <Wrapper>
@@ -386,6 +399,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    expectGoldRetry({ mt4: true })
 
     rerender(
       <Wrapper>
