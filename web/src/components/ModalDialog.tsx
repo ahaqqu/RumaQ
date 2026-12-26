@@ -11,6 +11,12 @@ export interface ModalDialogProps {
   children: ReactNode
   className?: string
   closeDisabled?: boolean
+  /**
+   * `light` keeps the v1 white dialog (still-light tabs and /admin*); `a1`
+   * upgrades the panel to the porcelain A1 gradient with a gold hairline for
+   * dark A1 surfaces (#1163). Both keep the berry focus ring and light controls.
+   */
+  tone?: 'light' | 'a1'
 }
 
 const FOCUSABLE_SELECTOR =
@@ -27,6 +33,7 @@ export function ModalDialog({
   children,
   className,
   closeDisabled = false,
+  tone = 'light',
 }: ModalDialogProps) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -125,7 +132,8 @@ export function ModalDialog({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line-2 bg-surface p-5 text-ink shadow-xl',
+          'max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 text-ink shadow-xl',
+          tone === 'a1' ? 'a1-panel border-a1-gold-line-strong' : 'border border-line-2 bg-surface',
           className
         )}
       >
@@ -145,7 +153,10 @@ export function ModalDialog({
             disabled={closeDisabled}
             onClick={onClose}
             aria-label={t('common.close')}
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink hover:bg-surface-2 disabled:opacity-50"
+            className={cn(
+              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border bg-surface text-ink hover:bg-surface-2 disabled:opacity-50',
+              tone === 'a1' ? 'border-a1-gold-line-strong' : 'border-line-control'
+            )}
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

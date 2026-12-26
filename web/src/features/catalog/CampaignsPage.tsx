@@ -58,16 +58,17 @@ export function CampaignsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1.5">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
+      {/* Phones lead with the brochure cards; the title, subtitle and scope
+          stay in the DOM and accessibility tree as the single h1 but are
+          visually hidden below sm, restored from sm up (owner review
+          2026-12-26, #1163 — same pattern as the Promo tab, with sm:mb-6
+          restoring the root space-y-6 gap that not-sr-only's margin reset clears). */}
+      <header className="sr-only space-y-1.5 sm:not-sr-only sm:mb-6">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
           {t('campaigns.title')}
         </h1>
-        {/* Hidden visually on phones (the h1 and scope line lead), kept in the
-            accessibility tree; restored from sm up (#1114). */}
-        <p className="text-sm text-ink-2 sr-only sm:not-sr-only sm:mb-1.5">
-          {t('campaigns.subtitle')}
-        </p>
-        <p className="text-xs font-semibold text-ink-3">{scopeLabel}</p>
+        <p className="text-sm text-a1-cream-2 sm:mb-1.5">{t('campaigns.subtitle')}</p>
+        <p className="text-xs font-semibold text-a1-muted">{scopeLabel}</p>
       </header>
 
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
@@ -93,13 +94,18 @@ export function CampaignsPage() {
             <section aria-labelledby="campaigns-current-heading" className="space-y-3">
               <h2
                 id="campaigns-current-heading"
-                className="font-display text-xl font-bold text-ink"
+                className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream"
               >
                 {t('campaigns.sectionCurrent')}
               </h2>
               <div className={campaignGridClass(currentCampaigns.length)}>
                 {currentCampaigns.map((campaign) => (
-                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
+                  <CampaignCard
+                    key={campaign.campaignId}
+                    campaign={campaign}
+                    asOf={asOf}
+                    tone="a1"
+                  />
                 ))}
               </div>
             </section>
@@ -109,13 +115,18 @@ export function CampaignsPage() {
             <section aria-labelledby="campaigns-upcoming-heading" className="space-y-3">
               <h2
                 id="campaigns-upcoming-heading"
-                className="font-display text-xl font-bold text-ink"
+                className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream"
               >
                 {t('campaigns.sectionUpcoming')}
               </h2>
               <div className={campaignGridClass(upcomingCampaigns.length)}>
                 {upcomingCampaigns.map((campaign) => (
-                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
+                  <CampaignCard
+                    key={campaign.campaignId}
+                    campaign={campaign}
+                    asOf={asOf}
+                    tone="a1"
+                  />
                 ))}
               </div>
             </section>
@@ -123,12 +134,20 @@ export function CampaignsPage() {
 
           {endedCampaigns.length > 0 ? (
             <section aria-labelledby="campaigns-ended-heading" className="space-y-3">
-              <h2 id="campaigns-ended-heading" className="font-display text-xl font-bold text-ink">
+              <h2
+                id="campaigns-ended-heading"
+                className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream"
+              >
                 {t('campaigns.sectionEnded')}
               </h2>
               <div className={campaignGridClass(endedCampaigns.length)}>
                 {endedCampaigns.map((campaign) => (
-                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
+                  <CampaignCard
+                    key={campaign.campaignId}
+                    campaign={campaign}
+                    asOf={asOf}
+                    tone="a1"
+                  />
                 ))}
               </div>
             </section>

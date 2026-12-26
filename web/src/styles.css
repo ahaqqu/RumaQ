@@ -171,6 +171,17 @@ body {
     box-shadow: var(--a1-shadow-panel);
   }
 
+  /* Dark espresso chrome panel for brochure viewer / dark surfaces inside the
+     A1 canvas (#1163): mirrors the mockup brochure card gradient + gold hairline
+     while porcelain cards stay reserved for product/info content. */
+  .a1-panel-dark {
+    background-color: var(--a1-panel-dark);
+    background-image: var(--a1-panel-dark-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-panel);
+    color: var(--a1-cream);
+  }
+
   .a1-media-gold {
     background-image: var(--a1-media-gold);
   }
@@ -274,6 +285,7 @@ body {
 .a1-page-outer,
 .a1-canvas,
 .a1-hero,
+.a1-panel-dark,
 .a1-search,
 .a1-slab,
 .a1-tabbar,

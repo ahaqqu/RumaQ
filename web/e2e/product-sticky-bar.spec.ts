@@ -13,7 +13,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     await expect(stickyBar).toHaveCount(0)
 
     // This viewport's scroll range cannot move the price-block sentinel above
-    // the top edge (snapshot: 75px scrollable, sentinel 268px down), so the bar
+    // the top edge (A1 snapshot: 92px scrollable, sentinel 270px down), so the bar
     // docks on scroll instead of through the observer.
     const geometry = await page.evaluate(() => {
       const price = document.querySelector('[data-testid="product-price-section"]')
@@ -61,6 +61,31 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(layout?.rootPaddingBottom).toBe('56px')
     expect(layout?.buttonHeight ?? 0).toBeGreaterThanOrEqual(44)
     expect(layout?.buttonWidth ?? 0).toBeGreaterThanOrEqual(44)
+
+    // A1 dark sticky bar on the dark product detail stage (#1163): espresso
+    // glass with a gold hairline, gold price and berry CTA.
+    const theme = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
+      const price = bar?.querySelector('span.sr-only')?.parentElement ?? null
+      const button = bar?.querySelector('button') ?? null
+      const stage = document.querySelector<HTMLElement>('.a1-page-outer')
+      const watch = document.querySelector<HTMLElement>('main h1')?.closest('header')
+      const watchButton = watch?.querySelector('button[aria-pressed]')
+      return {
+        barBorderTop: bar ? getComputedStyle(bar).borderTopColor : '',
+        barClass: bar?.className ?? '',
+        buttonClass: button?.className ?? '',
+        priceColor: price ? getComputedStyle(price).color : '',
+        stageClass: stage?.className ?? '',
+        watchHeartClass: watchButton?.querySelector('svg')?.getAttribute('class') ?? '',
+      }
+    })
+    expect(theme.stageClass).toContain('a1-page-outer')
+    expect(theme.barClass).toContain('bg-a1-espresso/95')
+    expect(theme.buttonClass).toContain('a1-berry-cta')
+    expect(theme.barBorderTop).toMatch(/^rgba\(245, 166, 23, /)
+    expect(theme.priceColor).toBe('rgb(255, 212, 100)')
+    expect(theme.watchHeartClass).toContain('lucide-heart')
 
     const stickyAdd = stickyBar.getByRole('button', { name: 'Tambah ke Belanja' })
     await stickyAdd.click()

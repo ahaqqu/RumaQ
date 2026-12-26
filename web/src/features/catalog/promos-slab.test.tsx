@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { formatWibDate } from '../../lib/truth-formatters'
@@ -169,7 +168,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(slab.parentElement).toHaveClass('space-y-4')
   })
 
-  it('renders /promos on the A1 dark canvas while other public routes and /admin stay light (#1162)', async () => {
+  it('renders /promos on the A1 dark canvas while wave-4 public routes and /admin stay light (#1162, #1163)', async () => {
     const promos = await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
@@ -188,8 +187,8 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     promos.unmount()
 
     for (const url of [
-      '/campaigns?fixture=partial-total',
-      `/products/${OFFER_SANIA.product.id}?fixture=partial-total`,
+      '/shopping?fixture=partial-total',
+      '/watchlist',
       '/profile?fixture=partial-total',
       '/admin',
     ]) {

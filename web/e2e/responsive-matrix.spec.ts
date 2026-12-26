@@ -6,7 +6,14 @@ import {
   OFFER_MULTI_BUY,
   OFFER_SANIA,
 } from '../src/fixtures/catalog-fixtures'
-import { GUEST_STORE_KEY, contrastRatio, gotoWithLocale, seedSignedInHint } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  GUEST_STORE_KEY,
+  PRODUCT_SANIA_ID,
+  contrastRatio,
+  gotoWithLocale,
+  seedSignedInHint,
+} from './helpers'
 
 const VIEWPORTS = [
   { name: '320', width: 320, height: 568, isMobile: true },
@@ -20,6 +27,9 @@ const VIEWPORTS = [
 const RESPONSIVE_ROUTES = [
   '/?fixture=partial-total',
   '/promos?fixture=partial-total',
+  '/campaigns?fixture=partial-total',
+  `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+  `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`,
   '/shopping?fixture=partial-total',
   '/profile?fixture=partial-total',
   '/admin/review?fixture=missing-cost',
@@ -422,6 +432,31 @@ async function readPersonalHeaderGeometry(page: Page) {
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }
+  })
+}
+
+async function readUndersizedTouchTargets(page: Page) {
+  return page.evaluate(() => {
+    const issues: Array<{ tag: string; text: string; width: number; height: number }> = []
+    const candidates = document.querySelectorAll<HTMLElement>(
+      'header button, header a, header select, nav a, main button, main a, main select, main input'
+    )
+    for (const el of candidates) {
+      if (el.classList.contains('skip-link')) continue
+      const style = window.getComputedStyle(el)
+      if (style.display === 'none' || style.visibility === 'hidden') continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) continue
+      if (rect.width < 43.5 || rect.height < 43.5) {
+        issues.push({
+          tag: el.tagName.toLowerCase(),
+          text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 40),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        })
+      }
+    }
+    return issues
   })
 }
 
@@ -1665,6 +1700,109 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           expect(geometry.header.height).toBeGreaterThan(44)
         }
       }
+    })
+  }
+
+  for (const locale of ['id', 'en'] as const) {
+    test(`A1 wave-3 routes: Brochures header hides on mobile, restores from sm up, dark stage and 44px targets hold (${locale}) (#1163)`, async ({
+      page,
+    }) => {
+      const campaignsTitle = locale === 'id' ? 'Kampanye & Brosur' : 'Campaigns & Brochures'
+      const expandBrochure = locale === 'id' ? /Perbesar brosur/i : /Expand brochure/i
+
+      for (const width of [320, 390] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/campaigns?fixture=partial-total', locale)
+
+        await expect(page.locator('.a1-page-outer')).toHaveCount(1)
+        await expect(page.locator('.a1-canvas')).toHaveCount(1)
+        await expect(page.getByRole('heading', { level: 1, name: campaignsTitle })).toHaveCount(1)
+        const geometry = await readPersonalHeaderGeometry(page)
+        expect(geometry.headerClass).toContain('sr-only')
+        expect(geometry.headerClass).toContain('sm:not-sr-only')
+        expect(geometry.headerHeight).toBeLessThanOrEqual(1)
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+        await expect(page.locator('main a.a1-brochure').first()).toBeVisible()
+        expect(
+          await readUndersizedTouchTargets(page),
+          `Undersized targets on /campaigns at ${width}px`
+        ).toEqual([])
+
+        for (const route of [
+          `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+          `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`,
+        ]) {
+          await gotoWithLocale(page, route, locale)
+          await expect(page.locator('.a1-page-outer')).toHaveCount(1)
+          await expect(page.locator('.a1-canvas')).toHaveCount(1)
+          expect(
+            await readUndersizedTouchTargets(page),
+            `Undersized targets on ${route} at ${width}px`
+          ).toEqual([])
+        }
+      }
+
+      await page.setViewportSize({ width: 768, height: 1024 })
+      await gotoWithLocale(page, '/campaigns?fixture=partial-total', locale)
+      await expect(page.getByRole('heading', { level: 1, name: campaignsTitle })).toBeVisible()
+      const restored = await readPersonalHeaderGeometry(page)
+      expect(restored.headerHeight).toBeGreaterThan(20)
+      expect(restored.h1Height).toBeGreaterThan(20)
+
+      for (const vp of [
+        { width: 390, height: 844 },
+        { width: 1440, height: 900 },
+      ] as const) {
+        await page.setViewportSize({ width: vp.width, height: vp.height })
+
+        // Campaign detail identity hero + dark brochure viewer chrome + zoom modal.
+        await gotoWithLocale(
+          page,
+          `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=partial-total`,
+          locale
+        )
+        const detailHeader = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
+        await expect(detailHeader).toHaveClass(/a1-hero/)
+        const viewer = page.getByRole('region', { name: /Brosur asli|Original brochure/i })
+        await expect(viewer).toHaveClass(/a1-panel-dark/)
+        await page.getByRole('button', { name: expandBrochure }).click()
+        const zoomDialog = page.getByRole('dialog')
+        await expect(zoomDialog).toBeVisible()
+        await expect(zoomDialog).toHaveClass(/a1-panel/)
+        await page.keyboard.press('Escape')
+        await expect(zoomDialog).toHaveCount(0)
+
+        // Product detail: A1 dark stage, porcelain identity card, Heart watch
+        // control and dark sticky add bar when the viewport is short.
+        await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
+        const productHeader = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
+        await expect(productHeader).toHaveClass(/a1-panel/)
+        const watchButton = productHeader.locator('button[aria-pressed]')
+        await expect(watchButton.locator('svg.lucide-heart')).toHaveCount(1)
+        await expect(watchButton.locator('svg.lucide-bookmark')).toHaveCount(0)
+
+        for (const route of [
+          `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=partial-total`,
+          `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`,
+        ]) {
+          await gotoWithLocale(page, route, locale)
+          const overflow = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }))
+          expect(
+            overflow.scrollWidth,
+            `Horizontal overflow on ${route} at ${vp.width}x${vp.height}`
+          ).toBeLessThanOrEqual(overflow.innerWidth)
+        }
+      }
+
+      await page.setViewportSize({ width: 390, height: 640 })
+      await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      const stickyBar = page.getByTestId('product-sticky-bar')
+      await expect(stickyBar).toBeVisible()
+      await expect(stickyBar).toHaveClass(/bg-a1-espresso\/95/)
     })
   }
 

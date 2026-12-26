@@ -119,6 +119,8 @@
 
   --a1-espresso: #211c19;
   --a1-espresso-2: #332b26;
+  --a1-panel-dark: #221b18;
+  --a1-panel-dark-gradient: linear-gradient(180deg, #2e2622 0%, #221b18 100%);
   --a1-qila-disc: #fff7f1;
   --a1-qila-head: #ffffff;
 
