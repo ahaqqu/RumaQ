@@ -56,6 +56,14 @@ High-level objectives and defaults for backend work. Prefer these over one-off c
   `lib/ai/key-material.ts`, hold a provider key, or fetch a model endpoint from a route or feature:
   `ai-boundary.test.ts` fails the build on it.
 
+## CSP and SSR HTML
+
+- Mount the Content-Security-Policy once per app in `createBaseApp` (`server/src/platform/http/index.ts`) through the shared `buildContentSecurityPolicy()` builder and `contentSecurityPolicy()` middleware. Never add a second CSP header through `secureHeaders`, a route handler, or nginx; `script-src` stays free of `'unsafe-inline'`.
+- Static, prerendered, CSR-shell, and JSON/API responses use the nonce-less static policy. Build-time prerender calls `renderPublicPage` without a nonce so output remains deterministic and contains no executable inline scripts.
+- Every React SSR document (including 404 and invalid-id pages) allocates a fresh per-response nonce with `allocateCspNonce(c)`, passes it through `PublicSsrInput.cspNonce` / `SsrRenderInput.cspNonce` into React 19 `renderToReadableStream(..., { nonce })`, and lets `contentSecurityPolicy()` echo the same value as `script-src 'nonce-…'`. Do not reuse or cache nonces.
+- SSR ETags derive from the renderer, data, meta, and head seeds — never the nonce. A 304 omits CSP so the cached HTML keeps the policy that matches its stored inline scripts.
+- Include route search that changes rendering (`?date=`, `?view=`, `?page=`, `?bbox=`) in the SSR render URL and use TanStack Query's canonical sorted-key hashes for dehydrated state; otherwise hydrated HTML mismatches the client router (#418). `web/e2e/ssr-csp.spec.ts` guards the production CSP header, nonce matching, streaming reveal execution, and clean hydration.
+
 ## API documentation
 
 - `docs/API.md` is auto-generated from route definitions via `./scripts/docs.sh`.

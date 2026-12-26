@@ -3,7 +3,15 @@ import type { Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { validator } from 'hono-openapi'
 import * as v from 'valibot'
-import { createBaseApp, noStoreJson, sameOriginMutations } from './index'
+import {
+  allocateCspNonce,
+  buildContentSecurityPolicy,
+  createBaseApp,
+  generateCspNonce,
+  noStoreJson,
+  readCspNonce,
+  sameOriginMutations,
+} from './index'
 import { createLogger } from '../log'
 
 function testValidationHook(
@@ -386,5 +394,106 @@ describe('validator("json") body errors through the base app onError', () => {
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.json()).toEqual({ error: 'internal' })
     expect(lines).toHaveLength(1)
+  })
+})
+
+describe('shared CSP builder and per-response SSR nonce (#1116)', () => {
+  it('builds the strict static policy and adds a nonce to script-src only', () => {
+    const staticCsp = buildContentSecurityPolicy({
+      evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+      oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+    })
+    expect(staticCsp).toBe(
+      "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.rumaq.example; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self' https://auth.rumaq.example; frame-ancestors 'none'"
+    )
+    expect(staticCsp).not.toContain("'nonce-")
+
+    const nonceCsp = buildContentSecurityPolicy({
+      evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+      oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+      scriptNonce: 'abc123_-XYZ',
+    })
+    expect(nonceCsp).toContain(
+      "script-src 'self' https://static.cloudflareinsights.com 'nonce-abc123_-XYZ';"
+    )
+    expect(nonceCsp).not.toContain("'unsafe-inline'; script-src")
+    const scriptSrc = nonceCsp
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('script-src '))
+    expect(scriptSrc).not.toContain("'unsafe-inline'")
+    expect(nonceCsp).toContain(
+      "img-src 'self' data: blob: https://cdn.rumaq.example; font-src 'self' data:;"
+    )
+    expect(nonceCsp).toContain("form-action 'self' https://auth.rumaq.example;")
+  })
+
+  it('rejects a malformed nonce instead of interpolating it into the header', () => {
+    expect(() => buildContentSecurityPolicy({ scriptNonce: "abc'; script-src *" })).toThrow(
+      'Invalid CSP script nonce'
+    )
+  })
+
+  it('generates fresh unpredictable base64url nonces', () => {
+    const first = generateCspNonce()
+    const second = generateCspNonce()
+    expect(first).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(second).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(first).not.toBe(second)
+  })
+
+  it('createBaseApp emits the shared static policy and echoes an allocated nonce', async () => {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const app = createBaseApp({
+      log,
+      evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+      oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+    })
+    app.get('/static', (c) => c.text('ok'))
+    app.get('/ssr', (c) => {
+      const nonce = allocateCspNonce(c)
+      expect(readCspNonce(c)).toBe(nonce)
+      // A second allocation on the same response must reuse the first nonce.
+      expect(allocateCspNonce(c)).toBe(nonce)
+      return c.html(`<script nonce="${nonce}">1</script>`)
+    })
+
+    const staticRes = await app.request('http://rumaq.test/static')
+    expect(staticRes.headers.get('content-security-policy')).toBe(
+      buildContentSecurityPolicy({
+        evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+        oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+      })
+    )
+    expect(staticRes.headers.get('content-security-policy')).not.toContain("'nonce-")
+
+    const ssrRes = await app.request('http://rumaq.test/ssr')
+    const ssrCsp = ssrRes.headers.get('content-security-policy') ?? ''
+    const nonceMatch = /'nonce-([A-Za-z0-9+/=_-]+)'/.exec(ssrCsp)
+    expect(nonceMatch?.[1]).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(await ssrRes.text()).toContain(`<script nonce="${nonceMatch?.[1]}">1</script>`)
+    // One CSP header value (no duplicated policy appended by the middleware).
+    expect(ssrCsp.match(/default-src/g)).toHaveLength(1)
+    expect(ssrCsp.match(/script-src/g)).toHaveLength(1)
+
+    const secondSsrRes = await app.request('http://rumaq.test/ssr')
+    const secondNonce = /'nonce-([A-Za-z0-9+/=_-]+)'/.exec(
+      secondSsrRes.headers.get('content-security-policy') ?? ''
+    )?.[1]
+    expect(secondNonce).toBeTruthy()
+    expect(secondNonce).not.toBe(nonceMatch?.[1])
+  })
+
+  it('omits CSP on 304 so cached HTML keeps the nonce stored in its original policy', async () => {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const app = createBaseApp({ log })
+    app.get('/revalidate', () => new Response(null, { status: 304, headers: { etag: 'W/"x"' } }))
+
+    const res = await app.request('http://rumaq.test/revalidate')
+    expect(res.status).toBe(304)
+    expect(res.headers.get('content-security-policy')).toBeNull()
+    // Non-CSP secure headers still apply to the 304.
+    expect(res.headers.get('x-frame-options')).toBe('DENY')
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
   })
 })

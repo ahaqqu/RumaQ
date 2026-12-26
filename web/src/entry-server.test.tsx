@@ -136,6 +136,90 @@ describe('renderPublicPage SSR', () => {
     expectLogoPreloadInHeadOnly(doc)
   })
 
+  it('renders normal SSR pages directly in the shell (content at DOMContentLoaded, no hidden S:0) (#1116)', async () => {
+    const qc = createWebQueryClient()
+    const oneFixture = getCatalogFixture('one')
+    const home = Object.values(oneFixture.homeByRegion)[0]
+    qc.setQueryData(publicHomeQueryKey(), home)
+
+    const result = await renderPublicPage({
+      url: '/',
+      locale: 'id',
+      dehydratedState: dehydrate(qc),
+      head: { title: 'RumaQ', description: 'Promo', canonicalPath: '/' },
+      manifest: TEST_MANIFEST,
+    })
+
+    expect(result.html).not.toContain('B:0')
+    expect(result.html).not.toContain('S:0')
+    expect(result.html).not.toContain('$RC(')
+    expect(result.html).not.toContain('nonce=')
+    const doc = parseSsrHtml(result.html)
+    const root = doc.getElementById('root')
+    expect(root?.querySelector('main h1')?.textContent?.trim().length ?? 0).toBeGreaterThan(0)
+    expect(root?.querySelector('div[hidden][id^="S:"]')).toBeNull()
+    expect(root?.querySelector('template[id^="B:"]')).toBeNull()
+  })
+
+  it('stamps the per-response CSP nonce on every inline Fizz script when a page exceeds the shell chunk, and keeps nonce-less prerender output deterministic (#1116)', async () => {
+    const oneFixture = getCatalogFixture('one')
+    const fixtureHome = oneFixture.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const hugeOffer = {
+      ...fixtureHome.endingSoon[0],
+      product: {
+        ...fixtureHome.endingSoon[0].product,
+        name: 'S'.repeat(1_100_000),
+      },
+    }
+    const hugeHome = {
+      ...fixtureHome,
+      endingSoon: [hugeOffer],
+      newlyApproved: [],
+    }
+    const qc = createWebQueryClient()
+    qc.setQueryData(publicHomeQueryKey(), hugeHome)
+    const streamingInput = {
+      url: '/',
+      locale: 'id' as const,
+      dehydratedState: dehydrate(qc),
+      head: { title: 'RumaQ', description: 'Promo', canonicalPath: '/' },
+      manifest: TEST_MANIFEST,
+    }
+
+    const withNonce = await renderPublicPage({ ...streamingInput, cspNonce: 'nonce-test_123-XYZ' })
+    expect(withNonce.html).toContain('$RC("B:0","S:0")')
+    expect(withNonce.html).toContain('nonce="nonce-test_123-XYZ"')
+    const doc = parseSsrHtml(withNonce.html)
+    const inlineScripts = [...doc.querySelectorAll('script')].filter((script) => {
+      const attrs = script.getAttributeNames()
+      return !attrs.includes('src') && script.getAttribute('type') !== 'application/json'
+    })
+    expect(inlineScripts.length).toBeGreaterThanOrEqual(2)
+    for (const script of inlineScripts) {
+      expect(script.getAttribute('nonce') ?? script.nonce).toBe('nonce-test_123-XYZ')
+    }
+    // The server-authored state and module entry scripts are not executable
+    // inline scripts and do not need the nonce.
+    expect(doc.getElementById('__RUMAQ_SSR_STATE__')?.getAttribute('type')).toBe('application/json')
+    expect(doc.querySelector('script[type="module"]')?.getAttribute('src')).toBe(
+      '/assets/index-abc123.js'
+    )
+
+    const plainQc = createWebQueryClient()
+    plainQc.setQueryData(publicHomeQueryKey(), fixtureHome)
+    const plainInput = {
+      url: '/',
+      locale: 'id' as const,
+      dehydratedState: dehydrate(plainQc),
+      head: { title: 'RumaQ', description: 'Promo', canonicalPath: '/' },
+      manifest: TEST_MANIFEST,
+    }
+    const withoutNonceA = await renderPublicPage(plainInput)
+    const withoutNonceB = await renderPublicPage(plainInput)
+    expect(withoutNonceA.html).toBe(withoutNonceB.html)
+    expect(withoutNonceA.html).not.toContain('nonce=')
+  })
+
   it('keeps the React image preload in <head> and out of #root for / in both locales (#1034)', async () => {
     for (const locale of PRERENDER_LOCALES) {
       const head =

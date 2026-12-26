@@ -20,6 +20,7 @@ import type {
   PublicProductDetailResponse,
 } from '../../core/publication'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
+import { createBaseApp } from '../../platform/http'
 import {
   computePrerenderEtag,
   computePublicTtlSeconds,
@@ -158,7 +159,8 @@ function createTempWebDist(): string {
       '  const json = JSON.stringify(input.dehydratedState ?? null).replaceAll("<", "\\\\u003c");',
       '  const title = esc(input.head.title);',
       '  const description = esc(input.head.description);',
-      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${title}</title><meta name="description" content="${description}" /><link rel="canonical" href="${canonicalHref}" /><link rel="alternate" hreflang="id" href="${defaultHref}" /><link rel="alternate" hreflang="en" href="${englishHref}" /><link rel="alternate" hreflang="x-default" href="${defaultHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
+      '  const nonceAttr = input.cspNonce ? ` nonce="${esc(input.cspNonce)}"` : "";',
+      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${title}</title><meta name="description" content="${description}" /><link rel="canonical" href="${canonicalHref}" /><link rel="alternate" hreflang="id" href="${defaultHref}" /><link rel="alternate" hreflang="en" href="${englishHref}" /><link rel="alternate" hreflang="x-default" href="${defaultHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script${nonceAttr}>$RC("B:0","S:0")</script><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
       '  return { html, status: input.status ?? 200 };',
       '}',
     ].join('\n')
@@ -180,6 +182,97 @@ function readStubSsrState(html: string): StubSsrState {
   const end = html.indexOf('</script>', start)
   expect(end).toBeGreaterThan(start)
   return JSON.parse(html.slice(start + marker.length, end)) as StubSsrState
+}
+
+function parseCspDirectives(csp: string): Map<string, string[]> {
+  const directives = new Map<string, string[]>()
+  for (const part of csp.split(';')) {
+    const trimmed = part.trim()
+    if (trimmed === '') continue
+    const [name, ...tokens] = trimmed.split(/\s+/)
+    if (name !== undefined) {
+      directives.set(name, tokens)
+    }
+  }
+  return directives
+}
+
+function cspScriptNonce(csp: string): string | undefined {
+  const token = (parseCspDirectives(csp).get('script-src') ?? []).find(
+    (value) => value.startsWith("'nonce-") && value.endsWith("'")
+  )
+  return token?.slice("'nonce-".length, -1)
+}
+
+function expectStrictCsp(
+  csp: string | null,
+  options: { expectNonce: boolean; path: string }
+): string | undefined {
+  expect(csp, options.path).toBeTruthy()
+  const value = csp as string
+  // A single policy header: no duplicated/appended directives.
+  expect(value.match(/default-src/g), options.path).toHaveLength(1)
+  expect(value.match(/script-src/g), options.path).toHaveLength(1)
+  const directives = parseCspDirectives(value)
+  expect(directives.get('default-src'), options.path).toEqual(["'self'"])
+  const scriptSrc = directives.get('script-src') ?? []
+  expect(scriptSrc, options.path).toContain("'self'")
+  expect(scriptSrc, options.path).toContain('https://static.cloudflareinsights.com')
+  expect(scriptSrc, options.path).not.toContain("'unsafe-inline'")
+  expect(directives.get('style-src'), options.path).toEqual(["'self'", "'unsafe-inline'"])
+  expect(directives.get('img-src'), options.path).toEqual([
+    "'self'",
+    'data:',
+    'blob:',
+    'https://cdn.rumaq.example',
+  ])
+  expect(directives.get('form-action'), options.path).toEqual([
+    "'self'",
+    'https://auth.rumaq.example',
+  ])
+  expect(directives.get('frame-ancestors'), options.path).toEqual(["'none'"])
+  const nonce = cspScriptNonce(value)
+  if (options.expectNonce) {
+    expect(nonce, options.path).toMatch(/^[A-Za-z0-9_-]{22}$/)
+  } else {
+    expect(nonce, options.path).toBeUndefined()
+  }
+  return nonce
+}
+
+function executableInlineScriptNonces(html: string): string[] {
+  const nonces: string[] = []
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = match[1] ?? ''
+    if (/\bsrc\s*=/i.test(attrs)) continue
+    if (/\btype\s*=\s*["']application\/json["']/i.test(attrs)) continue
+    const nonce = /\bnonce\s*=\s*"([^"]*)"/i.exec(attrs)?.[1]
+    nonces.push(nonce ?? '')
+  }
+  return nonces
+}
+
+function createCspWrappedApp(opts: {
+  dist: string
+  loaders: WebSsrLoaders
+  publicOrigin?: string
+}): ReturnType<typeof createBaseApp> {
+  const app = createBaseApp({
+    log: noopLogger,
+    evidenceOrigin: 'https://cdn.rumaq.example/public-evidence/',
+    oidcOrigin: 'https://auth.rumaq.example/oauth2/authorize',
+  })
+  app.route(
+    '/',
+    webRoutes({
+      sql: dummySql,
+      webDistDir: opts.dist,
+      publicOrigin: opts.publicOrigin,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.example/public-evidence/',
+      loaders: opts.loaders,
+    })
+  )
+  return app
 }
 
 function createStubLoaders(opts: {
@@ -609,6 +702,223 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(ignoredRegionQuery.status).toBe(200)
     expect(ignoredRegionQuery.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
     expect(await ignoredRegionQuery.text()).toContain('data-url="/"')
+  })
+
+  test('SSR routes carry a fresh matching CSP nonce while static and CSR routes keep the static policy (#1116)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const app = createCspWrappedApp({
+      dist: tempDist,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    const ssrCases = [
+      { path: '/', status: 200 },
+      { path: '/?date=2026-12-26', status: 200 },
+      { path: '/campaigns', status: 200 },
+      { path: `/campaigns/${campaignId}`, status: 200 },
+      { path: `/products/${productId}`, status: 200 },
+      { path: `/campaigns/${newId()}`, status: 404 },
+      { path: '/campaigns/not-a-uuid-probe', status: 404 },
+      { path: '/products/not-a-uuid-probe', status: 404 },
+    ] as const
+
+    for (const testCase of ssrCases) {
+      const first = await app.request(`http://rumaq.test${testCase.path}`)
+      const firstHtml = await first.text()
+      expect(first.status, testCase.path).toBe(testCase.status)
+      const firstCsp = first.headers.get('content-security-policy')
+      const firstNonce = expectStrictCsp(firstCsp, {
+        expectNonce: true,
+        path: testCase.path,
+      })
+      expect(firstCsp, testCase.path).not.toContain(',')
+      expect(first.headers.get('content-security-policy-report-only'), testCase.path).toBeNull()
+      const firstScriptNonces = executableInlineScriptNonces(firstHtml)
+      expect(firstScriptNonces.length, testCase.path).toBeGreaterThan(0)
+      expect(new Set(firstScriptNonces), testCase.path).toEqual(new Set([firstNonce as string]))
+
+      // Fresh nonce per response, stable ETag across the different nonces.
+      const second = await app.request(`http://rumaq.test${testCase.path}`)
+      const secondHtml = await second.text()
+      expect(second.status, testCase.path).toBe(testCase.status)
+      const secondNonce = expectStrictCsp(second.headers.get('content-security-policy'), {
+        expectNonce: true,
+        path: testCase.path,
+      })
+      expect(secondNonce, testCase.path).not.toBe(firstNonce)
+      expect(new Set(executableInlineScriptNonces(secondHtml)), testCase.path).toEqual(
+        new Set([secondNonce as string])
+      )
+
+      if (testCase.status === 200) {
+        const firstEtag = first.headers.get('etag')
+        expect(firstEtag, testCase.path).toMatch(/^W\/"[0-9a-f]{24}"$/)
+        expect(second.headers.get('etag'), testCase.path).toBe(firstEtag)
+        const revalidated = await app.request(`http://rumaq.test${testCase.path}`, {
+          headers: { 'if-none-match': firstEtag as string },
+        })
+        expect(revalidated.status, testCase.path).toBe(304)
+        expect(revalidated.headers.get('etag'), testCase.path).toBe(firstEtag)
+        expect(revalidated.headers.get('content-security-policy'), testCase.path).toBeNull()
+      }
+    }
+
+    for (const staticPath of [
+      '/privacy',
+      '/credits',
+      '/promos',
+      '/privacy?lang=en',
+      '/watchlist',
+      '/index.html',
+    ]) {
+      const res = await app.request(`http://rumaq.test${staticPath}`)
+      expect(res.status, staticPath).toBe(200)
+      const html = await res.text()
+      expectStrictCsp(res.headers.get('content-security-policy'), {
+        expectNonce: false,
+        path: staticPath,
+      })
+      expect(executableInlineScriptNonces(html), staticPath).toEqual([])
+    }
+  })
+
+  test('dehydrated SSR query hashes use React Query canonical key order (#1116)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const app = createCspWrappedApp({
+      dist: tempDist,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    const cases = [
+      {
+        path: '/',
+        expectedHashes: [
+          '["public","meta",{"asOf":null}]',
+          '["public","home",{"asOf":null,"regionId":null}]',
+        ],
+      },
+      {
+        path: '/campaigns',
+        expectedHashes: [
+          '["public","meta",{"asOf":null}]',
+          '["public","campaigns",{"asOf":null,"regionId":null,"status":"all","storeSourceId":null}]',
+        ],
+      },
+      {
+        path: `/campaigns/${campaignId}`,
+        expectedHashes: [
+          '["public","meta",{"asOf":null}]',
+          `["public","campaign","${campaignId}",{"asOf":null,"regionId":null}]`,
+        ],
+      },
+      {
+        path: `/products/${productId}`,
+        expectedHashes: [
+          '["public","meta",{"asOf":null}]',
+          `["public","product","${productId}",{"asOf":null,"regionId":null}]`,
+        ],
+      },
+    ] as const
+
+    for (const testCase of cases) {
+      const res = await app.request(`http://rumaq.test${testCase.path}`)
+      expect(res.status, testCase.path).toBe(200)
+      const state = readStubSsrState(await res.text())
+      expect(
+        state.queries.map((query) => query.queryHash),
+        testCase.path
+      ).toEqual([...testCase.expectedHashes])
+    }
+  })
+
+  test('SSR render URL keeps client-validated date and brochure search so hydration matches (#1116)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const baseLoaders = createStubLoaders({
+      nextTransitionAt: '2026-12-01T17:00:00.000Z',
+      campaignId,
+      productId,
+    })
+    const homeCalls: Array<{ regionId?: string; asOf?: string }> = []
+    const app = createCspWrappedApp({
+      dist: tempDist,
+      loaders: {
+        ...baseLoaders,
+        getHome: async (opts) => {
+          homeCalls.push({ regionId: opts.regionId, asOf: opts.asOf })
+          return (baseLoaders.getHome as NonNullable<WebSsrLoaders['getHome']>)(opts)
+        },
+      },
+    })
+
+    const dated = await app.request('http://rumaq.test/?date=2026-12-26')
+    expect(dated.status).toBe(200)
+    const datedHtml = await dated.text()
+    expect(datedHtml).toContain('data-url="/?date=2026-12-26"')
+    expect(datedHtml).toContain('<link rel="canonical" href="/" />')
+    expect(readStubSsrState(datedHtml).queries.map((query) => query.queryKey)).toEqual([
+      ['public', 'meta', { asOf: null }],
+      ['public', 'home', { regionId: null, asOf: '2026-12-26' }],
+    ])
+    expect(readStubSsrState(datedHtml).queries.map((query) => query.queryHash)).toEqual([
+      '["public","meta",{"asOf":null}]',
+      '["public","home",{"asOf":"2026-12-26","regionId":null}]',
+    ])
+    expect(homeCalls).toEqual([{ regionId: undefined, asOf: '2026-12-26' }])
+
+    const legacy = await app.request('http://rumaq.test/?from=2026-12-25&to=2026-12-26')
+    expect(legacy.status).toBe(200)
+    expect(await legacy.text()).toContain('data-url="/?date=2026-12-26"')
+
+    const invalidDate = await app.request('http://rumaq.test/?date=not-a-date')
+    expect(invalidDate.status).toBe(200)
+    const invalidDateHtml = await invalidDate.text()
+    expect(invalidDateHtml).toContain('data-url="/"')
+    expect(readStubSsrState(invalidDateHtml).queries[1]?.queryKey).toEqual([
+      'public',
+      'home',
+      { regionId: null, asOf: null },
+    ])
+    expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
+
+    // The client route validator accepts the regex shape even when the
+    // calendar date cannot reach PostgreSQL; keep state key parity and skip
+    // the invalid asOf in the loader.
+    const invalidCalendar = await app.request('http://rumaq.test/?date=2026-02-31')
+    expect(invalidCalendar.status).toBe(200)
+    expect(await invalidCalendar.text()).toContain('data-url="/?date=2026-02-31"')
+    expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
+
+    const brochure = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?view=brochure&page=2&bbox=0.1,0.2,0.5,0.6`
+    )
+    expect(brochure.status).toBe(200)
+    const brochureHtml = await brochure.text()
+    expect(brochureHtml).toContain(
+      `data-url="/campaigns/${campaignId}?view=brochure&page=2&bbox=0.1%2C0.2%2C0.5%2C0.6"`
+    )
+    expect(readStubSsrState(brochureHtml).queries[1]?.queryKey).toEqual([
+      'public',
+      'campaign',
+      campaignId,
+      { regionId: null, asOf: null },
+    ])
+
+    const invalidSearch = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?view=wat&page=0&bbox=bad`
+    )
+    expect(invalidSearch.status).toBe(200)
+    expect(await invalidSearch.text()).toContain(`data-url="/campaigns/${campaignId}"`)
   })
 
   test('localises SSR metadata, canonical, hreflang and og:url for id and en, including invalid-id 404', async () => {
@@ -1405,6 +1715,135 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const watchlistEn = await app.request('http://rumaq.test/watchlist?lang=en')
     expect(watchlistEn.status).toBe(200)
     expect(await watchlistEn.text()).toContain('<html lang="en">')
+  })
+
+  test('real built SSR HTML inline React scripts carry the response CSP nonce (#1116)', async () => {
+    if (!hasWebDist(REAL_WEB_DIST)) {
+      return
+    }
+    const campaignId = newId()
+    const productId = newId()
+    const sampleOffer: PublicOffer = {
+      offerId: newId(),
+      offerVersionId: newId(),
+      publishedByBatchId: newId(),
+      campaignId,
+      campaignRevisionId: newId(),
+      campaignTitle: 'Katalog Mingguan',
+      storeSourceId: newId(),
+      storeName: 'Superindo',
+      retailerId: newId(),
+      retailerSlug: 'superindo',
+      retailerName: 'Superindo',
+      product: {
+        id: productId,
+        name: 'Minyak Goreng 2L',
+        brand: 'Sania',
+        sizeLabel: '2 L',
+        packLabel: 'Pouch',
+        variant: null,
+        categorySlug: null,
+        image: null,
+      },
+      validFrom: '2026-12-01',
+      validUntil: '2026-12-10',
+      validUntilInclusive: '2026-12-09',
+      memberRequired: true,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+      referenceBasis: null,
+      referenceAmount: null,
+      pwpMinSpendIdr: null,
+      prices: [{ basis: 'member', amount: '12500' }],
+      regionIds: [newId()],
+      evidence: [],
+      decidedAt: null,
+    }
+    const app = createCspWrappedApp({
+      dist: REAL_WEB_DIST,
+      publicOrigin: 'https://rumaq.example/',
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        offers: [sampleOffer],
+        campaignId,
+        productId,
+      }),
+    })
+
+    const ssrCases = [
+      { path: '/', status: 200 },
+      { path: '/?date=2026-12-26', status: 200 },
+      { path: '/campaigns', status: 200 },
+      { path: `/campaigns/${campaignId}`, status: 200 },
+      { path: `/products/${productId}`, status: 200 },
+      { path: '/campaigns/not-a-uuid-probe', status: 404 },
+    ] as const
+
+    for (const testCase of ssrCases) {
+      const res = await app.request(`http://rumaq.test${testCase.path}`)
+      const html = await res.text()
+      expect(res.status, testCase.path).toBe(testCase.status)
+      const nonce = expectStrictCsp(res.headers.get('content-security-policy'), {
+        expectNonce: true,
+        path: testCase.path,
+      })
+      // Normal pages render directly in the shell (no deferred S:0/B:0).
+      expect(html, testCase.path).not.toContain('id="S:0"')
+      expect(html, testCase.path).not.toContain('<template id="B:0">')
+      const scriptNonces = executableInlineScriptNonces(html)
+      expect(
+        scriptNonces.every((scriptNonce) => scriptNonce === nonce),
+        testCase.path
+      ).toBe(true)
+      if (testCase.path === '/') {
+        expect(html).toContain('data-testid="home-hero-count"')
+        expect(html).toContain('promo terverifikasi')
+      } else if (testCase.path === `/campaigns/${campaignId}`) {
+        expect(html).toContain('Katalog Mingguan')
+      } else if (testCase.path === `/products/${productId}`) {
+        expect(html).toContain('Minyak Goreng 2L')
+      }
+    }
+
+    // A page large enough to exceed the shell chunk still streams its Suspense
+    // boundary; every inline Fizz script then carries the response nonce.
+    const streamingApp = createCspWrappedApp({
+      dist: REAL_WEB_DIST,
+      publicOrigin: 'https://rumaq.example/',
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        offers: [
+          {
+            ...sampleOffer,
+            product: { ...sampleOffer.product, name: 'S'.repeat(1_100_000) },
+          },
+        ],
+        campaignId,
+        productId,
+      }),
+    })
+    const streamingRes = await streamingApp.request('http://rumaq.test/')
+    expect(streamingRes.status).toBe(200)
+    const streamingHtml = await streamingRes.text()
+    expect(streamingHtml).toContain('$RC("B:0","S:0")')
+    const streamingNonce = expectStrictCsp(streamingRes.headers.get('content-security-policy'), {
+      expectNonce: true,
+      path: 'streaming /',
+    })
+    const streamingNonces = executableInlineScriptNonces(streamingHtml)
+    expect(streamingNonces.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(streamingNonces)).toEqual(new Set([streamingNonce as string]))
+
+    for (const staticPath of ['/privacy', '/credits', '/promos', '/watchlist']) {
+      const res = await app.request(`http://rumaq.test${staticPath}`)
+      expect(res.status, staticPath).toBe(200)
+      expectStrictCsp(res.headers.get('content-security-policy'), {
+        expectNonce: false,
+        path: staticPath,
+      })
+      expect(executableInlineScriptNonces(await res.text()), staticPath).toEqual([])
+    }
   })
 
   test('buildWebApiApp sets CSP, HSTS, X-Frame-Options, and threads publicOrigin to SSR HTML', async () => {

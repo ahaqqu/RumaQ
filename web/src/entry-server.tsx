@@ -117,6 +117,22 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     // Rendering the app subtree into a hand-written <div id="root"> leaves
     // those links inside #root, where the client tree has no matching node and
     // hydration fails (#1034). Head text and attributes are escaped by React.
+    // React Fizz stamps this nonce on every inline script it emits (the shell
+    // time marker, $RV helper runtime and $RC reveal calls for suspended
+    // content); the server echoes the same value in the CSP header (#1116).
+    //
+    // The response is buffered (`await stream.allReady`) before it is returned,
+    // so React's network-sized progressive boundaries buy nothing here. At the
+    // 12.8 KB default, large routes defer their entire <main> into a hidden S:0
+    // segment that stays empty until a reveal script runs on the next animation
+    // frame (and never renders without JS). Raising the threshold keeps normal
+    // pages in the shell for SSR content at DOMContentLoaded; only pages bigger
+    // than it stream, and those inline Fizz scripts still carry the nonce.
+    const PROGRESSIVE_CHUNK_SIZE = 1_000_000
+    const streamOptions = {
+      nonce: input.cspNonce,
+      progressiveChunkSize: PROGRESSIVE_CHUNK_SIZE,
+    }
     const stream = await renderToReadableStream(
       <html lang={locale}>
         <head>
@@ -165,7 +181,8 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
           />
           {entry ? <script type="module" src={normalizeAssetHref(entry.file)} /> : null}
         </body>
-      </html>
+      </html>,
+      streamOptions
     )
     await stream.allReady
     const html = await new Response(stream).text()

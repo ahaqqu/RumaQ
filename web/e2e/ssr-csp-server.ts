@@ -1,0 +1,205 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { webRoutes, type WebSsrLoaders } from '../../server/src/modules/public/web'
+import { createBaseApp, serveHttp } from '../../server/src/platform/http'
+import { noopLogger } from '../../server/src/platform/log'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+
+// Hermetic SSR server for the CSP/streaming regression (#1116). It mounts the
+// production webRoutes under createBaseApp so responses carry the real
+// Content-Security-Policy builder and per-response SSR nonce, while fixture
+// loaders and fixture API routes keep the run free of PostgreSQL/network
+// dependencies. The preview server in preview-server.ts stays a static
+// CSR/precache harness.
+const WEB_ROOT = resolve(import.meta.dirname, '..')
+const WEB_DIST = resolve(WEB_ROOT, 'dist')
+const PORT = Number(process.env.RUMAQ_SSR_CSP_PORT ?? '0')
+
+if (!existsSync(resolve(WEB_DIST, 'ssr', 'entry-server.js'))) {
+  throw new Error(
+    'web/dist/ssr/entry-server.js missing; run bun run build before starting the SSR CSP server'
+  )
+}
+
+// A valid UUID that only this harness serves. Its campaign detail is large
+// enough (>1 MB) to force React Fizz to defer the route boundary into hidden
+// S:0 and emit its inline $RC reveal script, so the browser regression can
+// prove that the per-response nonce actually lets React's streaming bootstrap
+// execute under the production CSP.
+export const STREAMING_CAMPAIGN_ID = '01930000-0000-7000-8000-000000000499'
+const STREAMING_OFFER_NAME = 'S'.repeat(1_100_000)
+
+const fixture = getCatalogFixture('one')
+const meta = fixture.meta
+const home = fixture.homeByRegion[FIXTURE_REGION_JKT_ID]
+const offers = fixture.offersByRegion[FIXTURE_REGION_JKT_ID]
+const baseCampaignDetail = fixture.campaignDetail
+const productDetail = fixture.productDetail
+const campaignId = baseCampaignDetail.campaign.campaignId
+const productId = productDetail.product.id
+
+if (baseCampaignDetail.pages.length === 0 || baseCampaignDetail.offers.length === 0) {
+  throw new Error('fixture campaignDetail needs at least one page and one offer')
+}
+
+const page1 = baseCampaignDetail.pages[0]!
+const primaryOffer = baseCampaignDetail.offers[0]!
+const page2 = {
+  ...page1,
+  pageId: '01930000-0000-7000-8000-000000009102',
+  pageNo: 2,
+  sha256Hex: 'b'.repeat(64),
+}
+const page2Offer = {
+  ...primaryOffer,
+  offerId: '01930000-0000-7000-8000-000000001102',
+  offerVersionId: '01930000-0000-7000-8000-000000001102',
+  evidence: primaryOffer.evidence.map((entry) => ({ ...entry, sha256Hex: page2.sha256Hex })),
+}
+const campaignDetail = {
+  ...baseCampaignDetail,
+  campaign: {
+    ...baseCampaignDetail.campaign,
+    pageCount: 2,
+    verifiedOfferCount: 2,
+  },
+  pages: [page1, page2],
+  offers: [primaryOffer, page2Offer],
+}
+// Keep the campaign list summary consistent with the augmented fixture detail.
+const campaigns = {
+  ...fixture.campaigns,
+  items: fixture.campaigns.items.map((item) =>
+    item.campaignId === campaignId ? campaignDetail.campaign : item
+  ),
+}
+const streamingCampaignDetail = {
+  ...campaignDetail,
+  campaign: {
+    ...campaignDetail.campaign,
+    campaignId: STREAMING_CAMPAIGN_ID,
+    campaignRevisionId: STREAMING_CAMPAIGN_ID,
+    title: 'Katalog Streaming Uji CSP',
+    pageCount: 1,
+    verifiedOfferCount: 1,
+  },
+  pages: [page1],
+  offers: [
+    {
+      ...primaryOffer,
+      offerId: '01930000-0000-7000-8000-000000001199',
+      offerVersionId: '01930000-0000-7000-8000-000000001199',
+      campaignId: STREAMING_CAMPAIGN_ID,
+      product: {
+        ...primaryOffer.product,
+        name: STREAMING_OFFER_NAME,
+      },
+    },
+  ],
+}
+
+// Keep the SSR TTL positive for the run so repeated navigations do not trip
+// the WIB-midnight zero-second must-revalidate path.
+function nextTransitionAt(): string {
+  return new Date(Date.now() + 60_000).toISOString()
+}
+
+function envelope<T>(data: T, etag: string) {
+  return { data, etag, nextTransitionAt: nextTransitionAt() }
+}
+
+function campaignDetailFor(id: string) {
+  if (id === STREAMING_CAMPAIGN_ID) return streamingCampaignDetail
+  if (id === campaignId) return campaignDetail
+  return null
+}
+
+const loaders: WebSsrLoaders = {
+  getMeta: async () => envelope(meta, 'W/"fixture-meta"'),
+  getHome: async ({ regionId, asOf }) =>
+    envelope(
+      asOf && asOf !== home.scope.asOf ? { ...home, scope: { ...home.scope, asOf } } : home,
+      `W/"fixture-home-${regionId ?? 'all'}-${asOf ?? 'default'}"`
+    ),
+  queryCampaigns: async ({ regionId }) =>
+    envelope(campaigns, `W/"fixture-campaigns-${regionId ?? 'all'}"`),
+  getCampaignById: async ({ campaignId: requestedId }) => {
+    const detail = campaignDetailFor(requestedId)
+    return detail ? envelope(detail, `W/"fixture-campaign-${requestedId}"`) : null
+  },
+  getProductById: async ({ productId: requestedId }) =>
+    requestedId === productId
+      ? envelope(productDetail, `W/"fixture-product-${requestedId}"`)
+      : null,
+}
+
+const app = createBaseApp({
+  log: noopLogger,
+  evidenceOrigin: 'https://cdn.rumaq.example',
+  oidcOrigin: 'https://auth.rumaq.example',
+})
+app.get('/healthz', (c) => c.json({ status: 'ok' }))
+// Fixture HTML references the demo product/brochure images that
+// VITE_ENABLE_FIXTURES compiles into client components; the production
+// webRoutes static allowlist intentionally serves no /demo assets.
+const demoRoot = resolve(WEB_DIST, 'client', 'demo')
+app.get('/demo/*', (c) => {
+  const rel = c.req.path.slice('/demo/'.length)
+  const target = resolve(demoRoot, rel)
+  if (
+    !target.startsWith(`${demoRoot}${sep}`) ||
+    !existsSync(target) ||
+    !statSync(target).isFile()
+  ) {
+    return c.text('Not Found', 404, { 'cache-control': 'no-store' })
+  }
+  return new Response(new Uint8Array(readFileSync(target)), {
+    headers: { 'cache-control': 'public, max-age=300' },
+  })
+})
+app.get('/account/*', (c) => c.json({ error: 'unauthorized', message: 'Not authenticated' }, 401))
+app.get('/api/v1/meta', (c) => c.json(meta))
+app.get('/api/v1/home', (c) => {
+  const asOf = c.req.query('asOf')
+  return c.json(
+    asOf && asOf !== home.scope.asOf ? { ...home, scope: { ...home.scope, asOf } } : home
+  )
+})
+app.get('/api/v1/offers', (c) => c.json(offers))
+app.get('/api/v1/campaigns', (c) => c.json(campaigns))
+app.get('/api/v1/campaigns/:id/pages/:pageNo/offers', (c) => {
+  const detail = campaignDetailFor(c.req.param('id'))
+  if (!detail) return c.json({ error: 'not_found' }, 404)
+  const pageNo = Number(c.req.param('pageNo'))
+  const page = detail.pages.find((entry) => entry.pageNo === pageNo) ?? detail.pages[0]!
+  const pageOffers = detail.offers.filter((offer) =>
+    offer.evidence.some((entry) => entry.sha256Hex === page.sha256Hex)
+  )
+  return c.json({
+    campaignId: detail.campaign.campaignId,
+    campaignRevisionId: detail.campaign.campaignRevisionId,
+    pageId: page.pageId,
+    pageNo: page.pageNo,
+    offers: pageOffers,
+    meta: detail.meta,
+  })
+})
+app.get('/api/v1/campaigns/:id', (c) => {
+  const detail = campaignDetailFor(c.req.param('id'))
+  return detail ? c.json(detail) : c.json({ error: 'not_found' }, 404)
+})
+app.get('/api/v1/products/:id', (c) =>
+  c.req.param('id') === productId ? c.json(productDetail) : c.json({ error: 'not_found' }, 404)
+)
+app.route(
+  '/',
+  webRoutes({
+    sql: undefined as never,
+    webDistDir: WEB_DIST,
+    log: noopLogger,
+    loaders,
+  })
+)
+
+const server = serveHttp(app, { port: PORT })
+console.log(`RumaQ SSR CSP server listening at ${server.url}`)

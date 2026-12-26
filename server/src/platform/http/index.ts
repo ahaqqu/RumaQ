@@ -127,6 +127,101 @@ export function parseOrigin(value: string | undefined): string | undefined {
   }
 }
 
+const CSP_NONCE_CONTEXT_KEY = 'cspNonce'
+const CSP_NONCE_PATTERN = /^[A-Za-z0-9+/=_-]+$/
+
+function base64url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
+// Fresh, unpredictable per-response script nonce for SSR HTML (#1116). Web
+// Crypto keeps this identical on Bun and Workers; 128 bits makes guessing
+// infeasible.
+export function generateCspNonce(byteLength = 16): string {
+  const bytes = new Uint8Array(byteLength)
+  crypto.getRandomValues(bytes)
+  return base64url(bytes)
+}
+
+export interface ContentSecurityPolicyOptions {
+  evidenceOrigin?: string
+  oidcOrigin?: string
+  scriptNonce?: string
+}
+
+// One builder for every response CSP (#1116): createBaseApp serves static
+// responses from it and SSR routes obtain their nonce from the same context
+// key, so the header and the nonce embedded in React's inline Fizz scripts
+// cannot drift. script-src stays free of 'unsafe-inline'.
+export function buildContentSecurityPolicy({
+  evidenceOrigin,
+  oidcOrigin,
+  scriptNonce,
+}: ContentSecurityPolicyOptions = {}): string {
+  if (scriptNonce !== undefined && !CSP_NONCE_PATTERN.test(scriptNonce)) {
+    throw new Error('Invalid CSP script nonce')
+  }
+  const parsedEvidenceOrigin = parseOrigin(evidenceOrigin)
+  const parsedOidcOrigin = parseOrigin(oidcOrigin)
+  const scriptSrc = [
+    "'self'",
+    // Cloudflare Web Analytics (#1036): the edge-injected beacon script
+    // loads from static.cloudflareinsights.com and reports to the
+    // same-origin /cdn-cgi/rum (covered by 'self'); manual embedding and
+    // the beacon's fallback report to cloudflareinsights.com/cdn-cgi/rum.
+    'https://static.cloudflareinsights.com',
+    ...(scriptNonce !== undefined ? [`'nonce-${scriptNonce}'`] : []),
+  ]
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc.join(' ')}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob:${parsedEvidenceOrigin ? ` ${parsedEvidenceOrigin}` : ''}`,
+    "font-src 'self' data:",
+    "connect-src 'self' https://cloudflareinsights.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    `form-action 'self'${parsedOidcOrigin ? ` ${parsedOidcOrigin}` : ''}`,
+    "frame-ancestors 'none'",
+  ].join('; ')
+}
+
+export function readCspNonce(c: Context): string | undefined {
+  return c.get(CSP_NONCE_CONTEXT_KEY) as string | undefined
+}
+
+// Allocate (or reuse) the per-response nonce an SSR renderer embeds in its
+// inline Fizz reveal scripts. contentSecurityPolicy() reads it after next().
+export function allocateCspNonce(c: Context): string {
+  const existing = readCspNonce(c)
+  if (existing !== undefined) {
+    return existing
+  }
+  const nonce = generateCspNonce()
+  c.set(CSP_NONCE_CONTEXT_KEY, nonce)
+  return nonce
+}
+
+export function contentSecurityPolicy(
+  options: Pick<ContentSecurityPolicyOptions, 'evidenceOrigin' | 'oidcOrigin'> = {}
+): MiddlewareHandler {
+  return async (c, next) => {
+    await next()
+    // A 304 reuses the cached body. Sending a freshly built policy would drop
+    // the nonce that cached HTML carries, blocking its reveal scripts on
+    // revalidation; omitting the header keeps the stored response's policy.
+    if (c.res.status === 304) {
+      return
+    }
+    c.res.headers.set(
+      'content-security-policy',
+      buildContentSecurityPolicy({ ...options, scriptNonce: readCspNonce(c) })
+    )
+  }
+}
+
 export interface CreateBaseAppOptions {
   log: Logger
   evidenceOrigin?: string
@@ -134,36 +229,16 @@ export interface CreateBaseAppOptions {
 }
 
 export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseAppOptions): Hono {
-  const parsedEvidenceOrigin = parseOrigin(evidenceOrigin)
-  const parsedOidcOrigin = parseOrigin(oidcOrigin)
   const app = new Hono()
   app.use(
     secureHeaders({
       xFrameOptions: 'DENY',
       strictTransportSecurity: 'max-age=31536000; includeSubDomains',
-      contentSecurityPolicy: {
-        defaultSrc: ["'self'"],
-        // Cloudflare Web Analytics (#1036): the edge-injected beacon script
-        // loads from static.cloudflareinsights.com and reports to the
-        // same-origin /cdn-cgi/rum (covered by 'self'); manual embedding and
-        // the beacon's fallback report to cloudflareinsights.com/cdn-cgi/rum.
-        scriptSrc: ["'self'", 'https://static.cloudflareinsights.com'],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: [
-          "'self'",
-          'data:',
-          'blob:',
-          ...(parsedEvidenceOrigin ? [parsedEvidenceOrigin] : []),
-        ],
-        fontSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'", 'https://cloudflareinsights.com'],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        formAction: ["'self'", ...(parsedOidcOrigin ? [parsedOidcOrigin] : [])],
-        frameAncestors: ["'none'"],
-      },
     })
   )
+  // CSP is built by contentSecurityPolicy rather than secureHeaders so SSR
+  // responses can carry a per-response nonce from the shared builder (#1116).
+  app.use(contentSecurityPolicy({ evidenceOrigin, oidcOrigin }))
   app.onError((error, c) => {
     // Hono's validator('json'/'form') throws HTTPException(400) for client-side
     // body errors (malformed/empty JSON, invalid Content-Type). It is not an
