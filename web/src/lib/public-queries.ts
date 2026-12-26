@@ -178,10 +178,16 @@ export interface OffersQueryParams {
   campaignId?: string
   productId?: string
   q?: string
+  categorySlugs?: readonly string[]
   memberOnly?: boolean
   sort?: OfferSort
   asOf?: string
   limit?: number
+}
+
+function normalizeCategorySlugs(slugs?: readonly string[]): string[] {
+  if (!slugs || slugs.length === 0) return []
+  return [...new Set(slugs.filter((slug) => slug.length > 0))].sort()
 }
 
 export function publicOffersQueryKey(params: OffersQueryParams = {}) {
@@ -194,6 +200,7 @@ export function publicOffersQueryKey(params: OffersQueryParams = {}) {
       campaignId: params.campaignId ?? null,
       productId: params.productId ?? null,
       q: params.q ?? null,
+      category: normalizeCategorySlugs(params.categorySlugs).join(',') || null,
       memberOnly: params.memberOnly ?? false,
       sort: params.sort ?? 'ending_soon',
       asOf: params.asOf ?? null,
@@ -203,6 +210,13 @@ export function publicOffersQueryKey(params: OffersQueryParams = {}) {
 
 function filterFixtureOffers(items: PublicOfferDto[], params: OffersQueryParams): PublicOfferDto[] {
   let result = items
+  const categorySlugs = normalizeCategorySlugs(params.categorySlugs)
+  if (categorySlugs.length > 0) {
+    const allowed = new Set(categorySlugs)
+    result = result.filter(
+      (o) => o.product.categorySlug !== null && allowed.has(o.product.categorySlug)
+    )
+  }
   if (params.storeSourceId) {
     result = result.filter((o) => o.storeSourceId === params.storeSourceId)
   }
@@ -226,6 +240,19 @@ function filterFixtureOffers(items: PublicOfferDto[], params: OffersQueryParams)
   return result
 }
 
+/** First-page category facet for fixtures: ignores the category filter, excludes null categories. */
+function fixtureCategoryCounts(items: PublicOfferDto[]): Array<{ slug: string; count: number }> {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const slug = item.product.categorySlug
+    if (slug === null) continue
+    counts.set(slug, (counts.get(slug) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([slug, count]) => ({ slug, count }))
+    .sort((a, b) => b.count - a.count || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+}
+
 export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {}) {
   return infiniteQueryOptions<
     PublicOffersDto,
@@ -246,9 +273,14 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
         const key = resolveFixtureRegion(params.regionId)
         const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
         const filtered = filterFixtureOffers(base.items, params)
+        const facetItems = filterFixtureOffers(base.items, {
+          ...params,
+          categorySlugs: undefined,
+        })
         return {
           ...base,
           items: filtered,
+          ...(pageParam === undefined ? { categoryCounts: fixtureCategoryCounts(facetItems) } : {}),
         }
       }
       return apiRequest({
@@ -260,6 +292,7 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
           campaignId: params.campaignId,
           productId: params.productId,
           q: params.q,
+          category: normalizeCategorySlugs(params.categorySlugs).join(',') || undefined,
           memberOnly: params.memberOnly ? 'true' : undefined,
           sort: params.sort,
           asOf: params.asOf,
@@ -282,9 +315,16 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
         const set = getCatalogFixture(fixture)
         const key = resolveFixtureRegion(params.regionId)
         const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
+        const facetItems = filterFixtureOffers(base.items, {
+          ...params,
+          categorySlugs: undefined,
+        })
         return {
           ...base,
           items: filterFixtureOffers(base.items, params),
+          ...(params.cursor === undefined
+            ? { categoryCounts: fixtureCategoryCounts(facetItems) }
+            : {}),
         }
       }
       return apiRequest({
@@ -296,6 +336,7 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
           campaignId: params.campaignId,
           productId: params.productId,
           q: params.q,
+          category: normalizeCategorySlugs(params.categorySlugs).join(',') || undefined,
           memberOnly: params.memberOnly ? 'true' : undefined,
           sort: params.sort,
           asOf: params.asOf,

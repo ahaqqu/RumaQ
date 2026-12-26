@@ -180,6 +180,20 @@
     "fallbackHeading": "Tidak ada \"{{query}}\". {{category}} lain yang sedang promo:",
     "suggestionsLabel": "Coba:",
     "suggestionsGroupLabel": "Saran pencarian",
+    "categories": {
+      "sembako": "Sembako",
+      "camilan": "Camilan",
+      "buah-sayur": "Buah & Sayur",
+      "daging-ikan-telur": "Daging, Ikan & Telur",
+      "susu-olah": "Susu & Olahan",
+      "makanan-beku-siap": "Makanan Beku & Siap Saji",
+      "minuman": "Minuman",
+      "bayi": "Bayi",
+      "perawatan-diri": "Kesehatan & Perawatan Diri",
+      "rumah-tangga": "Rumah Tangga",
+      "hewan": "Makanan Hewan",
+      "lainnya": "Lainnya"
+    },
     "chips": {
       "remove": "Hapus filter {{name}}",
       "clearAll": "Hapus semua"

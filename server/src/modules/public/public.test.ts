@@ -1721,4 +1721,124 @@ describePg('public offers search contract (#999)', () => {
       expect(body.items, `q=${q} must not match every offer`).toEqual([])
     }
   })
+
+  test('category validation rejects empty, uppercase, spaced, oversized, comma-malformed, and repeated values with 400 no-store', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const badValues = [
+      '',
+      'Snack',
+      encodeURIComponent('a b'),
+      'snack,',
+      ',snack',
+      'snack,,beras',
+      'a'.repeat(513),
+    ]
+    for (const raw of badValues) {
+      const res = await app.request(`http://rumaq.test/api/v1/offers?category=${raw}`)
+      expect(res.status, `category=${raw.slice(0, 20)}`).toBe(400)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      const body = (await res.json()) as { error: string; issues: unknown[] }
+      expect(body.error).toBe('bad_request')
+      expect(body.issues.length).toBeGreaterThan(0)
+    }
+    const repeated = await app.request(
+      'http://rumaq.test/api/v1/offers?category=snack&category=beras'
+    )
+    expect(repeated.status).toBe(400)
+    expect(repeated.headers.get('cache-control')).toBe('no-store')
+  })
+
+  test('category filters offers over HTTP, unknown slugs return 200 empty, categoryCounts is first-page only, and ETag rotates', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const source = await makeSource(db)
+    const products = [
+      await makeProduct(db, {
+        name: 'Beras Premium',
+        brand: 'Fixture Brand',
+        categorySlug: 'beras',
+      }),
+      await makeProduct(db, {
+        name: 'Snack Kentang',
+        brand: 'Fixture Brand',
+        categorySlug: 'snack',
+      }),
+      await makeProduct(db, {
+        name: 'Minyak Goreng',
+        brand: 'Fixture Brand',
+        categorySlug: 'minyak-goreng',
+      }),
+      await makeProduct(db, { name: 'Tanpa Kategori', brand: 'Fixture Brand', categorySlug: null }),
+    ]
+    for (const product of products) {
+      await makePublishedOffer(db, storage, {
+        storeSourceId: source.storeSourceId,
+        regionId: source.regionId,
+        productId: product.productId,
+        validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      })
+    }
+    const scope = `http://rumaq.test/api/v1/offers?storeSourceId=${source.storeSourceId}&asOf=2026-12-03`
+    const expectedCounts = [
+      { slug: 'beras', count: 1 },
+      { slug: 'minyak-goreng', count: 1 },
+      { slug: 'snack', count: 1 },
+    ]
+
+    const first = await app.request(`${scope}&category=beras,snack&limit=1`)
+    expect(first.status).toBe(200)
+    const firstBody = (await first.json()) as {
+      items: Array<{ product: { categorySlug: string | null } }>
+      pageInfo: { hasMore: boolean; nextCursor: string | null }
+      meta: { totalVerifiedInScope: number }
+      categoryCounts?: Array<{ slug: string; count: number }>
+    }
+    expect(firstBody.items).toHaveLength(1)
+    const firstCategory = firstBody.items[0]?.product.categorySlug ?? null
+    expect(firstCategory).not.toBeNull()
+    expect(['beras', 'snack']).toContain(firstCategory ?? '')
+    expect(firstBody.meta.totalVerifiedInScope).toBe(2)
+    expect(firstBody.categoryCounts).toEqual(expectedCounts)
+    expect(firstBody.pageInfo.hasMore).toBe(true)
+    expect(firstBody.pageInfo.nextCursor).not.toBeNull()
+
+    const etag = first.headers.get('etag')
+    expect(etag).toBeTruthy()
+    const notModified = await app.request(`${scope}&category=beras,snack&limit=1`, {
+      headers: { 'if-none-match': etag as string },
+    })
+    expect(notModified.status).toBe(304)
+    expect(notModified.headers.get('etag')).toBe(etag)
+
+    const reordered = await app.request(`${scope}&category=snack,beras,snack&limit=1`)
+    expect(reordered.status).toBe(200)
+    expect(reordered.headers.get('etag')).toBe(etag)
+
+    const unfiltered = await app.request(`${scope}&limit=1`)
+    expect(unfiltered.status).toBe(200)
+    expect(unfiltered.headers.get('etag')).not.toBe(etag)
+
+    const second = await app.request(
+      `${scope}&category=beras,snack&limit=1&cursor=${firstBody.pageInfo.nextCursor}`
+    )
+    expect(second.status).toBe(200)
+    const secondBody = (await second.json()) as {
+      items: unknown[]
+      categoryCounts?: unknown
+    }
+    expect(secondBody.items).toHaveLength(1)
+    expect('categoryCounts' in secondBody).toBe(false)
+
+    const unknown = await app.request(`${scope}&category=nope`)
+    expect(unknown.status).toBe(200)
+    const unknownBody = (await unknown.json()) as {
+      items: unknown[]
+      meta: { totalVerifiedInScope: number }
+      categoryCounts?: Array<{ slug: string; count: number }>
+    }
+    expect(unknownBody.items).toEqual([])
+    expect(unknownBody.meta.totalVerifiedInScope).toBe(0)
+    expect(unknownBody.categoryCounts).toEqual(expectedCounts)
+  })
 })

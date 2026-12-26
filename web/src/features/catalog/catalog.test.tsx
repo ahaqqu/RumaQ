@@ -2828,6 +2828,18 @@ describe('search relevance UI (#999)', () => {
   })
 })
 
+describe('category search param (#1082)', () => {
+  it('keeps a known category group key and drops unknown, numeric, or whitespace values', () => {
+    expect(validatePromosSearch({ category: 'sembako' }).category).toBe('sembako')
+    expect(validatePromosSearch({ category: 'lainnya' }).category).toBe('lainnya')
+    expect(validatePromosSearch({ category: 'snack' }).category).toBeUndefined()
+    expect(validatePromosSearch({ category: 123 }).category).toBeUndefined()
+    expect(validatePromosSearch({ category: ' sembako ' }).category).toBeUndefined()
+    expect(validatePromosSearch({ category: '' }).category).toBeUndefined()
+    expect(validatePromosSearch({})).toHaveProperty('category', undefined)
+  })
+})
+
 describe('numeric and non-string search params (#1080)', () => {
   afterEach(() => {
     cleanup()
