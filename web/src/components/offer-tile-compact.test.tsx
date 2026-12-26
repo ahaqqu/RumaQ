@@ -81,7 +81,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(referencePriceEl).not.toBeNull()
     expect(referencePriceEl).toHaveClass('text-xs')
     expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass(
+    expect(screen.getByText('3 hari')).toHaveClass(
       'text-xs',
       'border-line',
       'bg-surface-2',
@@ -231,7 +231,8 @@ describe('OfferTile compact card mode (#1105)', () => {
         />
       </Wrapper>
     )
-    // Illustrative packs show neither the image nor the illustrative photo badge.
+    // Compact rows stay image-less and never render the illustrative photo badge
+    // (the badge is retired from OfferTile in both card modes).
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
@@ -251,12 +252,9 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
     expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass(
-      'text-xs',
-      'bg-surface-2',
-      'text-ink-2',
-      'font-semibold'
-    )
+    const compactExpiry = screen.getByTestId('expiry-badge')
+    expect(compactExpiry).toHaveTextContent('3 hari')
+    expect(compactExpiry).toHaveClass('text-xs', 'bg-surface-2', 'text-ink-2', 'font-semibold')
     assertNoSub12pxText(container)
 
     // Explicit prop override beats the stored preference.
@@ -272,6 +270,45 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(imageTile.querySelector('svg.lucide-package')).not.toBeNull()
     expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    const imageExpiry = within(imageTile).getByTestId('expiry-badge')
+    expect(imageExpiry).toHaveTextContent('3 hari')
+    expect(within(imageTile).getAllByTestId('expiry-badge')).toHaveLength(1)
+    expect(imageExpiry.parentElement).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+  })
+
+  it('renders short English expiry copy without Sisa or days left', async () => {
+    const Wrapper = await createWrapper('en')
+    const { rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('3 days')
+    expect(screen.queryByText(/Sisa|days left/)).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('Tomorrow')
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('Today')
+    expect(screen.queryByText(/Sisa|days left|Ends today/)).not.toBeInTheDocument()
   })
 
   it('keeps muted styling and optional action absence in compact mode', async () => {

@@ -476,7 +476,7 @@ describe('WatchlistPage', () => {
     vi.setSystemTime(new Date('2026-12-03T17:30:00Z'))
     await renderWatchlist()
     await waitFor(() => {
-      expect(screen.getByText('Berakhir hari ini')).toBeInTheDocument()
+      expect(screen.getByText('Hari ini')).toBeInTheDocument()
     })
     cleanup()
 

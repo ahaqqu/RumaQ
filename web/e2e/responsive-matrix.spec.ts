@@ -840,7 +840,7 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
 
   for (const width of [320, 390] as const) {
     for (const locale of ['id', 'en'] as const) {
-      test(`Home illustrative card badge, discount pill and icon-only add button do not intersect at ${width}px (${locale}) (#1161)`, async ({
+      test(`Home image card stacks expiry under the discount pill and hides the illustrative badge at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
         const fixture = getCatalogFixture('one')
@@ -884,10 +884,19 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           name: locale === 'id' ? 'Tambah ke Belanja' : 'Add to Shopping',
         })
         await expect(addButton).toBeVisible()
-        await expect(tile.getByTestId('illustrative-photo-badge')).toBeVisible()
+        // The illustrative-photo badge is retired from OfferTile; the packshot
+        // still renders, and the expiry badge moves into the media overlay.
+        await expect(tile.getByTestId('illustrative-photo-badge')).toHaveCount(0)
+        await expect(tile.locator('img')).toHaveCount(1)
         const discountPill = tile.locator('.a1-gold-pill')
         await expect(discountPill).toHaveCount(1)
         await expect(discountPill).toBeVisible()
+        const expiryBadge = tile.getByTestId('expiry-badge')
+        await expect(expiryBadge).toBeVisible()
+        await expect(expiryBadge).toHaveCount(1)
+        await expect(expiryBadge).toHaveText(
+          locale === 'id' ? /^(\d+ hari|Besok|Hari ini)$/ : /^(\d+ days|Tomorrow|Today)$/
+        )
 
         const geometry = await page.evaluate(() => {
           const round = (value: number) => +value.toFixed(2)
@@ -907,15 +916,22 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           }
           const tileEl = document.querySelector('[data-testid="offer-tile"]')
           const button = tileEl?.querySelector('button[aria-pressed]') ?? null
-          const badge = tileEl?.querySelector('[data-testid="illustrative-photo-badge"]') ?? null
           const pill = tileEl?.querySelector('.a1-gold-pill') ?? null
-          const media = badge?.parentElement ?? null
+          const expiry = tileEl?.querySelector('[data-testid="expiry-badge"]') ?? null
+          const overlay = pill?.parentElement ?? expiry?.parentElement ?? null
+          const media = overlay?.parentElement ?? null
+          const coverImg = tileEl?.querySelector('img') ?? null
           return {
             tile: toRect(tileEl),
             media: toRect(media),
+            overlay: toRect(overlay),
+            overlayClass: overlay?.getAttribute('class') ?? null,
             addButton: toRect(button),
-            badge: toRect(badge),
+            expiry: toRect(expiry),
             discountPill: toRect(pill),
+            coverImg: toRect(coverImg),
+            illustrativeCount:
+              tileEl?.querySelectorAll('[data-testid="illustrative-photo-badge"]').length ?? -1,
             addButtonText: (button?.textContent ?? '').trim(),
             addButtonIconClass: button?.querySelector('svg')?.getAttribute('class') ?? null,
             scrollWidth: document.documentElement.scrollWidth,
@@ -925,18 +941,24 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
 
         expect(geometry.tile, 'offer tile missing').not.toBeNull()
         expect(geometry.media, 'offer media block missing').not.toBeNull()
+        expect(geometry.overlay, 'offer overlay missing').not.toBeNull()
         expect(geometry.addButton, 'add button missing').not.toBeNull()
-        expect(geometry.badge, 'illustrative badge missing').not.toBeNull()
+        expect(geometry.expiry, 'expiry badge missing').not.toBeNull()
         expect(geometry.discountPill, 'discount pill missing').not.toBeNull()
         if (
           !geometry.tile ||
           !geometry.media ||
+          !geometry.overlay ||
           !geometry.addButton ||
-          !geometry.badge ||
+          !geometry.expiry ||
           !geometry.discountPill
         ) {
           return
         }
+
+        // The illustrative badge is gone; the real image still fills the media.
+        expect(geometry.illustrativeCount).toBe(0)
+        expect(geometry.coverImg).not.toBeNull()
 
         // Icon-only 44×44 add button: 20px ShoppingBasket icon, no visible label.
         expect(geometry.addButtonText).toBe('')
@@ -946,23 +968,32 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
         expect(geometry.addButton.width).toBeGreaterThanOrEqual(43.5)
         expect(geometry.addButton.height).toBeGreaterThanOrEqual(43.5)
 
-        // Discount pill top-left, add button top-right, illustrative badge bottom-left.
+        // Discount pill top-left with the expiry stacked directly beneath it
+        // in the same top-left media overlay; add button stays top-right.
+        expect(geometry.overlayClass).toContain('absolute')
+        expect(geometry.overlayClass).toContain('left-2')
+        expect(geometry.overlayClass).toContain('top-2')
+        expect(geometry.overlayClass).toContain('flex-col')
+        expect(geometry.overlayClass).toContain('gap-1.5')
         expect(intersects(geometry.discountPill, geometry.addButton)).toBe(false)
-        expect(intersects(geometry.badge, geometry.addButton)).toBe(false)
-        expect(intersects(geometry.badge, geometry.discountPill)).toBe(false)
+        expect(intersects(geometry.expiry, geometry.addButton)).toBe(false)
+        expect(intersects(geometry.expiry, geometry.discountPill)).toBe(false)
         expect(Math.abs(geometry.discountPill.top - geometry.addButton.top)).toBeLessThanOrEqual(2)
         expect(geometry.discountPill.left).toBeLessThan(geometry.addButton.left)
-        expect(geometry.badge.left).toBeLessThan(geometry.addButton.left)
-        expect(geometry.badge.top).toBeGreaterThan(geometry.discountPill.bottom)
+        expect(Math.abs(geometry.expiry.left - geometry.discountPill.left)).toBeLessThanOrEqual(1)
+        const stackGap = geometry.expiry.top - geometry.discountPill.bottom
+        expect(stackGap).toBeGreaterThanOrEqual(5)
+        expect(stackGap).toBeLessThanOrEqual(7)
+        expect(geometry.expiry.right).toBeLessThan(geometry.addButton.left)
 
-        // All three overlays stay inside the card media block.
-        for (const overlay of [geometry.addButton, geometry.badge, geometry.discountPill]) {
+        // All overlays stay inside the card media block.
+        for (const overlay of [geometry.addButton, geometry.expiry, geometry.discountPill]) {
           expect(overlay.left).toBeGreaterThanOrEqual(geometry.tile.left)
           expect(overlay.right).toBeLessThanOrEqual(geometry.tile.right)
           expect(overlay.top).toBeGreaterThanOrEqual(geometry.tile.top)
           expect(overlay.bottom).toBeLessThanOrEqual(geometry.tile.bottom)
         }
-        expect(geometry.badge.bottom).toBeLessThanOrEqual(geometry.media.bottom)
+        expect(geometry.expiry.bottom).toBeLessThanOrEqual(geometry.media.bottom)
         expect(geometry.discountPill.bottom).toBeLessThanOrEqual(geometry.media.bottom)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
@@ -971,7 +1002,7 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
 
   for (const width of [320, 390] as const) {
     for (const locale of ['id', 'en'] as const) {
-      test(`Home A1 brochure card hides current status and right-aligns item/page/expiry chips at ${width}px (${locale}) (#1161)`, async ({
+      test(`Home A1 brochure card puts item/page/expiry under the title left-aligned and frames cover/detail in espresso+gold at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 })
@@ -991,33 +1022,68 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
 
         const geometry = await card.evaluate((el, lang) => {
           const round = (value: number) => +value.toFixed(2)
-          const toRect = (rect: DOMRect) => ({
-            left: round(rect.left),
-            right: round(rect.right),
-            top: round(rect.top),
-            bottom: round(rect.bottom),
-            width: round(rect.width),
-            height: round(rect.height),
-          })
+          const toRect = (el: Element | null) => {
+            if (!el) {
+              return null
+            }
+            const rect = el.getBoundingClientRect()
+            return {
+              left: round(rect.left),
+              right: round(rect.right),
+              top: round(rect.top),
+              bottom: round(rect.bottom),
+              width: round(rect.width),
+              height: round(rect.height),
+            }
+          }
           const itemRe = lang === 'id' ? /^\d+ produk$/ : /^\d+ products?$/
           const pageRe = lang === 'id' ? /^\d+ halaman$/ : /^\d+ pages?$/
           const expiryRe =
-            lang === 'id'
-              ? /^(Sisa \d+ hari|Besok|Berakhir hari ini)$/
-              : /^(Ends today|Tomorrow|\d+ days? left)$/
+            lang === 'id' ? /^(\d+ hari|Besok|Hari ini)$/ : /^(\d+ days|Tomorrow|Today)$/
+          const detailText = lang === 'id' ? 'Lihat detail & brosur' : 'View details & brochure'
           const spans = Array.from(el.querySelectorAll('span'))
-          const item = spans.find((span) => itemRe.test((span.textContent ?? '').trim()))
-          const pageCount = spans.find((span) => pageRe.test((span.textContent ?? '').trim()))
-          const expiry = spans.find((span) => expiryRe.test((span.textContent ?? '').trim()))
+          const item = spans.find((span) => itemRe.test((span.textContent ?? '').trim())) ?? null
+          const pageCount =
+            spans.find((span) => pageRe.test((span.textContent ?? '').trim())) ?? null
+          const expiry =
+            spans.find((span) => expiryRe.test((span.textContent ?? '').trim())) ?? null
           const row = item?.parentElement ?? null
+          const rightColumn = row?.parentElement ?? null
+          const titleBlock = rightColumn?.firstElementChild ?? null
+          const title = titleBlock?.querySelector('h3') ?? null
+          const meta = titleBlock?.querySelector('p') ?? null
+          const cover = rightColumn?.parentElement?.firstElementChild ?? null
+          const coverImg = cover?.querySelector('img') ?? null
+          const footer = el.lastElementChild ?? null
+          const footerRow = footer?.firstElementChild ?? null
+          const store =
+            Array.from(footer?.querySelectorAll('span') ?? []).find((span) =>
+              (span.getAttribute('class') ?? '').includes('rounded-full')
+            ) ?? null
+          const detail =
+            spans.find(
+              (span) => (span.textContent ?? '').trim() === detailText && span.querySelector('svg')
+            ) ?? null
+          const coverStyle = cover ? getComputedStyle(cover) : null
+          const coverImgStyle = coverImg ? getComputedStyle(coverImg) : null
+          const detailStyle = detail ? getComputedStyle(detail) : null
           return {
-            card: toRect(el.getBoundingClientRect()),
-            row: row ? toRect(row.getBoundingClientRect()) : null,
+            card: toRect(el),
+            cover: toRect(cover),
+            coverImg: toRect(coverImg),
+            coverBg: coverStyle?.backgroundColor ?? null,
+            coverBorderColor: coverStyle?.borderTopColor ?? null,
+            coverBorderWidth: coverStyle?.borderTopWidth ?? null,
+            coverImgRadius: coverImgStyle?.borderRadius ?? null,
+            title: toRect(title),
+            meta: toRect(meta),
+            rightColumn: toRect(rightColumn),
+            row: toRect(row),
             rowClass: row?.getAttribute('class') ?? null,
             rowJustify: row ? getComputedStyle(row).justifyContent : null,
-            item: item ? toRect(item.getBoundingClientRect()) : null,
-            page: pageCount ? toRect(pageCount.getBoundingClientRect()) : null,
-            expiry: expiry ? toRect(expiry.getBoundingClientRect()) : null,
+            item: toRect(item),
+            page: toRect(pageCount),
+            expiry: toRect(expiry),
             order: row
               ? Array.from(row.children).map((child) => {
                   const text = (child.textContent ?? '').trim()
@@ -1027,23 +1093,66 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
                   return text
                 })
               : [],
+            footer: toRect(footer),
+            footerRow: toRect(footerRow),
+            store: toRect(store),
+            detail: toRect(detail),
+            detailBg: detailStyle?.backgroundColor ?? null,
+            detailColor: detailStyle?.color ?? null,
+            detailBorderColor: detailStyle?.borderTopColor ?? null,
+            detailMinHeight: detailStyle?.minHeight ?? null,
+            nestedLinks: el.querySelectorAll('a').length,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           }
         }, locale)
 
+        expect(geometry.card, 'brochure card missing').not.toBeNull()
         expect(geometry.row, 'brochure metrics row missing').not.toBeNull()
         expect(geometry.item, 'brochure item count missing').not.toBeNull()
         expect(geometry.page, 'brochure page count missing').not.toBeNull()
         expect(geometry.expiry, 'brochure expiry badge missing').not.toBeNull()
-        if (!geometry.row || !geometry.item || !geometry.page || !geometry.expiry) {
+        expect(geometry.title, 'brochure title missing').not.toBeNull()
+        expect(geometry.meta, 'brochure validity line missing').not.toBeNull()
+        expect(geometry.cover, 'brochure cover tile missing').not.toBeNull()
+        expect(geometry.detail, 'brochure detail CTA missing').not.toBeNull()
+        if (
+          !geometry.card ||
+          !geometry.row ||
+          !geometry.item ||
+          !geometry.page ||
+          !geometry.expiry ||
+          !geometry.title ||
+          !geometry.meta ||
+          !geometry.rightColumn ||
+          !geometry.cover ||
+          !geometry.coverImg ||
+          !geometry.footer ||
+          !geometry.footerRow ||
+          !geometry.store ||
+          !geometry.detail
+        ) {
           return
         }
 
+        expect(geometry.nestedLinks).toBe(0)
         expect(geometry.order).toEqual(['item', 'page', 'expiry'])
-        expect(geometry.rowClass).toContain('justify-end')
-        expect(['flex-end', 'flow-end', 'end']).toContain(geometry.rowJustify)
+        // Metrics sit left-aligned in the right text column directly under the
+        // validity line, never right-aligned in a bottom footer row.
+        expect(geometry.rowClass).toContain('flex')
+        expect(geometry.rowClass).toContain('flex-wrap')
+        expect(geometry.rowClass).toContain('items-center')
+        expect(geometry.rowClass).not.toContain('justify-end')
+        expect(['normal', 'flex-start', 'flow-start', 'start']).toContain(geometry.rowJustify)
+        expect(Math.abs(geometry.row.left - geometry.meta.left)).toBeLessThanOrEqual(1)
+        expect(geometry.row.left).toBeGreaterThanOrEqual(geometry.rightColumn.left - 1)
+        expect(geometry.row.right).toBeLessThanOrEqual(geometry.rightColumn.right + 1)
+        expect(geometry.row.top).toBeGreaterThanOrEqual(geometry.meta.bottom)
+        expect(geometry.row.top - geometry.meta.bottom).toBeLessThanOrEqual(16)
+        expect(Math.abs(geometry.item.left - geometry.row.left)).toBeLessThanOrEqual(1)
         for (const rect of [geometry.item, geometry.page, geometry.expiry]) {
+          expect(rect.left).toBeGreaterThanOrEqual(geometry.row.left - 1)
+          expect(rect.right).toBeLessThanOrEqual(geometry.row.right + 1)
           expect(rect.left).toBeGreaterThanOrEqual(geometry.card.left)
           expect(rect.right).toBeLessThanOrEqual(geometry.card.right)
           expect(rect.top).toBeGreaterThanOrEqual(geometry.card.top)
@@ -1052,8 +1161,37 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
         expect(intersects(geometry.item, geometry.page)).toBe(false)
         expect(intersects(geometry.page, geometry.expiry)).toBe(false)
         expect(intersects(geometry.item, geometry.expiry)).toBe(false)
-        // Right-aligned: the last chip ends at the row's right edge.
-        expect(Math.abs(geometry.expiry.right - geometry.row.right)).toBeLessThanOrEqual(1)
+        // Cover sits in the top-left, to the left of the text column.
+        expect(geometry.cover.right).toBeLessThanOrEqual(geometry.rightColumn.left)
+        expect(geometry.coverImg.left).toBeGreaterThan(geometry.cover.left)
+        expect(geometry.coverImg.top).toBeGreaterThan(geometry.cover.top)
+        expect(geometry.coverImg.width).toBeLessThan(geometry.cover.width)
+        expect(geometry.coverImg.height).toBeLessThan(geometry.cover.height)
+
+        // Richer A1 treatment: gold-strong card/cover border, espresso cover
+        // frame, espresso detail pill with gold text/chevron and a 44px target.
+        expect(geometry.coverBg).toBe('rgb(33, 28, 25)')
+        expect(geometry.coverBorderColor).toContain('245, 166, 23')
+        expect(geometry.coverBorderWidth).toBe('2px')
+        expect(geometry.coverImgRadius).toBe('8px')
+        expect(geometry.detailBg).toBe('rgb(33, 28, 25)')
+        expect(geometry.detailColor).toBe('rgb(245, 166, 23)')
+        expect(geometry.detailBorderColor).toContain('245, 166, 23')
+        expect(geometry.detailMinHeight).toBe('44px')
+        expect(geometry.detail.height).toBeGreaterThanOrEqual(44)
+
+        // Footer holds the store badge left and detail CTA right, below metrics.
+        expect(geometry.footer.top).toBeGreaterThanOrEqual(geometry.row.bottom)
+        expect(Math.abs(geometry.store.left - geometry.footerRow.left)).toBeLessThanOrEqual(1)
+        expect(Math.abs(geometry.detail.right - geometry.footerRow.right)).toBeLessThanOrEqual(1)
+        // Same row at wider widths; at 320px the 44px detail pill may wrap to
+        // its own right-aligned row while the store badge stays left.
+        expect(
+          geometry.store.right <= geometry.detail.left ||
+            geometry.store.bottom <= geometry.detail.top
+        ).toBe(true)
+        expect(intersects(geometry.store, geometry.detail)).toBe(false)
+        expect(geometry.detail.right).toBeLessThanOrEqual(geometry.card.right)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

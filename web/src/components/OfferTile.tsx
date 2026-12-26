@@ -164,20 +164,22 @@ function ConditionBadges({
 
 /**
  * A1 “Roast & Ember” pcard (#1161): a porcelain slab with a gold hairline and
- * gold/berry media gradient, gold discount pill top-left, illustrative badge
- * bottom-left, icon-only 44px espresso add button (gold `ShoppingBasket`; berry
- * gradient + `a1-gold-hi` `Check` when pressed), berry 22px price with small
- * `.rp` prefix, mild warm-neutral `ExpiryBadge` and ink body text. Combined
- * Brand + Product title (clamped to two lines, size/format on its own line),
- * approved reference struck through, and the store footer (retailer short name
- * + Termurah, hidden while one store is enabled). Shared with still-light
- * surfaces; dark ink on porcelain keeps it readable until waves 2-4 restyle
- * them.
+ * gold/berry media gradient, gold discount pill top-left with the short
+ * warm-neutral `ExpiryBadge` stacked directly beneath it in the media overlay
+ * (no illustrative badge; no duplicate expiry in the body), icon-only 44px
+ * espresso add button (gold `ShoppingBasket`; berry gradient + `a1-gold-hi`
+ * `Check` when pressed), berry 22px price with small `.rp` prefix and ink body
+ * text. Combined Brand + Product title (clamped to two lines, size/format on
+ * its own line), approved reference struck through, and the store footer
+ * (retailer short name + Termurah, hidden while one store is enabled). Shared
+ * with still-light surfaces; dark ink on porcelain keeps it readable until
+ * waves 2-4 restyle them.
  *
  * In the compact device view (#1105) the card becomes a dense full-width list
- * row: no image block, no illustrative badge and no overlay pill, keeping the
- * combined title, descriptor, price, condition badges, store footer and an
- * in-flow icon-only 44px add button beside the text column.
+ * row: no image block and no overlay pill, keeping the combined title,
+ * descriptor, price, condition badges (including the expiry badge under the
+ * price), store footer and an in-flow icon-only 44px add button beside the
+ * text column.
  */
 export function OfferTile({
   offer,
@@ -200,7 +202,6 @@ export function OfferTile({
   // Never fall back to full brochure pages as product card thumbnails.
   const demoImage = getDemoProductImage(offer.product.id)
   const imageUrl = productImage?.url ?? demoImage ?? null
-  const isIllustrative = productImage?.kind === 'illustrative_placeholder'
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
   const showImage = Boolean(imageUrl) && failedImageUrl !== imageUrl
 
@@ -338,34 +339,30 @@ export function OfferTile({
           )}
         >
           {showImage && imageUrl ? (
-            <>
-              <img
-                src={imageUrl}
-                alt={formatProductTitle(offer.product)}
-                loading="lazy"
-                decoding="async"
-                onError={() => setFailedImageUrl(imageUrl)}
-                className="h-full w-full object-cover object-top"
-              />
-              {isIllustrative ? (
-                <span
-                  data-testid="illustrative-photo-badge"
-                  title={t('product.illustrativePhotoBadge')}
-                  className="absolute bottom-2 left-2 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
-                >
-                  {t('product.illustrativePhotoShort')}
-                </span>
-              ) : null}
-            </>
+            <img
+              src={imageUrl}
+              alt={formatProductTitle(offer.product)}
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailedImageUrl(imageUrl)}
+              className="h-full w-full object-cover object-top"
+            />
           ) : (
             <span className="grid h-full w-full place-items-center text-ink-3">
               <Package className="h-8 w-8" aria-hidden="true" />
             </span>
           )}
-          {discount ? (
-            <span className="a1-gold-pill tabular-nums absolute left-2 top-2 z-[2] inline-flex items-center rounded-[9px] bg-gold-soft px-2 py-[3px] text-xs font-extrabold leading-[1.25] tracking-[0.01em]">
-              -{discount}%
-            </span>
+          {discount || daysLeft !== null ? (
+            <div className="absolute left-2 top-2 z-[2] flex flex-col items-start gap-1.5">
+              {discount ? (
+                <span className="a1-gold-pill tabular-nums inline-flex items-center rounded-[9px] bg-gold-soft px-2 py-[3px] text-xs font-extrabold leading-[1.25] tracking-[0.01em]">
+                  -{discount}%
+                </span>
+              ) : null}
+              {daysLeft !== null ? (
+                <ExpiryBadge daysLeft={daysLeft} className="shadow-[var(--a1-shadow-add)]" />
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -397,7 +394,7 @@ export function OfferTile({
             showMemberTag={showMemberTag}
             watchKeyword={matchedKeyword}
             discount={null}
-            daysLeft={daysLeft}
+            daysLeft={null}
             conditionLabel={conditionLabel}
             isMemberCondition={isMemberCondition}
             className="mt-[7px]"

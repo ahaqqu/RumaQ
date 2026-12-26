@@ -74,7 +74,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders the shared expiry badge on Home tiles without bare units (#1009 C1)', async () => {
     await renderCatalogRoute('/?fixture=one')
-    expect((await screen.findAllByText('Sisa 3 hari')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('3 hari')).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
   })
 
@@ -1310,9 +1310,10 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
-    const watchChip = watchHeading.previousElementSibling as HTMLElement
-    expect(watchChip).toHaveAttribute('aria-hidden', 'true')
-    expect(watchChip.querySelector('svg')).toHaveClass('lucide-heart')
+    const watchIcon = watchHeading.previousElementSibling as SVGElement
+    expect(watchIcon.tagName.toLowerCase()).toBe('svg')
+    expect(watchIcon).toHaveAttribute('aria-hidden', 'true')
+    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-gold')
     const watchSection = watchHeading.closest('section') as HTMLElement
     await waitFor(() => {
       expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
@@ -2686,7 +2687,7 @@ describe('compact Home hero (#996)', () => {
     expect(within(hero).queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
-  it('marks each Home section heading with a decorative gold icon chip instead of a section number (#1161)', async () => {
+  it('marks each Home section heading with a larger decorative gold icon directly beside the title without a chip box (#1161)', async () => {
     await renderCatalogRoute('/?fixture=partial-total')
 
     for (const [title, iconClass] of [
@@ -2695,10 +2696,17 @@ describe('compact Home hero (#996)', () => {
       ['Brosur Aktif', 'lucide-book-open'],
     ] as const) {
       const heading = await screen.findByRole('heading', { name: title })
-      const chip = heading.previousElementSibling as HTMLElement
-      expect(chip).toHaveAttribute('aria-hidden', 'true')
-      expect(chip.querySelector('svg')).toHaveClass(iconClass)
-      expect(chip).toHaveTextContent('')
+      const icon = heading.previousElementSibling as SVGElement
+      expect(icon.tagName.toLowerCase()).toBe('svg')
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+      expect(icon).toHaveClass(iconClass, 'h-5', 'w-5', 'text-gold')
+      expect(icon.textContent).toBe('')
+      // No bordered chip wrapper: the icon is a direct sibling of the h2 in the
+      // heading row, with no chip border/background box.
+      expect(icon.parentElement).toBe(heading.parentElement)
+      expect(icon.parentElement).toHaveClass('flex', 'items-center', 'gap-2')
+      expect(icon).not.toHaveClass('border')
+      expect(icon.parentElement).not.toHaveClass('border')
     }
   })
 
@@ -2942,8 +2950,10 @@ describe('compact Home hero (#996)', () => {
     expect(within(cta).getByText('Favorit (2)')).toHaveClass('whitespace-nowrap')
 
     const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
-    const watchChip = watchHeading.previousElementSibling as HTMLElement
-    expect(watchChip.querySelector('svg')).toHaveClass('lucide-heart')
+    const watchIcon = watchHeading.previousElementSibling as SVGElement
+    expect(watchIcon.tagName.toLowerCase()).toBe('svg')
+    expect(watchIcon).toHaveAttribute('aria-hidden', 'true')
+    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-gold')
     expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
 
     cleanup()

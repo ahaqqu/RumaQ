@@ -125,14 +125,9 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-2.5 flex min-h-[44px] items-center gap-2">
-      {/* A1 gold section icon chip: decorative; the heading keeps the
-          accessible name. */}
-      <span
-        aria-hidden="true"
-        className="inline-flex shrink-0 items-center justify-center rounded-[9px] border border-a1-gold-line-mid bg-a1-gold-wash-14 px-[7px] py-[3px] text-gold"
-      >
-        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      </span>
+      {/* A1 gold section icon: decorative, larger directly beside the title
+          with no bordered chip box; the heading keeps the accessible name. */}
+      <Icon className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
       <h2
         id={id}
         className="mr-auto min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"
@@ -342,7 +337,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const topDiscount = homeQuery.data?.topDiscount ?? []
 
   // Section order: Favorit (CSR, when watch items exist) → Diskon terbesar →
-  // Baru Diverifikasi → Brosur Aktif; each heading's gold icon chip marks its
+  // Baru Diverifikasi → Brosur Aktif; each heading's larger gold icon marks its
   // section (decorative).
 
   return (

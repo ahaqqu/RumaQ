@@ -27,6 +27,7 @@ interface CampaignToneClasses {
   card: string
   cardMuted: string
   cover: string
+  coverImage: string
   coverFallback: string
   coverIcon: string
   showCurrentStatus: boolean
@@ -35,7 +36,6 @@ interface CampaignToneClasses {
   meta: string
   metaIcon: string
   divider: string
-  metricsRow: string
   itemCount: string
   pageCount: string
   detail: string
@@ -47,6 +47,7 @@ const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
     card: 'border border-line-2 bg-surface transition-colors hover:border-line-control',
     cardMuted: 'bg-surface-2/60',
     cover: 'bg-surface-2',
+    coverImage: '',
     coverFallback: 'text-ink-3',
     coverIcon: 'text-ink-3',
     showCurrentStatus: true,
@@ -55,36 +56,41 @@ const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
     meta: 'text-ink-3',
     metaIcon: 'text-ink-3',
     divider: 'border-line',
-    metricsRow: '',
     itemCount: 'bg-surface-2 text-ink-2',
     pageCount: 'text-ink-3',
-    detail: 'text-berry-deep',
+    detail: 'min-h-[44px] text-berry-deep',
     storeBadgeTone: 'default',
   },
   a1: {
-    card: 'a1-brochure text-ink',
+    card: 'a1-brochure relative overflow-hidden border-a1-gold-line-strong text-ink before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-[2px] before:rounded-b-full before:bg-gold',
     cardMuted: '',
-    cover: 'border border-line bg-surface-2',
-    coverFallback: 'text-ink-3',
-    coverIcon: 'text-gold-ink',
+    cover: 'border-2 border-a1-gold-line-strong bg-a1-espresso p-1 shadow-[var(--a1-shadow-add)]',
+    coverImage: 'rounded-[8px]',
+    coverFallback: 'text-a1-cream-2',
+    coverIcon: 'text-gold',
     showCurrentStatus: false,
     statusEnded: 'bg-surface-2 text-ink-2',
-    title: 'text-ink group-hover:text-berry-deep',
-    meta: 'text-ink-2',
+    title: 'text-ink group-hover:text-gold-ink',
+    meta: 'font-semibold text-gold-ink',
     metaIcon: 'text-gold-ink',
-    divider: 'border-line',
-    metricsRow: 'justify-end',
-    itemCount: 'bg-gold-soft text-gold-ink',
-    pageCount: 'text-ink-3',
-    detail: 'text-berry-deep',
+    divider: 'border-a1-gold-line-mid',
+    itemCount:
+      'border border-a1-gold-line-mid bg-gold-soft text-gold-ink shadow-[var(--a1-shadow-gold-pill)]',
+    pageCount:
+      'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums',
+    detail:
+      'min-h-[44px] rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 font-extrabold text-gold shadow-[var(--a1-shadow-add)] transition-colors group-hover:border-gold group-hover:text-a1-gold-hi',
     storeBadgeTone: 'a1',
   },
 }
 
 /**
  * Shared full-width brochure card used by Home "Brosur Aktif" and /campaigns.
- * One anatomy on both surfaces: cover, status pill, title, validity window,
- * verified offer count, page count, expiry badge, store badge and detail link.
+ * One anatomy on both surfaces: cover, status pill, title, validity window and
+ * left-aligned metric chips (verified offer count, page count, expiry) under
+ * the title in the right text column; the footer holds the store badge left
+ * and the detail CTA right. The A1 tone frames the cover and detail CTA in
+ * espresso + gold over the porcelain card (#1161).
  */
 export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardProps) {
   const { i18n, t } = useTranslation()
@@ -158,7 +164,7 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
               loading="lazy"
               decoding="async"
               onError={() => setFailedCoverUrl(coverUrl)}
-              className="h-full w-full object-cover"
+              className={cn('h-full w-full object-cover', classes.coverImage)}
             />
           ) : (
             <div
@@ -173,42 +179,50 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
           )}
         </div>
 
-        <div className="min-w-0 flex-1 space-y-1.5">
-          {statusPill ? (
-            <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
-          ) : null}
-          <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', classes.title)}>
-            {campaign.title}
-          </h3>
-          {campaign.validFrom && campaign.validUntilInclusive ? (
-            <p className={cn('flex items-center gap-1.5 text-xs font-medium', classes.meta)}>
-              <Calendar
-                className={cn('h-3.5 w-3.5 shrink-0', classes.metaIcon)}
-                aria-hidden="true"
+        <div className="min-w-0 flex-1">
+          <div className="space-y-1.5">
+            {statusPill ? (
+              <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
+            ) : null}
+            <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', classes.title)}>
+              {campaign.title}
+            </h3>
+            {campaign.validFrom && campaign.validUntilInclusive ? (
+              <p className={cn('flex items-center gap-1.5 text-xs font-medium', classes.meta)}>
+                <Calendar
+                  className={cn('h-3.5 w-3.5 shrink-0', classes.metaIcon)}
+                  aria-hidden="true"
+                />
+                <span>
+                  {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
+                </span>
+              </p>
+            ) : null}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span
+              className={cn(
+                'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
+                classes.itemCount
+              )}
+            >
+              {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
+            </span>
+            <span className={cn('text-xs font-semibold', classes.pageCount)}>
+              {t('campaigns.pageCount', { count: campaign.pageCount })}
+            </span>
+            {daysLeft !== null ? (
+              <ExpiryBadge
+                daysLeft={daysLeft}
+                tone={tone === 'a1' ? 'gold' : 'default'}
+                className={tone === 'a1' ? 'shadow-[var(--a1-shadow-gold-pill)]' : undefined}
               />
-              <span>
-                {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
-              </span>
-            </p>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
 
-      <div className={cn('mt-4 space-y-3 border-t pt-3 text-xs', classes.divider)}>
-        <div className={cn('flex flex-wrap items-center gap-1.5', classes.metricsRow)}>
-          <span
-            className={cn(
-              'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
-              classes.itemCount
-            )}
-          >
-            {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
-          </span>
-          <span className={cn('text-xs font-semibold', classes.pageCount)}>
-            {t('campaigns.pageCount', { count: campaign.pageCount })}
-          </span>
-          {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
-        </div>
+      <div className={cn('mt-4 border-t pt-3 text-xs', classes.divider)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StoreBadge
             retailerSlug={campaign.retailerSlug}
@@ -216,9 +230,9 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
             label={campaign.retailerName}
             tone={classes.storeBadgeTone}
           />
-          <span className={cn('inline-flex items-center gap-1 font-bold', classes.detail)}>
+          <span className={cn('ml-auto inline-flex items-center gap-1 font-bold', classes.detail)}>
             <span>{copy.campaignsViewDetail}</span>
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </span>
         </div>
       </div>

@@ -1212,7 +1212,7 @@ describe('shared UI primitives', () => {
     }
   })
 
-  it('OfferTile renders product.image, shows illustrative disclaimer, and never falls back to brochure evidence', async () => {
+  it('OfferTile renders product.image, omits the illustrative badge, and never falls back to brochure evidence', async () => {
     const Wrapper = await createRouterWrapper()
 
     const { rerender } = render(
@@ -1229,7 +1229,8 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
       </Wrapper>
     )
-    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+    expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
 
     // Product with image: null (and no demo packshot) falls back to the Package icon,
     // never to the brochure evidence URL on offer.evidence.
@@ -1473,7 +1474,8 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_LONG} asOf="2026-12-01" />
       </Wrapper>
     )
-    const expiryBadge = screen.getByText('Sisa 3 hari')
+    const expiryBadge = screen.getByTestId('expiry-badge')
+    expect(expiryBadge).toHaveTextContent('3 hari')
     expect(expiryBadge).toHaveClass(
       'text-xs',
       'border-line',
@@ -1482,6 +1484,22 @@ describe('shared UI primitives', () => {
       'text-ink-2'
     )
     expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
+    // Image cards stack the short expiry directly under the gold discount pill
+    // in the media overlay, never repeating it in the body badge row.
+    const overlay = expiryBadge.parentElement as HTMLElement
+    expect(overlay).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+    expect(within(overlay).getByText(/^-\d+%$/)).toBeInTheDocument()
+    expect(within(overlay).getByTestId('expiry-badge')).toBe(expiryBadge)
+    expect(within(screen.getByTestId('offer-tile')).getAllByTestId('expiry-badge')).toHaveLength(1)
     assertNoSub12pxText(container)
 
     // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
@@ -1515,13 +1533,15 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
 
-    // Illustrative packshot: the overlay badge and store footer both stay at the floor.
+    // Illustrative packshot: the photo still renders without the retired
+    // illustrative badge, and the store footer stays at the floor.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} enabledPublicStoreCount={2} />
       </Wrapper>
     )
-    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+    expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
     expect(screen.getByText('Superindo')).toBeInTheDocument()
     assertNoSub12pxText(container)
 
@@ -1876,16 +1896,18 @@ describe('shared UI primitives', () => {
     }
   })
 
-  it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {
+  it('OfferTile renders short final-day and tomorrow expiry copy without Sisa or a bare unit (#1009 C1)', async () => {
     const Wrapper = await createRouterWrapper()
     const { container, rerender } = render(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" />
       </Wrapper>
     )
-    const todayBadge = screen.getByText('Berakhir hari ini')
+    const todayBadge = screen.getByTestId('expiry-badge')
+    expect(todayBadge).toHaveTextContent('Hari ini')
     expect(todayBadge).toHaveClass('bg-warn-soft', 'font-bold', 'text-warn-ink')
     expect(todayBadge.querySelector('svg.lucide-clock')).toHaveClass('text-warn-ink')
+    expect(screen.queryByText(/Sisa/)).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
 
     rerender(
@@ -1893,10 +1915,37 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" />
       </Wrapper>
     )
-    const tomorrowBadge = screen.getByText('Besok')
+    const tomorrowBadge = screen.getByTestId('expiry-badge')
+    expect(tomorrowBadge).toHaveTextContent('Besok')
     expect(tomorrowBadge).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
     expect(tomorrowBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
+  })
+
+  it('OfferTile puts expiry top-left when an image card has no discount pill', async () => {
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <OfferTile offer={OFFER_NO_REFERENCE} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    const expiryBadge = within(tile).getByTestId('expiry-badge')
+    expect(expiryBadge).toHaveTextContent('3 hari')
+    const overlay = expiryBadge.parentElement as HTMLElement
+    expect(overlay).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+    expect(overlay.querySelector('.a1-gold-pill')).toBeNull()
+    expect(overlay.firstElementChild).toBe(expiryBadge)
+    expect(within(tile).getAllByTestId('expiry-badge')).toHaveLength(1)
   })
 })
