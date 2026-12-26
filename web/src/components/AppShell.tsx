@@ -73,6 +73,10 @@ export function AppShell({ children }: AppShellProps) {
   // Every other tab starts at content, and the five labelled tabs (with Profil
   // among them) cover the rest.
   const isHomeTab = pathname === '/'
+  // Wave 2 (#1162): the Promo explorer renders its own heading and sticky search
+  // inside the page, so it only joins the Home A1 dark stage/canvas here.
+  const isPromosRoute = pathname === '/promos' || pathname.startsWith('/promos/')
+  const isA1DarkRoute = isHomeTab || isPromosRoute
   const activeTab = resolveActiveTab(pathname)
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
@@ -86,10 +90,11 @@ export function AppShell({ children }: AppShellProps) {
     <div
       className={cn(
         'min-h-dvh',
-        // A1 “Roast & Ember” (#1161): the Home tab owns the espresso outer
-        // stage + canvas. Still-light pages (waves 2-4) and /admin* keep the
-        // warm porcelain root so their dark ink stays readable until restyled.
-        isHomeTab ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
+        // A1 “Roast & Ember” (#1161, #1162): the Home tab and the Promo
+        // explorer own the espresso outer stage + canvas. Still-light pages
+        // (waves 3-4) and /admin* keep the warm porcelain root so their dark
+        // ink stays readable until restyled.
+        isA1DarkRoute ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
       )}
       // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that
       // dock above the bar (product-detail sticky add bar, #1003) read this variable.
@@ -103,7 +108,7 @@ export function AppShell({ children }: AppShellProps) {
         className={cn(
           'mx-auto flex min-h-dvh w-full flex-col',
           isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]',
-          isHomeTab && 'a1-canvas'
+          isA1DarkRoute && 'a1-canvas'
         )}
       >
         {isAdminRoute ? (

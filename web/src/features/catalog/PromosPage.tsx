@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Calendar, X } from 'lucide-react'
+import { Calendar, Tag, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { EspressoSelect } from '../../components/EspressoSelect'
@@ -12,6 +12,7 @@ import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { useCardMode } from '../../lib/card-mode'
+import { useHydrated } from '../../lib/use-hydrated'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
@@ -49,6 +50,22 @@ function readQuery(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+// A1 “Roast & Ember” Promo explorer controls (#1162): gold-hairline espresso
+// chips on the dark slab, with a berry gradient active category and the Home
+// gold date chip while a date is selected. The active flag is also exposed
+// through aria-pressed so the state never relies on colour alone.
+const CATEGORY_CHIP_CLASS =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
+
+function categoryChipClassName(active: boolean): string {
+  return cn(
+    CATEGORY_CHIP_CLASS,
+    active
+      ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry text-white'
+      : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
+  )
+}
+
 export interface PromosSearchState {
   q?: string
   region?: string
@@ -61,6 +78,8 @@ export interface PromosSearchState {
 export interface PromosPageProps {
   search: PromosSearchState
 }
+
+const EMPTY_PROMOS_SEARCH: PromosSearchState = {}
 
 function sortOffersClientSide(offers: PublicOfferDto[], sort: OfferSort): PublicOfferDto[] {
   const copy = [...offers]
@@ -82,13 +101,19 @@ function sortOffersClientSide(offers: PublicOfferDto[], sort: OfferSort): Public
  * data-driven category chip rail, removable filter chips, an accessible WIB
  * date picker modal, and cursor pagination.
  */
-export function PromosPage({ search }: PromosPageProps) {
+export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const navigate = useNavigate()
   const { regionId: shellRegionId, activeFixture } = useAppShell()
   const isCompactCards = useCardMode() === 'compact'
+  const hydrated = useHydrated()
+  // Direct /promos?q=… links are served from the static prerendered HTML,
+  // which has no query params. Ignore the URL search during hydration so the
+  // first client render matches the server DOM (no React #418), then apply it
+  // right after hydration when the queries start (#1162).
+  const search = hydrated ? routeSearch : EMPTY_PROMOS_SEARCH
 
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
@@ -107,6 +132,7 @@ export function PromosPage({ search }: PromosPageProps) {
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(date),
     staleTime: activeFixture ? 0 : 60_000,
+    enabled: hydrated,
   })
 
   const rawSelectedRegion = region ?? shellRegionId
@@ -122,13 +148,14 @@ export function PromosPage({ search }: PromosPageProps) {
       asOf: date,
     }),
     staleTime: activeFixture ? 0 : 30_000,
+    enabled: hydrated,
   })
 
   const personal = usePersonalActions(effectiveRegionId)
 
   const updateSearch = (patch: Partial<PromosSearchState>) => {
     const merged: PromosSearchState = {
-      ...search,
+      ...routeSearch,
       ...patch,
     }
     const clean: PromosSearchState = {}
@@ -266,15 +293,15 @@ export function PromosPage({ search }: PromosPageProps) {
       {/* Phones lead with the search field; the heading stays in the DOM and
           accessibility tree but is visually hidden below sm (#1114). */}
       <header className="sr-only sm:not-sr-only sm:mb-4 sm:flex sm:min-h-[44px] sm:items-center">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
           {t('promos.title')}
         </h1>
       </header>
 
-      {/* The title scrolls away; the discovery field stays floating. mb-3 keeps
-          the gap to the slab at 12px: space-y-4's own 16px margin-bottom would
-          otherwise collapse over the slab's mt-3 (#1090). */}
-      <div className="sticky top-2 z-30 -mx-4 -mt-2 mb-3 px-4">
+      {/* The title scrolls away; the discovery field stays floating. It shares
+          the Home A1 sticky backdrop (`a1-searchwrap`). The 10px fade pad plus
+          the 2px collapsed margin keeps the pill→slab gap at 12px (#1090). */}
+      <div className="a1-searchwrap sticky top-0 z-30 -mx-4 -mt-4 mb-0.5 px-4 pb-2.5 pt-2 sm:-mt-2 sm:pt-0">
         <GlobalSearchBar />
       </div>
 
@@ -284,7 +311,7 @@ export function PromosPage({ search }: PromosPageProps) {
           #1042): one compact gap shared with the Home hero. */}
       <section
         aria-label={t('promos.title')}
-        className="mt-3 space-y-2 rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="a1-slab mt-0.5 space-y-2 rounded-[24px] p-4 text-a1-cream"
       >
         {stores.length > 1 ? (
           <EspressoSelect
@@ -308,12 +335,12 @@ export function PromosPage({ search }: PromosPageProps) {
             disabled={dateNoWindow}
             {...disabledTriggerProps}
             className={cn(
-              'inline-flex min-h-[44px] min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors',
+              'inline-flex min-h-[44px] min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
               dateNoWindow
-                ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
+                ? 'cursor-not-allowed border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-muted opacity-60'
                 : date
-                  ? 'border-gold/50 bg-gold/20 text-gold'
-                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+                  ? 'border-a1-gold-line-strong bg-a1-gold-wash-13 text-gold-soft hover:bg-a1-gold-wash-22'
+                  : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
             )}
           >
             <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
@@ -351,12 +378,7 @@ export function PromosPage({ search }: PromosPageProps) {
               type="button"
               aria-pressed={category === undefined}
               onClick={() => selectCategory(undefined)}
-              className={cn(
-                'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
-                category === undefined
-                  ? 'border-gold/50 bg-gold/20 text-gold'
-                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
-              )}
+              className={categoryChipClassName(category === undefined)}
             >
               {t('common.allCategories')}
             </button>
@@ -368,12 +390,7 @@ export function PromosPage({ search }: PromosPageProps) {
                   type="button"
                   aria-pressed={active}
                   onClick={() => selectCategory(group.key)}
-                  className={cn(
-                    'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
-                    active
-                      ? 'border-gold/50 bg-gold/20 text-gold'
-                      : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
-                  )}
+                  className={categoryChipClassName(active)}
                 >
                   {categoryLabel(group.key)}
                 </button>
@@ -388,13 +405,13 @@ export function PromosPage({ search }: PromosPageProps) {
               // The 44px wrapper gives the chip × a 44x44 hit area without
               // growing the visual pill (#1038).
               <span key={chip.key} className="inline-flex min-h-[44px] max-w-full items-center">
-                <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] py-0.5 pl-3 pr-1 text-xs font-bold text-ink-on-dark">
+                <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-a1-gold-line-mid bg-a1-gold-wash-13 py-0.5 pl-3 pr-1 text-xs font-bold text-a1-cream">
                   <span className="truncate">{chip.name}</span>
                   <button
                     type="button"
                     onClick={() => removeChip(chip.key)}
                     aria-label={t('promos.chips.remove', { name: chip.name })}
-                    className="grid h-11 w-11 shrink-0 -mx-2.5 -my-2.5 place-items-center rounded-full text-ink-muted-dark transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                    className="grid h-11 w-11 shrink-0 -mx-2.5 -my-2.5 place-items-center rounded-full text-a1-muted transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -405,7 +422,7 @@ export function PromosPage({ search }: PromosPageProps) {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-gold/50 px-3 text-xs font-bold text-gold transition-colors hover:bg-gold/20"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13 px-3 text-xs font-bold text-a1-gold-hi transition-colors hover:bg-a1-gold-wash-22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
               >
                 {t('promos.chips.clearAll')}
               </button>
@@ -441,15 +458,20 @@ export function PromosPage({ search }: PromosPageProps) {
             />
             {fallback && fallback.items.length > 0 ? (
               <section aria-labelledby="promos-fallback-heading" className="space-y-3">
-                <h2
-                  id="promos-fallback-heading"
-                  className="font-display text-lg font-bold text-ink"
-                >
-                  {t('promos.fallbackHeading', {
-                    query: q,
-                    category: formatCategorySlugLabel(fallback.categorySlug, locale),
-                  })}
-                </h2>
+                {/* A1 section heading: 20px gold icon directly beside the cream
+                    Fraunces title, no bordered chip box (wave 1 pattern). */}
+                <div className="flex items-center gap-2">
+                  <Tag className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
+                  <h2
+                    id="promos-fallback-heading"
+                    className="min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"
+                  >
+                    {t('promos.fallbackHeading', {
+                      query: q,
+                      category: formatCategorySlugLabel(fallback.categorySlug, locale),
+                    })}
+                  </h2>
+                </div>
                 <div
                   className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}
                 >
@@ -476,7 +498,7 @@ export function PromosPage({ search }: PromosPageProps) {
         <div className="space-y-5">
           {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the count
               line above the grid carries the shown/total result count. */}
-          <p className="text-xs font-semibold text-ink-2">
+          <p className="text-xs font-semibold text-a1-cream-2">
             {t('common.showingCount', {
               shown: visibleOffers.length,
               total: totalVerifiedInScope,
@@ -504,7 +526,7 @@ export function PromosPage({ search }: PromosPageProps) {
                 type="button"
                 disabled={offersQuery.isFetchingNextPage}
                 onClick={() => void offersQuery.fetchNextPage()}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface px-6 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
+                className="a1-berry-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-a1-wash-on-dark-strong bg-berry px-6 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09] disabled:opacity-60"
               >
                 {offersQuery.isFetchingNextPage ? copy.promosLoadingMore : t('common.loadMore')}
               </button>

@@ -46,6 +46,38 @@ export async function seedGuestLocale(page: Page, locale: E2ELocale): Promise<vo
   )
 }
 
+function parseColor(color: string): [number, number, number] {
+  if (color.startsWith('#')) {
+    const hex = color.slice(1)
+    return [
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    ]
+  }
+  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color)
+  if (!match) {
+    throw new Error(`Unsupported color: ${color}`)
+  }
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function relativeLuminance(color: string): number {
+  const channels = parseColor(color).map((value) => {
+    const channel = value / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+export function contrastRatio(foreground: string, background: string): number {
+  const foregroundLuminance = relativeLuminance(foreground)
+  const backgroundLuminance = relativeLuminance(background)
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance)
+  const darker = Math.min(foregroundLuminance, backgroundLuminance)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
 export async function gotoWithLocale(page: Page, url: string, locale: E2ELocale): Promise<void> {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.evaluate(

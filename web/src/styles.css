@@ -51,6 +51,7 @@
   --color-a1-gold-wash-13: var(--a1-gold-wash-13);
   --color-a1-gold-wash-14: var(--a1-gold-wash-14);
   --color-a1-gold-wash-22: var(--a1-gold-wash-22);
+  --color-a1-gold-line-soft: var(--a1-gold-line-soft);
   --color-a1-gold-line-mid: var(--a1-gold-line-mid);
   --color-a1-gold-line-strong: var(--a1-gold-line-strong);
   --color-a1-espresso: var(--a1-espresso);
@@ -203,6 +204,13 @@ body {
     box-shadow: var(--a1-shadow-search-focus);
   }
 
+  .a1-slab {
+    background-color: var(--a1-slab);
+    background-image: var(--a1-slab-gradient);
+    border: 1px solid var(--a1-gold-line-soft);
+    box-shadow: var(--a1-shadow-slab);
+  }
+
   .a1-badge {
     background-image: var(--a1-gold-pill);
     color: var(--a1-espresso);
@@ -267,6 +275,7 @@ body {
 .a1-canvas,
 .a1-hero,
 .a1-search,
+.a1-slab,
 .a1-tabbar,
 .a1-topbar {
   --focus-ring: var(--gold);

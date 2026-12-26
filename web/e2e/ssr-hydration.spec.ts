@@ -6,10 +6,14 @@ const PRERENDER_ROUTES = [
   {
     path: '/promos',
     heading: { id: /Cari & Filter Promo/, en: /Search & Filter Promos/ },
+    // A1 wave 2 (#1162): the prerendered Promo explorer renders inside the
+    // same dark A1 stage/canvas as Home, and hydration keeps it.
+    darkShell: true,
   },
   {
     path: '/privacy',
     heading: { id: /Kebijakan Privasi/, en: /Privacy & Data Transparency/ },
+    darkShell: false,
   },
 ] as const
 
@@ -72,6 +76,7 @@ test.describe('SSR hydration (#1034)', () => {
             bodyPreloadCount: document.body.querySelectorAll('link[rel="preload"]').length,
             rootChildCount: root?.childElementCount ?? 0,
             heading: document.querySelector('main h1')?.textContent?.trim() ?? '',
+            darkShell: document.querySelector('.a1-page-outer .a1-canvas') !== null,
           }
         })
 
@@ -81,6 +86,7 @@ test.describe('SSR hydration (#1034)', () => {
         expect(dom.bodyPreloadCount).toBe(0)
         expect(dom.rootChildCount).toBeGreaterThan(0)
         expect(dom.heading).toMatch(route.heading[locale])
+        expect(dom.darkShell).toBe(route.darkShell)
         await expect(page.locator('main#main-content')).toBeVisible()
 
         expect(
@@ -96,5 +102,56 @@ test.describe('SSR hydration (#1034)', () => {
         ).toEqual([])
       })
     }
+  }
+
+  for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+    test(`/promos direct query link (${locale}) hydrates without React #418 and applies the filters (#1162)`, async ({
+      page,
+    }) => {
+      const monitor = monitorHydration(page)
+      const params = new URLSearchParams({
+        fixture: 'one',
+        q: 'zzzzqqq',
+        category: 'lainnya',
+      })
+      if (locale === 'en') {
+        params.set('lang', 'en')
+      }
+      const url = `/promos?${params.toString()}`
+      const response = await page.goto(url, { waitUntil: 'load' })
+      expect(response?.status()).toBe(200)
+
+      await page.waitForFunction(() => {
+        const root = document.getElementById('root')
+        return root !== null && Object.keys(root).some((key) => key.startsWith('__reactContainer'))
+      })
+      await page.waitForTimeout(250)
+
+      await expect(page.locator('main h1')).toHaveText(
+        locale === 'id' ? 'Cari & Filter Promo' : 'Search & Filter Promos'
+      )
+      await expect(page.locator('.a1-page-outer .a1-canvas')).toHaveCount(1)
+      await expect(
+        page
+          .getByText(locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos')
+          .first()
+      ).toBeVisible()
+      const removeChipCount = await page
+        .locator('.a1-slab button[aria-label]')
+        .evaluateAll(
+          (buttons) =>
+            buttons.filter((button) =>
+              /Hapus filter|Remove filter/.test(button.getAttribute('aria-label') ?? '')
+            ).length
+        )
+      expect(removeChipCount).toBe(2)
+      expect(monitor.pageErrors).toEqual([])
+      const hydrationErrors = monitor.consoleMessages.filter((message) =>
+        HYDRATION_ERROR_PATTERN.test(message)
+      )
+      expect(hydrationErrors, `Hydration errors on ${url}: ${hydrationErrors.join(' | ')}`).toEqual(
+        []
+      )
+    })
   }
 })

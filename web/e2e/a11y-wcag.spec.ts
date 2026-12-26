@@ -18,6 +18,10 @@ const ROUTE_CASES: Array<{ name: string; path: string }> = [
   { name: 'home-offline', path: '/?fixture=offline' },
   { name: 'home-error', path: '/?fixture=error' },
   { name: 'promos', path: '/promos?fixture=partial-total' },
+  { name: 'promos-empty', path: '/promos?fixture=empty' },
+  { name: 'promos-no-result', path: '/promos?fixture=partial-total&q=zzzzqqq' },
+  { name: 'promos-offline', path: '/promos?fixture=offline' },
+  { name: 'promos-error', path: '/promos?fixture=error' },
   { name: 'campaigns', path: '/campaigns?fixture=partial-total' },
   { name: 'campaign-items', path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total` },
   {
