@@ -48,6 +48,13 @@ export function ShoppingItemRow({
         )
       : null
 
+  const trimmedUnit = item.unitLabel?.trim() || null
+  // Only custom rows echo the saved unit next to the stepper value (#1137),
+  // matching the edit modal and the WhatsApp export.
+  const quantityText =
+    item.kind === 'custom' && trimmedUnit ? `${item.quantity} ${trimmedUnit}` : `${item.quantity}`
+  const quantityAriaText = trimmedUnit ? `${item.quantity} ${trimmedUnit}` : `${item.quantity}`
+
   return (
     <li
       className={cn(
@@ -168,10 +175,11 @@ export function ShoppingItemRow({
         {item.note ? <p className="text-xs font-medium text-ink-2">{item.note}</p> : null}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2">
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
         <div
-          aria-label={t('shopping.quantityLabel')}
-          className="inline-flex items-center rounded-xl border border-line-control bg-bg"
+          role="group"
+          aria-label={`${t('shopping.quantityLabel')} ${quantityAriaText}`}
+          className="inline-flex max-w-full items-center rounded-xl border border-line-control bg-bg"
         >
           <button
             type="button"
@@ -182,8 +190,8 @@ export function ShoppingItemRow({
           >
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="min-w-[2.25rem] text-center tabular-nums text-sm font-extrabold text-ink">
-            {item.quantity}
+          <span className="min-w-[2.25rem] break-words text-center tabular-nums text-sm font-extrabold text-ink">
+            {quantityText}
           </span>
           <button
             type="button"

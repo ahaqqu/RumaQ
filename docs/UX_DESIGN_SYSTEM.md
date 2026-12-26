@@ -178,6 +178,7 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
   - Supermarket groups that still have unchecked items MUST sort above supermarket groups where all items are already checked.
   - Checked items display strikethrough title, muted `--surface-2` background, and emerald check circle so remaining items stand out effortlessly in the supermarket aisle.
 - **Touch-safe delete**: Dedicated visible trash icon button on every row (never hover-only).
+- **Custom item units**: A custom item row shows its saved unit beside the quantity stepper value (`2 tabung`), matching the edit modal and WhatsApp export; without a saved unit it shows the bare number. Non-custom rows keep the bare quantity, and the quantity control's accessible name includes the quantity and unit.
 - **WhatsApp Share**: One-tap copy/share summary formatted for Indonesian household chat coordination.
 
 ### 5.3 Item Comparison Sheet
