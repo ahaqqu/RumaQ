@@ -10,6 +10,7 @@ import {
   getCatalogFixture,
 } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
+import { CARD_MODE_STORAGE_KEY } from '../../lib/card-mode'
 import {
   GUEST_IMPORT_TRIGGER_EVENT,
   GUEST_STORE_KEY,
@@ -217,12 +218,85 @@ describe('ProfilePage', () => {
     expect(preferencesGrid).toHaveClass('@2xl:grid-cols-2')
     expect(preferencesGrid).not.toHaveClass('sm:grid-cols-2')
 
-    for (const groupName of ['Bahasa', 'Tipe harga']) {
+    for (const groupName of ['Bahasa', 'Tipe harga', 'Tampilan kartu']) {
       const group = screen.getByRole('group', { name: groupName })
       for (const button of within(group).getAllByRole('button')) {
         expect(button).toHaveClass('sm:whitespace-nowrap')
       }
     }
+  })
+
+  it('renders the Card view segmented control and persists the device preference (#1105)', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+
+    const group = screen.getByRole('group', { name: 'Tampilan kartu' })
+    const imageButton = within(group).getByRole('button', { name: 'Dengan gambar' })
+    const compactButton = within(group).getByRole('button', { name: 'Ringkas' })
+    expect(imageButton).toHaveAttribute('aria-pressed', 'true')
+    expect(compactButton).toHaveAttribute('aria-pressed', 'false')
+    expect(imageButton).toHaveClass('min-h-[44px]', 'border-dark', 'bg-dark', 'text-ink-on-dark')
+    expect(compactButton).toHaveClass('min-h-[44px]', 'border-line-control', 'bg-surface')
+    expect(screen.getByText('Berlaku di perangkat ini.')).toHaveClass('text-xs')
+
+    fireEvent.click(compactButton)
+    expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
+    expect(compactButton).toHaveAttribute('aria-pressed', 'true')
+    expect(imageButton).toHaveAttribute('aria-pressed', 'false')
+    expect(compactButton).toHaveClass('border-dark', 'bg-dark')
+    expect(imageButton).toHaveClass('border-line-control', 'bg-surface')
+
+    // The stored device preference wins on a later mount.
+    cleanup()
+    await renderProfile()
+    const remountedGroup = screen.getByRole('group', { name: 'Tampilan kartu' })
+    expect(within(remountedGroup).getByRole('button', { name: 'Ringkas' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(within(remountedGroup).getByRole('button', { name: 'Dengan gambar' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+
+    fireEvent.click(within(remountedGroup).getByRole('button', { name: 'Dengan gambar' }))
+    expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('image')
+    expect(within(remountedGroup).getByRole('button', { name: 'Dengan gambar' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  it('renders the Card view control in English on the guest profile (#1105)', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile', 'en')
+
+    const group = screen.getByRole('group', { name: 'Card view' })
+    expect(within(group).getByRole('button', { name: 'With image' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(within(group).getByRole('button', { name: 'Compact' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    expect(screen.getByText('Applies on this device.')).toHaveClass('text-xs')
   })
 
   it('renders the price-type helper copy in English on the guest profile', async () => {

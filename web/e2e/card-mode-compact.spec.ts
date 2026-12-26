@@ -1,0 +1,326 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { CAMPAIGN_CURRENT_ID, gotoWithLocale } from './helpers'
+
+const CARD_MODE_KEY = 'rumaq:card-mode'
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+
+async function seedCardMode(page: Page, mode: 'image' | 'compact'): Promise<void> {
+  await page.addInitScript(
+    ({ key, value }) => {
+      window.localStorage.setItem(key, value)
+    },
+    { key: CARD_MODE_KEY, value: mode }
+  )
+}
+
+/**
+ * Measures the visible OfferTile list: row heights, grid tracks, touch targets, the
+ * 12px type floor, add-pill geometry, and how many rows fit above the fixed tab bar.
+ */
+async function measureOfferRows(page: Page) {
+  return page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Navigasi bawah"]')
+    const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
+    const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
+    const grid = tiles[0]?.parentElement ?? null
+    const gridStyle = grid ? window.getComputedStyle(grid) : null
+    const rowGap = gridStyle ? parseFloat(gridStyle.rowGap) || 0 : 0
+    const gridTop = grid ? grid.getBoundingClientRect().top : 0
+
+    const rows = tiles.map((tile) => {
+      const rect = tile.getBoundingClientRect()
+      const button = tile.querySelector('button')
+      const buttonRect = button ? button.getBoundingClientRect() : null
+      const fontSizes: number[] = []
+      for (const el of Array.from(tile.querySelectorAll('*'))) {
+        const hasText = Array.from(el.childNodes).some(
+          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0
+        )
+        if (hasText) {
+          fontSizes.push(parseFloat(window.getComputedStyle(el).fontSize))
+        }
+      }
+      return {
+        height: rect.height,
+        width: rect.width,
+        mode: tile.getAttribute('data-card-mode'),
+        hasImg: Boolean(tile.querySelector('img')),
+        hasPackage: Boolean(tile.querySelector('svg.lucide-package')),
+        buttonWidth: buttonRect?.width ?? 0,
+        buttonHeight: buttonRect?.height ?? 0,
+        minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
+        fullyVisible: rect.top >= 0 && rect.bottom <= navTop,
+      }
+    })
+
+    const trackCounts = Array.from(
+      new Set(
+        tiles.map((tile) => {
+          const parent = tile.parentElement
+          if (!parent) return 0
+          return window.getComputedStyle(parent).gridTemplateColumns.trim().split(/\s+/).length
+        })
+      )
+    )
+
+    const heights = rows.map((row) => row.height)
+    const maxHeight = heights.length > 0 ? Math.max(...heights) : 0
+    const availableHeight = Math.max(0, navTop - gridTop)
+    const capacityWithGap =
+      maxHeight > 0 ? Math.floor((availableHeight + rowGap) / (maxHeight + rowGap)) : 0
+
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      rows,
+      trackCounts,
+      rowGap,
+      maxHeight,
+      minHeight: heights.length > 0 ? Math.min(...heights) : 0,
+      visibleCount: rows.filter((row) => row.fullyVisible).length,
+      capacityWithGap,
+    }
+  })
+}
+
+test.describe('Compact product card mode (#1105)', () => {
+  test('rows keep 44px targets, 12px floor and zero overflow at 320/360/390', async ({ page }) => {
+    await seedCardMode(page, 'compact')
+
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 360, height: 740 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+      await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+
+      const metrics = await measureOfferRows(page)
+      expect(metrics.scrollWidth, `overflow at ${viewport.width}`).toBeLessThanOrEqual(
+        metrics.innerWidth
+      )
+      expect(metrics.trackCounts).toEqual([1])
+      expect(metrics.rows).toHaveLength(4)
+      for (const row of metrics.rows) {
+        expect(row.mode).toBe('compact')
+        expect(row.hasImg).toBe(false)
+        expect(row.hasPackage).toBe(false)
+        expect(row.buttonWidth).toBeGreaterThanOrEqual(44)
+        expect(row.buttonHeight).toBeGreaterThanOrEqual(44)
+        expect(row.minFontSize).toBeGreaterThanOrEqual(12)
+        expect(row.height).toBeLessThanOrEqual(130)
+      }
+      if (viewport.width === 390) {
+        expect(metrics.maxHeight).toBeLessThanOrEqual(110)
+        // 5 typical rows fit in the list viewport above the tab bar at 390×844.
+        expect(metrics.capacityWithGap).toBeGreaterThanOrEqual(5)
+        expect(metrics.visibleCount).toBe(4)
+      }
+
+      // The new Card view control stays within the Profil preferences card at every width.
+      await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
+      const profile = await page.evaluate(() => {
+        const group = document.querySelector('[role="group"][aria-label="Tampilan kartu"]')
+        const buttons = Array.from(group?.querySelectorAll('button') ?? []).map((button) => {
+          const rect = button.getBoundingClientRect()
+          return { width: rect.width, height: rect.height }
+        })
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          groupScrollWidth: group?.scrollWidth ?? 0,
+          groupClientWidth: group?.clientWidth ?? 0,
+          buttons,
+        }
+      })
+      expect(profile.scrollWidth, `profile overflow at ${viewport.width}`).toBeLessThanOrEqual(
+        profile.innerWidth
+      )
+      expect(profile.buttons).toHaveLength(2)
+      expect(profile.groupScrollWidth).toBeLessThanOrEqual(profile.groupClientWidth + 1)
+      for (const button of profile.buttons) {
+        expect(button.height).toBeGreaterThanOrEqual(44)
+        expect(button.width).toBeGreaterThanOrEqual(44)
+      }
+    }
+  })
+
+  test('switches Home, Promos and campaign items to single-column compact rows at 390×844', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedCardMode(page, 'compact')
+
+    const routes = [
+      { url: '/?fixture=partial-total', heading: 'Diskon terbesar' },
+      { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
+      {
+        url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+        heading: 'Produk hal. 1/1 (4)',
+      },
+    ]
+
+    for (const route of routes) {
+      await gotoWithLocale(page, route.url, 'id')
+      await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+      await expect(page.getByRole('heading', { name: route.heading })).toBeVisible()
+
+      const metrics = await measureOfferRows(page)
+      expect(metrics.scrollWidth, `overflow on ${route.url}`).toBeLessThanOrEqual(
+        metrics.innerWidth
+      )
+      expect(metrics.trackCounts).toEqual([1])
+      for (const row of metrics.rows) {
+        expect(row.mode).toBe('compact')
+        expect(row.hasImg).toBe(false)
+        expect(row.hasPackage).toBe(false)
+      }
+    }
+  })
+
+  test('long titles stay under 110px per row and show 4+ complete rows at 390×844', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedCardMode(page, 'compact')
+    await gotoWithLocale(page, '/promos?fixture=long', 'id')
+    await expect(page.getByTestId('offer-tile')).toHaveCount(12)
+
+    const metrics = await measureOfferRows(page)
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+    expect(metrics.trackCounts).toEqual([1])
+    expect(metrics.maxHeight).toBeLessThanOrEqual(110)
+    expect(metrics.visibleCount).toBeGreaterThanOrEqual(4)
+    for (const row of metrics.rows) {
+      expect(row.hasImg).toBe(false)
+      expect(row.hasPackage).toBe(false)
+      expect(row.minFontSize).toBeGreaterThanOrEqual(12)
+    }
+  })
+
+  test('stored compact mode loads /promos without React hydration errors', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedCardMode(page, 'compact')
+    const pageErrors: string[] = []
+    const consoleMessages: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(String(error?.message ?? error)))
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        consoleMessages.push(`${message.type()}: ${message.text()}`)
+      }
+    })
+
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+    await expect(page.getByTestId('offer-tile').first()).toHaveAttribute(
+      'data-card-mode',
+      'compact'
+    )
+    await page.waitForTimeout(200)
+
+    expect(pageErrors).toEqual([])
+    const hydrationErrors = consoleMessages.filter((message) =>
+      /#418|#423|#425|hydration|hydrating|did not match|Text content does not match|server HTML/i.test(
+        message
+      )
+    )
+    expect(hydrationErrors).toEqual([])
+  })
+
+  test('default image mode keeps the two-column image cards on /promos', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+
+    const metrics = await measureOfferRows(page)
+    expect(metrics.trackCounts).toEqual([2])
+    expect(metrics.minHeight).toBeGreaterThanOrEqual(250)
+    for (const row of metrics.rows) {
+      expect(row.mode).toBeNull()
+    }
+    expect(metrics.rows.some((row) => row.hasImg || row.hasPackage)).toBe(true)
+  })
+
+  test('Profile Card view control switches compact mode end-to-end and persists', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
+
+    const group = page.getByRole('group', { name: 'Tampilan kartu' })
+    const imageButton = group.getByRole('button', { name: 'Dengan gambar' })
+    const compactButton = group.getByRole('button', { name: 'Ringkas' })
+    await expect(imageButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(compactButton).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText('Berlaku di perangkat ini.')).toBeVisible()
+
+    await compactButton.click()
+    await expect(compactButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(imageButton).toHaveAttribute('aria-pressed', 'false')
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), CARD_MODE_KEY)).toBe(
+      'compact'
+    )
+
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await expect(page.getByTestId('offer-tile').first()).toHaveAttribute(
+      'data-card-mode',
+      'compact'
+    )
+    const compactMetrics = await measureOfferRows(page)
+    expect(compactMetrics.trackCounts).toEqual([1])
+    expect(compactMetrics.rows.every((row) => !row.hasImg && !row.hasPackage)).toBe(true)
+
+    await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
+    await page
+      .getByRole('group', { name: 'Tampilan kartu' })
+      .getByRole('button', { name: 'Dengan gambar' })
+      .click()
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), CARD_MODE_KEY)).toBe(
+      'image'
+    )
+
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    expect(await page.getByTestId('offer-tile').first().getAttribute('data-card-mode')).toBeNull()
+    const imageMetrics = await measureOfferRows(page)
+    expect(imageMetrics.trackCounts).toEqual([2])
+
+    await gotoWithLocale(page, '/profile?fixture=partial-total', 'en')
+    const enGroup = page.getByRole('group', { name: 'Card view' })
+    await expect(enGroup.getByRole('button', { name: 'With image' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await expect(enGroup.getByRole('button', { name: 'Compact' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    await expect(page.getByText('Applies on this device.')).toBeVisible()
+  })
+
+  test('compact mode passes axe-core WCAG 2.2 AA on Home, Promos, campaign items and Profile', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedCardMode(page, 'compact')
+
+    for (const route of [
+      '/?fixture=partial-total',
+      '/promos?fixture=partial-total',
+      `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+      '/profile?fixture=partial-total',
+    ]) {
+      await gotoWithLocale(page, route, 'id')
+      await expect(page.locator('h1').first()).toBeVisible()
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+      const severe = results.violations.filter(
+        (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+      )
+      expect(
+        severe,
+        `Expected 0 critical/serious axe violations on compact ${route}, found:\n${JSON.stringify(severe, null, 2)}`
+      ).toEqual([])
+    }
+  })
+})

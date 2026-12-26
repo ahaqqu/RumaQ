@@ -337,7 +337,11 @@
     "memberLabel": "Price type",
     "memberOn": "Member",
     "memberOff": "Non-member",
-    "memberHint": "Choose which price is shown on product cards."
+    "memberHint": "Choose which price is shown on product cards.",
+    "cardModeLabel": "Card view",
+    "cardModeImage": "With image",
+    "cardModeCompact": "Compact",
+    "cardModeHint": "Applies on this device."
   },
   "auth": {
     "signInTitle": "Log in with AutQ",

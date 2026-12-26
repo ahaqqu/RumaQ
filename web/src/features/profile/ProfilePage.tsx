@@ -25,6 +25,7 @@ import {
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
+import { setCardMode, useCardMode } from '../../lib/card-mode'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
@@ -44,6 +45,7 @@ export interface ProfilePageProps {
 export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   const { i18n, t } = useTranslation()
   const isMember = useIsMember()
+  const cardMode = useCardMode()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const { regionId, setRegionId, setLocale, resetSessionState, activeFixture } = useAppShell()
   const queryClient = useQueryClient()
@@ -377,13 +379,14 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         </>
       )}
 
-      {/* Preferences (Region & Language) */}
+      {/* Preferences (Region, Language, Price type & Card view) */}
       <section className="@container space-y-4 rounded-2xl border border-line-2 bg-surface p-5">
         <h2 className="font-display text-lg font-bold text-ink">{t('profile.preferencesTitle')}</h2>
 
         {/* The shell stays capped at 520px until the adaptive desktop layout (#1044);
             size the two-column grid from the card's own width so the segmented labels
-            never wrap in a narrow column. */}
+            never wrap in a narrow column. In the current 520px column every control
+            (including Card view, #1105) gets its own full-width row at 320–390. */}
         <div className="grid gap-4 @2xl:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor="profile-region-select" className="block text-xs font-bold text-ink-2">
@@ -476,6 +479,39 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               </button>
             </div>
             <p className="text-xs font-medium text-ink-3">{t('profile.memberHint')}</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-bold text-ink-2">{t('profile.cardModeLabel')}</span>
+            <div role="group" aria-label={t('profile.cardModeLabel')} className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={cardMode === 'image'}
+                onClick={() => setCardMode('image')}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  cardMode === 'image'
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                {t('profile.cardModeImage')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={cardMode === 'compact'}
+                onClick={() => setCardMode('compact')}
+                className={cn(
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  cardMode === 'compact'
+                    ? 'border-dark bg-dark text-ink-on-dark'
+                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                )}
+              >
+                {t('profile.cardModeCompact')}
+              </button>
+            </div>
+            <p className="text-xs font-medium text-ink-3">{t('profile.cardModeHint')}</p>
           </div>
         </div>
       </section>

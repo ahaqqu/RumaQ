@@ -337,7 +337,11 @@
     "memberLabel": "Tipe harga",
     "memberOn": "Member",
     "memberOff": "Non-member",
-    "memberHint": "Pilih harga yang ditampilkan di kartu produk."
+    "memberHint": "Pilih harga yang ditampilkan di kartu produk.",
+    "cardModeLabel": "Tampilan kartu",
+    "cardModeImage": "Dengan gambar",
+    "cardModeCompact": "Ringkas",
+    "cardModeHint": "Berlaku di perangkat ini."
   },
   "auth": {
     "signInTitle": "Login dengan AutQ",

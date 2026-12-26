@@ -11,6 +11,7 @@ import { StatePanel, StatusBanner, classifyApiError } from '../../components/Sta
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { useCardMode } from '../../lib/card-mode'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
@@ -78,6 +79,7 @@ export function PromosPage({ search }: PromosPageProps) {
   const copy = getCatalogCopy(locale)
   const navigate = useNavigate()
   const { regionId: shellRegionId, activeFixture } = useAppShell()
+  const isCompactCards = useCardMode() === 'compact'
 
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
@@ -354,7 +356,9 @@ export function PromosPage({ search }: PromosPageProps) {
                     category: formatCategorySlugLabel(fallback.categorySlug, locale),
                   })}
                 </h2>
-                <div className="grid grid-cols-2 gap-3">
+                <div
+                  className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}
+                >
                   {fallback.items.map((offer) => (
                     <OfferTile
                       key={offer.offerId}
@@ -385,7 +389,7 @@ export function PromosPage({ search }: PromosPageProps) {
             })}
           </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
             {visibleOffers.map((offer) => (
               <OfferTile
                 key={offer.offerId}
