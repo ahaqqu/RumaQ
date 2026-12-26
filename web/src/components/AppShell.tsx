@@ -17,6 +17,24 @@ export interface AppShellProps {
 }
 
 /**
+ * Public routes that own the A1 “Roast & Ember” dark stage (#1161, #1163):
+ * Home, the Brochures directory + campaign detail, and product detail. The
+ * admin shell and still-light tabs keep the warm porcelain root until their
+ * wave (#1162 promos, #1164 personal tabs).
+ */
+export function isA1DarkRoute(pathname: string): boolean {
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return false
+  }
+  return (
+    pathname === '/' ||
+    pathname === '/campaigns' ||
+    pathname.startsWith('/campaigns/') ||
+    pathname.startsWith('/products/')
+  )
+}
+
+/**
  * Keeps the shell's unchecked shopping badge synchronized with the signed-in user's
  * default account list across routes without firing /account/* requests for guests.
  */
@@ -73,6 +91,7 @@ export function AppShell({ children }: AppShellProps) {
   // Every other tab starts at content, and the five labelled tabs (with Profil
   // among them) cover the rest.
   const isHomeTab = pathname === '/'
+  const isA1Route = isA1DarkRoute(pathname)
   const activeTab = resolveActiveTab(pathname)
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
@@ -86,10 +105,11 @@ export function AppShell({ children }: AppShellProps) {
     <div
       className={cn(
         'min-h-dvh',
-        // A1 “Roast & Ember” (#1161): the Home tab owns the espresso outer
-        // stage + canvas. Still-light pages (waves 2-4) and /admin* keep the
-        // warm porcelain root so their dark ink stays readable until restyled.
-        isHomeTab ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
+        // A1 “Roast & Ember” (#1161, #1163): Home, Brochures (list + detail)
+        // and product detail own the espresso outer stage + canvas. Still-light
+        // pages (waves 2-4) and /admin* keep the warm porcelain root so their
+        // dark ink stays readable until restyled.
+        isA1Route ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
       )}
       // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that
       // dock above the bar (product-detail sticky add bar, #1003) read this variable.
@@ -103,7 +123,7 @@ export function AppShell({ children }: AppShellProps) {
         className={cn(
           'mx-auto flex min-h-dvh w-full flex-col',
           isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]',
-          isHomeTab && 'a1-canvas'
+          isA1Route && 'a1-canvas'
         )}
       >
         {isAdminRoute ? (

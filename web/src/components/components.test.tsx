@@ -22,7 +22,7 @@ import { createWebQueryClient } from '../lib/public-queries'
 import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
-import { AppShell } from './AppShell'
+import { AppShell, isA1DarkRoute } from './AppShell'
 import { AppShellProvider, readExplicitUrlLocale, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
@@ -579,6 +579,30 @@ describe('shared UI primitives', () => {
     renderWithRouter('/profile')
     const profilTab = await screen.findByRole('link', { name: 'Profil' })
     expect(profilTab).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('AppShell keeps the A1 dark stage to Home, Brochures/campaign detail and product detail (#1163)', async () => {
+    for (const path of ['/', '/campaigns', '/campaigns/abc', '/products/p1']) {
+      expect(isA1DarkRoute(path)).toBe(true)
+    }
+    for (const path of [
+      '/promos',
+      '/shopping',
+      '/watchlist',
+      '/profile',
+      '/admin',
+      '/admin/offers',
+    ]) {
+      expect(isA1DarkRoute(path)).toBe(false)
+    }
+
+    // The still-light tabs and /admin keep the warm porcelain root, so they must
+    // not receive the A1 outer stage or dark canvas.
+    const shopping = renderWithRouter('/shopping')
+    await screen.findByText('Lewati ke konten utama')
+    expect(document.querySelector('.a1-page-outer')).toBeNull()
+    expect(document.querySelector('.a1-canvas')).toBeNull()
+    shopping.unmount()
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

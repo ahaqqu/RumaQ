@@ -418,38 +418,50 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     sbyRender.unmount()
   })
 
-  it('keeps the Brochures h1, subtitle and scope line accessible with the subtitle hidden on mobile only (#1114)', async () => {
+  it('hides the Brochures title, subtitle and scope visually on mobile only while keeping one accessible h1 (#1163)', async () => {
     const idRender = await renderCatalogRoute('/campaigns?fixture=partial-total')
     const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const header = heading.closest('header') as HTMLElement
-    expect(header).toHaveClass('space-y-1.5')
-    expect(heading).not.toHaveClass('sr-only')
+    // Owner review 2026-12-26: the whole header collapses below sm (same
+    // pattern as the Promo tab), restored from sm up; the h1 stays in the
+    // accessibility tree as the single page heading.
+    expect(header).toHaveClass('sr-only', 'sm:not-sr-only', 'space-y-1.5')
+    expect(heading).not.toHaveClass('sr-only', 'hidden')
+    expect(heading).not.toHaveAttribute('aria-hidden')
+    expect(heading).toHaveClass('text-a1-cream')
 
     const subtitle = within(header).getByText(
       'Telusuri brosur resmi beserta bukti halaman asli dan daftar produk terverifikasi.'
     )
     expect(subtitle).toBeInTheDocument()
-    expect(subtitle).toHaveClass('sr-only', 'sm:not-sr-only', 'sm:mb-1.5')
+    expect(subtitle).toHaveClass('text-sm', 'text-a1-cream-2', 'sm:mb-1.5')
     expect(subtitle).not.toHaveClass('hidden')
     expect(subtitle).not.toHaveAttribute('aria-hidden')
 
     const scopeLine = within(header).getByText(/Superindo · /)
     expect(scopeLine).toBeInTheDocument()
+    expect(scopeLine).toHaveClass('text-xs', 'font-semibold', 'text-a1-muted')
     expect(scopeLine).not.toHaveClass('sr-only')
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
     idRender.unmount()
 
     const enRender = await renderCatalogRoute('/campaigns?fixture=partial-total', {
       locale: 'en',
     })
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Campaigns & Brochures' })
-    ).toBeInTheDocument()
+    const enHeading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Campaigns & Brochures',
+    })
+    const enHeader = enHeading.closest('header') as HTMLElement
+    expect(enHeader).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(enHeading).not.toHaveClass('sr-only')
     const enSubtitle = screen.getByText(
       'Explore official brochures with original page evidence and verified product lists.'
     )
-    expect(enSubtitle).toHaveClass('sr-only', 'sm:not-sr-only', 'sm:mb-1.5')
-    expect(enSubtitle).not.toHaveClass('hidden')
+    expect(enSubtitle).not.toHaveClass('sr-only', 'hidden')
+    expect(enSubtitle).toHaveClass('text-a1-cream-2')
     enRender.unmount()
   })
 
@@ -516,9 +528,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       const header = (
         await screen.findByRole('heading', { level: 1, name: detail.campaign.title })
       ).closest('header') as HTMLElement
+      expect(header).toHaveClass('a1-hero', 'p-5')
       expect(within(header).getAllByText('Superindo')).toHaveLength(1)
       expect(within(header).getAllByText(/Jabodetabek-Palembang/)).toHaveLength(1)
       expect(within(header).queryByText(verboseStore)).not.toBeInTheDocument()
+      expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+      expect(document.querySelector('.a1-canvas')).not.toBeNull()
+      expect(screen.getByRole('tablist')).toHaveClass('a1-panel-dark')
       renderResult.unmount()
     }
 
@@ -628,6 +644,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
 
     const viewer = screen.getByRole('region', { name: /Brosur asli/i })
+    expect(viewer).toHaveClass('a1-panel-dark')
     fireEvent.keyDown(viewer, { key: 'ArrowRight' })
     expect(onPageChange).toHaveBeenCalledWith(2)
 
@@ -646,7 +663,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(onPageChange).toHaveBeenCalledWith(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Perbesar brosur' }))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    const zoomDialog = screen.getByRole('dialog')
+    expect(zoomDialog).toBeInTheDocument()
+    expect(zoomDialog).toHaveClass('a1-panel', 'border-a1-gold-line-strong')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -659,6 +678,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Brand-only header: logo + wordmark, no tagline (#1090).
     const productHeader = document.querySelector('main#main-content header') as HTMLElement
     expect(productHeader.textContent?.trim()).toBe('RumaQ')
+    expect(productHeader.querySelector('.a1-brand-tile')).not.toBeNull()
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
@@ -820,15 +840,27 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const caption = await screen.findByText('Gambar tidak tersedia')
     expect(caption).toHaveClass('text-xs')
 
+    // A1 dark product detail stage + porcelain identity card (#1163).
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const identityHeader = screen
+      .getByRole('heading', { level: 1 })
+      .closest('header') as HTMLElement
+    expect(identityHeader).toHaveClass('a1-panel', 'text-ink')
+
     const watchButton = screen.getByRole('button', { name: 'Pantau produk ini' })
     expect(watchButton).toHaveAttribute('aria-pressed', 'false')
     expect(watchButton).toHaveClass('h-11', 'w-11')
+    // Favorit/Pantau uses the Heart icon everywhere (owner, 2026-12-27).
+    expect(watchButton.querySelector('svg.lucide-heart')).not.toBeNull()
+    expect(watchButton.querySelector('svg.lucide-bookmark')).toBeNull()
 
     fireEvent.click(watchButton)
 
     const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
     expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(watchedButton.querySelector('svg')).toHaveClass('fill-current')
+    expect(watchedButton).toHaveClass('border-berry/30', 'bg-berry-soft', 'text-berry-deep')
+    expect(watchedButton.querySelector('svg')).toHaveClass('lucide-heart', 'fill-current')
   })
 
   it('shows no store chooser or offers heading for one offer and keeps the quantity-limit chip beside the price', async () => {
@@ -934,8 +966,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     act(() => observer?.emit(false, -20))
     const stickyBar = await screen.findByTestId('product-sticky-bar')
     expect(stickyBar).toHaveTextContent('Rp 34.900')
+    // Dark A1 sticky bar: espresso glass, gold hairline, gold price and berry CTA (#1163).
+    expect(stickyBar).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso/95')
+    expect(stickyBar.querySelector('span.sr-only')?.parentElement).toHaveClass('text-a1-gold-hi')
     const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
+    expect(stickyAdd).toHaveClass('a1-berry-cta', 'bg-berry')
     // The page's bottom padding grows by the bar's height while it is docked.
     const root = stickyBar.parentElement
     expect(root).toHaveClass('pb-14')
@@ -1942,12 +1978,15 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
 
+    const viewer = screen.getByRole('region', { name: /Brosur asli/i })
+    expect(viewer).toHaveClass('a1-panel-dark')
     const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
     expect(hotspot).toHaveAttribute('aria-label', expect.stringContaining('2 varian'))
 
     // Click grouped hotspot -> shows both split variants, PWP badge & detail links
     fireEvent.click(hotspot)
     const panel = await screen.findByTestId('brochure-selected-product-panel')
+    expect(panel).toHaveClass('a1-panel', 'text-ink')
     // One combined Brand + Product title row per offer; no separate brand row (#1097).
     expect(
       within(panel).getByRole('heading', { level: 4, name: 'Sania Minyak Goreng 1L' })
@@ -1961,6 +2000,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     // Zoom modal also displays clickable hotspots and selected product panel
     fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    expect(screen.getByRole('dialog')).toHaveClass('a1-panel', 'border-a1-gold-line-strong')
     expect(
       await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
     ).toBeInTheDocument()
