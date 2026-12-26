@@ -17,23 +17,13 @@ export interface AppShellProps {
 }
 
 /**
- * Public routes that own the A1 “Roast & Ember” dark stage:
- * Home (#1161), the Promo explorer (#1162), the Brochures directory + campaign
- * detail, and product detail (#1163). The admin shell and still-light personal
- * tabs keep the warm porcelain root until wave 4 (#1164).
+ * A1 “Roast & Ember” route scope (#1161, #1162, #1163, #1164): every public
+ * route renders on the espresso outer stage + canvas — Home, Promos,
+ * Brochures/campaign detail, product detail, the personal tabs, auth entry
+ * surfaces, public utilities and the 404. `/admin*` always stays light.
  */
 export function isA1DarkRoute(pathname: string): boolean {
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return false
-  }
-  return (
-    pathname === '/' ||
-    pathname === '/promos' ||
-    pathname.startsWith('/promos/') ||
-    pathname === '/campaigns' ||
-    pathname.startsWith('/campaigns/') ||
-    pathname.startsWith('/products/')
-  )
+  return !(pathname === '/admin' || pathname.startsWith('/admin/'))
 }
 
 /**
@@ -107,10 +97,9 @@ export function AppShell({ children }: AppShellProps) {
     <div
       className={cn(
         'min-h-dvh',
-        // A1 “Roast & Ember” (#1161, #1162, #1163): Home, the Promo explorer,
-        // Brochures (list + detail) and product detail own the espresso outer
-        // stage + canvas. Still-light pages (wave 4) and /admin* keep the warm
-        // porcelain root so their dark ink stays readable until restyled.
+        // A1 “Roast & Ember” (#1161, #1162, #1163, #1164): every public route
+        // owns the espresso outer stage + canvas. `/admin*` keeps the warm
+        // porcelain root so its dark ink stays readable.
         isA1Route ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
       )}
       // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that

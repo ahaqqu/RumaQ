@@ -12,9 +12,9 @@ export interface ModalDialogProps {
   className?: string
   closeDisabled?: boolean
   /**
-   * `light` keeps the v1 white dialog (still-light tabs and /admin*); `a1`
-   * upgrades the panel to the porcelain A1 gradient with a gold hairline for
-   * dark A1 surfaces (#1163). Both keep the berry focus ring and light controls.
+   * `light` keeps the v1 white dialog (admin/editorial callers); `a1` upgrades
+   * the panel to the porcelain A1 gradient with a gold hairline for dark A1
+   * surfaces (#1163, #1164). Both keep the berry focus ring and light controls.
    */
   tone?: 'light' | 'a1'
 }
@@ -117,7 +117,10 @@ export function ModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark/55 p-4 backdrop-blur-[2px]"
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]',
+        tone === 'a1' ? 'bg-[#0c0908]/70' : 'bg-dark/55'
+      )}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !closeDisabled) {
           onClose()
@@ -132,8 +135,10 @@ export function ModalDialog({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 text-ink shadow-xl',
-          tone === 'a1' ? 'a1-panel border-a1-gold-line-strong' : 'border border-line-2 bg-surface',
+          'max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 text-ink',
+          tone === 'a1'
+            ? 'a1-panel border-a1-gold-line-strong'
+            : 'border border-line-2 bg-surface shadow-xl',
           className
         )}
       >

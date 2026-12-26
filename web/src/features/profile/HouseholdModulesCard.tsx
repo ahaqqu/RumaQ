@@ -261,12 +261,12 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
     <section
       id="household-modules"
       aria-labelledby="household-modules-heading"
-      className={cn('space-y-4 rounded-2xl border border-line-2 bg-surface p-5', className)}
+      className={cn('a1-panel space-y-4 rounded-2xl p-5 text-ink', className)}
     >
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
             <h2 id="household-modules-heading" className="font-display text-lg font-bold text-ink">
               {t('household.title')}
             </h2>
@@ -285,7 +285,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
           <div
             role={statusMessage.kind === 'error' ? 'alert' : 'status'}
             className={cn(
-              'rounded-xl border px-4 py-3 text-sm font-semibold',
+              'a1-focus-light rounded-xl border px-4 py-3 text-sm font-semibold',
               statusMessage.kind === 'error'
                 ? 'border-danger/30 bg-danger-soft text-danger'
                 : 'border-emerald-ink/25 bg-emerald-soft text-emerald-ink'
@@ -310,15 +310,15 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
           {!canManage && household ? (
             <div
               role="note"
-              className="flex items-start gap-2.5 rounded-xl border border-line-2 bg-bg px-4 py-3 text-xs font-semibold text-ink-2"
+              className="flex items-start gap-2.5 rounded-xl border border-a1-gold-line-soft bg-bg px-4 py-3 text-xs font-semibold text-ink-2"
             >
-              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-gold-ink" aria-hidden="true" />
               <span>{t('household.readOnlyHint')}</span>
             </div>
           ) : null}
 
           {visibleModules.length === 0 ? (
-            <p className="rounded-xl border border-line-2 bg-bg px-4 py-3 text-sm text-ink-2">
+            <p className="rounded-xl border border-a1-gold-line-soft bg-bg px-4 py-3 text-sm text-ink-2">
               {t('household.empty')}
             </p>
           ) : (
@@ -331,7 +331,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                 return (
                   <li
                     key={mod.moduleKey}
-                    className="space-y-3 rounded-xl border border-line-2 bg-bg p-4"
+                    className="space-y-3 rounded-xl border border-a1-gold-line-mid bg-bg p-4"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
@@ -399,7 +399,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                       <div>
                         <Link
                           to={presentation.href}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
+                          className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
                         >
                           <span>{t(presentation.openCtaKey)}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -408,7 +408,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                     ) : null}
 
                     {showDataControls ? (
-                      <div className="flex flex-wrap gap-2.5 border-t border-line-2 pt-3">
+                      <div className="flex flex-wrap gap-2.5 border-t border-a1-gold-line-mid pt-3">
                         <button
                           type="button"
                           aria-busy={isExporting || undefined}
@@ -426,7 +426,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                           type="button"
                           disabled={!canManage || isMutationBusy}
                           onClick={() => handleOpenPurgeModal(mod)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                           <span>{t('household.purgeDataCta')}</span>
@@ -443,6 +443,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
 
       {/* Disable module confirmation dialog (retains all data) */}
       <ModalDialog
+        tone="a1"
         open={disableTarget !== null}
         onClose={handleCloseDisableModal}
         closeDisabled={toggleMutation.isPending}
@@ -468,7 +469,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
             onClick={() => {
               void handleConfirmDisable()
             }}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2 disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-4 text-sm font-bold text-a1-cream hover:border-gold hover:text-a1-gold-hi disabled:opacity-60"
           >
             {t('household.disableModalConfirm')}
           </button>
@@ -477,6 +478,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
 
       {/* Permanent data purge confirmation dialog (typed moduleKey required) */}
       <ModalDialog
+        tone="a1"
         open={purgeTarget !== null}
         onClose={handleClosePurgeModal}
         closeDisabled={purgeMutation.isPending}
@@ -523,7 +525,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                 value={confirmText}
                 onChange={(event) => setConfirmText(event.target.value)}
                 placeholder={purgeTarget.moduleKey}
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-sm font-semibold text-ink disabled:opacity-60"
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink disabled:opacity-60"
               />
             </div>
 

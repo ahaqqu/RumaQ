@@ -111,10 +111,10 @@ export function PwaUpdatePrompt({ reloadPage = reloadBrowser }: PwaUpdatePromptP
       role="status"
       aria-live="polite"
       data-testid="pwa-update-prompt"
-      className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-line-2 bg-surface px-4 py-2.5 text-sm font-semibold text-ink shadow-lg"
+      className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-a1-gold-line-strong bg-a1-espresso px-4 py-2.5 text-sm font-semibold text-a1-cream shadow-[var(--a1-shadow-hero)]"
     >
       <RefreshCw
-        className="h-4 w-4 shrink-0 animate-spin text-berry motion-reduce:animate-none"
+        className="h-4 w-4 shrink-0 animate-spin text-a1-gold-hi motion-reduce:animate-none"
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1">{t('pwa.updateReloading')}</span>

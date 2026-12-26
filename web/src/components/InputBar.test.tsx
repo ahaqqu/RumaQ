@@ -57,9 +57,27 @@ describe('InputBar shared A1 52px search pill (#1041, #1161)', () => {
 
     const input = screen.getByPlaceholderText('mis. minyak')
     expect(input).toHaveAccessibleName('Tambah pantauan')
-    expect(screen.getByText('Tambah pantauan', { selector: 'label' })).toBeVisible()
+    const label = screen.getByText('Tambah pantauan', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveClass('text-a1-cream-2')
     expect(input.closest('form')?.querySelector('.lucide-tag')).not.toBeNull()
     expect(input.closest('form')?.querySelector('.lucide-search')).toBeNull()
+  })
+
+  it('uses ink label text when the field sits on a porcelain panel (#1164)', () => {
+    renderBar({
+      label: 'Tambah barang sendiri',
+      showLabel: true,
+      tone: 'light',
+      placeholder: 'mis. gula pasir',
+      icon: Tag,
+      submitIcon: ArrowRight,
+    })
+
+    const label = screen.getByText('Tambah barang sendiri', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveClass('text-ink-2')
+    expect(label).not.toHaveClass('text-a1-cream-2')
   })
 
   it('hides the label for search bars', () => {

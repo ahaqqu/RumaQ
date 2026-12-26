@@ -13,7 +13,8 @@ const PRERENDER_ROUTES = [
   {
     path: '/privacy',
     heading: { id: /Kebijakan Privasi/, en: /Privacy & Data Transparency/ },
-    darkShell: false,
+    // A1 wave 4 (#1164): public utilities join the dark A1 stage/canvas.
+    darkShell: true,
   },
 ] as const
 

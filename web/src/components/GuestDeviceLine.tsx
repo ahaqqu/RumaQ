@@ -16,11 +16,11 @@ export function GuestDeviceLine({ isSignedIn }: { isSignedIn: boolean }) {
     return null
   }
   return (
-    <p className="flex items-start gap-2 rounded-xl border border-line-2 bg-surface px-3 py-2.5 text-[12.5px] font-medium leading-[1.45] text-ink-2">
-      <Smartphone className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+    <p className="flex items-start gap-2 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-3 py-2.5 text-[12.5px] font-medium leading-[1.45] text-a1-muted">
+      <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
       <span>
         {/* The approved line composes the three keys; the period lives here. */}
-        <span className="font-bold text-ink">{t('guestDevice.title')}.</span>{' '}
+        <span className="font-bold text-a1-cream">{t('guestDevice.title')}.</span>{' '}
         {t('guestDevice.body')}. {t('guestDevice.signIn')}.
       </span>
     </p>

@@ -121,6 +121,9 @@
   --a1-espresso-2: #332b26;
   --a1-panel-dark: #221b18;
   --a1-panel-dark-gradient: linear-gradient(180deg, #2e2622 0%, #221b18 100%);
+  /* Semantic inline feedback on the dark A1 canvas (AA on #1A1513/#2B2421). */
+  --a1-danger: #ffb4ab;
+  --a1-success: #7ee2b8;
   --a1-qila-disc: #fff7f1;
   --a1-qila-head: #ffffff;
 

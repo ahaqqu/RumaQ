@@ -249,16 +249,16 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   return (
     <div className="space-y-6">
       <header className="sr-only space-y-1 sm:not-sr-only">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
           {t('profile.title')}
         </h1>
-        <p className="text-sm text-ink-2">{t('profile.subtitle')}</p>
+        <p className="text-sm text-a1-muted">{t('profile.subtitle')}</p>
       </header>
 
       {isOffline ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+          className="a1-focus-light flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('states.offline.body')}</span>
@@ -269,7 +269,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         <div
           role={statusMessage.kind === 'error' ? 'alert' : 'status'}
           className={cn(
-            'rounded-xl border px-4 py-3 text-sm font-semibold',
+            'a1-focus-light rounded-xl border px-4 py-3 text-sm font-semibold',
             statusMessage.kind === 'error'
               ? 'border-danger/30 bg-danger-soft text-danger'
               : 'border-emerald-ink/25 bg-emerald-soft text-emerald-ink'
@@ -282,7 +282,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       {isSignedIn && me ? (
         <>
           {/* Signed-in identity card */}
-          <section className="rounded-2xl border border-emerald-ink/25 bg-surface p-5">
+          <section className="a1-panel rounded-2xl p-5 text-ink">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-3 py-1 text-xs font-bold text-emerald-ink">
@@ -310,7 +310,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   type="button"
                   disabled={logoutMutation.isPending}
                   onClick={() => setSignOutClearOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.signOutClearLocal')}</span>
@@ -321,7 +321,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
           {/* Pending local guest data check */}
           {hasLocalGuestData ? (
-            <section className="rounded-2xl border border-gold-ink/30 bg-gold-soft p-5 text-ink">
+            <section className="a1-panel rounded-2xl border-a1-gold-line-strong p-5 text-ink">
               <h2 className="font-display text-lg font-bold text-gold-ink">
                 {t('profile.pendingLocalTitle')}
               </h2>
@@ -335,7 +335,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 <button
                   type="button"
                   onClick={handleOpenImport}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+                  className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.importLocalCta')}</span>
@@ -343,7 +343,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 <button
                   type="button"
                   onClick={() => setClearLocalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-berry-deep hover:border-berry/40 hover:bg-berry-soft"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.clearLocalCta')}</span>
@@ -355,9 +355,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       ) : (
         <>
           {/* Honest Guest Card */}
-          <section className="rounded-2xl border border-line-2 bg-surface p-5">
+          <section className="a1-panel rounded-2xl p-5 text-ink">
             <div className="flex items-start gap-3">
-              <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+              <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-bold text-ink">
                   {t('profile.guestCardTitle')}
@@ -372,6 +372,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               dismisses this card for the session instead of navigating away (#1045). */}
           {signInCardDismissed ? null : (
             <SignInEntryCard
+              tone="a1"
               onContinueGuest={handleDismissSignInCard}
               continueGuestVariant="text"
             />
@@ -380,7 +381,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       )}
 
       {/* Preferences (Region, Language, Price type & Card view) */}
-      <section className="@container space-y-4 rounded-2xl border border-line-2 bg-surface p-5">
+      <section className="a1-panel @container space-y-4 rounded-2xl p-5 text-ink">
         <h2 className="font-display text-lg font-bold text-ink">{t('profile.preferencesTitle')}</h2>
 
         {/* The shell stays capped at 520px until the adaptive desktop layout (#1044);
@@ -399,7 +400,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               onChange={(e) => {
                 void handleRegionChange(e.target.value)
               }}
-              className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-sm font-semibold text-ink"
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
             >
               <option value="">{t('nav.allRegions')}</option>
               {regions.map((region) => (
@@ -423,7 +424,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   effectiveLocale === 'id'
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -439,7 +440,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   effectiveLocale === 'en'
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -458,7 +459,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   isMember
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -471,7 +472,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   !isMember
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -491,7 +492,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   cardMode === 'image'
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -504,7 +505,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 className={cn(
                   'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
                   cardMode === 'compact'
-                    ? 'border-dark bg-dark text-ink-on-dark'
+                    ? 'a1-berry-cta border-berry bg-berry text-white'
                     : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                 )}
               >
@@ -521,7 +522,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
       {/* Account export & Admin entry */}
       {isSignedIn ? (
-        <section className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel space-y-3 rounded-2xl p-5 text-ink">
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
@@ -538,9 +539,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             {isAdmin ? (
               <Link
                 to="/admin/review"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-4 text-sm font-bold text-a1-cream hover:border-gold hover:text-a1-gold-hi"
               >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 text-gold" aria-hidden="true" />
                 <span>{t('profile.adminEntryCta')}</span>
               </Link>
             ) : null}
@@ -549,7 +550,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       ) : null}
 
       {/* Transparency & Credits */}
-      <section className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
+      <section className="a1-panel space-y-3 rounded-2xl p-5 text-ink">
         <h2 className="font-display text-lg font-bold text-ink">
           {t('profile.transparencyTitle')}
         </h2>
@@ -573,11 +574,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
       {/* Shared-device local data hygiene (Guest mode) */}
       {!isSignedIn ? (
-        <section className="rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel rounded-2xl p-5 text-ink">
           <button
             type="button"
             onClick={() => setClearLocalOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             <span>{t('profile.clearLocalCta')}</span>
@@ -587,6 +588,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
       {/* Shared-device sign out & clear local data confirmation modal */}
       <ModalDialog
+        tone="a1"
         open={signOutClearOpen}
         onClose={() => setSignOutClearOpen(false)}
         closeDisabled={logoutMutation.isPending}
@@ -611,7 +613,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             onClick={() => {
               logoutMutation.mutate({ clearGuestData: true })
             }}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
           >
             {t('profile.signOutClearLocalConfirm')}
           </button>
@@ -620,6 +622,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
       {/* Clear local data confirmation modal */}
       <ModalDialog
+        tone="a1"
         open={clearLocalOpen}
         onClose={() => setClearLocalOpen(false)}
         title={t('profile.clearLocalTitle')}
@@ -639,7 +642,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           <button
             type="button"
             onClick={handleConfirmClearLocal}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
           >
             {t('profile.clearLocalConfirm')}
           </button>

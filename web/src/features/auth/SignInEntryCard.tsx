@@ -18,6 +18,8 @@ export interface SignInEntryCardProps {
   continueGuestVariant?: 'outline' | 'text'
   /** Optional override for navigation in unit tests without full browser reload. */
   onNavigateSignIn?: (url: string) => void
+  /** A1 porcelain surface for wave-4 public surfaces; light stays the admin/editorial default. */
+  tone?: 'light' | 'a1'
   className?: string
 }
 
@@ -30,6 +32,7 @@ export function SignInEntryCard({
   onContinueGuest,
   continueGuestVariant = 'outline',
   onNavigateSignIn,
+  tone = 'light',
   className,
 }: SignInEntryCardProps) {
   const { t } = useTranslation()
@@ -45,7 +48,11 @@ export function SignInEntryCard({
   return (
     <section
       aria-labelledby="auth-signin-heading"
-      className={cn('rounded-2xl border border-line-2 bg-surface p-5 shadow-xs sm:p-6', className)}
+      className={cn(
+        'rounded-2xl p-5 sm:p-6',
+        tone === 'a1' ? 'a1-panel text-ink' : 'border border-line-2 bg-surface shadow-xs',
+        className
+      )}
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
@@ -84,7 +91,10 @@ export function SignInEntryCard({
               onNavigateSignIn(signInUrl)
             }
           }}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+          className={cn(
+            'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep',
+            tone === 'a1' && 'a1-berry-cta'
+          )}
         >
           <LogIn className="h-4 w-4" aria-hidden="true" />
           <span>{t('auth.signInCta')}</span>

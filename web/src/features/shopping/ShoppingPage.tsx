@@ -595,19 +595,19 @@ export function ShoppingPage() {
         )}
       >
         <div className="sr-only space-y-1 sm:not-sr-only">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
             {t('shopping.title')}
           </h1>
-          <p className="text-sm text-ink-2">{t('shopping.subtitle')}</p>
+          <p className="text-sm text-a1-muted">{t('shopping.subtitle')}</p>
         </div>
 
         {isSignedIn ? (
           <button
             type="button"
             onClick={() => setCreateListOpen(true)}
-            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-3.5 text-xs font-bold text-ink hover:bg-surface-2 sm:ml-0"
+            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-3.5 text-xs font-bold text-a1-cream hover:border-gold hover:bg-a1-wash-on-dark-strong sm:ml-0"
           >
-            <FolderPlus className="h-4 w-4" aria-hidden="true" />
+            <FolderPlus className="h-4 w-4 text-gold" aria-hidden="true" />
             <span>{t('shopping.createList')}</span>
           </button>
         ) : null}
@@ -630,7 +630,7 @@ export function ShoppingPage() {
       {storageError ? (
         <div
           role="status"
-          className="rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+          className="a1-focus-light rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
           {locale === 'en'
             ? 'Device storage is full or restricted. Some changes could not be saved locally.'
@@ -641,7 +641,7 @@ export function ShoppingPage() {
       {isOffline ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+          className="a1-focus-light flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('states.offline.body')}</span>
@@ -651,7 +651,7 @@ export function ShoppingPage() {
       {actionError ? (
         <div
           role="alert"
-          className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger"
+          className="a1-focus-light rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger"
         >
           {actionError}
         </div>
@@ -675,7 +675,7 @@ export function ShoppingPage() {
         <div
           className={cn(
             totalItems === 0
-              ? 'flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center'
+              ? 'a1-panel flex flex-col items-center rounded-2xl px-6 py-8 text-center text-ink'
               : 'contents space-y-6'
           )}
         >
@@ -706,6 +706,7 @@ export function ShoppingPage() {
             }}
             label={t('shopping.addCustomItem')}
             showLabel
+            tone={totalItems === 0 ? 'light' : 'a1'}
             placeholder={t('shopping.customPlaceholder')}
             icon={ShoppingBasket}
             submitIcon={Plus}
@@ -723,11 +724,11 @@ export function ShoppingPage() {
                 <section
                   key={group.key}
                   aria-label={group.storeLabel}
-                  className="space-y-2.5 rounded-2xl border border-line-2 bg-surface p-4"
+                  className="a1-panel space-y-2.5 rounded-2xl p-4 text-ink"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-a1-gold-line-mid pb-2.5">
                     <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
-                      <Store className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                      <Store className="h-4 w-4 text-berry-deep" aria-hidden="true" />
                       <span>{group.storeLabel}</span>
                     </h2>
                     <span className="tabular-nums text-xs font-bold text-ink-3">
@@ -735,7 +736,7 @@ export function ShoppingPage() {
                     </span>
                   </div>
 
-                  <ul className="divide-y divide-line">
+                  <ul className="divide-y divide-a1-gold-line-soft">
                     {group.items.map((item) => (
                       <ShoppingItemRow
                         key={item.id}
@@ -764,9 +765,9 @@ export function ShoppingPage() {
                   onClick={() => {
                     void handleCopyWhatsApp()
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-soft px-4 text-sm font-bold text-emerald-ink hover:bg-emerald-soft/80"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-4 text-sm font-bold text-a1-cream hover:bg-a1-wash-on-dark-strong"
                 >
-                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Copy className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
                   <span>
                     {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
                   </span>
@@ -775,7 +776,7 @@ export function ShoppingPage() {
                 <button
                   type="button"
                   onClick={() => setClearAllOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
                 >
                   <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t('shopping.clearAll')}</span>

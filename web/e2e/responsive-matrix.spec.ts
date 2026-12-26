@@ -31,7 +31,13 @@ const RESPONSIVE_ROUTES = [
   `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
   `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`,
   '/shopping?fixture=partial-total',
+  '/shopping?fixture=empty',
+  '/watchlist?fixture=partial-total',
   '/profile?fixture=partial-total',
+  '/household',
+  '/privacy',
+  '/credits',
+  '/no-such-route',
   '/admin/review?fixture=missing-cost',
 ]
 

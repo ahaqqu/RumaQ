@@ -168,7 +168,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(slab.parentElement).toHaveClass('space-y-4')
   })
 
-  it('renders /promos on the A1 dark canvas while wave-4 public routes and /admin stay light (#1162, #1163)', async () => {
+  it('renders /promos on the A1 dark canvas while /admin stays light (#1162, #1163, #1164)', async () => {
     const promos = await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
@@ -186,12 +186,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(document.querySelector('.a1-topbar')).toBeNull()
     promos.unmount()
 
-    for (const url of [
-      '/shopping?fixture=partial-total',
-      '/watchlist',
-      '/profile?fixture=partial-total',
-      '/admin',
-    ]) {
+    for (const url of ['/admin']) {
       const light = await renderRoute(url)
       expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
       expect(document.querySelector('.a1-page-outer'), `${url} stays light`).toBeNull()

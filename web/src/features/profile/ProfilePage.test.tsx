@@ -364,7 +364,13 @@ describe('ProfilePage', () => {
     const compactButton = within(group).getByRole('button', { name: 'Ringkas' })
     expect(imageButton).toHaveAttribute('aria-pressed', 'true')
     expect(compactButton).toHaveAttribute('aria-pressed', 'false')
-    expect(imageButton).toHaveClass('min-h-[44px]', 'border-dark', 'bg-dark', 'text-ink-on-dark')
+    expect(imageButton).toHaveClass(
+      'min-h-[44px]',
+      'a1-berry-cta',
+      'border-berry',
+      'bg-berry',
+      'text-white'
+    )
     expect(compactButton).toHaveClass('min-h-[44px]', 'border-line-control', 'bg-surface')
     expect(screen.getByText('Berlaku di perangkat ini.')).toHaveClass('text-xs')
 
@@ -372,7 +378,7 @@ describe('ProfilePage', () => {
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(compactButton).toHaveAttribute('aria-pressed', 'true')
     expect(imageButton).toHaveAttribute('aria-pressed', 'false')
-    expect(compactButton).toHaveClass('border-dark', 'bg-dark')
+    expect(compactButton).toHaveClass('a1-berry-cta', 'border-berry', 'bg-berry')
     expect(imageButton).toHaveClass('border-line-control', 'bg-surface')
 
     // The stored device preference wins on a later mount.

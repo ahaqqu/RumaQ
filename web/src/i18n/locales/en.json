@@ -130,6 +130,7 @@
     "multiBuyUnit": "({{unit}}/ea)",
     "quantityLimit": "Max {{limit}} {{unit}}/transaction",
     "quantityOverflow": "{{over}} {{unit}} over promo limit — non-promo price unknown",
+    "multiBuyShortfall": "{{over}} {{unit}} outside the Buy {{qty}} bundle — single-unit price unknown",
     "pwpBadge": "Purchase w/ Purchase (PWP)",
     "pwpMinSpend": "Min. spend {{amount}}",
     "addToShopping": "Add to Shopping",

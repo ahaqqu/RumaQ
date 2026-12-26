@@ -581,36 +581,67 @@ describe('shared UI primitives', () => {
     expect(profilTab).toHaveAttribute('aria-current', 'page')
   })
 
-  it('AppShell keeps the A1 dark stage to Home, Promos, Brochures/campaign detail and product detail (#1162, #1163)', async () => {
+  it('AppShell dark stage covers every public route while /admin* stays light (#1161, #1162, #1163, #1164)', async () => {
     for (const path of [
       '/',
       '/promos',
+      '/promos/',
       '/promos/something',
       '/campaigns',
       '/campaigns/abc',
       '/products/p1',
-    ]) {
-      expect(isA1DarkRoute(path)).toBe(true)
-    }
-    for (const path of [
       '/shopping',
       '/watchlist',
       '/profile',
+      '/household',
+      '/household/pantry',
       '/privacy',
       '/credits',
-      '/admin',
-      '/admin/offers',
+      '/no-such-route',
     ]) {
-      expect(isA1DarkRoute(path)).toBe(false)
+      expect(isA1DarkRoute(path), `${path} should be A1`).toBe(true)
+    }
+    for (const path of ['/admin', '/admin/review', '/admin/offers']) {
+      expect(isA1DarkRoute(path), `${path} should stay light`).toBe(false)
     }
 
-    // The still-light tabs and /admin keep the warm porcelain root, so they must
-    // not receive the A1 outer stage or dark canvas.
-    const shopping = renderWithRouter('/shopping')
+    // Only /admin* keeps the warm porcelain root now; the admin shell must not
+    // receive the A1 outer stage or dark canvas.
+    const admin = renderWithRouter('/admin')
     await screen.findByText('Lewati ke konten utama')
     expect(document.querySelector('.a1-page-outer')).toBeNull()
     expect(document.querySelector('.a1-canvas')).toBeNull()
-    shopping.unmount()
+    admin.unmount()
+  })
+
+  it('AppShell applies the A1 outer stage and canvas to wave-4 public pages (#1164)', async () => {
+    renderWithRouter('/privacy')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Privasi|Privacy/i })
+    ).toBeInTheDocument()
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const root = document.querySelector('.a1-page-outer')
+    expect(root).toHaveClass('text-a1-cream')
+    expect(root).not.toHaveClass('bg-bg')
+  })
+
+  it('ModalDialog tone="a1" uses the porcelain A1 panel while the default stays light', () => {
+    const { rerender } = render(
+      <ModalDialog open onClose={() => {}} title="A1 dialog" tone="a1">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).toHaveClass('a1-panel', 'text-ink')
+    expect(screen.getByRole('dialog')).not.toHaveClass('bg-surface')
+
+    rerender(
+      <ModalDialog open onClose={() => {}} title="Light dialog">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).not.toHaveClass('a1-panel')
+    expect(screen.getByRole('dialog')).toHaveClass('border-line-2', 'bg-surface')
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

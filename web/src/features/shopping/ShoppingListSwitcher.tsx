@@ -23,7 +23,7 @@ export function ShoppingListSwitcher({
   return (
     <section
       aria-label={t('shopping.listSwitcherLabel')}
-      className="space-y-2 rounded-2xl border border-line-2 bg-surface p-3"
+      className="space-y-2 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark p-3 text-a1-cream shadow-[var(--a1-shadow-card)]"
     >
       <div className="flex flex-wrap items-center gap-2" role="tablist">
         {lists.map((list) => {
@@ -38,8 +38,8 @@ export function ShoppingListSwitcher({
               className={cn(
                 'inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition-colors',
                 selected
-                  ? 'bg-berry text-white'
-                  : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+                  ? 'a1-berry-cta bg-berry text-white'
+                  : 'border border-a1-gold-line-mid bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
               )}
             >
               <span>{list.name}</span>
@@ -49,11 +49,11 @@ export function ShoppingListSwitcher({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-a1-gold-line-mid pt-2">
         <button
           type="button"
           onClick={() => onRenameList(activeList)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-ink-2 hover:bg-surface-2 hover:text-ink"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream-2 hover:bg-a1-wash-on-dark hover:text-a1-cream"
         >
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{t('shopping.renameList')}</span>
@@ -62,7 +62,7 @@ export function ShoppingListSwitcher({
           <button
             type="button"
             onClick={() => onDeleteList(activeList)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-berry-deep hover:bg-berry-soft"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-berry/20 bg-berry-soft px-3 text-xs font-bold text-berry-deep hover:bg-berry-soft/80"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t('shopping.deleteList')}</span>
