@@ -151,7 +151,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders single offer on / with the store name and never Termurah', async () => {
     await renderCatalogRoute('/?fixture=one')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
     expect(screen.getAllByText('Superindo').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
   })
@@ -299,8 +301,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('handles /promos with null-category included in Semua, no-reference, member, multi-buy, quantity-cap, and no-filter-result reset', async () => {
     const { unmount } = await renderCatalogRoute('/promos?fixture=null-category')
-    expect(await screen.findByText('365')).toBeInTheDocument()
-    expect(screen.getByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(screen.getByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     unmount()
 
@@ -312,7 +314,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     // The query shows as a removable chip; removing it clears the filter.
     fireEvent.click(screen.getByRole('button', { name: 'Hapus filter tidakadabarangini' }))
-    expect(await screen.findByText('365')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
   })
 
   it('a q-only empty search shows the filter chip × as its only reset and clearing it restores results (#1049)', async () => {
@@ -331,7 +333,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByRole('button', { name: 'Hapus semua' })).not.toBeInTheDocument()
 
     fireEvent.click(remove)
-    expect(await screen.findByText('365')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
       expect(router.state.location.search).not.toHaveProperty('q')
@@ -346,7 +348,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // A store filter has no removable chip, so the panel button is the reset.
     expect(screen.queryByRole('button', { name: /^Hapus filter/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reset filter' }))
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
       expect(router.state.location.search).not.toHaveProperty('store')
@@ -368,7 +370,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const remove = screen.getByRole('button', { name: dateChipName })
 
     fireEvent.click(remove)
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
       expect(router.state.location.search).not.toHaveProperty('date')
@@ -393,7 +395,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.getByRole('button', { name: 'Hapus semua' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus semua' }))
-    expect(await screen.findByText('365')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ region: FIXTURE_REGION_JKT_ID })
       expect(router.state.location.search).not.toHaveProperty('q')
@@ -404,7 +406,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders no-reference, member, multi-buy, quantity-cap, and long fixtures cleanly on /promos', async () => {
     const { unmount } = await renderCatalogRoute('/promos?fixture=no-reference')
-    expect(await screen.findByText('Topi Koki')).toBeInTheDocument()
+    expect(await screen.findByText('Topi Koki Beras Setra Ramos Premium')).toBeInTheDocument()
     expect(screen.queryByText(/-\d+%/)).not.toBeInTheDocument()
     unmount()
 
@@ -417,7 +419,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     multiRender.unmount()
 
     const capRender = await renderCatalogRoute('/promos?fixture=quantity-cap')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
     // Quantity-limit detail left the tile (issue #1000); the product page owns it.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
     capRender.unmount()
@@ -466,10 +470,10 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
 
     await renderCatalogRoute('/promos')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Muat lebih banyak' }))
-    expect(await screen.findByText('Ultra Milk')).toBeInTheDocument()
+    expect(await screen.findByText('Ultra Milk Susu UHT Full Cream')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -598,7 +602,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const missingImgRender = await renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
     // The brochure product tab renders the offer as an OfferTile; a missing product
     // image falls back to the package placeholder, never a broken <img>.
-    expect(await screen.findByText('Kecap Manis Refill')).toBeInTheDocument()
+    expect(await screen.findByText('Bango Kecap Manis Refill')).toBeInTheDocument()
     const missingTiles = screen.getAllByTestId('offer-tile')
     expect(missingTiles.length).toBeGreaterThanOrEqual(1)
     expect(within(missingTiles[0]!).queryByRole('img')).not.toBeInTheDocument()
@@ -1183,8 +1187,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const watchHeading = await screen.findByRole('heading', { name: 'Dari Pantauanmu' })
     const watchSection = watchHeading.closest('section') as HTMLElement
-    expect(watchSection).toHaveTextContent('Sania')
-    expect(watchSection).not.toHaveTextContent('Ultra Milk')
+    expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
+    expect(watchSection).not.toHaveTextContent('Ultra Milk Susu UHT Full Cream')
   })
 
   it('renders one merged brochure proof tile and hides the crop when bbox is null', async () => {
@@ -1455,8 +1459,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Click grouped hotspot -> shows both split variants, PWP badge & detail links
     fireEvent.click(hotspot)
     const panel = await screen.findByTestId('brochure-selected-product-panel')
-    expect(panel).toHaveTextContent('Minyak Goreng 1L')
-    expect(panel).toHaveTextContent('Minyak Goreng 2L')
+    // One combined Brand + Product title row per offer; no separate brand row (#1097).
+    expect(
+      within(panel).getByRole('heading', { level: 4, name: 'Sania Minyak Goreng 1L' })
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByRole('heading', { level: 4, name: 'Sania Minyak Goreng 2L' })
+    ).toBeInTheDocument()
+    expect(within(panel).queryByText('Sania')).not.toBeInTheDocument()
     expect(panel).toHaveTextContent('Tebus Murah (PWP)')
     expect(panel.querySelectorAll('a[href^="/products/"]')).toHaveLength(2)
 
@@ -1465,9 +1475,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(
       await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
     ).toBeInTheDocument()
-    expect(screen.getByTestId('brochure-zoom-selected-product-panel')).toHaveTextContent(
-      'Minyak Goreng 1L'
-    )
+    expect(
+      within(screen.getByTestId('brochure-zoom-selected-product-panel')).getByRole('heading', {
+        level: 4,
+        name: 'Sania Minyak Goreng 1L',
+      })
+    ).toBeInTheDocument()
 
     // Close zoom modal and toggle Kotak produk OFF
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -1514,6 +1527,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
     fireEvent.click(hotspot)
 
+    // Brand-less offers show their product name alone in the combined title row (#1097).
+    const selectedPanel = await screen.findByTestId('brochure-selected-product-panel')
+    expect(
+      within(selectedPanel).getByRole('heading', {
+        level: 4,
+        name: 'Ikan Fillet Pangasius/Dori',
+      })
+    ).toBeInTheDocument()
     // The "Foto ilustrasi" badge is public brochure copy at the 12px floor (#1038 B1).
     const badge = await screen.findByTestId('brochure-selected-illustrative-badge')
     expect(badge).toHaveTextContent('Foto ilustrasi')
@@ -1574,13 +1595,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(prev).toBeDisabled()
     expect(next).toBeEnabled()
     // The product tab shows the active brochure page's offers, not the paginated detail list.
-    expect(within(panel).getByText('Produk Halaman 1')).toBeInTheDocument()
-    expect(within(panel).queryByText('Produk Halaman 2')).not.toBeInTheDocument()
+    expect(within(panel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
+    expect(within(panel).queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
 
     for (let pageNo = 2; pageNo <= 15; pageNo++) {
       fireEvent.click(next)
       await screen.findByRole('heading', { name: `Produk hal. ${pageNo}/15 (1)` })
-      expect(within(panel).getByText(`Produk Halaman ${pageNo}`)).toBeInTheDocument()
+      expect(within(panel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
       await waitFor(() =>
         expect(first.router.state.location.search).toMatchObject({ page: pageNo })
       )
@@ -1594,7 +1615,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     fireEvent.click(prev)
     await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
-    expect(within(panel).getByText('Produk Halaman 14')).toBeInTheDocument()
+    expect(within(panel).getByText('Sania Produk Halaman 14')).toBeInTheDocument()
     await waitFor(() => expect(first.router.state.location.search).toMatchObject({ page: 14 }))
     first.unmount()
 
@@ -1604,7 +1625,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     const clampedHeading = await screen.findByRole('heading', { name: 'Produk hal. 15/15 (1)' })
     const clampedPanel = clampedHeading.parentElement?.parentElement as HTMLElement
-    expect(within(clampedPanel).getByText('Produk Halaman 15')).toBeInTheDocument()
+    expect(within(clampedPanel).getByText('Sania Produk Halaman 15')).toBeInTheDocument()
     expect(within(clampedPanel).getByTestId('campaign-items-pager-next')).toBeDisabled()
     fireEvent.click(within(clampedPanel).getByTestId('campaign-items-pager-prev'))
     await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
@@ -1656,11 +1677,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Server sedang mengalami gangguan')
     expect(await screen.findByRole('heading', { name: 'Produk hal. 2/2' })).toBeInTheDocument()
-    expect(screen.queryByText('Produk Halaman 2')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
     expect(page2Requests).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
-    expect(await screen.findByText('Produk Halaman 2')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Produk Halaman 2')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Produk hal. 2/2 (1)' })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(page2Requests).toBe(2)
@@ -1746,7 +1767,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const page1Heading = await screen.findByRole('heading', { name: 'Produk hal. 1/2 (1)' })
     const page1Panel = page1Heading.parentElement?.parentElement as HTMLElement
-    expect(within(page1Panel).getByText('Produk Halaman 1')).toBeInTheDocument()
+    expect(within(page1Panel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
     await waitFor(() => {
       const search = view.router.state.location.search as { page?: number }
       expect(search.page).toBeUndefined()
@@ -1765,7 +1786,9 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
 
   it('queries Home with search.date as asOf, normalises /?to=, and carries the date into the section Lihat semua link', async () => {
     const dated = await renderCatalogRoute('/?fixture=one&date=2026-12-01')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
     expect(dated.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-01'))).toMatchObject({
       status: 'success',
     })
@@ -1804,7 +1827,9 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
 
     // A legacy range link behaves as the single date it always was.
     const legacy = await renderCatalogRoute('/?fixture=one&to=2026-12-26')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
     expect(legacy.router.state.location.search).toMatchObject({ date: '2026-12-26' })
     expect(legacy.router.state.location.search).not.toHaveProperty('from')
     expect(legacy.queryClient.getQueryState(publicHomeQueryKey(null, '2026-12-26'))).toMatchObject({
@@ -2105,8 +2130,13 @@ describe('Home Diskon terbesar rail (#1002)', () => {
 
     const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
     const railSection = railHeading.closest('section') as HTMLElement
-    const brands = within(railSection).getAllByText(/^(Rinso|Sania)$/)
-    expect(brands.map((el) => el.textContent)).toEqual(['Rinso', 'Sania'])
+    const titles = within(railSection).getAllByText(
+      /^(Rinso Bubuk Cuci Tahan Lama|Sania Minyak Kelapa Murni)$/
+    )
+    expect(titles.map((el) => el.textContent)).toEqual([
+      'Rinso Bubuk Cuci Tahan Lama',
+      'Sania Minyak Kelapa Murni',
+    ])
     // The static Top N meta is gone for good.
     expect(screen.queryByText(/Top \d/)).not.toBeInTheDocument()
   })
@@ -2467,7 +2497,7 @@ describe('search relevance UI (#999)', () => {
 
   it('offers Paling relevan first and selected by default only when q is set', async () => {
     const noQuery = await renderCatalogRoute('/promos?fixture=null-category')
-    expect(await screen.findByText('365')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     const noQuerySort = screen.getByRole('button', { name: 'Urutkan' })
     expect(noQuerySort).toHaveTextContent('Berakhir paling cepat')
     fireEvent.click(noQuerySort)
@@ -2546,7 +2576,7 @@ describe('search relevance UI (#999)', () => {
       name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
     })
     expect(heading).toBeInTheDocument()
-    expect(await screen.findByText('Pasta Gigi Herbal')).toBeInTheDocument()
+    expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
     expect(screen.queryByText('Coba:')).not.toBeInTheDocument()
   })
 
@@ -2604,7 +2634,7 @@ describe('numeric and non-string search params (#1080)', () => {
 
   it('renders /promos?q=365 as a string query without crashing to the error boundary', async () => {
     const { unmount } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
-    expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hapus filter 365' })).toBeInTheDocument()
     expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument()
     unmount()
@@ -2613,7 +2643,7 @@ describe('numeric and non-string search params (#1080)', () => {
   it('seeds the search bar from a numeric q and keeps the route merge contract', async () => {
     const { router } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
 
-    expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hapus filter 365' })).toBeInTheDocument()
     const input = (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
     expect(input.value).toBe('365')
@@ -2652,7 +2682,7 @@ describe('numeric and non-string search params (#1080)', () => {
 
   it('ignores numeric date/sort garbage and whitespace q on /promos', async () => {
     const garbage = await renderCatalogRoute('/promos?fixture=one&date=123&sort=123')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Hapus filter/ })).not.toBeInTheDocument()
     const merged = garbage.router.state.matches.at(-1)?.search as Record<string, unknown>
     expect(merged.date).toBeUndefined()
@@ -2660,7 +2690,7 @@ describe('numeric and non-string search params (#1080)', () => {
     garbage.unmount()
 
     await renderCatalogRoute('/promos?fixture=one&q=%20%20')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Hapus filter/ })).not.toBeInTheDocument()
   })
 
@@ -2669,11 +2699,15 @@ describe('numeric and non-string search params (#1080)', () => {
     expect(validateHomeSearch({ date: '2026-12-01' }).date).toBe('2026-12-01')
 
     const dateRender = await renderCatalogRoute('/?fixture=one&date=123')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
     dateRender.unmount()
 
     await renderCatalogRoute('/?fixture=one&to=456&from=123')
-    expect((await screen.findAllByText('Sania')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
   })
 
   it('drops a numeric bbox on campaign detail instead of crashing', async () => {

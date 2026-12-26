@@ -163,7 +163,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
 
-    expect(screen.getByText('Sania')).toBeInTheDocument()
+    expect(screen.getByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
@@ -927,10 +927,11 @@ describe('shared UI primitives', () => {
     expect(referencePrice).not.toHaveClass('hidden')
     expect(referencePrice.getAttribute('class') ?? '').not.toMatch(/380px/)
 
-    // Long name: clamped to two lines, never single-line truncated…
-    const nameEl = screen.getByText(/Deterjen Cair Konsentrat/)
-    expect(nameEl).toHaveClass('line-clamp-2')
-    expect(nameEl).not.toHaveClass('truncate')
+    // Combined Brand + Product title: clamped to two lines, never single-line truncated…
+    const titleEl = screen.getByText(/^Rinso Molto Anti Noda Deterjen Cair Konsentrat/)
+    expect(titleEl.tagName).toBe('STRONG')
+    expect(titleEl).toHaveClass('line-clamp-2', 'text-[15.5px]', 'font-extrabold')
+    expect(titleEl).not.toHaveClass('truncate')
     // …and size/format is a separate element that is never truncated. The
     // non-canonical pack label is dropped at render time (#1039).
     const sizeEl = screen.getByText('1.65 L')
@@ -1031,12 +1032,11 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByText('Chitato')).toBeInTheDocument()
-    expect(screen.getByText('Potato Chips')).toBeInTheDocument()
+    expect(screen.getByText('Chitato Potato Chips')).toBeInTheDocument()
     expect(screen.getByText('115 g')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/ikt/i)
     expect(container.textContent).not.toMatch(/115gr/i)
-    expect(container.textContent).not.toMatch(/chitato potato chips/i)
+    expect(container.textContent).not.toMatch(/chitato\s+chitato/i)
 
     // Repeated brand in the name, unnormalised unit and another cryptic pack code.
     rerender(
@@ -1057,8 +1057,7 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByText('Naturally Fresh')).toBeInTheDocument()
-    expect(screen.getByText('Wortel')).toBeInTheDocument()
+    expect(screen.getByText('Naturally Fresh Wortel')).toBeInTheDocument()
     expect(screen.getByText('500 g')).toBeInTheDocument()
     expect(container.textContent?.toLowerCase().match(/naturally fresh/g)).toHaveLength(1)
     expect(container.textContent).not.toMatch(/drg/i)
@@ -1129,11 +1128,10 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByText('S26')).toBeInTheDocument()
-    expect(screen.getByText('Susu')).toBeInTheDocument()
+    expect(screen.getByText('S26 Susu')).toBeInTheDocument()
     expect(screen.getByText('115 g · Pouch')).toBeInTheDocument()
 
-    // Brand-only name renders a single brand line, never "Sania" twice (#1070 B1).
+    // Brand-only name renders one combined title line, never "Sania" twice (#1070 B1, #1097).
     rerender(
       <Wrapper>
         <OfferTile
@@ -1158,7 +1156,7 @@ describe('shared UI primitives', () => {
     assertNoSub12pxText(container)
   })
 
-  it('OfferTile strips raw pck pack codes from the four live product names (#1081)', async () => {
+  it('OfferTile strips raw pck pack codes from the four live product names (#1081, #1097)', async () => {
     const Wrapper = await createRouterWrapper()
     const baseProduct = OFFER_SANIA.product
     const cases = [
@@ -1168,7 +1166,7 @@ describe('shared UI primitives', () => {
         name: 'ikan shisamo pck',
         sizeLabel: '150GR',
         packLabel: 'pck',
-        expectedName: 'Ikan Shisamo',
+        expectedTitle: 'Ikan Shisamo',
         expectedDescriptor: '150 g',
       },
       {
@@ -1177,7 +1175,7 @@ describe('shared UI primitives', () => {
         name: 'santan pck',
         sizeLabel: '65ML',
         packLabel: 'pck',
-        expectedName: 'Santan',
+        expectedTitle: 'Mama Koko Santan',
         expectedDescriptor: '65 ml',
       },
       {
@@ -1186,7 +1184,7 @@ describe('shared UI primitives', () => {
         name: 'french fries pck',
         sizeLabel: '900GR',
         packLabel: 'pck',
-        expectedName: 'French Fries',
+        expectedTitle: 'Just Fry French Fries',
         expectedDescriptor: '900 g',
       },
       {
@@ -1195,7 +1193,7 @@ describe('shared UI primitives', () => {
         name: 'sirloin steak pck',
         sizeLabel: '200GR',
         packLabel: 'pck',
-        expectedName: 'Sirloin Steak',
+        expectedTitle: 'Bap Sirloin Steak',
         expectedDescriptor: '200 g',
       },
     ]
@@ -1238,12 +1236,115 @@ describe('shared UI primitives', () => {
           </Wrapper>
         )
       }
-      if (item.brand) {
-        expect(screen.getByText(item.brand)).toBeInTheDocument()
-      }
-      expect(screen.getByText(item.expectedName)).toBeInTheDocument()
+      expect(screen.getByText(item.expectedTitle)).toBeInTheDocument()
       expect(screen.getByText(item.expectedDescriptor)).toBeInTheDocument()
       expect(container.textContent).not.toMatch(/\bpck\b/i)
+      assertNoSub12pxText(container)
+    }
+  })
+
+  it('OfferTile renders one combined Brand + Product title in the primary style (#1097)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const baseProduct = OFFER_SANIA.product
+    const cases = [
+      {
+        id: '01930000-0000-7000-8000-000000002911',
+        brand: '365',
+        name: 'Facial Tissue',
+        expectedTitle: '365 Facial Tissue',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002912',
+        brand: 'Prochiz',
+        name: 'Keju',
+        expectedTitle: 'Prochiz Keju',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002913',
+        brand: null,
+        name: 'ikan shisamo pck',
+        expectedTitle: 'Ikan Shisamo',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002914',
+        brand: 'Sania',
+        name: 'sania',
+        expectedTitle: 'Sania',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002915',
+        brand: 'Mama Koko',
+        name: 'santan pck',
+        expectedTitle: 'Mama Koko Santan',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002916',
+        brand: 'Just Fry',
+        name: 'french fries pck',
+        expectedTitle: 'Just Fry French Fries',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002917',
+        brand: 'Bap',
+        name: 'sirloin steak pck',
+        expectedTitle: 'Bap Sirloin Steak',
+      },
+    ]
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: cases[0].id,
+              brand: cases[0].brand,
+              name: cases[0].name,
+              sizeLabel: null,
+              packLabel: null,
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    for (const [index, item] of cases.entries()) {
+      if (index > 0) {
+        rerender(
+          <Wrapper>
+            <OfferTile
+              offer={{
+                ...OFFER_SANIA,
+                product: {
+                  ...baseProduct,
+                  id: item.id,
+                  brand: item.brand,
+                  name: item.name,
+                  sizeLabel: null,
+                  packLabel: null,
+                  variant: null,
+                },
+              }}
+            />
+          </Wrapper>
+        )
+      }
+      const titleEl = screen.getByText(item.expectedTitle)
+      expect(titleEl.tagName).toBe('STRONG')
+      expect(titleEl).toHaveClass(
+        'line-clamp-2',
+        'text-[15.5px]',
+        'font-extrabold',
+        'leading-[1.18]',
+        'tracking-tight',
+        'text-ink'
+      )
+      expect(titleEl).not.toHaveClass('truncate')
+      expect(container.textContent).not.toMatch(/\bpck\b/i)
+      // The brand is never rendered on a separate line above the product name.
+      if (item.brand && item.expectedTitle !== item.brand) {
+        expect(screen.queryByText(item.brand)).not.toBeInTheDocument()
+      }
       assertNoSub12pxText(container)
     }
   })

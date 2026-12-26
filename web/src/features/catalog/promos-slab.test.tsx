@@ -43,7 +43,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
 
   it('omits the scope strip from /promos while keeping the empty panel notes', async () => {
     const list = await renderRoute('/promos?fixture=one')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     // The old ScopeBar was a region labelled "store · region" and printed the
     // verified count + last-checked time above every state.
     expect(screen.queryByRole('region', { name: /Superindo · / })).not.toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
 
   it('places the date trigger and sort select side by side in one 12px-separated slab row', async () => {
     await renderRoute('/promos?fixture=one')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     const dateTrigger = screen.getByRole('button', { name: 'Pilih tanggal' })
     const sortTrigger = screen.getByRole('button', { name: 'Urutkan' })
@@ -108,7 +108,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
 
   it('shows the active date compactly in the slab and keeps the full-date removable chip', async () => {
     await renderRoute('/promos?fixture=one&date=2026-12-01')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     const dateTrigger = screen.getByRole('button', { name: 'Selasa, 1 Des' })
     expect(dateTrigger).toHaveTextContent('Selasa, 1 Des')
@@ -147,7 +147,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
 
   it('preserves the date picker and sort URL behaviour', async () => {
     const { router } = await renderRoute('/promos?fixture=one')
-    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()

@@ -72,16 +72,16 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 3.3 Typography
 
-| Role                   | Font Family         | Size / Weight / Tracking     | Notes                                     |
-| ---------------------- | ------------------- | ---------------------------- | ----------------------------------------- |
-| Wordmark               | `Fraunces`          | `23px` / `700` / `-0.6px`    | Header brand lockup                       |
-| Page Title (`h1`)      | `Fraunces`          | `24–26px` / `700` / `-0.5px` | Tab view titles                           |
-| Section Heading (`h2`) | `Fraunces`          | `19px` / `700` / `-0.3px`    | Home sections, sheet headings             |
-| Hero Summary Figure    | `Fraunces`          | `34–36px` / `700` / `-1px`   | Verified promo count; `.num` digits       |
-| Card Brand (Merk)      | `Plus Jakarta Sans` | `15.5px` / `800` / `-0.3px`  | Primary focus on product cards            |
-| Card Promo Price       | `Plus Jakarta Sans` | `22px` / `800` / `-0.6px`    | `--berry-deep`, `.num`, `.rp` at `0.58em` |
-| Body / Descriptor      | `Plus Jakarta Sans` | `12–13.5px` / `500–600`      | Product type + unit, helper text          |
-| Micro Badge / Pill     | `Plus Jakarta Sans` | `12px` / `700–800`           | Never smaller than `12px`                 |
+| Role                           | Font Family         | Size / Weight / Tracking     | Notes                                       |
+| ------------------------------ | ------------------- | ---------------------------- | ------------------------------------------- |
+| Wordmark                       | `Fraunces`          | `23px` / `700` / `-0.6px`    | Header brand lockup                         |
+| Page Title (`h1`)              | `Fraunces`          | `24–26px` / `700` / `-0.5px` | Tab view titles                             |
+| Section Heading (`h2`)         | `Fraunces`          | `19px` / `700` / `-0.3px`    | Home sections, sheet headings               |
+| Hero Summary Figure            | `Fraunces`          | `34–36px` / `700` / `-1px`   | Verified promo count; `.num` digits         |
+| Card Title (`Brand + Product`) | `Plus Jakarta Sans` | `15.5px` / `800` / `-0.3px`  | Primary focus on product cards; brand first |
+| Card Promo Price               | `Plus Jakarta Sans` | `22px` / `800` / `-0.6px`    | `--berry-deep`, `.num`, `.rp` at `0.58em`   |
+| Body / Descriptor              | `Plus Jakarta Sans` | `12–13.5px` / `500–600`      | Product type + unit, helper text            |
+| Micro Badge / Pill             | `Plus Jakarta Sans` | `12px` / `700–800`           | Never smaller than `12px`                   |
 
 ### 3.4 Shape, Spacing & Elevation
 
@@ -155,8 +155,8 @@ Used identically across **Diskon terbesar (horizontal)**, **Baru diverifikasi**,
    - Badges: Discount pill (`-29%`, `--gold`) + expiry (`Berakhir hari ini` / `Besok` / `Sisa n hari` — never `0 hr` or a bare `n hr`). At most two condition badges per card; quantity-limit and PWP detail live on the product page.
    - Top-right action: `≥44×44px` pill with a plus icon + visible `Belanja` (check icon + `Di Belanja` on a berry fill when pressed), accessible name `Tambah ke Belanja` / `Di Belanja` matching the product page (#1003), and a polite `Ditambahkan ke Belanja` / `Added to Shopping` status toast on add only — never on remove — auto-dismissing after ~3 s above the bottom nav (#1040).
 2. **Body**:
-   - Line 1 (Primary): **Brand / Merk** (`15.5px`, `800`, `--dark`, single-line ellipsis).
-   - Line 2 (Secondary): Product name (`12px+`, `600`, `--ink-2`, up to 2 lines) with size/format on its own line. Never repeat the brand or the unit (`1 kg · kg`).
+   - Line 1 (Primary): **Brand + Product** combined title (`formatProductTitle`), `15.5px`, `800`, `--dark`, up to 2 lines (`line-clamp-2`, never single-line truncated). Branded products show `Brand Product` (`365 Facial Tissue`, `Prochiz Keju`); brand-less products show the product name alone (`Ikan Shisamo`). Never repeat the brand (`Sania Sania`) or the unit (`1 kg · kg`).
+   - Line 2 (Descriptor): Size/format on its own line (`12px+`, `500`, `--ink-3`).
    - Line 3 (Price): Promo price (`22px`, `800`, `--berry-deep`, `.rp` at `0.58em`) + strikethrough normal price (`12px`, `--ink-3`, wraps to its own line rather than clipping).
    - Line 4 (Store Footer): Concise pill (`--bg` fill, `--line` border) with `8px` store color dot + **retailer short name** (`Superindo`, region goes in the Home hero scope line) on left, and **`Termurah`** (`--emerald-soft` / `--emerald-ink`) on right **only when ≥2 stores are enabled and it is true**. Hide the footer when only one store is enabled. **NEVER** cram verbose strings like `"-Rp3rb vs 3 toko"` onto cards; put multi-store breakdowns inside the Item Detail Sheet.
 
@@ -288,7 +288,7 @@ Before opening or approving any frontend UI PR, agents MUST verify:
 
 - [ ] All colors come from Section 3 tokens (no rogue gradients, no legacy teal).
 - [ ] Logo uses transparent SVG on web surfaces.
-- [ ] Product cards put **Brand (Merk)** first, render smaller `Rp` with `tabular-nums`, clip no name/size at 360px, and keep store footers to the retailer short name (+ `Termurah` only when multi-store and true).
+- [ ] Product cards show one combined **Brand + Product** title (brand first, up to 2 lines), render smaller `Rp` with `tabular-nums`, clip no title/size at 360px, and keep store footers to the retailer short name (+ `Termurah` only when multi-store and true).
 - [ ] Day labels use full Indonesian weekday names (`Sabtu, 28 Nov`), and dates crossing month boundaries render correctly.
 - [ ] Checked checklist items automatically sink below unchecked items.
 - [ ] Hit targets are ≥44×44px, no text is below 12px, and no action relies exclusively on `:hover`.

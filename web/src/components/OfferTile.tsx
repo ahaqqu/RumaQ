@@ -13,7 +13,6 @@ import {
   computeOfferDiscountPercent,
   daysLeftUntil,
   formatIdr,
-  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
 } from '../lib/truth-formatters'
@@ -45,12 +44,12 @@ function resolveDisplayedPrice(
 }
 
 /**
- * Prototype "pcard": image + discount/days badges, brand-first title (name clamped to two
- * lines, size/format on its own line), promo price with the approved reference struck
- * through, and the store footer (retailer short name + Termurah, hidden while one store
- * is enabled). A labelled 44px add-to-Belanja pill overlays the image top-right (#1040):
- * plus + "Belanja" idle, check + "Di Belanja" pressed, with the accessible name
- * "Tambah ke Belanja" / "Di Belanja" matching the product page (#1003).
+ * Prototype "pcard": image + discount/days badges, one combined Brand + Product title
+ * (clamped to two lines, size/format on its own line), promo price with the approved
+ * reference struck through, and the store footer (retailer short name + Termurah, hidden
+ * while one store is enabled). A labelled 44px add-to-Belanja pill overlays the image
+ * top-right (#1040): plus + "Belanja" idle, check + "Di Belanja" pressed, with the
+ * accessible name "Tambah ke Belanja" / "Di Belanja" matching the product page (#1003).
  */
 export function OfferTile({
   offer,
@@ -82,8 +81,7 @@ export function OfferTile({
   const discount =
     amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
-  const { brand: brandLabel, name: displayName } = formatProductBrandName(offer.product)
-  const hasBrand = brandLabel.length > 0
+  const productTitle = formatProductTitle(offer.product)
   const descriptor = formatProductDescriptor({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
@@ -162,15 +160,10 @@ export function OfferTile({
         </div>
 
         <div className="flex flex-1 flex-col p-3">
-          {hasBrand ? (
-            <strong className="block truncate text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
-              {brandLabel}
+          {productTitle ? (
+            <strong className="line-clamp-2 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
+              {productTitle}
             </strong>
-          ) : null}
-          {displayName ? (
-            <span className="mt-1 line-clamp-2 text-xs font-semibold text-ink-2">
-              {displayName}
-            </span>
           ) : null}
           {descriptor ? (
             <span className="mt-0.5 block text-xs font-medium text-ink-3">{descriptor}</span>
