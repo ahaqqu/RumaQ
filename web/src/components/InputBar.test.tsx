@@ -42,7 +42,7 @@ describe('InputBar shared A1 52px search pill (#1041, #1161)', () => {
     expect(input).toHaveClass('focus-visible:outline-gold')
 
     const submit = screen.getByRole('button', { name: 'Cari' })
-    expect(submit).toHaveClass('h-11', 'w-11', 'text-a1-espresso')
+    expect(submit).toHaveClass('h-11', 'w-11', 'a1-gold-cta', 'text-a1-espresso')
     expect(submit.querySelector('.lucide-arrow-right')).not.toBeNull()
   })
 

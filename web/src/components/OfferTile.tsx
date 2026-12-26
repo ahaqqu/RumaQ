@@ -68,8 +68,8 @@ function addButtonClassName(inShopping: boolean): string {
   return cn(
     ADD_BUTTON_CLASS,
     inShopping
-      ? 'border-a1-wash-on-dark-strong bg-berry bg-[image:var(--a1-berry-cta)] text-white'
-      : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] hover:bg-a1-espresso-2'
+      ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+      : 'a1-gold-cta border-transparent text-a1-espresso'
   )
 }
 
@@ -84,7 +84,7 @@ function AddToShoppingButton({
   onClick: () => void
   className?: string
 }) {
-  const iconClassName = cn('h-5 w-5 shrink-0', inShopping ? 'text-a1-gold-hi' : 'text-gold')
+  const iconClassName = 'h-5 w-5 shrink-0'
   return (
     <button
       type="button"
@@ -167,8 +167,8 @@ function ConditionBadges({
  * gold/berry media gradient, gold discount pill top-left with the short
  * warm-neutral `ExpiryBadge` stacked directly beneath it in the media overlay
  * (no illustrative badge; no duplicate expiry in the body), icon-only 44px
- * espresso add button (gold `ShoppingBasket`; berry gradient + `a1-gold-hi`
- * `Check` when pressed), berry 22px price with small `.rp` prefix and ink body
+ * gold add button (espresso `ShoppingBasket`; berry selected state with white
+ * `Check` when in shopping), berry 22px price with small `.rp` prefix and ink body
  * text. Combined Brand + Product title (clamped to two lines, size/format on
  * its own line), approved reference struck through, and the store footer
  * (retailer short name + Termurah, hidden while one store is enabled). Shared

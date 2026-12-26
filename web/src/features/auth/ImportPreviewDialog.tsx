@@ -263,7 +263,7 @@ export function ImportPreviewDialog({
                   clearLocalAfterImport,
                 })
               }}
-              className="a1-berry-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-white"
+              className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {commitError ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
               <span>{commitError ? t('common.retry') : t('import.confirmCta')}</span>

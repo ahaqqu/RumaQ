@@ -399,7 +399,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                       <div>
                         <Link
                           to={presentation.href}
-                          className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-white"
+                          className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
                         >
                           <span>{t(presentation.openCtaKey)}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -469,7 +469,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
             onClick={() => {
               void handleConfirmDisable()
             }}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-4 text-sm font-bold text-a1-cream hover:border-gold hover:text-a1-gold-hi disabled:opacity-60"
+            className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
           >
             {t('household.disableModalConfirm')}
           </button>

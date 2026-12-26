@@ -327,7 +327,8 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(expiry.querySelector('svg.lucide-clock')).toHaveClass('text-gold-ink')
     expect(expiry.parentElement).toBe(metrics)
 
-    // Footer: store badge left, espresso/gold 44px detail CTA right.
+    // Footer: store badge left, 44px espresso/gold-hairline secondary detail
+    // CTA with cream content right (owner decision 2026-12-27).
     const footer = card.lastElementChild as HTMLElement
     expect(footer).toHaveClass('mt-4', 'border-t', 'border-a1-gold-line-mid', 'pt-3')
     expect(within(footer).getByText('Superindo').parentElement).toHaveClass(
@@ -337,20 +338,19 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     )
     const detail = within(card).getByText('Lihat detail & brosur').parentElement as HTMLElement
     expect(detail).toHaveClass(
+      'a1-secondary-cta',
       'ml-auto',
       'inline-flex',
       'min-h-[44px]',
       'items-center',
       'gap-1',
       'rounded-xl',
-      'border',
-      'border-a1-gold-line-strong',
-      'bg-a1-espresso',
       'px-3',
       'font-extrabold',
-      'text-gold',
-      'shadow-[var(--a1-shadow-add)]'
+      'text-a1-cream'
     )
+    expect(detail).not.toHaveClass('bg-a1-espresso')
+    expect(detail).not.toHaveClass('text-gold')
     expect(detail.querySelector('svg.lucide-chevron-right')).not.toBeNull()
   })
 
@@ -413,11 +413,10 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       'font-bold',
       'text-gold-ink'
     )
-    expect(within(a1Card).getByText('Lihat detail & brosur').parentElement).toHaveClass(
-      'min-h-[44px]',
-      'bg-a1-espresso',
-      'text-gold'
-    )
+    const a1Detail = within(a1Card).getByText('Lihat detail & brosur').parentElement
+    expect(a1Detail).toHaveClass('a1-secondary-cta', 'min-h-[44px]', 'text-a1-cream')
+    expect(a1Detail).not.toHaveClass('bg-a1-espresso')
+    expect(a1Detail).not.toHaveClass('text-gold')
     single.unmount()
 
     await renderCatalogRoute('/campaigns?fixture=two-region')

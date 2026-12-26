@@ -35,7 +35,7 @@ const ITEM_COUNT_CLASS =
 const PAGE_COUNT_CLASS =
   'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums'
 const DETAIL_CLASS =
-  'min-h-[44px] rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 font-extrabold text-gold shadow-[var(--a1-shadow-add)] transition-colors group-hover:border-gold group-hover:text-a1-gold-hi'
+  'a1-secondary-cta min-h-[44px] rounded-xl px-3 font-extrabold text-a1-cream group-hover:border-gold group-hover:bg-a1-espresso-2'
 
 /**
  * Shared full-width brochure card used by Home "Brosur Aktif" and /campaigns.

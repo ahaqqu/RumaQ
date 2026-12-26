@@ -335,7 +335,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 <button
                   type="button"
                   onClick={handleOpenImport}
-                  className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-white"
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.importLocalCta')}</span>
@@ -539,9 +539,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             {isAdmin ? (
               <Link
                 to="/admin/review"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-4 text-sm font-bold text-a1-cream hover:border-gold hover:text-a1-gold-hi"
+                className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
               >
-                <ShieldCheck className="h-4 w-4 text-gold" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 <span>{t('profile.adminEntryCta')}</span>
               </Link>
             ) : null}
@@ -613,7 +613,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             onClick={() => {
               logoutMutation.mutate({ clearGuestData: true })
             }}
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t('profile.signOutClearLocalConfirm')}
           </button>
@@ -642,7 +642,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           <button
             type="button"
             onClick={handleConfirmClearLocal}
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t('profile.clearLocalConfirm')}
           </button>

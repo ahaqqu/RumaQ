@@ -109,7 +109,7 @@ export function InputBar({
         <button
           type="submit"
           disabled={submitDisabled}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[image:var(--a1-gold-button)] text-a1-espresso shadow-[var(--a1-shadow-button)] transition-[filter,transform] hover:brightness-[1.07] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
+          className="a1-gold-cta grid h-11 w-11 shrink-0 place-items-center rounded-xl text-a1-espresso"
         >
           <SubmitIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="sr-only">{submitLabel}</span>

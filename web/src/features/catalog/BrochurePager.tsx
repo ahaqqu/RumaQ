@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 const A1_PAGER_BUTTON_CLASS =
-  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 text-xs font-bold text-gold shadow-[var(--a1-shadow-add)] transition-colors hover:border-gold hover:text-a1-gold-hi disabled:cursor-not-allowed disabled:opacity-45'
+  'a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold text-a1-cream'
 
 /** 0-based index of `activePageNo` clamped to a page list of `totalPages` entries. */
 export function clampPageIndex(activePageNo: number, totalPages: number): number {

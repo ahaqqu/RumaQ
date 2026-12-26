@@ -401,7 +401,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
     }
   })
 
-  test('Load more pagination renders the A1 berry CTA and loads the next page on the dark canvas (#1162)', async ({
+  test('Load more pagination renders the A1 gold action CTA and loads the next page on the dark canvas (#1162)', async ({
     page,
   }) => {
     const base = getCatalogFixture('partial-total')
@@ -455,8 +455,8 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         height: rect.height,
       }
     })
-    expect(style.color).toBe('rgb(255, 255, 255)')
-    expect(style.backgroundColor).toBe('rgb(194, 14, 86)')
+    expect(style.color).toBe('rgb(33, 28, 25)')
+    expect(style.backgroundColor).toBe('rgb(245, 166, 23)')
     expect(style.backgroundImage).toContain('linear-gradient')
     expect(style.borderColor).toBe('rgba(255, 255, 255, 0.16)')
     expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5)

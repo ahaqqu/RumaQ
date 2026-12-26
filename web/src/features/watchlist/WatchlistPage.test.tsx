@@ -141,7 +141,7 @@ describe('WatchlistPage', () => {
     // Favorit's empty state ends in the same PromosCta as Belanja (#1049).
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(promosCta).toHaveAttribute('href', '/promos')
-    expect(promosCta).toHaveClass('a1-berry-cta', 'min-h-[44px]')
+    expect(promosCta).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
@@ -189,11 +189,12 @@ describe('WatchlistPage', () => {
     expect(screen.getByRole('button', { name: 'Hapus Sania' })).toHaveClass('h-11', 'w-11')
     const keywordCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(keywordCta).toHaveClass('min-h-[44px]', 'min-w-[44px]')
-    // The keyword card keeps the inline variant: same Search icon, not a berry
-    // button, still forwarding the watched term (#1049).
+    // The keyword card keeps the inline variant: same Search icon, not a
+    // filled berry/gold button, still forwarding the watched term (#1049).
     expect(keywordCta.querySelector('svg')).toBeInTheDocument()
     expect(keywordCta).not.toHaveClass('bg-berry')
     expect(keywordCta).not.toHaveClass('a1-berry-cta')
+    expect(keywordCta).not.toHaveClass('a1-gold-cta')
     expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
 
     // Once something is saved, the static device line replaces the old popover

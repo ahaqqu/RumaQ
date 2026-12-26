@@ -63,7 +63,8 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(layout?.buttonWidth ?? 0).toBeGreaterThanOrEqual(44)
 
     // A1 dark sticky bar on the dark product detail stage (#1163): espresso
-    // glass with a gold hairline, gold price and berry CTA.
+    // glass with a gold hairline, gold price and a gold action CTA by default
+    // (berry selected state with white content after adding).
     const theme = await page.evaluate(() => {
       const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
       const price = bar?.querySelector('span.sr-only')?.parentElement ?? null
@@ -82,17 +83,17 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     })
     expect(theme.stageClass).toContain('a1-page-outer')
     expect(theme.barClass).toContain('bg-a1-espresso/95')
-    expect(theme.buttonClass).toContain('a1-berry-cta')
+    expect(theme.buttonClass).toContain('a1-gold-cta')
+    expect(theme.buttonClass).not.toContain('a1-berry-cta')
     expect(theme.barBorderTop).toMatch(/^rgba\(245, 166, 23, /)
     expect(theme.priceColor).toBe('rgb(255, 212, 100)')
     expect(theme.watchHeartClass).toContain('lucide-heart')
 
     const stickyAdd = stickyBar.getByRole('button', { name: 'Tambah ke Belanja' })
     await stickyAdd.click()
-    await expect(stickyBar.getByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    const stickySelected = stickyBar.getByRole('button', { name: 'Di Belanja' })
+    await expect(stickySelected).toHaveAttribute('aria-pressed', 'true')
+    await expect(stickySelected).toHaveClass(/a1-berry-cta/)
 
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(stickyBar).toHaveCount(0)

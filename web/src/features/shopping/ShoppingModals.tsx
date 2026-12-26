@@ -129,7 +129,7 @@ export function ShoppingModals({
           <button
             type="button"
             onClick={onConfirmClearAll}
-            className="inline-flex min-h-[44px] items-center a1-berry-cta rounded-xl px-4 text-sm font-bold text-white"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95"
           >
             {t('shopping.clearAll')}
           </button>
@@ -211,7 +211,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center a1-berry-cta rounded-xl px-5 text-sm font-bold text-white"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -245,7 +245,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center a1-berry-cta rounded-xl px-5 text-sm font-bold text-white"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -278,7 +278,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center a1-berry-cta rounded-xl px-5 text-sm font-bold text-white"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -304,7 +304,7 @@ export function ShoppingModals({
           <button
             type="button"
             onClick={onConfirmDeleteList}
-            className="inline-flex min-h-[44px] items-center a1-berry-cta rounded-xl px-4 text-sm font-bold text-white"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95"
           >
             {t('common.delete')}
           </button>

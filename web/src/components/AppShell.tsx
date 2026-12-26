@@ -198,7 +198,7 @@ export function AppShell({ children }: AppShellProps) {
         <nav
           aria-label={t('nav.mobileNavLabel')}
           // A1 shared bottom bar (#1161): dark espresso glass, gold hairline
-          // top rule, berry active cell with a gold dot. Chrome is capped at
+          // top rule, berry active cell with a white dot. Chrome is capped at
           // the 520px app column and centred on wide screens (#1044). The 1px
           // top border still joins the 64px cells into the 65px --tabbar-h the
           // sticky add bar docks against.
@@ -237,7 +237,7 @@ export function AppShell({ children }: AppShellProps) {
                     ) : null}
                   </span>
                   {/* 12px floor label; active doubles the weight and adds the
-                      gold dot (a1-tab-active::after) so the state never relies
+                      white dot (a1-tab-active::after) so the state never relies
                       on colour alone. */}
                   <span
                     className={cn(

@@ -465,16 +465,17 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     const loadMore = screen.getByRole('button', { name: 'Muat lebih banyak' })
-    // A1 wave 2 (#1162): the pagination control is a berry CTA on the dark
-    // Promo canvas instead of the old light surface pill.
+    // A1 action contract (owner decision 2026-12-27): the pagination control
+    // is a gold action CTA on the dark Promo canvas, never berry (selected-only).
     expect(loadMore).toHaveClass(
-      'a1-berry-cta',
+      'a1-gold-cta',
       'min-h-[44px]',
       'min-w-[44px]',
       'border-a1-wash-on-dark-strong',
-      'text-white'
+      'text-a1-espresso'
     )
     expect(loadMore).not.toHaveClass('bg-berry')
+    expect(loadMore).not.toHaveClass('a1-berry-cta')
     fireEvent.click(loadMore)
     expect(await screen.findByText('Ultra Milk Susu UHT Full Cream')).toBeInTheDocument()
 
@@ -1047,21 +1048,22 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     act(() => observer?.emit(false, -20))
     const stickyBar = await screen.findByTestId('product-sticky-bar')
     expect(stickyBar).toHaveTextContent('Rp 34.900')
-    // Dark A1 sticky bar: espresso glass, gold hairline, gold price and berry CTA (#1163).
+    // Dark A1 sticky bar: espresso glass, gold hairline, gold price and a gold
+    // action CTA by default (selected state switches to berry + white).
     expect(stickyBar).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso/95')
     expect(stickyBar.querySelector('span.sr-only')?.parentElement).toHaveClass('text-a1-gold-hi')
     const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
-    expect(stickyAdd).toHaveClass('a1-berry-cta')
+    expect(stickyAdd).toHaveClass('a1-gold-cta', 'text-a1-espresso')
     // The page's bottom padding grows by the bar's height while it is docked.
     const root = stickyBar.parentElement
     expect(root).toHaveClass('pb-14')
 
     fireEvent.click(stickyAdd)
-    expect(await within(stickyBar).findByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    const stickySelected = await within(stickyBar).findByRole('button', { name: 'Di Belanja' })
+    expect(stickySelected).toHaveAttribute('aria-pressed', 'true')
+    expect(stickySelected).toHaveClass('a1-berry-cta', 'text-white')
+    expect(stickySelected).not.toHaveClass('a1-gold-cta')
 
     act(() => observer?.emit(true, 20))
     expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
@@ -3519,21 +3521,24 @@ describe('compact Home hero (#996)', () => {
     const cta = await screen.findByRole('link', { name: 'Favorit (2)' })
     expect(cta).toHaveAttribute('href', '/watchlist')
     expect(cta).toHaveClass(
-      'a1-berry-cta',
+      'a1-gold-cta',
       'inline-flex',
       'min-h-[44px]',
+      'min-w-[44px]',
       'items-center',
       'gap-1',
       'rounded-full',
       'border',
-      'border-a1-wash-on-dark-strong',
+      'border-a1-gold-line-strong',
       'px-2.5',
       'text-xs',
       'font-extrabold',
-      'text-white'
+      'text-a1-espresso'
     )
+    expect(cta).not.toHaveClass('a1-berry-cta')
     const icon = cta.querySelector('svg')
-    expect(icon).toHaveClass('lucide-heart', 'h-3.5', 'w-3.5', 'text-a1-gold-hi')
+    expect(icon).toHaveClass('lucide-heart', 'h-3.5', 'w-3.5')
+    expect(icon).not.toHaveClass('text-a1-gold-hi')
     expect(within(cta).getByText('Favorit (2)')).toHaveClass('whitespace-nowrap')
 
     const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })

@@ -92,8 +92,10 @@ export function SignInEntryCard({
             }
           }}
           className={cn(
-            'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-white',
-            tone === 'a1' ? 'a1-berry-cta' : 'bg-berry hover:bg-berry-deep'
+            'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold',
+            tone === 'a1'
+              ? 'a1-gold-cta text-a1-espresso'
+              : 'bg-berry text-white hover:bg-berry-deep'
           )}
         >
           <LogIn className="h-4 w-4" aria-hidden="true" />

@@ -172,13 +172,14 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(geometry.coverImg.height).toBeLessThan(geometry.cover.height)
 
         // Richer A1 treatment: gold-strong card/cover border, espresso cover
-        // frame, espresso detail pill with gold text/chevron and a 44px target.
+        // frame, espresso/gold-hairline secondary detail pill with cream
+        // content/chevron and a 44px target (owner decision 2026-12-27).
         expect(geometry.coverBg).toBe('rgb(33, 28, 25)')
         expect(geometry.coverBorderColor).toContain('245, 166, 23')
         expect(geometry.coverBorderWidth).toBe('2px')
         expect(geometry.coverImgRadius).toBe('8px')
         expect(geometry.detailBg).toBe('rgb(33, 28, 25)')
-        expect(geometry.detailColor).toBe('rgb(245, 166, 23)')
+        expect(geometry.detailColor).toBe('rgb(255, 249, 242)')
         expect(geometry.detailBorderColor).toContain('245, 166, 23')
         expect(geometry.detailMinHeight).toBe('44px')
         expect(geometry.detail.height).toBeGreaterThanOrEqual(44)

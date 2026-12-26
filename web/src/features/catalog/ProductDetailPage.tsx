@@ -241,7 +241,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/promos"
-              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
             >
               {copy.productBrowseCurrentPromos}
             </Link>
@@ -484,7 +484,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               </button>
               <Link
                 to="/promos"
-                className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-white"
+                className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
               >
                 {copy.productBrowseCurrentPromos}
               </Link>
@@ -515,7 +515,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                         'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold',
                         active
                           ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
-                          : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream transition-colors hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
+                          : 'a1-secondary-cta text-a1-cream'
                       )}
                     >
                       {offer.retailerName}
@@ -566,15 +566,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
             aria-pressed={selectedInShopping}
             className={cn(
-              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white',
+              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold',
               selectedInShopping
-                ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong'
-                : 'a1-berry-cta'
+                ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
+                : 'a1-gold-cta text-a1-espresso'
             )}
           >
             {selectedInShopping ? (
               <>
-                <Check className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t('truth.inShopping')}</span>
               </>
             ) : (
@@ -701,7 +701,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <button
                   type="button"
                   onClick={closeReportDialog}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
                 >
                   {t('common.close')}
                 </button>
@@ -766,7 +766,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   type="submit"
                   data-testid="report-offer-submit"
                   disabled={reportMutation.isPending}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
                 >
                   {reportMutation.isPending ? t('report.submitting') : t('report.submitButton')}
                 </button>
@@ -801,12 +801,14 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               aria-pressed={selectedInShopping}
               onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
               className={cn(
-                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white',
-                selectedInShopping ? 'a1-berry-cta a1-berry-cta-active' : 'a1-berry-cta'
+                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold',
+                selectedInShopping
+                  ? 'a1-berry-cta a1-berry-cta-active text-white'
+                  : 'a1-gold-cta text-a1-espresso'
               )}
             >
               {selectedInShopping ? (
-                <Check className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
                 <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}

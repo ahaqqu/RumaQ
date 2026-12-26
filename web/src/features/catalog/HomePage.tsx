@@ -114,7 +114,7 @@ const SECTION_LINK_CLASS =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
 
 const HERO_ACTION_PILL_CLASS =
-  'a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white'
+  'a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-full border border-a1-gold-line-strong px-2.5 text-xs font-extrabold text-a1-espresso'
 
 function SectionHeading({
   id,
@@ -496,10 +496,7 @@ export function HomePage({ search = {} }: HomePageProps) {
               <div className="flex items-center gap-2">
                 {uncheckedShoppingCount > 0 ? (
                   <Link to="/shopping" className={HERO_ACTION_PILL_CLASS}>
-                    <ShoppingBasket
-                      className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi"
-                      aria-hidden="true"
-                    />
+                    <ShoppingBasket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="tabular-nums whitespace-nowrap">
                       {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
                     </span>
@@ -507,7 +504,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 ) : null}
                 {heroWatchCount > 0 ? (
                   <Link to="/watchlist" className={HERO_ACTION_PILL_CLASS}>
-                    <Heart className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+                    <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="tabular-nums whitespace-nowrap">
                       {t('home.heroWatchlistCta', { count: heroWatchCount })}
                     </span>

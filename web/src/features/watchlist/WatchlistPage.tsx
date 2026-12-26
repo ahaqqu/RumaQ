@@ -760,7 +760,7 @@ export function WatchlistPage() {
               onClick={() => {
                 void handleUndo()
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-3 text-xs font-bold text-a1-gold-hi hover:bg-a1-wash-on-dark-strong"
+              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
             >
               <Undo2 className="h-4 w-4" aria-hidden="true" />
               <span>{t('common.undo')}</span>
@@ -769,7 +769,7 @@ export function WatchlistPage() {
               type="button"
               onClick={() => setUndoState(null)}
               aria-label={t('common.close')}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-a1-muted hover:bg-a1-wash-on-dark hover:text-a1-cream"
+              className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-a1-cream"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

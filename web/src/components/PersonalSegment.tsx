@@ -7,7 +7,8 @@ import { cn } from '../lib/cn'
  * The two halves are links, not tabs: `/watchlist` is a route, so switching
  * segments navigates and the selected half carries `aria-current="page"`.
  * In A1 wave 4 (#1164) the segment is a dark espresso glass rail with a gold
- * hairline; the selected half uses the berry CTA gradient. The segment itself
+ * hairline; the selected half uses the berry selected-state gradient with
+ * white content. The segment itself
  * is a labelled group, so a page's only tablist remains the list switcher.
  */
 export function PersonalSegment() {

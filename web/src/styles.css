@@ -200,13 +200,80 @@ body {
     box-shadow: var(--a1-shadow-gold-pill);
   }
 
-  /* Shared berry primary CTA contract (#1165 B1): fill, visible hover,
-     pressed/selected states (`aria-pressed="true"`, `aria-current="page"` or
-     `.a1-berry-cta-active`), focus ring and disabled treatment live here so
-     call sites carry layout/size utilities only. */
+  /* Shared A1 button color contract (owner decision 2026-12-27):
+     gold = action, berry = selected/active, secondary = outlined dark/neutral.
+     Call sites carry layout/size utilities only. */
+  .a1-gold-cta {
+    background-color: var(--gold);
+    background-image: var(--a1-gold-button);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-button);
+    transition:
+      filter 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .a1-gold-cta:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+
+  .a1-gold-cta:active:not(:disabled) {
+    filter: brightness(0.94);
+    transform: translateY(1px);
+  }
+
+  .a1-gold-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-gold-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Shared dark secondary control: espresso surface + gold hairline + cream
+     content at rest, hover gold border + subtle espresso wash, focus and
+     disabled treatment. Light/porcelain secondary controls keep their
+     neutral light outline instead. */
+  .a1-secondary-cta {
+    min-height: 44px;
+    min-width: 44px;
+    background-color: var(--a1-espresso);
+    border: 1px solid var(--a1-gold-line-strong);
+    color: var(--a1-cream);
+    box-shadow: var(--a1-shadow-add);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .a1-secondary-cta:hover:not(:disabled) {
+    border-color: var(--gold);
+    background-color: var(--a1-espresso-2);
+    color: var(--a1-cream);
+  }
+
+  .a1-secondary-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-secondary-cta:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Shared berry selected/active CTA contract (#1165 B1): ONLY selected, toggled
+     or active states use berry — all content inside is white. Fill, visible
+     hover, pressed/selected states (`aria-pressed="true"`, `aria-current="page"`
+     or `.a1-berry-cta-active`), focus ring and disabled treatment live here. */
   .a1-berry-cta {
     background-color: var(--berry);
     background-image: var(--a1-berry-cta);
+    color: #fff;
     box-shadow: var(--a1-shadow-cta);
     transition:
       filter 0.16s ease,
@@ -309,7 +376,7 @@ body {
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background-color: var(--gold);
+    background-color: #fff;
     transform: translateX(-50%);
   }
 
@@ -499,8 +566,14 @@ body {
     transform: none;
   }
 
+  .a1-gold-cta,
+  .a1-secondary-cta,
   .a1-berry-cta {
     transition: none;
+  }
+
+  .a1-gold-cta:active:not(:disabled) {
+    transform: none;
   }
 
   *,

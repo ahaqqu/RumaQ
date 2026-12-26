@@ -605,9 +605,9 @@ export function ShoppingPage() {
           <button
             type="button"
             onClick={() => setCreateListOpen(true)}
-            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-3.5 text-xs font-bold text-a1-cream hover:border-gold hover:bg-a1-wash-on-dark-strong sm:ml-0"
+            className="a1-secondary-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-cream sm:ml-0"
           >
-            <FolderPlus className="h-4 w-4 text-gold" aria-hidden="true" />
+            <FolderPlus className="h-4 w-4" aria-hidden="true" />
             <span>{t('shopping.createList')}</span>
           </button>
         ) : null}
@@ -765,9 +765,9 @@ export function ShoppingPage() {
                   onClick={() => {
                     void handleCopyWhatsApp()
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-4 text-sm font-bold text-a1-cream hover:bg-a1-wash-on-dark-strong"
+                  className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
                 >
-                  <Copy className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
                     {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
                   </span>

@@ -183,8 +183,8 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    // The add-to-Belanja control is an icon-only 44×44 button (#1161):
-    // gold ShoppingBasket on espresso, accessible name matching the product
+    // The add-to-Belanja control is an icon-only 44×44 gold action button:
+    // espresso ShoppingBasket on gold, accessible name matching the product
     // page (#1003), and no visible label text.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
@@ -194,14 +194,13 @@ describe('shared UI primitives', () => {
       'min-h-[44px]',
       'min-w-[44px]',
       'shrink-0',
-      'bg-a1-espresso'
+      'a1-gold-cta',
+      'border-transparent',
+      'text-a1-espresso'
     )
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
-    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass(
-      'h-5',
-      'w-5',
-      'text-gold'
-    )
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toHaveClass('text-gold')
     expect(addButton.textContent).toBe('')
     expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(within(addButton).queryByText('+ Belanja')).not.toBeInTheDocument()
@@ -210,7 +209,7 @@ describe('shared UI primitives', () => {
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
 
-    // Pressed state: Check in a1-gold-hi on the berry fill, announced via aria-pressed.
+    // Pressed state: white Check on the berry selected state, announced via aria-pressed.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} inShopping onToggleShopping={onToggleShopping} />
@@ -219,19 +218,18 @@ describe('shared UI primitives', () => {
     const pressedButton = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
     expect(pressedButton).toHaveClass(
-      'bg-berry',
+      'a1-berry-cta',
+      'border-a1-wash-on-dark-strong',
       'text-white',
       'h-11',
       'w-11',
       'min-h-[44px]',
       'min-w-[44px]'
     )
+    expect(pressedButton).not.toHaveClass('bg-berry')
     expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
-    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass(
-      'h-5',
-      'w-5',
-      'text-a1-gold-hi'
-    )
+    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass('h-5', 'w-5')
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toHaveClass('text-a1-gold-hi')
     expect(pressedButton.textContent).toBe('')
     expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
@@ -425,7 +423,7 @@ describe('shared UI primitives', () => {
     )
     const button = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(button).toHaveAttribute('href', '/promos')
-    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'a1-berry-cta')
+    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'a1-gold-cta', 'text-a1-espresso')
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     // The keyword card keeps the compact text link, shares the icon, and
@@ -440,6 +438,7 @@ describe('shared UI primitives', () => {
     expect(inline).toHaveClass('min-h-[44px]', 'min-w-[44px]')
     expect(inline).not.toHaveClass('bg-berry')
     expect(inline).not.toHaveClass('a1-berry-cta')
+    expect(inline).not.toHaveClass('a1-gold-cta')
     expect(inline.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 

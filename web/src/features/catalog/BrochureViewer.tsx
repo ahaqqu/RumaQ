@@ -382,7 +382,7 @@ export function BrochureViewer({
                       to="/products/$productId"
                       params={{ productId: offer.product.id }}
                       onClick={() => setZoomOpen(false)}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3.5 text-xs font-bold text-gold shadow-[var(--a1-shadow-add)] transition-colors hover:border-gold hover:text-a1-gold-hi"
+                      className="a1-secondary-cta inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 text-xs font-bold text-a1-cream"
                     >
                       {t('campaigns.viewProductDetail')}
                     </Link>
@@ -398,14 +398,11 @@ export function BrochureViewer({
                             'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold',
                             inShopping
                               ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
-                              : 'border border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
+                              : 'a1-gold-cta border border-transparent text-a1-espresso'
                           )}
                         >
                           {inShopping ? (
-                            <Check
-                              className="h-4 w-4 shrink-0 text-a1-gold-hi"
-                              aria-hidden="true"
-                            />
+                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                           ) : (
                             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                           )}
@@ -460,7 +457,7 @@ export function BrochureViewer({
             href={officialSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="a1-berry-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-white"
+            className="a1-secondary-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -506,16 +503,13 @@ export function BrochureViewer({
               }
               onClick={() => setShowHotspots((v) => !v)}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
+                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold',
                 showHotspots
-                  ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
-                  : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream transition-colors hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
+                  ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                  : 'a1-secondary-cta text-a1-cream'
               )}
             >
-              <Eye
-                className={cn('h-4 w-4', showHotspots ? 'text-a1-gold-hi' : 'text-gold')}
-                aria-hidden="true"
-              />
+              <Eye className="h-4 w-4" aria-hidden="true" />
               <span>{t('campaigns.productBoxesToggle')}</span>
             </button>
           ) : null}
@@ -524,7 +518,7 @@ export function BrochureViewer({
             type="button"
             disabled={!showImage}
             onClick={() => setZoomOpen(true)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 text-xs font-bold text-gold shadow-[var(--a1-shadow-add)] transition-colors hover:border-gold hover:text-a1-gold-hi disabled:cursor-not-allowed disabled:opacity-45"
+            className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
           >
             <Maximize2 className="h-4 w-4" aria-hidden="true" />
             <span>{t('campaigns.expandBrochure')}</span>
@@ -554,7 +548,7 @@ export function BrochureViewer({
                 href={pageSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="a1-berry-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-white"
+                className="a1-secondary-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
               >
                 <span>{t('common.openOfficialSource')}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -575,7 +569,7 @@ export function BrochureViewer({
             href={pageSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-gold transition-colors hover:text-a1-gold-hi hover:underline"
+            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-a1-cream"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -597,7 +591,7 @@ export function BrochureViewer({
               type="button"
               disabled={safeIndex <= 0}
               onClick={goPrev}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-a1-gold-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               <span>{t('common.previous')}</span>
@@ -616,8 +610,8 @@ export function BrochureViewer({
                   className={cn(
                     'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
                     showHotspots
-                      ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
-                      : 'border-a1-gold-line-strong bg-surface text-ink transition-colors hover:bg-surface-2'
+                      ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                      : 'border border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                   )}
                 >
                   <Eye className="h-4 w-4" aria-hidden="true" />
@@ -630,7 +624,7 @@ export function BrochureViewer({
               type="button"
               disabled={safeIndex >= totalPages - 1}
               onClick={goNext}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-a1-gold-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
             >
               <span>{t('common.next')}</span>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />

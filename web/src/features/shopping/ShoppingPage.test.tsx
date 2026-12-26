@@ -301,7 +301,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     // The empty state ends in the shared "Lihat semua promo" CTA (#1049).
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(promosCta).toHaveAttribute('href', '/promos')
-    expect(promosCta).toHaveClass('a1-berry-cta', 'min-h-[44px]')
+    expect(promosCta).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
   })
 
