@@ -207,14 +207,15 @@ export function stripLeadingBrand(name: string, brand: string | null | undefined
 }
 
 /**
- * Title-cases a brand written without uppercase letters ("bap" → "Bap",
- * "mama koko" → "Mama Koko", "ultra milk" → "Ultra Milk", "s26" → "S26", "3m" → "3M").
- * Any brand containing an uppercase letter is returned unchanged, so "ABC", "F&N",
- * "MamyPoko", "MintZ" and "Wall's" are never damaged; digits stay intact so
- * alphanumeric brand codes remain readable (#1039).
+ * Title-cases a phrase written without uppercase letters ("bap" → "Bap",
+ * "mama koko" → "Mama Koko", "ultra milk" → "Ultra Milk", "s26" → "S26", "3m" → "3M",
+ * "ikan shisamo" → "Ikan Shisamo"). Any phrase containing an uppercase letter is
+ * returned unchanged, so "ABC", "F&N", "MamyPoko", "MintZ", "Wall's" and
+ * "365 Facial Tissue" are never damaged; digits stay intact so alphanumeric codes
+ * remain readable (#1039, #1095).
  */
-export function titleCaseBrand(brand: string | null | undefined): string {
-  const trimmed = brand?.trim() ?? ''
+function titleCaseLowercaseWords(text: string | null | undefined): string {
+  const trimmed = text?.trim() ?? ''
   if (trimmed.length === 0 || /[A-Z]/.test(trimmed)) {
     return trimmed
   }
@@ -222,6 +223,11 @@ export function titleCaseBrand(brand: string | null | undefined): string {
     /(^|[\s&+\-/\d])([a-z])/g,
     (_match, boundary: string, letter: string) => `${boundary}${letter.toUpperCase()}`
   )
+}
+
+/** Title-cases a lowercase-only brand; see `titleCaseLowercaseWords` (#1039). */
+export function titleCaseBrand(brand: string | null | undefined): string {
+  return titleCaseLowercaseWords(brand)
 }
 
 /** Canonical pack labels from docs/CANONICAL_SKU_STANDARD.md §4, keyed by lowercase form. */
@@ -416,8 +422,10 @@ function removeTrailingPackCodeTokens(name: string): string {
 
 /**
  * Render-time product name sanitizer (#1081): drops trailing cryptic pack-code
- * tokens so "ikan shisamo pck" renders as "ikan shisamo". Falls back to the trimmed
- * original name when stripping would leave nothing, so no title renders blank.
+ * tokens so "ikan shisamo pck" becomes "ikan shisamo" (formatProductBrandName then
+ * title-cases lowercase-only names to "Ikan Shisamo", #1095). Falls back to the
+ * trimmed original name when stripping would leave nothing, so no title renders
+ * blank.
  */
 export function stripPackCodeTokens(name: string): string {
   const stripped = removeTrailingPackCodeTokens(name)
@@ -433,7 +441,9 @@ export function stripPackCodeTokens(name: string): string {
  * case-insensitively after trimming, e.g. "Sania" for brand "Sania") yields an
  * empty `name`, so the card renders a single brand line instead of repeating it.
  * Trailing cryptic pack-code tokens are dropped from the name (#1081); when the
- * name after the brand is only pack codes, the brand renders alone.
+ * name after the brand is only pack codes, the brand renders alone. A
+ * lowercase-only name is title-cased like the brand, so a brand-less
+ * "ikan shisamo" renders as "Ikan Shisamo" (#1095).
  */
 export function formatProductBrandName(product: ProductTitleFields): ProductBrandName {
   const brand = titleCaseBrand(product.brand)
@@ -444,14 +454,16 @@ export function formatProductBrandName(product: ProductTitleFields): ProductBran
       return { brand, name: '' }
     }
   }
-  const name = strippedName.length > 0 ? strippedName : nameAfterBrand.trim()
+  const name =
+    strippedName.length > 0 ? titleCaseLowercaseWords(strippedName) : nameAfterBrand.trim()
   return { brand, name }
 }
 
 /**
  * Combined brand + name for single-line public titles, image alt text and ARIA
- * labels, with the brand title-cased and a repeated leading brand stripped from the
- * name so "chitato potato chips" never renders as "chitato chitato potato chips" (#1039).
+ * labels, with the brand and a lowercase-only name title-cased and a repeated
+ * leading brand stripped from the name so "chitato potato chips" never renders as
+ * "chitato chitato potato chips" (#1039, #1095).
  */
 export function formatProductTitle(product: ProductTitleFields): string {
   const { brand, name } = formatProductBrandName(product)

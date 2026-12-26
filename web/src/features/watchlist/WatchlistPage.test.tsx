@@ -8,7 +8,7 @@ import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { addGuestKeywordWatch, addGuestProductWatch, writeGuestStore } from '../../lib/guest-store'
 import { createWebQueryClient } from '../../lib/public-queries'
-import { clearSignedInHint } from '../../lib/session-hint'
+import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { WatchlistPage } from './WatchlistPage'
 
@@ -287,6 +287,119 @@ describe('WatchlistPage', () => {
     expect(container.textContent).not.toMatch(/Sania Sania/i)
   })
 
+  it('renders combined Brand + Product titles with descriptor-only subtitles for guest watches (#1097)', async () => {
+    addGuestProductWatch({
+      productId: '01930000-0000-7000-8000-000000002931',
+      displaySnapshot: { brand: '365', name: 'Facial Tissue', sizeLabel: '200 sheets' },
+    })
+    addGuestProductWatch({
+      productId: '01930000-0000-7000-8000-000000002932',
+      displaySnapshot: { brand: 'Prochiz', name: 'Keju', sizeLabel: '165 g' },
+    })
+    addGuestProductWatch({
+      productId: '01930000-0000-7000-8000-000000002933',
+      displaySnapshot: { brand: null, name: 'ikan shisamo pck', sizeLabel: '150GR' },
+    })
+    addGuestProductWatch({
+      productId: '01930000-0000-7000-8000-000000002934',
+      displaySnapshot: { brand: 'Mama Koko', name: 'santan pck', sizeLabel: '65ML' },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 5 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    await waitFor(() => {
+      expect(screen.getByText('365 Facial Tissue')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Prochiz Keju')).toBeInTheDocument()
+    expect(screen.getByText('Ikan Shisamo')).toBeInTheDocument()
+    expect(screen.getByText('Mama Koko Santan')).toBeInTheDocument()
+    // Subtitles carry size/descriptor only — the product name is never repeated.
+    expect(screen.getByText('200 sheets')).toBeInTheDocument()
+    expect(screen.getByText('165 g')).toBeInTheDocument()
+    expect(screen.getByText('150 g')).toBeInTheDocument()
+    expect(screen.getByText('65 ml')).toBeInTheDocument()
+    expect(screen.queryByText(/Facial Tissue\s*·/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Keju\s*·/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus 365 Facial Tissue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus Ikan Shisamo' })).toBeInTheDocument()
+  })
+
+  it('renders the combined title and descriptor-only subtitle on a signed-in product watch (#1097)', async () => {
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: null,
+          roles: [],
+        })
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse({
+          watchlists: [
+            {
+              id: 'wl-acc-1',
+              name: 'Favorit Akun',
+              isDefault: true,
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [
+                {
+                  id: 'wli-prod-1',
+                  watchlistId: 'wl-acc-1',
+                  kind: 'product',
+                  productId: OFFER_SANIA.product.id,
+                  keyword: null,
+                  keywordNormalized: null,
+                  version: 1,
+                  createdAt: '2026-12-01T00:00:00.000Z',
+                  updatedAt: '2026-12-01T00:00:00.000Z',
+                  productState: {
+                    exists: true,
+                    status: 'current',
+                    product: OFFER_SANIA.product,
+                    currentOfferCount: 1,
+                    currentOffers: [OFFER_SANIA],
+                  },
+                  keywordMatch: null,
+                },
+              ],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    expect(screen.getByText('2 L · Pouch')).toBeInTheDocument()
+    expect(screen.queryByText(/Minyak Goreng Pouch\s*·/i)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Hapus Sania Minyak Goreng Pouch' })
+    ).toBeInTheDocument()
+  })
+
   it('shows honest offline notice for guest matches instead of fake zero counts', async () => {
     addGuestKeywordWatch('minyak goreng')
     addGuestProductWatch({
@@ -308,9 +421,12 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
 
     expect(screen.getByText('minyak goreng')).toBeInTheDocument()
-    expect(screen.getByText('Sania')).toBeInTheDocument()
-    expect(screen.getByText(/Minyak Goreng Pouch/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Sania/ })).toHaveClass('min-h-[44px]')
+    expect(screen.getByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    expect(screen.getByText('2 L')).toBeInTheDocument()
+    expect(screen.queryByText(/Minyak Goreng Pouch\s*·/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Sania Minyak Goreng Pouch/ })).toHaveClass(
+      'min-h-[44px]'
+    )
     expect(
       screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
     ).toBeGreaterThanOrEqual(1)

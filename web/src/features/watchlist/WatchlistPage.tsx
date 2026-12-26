@@ -46,7 +46,6 @@ import {
   computeOfferDiscountPercent,
   daysLeftUntil,
   formatPriceClaim,
-  formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
   formatSizeLabel,
@@ -845,13 +844,8 @@ export function WatchlistPage() {
                       const offers = item.productState?.currentOffers ?? []
                       const descriptor = prod ? formatProductDescriptor(prod) : ''
                       const fullTitle = prod ? formatProductTitle(prod) : (item.productId ?? '')
-                      const { brand: brandLabel, name: displayName } = prod
-                        ? formatProductBrandName(prod)
-                        : { brand: '', name: '' }
-                      const title = brandLabel || displayName || item.productId || ''
-                      const subtitle = brandLabel
-                        ? [displayName, descriptor].filter(Boolean).join(' · ')
-                        : descriptor
+                      const title = fullTitle || item.productId || ''
+                      const subtitle = descriptor
 
                       return (
                         <ProductWatchCard
@@ -879,17 +873,11 @@ export function WatchlistPage() {
                       const brand = snap?.brand ?? firstOfferProd?.brand ?? null
                       const rawName = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
                       const fullTitle = formatProductTitle({ brand, name: rawName })
-                      const { brand: brandLabel, name } = formatProductBrandName({
-                        brand,
-                        name: rawName,
-                      })
                       const sizeLabel =
                         formatSizeLabel(snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null) ||
                         null
-                      const title = brandLabel || name
-                      const subtitle = brandLabel
-                        ? [name, sizeLabel].filter(Boolean).join(' · ')
-                        : sizeLabel
+                      const title = fullTitle
+                      const subtitle = sizeLabel
                       const state: WatchContentState = guestQueryOffline
                         ? 'offline'
                         : query?.isPending
