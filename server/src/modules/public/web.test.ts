@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
@@ -34,6 +34,13 @@ import {
 } from './web'
 
 const REAL_WEB_DIST = resolve(import.meta.dir, '..', '..', '..', '..', 'web', 'dist')
+
+function listFilesRecursive(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = join(dir, entry.name)
+    return entry.isDirectory() ? listFilesRecursive(fullPath) : [fullPath]
+  })
+}
 
 function escapeHeadText(value: string): string {
   return value
@@ -112,6 +119,13 @@ function createTempWebDist(): string {
   )
   writeFileSync(join(dir, 'client', 'assets', 'app-abc123.js'), 'console.log("rumaq")')
   writeFileSync(join(dir, 'client', 'assets', 'app-abc123.css'), 'body{margin:0}')
+  writeFileSync(
+    join(dir, 'client', 'assets', 'app-abc123.js.map'),
+    '{"version":3,"sources":["src/secret.ts"],"sourcesContent":["console.log(\\"leak\\")"]}'
+  )
+  writeFileSync(join(dir, 'client', 'assets', 'logo-abc123.png'), 'png-bytes')
+  writeFileSync(join(dir, 'client', 'assets', 'font-abc123.woff2'), 'woff2-bytes')
+  writeFileSync(join(dir, 'client', 'assets', 'notes-abc123.txt'), 'not a public asset')
   writeFileSync(join(dir, 'client', 'sw.js'), 'self.addEventListener("install", () => {})')
   writeFileSync(join(dir, 'client', 'registerSW.js'), 'navigator.serviceWorker.register("/sw.js")')
   writeFileSync(join(dir, 'client', 'manifest.webmanifest'), '{"name":"RumaQ"}')
@@ -1462,7 +1476,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     }
   })
 
-  test('serves prerendered static pages and their SW precache paths, strict CSR private routes, /sw.js, /logo-rumaq-v3.svg, and safe /assets/*', async () => {
+  test('serves prerendered static pages and their SW precache paths, strict CSR private routes, /sw.js, /logo-rumaq-v3.svg, and allowlisted /assets/* without source maps', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
@@ -1508,9 +1522,37 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(await res.text()).toContain('<div id="root"></div>')
     }
 
-    const assetOk = await app.request('http://rumaq.test/assets/app-abc123.js')
-    expect(assetOk.status).toBe(200)
-    expect(assetOk.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    for (const [assetPath, expectedContentType] of [
+      ['/assets/app-abc123.js', 'javascript'],
+      ['/assets/app-abc123.css', 'text/css'],
+      ['/assets/logo-abc123.png', 'image/png'],
+      ['/assets/font-abc123.woff2', 'font/woff2'],
+    ] as const) {
+      const assetOk = await app.request(`http://rumaq.test${assetPath}`)
+      expect(assetOk.status, assetPath).toBe(200)
+      expect(assetOk.headers.get('cache-control'), assetPath).toBe(
+        'public, max-age=31536000, immutable'
+      )
+      expect(assetOk.headers.get('content-type'), assetPath).toContain(expectedContentType)
+    }
+
+    // Source maps are rejected even though the fixture file exists on disk:
+    // answering 200 would expose sourcesContent under immutable caching (#1147).
+    for (const mapPath of [
+      '/assets/app-abc123.js.map',
+      '/assets/app-abc123.js%2emap',
+      '/assets/app-abc123.js.MAP',
+    ]) {
+      const sourceMap = await app.request(`http://rumaq.test${mapPath}`)
+      expect(sourceMap.status, mapPath).toBe(404)
+      expect(sourceMap.headers.get('cache-control'), mapPath).toBe('no-store')
+      expect(await sourceMap.text(), mapPath).not.toContain('sourcesContent')
+    }
+
+    // Unknown extensions are not public assets either, even when present.
+    const unknownAsset = await app.request('http://rumaq.test/assets/notes-abc123.txt')
+    expect(unknownAsset.status).toBe(404)
+    expect(unknownAsset.headers.get('cache-control')).toBe('no-store')
 
     const traversal = await app.request('http://rumaq.test/assets/%2e%2e%2findex.html')
     expect(traversal.status).toBe(404)
@@ -1664,6 +1706,18 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const assetRes = await app.request(`http://rumaq.test/${assetPath}`)
     expect(assetRes.status).toBe(200)
     expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+
+    // The production client and SSR builds must not emit source maps (#1147):
+    // any .map under dist/client would expose sourcesContent; the asset route
+    // also answers 404 for the entry map even if one were left on disk.
+    const emittedSourceMaps = [
+      ...listFilesRecursive(join(REAL_WEB_DIST, 'client')),
+      ...listFilesRecursive(join(REAL_WEB_DIST, 'ssr')),
+    ].filter((file) => file.endsWith('.map'))
+    expect(emittedSourceMaps).toEqual([])
+    const assetMapRes = await app.request(`http://rumaq.test/${assetPath}.map`)
+    expect(assetMapRes.status).toBe(404)
+    expect(assetMapRes.headers.get('cache-control')).toBe('no-store')
 
     // The generated service worker precaches files by their on-disk paths.
     // Every entry must be served, or install() rejects the whole precache and

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { VitePluginPWAAPI } from 'vite-plugin-pwa'
@@ -15,6 +15,19 @@ const WEB_ROOT = resolve(import.meta.dirname, '..')
 const DIST_CLIENT = join(WEB_ROOT, 'dist', 'client')
 const DIST_SSR = join(WEB_ROOT, 'dist', 'ssr')
 
+function findSourceMaps(dir: string): string[] {
+  if (!existsSync(dir)) {
+    return []
+  }
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      return findSourceMaps(fullPath)
+    }
+    return entry.name.endsWith('.map') ? [fullPath] : []
+  })
+}
+
 async function main(): Promise<void> {
   const manifestPath = join(DIST_CLIENT, '.vite', 'manifest.json')
   const ssrEntryPath = join(DIST_SSR, 'entry-server.js')
@@ -25,6 +38,15 @@ async function main(): Promise<void> {
     if (!existsSync(required)) {
       throw new Error(`Missing build artifact: ${required}`)
     }
+  }
+
+  // Production serves dist/client/assets at /assets/*; a .map there exposes
+  // sourcesContent (full client source) to anyone who requests it (#1147).
+  const sourceMaps = findSourceMaps(join(WEB_ROOT, 'dist'))
+  if (sourceMaps.length > 0) {
+    throw new Error(
+      `Source maps must not be emitted into web/dist (#1147): ${sourceMaps.join(', ')}`
+    )
   }
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ViteManifest

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
@@ -275,6 +275,30 @@ export function resolveSafeSubpath(baseDir: string, rawRelativePath: string): st
   return target
 }
 
+// Vite emits only content-hashed bundle assets (JS/CSS, fonts, images) into
+// dist/client/assets. Serving an explicit allowlist keeps unknown files there
+// off the public web — notably source maps (.map), whose sourcesContent would
+// expose the full client source and cache immutably (#1147).
+const PUBLIC_ASSET_EXTENSIONS = new Set([
+  '.js',
+  '.css',
+  '.woff2',
+  '.woff',
+  '.ttf',
+  '.svg',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.avif',
+  '.gif',
+  '.ico',
+])
+
+export function isPublicAssetPath(filePath: string): boolean {
+  return PUBLIC_ASSET_EXTENSIONS.has(extname(filePath).toLowerCase())
+}
+
 function serveStaticFile(c: Context, filePath: string, headers: Record<string, string>): Response {
   const file = Bun.file(filePath)
   const responseHeaders = new Headers(headers)
@@ -539,7 +563,12 @@ export function webRoutes({
     const rawPath = c.req.path
     const rel = rawPath.startsWith(prefix) ? rawPath.slice(prefix.length) : ''
     const resolved = resolveSafeSubpath(assetsDir, rel)
-    if (!resolved || !existsSync(resolved) || !statSync(resolved).isFile()) {
+    if (
+      !resolved ||
+      !isPublicAssetPath(resolved) ||
+      !existsSync(resolved) ||
+      !statSync(resolved).isFile()
+    ) {
       return c.text('Not Found', 404, { 'cache-control': 'no-store' })
     }
     return serveStaticFile(c, resolved, {

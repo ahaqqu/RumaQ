@@ -93,7 +93,11 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
           outDir: 'dist/client',
           emptyOutDir: true,
           manifest: true,
-          sourcemap: true,
+          // Never emit public source maps: production serves dist/client/assets
+          // at /assets/*, and a .js.map carries sourcesContent (full client
+          // source) to anyone who requests it (#1147). Dev-server sourcemaps
+          // are unaffected (server.sourcemap, not build.sourcemap).
+          sourcemap: false,
           chunkSizeWarningLimit: 1000,
         },
     ssr: {
