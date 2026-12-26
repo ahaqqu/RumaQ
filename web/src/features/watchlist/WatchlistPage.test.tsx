@@ -231,6 +231,11 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
 
     expect(screen.getByText('Belum ada pantauan')).toBeInTheDocument()
+    // The empty state uses the shared 80px decorative Qila size (#1104).
+    const emptyQila = screen.getByTestId('qila-decoration')
+    expect(emptyQila).toHaveAttribute('width', '80')
+    expect(emptyQila).toHaveAttribute('height', '80')
+    expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText(/Buka promo, pilih produk, lalu ketuk Pantau/)).toBeInTheDocument()
 
     const chip = screen.getByRole('button', { name: '+ Minyak Goreng' })

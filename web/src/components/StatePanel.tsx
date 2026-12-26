@@ -108,7 +108,7 @@ export function StatePanel({
           className
         )}
       >
-        <QilaDecoration size={84} />
+        <QilaDecoration />
         <h2 className="mt-3 font-display text-xl font-bold text-ink">{t('states.empty.title')}</h2>
         <p className="mt-2 max-w-md text-sm text-ink-2">{t('states.empty.body')}</p>
         {scopeLabel ? <p className="mt-2 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}

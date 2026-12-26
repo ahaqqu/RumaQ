@@ -131,9 +131,10 @@ export function HomePage({ search = {} }: HomePageProps) {
     })
   }
 
-  // The hero chip drops the year so the shared row still fits one line at
-  // 360px with a date and the Belanja CTA (#1032 A2); the picker keeps the
-  // full year.
+  // The hero chip drops the year to stay compact (#1032 A2); a long weekday
+  // label wraps inside the chip at 320px beside the mascot instead of
+  // overflowing toward the clear control (#1104 A1). The picker keeps the full
+  // year.
   const dateLabel = activeDate
     ? formatWibDate(activeDate, locale, { year: false })
     : t('promos.pickDate')
@@ -224,22 +225,27 @@ export function HomePage({ search = {} }: HomePageProps) {
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
         />
-        {/* Decorative Qila mascot (#1090): its 48px box stays inside the
-            top-row band, and that row reserves matching right padding
-            (48px + 8px gap) so the date chip and contextual CTA never sit
-            under it while lines 2-4 keep their full width. */}
-        <div
-          data-testid="home-hero-mascot"
-          aria-hidden="true"
-          className="pointer-events-none absolute right-4 top-4 z-10 select-none"
-        >
-          <QilaDecoration size={48} className="h-12 w-12" />
-        </div>
         <div className="relative z-10">
-          {/* One line for both labels at 360px (#1032 A2); when even the
-              compact pair cannot fit (320px), the CTA drops under the chip
-              instead of squeezing either label onto two lines. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-14">
+          {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
+              content corner with an 8px left margin. Its 80px box ends at
+              content y=80; the flex top row (an independent formatting
+              context) and the h1/scope line boxes automatically narrow beside
+              its 88px margin box while they share its vertical band, and the
+              validity line always starts below it. */}
+          <div
+            data-testid="home-hero-mascot"
+            aria-hidden="true"
+            className="pointer-events-none float-right ml-2 h-20 w-20 select-none"
+          >
+            <QilaDecoration />
+          </div>
+          {/* The chip and contextual CTA share the top row while they fit
+              beside the mascot; the CTA wraps onto a second row instead of
+              truncating when the pair cannot fit (#1032 A2). At 320px the
+              narrowed 168px row also shrinks a long selected-date chip, so its
+              label wraps inside the 44px date button rather than overflowing
+              into the clear × (#1104 A1). */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
               <button
                 type="button"
@@ -254,7 +260,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 )}
               >
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-                <span className="whitespace-nowrap">{dateLabel}</span>
+                <span className="min-w-0 text-balance wrap-break-word">{dateLabel}</span>
                 {activeDate === undefined ? (
                   <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
                 ) : null}

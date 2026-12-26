@@ -712,7 +712,7 @@ export function ShoppingPage() {
         >
           {totalItems === 0 ? (
             <>
-              <QilaDecoration size={80} />
+              <QilaDecoration />
               <h2 className="mt-3 font-display text-xl font-bold text-ink">
                 {t('shopping.emptyTitle')}
               </h2>
