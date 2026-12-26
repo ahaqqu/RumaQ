@@ -19,6 +19,7 @@ import {
   formatWibShortDateTime,
   sanitizePackLabel,
   stripLeadingBrand,
+  stripPackCodeTokens,
   titleCaseBrand,
 } from './truth-formatters'
 
@@ -272,6 +273,87 @@ describe('truth-formatters', () => {
       brand: '',
       name: 'Melon',
     })
+  })
+
+  it('strips trailing cryptic pack-code tokens from product names (issue #1081)', () => {
+    // Four live offers from QA-F3 of QA run #1078.
+    expect(stripPackCodeTokens('ikan shisamo pck')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('santan pck')).toBe('santan')
+    expect(stripPackCodeTokens('french fries pck')).toBe('french fries')
+    expect(stripPackCodeTokens('sirloin steak pck')).toBe('sirloin steak')
+    // Case-insensitive, repeatable and all known cryptic codes.
+    expect(stripPackCodeTokens('ikan shisamo PCK')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('ikan shisamo pck pck')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('nugget ikt')).toBe('nugget')
+    expect(stripPackCodeTokens('biskuit drg')).toBe('biskuit')
+    expect(stripPackCodeTokens('keripik tpk')).toBe('keripik')
+    // Trailing spacing and punctuation around the code are dropped.
+    expect(stripPackCodeTokens('ikan shisamo pck  ')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('  ikan shisamo pck')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('ikan shisamo pck.')).toBe('ikan shisamo')
+    expect(stripPackCodeTokens('ikan shisamo (pck)')).toBe('ikan shisamo')
+    // Only whole-word known codes match; real words and code fragments stay.
+    expect(stripPackCodeTokens('Melon')).toBe('Melon')
+    expect(stripPackCodeTokens('snack pckles')).toBe('snack pckles')
+    expect(stripPackCodeTokens('saus tpkx')).toBe('saus tpkx')
+    expect(stripPackCodeTokens('daging paha')).toBe('daging paha')
+    // A name made only of a pack code never becomes blank.
+    expect(stripPackCodeTokens('pck')).toBe('pck')
+    expect(stripPackCodeTokens('  pck  ')).toBe('pck')
+  })
+
+  it('drops pack codes from branded public titles and keeps brand dedupe (issue #1081)', () => {
+    // Live QA-F3 names render without the raw pck token, brand kept title-cased.
+    expect(formatProductTitle({ brand: 'Just Fry', name: 'just fry french fries pck' })).toBe(
+      'Just Fry french fries'
+    )
+    expect(formatProductTitle({ brand: 'Just Fry', name: 'french fries pck' })).toBe(
+      'Just Fry french fries'
+    )
+    expect(formatProductTitle({ brand: 'Bap', name: 'sirloin steak pck' })).toBe(
+      'Bap sirloin steak'
+    )
+    expect(formatProductTitle({ brand: 'Mama Koko', name: 'santan pck' })).toBe('Mama Koko santan')
+    expect(formatProductTitle({ brand: null, name: 'ikan shisamo pck' })).toBe('ikan shisamo')
+    expect(formatProductTitle({ brand: 'Mama Koko', name: 'mama koko santan pck' })).toBe(
+      'Mama Koko santan'
+    )
+    // Brand-only names still collapse to a single brand line when pack codes trail.
+    expect(formatProductBrandName({ brand: 'Sania', name: 'Sania pck' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: 'sania pck' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Bap', name: 'pck' })).toEqual({
+      brand: 'Bap',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Mama Koko', name: 'santan pck' })).toEqual({
+      brand: 'Mama Koko',
+      name: 'santan',
+    })
+    // Brand-less titles never render blank when the only name is a pack code.
+    expect(formatProductTitle({ brand: null, name: 'pck' })).toBe('pck')
+    expect(formatProductBrandName({ brand: null, name: 'pck' })).toEqual({
+      brand: '',
+      name: 'pck',
+    })
+  })
+
+  it('keeps canonical pack labels in descriptors while names drop raw pack codes (issue #1081)', () => {
+    expect(formatProductDescriptor({ sizeLabel: '150GR', packLabel: 'pck' })).toBe('150 g')
+    expect(formatProductDescriptor({ sizeLabel: '65ML', packLabel: 'pck' })).toBe('65 ml')
+    expect(formatProductDescriptor({ sizeLabel: '900GR', packLabel: 'pck' })).toBe('900 g')
+    expect(formatProductDescriptor({ sizeLabel: '200GR', packLabel: 'pck' })).toBe('200 g')
+    expect(formatProductDescriptor({ sizeLabel: '150 g', packLabel: 'Pouch' })).toBe(
+      '150 g · Pouch'
+    )
+    expect(formatProductDescriptor({ sizeLabel: '65 ml', packLabel: 'Botol' })).toBe(
+      '65 ml · Botol'
+    )
   })
 
   it('computes discount percentage only when reference is strictly higher', () => {

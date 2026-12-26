@@ -744,6 +744,77 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     ).toBeInTheDocument()
   })
 
+  it('renders a clean product h1 and descriptor for live names with raw pck codes (#1081)', async () => {
+    const base = getCatalogFixture('one')
+    const cases = [
+      {
+        brand: null,
+        name: 'ikan shisamo pck',
+        sizeLabel: '150GR',
+        packLabel: 'pck',
+        expectedHeading: 'ikan shisamo',
+        expectedDescriptor: '150 g',
+      },
+      {
+        brand: 'Mama Koko',
+        name: 'santan pck',
+        sizeLabel: '65ML',
+        packLabel: 'pck',
+        expectedHeading: 'santan',
+        expectedDescriptor: '65 ml',
+      },
+      {
+        brand: 'Just Fry',
+        name: 'french fries pck',
+        sizeLabel: '900GR',
+        packLabel: 'pck',
+        expectedHeading: 'french fries',
+        expectedDescriptor: '900 g',
+      },
+      {
+        brand: 'Bap',
+        name: 'sirloin steak pck',
+        sizeLabel: '200GR',
+        packLabel: 'pck',
+        expectedHeading: 'sirloin steak',
+        expectedDescriptor: '200 g',
+      },
+    ]
+    for (const item of cases) {
+      const product = {
+        ...OFFER_SANIA.product,
+        brand: item.brand,
+        name: item.name,
+        sizeLabel: item.sizeLabel,
+        packLabel: item.packLabel,
+      }
+      const offer = { ...OFFER_SANIA, product }
+      const detail = {
+        ...base.productDetail,
+        product,
+        currentOffers: [offer],
+      }
+      const rendered = await renderCatalogRoute(`/products/${product.id}`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicProductQueryKey(product.id), detail)
+        },
+      })
+      const headings = await screen.findAllByRole('heading', { level: 1 })
+      expect(headings).toHaveLength(1)
+      expect(headings[0]).toHaveTextContent(item.expectedHeading)
+      const identityHeader = headings[0]?.closest('header') as HTMLElement
+      expect(identityHeader).not.toBeNull()
+      if (item.brand) {
+        expect(within(identityHeader).getByText(item.brand)).toBeInTheDocument()
+      }
+      expect(within(identityHeader).getByText(item.expectedDescriptor)).toBeInTheDocument()
+      expect(identityHeader.textContent).not.toMatch(/\bpck\b/i)
+      expect(rendered.container.textContent).not.toMatch(/\bpck\b/i)
+      rendered.unmount()
+    }
+  })
+
   it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
     const base = getCatalogFixture('one')
     await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {

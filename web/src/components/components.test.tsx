@@ -1156,6 +1156,96 @@ describe('shared UI primitives', () => {
     assertNoSub12pxText(container)
   })
 
+  it('OfferTile strips raw pck pack codes from the four live product names (#1081)', async () => {
+    const Wrapper = await createRouterWrapper()
+    const baseProduct = OFFER_SANIA.product
+    const cases = [
+      {
+        id: '01930000-0000-7000-8000-000000002907',
+        brand: null,
+        name: 'ikan shisamo pck',
+        sizeLabel: '150GR',
+        packLabel: 'pck',
+        expectedName: 'ikan shisamo',
+        expectedDescriptor: '150 g',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002908',
+        brand: 'Mama Koko',
+        name: 'santan pck',
+        sizeLabel: '65ML',
+        packLabel: 'pck',
+        expectedName: 'santan',
+        expectedDescriptor: '65 ml',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002909',
+        brand: 'Just Fry',
+        name: 'french fries pck',
+        sizeLabel: '900GR',
+        packLabel: 'pck',
+        expectedName: 'french fries',
+        expectedDescriptor: '900 g',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000002910',
+        brand: 'Bap',
+        name: 'sirloin steak pck',
+        sizeLabel: '200GR',
+        packLabel: 'pck',
+        expectedName: 'sirloin steak',
+        expectedDescriptor: '200 g',
+      },
+    ]
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile
+          offer={{
+            ...OFFER_SANIA,
+            product: {
+              ...baseProduct,
+              id: cases[0].id,
+              brand: cases[0].brand,
+              name: cases[0].name,
+              sizeLabel: cases[0].sizeLabel,
+              packLabel: cases[0].packLabel,
+              variant: null,
+            },
+          }}
+        />
+      </Wrapper>
+    )
+    for (const [index, item] of cases.entries()) {
+      if (index > 0) {
+        rerender(
+          <Wrapper>
+            <OfferTile
+              offer={{
+                ...OFFER_SANIA,
+                product: {
+                  ...baseProduct,
+                  id: item.id,
+                  brand: item.brand,
+                  name: item.name,
+                  sizeLabel: item.sizeLabel,
+                  packLabel: item.packLabel,
+                  variant: null,
+                },
+              }}
+            />
+          </Wrapper>
+        )
+      }
+      if (item.brand) {
+        expect(screen.getByText(item.brand)).toBeInTheDocument()
+      }
+      expect(screen.getByText(item.expectedName)).toBeInTheDocument()
+      expect(screen.getByText(item.expectedDescriptor)).toBeInTheDocument()
+      expect(container.textContent).not.toMatch(/\bpck\b/i)
+      assertNoSub12pxText(container)
+    }
+  })
+
   it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {
     const Wrapper = await createRouterWrapper()
     const { container, rerender } = render(
