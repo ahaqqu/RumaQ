@@ -380,7 +380,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {hasCategory && product.categorySlug ? (
                 <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
-                  {formatCategorySlugLabel(product.categorySlug)}
+                  {formatCategorySlugLabel(product.categorySlug, locale)}
                 </span>
               ) : null}
               {descriptor ? (
