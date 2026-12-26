@@ -43,7 +43,7 @@ async function mount(): Promise<void> {
           <AppShellProvider
             initialLocale={initialLocale}
             initialRegionId={initialRegionId}
-            routerHistory={router.history}
+            router={router}
           >
             <RouterProvider router={router} />
           </AppShellProvider>

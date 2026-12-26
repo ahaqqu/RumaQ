@@ -29,6 +29,18 @@ export interface ShellPreferenceOptions {
   persistGuest?: boolean
 }
 
+/** Minimal router surface the shell needs for the explicit `?lang=` lifecycle. */
+export interface AppShellRouter {
+  history: Pick<RouterHistory, 'location' | 'subscribe'>
+  navigate: (opts: {
+    href: string
+    replace: boolean
+    resetScroll: boolean
+    hashScrollIntoView: boolean
+    state: true
+  }) => Promise<unknown>
+}
+
 export interface AppShellContextValue {
   locale: AppLocale
   setLocale: (next: AppLocale, opts?: ShellPreferenceOptions) => void
@@ -135,20 +147,43 @@ export function readExplicitUrlLocale(): AppLocale | null {
 }
 
 /**
- * Drops the `lang` query parameter from the current URL without navigating,
- * preserving path, other query params, hash, and history state, then notifies
- * explicit-locale subscribers.
+ * Returns the current path/query/hash with every `lang` query param removed,
+ * or `null` when the location has none. Preserves the other query params and hash.
  */
-function clearExplicitUrlLocaleParam(): void {
+function withoutLangParam(location: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
+  const searchParams = new URLSearchParams(location.search)
+  if (!searchParams.has('lang')) {
+    return null
+  }
+  searchParams.delete('lang')
+  const search = searchParams.toString()
+  return `${location.pathname}${search ? `?${search}` : ''}${location.hash}`
+}
+
+/**
+ * Clears the `lang` query parameter through the router when one was supplied
+ * (so its in-memory search stays coherent) with scroll reset and hash scrolling
+ * suppressed; otherwise falls back to `history.replaceState` for isolated renders.
+ */
+function clearExplicitUrlLocaleParam(router?: AppShellRouter): void {
   if (typeof window === 'undefined') {
     return
   }
-  const url = new URL(window.location.href)
-  if (!url.searchParams.has('lang')) {
+  const href = withoutLangParam(router ? router.history.location : window.location)
+  if (href === null) {
     return
   }
-  url.searchParams.delete('lang')
-  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  if (router) {
+    void router.navigate({
+      href,
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+      state: true,
+    })
+  } else {
+    window.history.replaceState(window.history.state, '', href)
+  }
   window.dispatchEvent(new Event(URL_LOCALE_EVENT))
 }
 
@@ -165,15 +200,18 @@ function subscribePopState(onStoreChange: () => void): () => void {
 export interface AppShellProviderProps {
   initialLocale?: AppLocale
   initialRegionId?: string | null
-  /** Router history used to re-derive an explicit `?lang=` override after client navigations. */
-  routerHistory?: Pick<RouterHistory, 'location' | 'subscribe'>
+  /**
+   * Router used to derive the live `?lang=` override and clear it through the
+   * router; omit only for isolated renders where the shell has no router.
+   */
+  router?: AppShellRouter
   children: ReactNode
 }
 
 export function AppShellProvider({
   initialLocale = 'id',
   initialRegionId = null,
-  routerHistory,
+  router,
   children,
 }: AppShellProviderProps) {
   const { i18n } = useTranslation()
@@ -196,14 +234,14 @@ export function AppShellProvider({
       }
       window.addEventListener('popstate', handleLocationChange)
       window.addEventListener(URL_LOCALE_EVENT, handleLocationChange)
-      const unsubscribeRouterHistory = routerHistory?.subscribe(handleLocationChange)
+      const unsubscribeRouterHistory = router?.history.subscribe(handleLocationChange)
       return () => {
         window.removeEventListener('popstate', handleLocationChange)
         window.removeEventListener(URL_LOCALE_EVENT, handleLocationChange)
         unsubscribeRouterHistory?.()
       }
     },
-    [routerHistory]
+    [router]
   )
 
   const readExplicitLocaleSnapshot = useCallback((): AppLocale | null => {
@@ -212,10 +250,8 @@ export function AppShellProvider({
     }
     // Prefer the router's history location when available: it updates synchronously on
     // client-side navigation, before the browser URL microtask flush.
-    return routerHistory
-      ? parseExplicitLocale(routerHistory.location.search)
-      : readExplicitUrlLocale()
-  }, [routerHistory])
+    return router ? parseExplicitLocale(router.history.location.search) : readExplicitUrlLocale()
+  }, [router])
 
   // Returns `null` during SSR/hydration so the first client render matches the server,
   // which already resolved `initialLocale` from the URL param. Post-hydration it tracks
@@ -272,7 +308,7 @@ export function AppShellProvider({
     (next: AppLocale, opts?: ShellPreferenceOptions) => {
       // An explicit language choice supersedes the URL override: drop a stale
       // `?lang=` so a reload keeps the chosen locale instead of re-applying it.
-      clearExplicitUrlLocaleParam()
+      clearExplicitUrlLocaleParam(router)
       const persistGuest = opts?.persistGuest !== false
       if (persistGuest) {
         setEphemeralLocale(undefined)
@@ -290,7 +326,7 @@ export function AppShellProvider({
         document.documentElement.lang = next
       }
     },
-    [i18n]
+    [i18n, router]
   )
 
   const setRegionId = useCallback((next: string | null, opts?: ShellPreferenceOptions) => {

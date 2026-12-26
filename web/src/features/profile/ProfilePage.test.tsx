@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -224,6 +224,77 @@ describe('ProfilePage', () => {
     expect(url.pathname).toBe('/profile')
     expect(url.searchParams.get('lang')).toBeNull()
     expect(readGuestStore().locale).toBe('id')
+  })
+
+  it('switches language on /profile?lang=en through the router without scrolling to top (#1093)', async () => {
+    window.history.replaceState(null, '', '/profile?lang=en&tab=prefs#language')
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: null,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const queryClient = createWebQueryClient()
+    const router = createAppRouter({ queryClient })
+    const i18n = createI18nInstance('en')
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale="en" router={router}>
+            <RouterProvider router={router} />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+
+    try {
+      expect(await screen.findByText('Guest Mode (Local)')).toBeInTheDocument()
+      await waitFor(() => {
+        expect(router.state.status).toBe('idle')
+        expect(document.documentElement.lang).toBe('en')
+      })
+      scrollToSpy.mockClear()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
+
+      await waitFor(() => {
+        expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+        expect(document.documentElement.lang).toBe('id')
+        expect(new URLSearchParams(window.location.search).get('lang')).toBeNull()
+        expect(router.state.status).toBe('idle')
+      })
+
+      expect(i18n.language).toBe('id')
+      const routerSearch = new URLSearchParams(router.state.location.searchStr)
+      expect(routerSearch.get('lang')).toBeNull()
+      expect(routerSearch.get('tab')).toBe('prefs')
+      expect(router.state.location.hash).toBe('language')
+      const url = new URL(window.location.href)
+      expect(url.pathname).toBe('/profile')
+      expect(url.searchParams.get('lang')).toBeNull()
+      expect(url.searchParams.get('tab')).toBe('prefs')
+      expect(url.hash).toBe('#language')
+      expect(scrollToSpy).not.toHaveBeenCalled()
+      expect(readGuestStore().locale).toBe('id')
+    } finally {
+      view.unmount()
+      router.history.destroy()
+    }
   })
 
   it('sizes the preferences grid from its container and keeps segmented labels on one line', async () => {

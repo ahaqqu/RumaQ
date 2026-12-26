@@ -1,10 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import {
-  RouterContextProvider,
-  RouterProvider,
-  createBrowserHistory,
-  createMemoryHistory,
-} from '@tanstack/react-router'
+import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
@@ -838,20 +833,33 @@ describe('shared UI primitives', () => {
     expect(readGuestStoreSafe().locale).toBe('en')
   })
 
-  it('guest setLocale clears the stale lang param via replaceState, preserves other URL parts, and stays on reload (#1093)', () => {
-    window.history.replaceState(null, '', '/promos?q=sikat%20gigi&lang=en&sort=price_asc#hasil')
+  it('guest setLocale clears the stale lang param via replaceState, preserves other URL parts and state, and stays on reload (#1093)', () => {
+    const initialHistoryState = {
+      __TSR_index: 3,
+      __TSR_key: 'tsr-key-3',
+      key: 'tsr-key-3',
+      marker: 'keep',
+    }
+    window.history.replaceState(
+      initialHistoryState,
+      '',
+      '/promos?q=sikat%20gigi&lang=en&sort=price_asc#hasil'
+    )
     seedStoredLocale('id')
     const pushStateSpy = vi.spyOn(window.history, 'pushState')
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
     const i18n = createI18nInstance('en')
 
     function ShellHarness() {
-      const { locale, setLocale } = useAppShell()
+      const { locale, setLocale, resetSessionState } = useAppShell()
       return (
         <div>
           <span data-testid="shell-locale">{locale}</span>
           <button type="button" onClick={() => setLocale('id')}>
             Switch to Indonesian
+          </button>
+          <button type="button" onClick={() => resetSessionState()}>
+            Reset session
           </button>
         </div>
       )
@@ -875,9 +883,11 @@ describe('shared UI primitives', () => {
     expect(document.documentElement.lang).toBe('id')
     expect(pushStateSpy).not.toHaveBeenCalled()
     expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+    expect(replaceStateSpy.mock.calls[0]?.[0]).toEqual(initialHistoryState)
     const nextHref = String(replaceStateSpy.mock.calls[0]?.[2] ?? '')
     expect(nextHref).not.toContain('lang=')
     expect(nextHref).toContain('#hasil')
+    expect(window.history.state).toEqual(initialHistoryState)
     const url = new URL(window.location.href)
     expect(url.pathname).toBe('/promos')
     expect(url.searchParams.get('lang')).toBeNull()
@@ -885,6 +895,12 @@ describe('shared UI primitives', () => {
     expect(url.searchParams.get('sort')).toBe('price_asc')
     expect(url.hash).toBe('#hasil')
     expect(readGuestStoreSafe().locale).toBe('id')
+
+    // Sign-out/reset after the URL-less choice keeps the persisted choice.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset session' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+    expect(window.history.state).toEqual(initialHistoryState)
 
     // Reloading the cleaned URL must not re-apply the stale `lang=en` override.
     cleanup()
@@ -896,6 +912,89 @@ describe('shared UI primitives', () => {
       </I18nextProvider>
     )
     expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+  })
+
+  it('guest setLocale clears empty or invalid lang params while keeping the chosen locale (#1093)', () => {
+    for (const search of ['?lang=', '?lang=xx']) {
+      window.history.replaceState(null, '', `/promos${search}`)
+      seedStoredLocale('id')
+      const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
+      const i18n = createI18nInstance('id')
+
+      function ShellHarness() {
+        const { locale, setLocale } = useAppShell()
+        return (
+          <div>
+            <span data-testid="shell-locale">{locale}</span>
+            <button type="button" onClick={() => setLocale('en')}>
+              Switch to English
+            </button>
+          </div>
+        )
+      }
+
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale="id">
+            <ShellHarness />
+          </AppShellProvider>
+        </I18nextProvider>
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }))
+      expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+      expect(new URLSearchParams(window.location.search).has('lang')).toBe(false)
+      expect(readGuestStoreSafe().locale).toBe('en')
+      expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+
+      cleanup()
+      replaceStateSpy.mockRestore()
+    }
+  })
+
+  it('setLocale leaves the URL and history state untouched when no lang param exists (#1093)', () => {
+    const initialState = {
+      __TSR_index: 1,
+      __TSR_key: 'tsr-key-1',
+      key: 'tsr-key-1',
+      marker: 'keep',
+    }
+    window.history.replaceState(initialState, '', '/promos?q=x#h')
+    seedStoredLocale('id')
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
+    const pushStateSpy = vi.spyOn(window.history, 'pushState')
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { locale, setLocale } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => setLocale('en')}>
+            Switch to English
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    expect(replaceStateSpy).not.toHaveBeenCalled()
+    expect(pushStateSpy).not.toHaveBeenCalled()
+    expect(window.history.state).toEqual(initialState)
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/promos')
+    expect(url.search).toBe('?q=x')
+    expect(url.hash).toBe('#h')
+    expect(readGuestStoreSafe().locale).toBe('en')
   })
 
   it('signed-in setLocale with persistGuest: false clears the stale lang param without writing guest storage (#1093)', () => {
@@ -973,7 +1072,9 @@ describe('shared UI primitives', () => {
   it('re-derives the explicit URL override on client-side router navigation and falls back when removed (#1093)', () => {
     window.history.replaceState(null, '', '/promos')
     seedStoredLocale('en')
+    const queryClient = createWebQueryClient()
     const history = createMemoryHistory({ initialEntries: ['/promos'] })
+    const router = createAppRouter({ queryClient, history })
     const i18n = createI18nInstance('id')
 
     function ShellHarness() {
@@ -983,7 +1084,7 @@ describe('shared UI primitives', () => {
 
     render(
       <I18nextProvider i18n={i18n}>
-        <AppShellProvider initialLocale="id" routerHistory={history}>
+        <AppShellProvider initialLocale="id" router={router}>
           <ShellHarness />
         </AppShellProvider>
       </I18nextProvider>
@@ -1005,11 +1106,17 @@ describe('shared UI primitives', () => {
     expect(i18n.language).toBe('en')
   })
 
-  it('clears a stale lang param through the browser history without leaving the router search stale (#1093)', () => {
-    window.history.replaceState(null, '', '/profile?lang=en&tab=prefs#language')
-    seedStoredLocale('en')
-    const history = createBrowserHistory()
+  it('clears a stale lang param through the router without a scroll reset or stale search (#1093)', async () => {
+    window.history.replaceState(
+      { __TSR_index: 0, __TSR_key: 'tsr-key', key: 'tsr-key', marker: 'keep' },
+      '',
+      '/privacy?lang=en&tab=prefs#section'
+    )
+    seedStoredLocale('id')
+    const queryClient = createWebQueryClient()
+    const router = createAppRouter({ queryClient })
     const i18n = createI18nInstance('en')
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 
     function ShellHarness() {
       const { locale, setLocale } = useAppShell()
@@ -1023,27 +1130,48 @@ describe('shared UI primitives', () => {
       )
     }
 
-    try {
-      render(
+    const view = render(
+      <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <AppShellProvider initialLocale="en" routerHistory={history}>
+          <AppShellProvider initialLocale="en" router={router}>
+            <RouterProvider router={router} />
             <ShellHarness />
           </AppShellProvider>
         </I18nextProvider>
-      )
+      </QueryClientProvider>
+    )
+
+    try {
+      expect(await screen.findByText('Privacy & Data Transparency')).toBeInTheDocument()
+      await waitFor(() => {
+        expect(router.state.status).toBe('idle')
+      })
+      scrollToSpy.mockClear()
 
       expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
       fireEvent.click(screen.getByRole('button', { name: 'Switch to Indonesian' }))
 
-      expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
-      expect(history.location.pathname).toBe('/profile')
-      expect(new URLSearchParams(history.location.search).get('lang')).toBeNull()
-      expect(new URLSearchParams(history.location.search).get('tab')).toBe('prefs')
-      expect(history.location.hash).toBe('#language')
-      expect(new URLSearchParams(window.location.search).get('lang')).toBeNull()
+      await waitFor(() => {
+        expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+        expect(router.state.status).toBe('idle')
+        expect(new URLSearchParams(window.location.search).get('lang')).toBeNull()
+      })
+      const routerSearch = new URLSearchParams(router.state.location.searchStr)
+      expect(routerSearch.get('lang')).toBeNull()
+      expect(routerSearch.get('tab')).toBe('prefs')
+      expect(router.state.location.hash).toBe('section')
+      const url = new URL(window.location.href)
+      expect(url.pathname).toBe('/privacy')
+      expect(url.searchParams.get('lang')).toBeNull()
+      expect(url.searchParams.get('tab')).toBe('prefs')
+      expect(url.hash).toBe('#section')
+      expect(scrollToSpy).not.toHaveBeenCalled()
+      expect(window.history.state.marker).toBe('keep')
+      expect(window.history.state.__TSR_index).toBe(0)
       expect(readGuestStoreSafe().locale).toBe('id')
     } finally {
-      history.destroy()
+      view.unmount()
+      router.history.destroy()
     }
   })
 

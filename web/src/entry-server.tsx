@@ -127,7 +127,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
                 <AppShellProvider
                   initialLocale={locale}
                   initialRegionId={initialRegionId}
-                  routerHistory={router.history}
+                  router={router}
                 >
                   <RouterProvider router={router} />
                 </AppShellProvider>
