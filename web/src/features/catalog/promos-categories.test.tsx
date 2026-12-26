@@ -93,6 +93,7 @@ describe('Promo Explorer category filter chips (#1082)', () => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     })
     expect(screen.queryByText('Ultra Milk Susu UHT Full Cream')).not.toBeInTheDocument()
+    expect(screen.getByText('Menampilkan 3 dari 3')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hapus filter Sembako' })).toBeInTheDocument()
     rail = screen.getByRole('group', { name: 'Kategori' })
     expect(within(rail).getByRole('button', { name: 'Sembako' })).toHaveAttribute(
@@ -112,6 +113,7 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     await waitFor(() => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
     })
+    expect(screen.getByText('Menampilkan 4 dari 4')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
 
     // Semua clears an active category.

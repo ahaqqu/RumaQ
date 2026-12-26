@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const VIEWPORTS = [
@@ -499,6 +500,107 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       expect(new URL(page.url()).searchParams.get('date')).toBeNull()
     })
   }
+
+  test('guest keyword cards keep a long match count inside the card at 320 and 390 (#1125)', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [OFFER_SANIA, OFFER_MEMBER_DUAL, OFFER_MULTI_BUY],
+          pageInfo: { hasMore: true, nextCursor: 'cursor-2', limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 12345,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await page.addInitScript(
+      ({ key }) => {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 1,
+            locale: 'id',
+            retailerRegionId: null,
+            watchlistItems: [
+              {
+                localId: 'watch-long-count',
+                kind: 'keyword',
+                keyword: 'minyak goreng kemasan pouch 2 liter',
+                keywordNormalized: 'minyak goreng kemasan pouch 2 liter',
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+            shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+          })
+        )
+      },
+      { key: GUEST_STORE_KEY }
+    )
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await gotoWithLocale(page, '/watchlist', 'id')
+
+      await expect(page.getByText('12345 promo')).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'minyak goreng kemasan pouch 2 liter' })
+      ).toBeVisible()
+      await expect(page.locator('main#main-content article a[href^="/products/"]')).toHaveCount(3)
+
+      const geometry = await page.evaluate(() => {
+        const article = document.querySelector('main#main-content article')
+        const badge = Array.from(document.querySelectorAll('article span')).find(
+          (el) => el.textContent?.trim() === '12345 promo'
+        )
+        const deleteButton = article?.querySelector('button[aria-label^="Hapus"]')
+        if (!article || !badge || !deleteButton) {
+          return null
+        }
+        const rect = (el: Element) => {
+          const box = el.getBoundingClientRect()
+          return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
+        }
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          articleScrollWidth: article.scrollWidth,
+          articleClientWidth: article.clientWidth,
+          article: rect(article),
+          badge: rect(badge),
+          deleteButton: rect(deleteButton),
+        }
+      })
+      expect(geometry, `missing watchlist geometry at ${width}px`).not.toBeNull()
+      if (!geometry) {
+        continue
+      }
+      expect(geometry.scrollWidth, `page overflow at ${width}px`).toBeLessThanOrEqual(
+        geometry.innerWidth
+      )
+      expect(geometry.articleScrollWidth, `card overflow at ${width}px`).toBeLessThanOrEqual(
+        geometry.articleClientWidth
+      )
+      expect(geometry.badge.left).toBeGreaterThanOrEqual(geometry.article.left)
+      expect(geometry.badge.right).toBeLessThanOrEqual(geometry.article.right)
+      expect(geometry.badge.bottom).toBeLessThanOrEqual(geometry.article.bottom)
+      const overlapsDelete =
+        Math.min(geometry.badge.right, geometry.deleteButton.right) -
+          Math.max(geometry.badge.left, geometry.deleteButton.left) >
+          0.5 &&
+        Math.min(geometry.badge.bottom, geometry.deleteButton.bottom) -
+          Math.max(geometry.badge.top, geometry.deleteButton.top) >
+          0.5
+      expect(overlapsDelete, `count badge overlaps delete button at ${width}px`).toBe(false)
+    }
+  })
 
   test('every decorative Qila (hero, empty states, sign-in entry) renders at 80px (#1104)', async ({
     page,

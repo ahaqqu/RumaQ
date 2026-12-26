@@ -51,6 +51,7 @@ import {
   formatSizeLabel,
   formatWibDateRange,
 } from '../../lib/truth-formatters'
+import { resolveGuestKeywordMatchCount } from './keyword-match-count'
 import { STAPLE_KEYWORDS } from './staple-keywords'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
@@ -949,7 +950,8 @@ export function WatchlistPage() {
                   : guestKeywordItems.map((item, idx) => {
                       const kw = item.keyword ?? ''
                       const query = guestKeywordQueries[idx]
-                      const offers = query?.data?.items ?? []
+                      const data = query?.data
+                      const offers = data?.items ?? []
                       const state: WatchContentState = guestQueryOffline
                         ? 'offline'
                         : query?.isPending
@@ -957,7 +959,7 @@ export function WatchlistPage() {
                           : query?.isError
                             ? 'error'
                             : 'ok'
-                      const matchCount = state === 'ok' ? offers.length : null
+                      const matchCount = state === 'ok' ? resolveGuestKeywordMatchCount(data) : null
 
                       return (
                         <KeywordWatchCard
