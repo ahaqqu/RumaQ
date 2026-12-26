@@ -145,9 +145,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
   // First IntersectionObserver use in web/src: dock the sticky bar only after the
   // price-block sentinel has scrolled out above the viewport (#1003 §4). On a
-  // short viewport the page's whole scroll range cannot move the sentinel above
-  // the top edge (390×640: 75px scrollable, sentinel at 268px), so dock as soon
-  // as the page is scrolled instead (#1085).
+  // short viewport the page's whole scroll range cannot move the sentinel strictly
+  // above the top edge (390×640 snapshot: 75px scrollable, sentinel at 268px), so
+  // dock as soon as the page is scrolled instead (#1085). The trigger is
+  // re-evaluated when the viewport or content height changes so a resize,
+  // orientation change or late layout never leaves the wrong trigger attached.
   useEffect(() => {
     const sentinel = sentinelRef.current
     if (
@@ -160,33 +162,64 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       return
     }
     const root = document.documentElement
-    const maxScroll = root.scrollHeight - root.clientHeight
-    const sentinelDocumentTop = sentinel.getBoundingClientRect().top + window.scrollY
-    if (maxScroll > 0 && sentinelDocumentTop > maxScroll) {
-      let visible = false
-      const syncVisibility = () => {
-        const next = window.scrollY > 0
-        if (next === visible) return
-        visible = next
-        setStickyState({ key: stickyKey, visible: next })
-      }
-      syncVisibility()
-      window.addEventListener('scroll', syncVisibility, { passive: true })
-      return () => window.removeEventListener('scroll', syncVisibility)
+    const setVisible = (visible: boolean) => {
+      setStickyState((prev) =>
+        prev?.key === stickyKey && prev.visible === visible ? prev : { key: stickyKey, visible }
+      )
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (!entry) return
-        setStickyState({
-          key: stickyKey,
-          visible: !entry.isIntersecting && entry.boundingClientRect.top < 0,
-        })
-      },
-      { threshold: 0 }
-    )
-    observer.observe(sentinel)
-    return () => observer.disconnect()
+    // The observer only docks when the sentinel is strictly above the top edge
+    // (`top < 0`), so at equality (`sentinelDocumentTop === maxScroll`) the
+    // fallback is still the only reachable trigger.
+    const usesScrollFallback = () => {
+      const maxScroll = root.scrollHeight - root.clientHeight
+      const sentinelDocumentTop = sentinel.getBoundingClientRect().top + window.scrollY
+      return maxScroll > 0 && sentinelDocumentTop >= maxScroll
+    }
+    let active: 'observer' | 'scroll' | null = null
+    let observer: IntersectionObserver | null = null
+    const syncFromScroll = () => setVisible(window.scrollY > 0)
+    const teardown = () => {
+      if (active === 'scroll') window.removeEventListener('scroll', syncFromScroll)
+      if (active === 'observer') observer?.disconnect()
+      observer = null
+      active = null
+    }
+    const evaluateTrigger = () => {
+      const next = usesScrollFallback() ? 'scroll' : 'observer'
+      if (next === active) {
+        if (next === 'scroll') syncFromScroll()
+        return
+      }
+      teardown()
+      active = next
+      if (next === 'scroll') {
+        window.addEventListener('scroll', syncFromScroll, { passive: true })
+        syncFromScroll()
+        return
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0]
+          if (!entry) return
+          setVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0)
+        },
+        { threshold: 0 }
+      )
+      observer.observe(sentinel)
+    }
+    evaluateTrigger()
+    window.addEventListener('resize', evaluateTrigger)
+    const contentRoot = sentinel.parentElement
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined' && contentRoot) {
+      resizeObserver = new ResizeObserver(evaluateTrigger)
+      resizeObserver.observe(contentRoot)
+    }
+    return () => {
+      window.removeEventListener('resize', evaluateTrigger)
+      resizeObserver?.disconnect()
+      teardown()
+    }
   }, [stickyKey, selectedOffer, isNonCurrent])
 
   if (productQuery.isPending) {

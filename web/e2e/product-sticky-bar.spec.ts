@@ -12,13 +12,20 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     const stickyBar = page.getByTestId('product-sticky-bar')
     await expect(stickyBar).toHaveCount(0)
 
-    // This viewport scrolls only 75px while the price-block sentinel sits 268px
-    // down, so the sentinel can never leave the top edge; the bar docks on scroll.
-    const scrollable = await page.evaluate(
-      () => document.documentElement.scrollHeight - document.documentElement.clientHeight
-    )
-    expect(scrollable).toBeGreaterThan(0)
-    expect(scrollable).toBeLessThan(268)
+    // This viewport's scroll range cannot move the price-block sentinel above
+    // the top edge (snapshot: 75px scrollable, sentinel 268px down), so the bar
+    // docks on scroll instead of through the observer.
+    const geometry = await page.evaluate(() => {
+      const price = document.querySelector('[data-testid="product-price-section"]')
+      const sentinel = price?.previousElementSibling
+      const sentinelRect = sentinel?.getBoundingClientRect()
+      return {
+        scrollable: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+        sentinelDocumentTop: sentinelRect ? sentinelRect.top + window.scrollY : -1,
+      }
+    })
+    expect(geometry.scrollable).toBeGreaterThan(0)
+    expect(geometry.sentinelDocumentTop).toBeGreaterThan(geometry.scrollable)
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await expect(stickyBar).toBeVisible()
@@ -86,6 +93,83 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
       await expect(page.getByTestId('product-sticky-bar')).toHaveCount(0)
     })
   }
+
+  test('re-evaluates the trigger when the viewport is resized after mount', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, PRODUCT_PATH, 'id')
+    await expect(page.getByTestId('product-price-section')).toBeVisible()
+    const stickyBar = page.getByTestId('product-sticky-bar')
+    await expect(stickyBar).toHaveCount(0)
+
+    // Shrink to 390×640 after mount: the trigger must switch to the scroll
+    // fallback and dock the bar once the page is scrolled.
+    await page.setViewportSize({ width: 390, height: 640 })
+    await expect(stickyBar).toHaveCount(0)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(stickyBar).toBeVisible()
+    const layout = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
+      const nav = document.querySelector('nav')
+      if (!bar || !nav) return null
+      return {
+        barBottom: bar.getBoundingClientRect().bottom,
+        navTop: nav.getBoundingClientRect().top,
+      }
+    })
+    expect(layout).not.toBeNull()
+    expect(layout?.barBottom ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      (layout?.navTop ?? 0) + 0.5
+    )
+
+    // Grow back to 390×844: the scroll listener is replaced by the observer and
+    // the bar hides because the document fits without scrolling.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(stickyBar).toHaveCount(0)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(stickyBar).toHaveCount(0)
+  })
+
+  test('keeps the observer trigger on a page whose scroll range reaches the sentinel', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 480 })
+    await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=two-region`, 'id')
+    await expect(page.getByTestId('product-price-section')).toBeVisible()
+    const stickyBar = page.getByTestId('product-sticky-bar')
+    await expect(stickyBar).toHaveCount(0)
+
+    const geometry = await page.evaluate(() => {
+      const price = document.querySelector('[data-testid="product-price-section"]')
+      const sentinel = price?.previousElementSibling
+      const sentinelRect = sentinel?.getBoundingClientRect()
+      return {
+        scrollable: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+        sentinelDocumentTop: sentinelRect ? sentinelRect.top + window.scrollY : -1,
+      }
+    })
+    expect(geometry.scrollable).toBeGreaterThan(geometry.sentinelDocumentTop)
+
+    // Halfway down, the price block is still below the top edge: observer hides it.
+    await page.evaluate((y) => window.scrollTo(0, y), Math.floor(geometry.sentinelDocumentTop / 2))
+    await expect(stickyBar).toHaveCount(0)
+
+    // At the bottom the sentinel has left the top edge: the observer docks it.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(stickyBar).toBeVisible()
+    const layout = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
+      const nav = document.querySelector('nav')
+      if (!bar || !nav) return null
+      return {
+        barBottom: bar.getBoundingClientRect().bottom,
+        navTop: nav.getBoundingClientRect().top,
+      }
+    })
+    expect(layout).not.toBeNull()
+    expect(layout?.barBottom ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      (layout?.navTop ?? 0) + 0.5
+    )
+  })
 
   test('never docks for an inactive offer at 390×640 even when scrolled', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 640 })

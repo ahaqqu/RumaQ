@@ -1053,6 +1053,90 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     }
   })
 
+  it('re-evaluates the sticky trigger when the viewport is resized after mount (#1085)', async () => {
+    let scrollHeight = 844
+    let clientHeight = 844
+    let scrollY = 0
+    const scrollHeightSpy = vi
+      .spyOn(document.documentElement, 'scrollHeight', 'get')
+      .mockImplementation(() => scrollHeight)
+    const clientHeightSpy = vi
+      .spyOn(document.documentElement, 'clientHeight', 'get')
+      .mockImplementation(() => clientHeight)
+    const scrollYSpy = vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 268,
+      top: 268,
+      left: 0,
+      right: 0,
+      bottom: 268,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    try {
+      const base = getCatalogFixture('one')
+      await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+        },
+      })
+
+      await screen.findByTestId('product-price-section')
+      // Loaded at 390×844: the document fits (maxScroll 0), so the observer
+      // attaches and no bar is shown.
+      const fittingObserver = IntersectionObserverStub.instances.at(-1)
+      expect(fittingObserver).toBeDefined()
+      act(() => fittingObserver?.emit(true, 268))
+      expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+
+      // Resized to 390×640: 75px scrollable with the sentinel at 268px, so the
+      // trigger swaps from the observer to the scroll fallback.
+      scrollHeight = 715
+      clientHeight = 640
+      act(() => {
+        window.dispatchEvent(new Event('resize'))
+      })
+      scrollY = 75
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      const stickyBar = await screen.findByTestId('product-sticky-bar')
+      expect(stickyBar.parentElement).toHaveClass('pb-14')
+      expect(IntersectionObserverStub.instances).toHaveLength(1)
+
+      // Resized back to a fitting viewport: the scroll listener detaches and a
+      // fresh observer governs again, hiding the bar while the sentinel is visible.
+      scrollHeight = 844
+      clientHeight = 844
+      scrollY = 0
+      act(() => {
+        window.dispatchEvent(new Event('resize'))
+      })
+      const resizedObserver = IntersectionObserverStub.instances.at(-1)
+      expect(resizedObserver).not.toBe(fittingObserver)
+      act(() => resizedObserver?.emit(true, 268))
+      expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+
+      // The short-page scroll listener was removed: a scroll event with the
+      // short geometry restored cannot resurrect the bar through it.
+      scrollHeight = 715
+      clientHeight = 640
+      scrollY = 75
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+    } finally {
+      scrollHeightSpy.mockRestore()
+      clientHeightSpy.mockRestore()
+      scrollYSpy.mockRestore()
+      rectSpy.mockRestore()
+    }
+  })
+
   it('never renders the sticky bar for an inactive offer', async () => {
     const base = getCatalogFixture('one')
     const withdrawnDetail = { ...base.productDetail, status: 'withdrawn' as const }
