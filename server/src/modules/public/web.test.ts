@@ -249,17 +249,17 @@ function createStubLoaders(opts: {
       etag: 'W/"meta-1"',
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    getHome: async () => ({
+    getHome: async ({ regionId }) => ({
       data: homeData,
-      etag: 'W/"home-1"',
+      etag: `W/"home-${regionId ?? 'all'}"`,
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    queryCampaigns: async () => ({
+    queryCampaigns: async ({ regionId }) => ({
       data: campaignsData,
-      etag: 'W/"campaigns-1"',
+      etag: `W/"campaigns-${regionId ?? 'all'}"`,
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    getCampaignById: async ({ campaignId: reqId }) => {
+    getCampaignById: async ({ campaignId: reqId, regionId }) => {
       if (reqId !== campaignId) return null
       const data: PublicCampaignDetailResponse = {
         status: 'current',
@@ -269,9 +269,13 @@ function createStubLoaders(opts: {
         pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
         meta: { asOf: '2026-12-01', nextTransitionAt: opts.nextTransitionAt },
       }
-      return { data, etag: 'W/"camp-1"', nextTransitionAt: opts.nextTransitionAt }
+      return {
+        data,
+        etag: `W/"camp-${regionId ?? 'all'}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
     },
-    getProductById: async ({ productId: reqId }) => {
+    getProductById: async ({ productId: reqId, regionId }) => {
       if (reqId !== productId) return null
       const data: PublicProductDetailResponse = {
         status: 'current',
@@ -293,7 +297,11 @@ function createStubLoaders(opts: {
           enabledPublicStoreCount: 1,
         },
       }
-      return { data, etag: 'W/"prod-1"', nextTransitionAt: opts.nextTransitionAt }
+      return {
+        data,
+        etag: `W/"prod-${regionId ?? 'all'}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
     },
   }
 }
@@ -822,7 +830,29 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       },
     ] as const
 
-    const invalidRegionIds = ['123', 'not-a-uuid', '', '11111111-1111-1111-1111-111111111111']
+    // Mirrors the client `asOptionalUuid` (#1098) controls: whitespace is
+    // trimmed, uppercase/nil/all-f UUIDs are valid, and RFC-invalid UUID
+    // shapes are ignored.
+    const invalidRegionIds = [
+      '123',
+      'not-a-uuid',
+      '',
+      '   ',
+      '11111111-1111-1111-1111-111111111111',
+    ]
+    const validControls = [
+      { raw: validRegionId, expected: validRegionId },
+      { raw: `  ${validRegionId}  `, expected: validRegionId },
+      { raw: validRegionId.toUpperCase(), expected: validRegionId.toUpperCase() },
+      {
+        raw: '00000000-0000-0000-0000-000000000000',
+        expected: '00000000-0000-0000-0000-000000000000',
+      },
+      {
+        raw: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
+        expected: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
+      },
+    ] as const
 
     for (const testCase of cases) {
       const baseRes = await app.request(`http://rumaq.test${testCase.path}`)
@@ -857,41 +887,56 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         ).toEqual([['public', 'meta', { asOf: null }], testCase.queryKey(null)])
       }
 
-      const validUrl = `${testCase.path}?regionId=${validRegionId}`
-      loaderCalls.length = 0
-      const validRes = await app.request(`http://rumaq.test${validUrl}`)
-      expect(validRes.status, validUrl).toBe(200)
-      expect(validRes.headers.get('content-type'), validUrl).toContain('text/html')
-      expect(validRes.headers.get('cache-control'), validUrl).toBe(
-        'public, max-age=45, s-maxage=45'
-      )
-      const validEtag = validRes.headers.get('etag')
-      expect(validEtag, validUrl).toMatch(/^W\/"[0-9a-f]{24}"$/)
-      expect(loaderCalls, validUrl).toEqual([{ loader: testCase.loader, regionId: validRegionId }])
+      for (const control of validControls) {
+        const validUrl = `${testCase.path}?regionId=${encodeURIComponent(control.raw)}`
+        loaderCalls.length = 0
+        const validRes = await app.request(`http://rumaq.test${validUrl}`)
+        expect(validRes.status, validUrl).toBe(200)
+        expect(validRes.headers.get('content-type'), validUrl).toContain('text/html')
+        expect(validRes.headers.get('cache-control'), validUrl).toBe(
+          'public, max-age=45, s-maxage=45'
+        )
+        const validEtag = validRes.headers.get('etag')
+        expect(validEtag, validUrl).toMatch(/^W\/"[0-9a-f]{24}"$/)
+        // The stub loaders include regionId in their data ETag like the real
+        // loaders, so a valid filter must not share the unfiltered ETag.
+        expect(validEtag, validUrl).not.toBe(baseEtag)
+        expect(loaderCalls, validUrl).toEqual([
+          { loader: testCase.loader, regionId: control.expected },
+        ])
 
-      const validHtml = await validRes.text()
-      expect(validHtml, validUrl).toContain(`data-url="${testCase.path}?regionId=${validRegionId}"`)
-      expectHeadMetadata(validHtml, {
-        locale: 'id',
-        title: testCase.title,
-        description: testCase.description,
-        canonicalHref: testCase.path,
-        defaultHref: testCase.path,
-        englishHref: `${testCase.path}?lang=en`,
-      })
-      expect(
-        readStubSsrState(validHtml).queries.map((query) => query.queryKey),
-        validUrl
-      ).toEqual([['public', 'meta', { asOf: null }], testCase.queryKey(validRegionId)])
+        const validHtml = await validRes.text()
+        expect(validHtml, validUrl).toContain(
+          `data-url="${testCase.path}?regionId=${control.expected}"`
+        )
+        expectHeadMetadata(validHtml, {
+          locale: 'id',
+          title: testCase.title,
+          description: testCase.description,
+          canonicalHref: testCase.path,
+          defaultHref: testCase.path,
+          englishHref: `${testCase.path}?lang=en`,
+        })
+        expect(
+          readStubSsrState(validHtml).queries.map((query) => query.queryKey),
+          validUrl
+        ).toEqual([['public', 'meta', { asOf: null }], testCase.queryKey(control.expected)])
 
-      const notModified = await app.request(`http://rumaq.test${validUrl}`, {
-        headers: { 'if-none-match': validEtag as string },
-      })
-      expect(notModified.status, validUrl).toBe(304)
-      expect(notModified.headers.get('etag'), validUrl).toBe(validEtag)
-      expect(notModified.headers.get('cache-control'), validUrl).toBe(
-        'public, max-age=45, s-maxage=45'
-      )
+        const notModified = await app.request(`http://rumaq.test${validUrl}`, {
+          headers: { 'if-none-match': validEtag as string },
+        })
+        expect(notModified.status, validUrl).toBe(304)
+        expect(notModified.headers.get('etag'), validUrl).toBe(validEtag)
+        expect(notModified.headers.get('cache-control'), validUrl).toBe(
+          'public, max-age=45, s-maxage=45'
+        )
+
+        const baseEtagOnValid = await app.request(`http://rumaq.test${validUrl}`, {
+          headers: { 'if-none-match': baseEtag as string },
+        })
+        expect(baseEtagOnValid.status, validUrl).toBe(200)
+        expect(baseEtagOnValid.headers.get('etag'), validUrl).toBe(validEtag)
+      }
     }
 
     // Invalid lang still fails fast even when regionId is invalid; a valid lang
