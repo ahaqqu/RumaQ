@@ -96,10 +96,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
 
+  // The route validator returns bbox explicitly, so the router merge
+  // overwrites a rejected raw value with undefined; this guard is defense in
+  // depth for direct component callers.
+  const bbox = typeof search.bbox === 'string' ? search.bbox : undefined
   const activeTab: 'items' | 'brochure' = search.view === 'brochure' ? 'brochure' : 'items'
   const activePageNo = search.page && search.page >= 1 ? search.page : 1
-  const parsedHighlightBbox = search.bbox
-    ? parseEvidenceBbox(search.bbox.split(',').map((s) => Number(s.trim())))
+  const parsedHighlightBbox = bbox
+    ? parseEvidenceBbox(bbox.split(',').map((s) => Number(s.trim())))
     : null
 
   const campaignPages = campaignQuery.data?.pages ?? []
@@ -120,7 +124,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       search: {
         ...(next.view === 'brochure' ? { view: 'brochure' as const } : {}),
         ...(next.page && next.page > 1 ? { page: next.page } : {}),
-        ...((next.bbox ?? search.bbox) ? { bbox: next.bbox ?? search.bbox } : {}),
+        ...((next.bbox ?? bbox) ? { bbox: next.bbox ?? bbox } : {}),
       },
     })
   }

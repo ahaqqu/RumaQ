@@ -31,6 +31,16 @@ import {
   resolveStoreList,
 } from './catalog-utils'
 
+/** Reads a string filter from search state; non-string values read as ignored. */
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+/** Trims the query filter; missing, non-string and whitespace values read as empty. */
+function readQuery(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 export interface PromosSearchState {
   q?: string
   region?: string
@@ -71,24 +81,32 @@ export function PromosPage({ search }: PromosPageProps) {
 
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
+  // Normalise the router search once. The route validator returns every key
+  // explicitly (undefined included), so the router merge overwrites rejected
+  // raw values; these guards are defense in depth for direct component callers.
+  const q = readQuery(search.q)
+  const date = readOptionalString(search.date)
+  const region = readOptionalString(search.region)
+  const store = readOptionalString(search.store)
+  const hasQuery = q.length > 0
+  const defaultSort: OfferSort = hasQuery ? 'relevance' : 'ending_soon'
+  const sort: OfferSort = typeof search.sort === 'string' ? search.sort : defaultSort
+
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(search.date),
+    ...publicMetaQueryOptions(date),
     staleTime: activeFixture ? 0 : 60_000,
   })
 
-  const rawSelectedRegion = search.region ?? shellRegionId
+  const rawSelectedRegion = region ?? shellRegionId
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, rawSelectedRegion)
-  const hasQuery = Boolean(search.q && search.q.trim().length > 0)
-  const defaultSort: OfferSort = hasQuery ? 'relevance' : 'ending_soon'
-  const sort: OfferSort = search.sort ?? defaultSort
 
   const offersQuery = useInfiniteQuery({
     ...publicOffersInfiniteQueryOptions({
       regionId: rawSelectedRegion,
-      storeSourceId: search.store,
-      q: search.q,
+      storeSourceId: store,
+      q: q || undefined,
       sort,
-      asOf: search.date,
+      asOf: date,
     }),
     staleTime: activeFixture ? 0 : 30_000,
   })
@@ -101,13 +119,15 @@ export function PromosPage({ search }: PromosPageProps) {
       ...patch,
     }
     const clean: PromosSearchState = {}
-    if (merged.q && merged.q.trim().length > 0) clean.q = merged.q.trim()
-    if (merged.region) clean.region = merged.region
-    if (merged.store) clean.store = merged.store
-    if (merged.date) clean.date = merged.date
-    const mergedHasQuery = Boolean(merged.q && merged.q.trim().length > 0)
+    const mergedQ = readQuery(merged.q)
+    if (mergedQ.length > 0) clean.q = mergedQ
+    if (typeof merged.region === 'string' && merged.region) clean.region = merged.region
+    if (typeof merged.store === 'string' && merged.store) clean.store = merged.store
+    if (typeof merged.date === 'string' && merged.date) clean.date = merged.date
+    const mergedHasQuery = mergedQ.length > 0
     const mergedDefaultSort: OfferSort = mergedHasQuery ? 'relevance' : 'ending_soon'
-    if (merged.sort && merged.sort !== mergedDefaultSort) clean.sort = merged.sort
+    if (typeof merged.sort === 'string' && merged.sort !== mergedDefaultSort)
+      clean.sort = merged.sort
 
     void navigate({
       to: '/promos',
@@ -118,7 +138,7 @@ export function PromosPage({ search }: PromosPageProps) {
   const handleResetFilters = () => {
     void navigate({
       to: '/promos',
-      search: search.region ? { region: search.region } : {},
+      search: region ? { region } : {},
     })
   }
 
@@ -140,16 +160,14 @@ export function PromosPage({ search }: PromosPageProps) {
   const stores = resolveStoreList(metaQuery.data, effectiveRegionId)
   // The slab date chip drops the year so the date + sort row keeps both controls
   // visible at 360px; the removable filter chip and the picker keep the full date.
-  const dateLabel = search.date
-    ? formatWibDate(search.date, locale, { year: false })
-    : t('promos.pickDate')
+  const dateLabel = date ? formatWibDate(date, locale, { year: false }) : t('promos.pickDate')
 
   // Client-side date filtering that extends the API query params (fixture mode).
   const visibleOffers = useMemo(() => {
     let filtered = allLoadedItems
+    const targetDate = typeof search.date === 'string' ? search.date : undefined
 
-    if (search.date && activeFixture) {
-      const targetDate = search.date
+    if (targetDate && activeFixture) {
       filtered = filtered.filter(
         (offer) => offer.validFrom <= targetDate && targetDate <= offer.validUntilInclusive
       )
@@ -158,20 +176,18 @@ export function PromosPage({ search }: PromosPageProps) {
     return activeFixture ? sortOffersClientSide(filtered, sort) : filtered
   }, [activeFixture, allLoadedItems, search.date, sort])
 
-  const hasActiveFilters = Boolean(
-    (search.q && search.q.trim().length > 0) || search.store || search.date
-  )
+  const hasActiveFilters = Boolean(hasQuery || store || date)
 
   const filterSummaryParts: string[] = []
-  if (search.q) filterSummaryParts.push(search.q)
-  if (search.date) filterSummaryParts.push(formatWibDate(search.date, locale))
+  if (q) filterSummaryParts.push(q)
+  if (date) filterSummaryParts.push(formatWibDate(date, locale))
   const activeFilterSummary = filterSummaryParts.join(' · ')
 
   // One removable chip per user-facing filter; the store select and sort
   // keep their own controls.
   const activeChips: Array<{ key: 'q' | 'date'; name: string }> = []
-  if (search.q) activeChips.push({ key: 'q', name: search.q })
-  if (search.date) activeChips.push({ key: 'date', name: formatWibDate(search.date, locale) })
+  if (q) activeChips.push({ key: 'q', name: q })
+  if (date) activeChips.push({ key: 'date', name: formatWibDate(date, locale) })
   const removeChip = (key: 'q' | 'date') => {
     updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
   }
@@ -184,9 +200,9 @@ export function PromosPage({ search }: PromosPageProps) {
     metaQuery.data
   )
   const dateNoResultNote =
-    search.date && !search.q && !search.store && promoRange
+    date && !hasQuery && !store && promoRange
       ? t('promos.noPromoOnDate', {
-          date: formatWibDate(search.date, locale),
+          date: formatWibDate(date, locale),
           range: formatWibDateRange(promoRange.from, promoRange.to, locale),
         })
       : undefined
@@ -217,7 +233,7 @@ export function PromosPage({ search }: PromosPageProps) {
         {stores.length > 1 ? (
           <EspressoSelect
             ariaLabel={copy.promosStoreLabel}
-            value={search.store ?? ''}
+            value={store ?? ''}
             onChange={(nextStore) => updateSearch({ store: nextStore || undefined })}
             options={[
               { value: '', label: copy.promosAllStores },
@@ -239,7 +255,7 @@ export function PromosPage({ search }: PromosPageProps) {
               'inline-flex min-h-[44px] min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors',
               dateNoWindow
                 ? 'cursor-not-allowed border-white/15 bg-white/[0.08] text-ink-muted-dark opacity-60'
-                : search.date
+                : date
                   ? 'border-gold/50 bg-gold/20 text-gold'
                   : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
             )}
@@ -332,7 +348,7 @@ export function PromosPage({ search }: PromosPageProps) {
                   className="font-display text-lg font-bold text-ink"
                 >
                   {t('promos.fallbackHeading', {
-                    query: search.q?.trim() ?? '',
+                    query: q,
                     category: formatCategorySlugLabel(fallback.categorySlug),
                   })}
                 </h2>
@@ -341,7 +357,7 @@ export function PromosPage({ search }: PromosPageProps) {
                     <OfferTile
                       key={offer.offerId}
                       offer={offer}
-                      asOf={search.date}
+                      asOf={date}
                       enabledPublicStoreCount={enabledStoreCount}
                       isCheapestAcrossStores={isCheapestComparableOffer(fallback.items, offer)}
                       muted={isStaleFixture}
@@ -372,7 +388,7 @@ export function PromosPage({ search }: PromosPageProps) {
               <OfferTile
                 key={offer.offerId}
                 offer={offer}
-                asOf={search.date}
+                asOf={date}
                 enabledPublicStoreCount={enabledStoreCount}
                 isCheapestAcrossStores={isCheapestComparableOffer(visibleOffers, offer)}
                 muted={isStaleFixture}
@@ -399,7 +415,7 @@ export function PromosPage({ search }: PromosPageProps) {
 
       <DatePickerModal
         open={dateModalOpen}
-        selectedDate={search.date}
+        selectedDate={date}
         referenceDate={firstMeta?.asOf ?? metaQuery.data?.asOf}
         minDate={promoRange?.from}
         maxDate={promoRange?.to}

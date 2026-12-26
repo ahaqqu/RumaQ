@@ -4,6 +4,7 @@ import { ArrowRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
+import { asOptionalSearchString } from '../lib/search-params'
 import { InputBar } from './InputBar'
 
 export interface GlobalSearchBarProps {
@@ -22,13 +23,11 @@ const VALID_SORTS: readonly OfferSort[] = [
 
 /** Reads only the validated promos search fields from the URL search object. */
 function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
-  const readString = (value: unknown): string | undefined =>
-    typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
-  const q = readString(search.q)
-  const region = readString(search.region)
-  const store = readString(search.store)
-  const date = readString(search.date)
-  const rawSort = readString(search.sort)
+  const q = asOptionalSearchString(search.q)
+  const region = asOptionalSearchString(search.region)
+  const store = asOptionalSearchString(search.store)
+  const date = asOptionalSearchString(search.date)
+  const rawSort = asOptionalSearchString(search.sort)
   const sort = VALID_SORTS.find((value) => value === rawSort)
   return {
     ...(q ? { q } : {}),

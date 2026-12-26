@@ -7,7 +7,7 @@ export interface HomeSearchState {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
-function validateHomeSearch(raw: Record<string, unknown>): HomeSearchState {
+export function validateHomeSearch(raw: Record<string, unknown>): HomeSearchState {
   const read = (value: unknown) => {
     const text = typeof value === 'string' ? value.trim() : ''
     return ISO_DATE.test(text) ? text : undefined
@@ -15,7 +15,10 @@ function validateHomeSearch(raw: Record<string, unknown>): HomeSearchState {
   // Legacy range links (`/?from=…&to=…`) normalise once to the single
   // `date`, preferring `to` — Home sent only `to ?? from` as asOf anyway.
   const date = read(raw.date) ?? read(raw.to) ?? read(raw.from)
-  return date ? { date } : {}
+  // Return the key explicitly (undefined included): the router merges the
+  // validated object over the raw search, so omitting it would leave a raw
+  // numeric `date` (e.g. `/?date=123`) in place.
+  return { date }
 }
 
 function HomeRouteComponent() {

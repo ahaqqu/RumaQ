@@ -12,7 +12,7 @@ function parseBboxSearchParam(raw: unknown): string | undefined {
   return valid ? valid.join(',') : undefined
 }
 
-function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
+export function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
   const view = raw.view === 'brochure' ? 'brochure' : raw.view === 'items' ? 'items' : undefined
   const parsedPage =
     typeof raw.page === 'number'
@@ -26,11 +26,10 @@ function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDet
       : undefined
   const bbox = parseBboxSearchParam(raw.bbox)
 
-  return {
-    ...(view ? { view } : {}),
-    ...(page ? { page } : {}),
-    ...(bbox ? { bbox } : {}),
-  }
+  // Return every key explicitly (undefined included): the router merges the
+  // validated object over the raw search, so omitted keys would leave raw
+  // non-string values (e.g. `bbox=123`) in place.
+  return { view, page, bbox }
 }
 
 function CampaignDetailRouteComponent() {

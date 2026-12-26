@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PromosPage, type PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
+import { asOptionalSearchString } from '../lib/search-params'
 
 const VALID_SORTS: readonly OfferSort[] = [
   'ending_soon',
@@ -10,21 +11,13 @@ const VALID_SORTS: readonly OfferSort[] = [
   'relevance',
 ]
 
-function asOptionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : undefined
-}
-
-function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
-  const q = asOptionalString(raw.q)
-  const region = asOptionalString(raw.region)
-  const store = asOptionalString(raw.store)
-  const rawDate = asOptionalString(raw.date)
+export function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
+  const q = asOptionalSearchString(raw.q)
+  const region = asOptionalSearchString(raw.region)
+  const store = asOptionalSearchString(raw.store)
+  const rawDate = asOptionalSearchString(raw.date)
   const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
-  const rawSort = asOptionalString(raw.sort)
+  const rawSort = asOptionalSearchString(raw.sort)
   const parsedSort =
     rawSort && (VALID_SORTS as readonly string[]).includes(rawSort)
       ? (rawSort as OfferSort)
@@ -34,14 +27,12 @@ function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
   // ending_soon (or any other choice) must survive in the URL.
   const sort = parsedSort === 'relevance' && !q ? undefined : parsedSort
   const defaultSort: OfferSort = q ? 'relevance' : 'ending_soon'
+  const normalizedSort = sort && sort !== defaultSort ? sort : undefined
 
-  return {
-    ...(q ? { q } : {}),
-    ...(region ? { region } : {}),
-    ...(store ? { store } : {}),
-    ...(date ? { date } : {}),
-    ...(sort && sort !== defaultSort ? { sort } : {}),
-  }
+  // Return every key explicitly (undefined included): the router merges the
+  // validated object over the raw search, and an omitted key would leave a
+  // rejected raw value (e.g. `date=123` or `sort=123`) in place.
+  return { q, region, store, date, sort: normalizedSort }
 }
 
 function PromosRouteComponent() {
