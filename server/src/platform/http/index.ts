@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { Context, MiddlewareHandler } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Logger } from '../log'
@@ -105,6 +106,15 @@ export function noStoreJson<T>(c: Context, body: T, status: ContentfulStatusCode
   return c.json(body, status)
 }
 
+// Hono's validator('json'/'form') throws HTTPException(400) with these fixed
+// messages before its validation hook runs. Only these messages are echoed to
+// clients; any other HTTPException(400) message is normalized to a generic one
+// so internal details never leak through the error body.
+const VALIDATOR_BODY_ERROR_MESSAGES: ReadonlySet<string> = new Set([
+  'Malformed JSON in request body',
+  'Invalid Content-Type',
+])
+
 export function parseOrigin(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const trimmed = value.trim()
@@ -155,6 +165,23 @@ export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseApp
     })
   )
   app.onError((error, c) => {
+    // Hono's validator('json'/'form') throws HTTPException(400) for client-side
+    // body errors (malformed/empty JSON, invalid Content-Type). It is not an
+    // internal server fault: answer 400 bad_request without error-level logging.
+    // A caller-provided response (error.res) is preserved with no-store added;
+    // otherwise only the validator's known fixed messages are forwarded.
+    if (error instanceof HTTPException && error.status === 400) {
+      if (error.res !== undefined) {
+        const response = error.getResponse()
+        const headers = new Headers(response.headers)
+        headers.set('cache-control', 'no-store')
+        return c.newResponse(response.body, { status: error.status, headers })
+      }
+      const message = VALIDATOR_BODY_ERROR_MESSAGES.has(error.message)
+        ? error.message
+        : 'Bad Request'
+      return noStoreJson(c, { error: 'bad_request', issues: [{ path: '', message }] }, 400)
+    }
     log.error('request failed', { error })
     c.header('cache-control', 'no-store')
     return c.json({ error: 'internal' }, 500)

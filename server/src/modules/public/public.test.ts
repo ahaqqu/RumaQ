@@ -1068,6 +1068,59 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(xRealDup.status).toBe(429)
   })
 
+  test('POST /api/v1/offers/:offerId/report maps malformed/empty JSON to 400 bad_request with no error log, while valid and schema-invalid payloads keep their behavior', async () => {
+    const lines: string[] = []
+    const db = pgDb()
+    const app = buildWebApiApp({
+      log: createLogger({
+        level: 'error',
+        service: 'public-api-test',
+        write: (line) => lines.push(line),
+      }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+    const offerId = newId()
+
+    for (const body of ['{"reason":', '']) {
+      const res = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
+        body,
+      })
+      expect(res.status).toBe(400)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(await res.json()).toEqual({
+        error: 'bad_request',
+        issues: [{ path: '', message: 'Malformed JSON in request body' }],
+      })
+    }
+    expect(lines).toEqual([])
+
+    // Schema-invalid JSON still reaches the validation hook with issues.
+    const badReason = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
+      body: JSON.stringify({ reason: 'invalid_reason' }),
+    })
+    expect(badReason.status).toBe(400)
+    expect(badReason.headers.get('cache-control')).toBe('no-store')
+    const badReasonBody = (await badReason.json()) as { error: string; issues: unknown[] }
+    expect(badReasonBody.error).toBe('bad_request')
+    expect(badReasonBody.issues.length).toBeGreaterThan(0)
+
+    // A valid body still passes validation and reaches the handler (unknown offer -> 404).
+    const validBody = await app.request(`http://rumaq.test/api/v1/offers/${newId()}/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
+      body: JSON.stringify({ reason: 'wrong_price' }),
+    })
+    expect(validBody.status).toBe(404)
+    expect(lines).toEqual([])
+  })
+
   test('GET /api/v1/campaigns/:id/pages/:pageNo/offers returns ALL live offers on each page with bbox (no 20-item cap), supports regionId filter, caching, and 404s', async () => {
     const db = pgDb()
     const app = makeApp(db, 'https://evidence.rumaq.test')
