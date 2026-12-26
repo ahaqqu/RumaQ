@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
-import { allocateCspNonce, parseOrigin } from '../../platform/http'
+import { allocateCspNonce, markSessionHintPrivate, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
 import {
@@ -623,6 +623,9 @@ export function webRoutes({
       /<html\s+lang="[^"]*"/i,
       `<html lang="${localeParsed.locale}"`
     )
+    // The CSR shell is a private surface: allow the legacy session-hint
+    // bridge to re-plant the presence cookie on this response (#1048, #1150).
+    markSessionHintPrivate(c)
     return new Response(html, {
       status: 200,
       headers: {

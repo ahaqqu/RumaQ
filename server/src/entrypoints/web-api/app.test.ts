@@ -34,6 +34,8 @@ function createTempWebDist(): string {
   writeFileSync(join(dir, 'client', 'assets', 'app-abc123.js'), 'console.log("rumaq")')
   writeFileSync(join(dir, 'client', 'sw.js'), 'self.addEventListener("install", () => {})')
   writeFileSync(join(dir, 'client', 'registerSW.js'), 'navigator.serviceWorker.register("/sw.js")')
+  writeFileSync(join(dir, 'client', 'workbox-abc123.js'), 'self.workbox = true')
+  writeFileSync(join(dir, 'client', 'robots.txt'), 'User-agent: *\nAllow: /\n')
   writeFileSync(
     join(dir, 'client', 'privacy', 'index.html'),
     '<!doctype html><html lang="id"><body>Privacy Static</body></html>'
@@ -209,13 +211,39 @@ describe('web-api legacy session hint re-plant (#1048 B1, #1150)', () => {
     expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     expect(asset.headers.getSetCookie()).toEqual([])
 
-    // The service worker answers no-store but is still a public static route.
-    const serviceWorker = await app.request(`${ORIGIN}/sw.js`, {
+    const encodedAsset = await app.request(`${ORIGIN}/assets/%61pp-abc123.js?cache=1`, {
       headers: { cookie: legacyCookie },
     })
-    expect(serviceWorker.status).toBe(200)
-    expect(serviceWorker.headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate')
-    expect(serviceWorker.headers.getSetCookie()).toEqual([])
+    expect(encodedAsset.status).toBe(200)
+    expect(encodedAsset.headers.getSetCookie()).toEqual([])
+
+    // The service worker and registration script answer no-store but are
+    // still public static routes.
+    for (const [path, cacheControl] of [
+      ['/sw.js', 'no-cache, no-store, must-revalidate'],
+      ['/registerSW.js', 'no-cache, no-store, must-revalidate'],
+    ] as const) {
+      const res = await app.request(`${ORIGIN}${path}`, {
+        headers: { cookie: legacyCookie },
+      })
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('cache-control'), path).toBe(cacheControl)
+      expect(res.headers.getSetCookie(), path).toEqual([])
+    }
+
+    const workbox = await app.request(`${ORIGIN}/workbox-abc123.js`, {
+      headers: { cookie: legacyCookie },
+    })
+    expect(workbox.status).toBe(200)
+    expect(workbox.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(workbox.headers.getSetCookie()).toEqual([])
+
+    const robots = await app.request(`${ORIGIN}/robots.txt`, {
+      headers: { cookie: legacyCookie },
+    })
+    expect(robots.status).toBe(200)
+    expect(robots.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
+    expect(robots.headers.getSetCookie()).toEqual([])
 
     const prerender = await app.request(`${ORIGIN}/privacy`, {
       headers: { cookie: legacyCookie },
