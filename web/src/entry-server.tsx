@@ -121,13 +121,16 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     // time marker, $RV helper runtime and $RC reveal calls for suspended
     // content); the server echoes the same value in the CSP header (#1116).
     //
-    // The response is buffered (`await stream.allReady`) before it is returned,
-    // so React's network-sized progressive boundaries buy nothing here. At the
-    // 12.8 KB default, large routes defer their entire <main> into a hidden S:0
-    // segment that stays empty until a reveal script runs on the next animation
-    // frame (and never renders without JS). Raising the threshold keeps normal
-    // pages in the shell for SSR content at DOMContentLoaded; only pages bigger
-    // than it stream, and those inline Fizz scripts still carry the nonce.
+    // React Fizz outlines a completed, outline-eligible Suspense boundary into
+    // a hidden segment once the bytes already flushed plus the boundary's bytes
+    // exceed `progressiveChunkSize` (default 12,800): that boundary moves
+    // behind `<template id="B:0">` / `<div hidden id="S:0">` and is restored by
+    // an inline `$RC(...)` script, leaving `<main>` empty without JS until the
+    // reveal runs. The response is buffered (`await stream.allReady`) before it
+    // is returned, so flushing early buys no network streaming here. Raising
+    // the threshold keeps normal pages inline in the shell for SSR content at
+    // DOMContentLoaded; pages larger than it still outline their boundary and
+    // emit the nonce-stamped inline Fizz scripts.
     const PROGRESSIVE_CHUNK_SIZE = 1_000_000
     const streamOptions = {
       nonce: input.cspNonce,

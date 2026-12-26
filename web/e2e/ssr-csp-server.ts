@@ -4,6 +4,11 @@ import { webRoutes, type WebSsrLoaders } from '../../server/src/modules/public/w
 import { createBaseApp, serveHttp } from '../../server/src/platform/http'
 import { noopLogger } from '../../server/src/platform/log'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import {
+  SSR_CSP_CAMPAIGN_ID,
+  SSR_CSP_PRODUCT_ID,
+  SSR_CSP_STREAMING_CAMPAIGN_ID,
+} from './ssr-csp-fixtures'
 
 // Hermetic SSR server for the CSP/streaming regression (#1116). It mounts the
 // production webRoutes under createBaseApp so responses carry the real
@@ -22,11 +27,10 @@ if (!existsSync(resolve(WEB_DIST, 'ssr', 'entry-server.js'))) {
 }
 
 // A valid UUID that only this harness serves. Its campaign detail is large
-// enough (>1 MB) to force React Fizz to defer the route boundary into hidden
+// enough (>1 MB) to force React Fizz to outline the route boundary into hidden
 // S:0 and emit its inline $RC reveal script, so the browser regression can
 // prove that the per-response nonce actually lets React's streaming bootstrap
 // execute under the production CSP.
-export const STREAMING_CAMPAIGN_ID = '01930000-0000-7000-8000-000000000499'
 const STREAMING_OFFER_NAME = 'S'.repeat(1_100_000)
 
 const fixture = getCatalogFixture('one')
@@ -35,11 +39,17 @@ const home = fixture.homeByRegion[FIXTURE_REGION_JKT_ID]
 const offers = fixture.offersByRegion[FIXTURE_REGION_JKT_ID]
 const baseCampaignDetail = fixture.campaignDetail
 const productDetail = fixture.productDetail
-const campaignId = baseCampaignDetail.campaign.campaignId
-const productId = productDetail.product.id
+const campaignId = SSR_CSP_CAMPAIGN_ID
+const productId = SSR_CSP_PRODUCT_ID
 
 if (baseCampaignDetail.pages.length === 0 || baseCampaignDetail.offers.length === 0) {
   throw new Error('fixture campaignDetail needs at least one page and one offer')
+}
+if (
+  baseCampaignDetail.campaign.campaignId !== campaignId ||
+  productDetail.product.id !== productId
+) {
+  throw new Error('catalog fixture IDs drifted from e2e/ssr-csp-fixtures.ts')
 }
 
 const page1 = baseCampaignDetail.pages[0]!
@@ -77,8 +87,8 @@ const streamingCampaignDetail = {
   ...campaignDetail,
   campaign: {
     ...campaignDetail.campaign,
-    campaignId: STREAMING_CAMPAIGN_ID,
-    campaignRevisionId: STREAMING_CAMPAIGN_ID,
+    campaignId: SSR_CSP_STREAMING_CAMPAIGN_ID,
+    campaignRevisionId: SSR_CSP_STREAMING_CAMPAIGN_ID,
     title: 'Katalog Streaming Uji CSP',
     pageCount: 1,
     verifiedOfferCount: 1,
@@ -89,7 +99,7 @@ const streamingCampaignDetail = {
       ...primaryOffer,
       offerId: '01930000-0000-7000-8000-000000001199',
       offerVersionId: '01930000-0000-7000-8000-000000001199',
-      campaignId: STREAMING_CAMPAIGN_ID,
+      campaignId: SSR_CSP_STREAMING_CAMPAIGN_ID,
       product: {
         ...primaryOffer.product,
         name: STREAMING_OFFER_NAME,
@@ -109,7 +119,7 @@ function envelope<T>(data: T, etag: string) {
 }
 
 function campaignDetailFor(id: string) {
-  if (id === STREAMING_CAMPAIGN_ID) return streamingCampaignDetail
+  if (id === SSR_CSP_STREAMING_CAMPAIGN_ID) return streamingCampaignDetail
   if (id === campaignId) return campaignDetail
   return null
 }

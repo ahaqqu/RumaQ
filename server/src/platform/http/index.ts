@@ -3,6 +3,7 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { randomB64u } from '../crypto'
 import type { Logger } from '../log'
 
 // Bun's live HTTP server (the Bun.serve return type): serveHttp threads
@@ -130,19 +131,10 @@ export function parseOrigin(value: string | undefined): string | undefined {
 const CSP_NONCE_CONTEXT_KEY = 'cspNonce'
 const CSP_NONCE_PATTERN = /^[A-Za-z0-9+/=_-]+$/
 
-function base64url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-}
-
-// Fresh, unpredictable per-response script nonce for SSR HTML (#1116). Web
-// Crypto keeps this identical on Bun and Workers; 128 bits makes guessing
-// infeasible.
+// Fresh, unpredictable per-response script nonce for SSR HTML (#1116). 128
+// bits of Web Crypto randomness; base64url is shared with account tokens.
 export function generateCspNonce(byteLength = 16): string {
-  const bytes = new Uint8Array(byteLength)
-  crypto.getRandomValues(bytes)
-  return base64url(bytes)
+  return randomB64u(byteLength)
 }
 
 export interface ContentSecurityPolicyOptions {
@@ -155,16 +147,14 @@ export interface ContentSecurityPolicyOptions {
 // responses from it and SSR routes obtain their nonce from the same context
 // key, so the header and the nonce embedded in React's inline Fizz scripts
 // cannot drift. script-src stays free of 'unsafe-inline'.
-export function buildContentSecurityPolicy({
-  evidenceOrigin,
-  oidcOrigin,
-  scriptNonce,
-}: ContentSecurityPolicyOptions = {}): string {
+function buildPolicyString(
+  parsedEvidenceOrigin: string | undefined,
+  parsedOidcOrigin: string | undefined,
+  scriptNonce?: string
+): string {
   if (scriptNonce !== undefined && !CSP_NONCE_PATTERN.test(scriptNonce)) {
     throw new Error('Invalid CSP script nonce')
   }
-  const parsedEvidenceOrigin = parseOrigin(evidenceOrigin)
-  const parsedOidcOrigin = parseOrigin(oidcOrigin)
   const scriptSrc = [
     "'self'",
     // Cloudflare Web Analytics (#1036): the edge-injected beacon script
@@ -188,6 +178,14 @@ export function buildContentSecurityPolicy({
   ].join('; ')
 }
 
+export function buildContentSecurityPolicy({
+  evidenceOrigin,
+  oidcOrigin,
+  scriptNonce,
+}: ContentSecurityPolicyOptions = {}): string {
+  return buildPolicyString(parseOrigin(evidenceOrigin), parseOrigin(oidcOrigin), scriptNonce)
+}
+
 export function readCspNonce(c: Context): string | undefined {
   return c.get(CSP_NONCE_CONTEXT_KEY) as string | undefined
 }
@@ -207,6 +205,12 @@ export function allocateCspNonce(c: Context): string {
 export function contentSecurityPolicy(
   options: Pick<ContentSecurityPolicyOptions, 'evidenceOrigin' | 'oidcOrigin'> = {}
 ): MiddlewareHandler {
+  // Parse configured origins and build the static policy once at middleware
+  // creation, not on every response. SSR responses only rebuild the policy
+  // string when they carry a per-response nonce.
+  const parsedEvidenceOrigin = parseOrigin(options.evidenceOrigin)
+  const parsedOidcOrigin = parseOrigin(options.oidcOrigin)
+  const staticPolicy = buildPolicyString(parsedEvidenceOrigin, parsedOidcOrigin)
   return async (c, next) => {
     await next()
     // A 304 reuses the cached body. Sending a freshly built policy would drop
@@ -215,9 +219,12 @@ export function contentSecurityPolicy(
     if (c.res.status === 304) {
       return
     }
+    const nonce = readCspNonce(c)
     c.res.headers.set(
       'content-security-policy',
-      buildContentSecurityPolicy({ ...options, scriptNonce: readCspNonce(c) })
+      nonce === undefined
+        ? staticPolicy
+        : buildPolicyString(parsedEvidenceOrigin, parsedOidcOrigin, nonce)
     )
   }
 }

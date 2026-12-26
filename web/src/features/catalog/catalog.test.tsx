@@ -1,3 +1,4 @@
+import { defaultParseSearch } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -2881,6 +2882,71 @@ describe('numeric and non-string search params (#1080)', () => {
     expect(validateCampaignDetailSearch({ bbox: 123 }).bbox).toBeUndefined()
     await renderCatalogRoute('/campaigns/c-up?fixture=upcoming&bbox=123')
     expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+  })
+
+  it('normalizes Home and campaign detail search through TanStack parseSearch to match SSR (#1116)', () => {
+    const homeCases = [
+      { search: '?date="2026-12-26"', date: '2026-12-26' },
+      { search: '?date=2026-12-26&date=2026-12-27', date: undefined },
+      { search: '?date=%202026-12-26', date: '2026-12-26' },
+      { search: '?date=123', date: undefined },
+      { search: '?from=2026-12-25&to=2026-12-26', date: '2026-12-26' },
+      { search: '?date=2026-02-31', date: '2026-02-31' },
+    ] as const
+    for (const testCase of homeCases) {
+      expect(validateHomeSearch(defaultParseSearch(testCase.search)), testCase.search).toEqual({
+        date: testCase.date,
+      })
+    }
+
+    const campaignCases = [
+      {
+        search: '?view="brochure"&page="2"',
+        expected: { view: 'brochure', page: 2, bbox: undefined },
+      },
+      {
+        search: '?view=brochure&view=items',
+        expected: { view: undefined, page: undefined, bbox: undefined },
+      },
+      {
+        search: '?page=2.0',
+        expected: { view: undefined, page: 2, bbox: undefined },
+      },
+      {
+        search: '?page=%202',
+        expected: { view: undefined, page: 2, bbox: undefined },
+      },
+      {
+        search: '?page=1e1',
+        expected: { view: undefined, page: 10, bbox: undefined },
+      },
+      {
+        search: '?page=2.5',
+        expected: { view: undefined, page: undefined, bbox: undefined },
+      },
+      {
+        search: '?page=02',
+        expected: { view: undefined, page: 2, bbox: undefined },
+      },
+      {
+        search: '?page=2&page=3',
+        expected: { view: undefined, page: undefined, bbox: undefined },
+      },
+      {
+        search: '?bbox="0.1,0.2,0.5,0.6"',
+        expected: { view: undefined, page: undefined, bbox: '0.1,0.2,0.5,0.6' },
+      },
+      {
+        search: '?bbox=0.1,0.2,0.5,0.6&bbox=0.1,0.2,0.5,0.6',
+        expected: { view: undefined, page: undefined, bbox: undefined },
+      },
+    ] as const
+    for (const testCase of campaignCases) {
+      expect(
+        validateCampaignDetailSearch(defaultParseSearch(testCase.search)),
+        testCase.search
+      ).toEqual(testCase.expected)
+    }
   })
 })
 

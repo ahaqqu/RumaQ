@@ -226,6 +226,13 @@ function expectStrictCsp(
     'blob:',
     'https://cdn.rumaq.example',
   ])
+  expect(directives.get('font-src'), options.path).toEqual(["'self'", 'data:'])
+  expect(directives.get('connect-src'), options.path).toEqual([
+    "'self'",
+    'https://cloudflareinsights.com',
+  ])
+  expect(directives.get('object-src'), options.path).toEqual(["'none'"])
+  expect(directives.get('base-uri'), options.path).toEqual(["'self'"])
   expect(directives.get('form-action'), options.path).toEqual([
     "'self'",
     'https://auth.rumaq.example',
@@ -463,6 +470,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         description: 'List of current supermarket campaigns and brochures.',
         canonicalPath: '/campaigns',
       },
+      renderSearch: '',
       dataEtag: 'W/"campaigns-1"',
       metaEtag: 'W/"meta-1"',
     }
@@ -479,6 +487,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         head: { ...ssrInput.head, description: 'Different description.' },
       })
     ).not.toBe(ssrEtag)
+    // Normalized search distinguishes representations that share a path.
+    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'date=2026-02-31' })).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'view=brochure&page=2' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, dataEtag: 'W/"campaigns-2"' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, metaEtag: 'W/"meta-2"' })).not.toBe(ssrEtag)
   })
@@ -919,6 +930,129 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     )
     expect(invalidSearch.status).toBe(200)
     expect(await invalidSearch.text()).toContain(`data-url="/campaigns/${campaignId}"`)
+  })
+
+  test('SSR search parsing matches TanStack Router normalization for non-canonical queries (#1116)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const app = createCspWrappedApp({
+      dist: tempDist,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    // Mirrors web/src/features/catalog/catalog.test.tsx parity cases: qss
+    // decoding + JSON.parse turns quoted strings and numeric forms into typed
+    // values, while duplicate keys become arrays and are dropped by validators.
+    const homeCases = [
+      { query: '?date="2026-12-26"', date: '2026-12-26' },
+      { query: '?date=2026-12-26&date=2026-12-27', date: null },
+      { query: '?date=%202026-12-26', date: '2026-12-26' },
+      { query: '?date=123', date: null },
+      { query: '?from=2026-12-25&to=2026-12-26', date: '2026-12-26' },
+      { query: '?date=2026-02-31', date: '2026-02-31' },
+    ] as const
+    for (const testCase of homeCases) {
+      const res = await app.request(`http://rumaq.test/${testCase.query}`)
+      expect(res.status, testCase.query).toBe(200)
+      const html = await res.text()
+      const expectedUrl = testCase.date === null ? '/' : `/?date=${testCase.date}`
+      expect(html, testCase.query).toContain(`data-url="${expectedUrl}"`)
+      expect(readStubSsrState(html).queries[1]?.queryKey, testCase.query).toEqual([
+        'public',
+        'home',
+        { regionId: null, asOf: testCase.date },
+      ])
+    }
+
+    const campaignCases = [
+      { query: '?view="brochure"&page="2"', renderSearch: 'view=brochure&page=2' },
+      { query: '?view=brochure&view=items', renderSearch: '' },
+      { query: '?page=2.0', renderSearch: 'page=2' },
+      { query: '?page=%202', renderSearch: 'page=2' },
+      { query: '?page=1e1', renderSearch: 'page=10' },
+      { query: '?page=2.5', renderSearch: '' },
+      { query: '?page=02', renderSearch: 'page=2' },
+      { query: '?page=2&page=3', renderSearch: '' },
+      { query: '?bbox="0.1,0.2,0.5,0.6"', renderSearch: 'bbox=0.1%2C0.2%2C0.5%2C0.6' },
+      {
+        query: '?bbox=0.1,0.2,0.5,0.6&bbox=0.1,0.2,0.5,0.6',
+        renderSearch: '',
+      },
+    ] as const
+    for (const testCase of campaignCases) {
+      const res = await app.request(`http://rumaq.test/campaigns/${campaignId}${testCase.query}`)
+      expect(res.status, testCase.query).toBe(200)
+      const html = await res.text()
+      const expectedUrl = `/campaigns/${campaignId}${
+        testCase.renderSearch === '' ? '' : `?${testCase.renderSearch}`
+      }`
+      expect(html, testCase.query).toContain(`data-url="${expectedUrl}"`)
+      expect(readStubSsrState(html).queries[1]?.queryKey, testCase.query).toEqual([
+        'public',
+        'campaign',
+        campaignId,
+        { regionId: null, asOf: null },
+      ])
+    }
+  })
+
+  test('SSR ETags include normalized render search and revalidate each representation separately (#1116)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const app = createCspWrappedApp({
+      dist: tempDist,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    const root = await app.request('http://rumaq.test/')
+    const dated = await app.request('http://rumaq.test/?date=2026-02-31')
+    expect(root.status).toBe(200)
+    expect(dated.status).toBe(200)
+    const rootEtag = root.headers.get('etag')
+    const datedEtag = dated.headers.get('etag')
+    expect(rootEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(datedEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(datedEtag).not.toBe(rootEtag)
+
+    const datedRevalidated = await app.request('http://rumaq.test/?date=2026-02-31', {
+      headers: { 'if-none-match': datedEtag as string },
+    })
+    expect(datedRevalidated.status).toBe(304)
+    expect(datedRevalidated.headers.get('etag')).toBe(datedEtag)
+    expect(datedRevalidated.headers.get('content-security-policy')).toBeNull()
+    const wrongRepresentation = await app.request('http://rumaq.test/?date=2026-02-31', {
+      headers: { 'if-none-match': rootEtag as string },
+    })
+    expect(wrongRepresentation.status).toBe(200)
+
+    const page1 = await app.request(`http://rumaq.test/campaigns/${campaignId}`)
+    const page2 = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?view=brochure&page=2`
+    )
+    expect(page1.status).toBe(200)
+    expect(page2.status).toBe(200)
+    const page1Etag = page1.headers.get('etag')
+    const page2Etag = page2.headers.get('etag')
+    expect(page2Etag).not.toBe(page1Etag)
+    const page2Revalidated = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?view=brochure&page=2`,
+      { headers: { 'if-none-match': page2Etag as string } }
+    )
+    expect(page2Revalidated.status).toBe(304)
+    expect(page2Revalidated.headers.get('etag')).toBe(page2Etag)
+
+    // Invalid search normalizes to the same representation as the bare path.
+    const invalidView = await app.request(`http://rumaq.test/campaigns/${campaignId}?view=wat`)
+    expect(invalidView.status).toBe(200)
+    expect(invalidView.headers.get('etag')).toBe(page1Etag)
   })
 
   test('localises SSR metadata, canonical, hreflang and og:url for id and en, including invalid-id 404', async () => {

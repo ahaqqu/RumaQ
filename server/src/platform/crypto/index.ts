@@ -6,6 +6,20 @@
 // built-in; no dependency is added.
 import { createHash, timingSafeEqual } from 'node:crypto'
 
+// Shared base64url/random helpers for session tokens, PKCE, OIDC transaction
+// state and per-response CSP nonces.
+export function base64url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
+export function randomB64u(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength)
+  crypto.getRandomValues(bytes)
+  return base64url(bytes)
+}
+
 export function sha256Hex(input: string | Uint8Array): string {
   return createHash('sha256').update(input).digest('hex')
 }

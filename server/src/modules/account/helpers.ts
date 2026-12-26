@@ -27,8 +27,11 @@ import {
   type WatchlistItemRow,
 } from '../../core/personal'
 import { sanitizeReturnTo } from '../../domain'
+import { base64url, randomB64u } from '../../platform/crypto'
 import { noStoreJson, type ServeBindings } from '../../platform/http'
 import { accountErrorSchema } from './schemas'
+
+export { randomB64u }
 
 export const SESSION_COOKIE = '__Host-rumaq_v2_session'
 export const SESSION_HINT_COOKIE = 'rumaq_session_hint'
@@ -54,12 +57,6 @@ export function sessionHintCookie(secure = true): string {
 
 export function clearedSessionHintCookie(secure = true): string {
   return `${SESSION_HINT_COOKIE}=; Path=/;${secure ? ' Secure;' : ''} SameSite=Lax; Max-Age=0`
-}
-
-function base64url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
 
 function decodeBase64url(value: string): Uint8Array | null {
@@ -121,12 +118,6 @@ export function cookieValueFrom(request: Request, name: string): string | null {
     if (part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim()
   }
   return null
-}
-
-export function randomB64u(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength)
-  crypto.getRandomValues(bytes)
-  return base64url(bytes)
 }
 
 // S256 (RFC 7636): the challenge is the base64url sha256 of the verifier.

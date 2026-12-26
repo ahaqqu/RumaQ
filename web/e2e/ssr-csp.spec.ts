@@ -1,15 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { resolve } from 'node:path'
 import { expect, test, type APIResponse, type Page, type Response } from '@playwright/test'
+import {
+  SSR_CSP_CAMPAIGN_ID,
+  SSR_CSP_PRODUCT_ID,
+  SSR_CSP_STREAMING_CAMPAIGN_ID,
+} from './ssr-csp-fixtures'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
-const CAMPAIGN_ID = '01930000-0000-7000-8000-000000000401'
-const PRODUCT_ID = '01930000-0000-7000-8000-000000002001'
-// Mirrors STREAMING_CAMPAIGN_ID in ssr-csp-server.ts. Its fixture campaign is
-// >1 MB so React Fizz defers the route boundary and emits an inline reveal
-// script; loading it here proves the per-response nonce lets that script run
-// under the real Content-Security-Policy.
-const STREAMING_CAMPAIGN_ID = '01930000-0000-7000-8000-000000000499'
 const SERVER_LISTENING_PATTERN = /RumaQ SSR CSP server listening at (http:\/\/127\.0\.0\.1:\d+)/
 
 interface BrowserErrors {
@@ -171,6 +169,13 @@ async function expectStrictProductionCsp(
     'blob:',
     'https://cdn.rumaq.example',
   ])
+  expect(directives.get('font-src'), options.route).toEqual(["'self'", 'data:'])
+  expect(directives.get('connect-src'), options.route).toEqual([
+    "'self'",
+    'https://cloudflareinsights.com',
+  ])
+  expect(directives.get('object-src'), options.route).toEqual(["'none'"])
+  expect(directives.get('base-uri'), options.route).toEqual(["'self'"])
   expect(directives.get('form-action'), options.route).toEqual([
     "'self'",
     'https://auth.rumaq.example',
@@ -194,6 +199,28 @@ function executableInlineScriptNonces(html: string): string[] {
     nonces.push(/\bnonce\s*=\s*"([^"]*)"/i.exec(attrs)?.[1] ?? '')
   }
   return nonces
+}
+
+// Text content of the server-rendered <main> before any browser JS runs, so
+// the raw HTML itself proves the heading and body copy are in the shell (not
+// only visible after client render).
+function rawMainText(html: string): string {
+  const start = html.search(/<main\b/i)
+  if (start === -1) return ''
+  const end = html.indexOf('</main>', start)
+  const fragment = html.slice(start, end === -1 ? undefined : end)
+  return fragment
+    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<template\b[\s\S]*?<\/template>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 async function snapshotDom(page: Page): Promise<DomSnapshot> {
@@ -277,20 +304,20 @@ const SSR_ROUTES = [
   },
   {
     name: '/campaigns/:id',
-    path: `/campaigns/${CAMPAIGN_ID}`,
+    path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
     heading: /Katalog Mingguan Superindo/,
     minMainTextLength: 400,
   },
   {
     name: '/campaigns/:id?view=brochure&page=2',
-    path: `/campaigns/${CAMPAIGN_ID}?view=brochure&page=2`,
+    path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
     minMainTextLength: 400,
     activeTab: /Brosur asli/,
   },
   {
     name: '/products/:id',
-    path: `/products/${PRODUCT_ID}`,
+    path: `/products/${SSR_CSP_PRODUCT_ID}`,
     heading: /Minyak Goreng Pouch/,
     minMainTextLength: 200,
   },
@@ -318,6 +345,12 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
       ).toBe(true)
       expect(rawHtml, route.name).not.toContain('id="S:0"')
       expect(rawHtml, route.name).not.toContain('<template id="B:0">')
+      const serverMainText = rawMainText(rawHtml)
+      expect(serverMainText, `${route.name} raw HTML <main> heading`).toMatch(route.heading)
+      expect(
+        serverMainText.length,
+        `${route.name} raw HTML <main> text length`
+      ).toBeGreaterThanOrEqual(route.minMainTextLength)
 
       const atDcl = await snapshotDom(page)
       expect(atDcl.hiddenSuspenseContents, route.name).toBe(0)
@@ -345,7 +378,7 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
     page,
   }) => {
     const errors = monitorPage(page)
-    const path = `/campaigns/${STREAMING_CAMPAIGN_ID}`
+    const path = `/campaigns/${SSR_CSP_STREAMING_CAMPAIGN_ID}`
     const response = await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
     expect(response?.status()).toBe(200)
     const nonce = await expectStrictProductionCsp(response!, {
