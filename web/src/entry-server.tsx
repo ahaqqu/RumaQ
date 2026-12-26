@@ -54,6 +54,11 @@ function normalizeAssetHref(file: string): string {
   return `/${trimmed}`
 }
 
+function withEnglishLangParam(href: string): string {
+  const separator = href.includes('?') ? '&' : '?'
+  return `${href}${separator}lang=en`
+}
+
 export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRenderOutput> {
   const queryClient = createWebQueryClient()
   try {
@@ -87,9 +92,11 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     const canonicalPath = input.head.canonicalPath.startsWith('/')
       ? input.head.canonicalPath
       : `/${input.head.canonicalPath}`
-    const canonicalHref = normalizedOrigin
+    const defaultHref = normalizedOrigin
       ? `${normalizedOrigin}${canonicalPath}`
       : input.head.canonicalPath
+    const englishHref = withEnglishLangParam(defaultHref)
+    const canonicalHref = locale === 'en' ? englishHref : defaultHref
 
     // React must own the whole document (<html>, <head> and <body>): React 19
     // only hoists resource hints — such as the image preload emitted for an
@@ -108,6 +115,9 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
           <meta name="theme-color" content="#FAF6F0" />
           <meta name="description" content={input.head.description} />
           <link rel="canonical" href={canonicalHref} />
+          <link rel="alternate" hrefLang="id" href={defaultHref} />
+          <link rel="alternate" hrefLang="en" href={englishHref} />
+          <link rel="alternate" hrefLang="x-default" href={defaultHref} />
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="RumaQ" />
           <meta property="og:title" content={input.head.title} />

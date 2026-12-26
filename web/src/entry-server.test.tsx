@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { dehydrate } from '@tanstack/react-query'
 import { renderPublicPage } from './entry-server'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from './fixtures'
-import { PRERENDER_LOCALES, PRERENDER_ROUTES } from './lib/prerender'
+import { PRERENDER_LOCALES, PRERENDER_ROUTES, prerenderHead } from './lib/prerender'
 import { createWebQueryClient, publicHomeQueryKey } from './lib/public-queries'
 
 const TEST_MANIFEST = {
@@ -21,6 +21,13 @@ function parseSsrHtml(html: string): Document {
 
 function metaContent(doc: Document, selector: string): string | null {
   return doc.querySelector<HTMLMetaElement>(selector)?.content ?? null
+}
+
+function alternateHref(doc: Document, hreflang: string): string | null {
+  return (
+    doc.head.querySelector(`link[rel="alternate"][hreflang="${hreflang}"]`)?.getAttribute('href') ??
+    null
+  )
 }
 
 function expectHeadMetaAndLinks(doc: Document): void {
@@ -81,6 +88,9 @@ describe('renderPublicPage SSR', () => {
     expect(doc.documentElement.lang).toBe('id')
     expect(metaContent(doc, 'meta[name="description"]')).toBe('Promo & katalog')
     expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('/')
+    expect(alternateHref(doc, 'id')).toBe('/')
+    expect(alternateHref(doc, 'en')).toBe('/?lang=en')
+    expect(alternateHref(doc, 'x-default')).toBe('/')
     expect(metaContent(doc, 'meta[property="og:title"]')).toBe('RumaQ <Home>')
     expect(metaContent(doc, 'meta[property="og:description"]')).toBe('Promo & katalog')
     expect(metaContent(doc, 'meta[property="og:url"]')).toBe('/')
@@ -112,21 +122,38 @@ describe('renderPublicPage SSR', () => {
 
   it('keeps the React image preload in <head> and out of #root for / in both locales (#1034)', async () => {
     for (const locale of PRERENDER_LOCALES) {
+      const head =
+        locale === 'en'
+          ? {
+              title: 'RumaQ — Verified Promos',
+              description: 'List of verified supermarket promos from official publications.',
+              canonicalPath: '/',
+            }
+          : {
+              title: 'RumaQ — Promo Terverifikasi',
+              description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+              canonicalPath: '/',
+            }
       const result = await renderPublicPage({
         url: locale === 'en' ? '/?lang=en' : '/',
         locale,
         dehydratedState: null,
-        head: {
-          title: 'RumaQ',
-          description: 'Promo & katalog',
-          canonicalPath: '/',
-        },
+        head,
         manifest: TEST_MANIFEST,
       })
 
       expect(result.status).toBe(200)
       const doc = parseSsrHtml(result.html)
       expect(doc.documentElement.lang).toBe(locale)
+      expect(doc.title).toBe(head.title)
+      expect(metaContent(doc, 'meta[name="description"]')).toBe(head.description)
+      expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+        locale === 'en' ? '/?lang=en' : '/'
+      )
+      expect(metaContent(doc, 'meta[property="og:url"]')).toBe(locale === 'en' ? '/?lang=en' : '/')
+      expect(alternateHref(doc, 'id')).toBe('/')
+      expect(alternateHref(doc, 'en')).toBe('/?lang=en')
+      expect(alternateHref(doc, 'x-default')).toBe('/')
       expectLogoPreloadInHeadOnly(doc)
     }
   })
@@ -191,6 +218,15 @@ describe('renderPublicPage SSR', () => {
     expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001'
     )
+    expect(alternateHref(doc, 'id')).toBe(
+      'https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001'
+    )
+    expect(alternateHref(doc, 'en')).toBe(
+      'https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001?lang=en'
+    )
+    expect(alternateHref(doc, 'x-default')).toBe(
+      'https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001'
+    )
     expect(metaContent(doc, 'meta[property="og:url"]')).toBe(
       'https://rumaq.id/campaigns/01930000-0000-7000-8000-000000000001'
     )
@@ -200,7 +236,38 @@ describe('renderPublicPage SSR', () => {
     expectLogoPreloadInHeadOnly(doc)
   })
 
-  it('renders every prerendered route in both locales with matching html lang and copy', async () => {
+  it('renders a locale-correct absolute canonical, hreflang alternates and og:url for English pages', async () => {
+    const canonicalPath = '/campaigns/01930000-0000-7000-8000-000000000001'
+    const result = await renderPublicPage({
+      url: `${canonicalPath}?lang=en`,
+      locale: 'en',
+      dehydratedState: null,
+      head: {
+        title: 'Campaign 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Verified promo campaign details.',
+        canonicalPath,
+      },
+      manifest: TEST_MANIFEST,
+      publicOrigin: 'https://rumaq.id/',
+    })
+
+    expect(result.status).toBe(200)
+    const doc = parseSsrHtml(result.html)
+    const baseHref = `https://rumaq.id${canonicalPath}`
+    const englishHref = `${baseHref}?lang=en`
+    expect(doc.documentElement.lang).toBe('en')
+    expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(englishHref)
+    expect(alternateHref(doc, 'id')).toBe(baseHref)
+    expect(alternateHref(doc, 'en')).toBe(englishHref)
+    expect(alternateHref(doc, 'x-default')).toBe(baseHref)
+    expect(metaContent(doc, 'meta[property="og:url"]')).toBe(englishHref)
+    expect(doc.title).toBe('Campaign 01930000-0000-7000-8000-000000000001 — RumaQ')
+    expect(metaContent(doc, 'meta[name="description"]')).toBe('Verified promo campaign details.')
+    expectHeadMetaAndLinks(doc)
+    expectLogoPreloadInHeadOnly(doc)
+  })
+
+  it('renders every prerendered route in both locales with localized head metadata', async () => {
     const expectedCopy = {
       privacy: { id: 'Kebijakan Privasi', en: 'Data Transparency' },
       credits: { id: 'Kredit', en: 'Attribution' },
@@ -214,16 +281,26 @@ describe('renderPublicPage SSR', () => {
           url: locale === 'en' ? `${canonicalPath}?lang=en` : canonicalPath,
           locale,
           dehydratedState: null,
-          head: {
-            title: page.title,
-            description: page.description,
-            canonicalPath,
-          },
+          head: prerenderHead(page, locale),
           manifest: TEST_MANIFEST,
         })
         expect(result.status).toBe(200)
         const doc = parseSsrHtml(result.html)
+        const expectedTitle = page.copy[locale].title
+        const expectedDescription = page.copy[locale].description
+        const expectedCanonical = locale === 'en' ? `${canonicalPath}?lang=en` : canonicalPath
         expect(doc.documentElement.lang).toBe(locale)
+        expect(doc.title).toBe(expectedTitle)
+        expect(metaContent(doc, 'meta[name="description"]')).toBe(expectedDescription)
+        expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+          expectedCanonical
+        )
+        expect(alternateHref(doc, 'id')).toBe(canonicalPath)
+        expect(alternateHref(doc, 'en')).toBe(`${canonicalPath}?lang=en`)
+        expect(alternateHref(doc, 'x-default')).toBe(canonicalPath)
+        expect(metaContent(doc, 'meta[property="og:title"]')).toBe(expectedTitle)
+        expect(metaContent(doc, 'meta[property="og:description"]')).toBe(expectedDescription)
+        expect(metaContent(doc, 'meta[property="og:url"]')).toBe(expectedCanonical)
         expect(doc.body.textContent).toContain(expectedCopy[page.route][locale])
         expectLogoPreloadInHeadOnly(doc)
       }
@@ -235,17 +312,35 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/campaigns',
         locale: 'id',
-        title: 'Promo — RumaQ',
-        description: 'Campaigns directory',
+        title: 'Katalog & Kampanye — RumaQ',
+        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        canonicalPath: '/campaigns',
+        status: 200,
+        text: null,
+      },
+      {
+        url: '/campaigns?lang=en',
+        locale: 'en',
+        title: 'Catalog & Campaigns — RumaQ',
+        description: 'List of current supermarket campaigns and brochures.',
         canonicalPath: '/campaigns',
         status: 200,
         text: null,
       },
       {
         url: '/campaigns/01930000-0000-7000-8000-000000000001',
+        locale: 'id',
+        title: 'Kampanye 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Detail kampanye promo terverifikasi.',
+        canonicalPath: '/campaigns/01930000-0000-7000-8000-000000000001',
+        status: 200,
+        text: '01930000-0000-7000-8000-000000000001',
+      },
+      {
+        url: '/campaigns/01930000-0000-7000-8000-000000000001?lang=en',
         locale: 'en',
-        title: 'Campaign — RumaQ',
-        description: 'Campaign detail',
+        title: 'Campaign 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Verified promo campaign details.',
         canonicalPath: '/campaigns/01930000-0000-7000-8000-000000000001',
         status: 200,
         text: '01930000-0000-7000-8000-000000000001',
@@ -253,8 +348,17 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/products/01930000-0000-7000-8000-000000002001',
         locale: 'id',
-        title: 'Produk — RumaQ',
-        description: 'Product detail',
+        title: 'Produk 01930000-0000-7000-8000-000000002001 — RumaQ',
+        description: 'Detail produk dan penawaran promo terverifikasi.',
+        canonicalPath: '/products/01930000-0000-7000-8000-000000002001',
+        status: 200,
+        text: '01930000-0000-7000-8000-000000002001',
+      },
+      {
+        url: '/products/01930000-0000-7000-8000-000000002001?lang=en',
+        locale: 'en',
+        title: 'Product 01930000-0000-7000-8000-000000002001 — RumaQ',
+        description: 'Product details and verified promo offers.',
         canonicalPath: '/products/01930000-0000-7000-8000-000000002001',
         status: 200,
         text: '01930000-0000-7000-8000-000000002001',
@@ -284,7 +388,18 @@ describe('renderPublicPage SSR', () => {
       })
       expect(result.status).toBe(routeCase.status)
       const doc = parseSsrHtml(result.html)
+      const expectedCanonical =
+        routeCase.locale === 'en' ? `${routeCase.canonicalPath}?lang=en` : routeCase.canonicalPath
       expect(doc.documentElement.lang).toBe(routeCase.locale)
+      expect(doc.title).toBe(routeCase.title)
+      expect(metaContent(doc, 'meta[name="description"]')).toBe(routeCase.description)
+      expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+        expectedCanonical
+      )
+      expect(alternateHref(doc, 'id')).toBe(routeCase.canonicalPath)
+      expect(alternateHref(doc, 'en')).toBe(`${routeCase.canonicalPath}?lang=en`)
+      expect(alternateHref(doc, 'x-default')).toBe(routeCase.canonicalPath)
+      expect(metaContent(doc, 'meta[property="og:url"]')).toBe(expectedCanonical)
       expect(doc.getElementById('root')?.textContent?.length ?? 0).toBeGreaterThan(0)
       if (routeCase.text) {
         expect(doc.body.textContent).toContain(routeCase.text)

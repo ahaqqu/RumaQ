@@ -27,6 +27,25 @@ export interface PublicSsrHead {
   canonicalPath: string
 }
 
+export interface PublicSsrHeadCopy {
+  title: string
+  description: string
+}
+
+export interface LocalizedPublicSsrHead {
+  id: PublicSsrHeadCopy
+  en: PublicSsrHeadCopy
+}
+
+function resolvePublicHead(
+  canonicalPath: string,
+  head: LocalizedPublicSsrHead,
+  locale: 'id' | 'en'
+): PublicSsrHead {
+  const copy = head[locale]
+  return { title: copy.title, description: copy.description, canonicalPath }
+}
+
 export interface PublicSsrInput {
   url: string
   locale: 'id' | 'en'
@@ -515,7 +534,7 @@ export function webRoutes({
     c: Context,
     opts: {
       canonicalPath: string
-      head: PublicSsrHead
+      head: LocalizedPublicSsrHead
       queryKey: readonly unknown[]
       load: (params: { regionId?: string; now: Date }) => Promise<PublicReadEnvelope<T> | null>
     }
@@ -524,6 +543,7 @@ export function webRoutes({
     if (!params.ok) {
       return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
     }
+    const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
 
     const currentNow = now()
     let renderer: WebRendererBundle
@@ -553,7 +573,7 @@ export function webRoutes({
           dehydratedState: buildDehydratedQueryState([
             { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
           ]),
-          head: opts.head,
+          head,
           manifest: renderer.manifest,
           publicOrigin: normalizedPublicOrigin,
         },
@@ -596,7 +616,7 @@ export function webRoutes({
           { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
           { queryKey: opts.queryKey, data: envelope.data },
         ]),
-        head: opts.head,
+        head,
         manifest: renderer.manifest,
         publicOrigin: normalizedPublicOrigin,
       },
@@ -610,9 +630,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: '/',
       head: {
-        title: 'RumaQ — Promo Terverifikasi',
-        description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
-        canonicalPath: '/',
+        id: {
+          title: 'RumaQ — Promo Terverifikasi',
+          description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+        },
+        en: {
+          title: 'RumaQ — Verified Promos',
+          description: 'List of verified supermarket promos from official publications.',
+        },
       },
       queryKey: ['public', 'home', { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadHome(opts),
@@ -624,9 +649,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: '/campaigns',
       head: {
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
-        canonicalPath: '/campaigns',
+        id: {
+          title: 'Katalog & Kampanye — RumaQ',
+          description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        },
+        en: {
+          title: 'Catalog & Campaigns — RumaQ',
+          description: 'List of current supermarket campaigns and brochures.',
+        },
       },
       queryKey: [
         'public',
@@ -647,11 +677,20 @@ export function webRoutes({
       }
       return renderInvalidIdNotFound(
         c,
-        {
-          title: 'Kampanye Tidak Ditemukan — RumaQ',
-          description: 'Kampanye tidak ditemukan.',
-          canonicalPath: '/campaigns',
-        },
+        resolvePublicHead(
+          '/campaigns',
+          {
+            id: {
+              title: 'Kampanye Tidak Ditemukan — RumaQ',
+              description: 'Kampanye tidak ditemukan.',
+            },
+            en: {
+              title: 'Campaign Not Found — RumaQ',
+              description: 'Campaign not found.',
+            },
+          },
+          localeParsed.locale
+        ),
         localeParsed.locale
       )
     }
@@ -659,9 +698,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: `/campaigns/${id}`,
       head: {
-        title: `Kampanye ${id} — RumaQ`,
-        description: 'Detail kampanye promo terverifikasi.',
-        canonicalPath: `/campaigns/${id}`,
+        id: {
+          title: `Kampanye ${id} — RumaQ`,
+          description: 'Detail kampanye promo terverifikasi.',
+        },
+        en: {
+          title: `Campaign ${id} — RumaQ`,
+          description: 'Verified promo campaign details.',
+        },
       },
       queryKey: ['public', 'campaign', id, { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
@@ -678,11 +722,20 @@ export function webRoutes({
       }
       return renderInvalidIdNotFound(
         c,
-        {
-          title: 'Produk Tidak Ditemukan — RumaQ',
-          description: 'Produk tidak ditemukan.',
-          canonicalPath: '/products',
-        },
+        resolvePublicHead(
+          '/products',
+          {
+            id: {
+              title: 'Produk Tidak Ditemukan — RumaQ',
+              description: 'Produk tidak ditemukan.',
+            },
+            en: {
+              title: 'Product Not Found — RumaQ',
+              description: 'Product not found.',
+            },
+          },
+          localeParsed.locale
+        ),
         localeParsed.locale
       )
     }
@@ -690,9 +743,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: `/products/${id}`,
       head: {
-        title: `Produk ${id} — RumaQ`,
-        description: 'Detail produk dan penawaran promo terverifikasi.',
-        canonicalPath: `/products/${id}`,
+        id: {
+          title: `Produk ${id} — RumaQ`,
+          description: 'Detail produk dan penawaran promo terverifikasi.',
+        },
+        en: {
+          title: `Product ${id} — RumaQ`,
+          description: 'Product details and verified promo offers.',
+        },
       },
       queryKey: ['public', 'product', id, { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadProductById({ productId: id, ...opts }),
