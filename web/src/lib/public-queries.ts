@@ -280,6 +280,9 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
         return {
           ...base,
           items: filtered,
+          // Fixture offers are one unpaginated page, so the filtered list is the
+          // whole scope — mirror the API's filtered total for the same params.
+          meta: { ...base.meta, totalVerifiedInScope: filtered.length },
           ...(pageParam === undefined ? { categoryCounts: fixtureCategoryCounts(facetItems) } : {}),
         }
       }
@@ -315,13 +318,17 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
         const set = getCatalogFixture(fixture)
         const key = resolveFixtureRegion(params.regionId)
         const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
+        const filtered = filterFixtureOffers(base.items, params)
         const facetItems = filterFixtureOffers(base.items, {
           ...params,
           categorySlugs: undefined,
         })
         return {
           ...base,
-          items: filterFixtureOffers(base.items, params),
+          items: filtered,
+          // Fixture offers are one unpaginated page, so the filtered list is the
+          // whole scope — mirror the API's filtered total for the same params.
+          meta: { ...base.meta, totalVerifiedInScope: filtered.length },
           ...(params.cursor === undefined
             ? { categoryCounts: fixtureCategoryCounts(facetItems) }
             : {}),

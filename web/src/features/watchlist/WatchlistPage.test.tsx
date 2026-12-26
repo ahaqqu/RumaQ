@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import {
@@ -592,6 +592,202 @@ describe('WatchlistPage', () => {
       expect(screen.getByText('2 promos')).toBeInTheDocument()
       expect(screen.getByText('0 active promos')).toBeInTheDocument()
     })
+  })
+
+  it('shows the full API match total while previewing three guest keyword rows (#1125)', async () => {
+    addGuestKeywordWatch('tisue')
+    const offerCalls: URL[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      offerCalls.push(url)
+      if (url.pathname === '/api/v1/offers') {
+        return jsonResponse({
+          items: [OFFER_SANIA, OFFER_MEMBER_DUAL, OFFER_MULTI_BUY],
+          pageInfo: { hasMore: true, nextCursor: 'cursor-2', limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 7,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(await screen.findByText('7 promo')).toBeInTheDocument()
+    // The pill reflects the API total, not the 3-row preview cap.
+    expect(screen.queryByText('3 promo')).not.toBeInTheDocument()
+    expect(
+      screen
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+        .filter((href): href is string => href !== null && href.startsWith('/products/'))
+    ).toEqual([
+      `/products/${OFFER_SANIA.product.id}`,
+      `/products/${OFFER_MEMBER_DUAL.product.id}`,
+      `/products/${OFFER_MULTI_BUY.product.id}`,
+    ])
+    expect(screen.getByRole('link', { name: 'Lihat semua promo' })).toHaveAttribute(
+      'href',
+      '/promos?q=tisue'
+    )
+    const offerCall = offerCalls.find((url) => url.pathname === '/api/v1/offers')
+    expect(offerCall?.searchParams.get('q')).toBe('tisue')
+    expect(offerCall?.searchParams.get('limit')).toBe('3')
+    // The badge stays a fit-content pill inside a wrapping header row so long
+    // counts cannot push the card past 320/390.
+    const badge = screen.getByText('7 promo')
+    expect(badge).toHaveClass('w-fit')
+    expect(badge.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center')
+  })
+
+  it('keeps long guest keyword counts wrapped inside the card header (#1125)', async () => {
+    addGuestKeywordWatch('minyak goreng kemasan pouch 2 liter')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        return jsonResponse({
+          items: [OFFER_SANIA],
+          pageInfo: { hasMore: true, nextCursor: 'cursor-2', limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 12345,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    const badge = await screen.findByText('12345 promo')
+    expect(badge).toHaveClass('w-fit')
+    expect(badge.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center')
+    expect(
+      screen.getByRole('heading', { name: 'minyak goreng kemasan pouch 2 liter' })
+    ).toHaveClass('min-w-0', 'truncate')
+  })
+
+  it('counts only filtered fixture offers for guest keyword watches (#1125)', async () => {
+    addGuestKeywordWatch('sania')
+    window.history.replaceState(null, '', '/watchlist?fixture=partial-total')
+    try {
+      await renderWatchlist()
+      expect(await screen.findByText('1 promo')).toBeInTheDocument()
+      expect(screen.queryByText('4 promo')).not.toBeInTheDocument()
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('keeps singular and zero guest keyword counts honest (#1125)', async () => {
+    addGuestKeywordWatch('sania')
+    addGuestKeywordWatch('tidakada')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const q = url.searchParams.get('q')
+        const items = q === 'sania' ? [OFFER_SANIA] : []
+        return jsonResponse({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    await waitFor(() => {
+      expect(screen.getByText('1 promo')).toBeInTheDocument()
+      expect(screen.getByText('0 promo aktif')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('3 promo')).not.toBeInTheDocument()
+  })
+
+  it('hides the count while a guest keyword query is loading (#1125)', async () => {
+    addGuestKeywordWatch('tisue')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
+
+    await renderWatchlist()
+
+    expect(await screen.findByText('Memuat data promo…')).toBeInTheDocument()
+    expect(screen.queryByText(/^\d+ promo$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+  })
+
+  it('hides the count when a guest keyword query fails (#1125)', async () => {
+    addGuestKeywordWatch('tisue')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        return new Response(JSON.stringify({ error: 'internal_error' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(
+      (await screen.findAllByText('Server sedang mengalami gangguan')).length
+    ).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(/^\d+ promo$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+  })
+
+  it('never claims the preview cap when the API total is missing (#1125)', async () => {
+    addGuestKeywordWatch('unknown-more')
+    addGuestKeywordWatch('unknown-done')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const incomplete = url.searchParams.get('q') === 'unknown-more'
+        const items = incomplete
+          ? [OFFER_SANIA, OFFER_MEMBER_DUAL, OFFER_MULTI_BUY]
+          : [OFFER_SANIA, OFFER_MEMBER_DUAL]
+        return jsonResponse({
+          items,
+          pageInfo: {
+            hasMore: incomplete,
+            nextCursor: incomplete ? 'cursor-2' : null,
+            limit: 3,
+          },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(await screen.findByText('2 promo')).toBeInTheDocument()
+    expect(screen.getByText('unknown-more')).toBeInTheDocument()
+    expect(screen.getByText('unknown-done')).toBeInTheDocument()
+    // The incomplete page has no total: hide its pill instead of overclaiming 3.
+    expect(screen.queryByText('3 promo')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^\d+ promo$/)).toHaveLength(1)
   })
 
   it('labels the Favorit keyword field as a watch with a tag icon and a short placeholder (#1041)', async () => {

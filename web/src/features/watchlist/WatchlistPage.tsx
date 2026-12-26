@@ -23,7 +23,7 @@ import { PromosCta } from '../../components/PromosCta'
 import { StoreBadge } from '../../components/StoreBadge'
 import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
-import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
+import type { PublicOfferDto, PublicOffersDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { getDemoProductImage } from '../../lib/demo-product-images'
@@ -310,6 +310,23 @@ function ProductWatchCard({
       )}
     </WatchCardShell>
   )
+}
+
+/**
+ * Guest keyword watches request a 3-row preview. The API's `meta.totalVerifiedInScope`
+ * counts every offer in the same filtered scope (q included), so it stays the real
+ * match total even when only 3 rows come back. Without a usable total, trust the
+ * loaded rows only when the page is known complete — never claim the 3-row cap.
+ */
+function resolveGuestKeywordMatchCount(data: PublicOffersDto | undefined): number | null {
+  if (!data) {
+    return null
+  }
+  const total = data.meta?.totalVerifiedInScope
+  if (typeof total === 'number' && Number.isFinite(total) && total >= 0) {
+    return total
+  }
+  return data.pageInfo?.hasMore === false ? data.items.length : null
 }
 
 function KeywordWatchCard({
@@ -949,7 +966,8 @@ export function WatchlistPage() {
                   : guestKeywordItems.map((item, idx) => {
                       const kw = item.keyword ?? ''
                       const query = guestKeywordQueries[idx]
-                      const offers = query?.data?.items ?? []
+                      const data = query?.data
+                      const offers = data?.items ?? []
                       const state: WatchContentState = guestQueryOffline
                         ? 'offline'
                         : query?.isPending
@@ -957,7 +975,7 @@ export function WatchlistPage() {
                           : query?.isError
                             ? 'error'
                             : 'ok'
-                      const matchCount = state === 'ok' ? offers.length : null
+                      const matchCount = state === 'ok' ? resolveGuestKeywordMatchCount(data) : null
 
                       return (
                         <KeywordWatchCard
