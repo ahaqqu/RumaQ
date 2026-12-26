@@ -55,14 +55,14 @@ function readQuery(value: unknown): string {
 // gold date chip while a date is selected. The active flag is also exposed
 // through aria-pressed so the state never relies on colour alone.
 const CATEGORY_CHIP_CLASS =
-  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
 
 function categoryChipClassName(active: boolean): string {
   return cn(
     CATEGORY_CHIP_CLASS,
     active
-      ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry text-white'
-      : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
+      ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+      : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream transition-colors hover:bg-a1-wash-on-dark-strong'
   )
 }
 
@@ -526,7 +526,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
                 type="button"
                 disabled={offersQuery.isFetchingNextPage}
                 onClick={() => void offersQuery.fetchNextPage()}
-                className="a1-berry-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-a1-wash-on-dark-strong bg-berry px-6 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09] disabled:opacity-60"
+                className="a1-berry-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-a1-wash-on-dark-strong px-6 text-sm font-bold text-white"
               >
                 {offersQuery.isFetchingNextPage ? copy.promosLoadingMore : t('common.loadMore')}
               </button>

@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import type {
   PublicCampaignSummaryDto,
   PublicMetaDto,
@@ -7,18 +6,11 @@ import type {
 import type { GuestWatchItem } from '../../lib/guest-contract'
 import { ApiError } from '../../lib/api-client'
 
-const noopSubscribe = () => () => {}
-
 /**
- * Hydration-safe client detector using useSyncExternalStore (zero setState-in-effect).
+ * Backwards-compatible alias for the single shared hydration hook
+ * (`useHydrated` in `web/src/lib/use-hydrated.ts`, #1165 B3).
  */
-export function useIsClient(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false
-  )
-}
+export { useHydrated as useIsClient } from '../../lib/use-hydrated'
 
 export function getRetryAfterSeconds(error: unknown): number | null {
   if (error instanceof ApiError) {

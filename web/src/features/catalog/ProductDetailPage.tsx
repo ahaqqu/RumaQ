@@ -241,7 +241,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/promos"
-              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
+              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
             >
               {copy.productBrowseCurrentPromos}
             </Link>
@@ -484,7 +484,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               </button>
               <Link
                 to="/promos"
-                className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white transition-[filter] hover:brightness-[1.09]"
+                className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-white"
               >
                 {copy.productBrowseCurrentPromos}
               </Link>
@@ -512,10 +512,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       aria-pressed={active}
                       onClick={() => setSelectedOfferId(offer.offerId)}
                       className={cn(
-                        'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
+                        'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold',
                         active
-                          ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry text-white'
-                          : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
+                          ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+                          : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream transition-colors hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
                       )}
                     >
                       {offer.retailerName}
@@ -566,10 +566,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
             aria-pressed={selectedInShopping}
             className={cn(
-              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white',
               selectedInShopping
-                ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry-deep'
-                : 'a1-berry-cta bg-berry hover:brightness-[1.09]'
+                ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong'
+                : 'a1-berry-cta'
             )}
           >
             {selectedInShopping ? (
@@ -801,10 +801,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               aria-pressed={selectedInShopping}
               onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
               className={cn(
-                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white transition-[filter]',
-                selectedInShopping
-                  ? 'a1-berry-cta bg-berry-deep'
-                  : 'a1-berry-cta bg-berry hover:brightness-[1.09]'
+                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white',
+                selectedInShopping ? 'a1-berry-cta a1-berry-cta-active' : 'a1-berry-cta'
               )}
             >
               {selectedInShopping ? (

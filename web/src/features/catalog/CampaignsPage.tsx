@@ -100,12 +100,7 @@ export function CampaignsPage() {
               </h2>
               <div className={campaignGridClass(currentCampaigns.length)}>
                 {currentCampaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    asOf={asOf}
-                    tone="a1"
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>
@@ -121,12 +116,7 @@ export function CampaignsPage() {
               </h2>
               <div className={campaignGridClass(upcomingCampaigns.length)}>
                 {upcomingCampaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    asOf={asOf}
-                    tone="a1"
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>
@@ -142,12 +132,7 @@ export function CampaignsPage() {
               </h2>
               <div className={campaignGridClass(endedCampaigns.length)}>
                 {endedCampaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    asOf={asOf}
-                    tone="a1"
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>

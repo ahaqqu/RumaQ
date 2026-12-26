@@ -146,6 +146,7 @@
     "newlyApproved": "Newly Verified",
     "fromYourWatchlist": "Watchlist",
     "noWatchlistMatch": "No active promos match your watchlist right now.",
+    "watchlistPreviewCapped": "Some watch items aren't checked here — open Watchlist to see them all.",
     "activeCampaigns": "Active Brochures",
     "topDiscount": "Biggest discounts",
     "heroCountUnit": "promos",

@@ -17,10 +17,10 @@ export function PersonalSegment() {
 
   const segmentClass = (selected: boolean) =>
     cn(
-      'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors',
+      'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
       selected
-        ? 'a1-berry-cta bg-berry text-white'
-        : 'text-a1-muted hover:bg-a1-wash-on-dark hover:text-a1-cream'
+        ? 'a1-berry-cta text-white'
+        : 'text-a1-muted transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
     )
 
   return (

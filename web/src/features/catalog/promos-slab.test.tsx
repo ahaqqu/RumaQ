@@ -239,7 +239,6 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(activeCategory).toHaveAttribute('aria-pressed', 'true')
     expect(activeCategory).toHaveClass(
       'a1-berry-cta',
-      'bg-berry',
       'text-white',
       'border-a1-wash-on-dark-strong',
       'focus-visible:outline-gold'

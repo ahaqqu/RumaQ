@@ -395,10 +395,10 @@ export function BrochureViewer({
                           aria-pressed={inShopping}
                           onClick={() => void personal.toggleOfferInShopping(offer)}
                           className={cn(
-                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors disabled:opacity-50',
+                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold',
                             inShopping
-                              ? 'a1-berry-cta border border-a1-wash-on-dark-strong bg-berry text-white'
-                              : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+                              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                              : 'border border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                           )}
                         >
                           {inShopping ? (
@@ -460,7 +460,7 @@ export function BrochureViewer({
             href={officialSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="a1-berry-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-xs font-bold text-white transition-[filter] hover:brightness-[1.09]"
+            className="a1-berry-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-white"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -491,7 +491,6 @@ export function BrochureViewer({
           onPageChange={onPageChange}
           ariaLabel={t('campaigns.brochurePagerLabel')}
           showPageOf
-          tone="a1"
         />
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -507,10 +506,10 @@ export function BrochureViewer({
               }
               onClick={() => setShowHotspots((v) => !v)}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
+                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
                 showHotspots
-                  ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry text-white'
-                  : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
+                  ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+                  : 'border-a1-gold-line-mid bg-a1-espresso text-a1-cream transition-colors hover:border-a1-gold-line-strong hover:text-a1-gold-hi'
               )}
             >
               <Eye
@@ -555,7 +554,7 @@ export function BrochureViewer({
                 href={pageSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="a1-berry-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-xs font-bold text-white transition-[filter] hover:brightness-[1.09]"
+                className="a1-berry-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-white"
               >
                 <span>{t('common.openOfficialSource')}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -617,8 +616,8 @@ export function BrochureViewer({
                   className={cn(
                     'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
                     showHotspots
-                      ? 'a1-berry-cta border-a1-wash-on-dark-strong bg-berry text-white'
-                      : 'border-a1-gold-line-strong bg-surface text-ink hover:bg-surface-2'
+                      ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+                      : 'border-a1-gold-line-strong bg-surface text-ink transition-colors hover:bg-surface-2'
                   )}
                 >
                   <Eye className="h-4 w-4" aria-hidden="true" />

@@ -200,9 +200,41 @@ body {
     box-shadow: var(--a1-shadow-gold-pill);
   }
 
+  /* Shared berry primary CTA contract (#1165 B1): fill, visible hover,
+     pressed/selected states (`aria-pressed="true"`, `aria-current="page"` or
+     `.a1-berry-cta-active`), focus ring and disabled treatment live here so
+     call sites carry layout/size utilities only. */
   .a1-berry-cta {
+    background-color: var(--berry);
     background-image: var(--a1-berry-cta);
     box-shadow: var(--a1-shadow-cta);
+    transition:
+      filter 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  .a1-berry-cta:hover:not(:disabled) {
+    filter: brightness(1.09);
+  }
+
+  .a1-berry-cta:active:not(:disabled),
+  .a1-berry-cta.a1-berry-cta-active,
+  .a1-berry-cta[aria-pressed='true']:not(:disabled),
+  .a1-berry-cta[aria-selected='true'],
+  .a1-berry-cta[aria-current='page'] {
+    background-image: var(--a1-berry-cta-pressed);
+    box-shadow: var(--a1-shadow-active-cell);
+    filter: none;
+  }
+
+  .a1-berry-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-berry-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .a1-search {
@@ -294,7 +326,7 @@ body {
 
 /* Focus ring scheme (#1161): one global ring whose color inherits --focus-ring —
    gold on the dark A1 canvas/hero/search/tabbar/topbar, berry on light cards,
-   panels, dialogs, StatePanel warn/danger panels, and still-light pages. The
+   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages. The
    base-layer rule lets per-instance Tailwind outline utilities win where set. */
 .a1-page-outer,
 .a1-canvas,
@@ -465,6 +497,10 @@ body {
   .a1-card:hover,
   .a1-brochure:hover {
     transform: none;
+  }
+
+  .a1-berry-cta {
+    transition: none;
   }
 
   *,

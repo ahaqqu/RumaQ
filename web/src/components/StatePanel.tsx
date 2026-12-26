@@ -124,7 +124,7 @@ export function StatePanel({
           </Link>
           <Link
             to="/shopping"
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
           >
             {t('states.empty.ctaShopping')}
           </Link>
@@ -192,7 +192,7 @@ export function StatePanel({
           <button
             type="button"
             onClick={onResetFilters}
-            className="a1-berry-cta mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
+            className="a1-berry-cta mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl px-5 text-sm font-bold text-white"
           >
             {t('states.noFilterResult.resetCta')}
           </button>

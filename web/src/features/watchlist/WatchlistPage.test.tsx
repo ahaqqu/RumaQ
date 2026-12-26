@@ -141,7 +141,7 @@ describe('WatchlistPage', () => {
     // Favorit's empty state ends in the same PromosCta as Belanja (#1049).
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(promosCta).toHaveAttribute('href', '/promos')
-    expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
+    expect(promosCta).toHaveClass('a1-berry-cta', 'min-h-[44px]')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
@@ -193,6 +193,7 @@ describe('WatchlistPage', () => {
     // button, still forwarding the watched term (#1049).
     expect(keywordCta.querySelector('svg')).toBeInTheDocument()
     expect(keywordCta).not.toHaveClass('bg-berry')
+    expect(keywordCta).not.toHaveClass('a1-berry-cta')
     expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
 
     // Once something is saved, the static device line replaces the old popover

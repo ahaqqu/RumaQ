@@ -53,11 +53,9 @@ import {
 } from '../../lib/truth-formatters'
 import { resolveGuestKeywordMatchCount } from './keyword-match-count'
 import { STAPLE_KEYWORDS } from './staple-keywords'
+import { resolveWatchContentState, type WatchContentState } from './watch-offer-preview'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
-
-/** Shared per-watch fetch state so both sections render identical status strips. */
-type WatchContentState = 'ok' | 'loading' | 'error' | 'offline'
 
 interface ProductWatchContent {
   title: string
@@ -422,7 +420,7 @@ export function WatchlistPage() {
   const isSignedIn = me !== null
 
   const accountWatchlistsQuery = useQuery({
-    ...accountWatchlistsQueryOptions(regionId),
+    ...accountWatchlistsQueryOptions({ regionId }),
     enabled: isSignedIn,
   })
 
@@ -875,13 +873,11 @@ export function WatchlistPage() {
                         null
                       const title = fullTitle
                       const subtitle = sizeLabel
-                      const state: WatchContentState = guestQueryOffline
-                        ? 'offline'
-                        : query?.isPending
-                          ? 'loading'
-                          : query?.isError
-                            ? 'error'
-                            : 'ok'
+                      const state: WatchContentState = resolveWatchContentState({
+                        offline: guestQueryOffline,
+                        pending: query?.isPending ?? false,
+                        failed: query?.isError ?? false,
+                      })
 
                       return (
                         <ProductWatchCard
@@ -948,13 +944,11 @@ export function WatchlistPage() {
                       const query = guestKeywordQueries[idx]
                       const data = query?.data
                       const offers = data?.items ?? []
-                      const state: WatchContentState = guestQueryOffline
-                        ? 'offline'
-                        : query?.isPending
-                          ? 'loading'
-                          : query?.isError
-                            ? 'error'
-                            : 'ok'
+                      const state: WatchContentState = resolveWatchContentState({
+                        offline: guestQueryOffline,
+                        pending: query?.isPending ?? false,
+                        failed: query?.isError ?? false,
+                      })
                       const matchCount = state === 'ok' ? resolveGuestKeywordMatchCount(data) : null
 
                       return (

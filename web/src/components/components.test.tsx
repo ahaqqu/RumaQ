@@ -425,7 +425,7 @@ describe('shared UI primitives', () => {
     )
     const button = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(button).toHaveAttribute('href', '/promos')
-    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'bg-berry')
+    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'a1-berry-cta')
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     // The keyword card keeps the compact text link, shares the icon, and
@@ -439,6 +439,7 @@ describe('shared UI primitives', () => {
     expect(inline).toHaveAttribute('href', '/promos?q=sania')
     expect(inline).toHaveClass('min-h-[44px]', 'min-w-[44px]')
     expect(inline).not.toHaveClass('bg-berry')
+    expect(inline).not.toHaveClass('a1-berry-cta')
     expect(inline.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 

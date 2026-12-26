@@ -91,19 +91,43 @@ export function accountSettingsQueryOptions() {
   })
 }
 
-export function accountWatchlistsQueryKey(regionId?: string | null) {
-  return ['account', 'watchlists', { regionId: regionId ?? null }] as const
+export interface AccountWatchlistsQueryParams {
+  regionId?: string | null
+  asOf?: string
 }
 
-export function accountWatchlistsQueryOptions(regionId?: string | null) {
+/** Normalizes an optional `asOf` so absent, empty and undefined dates share one key. */
+function normalizeAccountAsOf(asOf?: string): string | null {
+  const trimmed = asOf?.trim()
+  return trimmed && trimmed.length > 0 ? trimmed : null
+}
+
+export function accountWatchlistsQueryKey(params: AccountWatchlistsQueryParams = {}) {
+  return [
+    'account',
+    'watchlists',
+    { regionId: params.regionId ?? null, asOf: normalizeAccountAsOf(params.asOf) },
+  ] as const
+}
+
+export function accountWatchlistsQueryOptions(params: AccountWatchlistsQueryParams = {}) {
+  const regionId = params.regionId ?? null
+  const asOf = normalizeAccountAsOf(params.asOf)
+  const query: { regionId?: string; asOf?: string } = {}
+  if (regionId) {
+    query.regionId = regionId
+  }
+  if (asOf) {
+    query.asOf = asOf
+  }
   return queryOptions<AccountWatchlistsDto>({
-    queryKey: accountWatchlistsQueryKey(regionId),
+    queryKey: accountWatchlistsQueryKey({ regionId, asOf: asOf ?? undefined }),
     queryFn: async ({ signal }) => {
       maybeThrowFixtureAccountError()
       return apiRequest({
         method: 'get',
         path: '/account/watchlists',
-        query: regionId ? { regionId } : undefined,
+        query: Object.keys(query).length > 0 ? query : undefined,
         signal,
       })
     },

@@ -335,7 +335,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 <button
                   type="button"
                   onClick={handleOpenImport}
-                  className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+                  className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-white"
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.importLocalCta')}</span>
@@ -422,10 +422,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   void handleLanguageChange('id')
                 }}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   effectiveLocale === 'id'
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 Bahasa Indonesia
@@ -438,10 +438,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   void handleLanguageChange('en')
                 }}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   effectiveLocale === 'en'
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 English
@@ -457,10 +457,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 aria-pressed={isMember}
                 onClick={() => setMemberPreference(true)}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   isMember
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 {t('profile.memberOn')}
@@ -470,10 +470,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 aria-pressed={!isMember}
                 onClick={() => setMemberPreference(false)}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   !isMember
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 {t('profile.memberOff')}
@@ -490,10 +490,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 aria-pressed={cardMode === 'image'}
                 onClick={() => setCardMode('image')}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   cardMode === 'image'
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 {t('profile.cardModeImage')}
@@ -503,10 +503,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 aria-pressed={cardMode === 'compact'}
                 onClick={() => setCardMode('compact')}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold transition-colors sm:whitespace-nowrap',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold sm:whitespace-nowrap',
                   cardMode === 'compact'
-                    ? 'a1-berry-cta border-berry bg-berry text-white'
-                    : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                    ? 'a1-berry-cta border-berry text-white'
+                    : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                 )}
               >
                 {t('profile.cardModeCompact')}
@@ -613,7 +613,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             onClick={() => {
               logoutMutation.mutate({ clearGuestData: true })
             }}
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
           >
             {t('profile.signOutClearLocalConfirm')}
           </button>
@@ -642,7 +642,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           <button
             type="button"
             onClick={handleConfirmClearLocal}
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
           >
             {t('profile.clearLocalConfirm')}
           </button>

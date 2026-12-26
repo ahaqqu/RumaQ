@@ -172,8 +172,8 @@ function ConditionBadges({
  * text. Combined Brand + Product title (clamped to two lines, size/format on
  * its own line), approved reference struck through, and the store footer
  * (retailer short name + Termurah, hidden while one store is enabled). Shared
- * with still-light surfaces; dark ink on porcelain keeps it readable until
- * waves 2-4 restyle them.
+ * across all public A1 surfaces; dark ink on porcelain keeps it readable on
+ * the dark canvas.
  *
  * In the compact device view (#1105) the card becomes a dense full-width list
  * row: no image block and no overlay pill, keeping the combined title,

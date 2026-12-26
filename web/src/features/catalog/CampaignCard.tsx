@@ -15,74 +15,27 @@ export interface CampaignCardProps {
   campaign: PublicCampaignSummaryDto
   /** As-of date from the API scope; keeps the expiry badge anchored to the data, not the clock. */
   asOf?: string | null
-  /**
-   * `a1` renders the porcelain brochure card (same cream gradient, gold hairline
-   * and shadow as Home offer cards, #1161); `light` is the default for
-   * still-light pages until waves 2-4.
-   */
-  tone?: 'light' | 'a1'
 }
 
-interface CampaignToneClasses {
-  card: string
-  cardMuted: string
-  cover: string
-  coverImage: string
-  coverFallback: string
-  coverIcon: string
-  showCurrentStatus: boolean
-  statusEnded: string
-  title: string
-  meta: string
-  metaIcon: string
-  divider: string
-  itemCount: string
-  pageCount: string
-  detail: string
-  storeBadgeTone: 'default' | 'a1'
-}
-
-const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
-  light: {
-    card: 'border border-line-2 bg-surface transition-colors hover:border-line-control',
-    cardMuted: 'bg-surface-2/60',
-    cover: 'bg-surface-2',
-    coverImage: '',
-    coverFallback: 'text-ink-3',
-    coverIcon: 'text-ink-3',
-    showCurrentStatus: true,
-    statusEnded: 'bg-surface-2 text-ink-2',
-    title: 'text-ink group-hover:text-berry-deep',
-    meta: 'text-ink-3',
-    metaIcon: 'text-ink-3',
-    divider: 'border-line',
-    itemCount: 'bg-surface-2 text-ink-2',
-    pageCount: 'text-ink-3',
-    detail: 'min-h-[44px] text-berry-deep',
-    storeBadgeTone: 'default',
-  },
-  a1: {
-    card: 'a1-brochure relative overflow-hidden border-a1-gold-line-strong text-ink before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-[2px] before:rounded-b-full before:bg-gold',
-    cardMuted: '',
-    cover: 'border-2 border-a1-gold-line-strong bg-a1-espresso p-1 shadow-[var(--a1-shadow-add)]',
-    coverImage: 'rounded-[8px]',
-    coverFallback: 'text-a1-cream-2',
-    coverIcon: 'text-gold',
-    showCurrentStatus: false,
-    statusEnded: 'bg-surface-2 text-ink-2',
-    title: 'text-ink group-hover:text-gold-ink',
-    meta: 'font-semibold text-gold-ink',
-    metaIcon: 'text-gold-ink',
-    divider: 'border-a1-gold-line-mid',
-    itemCount:
-      'border border-a1-gold-line-mid bg-gold-soft text-gold-ink shadow-[var(--a1-shadow-gold-pill)]',
-    pageCount:
-      'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums',
-    detail:
-      'min-h-[44px] rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 font-extrabold text-gold shadow-[var(--a1-shadow-add)] transition-colors group-hover:border-gold group-hover:text-a1-gold-hi',
-    storeBadgeTone: 'a1',
-  },
-}
+/** A1 “Roast & Ember” brochure card classes (all public surfaces, #1161/#1163). */
+const CARD_CLASS =
+  'a1-brochure relative overflow-hidden border-a1-gold-line-strong text-ink before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-[2px] before:rounded-b-full before:bg-gold'
+const COVER_CLASS =
+  'border-2 border-a1-gold-line-strong bg-a1-espresso p-1 shadow-[var(--a1-shadow-add)]'
+const COVER_IMAGE_CLASS = 'rounded-[8px]'
+const COVER_FALLBACK_CLASS = 'text-a1-cream-2'
+const COVER_ICON_CLASS = 'text-gold'
+const STATUS_ENDED_CLASS = 'bg-surface-2 text-ink-2'
+const TITLE_CLASS = 'text-ink group-hover:text-gold-ink'
+const META_CLASS = 'font-semibold text-gold-ink'
+const META_ICON_CLASS = 'text-gold-ink'
+const DIVIDER_CLASS = 'border-a1-gold-line-mid'
+const ITEM_COUNT_CLASS =
+  'border border-a1-gold-line-mid bg-gold-soft text-gold-ink shadow-[var(--a1-shadow-gold-pill)]'
+const PAGE_COUNT_CLASS =
+  'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums'
+const DETAIL_CLASS =
+  'min-h-[44px] rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 font-extrabold text-gold shadow-[var(--a1-shadow-add)] transition-colors group-hover:border-gold group-hover:text-a1-gold-hi'
 
 /**
  * Shared full-width brochure card used by Home "Brosur Aktif" and /campaigns.
@@ -92,9 +45,8 @@ const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
  * and the detail CTA right. The A1 tone frames the cover and detail CTA in
  * espresso + gold over the porcelain card (#1161).
  */
-export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardProps) {
+export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
   const { i18n, t } = useTranslation()
-  const classes = TONE_CLASSES[tone]
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const coverUrl = demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url ?? null
@@ -103,15 +55,11 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
     : null
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null)
   const showCover = Boolean(coverUrl) && failedCoverUrl !== coverUrl
-  const isMuted = campaign.status !== 'current'
 
   const statusPill = (() => {
     if (campaign.status === 'current') {
-      return classes.showCurrentStatus ? (
-        <span className="inline-flex rounded-full bg-emerald-soft px-2.5 py-0.5 text-xs font-bold text-emerald-ink">
-          {t('campaigns.statusCurrent')}
-        </span>
-      ) : null
+      // The A1 section heading already names the current status (#1161).
+      return null
     }
     if (campaign.status === 'upcoming') {
       const startLabel = campaign.validFrom ? formatWibDate(campaign.validFrom, locale) : '—'
@@ -132,7 +80,7 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
       <span
         className={cn(
           'inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold',
-          classes.statusEnded
+          STATUS_ENDED_CLASS
         )}
       >
         {t('campaigns.statusEnded')}
@@ -144,17 +92,13 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
     <Link
       to="/campaigns/$campaignId"
       params={{ campaignId: campaign.campaignId }}
-      className={cn(
-        'group flex flex-col justify-between rounded-2xl p-4',
-        classes.card,
-        isMuted && classes.cardMuted
-      )}
+      className={cn('group flex flex-col justify-between rounded-2xl p-4', CARD_CLASS)}
     >
       <div className="flex items-start gap-4">
         <div
           className={cn(
             'flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl',
-            classes.cover
+            COVER_CLASS
           )}
         >
           {showCover && coverUrl ? (
@@ -164,16 +108,16 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
               loading="lazy"
               decoding="async"
               onError={() => setFailedCoverUrl(coverUrl)}
-              className={cn('h-full w-full object-cover', classes.coverImage)}
+              className={cn('h-full w-full object-cover', COVER_IMAGE_CLASS)}
             />
           ) : (
             <div
               className={cn(
                 'flex flex-col items-center justify-center gap-1 px-1 text-center',
-                classes.coverFallback
+                COVER_FALLBACK_CLASS
               )}
             >
-              <BookOpen className={cn('h-6 w-6', classes.coverIcon)} aria-hidden="true" />
+              <BookOpen className={cn('h-6 w-6', COVER_ICON_CLASS)} aria-hidden="true" />
               <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
             </div>
           )}
@@ -184,13 +128,13 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
             {statusPill ? (
               <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
             ) : null}
-            <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', classes.title)}>
+            <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', TITLE_CLASS)}>
               {campaign.title}
             </h3>
             {campaign.validFrom && campaign.validUntilInclusive ? (
-              <p className={cn('flex items-center gap-1.5 text-xs font-medium', classes.meta)}>
+              <p className={cn('flex items-center gap-1.5 text-xs font-medium', META_CLASS)}>
                 <Calendar
-                  className={cn('h-3.5 w-3.5 shrink-0', classes.metaIcon)}
+                  className={cn('h-3.5 w-3.5 shrink-0', META_ICON_CLASS)}
                   aria-hidden="true"
                 />
                 <span>
@@ -203,34 +147,34 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
             <span
               className={cn(
                 'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
-                classes.itemCount
+                ITEM_COUNT_CLASS
               )}
             >
               {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
             </span>
-            <span className={cn('text-xs font-semibold', classes.pageCount)}>
+            <span className={cn('text-xs font-semibold', PAGE_COUNT_CLASS)}>
               {t('campaigns.pageCount', { count: campaign.pageCount })}
             </span>
             {daysLeft !== null ? (
               <ExpiryBadge
                 daysLeft={daysLeft}
-                tone={tone === 'a1' ? 'gold' : 'default'}
-                className={tone === 'a1' ? 'shadow-[var(--a1-shadow-gold-pill)]' : undefined}
+                tone="gold"
+                className="shadow-[var(--a1-shadow-gold-pill)]"
               />
             ) : null}
           </div>
         </div>
       </div>
 
-      <div className={cn('mt-4 border-t pt-3 text-xs', classes.divider)}>
+      <div className={cn('mt-4 border-t pt-3 text-xs', DIVIDER_CLASS)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StoreBadge
             retailerSlug={campaign.retailerSlug}
             retailerName={campaign.retailerName}
             label={campaign.retailerName}
-            tone={classes.storeBadgeTone}
+            tone="a1"
           />
-          <span className={cn('ml-auto inline-flex items-center gap-1 font-bold', classes.detail)}>
+          <span className={cn('ml-auto inline-flex items-center gap-1 font-bold', DETAIL_CLASS)}>
             <span>{copy.campaignsViewDetail}</span>
             <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </span>

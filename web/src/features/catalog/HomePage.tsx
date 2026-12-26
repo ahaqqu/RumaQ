@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
+  AlertTriangle,
   BadgeCheck,
   BookOpen,
   Calendar,
@@ -9,8 +10,11 @@ import {
   ChevronRight,
   Flame,
   Heart,
+  Info,
+  RefreshCw,
   ShieldCheck,
   ShoppingBasket,
+  WifiOff,
   type LucideIcon,
   X,
 } from 'lucide-react'
@@ -33,23 +37,29 @@ import {
   PROMO_WINDOW_DESCRIPTION_ID,
   publicHomeQueryOptions,
   publicMetaQueryOptions,
-  publicOffersQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
+import { useHydrated } from '../../lib/use-hydrated'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { cn } from '../../lib/cn'
+import {
+  accountWatchItems,
+  deriveAccountWatchPreview,
+  deriveGuestWatchPreview,
+  planGuestWatchPreviewQueries,
+  resolveWatchContentState,
+  type WatchContentState,
+  type WatchPreviewResult,
+} from '../watchlist/watch-offer-preview'
 import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
-  findMatchingWatchKeyword,
   getRetryAfterSeconds,
   isCheapestComparableOffer,
-  matchWatchedOffers,
   resolveRegionName,
   resolveRetailerShortName,
-  useIsClient,
 } from './catalog-utils'
 
 const EMPTY_WATCHLIST: readonly GuestWatchItem[] = []
@@ -104,13 +114,7 @@ const SECTION_LINK_CLASS =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
 
 const HERO_ACTION_PILL_CLASS =
-  'a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]'
-
-interface WatchOfferQuerySpec {
-  enabled: boolean
-  keyword: string | null
-  options: ReturnType<typeof publicOffersQueryOptions>
-}
+  'a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white'
 
 function SectionHeading({
   id,
@@ -139,6 +143,46 @@ function SectionHeading({
   )
 }
 
+function WatchPreviewNotice({
+  tone,
+  message,
+  onRetry,
+  action,
+}: {
+  tone: 'warn' | 'danger' | 'neutral'
+  message: string
+  onRetry?: () => void
+  action?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const Icon = tone === 'warn' ? WifiOff : tone === 'danger' ? AlertTriangle : Info
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cn(
+        'flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold',
+        tone === 'warn' && 'a1-focus-light border-warn-ink/30 bg-warn-soft text-warn-ink',
+        tone === 'danger' && 'a1-focus-light border-danger/30 bg-danger-soft text-danger',
+        tone === 'neutral' && 'border-a1-gold-line-mid bg-a1-wash-on-dark text-a1-cream-2'
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{message}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-current/30 bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+        >
+          <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('common.retry')}</span>
+        </button>
+      ) : null}
+      {action}
+    </div>
+  )
+}
+
 export interface HomePageProps {
   search?: { date?: string }
 }
@@ -153,7 +197,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture, uncheckedShoppingCount } = useAppShell()
   const navigate = useNavigate()
-  const isClient = useIsClient()
+  const isClient = useHydrated()
   const isCompactCards = useCardMode() === 'compact'
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
@@ -205,79 +249,100 @@ export function HomePage({ search = {} }: HomePageProps) {
   })
   const isSignedIn = isClient && (meQuery.data ?? null) !== null
 
+  // Signed-in watchlists share the WatchlistPage cache when region/date match
+  // (#1165 A1); Home's Favorit preview derives from this hydrated payload.
   const accountWatchlistsQuery = useQuery({
-    ...accountWatchlistsQueryOptions(null),
+    ...accountWatchlistsQueryOptions({ regionId, asOf: activeDate }),
     enabled: isSignedIn,
   })
 
   const activeWatchItems: readonly GuestWatchItem[] = !isClient
     ? EMPTY_WATCHLIST
     : isSignedIn
-      ? (accountWatchlistsQuery.data?.watchlists.flatMap((wl) =>
-          wl.items.map((item) => ({
-            localId: item.id,
-            kind: item.kind,
-            productId: item.productId ?? undefined,
-            keyword: item.keyword ?? undefined,
-            keywordNormalized: item.keywordNormalized ?? undefined,
-            addedAt: item.createdAt,
-          }))
-        ) ?? EMPTY_WATCHLIST)
+      ? accountWatchItems(accountWatchlistsQuery.data?.watchlists)
       : guestWatchlistItems
 
-  // Home's featured payload is only a small slice of active offers; match each
-  // watch item against the full offers API (productId or keyword query).
+  const allHomeOffers = homeQuery.data
+    ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
+    : []
+
   const navigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false
   const isWatchOffline =
     activeFixture === 'offline' ||
     navigatorOffline ||
     (homeQuery.isError && classifyApiError(homeQuery.error) === 'offline')
 
-  const watchQuerySpecs: WatchOfferQuerySpec[] = isClient
-    ? activeWatchItems.flatMap((item): WatchOfferQuerySpec[] => {
-        if (item.kind === 'product') {
-          const productId = item.productId?.trim()
-          if (!productId) {
-            return []
-          }
-          return [
-            {
-              enabled: !isWatchOffline,
-              keyword: null,
-              options: publicOffersQueryOptions({
-                regionId,
-                productId,
-                limit: 4,
-                asOf: activeDate,
-              }),
-            },
-          ]
-        }
-        const keyword = item.keyword?.trim()
-        if (!keyword) {
-          return []
-        }
-        return [
-          {
-            enabled: !isWatchOffline,
-            keyword,
-            options: publicOffersQueryOptions({
-              regionId,
-              q: keyword,
-              limit: 3,
-              asOf: activeDate,
-            }),
-          },
-        ]
-      })
-    : []
+  // Guests match the Home payload locally, then issue a bounded fan-out of
+  // remote preview queries (product watches first, capped) (#1165 A1).
+  const guestWatchPlan =
+    isClient && !isSignedIn
+      ? planGuestWatchPreviewQueries({
+          items: guestWatchlistItems,
+          regionId,
+          asOf: activeDate,
+          offline: isWatchOffline,
+        })
+      : { specs: [], skippedCount: 0 }
 
   const watchQueries = useQueries({
-    queries: watchQuerySpecs.map((spec) => ({ ...spec.options, enabled: spec.enabled })),
+    queries: guestWatchPlan.specs.map((spec) => ({ ...spec.options, enabled: spec.enabled })),
   })
-  const isWatchQueriesPending = watchQuerySpecs.some(
-    (spec, index) => spec.enabled && (watchQueries[index]?.isPending ?? true)
+
+  const watchPreview: WatchPreviewResult | null = !isClient
+    ? null
+    : isSignedIn
+      ? deriveAccountWatchPreview({
+          watchlists: accountWatchlistsQuery.data?.watchlists,
+          watchItems: activeWatchItems,
+          homeOffers: allHomeOffers,
+        })
+      : deriveGuestWatchPreview({
+          watchItems: activeWatchItems,
+          specs: guestWatchPlan.specs,
+          results: watchQueries.map((query) => query.data),
+          homeOffers: allHomeOffers,
+          skippedCount: guestWatchPlan.skippedCount,
+        })
+
+  const enabledGuestWatchResults = watchQueries.filter(
+    (_, index) => guestWatchPlan.specs[index]?.enabled
   )
+  const failedGuestWatchQuery = enabledGuestWatchResults.find((query) => query.isError)
+  const watchOffline = isSignedIn
+    ? activeFixture === 'offline' ||
+      navigatorOffline ||
+      (accountWatchlistsQuery.isError &&
+        classifyApiError(accountWatchlistsQuery.error) === 'offline')
+    : isWatchOffline ||
+      (failedGuestWatchQuery !== undefined &&
+        classifyApiError(failedGuestWatchQuery.error) === 'offline')
+  const watchState: WatchContentState = isSignedIn
+    ? resolveWatchContentState({
+        offline: watchOffline,
+        pending: accountWatchlistsQuery.isPending,
+        failed: accountWatchlistsQuery.isError,
+      })
+    : resolveWatchContentState({
+        offline: watchOffline,
+        pending: enabledGuestWatchResults.some((query) => query.isPending),
+        failed: failedGuestWatchQuery !== undefined,
+      })
+  const retryWatchPreview = () => {
+    if (isSignedIn) {
+      void accountWatchlistsQuery.refetch()
+      return
+    }
+    for (const query of watchQueries) {
+      if (query.isError) {
+        void query.refetch()
+      }
+    }
+  }
+  const watchSkippedCount = watchPreview?.skippedCount ?? 0
+  const showWatchSection =
+    isClient &&
+    (activeWatchItems.length > 0 ||
+      (isSignedIn && (accountWatchlistsQuery.isPending || accountWatchlistsQuery.isError)))
 
   const regionName = resolveRegionName(metaQuery.data, regionId, homeQuery.data?.scope.regionName)
   // Hero line 3 names the region when the API gives one, else the single
@@ -287,42 +352,10 @@ export function HomePage({ search = {} }: HomePageProps) {
     regionName ?? resolveRetailerShortName(metaQuery.data) ?? t('nav.allRegions')
   const scopeLabel = regionName ?? t('nav.allRegions')
 
-  const allHomeOffers = homeQuery.data
-    ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
-    : []
   const enabledStoreCount =
     homeQuery.data?.scope.enabledPublicStoreCount ?? metaQuery.data?.enabledPublicStoreCount ?? 1
-  const localWatchOffers = isClient ? matchWatchedOffers(allHomeOffers, activeWatchItems) : []
-  const watchOfferMap = new Map<string, { offer: PublicOfferDto; keyword: string | null }>()
-  if (isClient) {
-    watchQueries.forEach((result, index) => {
-      const keyword = watchQuerySpecs[index]?.keyword ?? null
-      for (const offer of result.data?.items ?? []) {
-        const existing = watchOfferMap.get(offer.offerId)
-        if (existing) {
-          if (existing.keyword === null && keyword !== null) {
-            existing.keyword = keyword
-          }
-        } else {
-          watchOfferMap.set(offer.offerId, { offer, keyword })
-        }
-      }
-    })
-    for (const offer of localWatchOffers) {
-      if (!watchOfferMap.has(offer.offerId)) {
-        watchOfferMap.set(offer.offerId, { offer, keyword: null })
-      }
-    }
-  }
-  const watchedOfferEntries = [...watchOfferMap.values()]
-  const watchedOffers = watchedOfferEntries.map((entry) => entry.offer)
-  const watchKeywordByOffer = new Map<string, string>()
-  for (const entry of watchedOfferEntries) {
-    const keyword = entry.keyword ?? findMatchingWatchKeyword(entry.offer, activeWatchItems)
-    if (keyword) {
-      watchKeywordByOffer.set(entry.offer.offerId, keyword)
-    }
-  }
+  const watchedOffers = watchPreview?.offers ?? []
+  const watchKeywordByOffer = watchPreview?.keywordByOffer ?? new Map<string, string>()
   const watchedComparisonOffers = dedupeOffers([...allHomeOffers, ...watchedOffers])
   const isStaleFixture = activeFixture === 'stale'
 
@@ -512,7 +545,7 @@ export function HomePage({ search = {} }: HomePageProps) {
           {/* Favorit — first when the shopper has watch items; same OfferTile
               grid and card props as Baru Diverifikasi (CSR-only after
               hydration). */}
-          {isClient && activeWatchItems.length > 0 ? (
+          {showWatchSection ? (
             <section aria-labelledby="home-watchlist-heading">
               <SectionHeading
                 id="home-watchlist-heading"
@@ -525,7 +558,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   </Link>
                 }
               />
-              {isWatchQueriesPending ? (
+              {watchState === 'loading' ? (
                 <div
                   role="status"
                   aria-busy="true"
@@ -537,34 +570,60 @@ export function HomePage({ search = {} }: HomePageProps) {
                   />
                   <span>{t('states.loading.label')}</span>
                 </div>
-              ) : watchedOffers.length > 0 ? (
-                <div
-                  className={
-                    isCompactCards
-                      ? 'grid grid-cols-1 gap-2'
-                      : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
-                  }
-                >
-                  {watchedOffers.map((offer) => (
-                    <OfferTile
-                      key={`watch-${offer.offerId}`}
-                      offer={offer}
-                      asOf={asOf}
-                      enabledPublicStoreCount={enabledStoreCount}
-                      isCheapestAcrossStores={isCheapestComparableOffer(
-                        watchedComparisonOffers,
-                        offer
-                      )}
-                      muted={isStaleFixture}
-                      inShopping={personal.isOfferInShopping(offer.offerId)}
-                      onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                      watchKeyword={watchKeywordByOffer.get(offer.offerId) ?? null}
-                    />
-                  ))}
-                </div>
               ) : (
-                <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
-                  {t('home.noWatchlistMatch')}
+                <div className="space-y-2.5">
+                  {watchState === 'offline' ? (
+                    <WatchPreviewNotice tone="warn" message={t('watchlist.offlineMatchesNotice')} />
+                  ) : null}
+                  {watchState === 'error' ? (
+                    <WatchPreviewNotice
+                      tone="danger"
+                      message={t('states.error5xx.title')}
+                      onRetry={retryWatchPreview}
+                    />
+                  ) : null}
+                  {watchedOffers.length > 0 ? (
+                    <div
+                      className={
+                        isCompactCards
+                          ? 'grid grid-cols-1 gap-2'
+                          : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                      }
+                    >
+                      {watchedOffers.map((offer) => (
+                        <OfferTile
+                          key={`watch-${offer.offerId}`}
+                          offer={offer}
+                          asOf={asOf}
+                          enabledPublicStoreCount={enabledStoreCount}
+                          isCheapestAcrossStores={isCheapestComparableOffer(
+                            watchedComparisonOffers,
+                            offer
+                          )}
+                          muted={isStaleFixture}
+                          inShopping={personal.isOfferInShopping(offer.offerId)}
+                          onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
+                          watchKeyword={watchKeywordByOffer.get(offer.offerId) ?? null}
+                        />
+                      ))}
+                    </div>
+                  ) : watchState === 'ok' && watchSkippedCount === 0 ? (
+                    <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
+                      {t('home.noWatchlistMatch')}
+                    </div>
+                  ) : null}
+                  {watchSkippedCount > 0 && watchState === 'ok' ? (
+                    <WatchPreviewNotice
+                      tone="neutral"
+                      message={t('home.watchlistPreviewCapped')}
+                      action={
+                        <Link to="/watchlist" className={SECTION_LINK_CLASS}>
+                          {copy.homeManageWatchlist}
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        </Link>
+                      }
+                    />
+                  ) : null}
                 </div>
               )}
             </section>
@@ -660,12 +719,7 @@ export function HomePage({ search = {} }: HomePageProps) {
               />
               <div className="grid grid-cols-1 gap-3">
                 {homeQuery.data.campaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.campaignId}
-                    campaign={campaign}
-                    asOf={asOf}
-                    tone="a1"
-                  />
+                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
               </div>
             </section>

@@ -36,10 +36,10 @@ export function ShoppingListSwitcher({
               aria-selected={selected}
               onClick={() => onSelectList(list.id)}
               className={cn(
-                'inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition-colors',
+                'inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold',
                 selected
-                  ? 'a1-berry-cta bg-berry text-white'
-                  : 'border border-a1-gold-line-mid bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
+                  ? 'a1-berry-cta text-white'
+                  : 'border border-a1-gold-line-mid bg-a1-wash-on-dark text-a1-cream transition-colors hover:bg-a1-wash-on-dark-strong'
               )}
             >
               <span>{list.name}</span>

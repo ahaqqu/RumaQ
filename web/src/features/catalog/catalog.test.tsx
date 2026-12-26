@@ -18,7 +18,7 @@ import {
 } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../../i18n'
-import { accountMeQueryKey } from '../../lib/account-queries'
+import { accountMeQueryKey, accountWatchlistsQueryKey } from '../../lib/account-queries'
 import { setCardMode } from '../../lib/card-mode'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
@@ -48,11 +48,81 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function makeAccountProductItem(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'wli-prod-1',
+    watchlistId: 'wl-acc-1',
+    kind: 'product',
+    productId: OFFER_SANIA.product.id,
+    keyword: null,
+    keywordNormalized: null,
+    version: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    productState: {
+      exists: true,
+      status: 'current',
+      product: OFFER_SANIA.product,
+      currentOfferCount: 0,
+      currentOffers: [],
+    },
+    keywordMatch: null,
+    ...overrides,
+  }
+}
+
+function makeAccountKeywordItem(
+  keyword: string,
+  examples: unknown[] = [],
+  overrides: Record<string, unknown> = {}
+) {
+  return {
+    id: 'wli-kw-1',
+    watchlistId: 'wl-acc-1',
+    kind: 'keyword',
+    productId: null,
+    keyword,
+    keywordNormalized: keyword.toLowerCase(),
+    version: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    productState: null,
+    keywordMatch: { matchCount: examples.length, examples },
+    ...overrides,
+  }
+}
+
+function makeAccountWatchlistsPayload(items: unknown[]) {
+  return {
+    watchlists: [
+      {
+        id: 'wl-acc-1',
+        name: 'Favorit Akun',
+        isDefault: true,
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items,
+      },
+    ],
+  }
+}
+
+function makeWatchOfferId(index: number) {
+  return `01930000-0000-7000-8000-00000000${String(index).padStart(4, '0')}`
+}
+
 describe('P3-7 Public Explorer & Evidence routes', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
     document.documentElement.lang = 'id'
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    })
     vi.unstubAllGlobals()
   })
 
@@ -402,9 +472,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'min-h-[44px]',
       'min-w-[44px]',
       'border-a1-wash-on-dark-strong',
-      'bg-berry',
       'text-white'
     )
+    expect(loadMore).not.toHaveClass('bg-berry')
     fireEvent.click(loadMore)
     expect(await screen.findByText('Ultra Milk Susu UHT Full Cream')).toBeInTheDocument()
 
@@ -982,7 +1052,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(stickyBar.querySelector('span.sr-only')?.parentElement).toHaveClass('text-a1-gold-hi')
     const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
-    expect(stickyAdd).toHaveClass('a1-berry-cta', 'bg-berry')
+    expect(stickyAdd).toHaveClass('a1-berry-cta')
     // The page's bottom padding grows by the bar's height while it is docked.
     const root = stickyBar.parentElement
     expect(root).toHaveClass('pb-14')
@@ -1306,38 +1376,25 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         return jsonResponse(homePayload)
       }
       if (url.includes('/api/v1/offers')) {
-        const requestUrl = new URL(url, 'http://localhost')
         return jsonResponse({
           ...twoOfferFixture.offersByRegion[FIXTURE_REGION_JKT_ID],
-          items:
-            requestUrl.searchParams.get('productId') === OFFER_SANIA.product.id
-              ? [OFFER_SANIA]
-              : [],
+          items: [OFFER_SANIA],
         })
       }
       if (url.includes('/account/watchlists')) {
-        return jsonResponse({
-          watchlists: [
-            {
-              id: 'wl-acc-1',
-              name: 'Favorit Akun',
-              isDefault: true,
-              items: [
-                {
-                  id: 'wli-1',
-                  kind: 'product',
-                  productId: OFFER_SANIA.product.id,
-                  keyword: null,
-                  keywordNormalized: null,
-                  product: OFFER_SANIA.product,
-                  matchCount: 1,
-                  matchExamples: [],
-                  createdAt: '2026-12-01T00:00:00.000Z',
-                },
-              ],
-            },
-          ],
-        })
+        return jsonResponse(
+          makeAccountWatchlistsPayload([
+            makeAccountProductItem({
+              productState: {
+                exists: true,
+                status: 'current',
+                product: OFFER_SANIA.product,
+                currentOfferCount: 1,
+                currentOffers: [OFFER_SANIA],
+              },
+            }),
+          ])
+        )
       }
       if (url.includes('/account/lists')) {
         return jsonResponse({ lists: [] })
@@ -1346,7 +1403,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    await renderCatalogRoute('/', {
+    const render = await renderCatalogRoute('/', {
+      regionId: FIXTURE_REGION_JKT_ID,
       seedQueryClient: (qc) => {
         qc.setQueryData(accountMeQueryKey, {
           user_id: '01930000-0000-7000-8000-000000000099',
@@ -1367,16 +1425,494 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(watchSection).not.toHaveTextContent('Ultra Milk Susu UHT Full Cream')
     expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    // Signed-in preview derives from the hydrated /account/watchlists payload:
+    // no public offers fan-out and private watches never hit /api/v1/offers.
+    const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input))
+    expect(requestedUrls.some((url) => url.includes('/api/v1/offers'))).toBe(false)
+    expect(requestedUrls.some((url) => url.includes('/account/watchlists'))).toBe(true)
+
+    // Home shares the account watchlists cache entry with WatchlistPage when
+    // the region matches and no active date is set.
     expect(
-      fetchMock.mock.calls.some(([input]) => {
-        const url = String(input)
-        return (
-          url.includes('/api/v1/offers') &&
-          url.includes(`productId=${OFFER_SANIA.product.id}`) &&
-          url.includes('limit=4')
-        )
+      render.queryClient.getQueryData(
+        accountWatchlistsQueryKey({ regionId: FIXTURE_REGION_JKT_ID })
+      )
+    ).toBeDefined()
+  })
+
+  it('derives signed-in Favorit preview from hydrated watchlist limits with region/date scope (#1165 A1)', async () => {
+    const twoOfferFixture = getCatalogFixture('two-region')
+    const baseHome = twoOfferFixture.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+      campaigns: [],
+    }
+
+    const productOffers = Array.from({ length: 5 }, (_, index) =>
+      makeOffer({
+        offerId: makeWatchOfferId(2100 + index),
+        productId: OFFER_SANIA.product.id,
+        product: {
+          ...OFFER_SANIA.product,
+          name: index === 0 ? OFFER_SANIA.product.name : `Produk Favorit ${index + 1}`,
+          brand: index === 0 ? OFFER_SANIA.product.brand : null,
+        },
       })
-    ).toBe(true)
+    )
+    const keywordExamples = [
+      productOffers[0],
+      makeOffer({
+        offerId: makeWatchOfferId(2201),
+        productId: makeWatchOfferId(2301),
+        product: {
+          ...OFFER_SANIA.product,
+          id: makeWatchOfferId(2301),
+          name: 'Produk Kata Kunci A',
+          brand: null,
+        },
+      }),
+      makeOffer({
+        offerId: makeWatchOfferId(2202),
+        productId: makeWatchOfferId(2302),
+        product: {
+          ...OFFER_SANIA.product,
+          id: makeWatchOfferId(2302),
+          name: 'Produk Kata Kunci B',
+          brand: null,
+        },
+      }),
+      makeOffer({
+        offerId: makeWatchOfferId(2203),
+        productId: makeWatchOfferId(2303),
+        product: {
+          ...OFFER_SANIA.product,
+          id: makeWatchOfferId(2303),
+          name: 'Produk Kata Kunci C',
+          brand: null,
+        },
+      }),
+    ]
+
+    const requestedUrls: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      requestedUrls.push(url)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(twoOfferFixture.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({ error: 'signed-in preview must not fan out' }, 500)
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse(
+          makeAccountWatchlistsPayload([
+            makeAccountProductItem({
+              productState: {
+                exists: true,
+                status: 'current',
+                product: OFFER_SANIA.product,
+                currentOfferCount: productOffers.length,
+                currentOffers: productOffers,
+              },
+            }),
+            makeAccountKeywordItem('goreng', keywordExamples, {
+              matchCount: 9,
+            }),
+          ])
+        )
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({ lists: [] })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const render = await renderCatalogRoute('/?date=2026-12-01', {
+      regionId: FIXTURE_REGION_JKT_ID,
+      seedQueryClient: (qc) => {
+        qc.setQueryData(accountMeQueryKey, {
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: 'user@example.com',
+          roles: [],
+        })
+      },
+    })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    await waitFor(() => {
+      expect(within(watchSection).getAllByTestId('offer-tile')).toHaveLength(6)
+    })
+    // Product watch: 5 hydrated currentOffers sliced to 4; keyword watch: 4
+    // examples sliced to 3 (one upgrade of the product offer, two new).
+    expect(within(watchSection).queryByText('Produk Favorit 5')).not.toBeInTheDocument()
+    expect(within(watchSection).getByText('Produk Kata Kunci A')).toBeInTheDocument()
+    expect(within(watchSection).getByText('Produk Kata Kunci B')).toBeInTheDocument()
+    expect(within(watchSection).queryByText('Produk Kata Kunci C')).not.toBeInTheDocument()
+    const tags = within(watchSection).getAllByTestId('offer-watch-keyword')
+    expect(tags).toHaveLength(3)
+    for (const tag of tags) {
+      expect(tag).toHaveTextContent('Favorit: goreng')
+    }
+
+    // No public offers query is issued for signed-in Favorit; the account
+    // watchlists request carries the active region and date.
+    expect(requestedUrls.some((url) => url.includes('/api/v1/offers'))).toBe(false)
+    const watchlistsUrls = requestedUrls.filter((url) => url.includes('/account/watchlists'))
+    const watchlistsUrl = watchlistsUrls.find(
+      (url) => new URL(url, 'http://localhost').searchParams.get('asOf') === '2026-12-01'
+    )
+    expect(watchlistsUrl).toBeDefined()
+    const watchlistsParams = new URL(watchlistsUrl as string, 'http://localhost').searchParams
+    expect(watchlistsParams.get('regionId')).toBe(FIXTURE_REGION_JKT_ID)
+    expect(watchlistsParams.get('asOf')).toBe('2026-12-01')
+    expect(
+      render.queryClient.getQueryData(
+        accountWatchlistsQueryKey({ regionId: FIXTURE_REGION_JKT_ID, asOf: '2026-12-01' })
+      )
+    ).toBeDefined()
+  })
+
+  it('bounds guest Favorit fan-out to 6 remote queries, prioritizes products, and links to Favorit for skipped items (#1165 A1)', async () => {
+    const keywordItems = Array.from({ length: 6 }, (_, index) => ({
+      localId: `kw-${index + 1}`,
+      kind: 'keyword' as const,
+      keyword: `kw-${index + 1}`,
+      keywordNormalized: `kw-${index + 1}`,
+      addedAt: `2026-12-01T00:00:0${index}.000Z`,
+    }))
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        ...keywordItems,
+        {
+          localId: 'prod-watch',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:09.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+      campaigns: [],
+    }
+    const fetchedOffersUrls: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(base.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/api/v1/offers')) {
+        fetchedOffersUrls.push(url)
+        const requestUrl = new URL(url, 'http://localhost')
+        return jsonResponse({
+          ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items:
+            requestUrl.searchParams.get('productId') === OFFER_SANIA.product.id
+              ? [OFFER_SANIA]
+              : [],
+        })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderCatalogRoute('/', { regionId: FIXTURE_REGION_JKT_ID })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(
+      within(watchSection).getByText(/Sebagian favorit belum diperiksa di sini/)
+    ).toBeInTheDocument()
+    const manageLinks = within(watchSection).getAllByRole('link', { name: 'Kelola favorit' })
+    expect(manageLinks.length).toBeGreaterThanOrEqual(1)
+    for (const link of manageLinks) {
+      expect(link).toHaveAttribute('href', '/watchlist')
+    }
+
+    expect(fetchedOffersUrls).toHaveLength(6)
+    const params = fetchedOffersUrls.map((url) => new URL(url, 'http://localhost').searchParams)
+    expect(
+      params.filter((param) => param.get('productId') === OFFER_SANIA.product.id)
+    ).toHaveLength(1)
+    expect(
+      params.filter((param) => param.get('productId') === OFFER_SANIA.product.id)[0]?.get('limit')
+    ).toBe('4')
+    const searchedKeywords = params
+      .filter((param) => param.get('q') !== null)
+      .map((param) => param.get('q'))
+    expect(searchedKeywords).toEqual(['kw-1', 'kw-2', 'kw-3', 'kw-4', 'kw-5'])
+    expect(params.some((param) => param.get('q') === 'kw-6')).toBe(false)
+    for (const param of params.filter((entry) => entry.get('q') !== null)) {
+      expect(param.get('limit')).toBe('3')
+    }
+  })
+
+  it('shows a retryable error strip instead of no-match when a guest Favorit query fails (#1165 A2)', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-error',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+      campaigns: [],
+    }
+    let offersAttempt = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(base.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/api/v1/offers')) {
+        offersAttempt += 1
+        if (offersAttempt === 1) {
+          return jsonResponse({ error: 'internal_error' }, 500)
+        }
+        return jsonResponse({
+          ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items: [OFFER_SANIA],
+        })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderCatalogRoute('/', { regionId: FIXTURE_REGION_JKT_ID })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    const alert = await within(watchSection).findByRole('alert')
+    expect(alert).toHaveTextContent('Server sedang mengalami gangguan')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Coba lagi' }))
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(within(watchSection).queryByRole('alert')).not.toBeInTheDocument()
+    expect(offersAttempt).toBe(2)
+  })
+
+  it('shows an offline Favorit notice without no-match and keeps local matches (#1165 A2)', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'kw-missing',
+          kind: 'keyword',
+          keyword: 'tidak-ada-di-fixture',
+          keywordNormalized: 'tidak-ada-di-fixture',
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText(
+        'Sedang offline — kecocokan promo terbaru belum dapat diperiksa.'
+      )
+    ).toBeInTheDocument()
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(within(watchSection).queryByRole('alert')).not.toBeInTheDocument()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('shows signed-in Favorit loading and retryable error states before watch items are known (#1165 A2)', async () => {
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+      campaigns: [],
+    }
+    let resolveWatchlists!: (response: Response) => void
+    const watchlistsPromise = new Promise<Response>((resolve) => {
+      resolveWatchlists = resolve
+    })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(base.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/account/watchlists')) {
+        return watchlistsPromise
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({ lists: [] })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderCatalogRoute('/', {
+      regionId: FIXTURE_REGION_JKT_ID,
+      seedQueryClient: (qc) => {
+        qc.setQueryData(accountMeQueryKey, {
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: 'user@example.com',
+          roles: [],
+        })
+      },
+    })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    const loading = await within(watchSection).findByRole('status')
+    expect(loading).toHaveAttribute('aria-busy', 'true')
+    expect(loading).toHaveTextContent('Memuat data promo…')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(watchSection).not.toHaveTextContent('Sebagian favorit belum diperiksa di sini')
+
+    await act(async () => {
+      resolveWatchlists(jsonResponse({ error: 'internal_error' }, 500))
+    })
+
+    const alert = await within(watchSection).findByRole('alert')
+    expect(alert).toHaveTextContent('Server sedang mengalami gangguan')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    // Retry refetches the account watchlists query and renders hydrated offers.
+    let retryResolve!: (response: Response) => void
+    const retryPromise = new Promise<Response>((resolve) => {
+      retryResolve = resolve
+    })
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) return jsonResponse(base.meta)
+      if (url.includes('/api/v1/home')) return jsonResponse(homePayload)
+      if (url.includes('/account/watchlists')) return retryPromise
+      if (url.includes('/account/lists')) return jsonResponse({ lists: [] })
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    fireEvent.click(within(alert).getByRole('button', { name: 'Coba lagi' }))
+    await act(async () => {
+      retryResolve(
+        jsonResponse(
+          makeAccountWatchlistsPayload([
+            makeAccountProductItem({
+              productState: {
+                exists: true,
+                status: 'current',
+                product: OFFER_SANIA.product,
+                currentOfferCount: 1,
+                currentOffers: [OFFER_SANIA],
+              },
+            }),
+          ])
+        )
+      )
+    })
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(within(watchSection).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows an offline notice for signed-in Favorit when the account watchlists request fails offline (#1165 A2)', async () => {
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+      campaigns: [],
+    }
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) return jsonResponse(base.meta)
+      if (url.includes('/api/v1/home')) return jsonResponse(homePayload)
+      if (url.includes('/account/watchlists')) throw new TypeError('Failed to fetch')
+      if (url.includes('/account/lists')) return jsonResponse({ lists: [] })
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderCatalogRoute('/', {
+      regionId: FIXTURE_REGION_JKT_ID,
+      seedQueryClient: (qc) => {
+        qc.setQueryData(accountMeQueryKey, {
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: 'user@example.com',
+          roles: [],
+        })
+      },
+    })
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText(
+        'Sedang offline — kecocokan promo terbaru belum dapat diperiksa.'
+      )
+    ).toBeInTheDocument()
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(within(watchSection).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('loads a watched product absent from the featured home arrays via /api/v1/offers and places Favorit first', async () => {

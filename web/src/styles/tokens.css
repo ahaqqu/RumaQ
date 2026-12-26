@@ -40,8 +40,8 @@
   /*
    * A1 “Roast & Ember” theme (owner decision 2026-12-26, #1160/#1161).
    * Explicit semantic tokens layered over the light editorial palette above so
-   * the public app can roll out in waves without re-pointing the light root
-   * tokens still used by pages waiting for waves 2-4 and by /admin*.
+   * all public A1 routes share one palette without re-pointing the light root
+   * tokens still used by /admin*.
    * Values mirror docs/design/a1-roast-ember-home.html.
    */
   --a1-page: #100d0b;
@@ -69,6 +69,7 @@
   --a1-media-berry: radial-gradient(120% 100% at 78% 0%, #fff3f7 0%, #fce7f0 54%, #f4cfdf 100%);
   --a1-tile-gradient: linear-gradient(160deg, #fffaf2 0%, #f2e6d5 100%);
   --a1-berry-cta: linear-gradient(180deg, #d81661 0%, #b90d52 100%);
+  --a1-berry-cta-pressed: linear-gradient(180deg, #b90d52 0%, #8f083f 100%);
   --a1-berry-active: linear-gradient(180deg, #d81661 0%, #b10c4e 100%);
   --a1-gold-button: linear-gradient(160deg, #ffc43d 0%, #f5a617 100%);
   --a1-gold-pill: linear-gradient(180deg, #ffc53f 0%, #f5a617 100%);

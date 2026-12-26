@@ -1,9 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '../../lib/cn'
-
-const LIGHT_PAGER_BUTTON_CLASS =
-  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45'
 
 const A1_PAGER_BUTTON_CLASS =
   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-a1-gold-line-strong bg-a1-espresso px-3 text-xs font-bold text-gold shadow-[var(--a1-shadow-add)] transition-colors hover:border-gold hover:text-a1-gold-hi disabled:cursor-not-allowed disabled:opacity-45'
@@ -37,11 +33,6 @@ export interface BrochurePagerProps {
   /** Root test id; the prev/next buttons get `${testId}-prev` and `${testId}-next`. */
   testId?: string
   className?: string
-  /**
-   * `light` (default) keeps still-light tabs readable; `a1` renders the
-   * espresso/gold controls on dark A1 canvases and viewer chrome (#1163).
-   */
-  tone?: 'light' | 'a1'
 }
 
 /**
@@ -56,13 +47,11 @@ export function BrochurePager({
   showPageOf = false,
   testId,
   className,
-  tone = 'light',
 }: BrochurePagerProps) {
   const { t } = useTranslation()
   const safeIndex = clampPageIndex(activePageNo, totalPages)
   const prevPageNo = steppedPageNo(activePageNo, totalPages, -1)
   const nextPageNo = steppedPageNo(activePageNo, totalPages, 1)
-  const buttonClass = tone === 'a1' ? A1_PAGER_BUTTON_CLASS : LIGHT_PAGER_BUTTON_CLASS
 
   return (
     <div
@@ -81,19 +70,14 @@ export function BrochurePager({
           }
         }}
         aria-label={t('common.previous')}
-        className={buttonClass}
+        className={A1_PAGER_BUTTON_CLASS}
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">{t('common.previous')}</span>
       </button>
 
       {showPageOf ? (
-        <span
-          className={cn(
-            'px-2 text-xs font-bold tabular-nums',
-            tone === 'a1' ? 'text-a1-cream' : 'text-ink'
-          )}
-        >
+        <span className="px-2 text-xs font-bold tabular-nums text-a1-cream">
           {t('common.pageOf', { page: safeIndex + 1, total: totalPages })}
         </span>
       ) : null}
@@ -108,7 +92,7 @@ export function BrochurePager({
           }
         }}
         aria-label={t('common.next')}
-        className={buttonClass}
+        className={A1_PAGER_BUTTON_CLASS}
       >
         <span className="hidden sm:inline">{t('common.next')}</span>
         <ChevronRight className="h-4 w-4" aria-hidden="true" />

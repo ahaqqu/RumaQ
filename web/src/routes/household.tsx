@@ -90,7 +90,7 @@ export function HouseholdLayout() {
         <Link
           to="/profile"
           hash="household-modules"
-          className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+          className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-white"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
           <span>{t('household.disabledGuardCta')}</span>
@@ -122,7 +122,7 @@ export function HouseholdLayout() {
             <Link
               key={mod.moduleKey}
               to={info.href}
-              className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-berry-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-white"
             >
               <span>{t(info.titleKey)}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

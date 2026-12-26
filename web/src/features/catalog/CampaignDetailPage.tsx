@@ -200,7 +200,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/campaigns"
-              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
+              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-white"
             >
               {copy.backToCampaigns}
             </Link>
@@ -381,10 +381,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           aria-controls={itemsPanelId}
           onClick={() => updateViewSearch({ view: 'items', page: activePageNo })}
           className={cn(
-            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors',
+            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
             activeTab === 'items'
-              ? 'a1-berry-cta border border-a1-wash-on-dark-strong bg-berry text-white'
-              : 'text-a1-cream-2 hover:bg-a1-wash-on-dark hover:text-a1-cream'
+              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+              : 'text-a1-cream-2 transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
           )}
         >
           {tabItemsLabel}
@@ -397,10 +397,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           aria-controls={brochurePanelId}
           onClick={() => updateViewSearch({ view: 'brochure', page: activePageNo })}
           className={cn(
-            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors',
+            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
             activeTab === 'brochure'
-              ? 'a1-berry-cta border border-a1-wash-on-dark-strong bg-berry text-white'
-              : 'text-a1-cream-2 hover:bg-a1-wash-on-dark hover:text-a1-cream'
+              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+              : 'text-a1-cream-2 transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
           )}
         >
           {t('campaigns.tabBrochure', { pages: brochureTabPageCount })}
@@ -429,7 +429,6 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                 }
                 ariaLabel={t('campaigns.itemsPagerLabel')}
                 testId="campaign-items-pager"
-                tone="a1"
               />
             ) : null}
           </div>

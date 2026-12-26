@@ -36,8 +36,8 @@ export interface InputBarProps {
  * Shared 52px A1 search pill with a 44px submit button and a 44px clear hit
  * area (review 2026-12-24 M5; #1038, restyled in #1161). The gold-edged
  * #2B2421 surface is used by Home search, Promos search, the Favorit keyword
- * field, and the Shopping own-item field; it reads on both espresso and
- * still-light pages. The input
+ * field, and the Shopping own-item field; it reads on both the espresso A1
+ * canvas and porcelain `.a1-panel` surfaces. The input
  * keeps `.search-field` so the dark surface gets the gold focus-visible ring
  * (#1059), and the form itself rings gold on focus-within.
  */

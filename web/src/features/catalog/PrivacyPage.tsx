@@ -56,7 +56,7 @@ export function PrivacyPage() {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/profile"
-              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+              className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-white"
             >
               {copy.privacyOpenProfile}
             </Link>
