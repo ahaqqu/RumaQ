@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, Calendar, ChevronRight } from 'lucide-react'
+import { BookOpen, Calendar } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -9,7 +9,6 @@ import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { demoBrochureCover } from '../../lib/demo-brochures'
 import { daysLeftUntil, formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
-import { getCatalogCopy } from './catalog-copy'
 
 export interface CampaignCardProps {
   campaign: PublicCampaignSummaryDto
@@ -29,26 +28,23 @@ const STATUS_ENDED_CLASS = 'bg-surface-2 text-ink-2'
 const TITLE_CLASS = 'text-ink group-hover:text-gold-ink'
 const META_CLASS = 'font-semibold text-gold-ink'
 const META_ICON_CLASS = 'text-gold-ink'
-const DIVIDER_CLASS = 'border-a1-gold-line-mid'
 const ITEM_COUNT_CLASS =
   'border border-a1-gold-line-mid bg-gold-soft text-gold-ink shadow-[var(--a1-shadow-gold-pill)]'
 const PAGE_COUNT_CLASS =
   'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums'
-const DETAIL_CLASS =
-  'a1-secondary-cta min-h-[44px] rounded-xl px-3 font-extrabold text-a1-cream group-hover:border-gold group-hover:bg-a1-espresso-2'
 
 /**
  * Shared full-width brochure card used by Home "Brosur Aktif" and /campaigns.
- * One anatomy on both surfaces: cover, status pill, title, validity window and
- * left-aligned metric chips (verified offer count, page count, expiry) under
- * the title in the right text column; the footer holds the store badge left
- * and the detail CTA right. The A1 tone frames the cover and detail CTA in
- * espresso + gold over the porcelain card (#1161).
+ * One anatomy on both surfaces: the whole card is the single link; the store
+ * badge and optional status pill sit in a compact top row above the title in
+ * the right text column, followed by the title, validity window and
+ * left-aligned metric chips (verified offer count, page count, expiry). No
+ * redundant detail CTA/footer (owner refinement 2026-12-27). The A1 tone
+ * frames the cover in espresso + gold over the porcelain card (#1161).
  */
 export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
-  const copy = getCatalogCopy(locale)
   const coverUrl = demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url ?? null
   const daysLeft = campaign.validUntilInclusive
     ? daysLeftUntil(campaign.validUntilInclusive, asOf)
@@ -92,7 +88,7 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
     <Link
       to="/campaigns/$campaignId"
       params={{ campaignId: campaign.campaignId }}
-      className={cn('group flex flex-col justify-between rounded-2xl p-4', CARD_CLASS)}
+      className={cn('group flex flex-col rounded-2xl p-4', CARD_CLASS)}
     >
       <div className="flex items-start gap-4">
         <div
@@ -125,9 +121,15 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
 
         <div className="min-w-0 flex-1">
           <div className="space-y-1.5">
-            {statusPill ? (
-              <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreBadge
+                retailerSlug={campaign.retailerSlug}
+                retailerName={campaign.retailerName}
+                label={campaign.retailerName}
+                tone="a1"
+              />
+              {statusPill}
+            </div>
             <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', TITLE_CLASS)}>
               {campaign.title}
             </h3>
@@ -163,21 +165,6 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
               />
             ) : null}
           </div>
-        </div>
-      </div>
-
-      <div className={cn('mt-4 border-t pt-3 text-xs', DIVIDER_CLASS)}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <StoreBadge
-            retailerSlug={campaign.retailerSlug}
-            retailerName={campaign.retailerName}
-            label={campaign.retailerName}
-            tone="a1"
-          />
-          <span className={cn('ml-auto inline-flex items-center gap-1 font-bold', DETAIL_CLASS)}>
-            <span>{copy.campaignsViewDetail}</span>
-            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </span>
         </div>
       </div>
     </Link>

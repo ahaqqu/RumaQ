@@ -5,7 +5,7 @@ import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers
 test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163)', () => {
   for (const width of [320, 390] as const) {
     for (const locale of ['id', 'en'] as const) {
-      test(`Home A1 brochure card puts item/page/expiry under the title left-aligned and frames cover/detail in espresso+gold at ${width}px (${locale}) (#1161)`, async ({
+      test(`Home A1 brochure card puts item/page/expiry under the title left-aligned and frames cover in espresso+gold at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 })
@@ -55,23 +55,23 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
           const titleBlock = rightColumn?.firstElementChild ?? null
           const title = titleBlock?.querySelector('h3') ?? null
           const meta = titleBlock?.querySelector('p') ?? null
+          const store =
+            spans.find((span) => {
+              const cls = span.getAttribute('class') ?? ''
+              return (
+                cls.includes('rounded-full') &&
+                cls.includes('bg-surface-2') &&
+                cls.includes('border-a1-gold-line-mid')
+              )
+            }) ?? null
+          const storeRow = store?.parentElement ?? null
           const cover = rightColumn?.parentElement?.firstElementChild ?? null
           const coverImg = cover?.querySelector('img') ?? null
-          const footer = el.lastElementChild ?? null
-          const footerRow = footer?.firstElementChild ?? null
-          const store =
-            Array.from(footer?.querySelectorAll('span') ?? []).find((span) =>
-              (span.getAttribute('class') ?? '').includes('rounded-full')
-            ) ?? null
-          const detail =
-            spans.find(
-              (span) => (span.textContent ?? '').trim() === detailText && span.querySelector('svg')
-            ) ?? null
           const coverStyle = cover ? getComputedStyle(cover) : null
           const coverImgStyle = coverImg ? getComputedStyle(coverImg) : null
-          const detailStyle = detail ? getComputedStyle(detail) : null
           return {
             card: toRect(el),
+            cardTag: el.tagName,
             cover: toRect(cover),
             coverImg: toRect(coverImg),
             coverBg: coverStyle?.backgroundColor ?? null,
@@ -81,6 +81,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
             title: toRect(title),
             meta: toRect(meta),
             rightColumn: toRect(rightColumn),
+            titleBlock: toRect(titleBlock),
             row: toRect(row),
             rowClass: row?.getAttribute('class') ?? null,
             rowJustify: row ? getComputedStyle(row).justifyContent : null,
@@ -96,14 +97,14 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
                   return text
                 })
               : [],
-            footer: toRect(footer),
-            footerRow: toRect(footerRow),
             store: toRect(store),
-            detail: toRect(detail),
-            detailBg: detailStyle?.backgroundColor ?? null,
-            detailColor: detailStyle?.color ?? null,
-            detailBorderColor: detailStyle?.borderTopColor ?? null,
-            detailMinHeight: detailStyle?.minHeight ?? null,
+            storeRow: toRect(storeRow),
+            storeRowClass: storeRow?.getAttribute('class') ?? null,
+            storeClass: store?.getAttribute('class') ?? null,
+            hasDetailText: (el.textContent ?? '').includes(detailText),
+            detailCtaCount: el.querySelectorAll('.a1-secondary-cta').length,
+            footerDividerCount: el.querySelectorAll('.border-t').length,
+            lastChildClass: el.lastElementChild?.getAttribute('class') ?? null,
             nestedLinks: el.querySelectorAll('a').length,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
@@ -118,7 +119,8 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(geometry.title, 'brochure title missing').not.toBeNull()
         expect(geometry.meta, 'brochure validity line missing').not.toBeNull()
         expect(geometry.cover, 'brochure cover tile missing').not.toBeNull()
-        expect(geometry.detail, 'brochure detail CTA missing').not.toBeNull()
+        expect(geometry.store, 'brochure store badge missing').not.toBeNull()
+        expect(geometry.storeRow, 'brochure store top row missing').not.toBeNull()
         if (
           !geometry.card ||
           !geometry.row ||
@@ -128,16 +130,16 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
           !geometry.title ||
           !geometry.meta ||
           !geometry.rightColumn ||
+          !geometry.titleBlock ||
           !geometry.cover ||
           !geometry.coverImg ||
-          !geometry.footer ||
-          !geometry.footerRow ||
           !geometry.store ||
-          !geometry.detail
+          !geometry.storeRow
         ) {
           return
         }
 
+        expect(geometry.cardTag).toBe('A')
         expect(geometry.nestedLinks).toBe(0)
         expect(geometry.order).toEqual(['item', 'page', 'expiry'])
         // Metrics sit left-aligned in the right text column directly under the
@@ -171,31 +173,44 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(geometry.coverImg.width).toBeLessThan(geometry.cover.width)
         expect(geometry.coverImg.height).toBeLessThan(geometry.cover.height)
 
-        // Richer A1 treatment: gold-strong card/cover border, espresso cover
-        // frame, espresso/gold-hairline secondary detail pill with cream
-        // content/chevron and a 44px target (owner decision 2026-12-27).
+        // Richer A1 treatment: gold-strong card/cover border and espresso
+        // cover frame (owner decision 2026-12-27).
         expect(geometry.coverBg).toBe('rgb(33, 28, 25)')
         expect(geometry.coverBorderColor).toContain('245, 166, 23')
         expect(geometry.coverBorderWidth).toBe('2px')
         expect(geometry.coverImgRadius).toBe('8px')
-        expect(geometry.detailBg).toBe('rgb(33, 28, 25)')
-        expect(geometry.detailColor).toBe('rgb(255, 249, 242)')
-        expect(geometry.detailBorderColor).toContain('245, 166, 23')
-        expect(geometry.detailMinHeight).toBe('44px')
-        expect(geometry.detail.height).toBeGreaterThanOrEqual(44)
 
-        // Footer holds the store badge left and detail CTA right, below metrics.
-        expect(geometry.footer.top).toBeGreaterThanOrEqual(geometry.row.bottom)
-        expect(Math.abs(geometry.store.left - geometry.footerRow.left)).toBeLessThanOrEqual(1)
-        expect(Math.abs(geometry.detail.right - geometry.footerRow.right)).toBeLessThanOrEqual(1)
-        // Same row at wider widths; at 320px the 44px detail pill may wrap to
-        // its own right-aligned row while the store badge stays left.
-        expect(
-          geometry.store.right <= geometry.detail.left ||
-            geometry.store.bottom <= geometry.detail.top
-        ).toBe(true)
-        expect(intersects(geometry.store, geometry.detail)).toBe(false)
-        expect(geometry.detail.right).toBeLessThanOrEqual(geometry.card.right)
+        // Store badge moved to the top row of the right text/meta column above
+        // the title, aligned with the cover top (owner refinement 2026-12-27).
+        expect(geometry.storeRowClass).toContain('flex')
+        expect(geometry.storeRowClass).toContain('flex-wrap')
+        expect(geometry.storeRowClass).toContain('items-center')
+        expect(geometry.storeRowClass).toContain('gap-2')
+        expect(geometry.storeClass).toContain('rounded-full')
+        expect(geometry.storeClass).toContain('bg-surface-2')
+        expect(geometry.storeClass).toContain('border-a1-gold-line-mid')
+        expect(geometry.store.left).toBeGreaterThanOrEqual(geometry.rightColumn.left - 1)
+        expect(geometry.store.right).toBeLessThanOrEqual(geometry.rightColumn.right + 1)
+        expect(geometry.store.top).toBeGreaterThanOrEqual(geometry.rightColumn.top - 1)
+        expect(geometry.storeRow.top).toBeGreaterThanOrEqual(geometry.rightColumn.top - 1)
+        expect(Math.abs(geometry.storeRow.top - geometry.cover.top)).toBeLessThanOrEqual(1)
+        expect(Math.abs(geometry.store.top - geometry.cover.top)).toBeLessThanOrEqual(1)
+        expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.title.top)
+        expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.meta.top)
+        expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.row.top)
+        expect(intersects(geometry.store, geometry.cover)).toBe(false)
+        expect(intersects(geometry.store, geometry.title)).toBe(false)
+        expect(intersects(geometry.store, geometry.meta)).toBe(false)
+        expect(intersects(geometry.store, geometry.row)).toBe(false)
+        expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.card.bottom)
+
+        // No redundant detail CTA/footer: the entire card is the single link.
+        expect(geometry.hasDetailText).toBe(false)
+        expect(geometry.detailCtaCount).toBe(0)
+        expect(geometry.footerDividerCount).toBe(0)
+        expect(geometry.lastChildClass).not.toContain('border-t')
+        expect(geometry.card.width).toBeGreaterThanOrEqual(44)
+        expect(geometry.card.height).toBeGreaterThanOrEqual(44)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

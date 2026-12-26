@@ -255,14 +255,19 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(card).not.toHaveClass('rounded-[20px]')
     expect(card).not.toHaveClass('opacity-70')
     expect(card.tagName).toBe('A')
-    // One link per card: the detail CTA is a styled span inside that link.
+    // One link per card: the whole card is the link, with no nested links,
+    // redundant detail CTA or footer divider (owner refinement 2026-12-27).
     expect(card.querySelectorAll('a')).toHaveLength(0)
+    expect(card.querySelector('.a1-secondary-cta')).toBeNull()
+    expect(card.querySelector('svg.lucide-chevron-right')).toBeNull()
     const title = within(card).getByText('Katalog Mingguan Superindo')
     expect(title).toHaveClass('text-ink', 'group-hover:text-gold-ink')
     // Home "Brosur Aktif" already names the section, so the a1 card omits the
-    // current "Aktif" pill and its wrapper; the title starts at the top (#1161).
+    // current "Aktif" pill; the store badge leads the top row of the right
+    // text column above the title (#1161, owner refinement 2026-12-27).
     expect(within(card).queryByText('Aktif')).not.toBeInTheDocument()
-    expect(title.parentElement?.firstElementChild).toBe(title)
+    const storeBadge = within(card).getByText('Superindo').parentElement as HTMLElement
+    const topRow = storeBadge.parentElement as HTMLElement
 
     // Espresso-framed cover tile with a gold border/ring and inset cover image.
     const cover = title.closest('div.flex.items-start.gap-4')?.firstElementChild as HTMLElement
@@ -303,6 +308,18 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(rightColumn).toHaveClass('min-w-0', 'flex-1')
     expect(titleBlock).toContainElement(title)
     expect(titleBlock).toContainElement(validityLine)
+    expect(topRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-2')
+    expect(topRow).toBe(titleBlock.firstElementChild)
+    expect(topRow).toContainElement(storeBadge)
+    expect(topRow.children).toHaveLength(1)
+    expect(rightColumn).toContainElement(topRow)
+    expect(storeBadge).toHaveClass(
+      'rounded-full',
+      'border-a1-gold-line-mid',
+      'bg-surface-2',
+      'text-ink-2'
+    )
+    expect(topRow.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(metrics).toHaveClass('mt-2', 'flex', 'flex-wrap', 'items-center')
     expect(metrics).not.toHaveClass('justify-end')
     expect(rightColumn).toContainElement(metrics)
@@ -327,31 +344,11 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(expiry.querySelector('svg.lucide-clock')).toHaveClass('text-gold-ink')
     expect(expiry.parentElement).toBe(metrics)
 
-    // Footer: store badge left, 44px espresso/gold-hairline secondary detail
-    // CTA with cream content right (owner decision 2026-12-27).
-    const footer = card.lastElementChild as HTMLElement
-    expect(footer).toHaveClass('mt-4', 'border-t', 'border-a1-gold-line-mid', 'pt-3')
-    expect(within(footer).getByText('Superindo').parentElement).toHaveClass(
-      'border-a1-gold-line-mid',
-      'bg-surface-2',
-      'text-ink-2'
-    )
-    const detail = within(card).getByText('Lihat detail & brosur').parentElement as HTMLElement
-    expect(detail).toHaveClass(
-      'a1-secondary-cta',
-      'ml-auto',
-      'inline-flex',
-      'min-h-[44px]',
-      'items-center',
-      'gap-1',
-      'rounded-xl',
-      'px-3',
-      'font-extrabold',
-      'text-a1-cream'
-    )
-    expect(detail).not.toHaveClass('bg-a1-espresso')
-    expect(detail).not.toHaveClass('text-gold')
-    expect(detail.querySelector('svg.lucide-chevron-right')).not.toBeNull()
+    // No footer/detail row: the card ends with the top content row rather than
+    // a bordered footer, and there is no redundant detail CTA.
+    expect(card.querySelector('.border-t')).toBeNull()
+    expect(card.lastElementChild).not.toHaveClass('border-t')
+    expect(within(card).queryByText('Lihat detail & brosur')).not.toBeInTheDocument()
   })
 
   it('keeps non-current status pills on Home A1 brochure cards', async () => {
@@ -373,8 +370,19 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     }
 
     expect(within(active).queryByText('Aktif')).not.toBeInTheDocument()
+    const activeStore = within(active).getByText('Superindo').parentElement as HTMLElement
+    expect(activeStore.parentElement?.children).toHaveLength(1)
     expect(within(upcoming).getByText(/Akan datang/)).toHaveClass('bg-gold-soft', 'text-gold-ink')
+    const upcomingStore = within(upcoming).getByText('Superindo').parentElement as HTMLElement
+    const upcomingTopRow = upcomingStore.parentElement as HTMLElement
+    expect(upcomingTopRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-2')
+    expect(upcomingTopRow).toContainElement(within(upcoming).getByText(/Akan datang/))
+    expect(upcomingTopRow.children).toHaveLength(2)
     expect(within(ended).getByText('Berakhir')).toHaveClass('bg-surface-2', 'text-ink-2')
+    const endedStore = within(ended).getByText('Superindo').parentElement as HTMLElement
+    const endedTopRow = endedStore.parentElement as HTMLElement
+    expect(endedTopRow).toContainElement(within(ended).getByText('Berakhir'))
+    expect(endedTopRow.children).toHaveLength(2)
   })
 
   it('renders /campaigns in a single column with one active brochure and 2-up only when two are active', async () => {
@@ -388,9 +396,9 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(singleCards).toHaveLength(1)
     const a1Card = singleCards[0] as HTMLElement
     // /campaigns now uses the A1 porcelain brochure card like Home (#1163):
-    // gold hairline, espresso-framed cover and gold detail pill. The section
-    // heading already names the current status, so the A1 card omits the pill
-    // and keeps left-aligned item count → page count → expiry chips.
+    // gold hairline, espresso-framed cover and store badge in the top row. The
+    // section heading already names the current status, so the A1 card omits
+    // the pill and keeps left-aligned item count → page count → expiry chips.
     expect(a1Card).toHaveClass('a1-brochure', 'border-a1-gold-line-strong', 'text-ink')
     expect(a1Card).not.toHaveClass('bg-surface')
     expect(within(a1Card).queryByText('Aktif')).not.toBeInTheDocument()
@@ -413,10 +421,23 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       'font-bold',
       'text-gold-ink'
     )
-    const a1Detail = within(a1Card).getByText('Lihat detail & brosur').parentElement
-    expect(a1Detail).toHaveClass('a1-secondary-cta', 'min-h-[44px]', 'text-a1-cream')
-    expect(a1Detail).not.toHaveClass('bg-a1-espresso')
-    expect(a1Detail).not.toHaveClass('text-gold')
+    expect(within(a1Card).queryByText('Lihat detail & brosur')).not.toBeInTheDocument()
+    expect(a1Card.querySelector('.a1-secondary-cta')).toBeNull()
+    expect(a1Card.querySelector('svg.lucide-chevron-right')).toBeNull()
+    expect(a1Card.querySelector('.border-t')).toBeNull()
+    const a1Title = within(a1Card).getByText('Katalog Mingguan Superindo')
+    const a1Store = within(a1Card).getByText('Superindo').parentElement as HTMLElement
+    const a1TopRow = a1Store.parentElement as HTMLElement
+    expect(a1Store).toHaveClass(
+      'rounded-full',
+      'border-a1-gold-line-mid',
+      'bg-surface-2',
+      'text-ink-2'
+    )
+    expect(a1TopRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-2')
+    expect(
+      a1TopRow.compareDocumentPosition(a1Title) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     single.unmount()
 
     await renderCatalogRoute('/campaigns?fixture=two-region')
