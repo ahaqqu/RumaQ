@@ -96,8 +96,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
 
-  // The router merges the validated search over the raw search, so a
-  // non-string bbox (e.g. `?bbox=123`) can still arrive; ignore it.
+  // The route validator returns bbox explicitly, so the router merge
+  // overwrites a rejected raw value with undefined; this guard is defense in
+  // depth for direct component callers.
   const bbox = typeof search.bbox === 'string' ? search.bbox : undefined
   const activeTab: 'items' | 'brochure' = search.view === 'brochure' ? 'brochure' : 'items'
   const activePageNo = search.page && search.page >= 1 ? search.page : 1

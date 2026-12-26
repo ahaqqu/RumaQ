@@ -81,9 +81,9 @@ export function PromosPage({ search }: PromosPageProps) {
 
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
-  // Normalise the router search once. The router merges the validated search
-  // over the raw search, so a non-string value (e.g. `?q=365` or `?date=123`)
-  // can arrive even though the route validator rejects it; read it safely.
+  // Normalise the router search once. The route validator returns every key
+  // explicitly (undefined included), so the router merge overwrites rejected
+  // raw values; these guards are defense in depth for direct component callers.
   const q = readQuery(search.q)
   const date = readOptionalString(search.date)
   const region = readOptionalString(search.region)

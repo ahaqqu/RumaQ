@@ -116,8 +116,9 @@ export function HomePage({ search = {} }: HomePageProps) {
   const isClient = useIsClient()
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
-  // The router merges the validated search over the raw search, so a
-  // non-string date (e.g. `/?date=123`) can still arrive; ignore it.
+  // The route validator returns date explicitly, so the router merge
+  // overwrites a rejected raw value with undefined; this guard is defense in
+  // depth for direct component callers.
   const activeDate = typeof search.date === 'string' ? search.date : undefined
 
   const selectDate = (date?: string) => {

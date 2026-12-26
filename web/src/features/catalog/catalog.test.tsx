@@ -2483,6 +2483,40 @@ describe('numeric and non-string search params (#1080)', () => {
     unmount()
   })
 
+  it('seeds the search bar from a numeric q and keeps the route merge contract', async () => {
+    const { router } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
+
+    expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus filter 365' })).toBeInTheDocument()
+    const input = (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
+    expect(input.value).toBe('365')
+    expect(screen.getByRole('button', { name: 'Hapus pencarian' })).toBeInTheDocument()
+
+    const merged = router.state.matches.at(-1)?.search as Record<string, unknown>
+    expect(merged.q).toBe('365')
+    expect(merged.date).toBeUndefined()
+    expect(merged.sort).toBeUndefined()
+  })
+
+  it('preserves numeric region and store params when submitting from the search bar', async () => {
+    const { history, router } = await renderCatalogRoute(
+      '/promos?fixture=one&region=123&store=456&q=365'
+    )
+    const input = (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
+    expect(input.value).toBe('365')
+
+    fireEvent.change(input, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.q).toBe('susu')
+      expect(search.region).toBe('123')
+      expect(search.store).toBe('456')
+    })
+    expect(history.location.search).not.toContain('undefined')
+  })
+
   it('renders a no-result panel for a numeric-only miss like /promos?q=999999', async () => {
     await renderCatalogRoute('/promos?fixture=one&q=999999')
     expect(await screen.findByText(/Tidak ada promo cocok untuk "999999"/)).toBeInTheDocument()
@@ -2493,6 +2527,9 @@ describe('numeric and non-string search params (#1080)', () => {
     const garbage = await renderCatalogRoute('/promos?fixture=one&date=123&sort=123')
     expect(await screen.findByText('Sania')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Hapus filter/ })).not.toBeInTheDocument()
+    const merged = garbage.router.state.matches.at(-1)?.search as Record<string, unknown>
+    expect(merged.date).toBeUndefined()
+    expect(merged.sort).toBeUndefined()
     garbage.unmount()
 
     await renderCatalogRoute('/promos?fixture=one&q=%20%20')

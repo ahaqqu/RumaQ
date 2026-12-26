@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PromosPage, type PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
+import { asOptionalSearchString } from '../lib/search-params'
 
 const VALID_SORTS: readonly OfferSort[] = [
   'ending_soon',
@@ -10,33 +11,13 @@ const VALID_SORTS: readonly OfferSort[] = [
   'relevance',
 ]
 
-/**
- * Reads an optional string search param. The router's default search parser
- * turns bare numeric params (`?q=365`) into numbers, so finite numbers are
- * stringified here rather than dropped — the router merges the validated
- * object over the raw search, so a dropped value would still leak through.
- */
-function asOptionalString(value: unknown): string | undefined {
-  const text =
-    typeof value === 'string'
-      ? value
-      : typeof value === 'number' && Number.isFinite(value)
-        ? String(value)
-        : undefined
-  if (text === undefined) {
-    return undefined
-  }
-  const trimmed = text.trim()
-  return trimmed.length > 0 ? trimmed : undefined
-}
-
 export function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
-  const q = asOptionalString(raw.q)
-  const region = asOptionalString(raw.region)
-  const store = asOptionalString(raw.store)
-  const rawDate = asOptionalString(raw.date)
+  const q = asOptionalSearchString(raw.q)
+  const region = asOptionalSearchString(raw.region)
+  const store = asOptionalSearchString(raw.store)
+  const rawDate = asOptionalSearchString(raw.date)
   const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
-  const rawSort = asOptionalString(raw.sort)
+  const rawSort = asOptionalSearchString(raw.sort)
   const parsedSort =
     rawSort && (VALID_SORTS as readonly string[]).includes(rawSort)
       ? (rawSort as OfferSort)
