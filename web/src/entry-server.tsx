@@ -54,9 +54,22 @@ function normalizeAssetHref(file: string): string {
   return `/${trimmed}`
 }
 
-function withEnglishLangParam(href: string): string {
-  const separator = href.includes('?') ? '&' : '?'
-  return `${href}${separator}lang=en`
+/**
+ * Adds `lang=en` to a canonical URL while preserving existing query params
+ * and any fragment, and normalising a trailing `?`. Current callers pass plain
+ * paths, but canonical hrefs are also built from `publicOrigin`; keeping the
+ * helper URL-safe avoids malformed alternates if that ever carries a query
+ * or fragment.
+ */
+export function withEnglishLangParam(href: string): string {
+  const hashIndex = href.indexOf('#')
+  const beforeHash = hashIndex === -1 ? href : href.slice(0, hashIndex)
+  const fragment = hashIndex === -1 ? '' : href.slice(hashIndex)
+  const queryIndex = beforeHash.indexOf('?')
+  const path = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex)
+  const params = new URLSearchParams(queryIndex === -1 ? '' : beforeHash.slice(queryIndex + 1))
+  params.set('lang', 'en')
+  return `${path}?${params.toString()}${fragment}`
 }
 
 export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRenderOutput> {

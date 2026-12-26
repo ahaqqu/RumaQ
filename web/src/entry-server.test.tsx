@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { dehydrate } from '@tanstack/react-query'
-import { renderPublicPage } from './entry-server'
+import { renderPublicPage, withEnglishLangParam } from './entry-server'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from './fixtures'
 import { PRERENDER_LOCALES, PRERENDER_ROUTES, prerenderHead } from './lib/prerender'
 import { createWebQueryClient, publicHomeQueryKey } from './lib/public-queries'
@@ -57,6 +57,22 @@ function expectLogoPreloadInHeadOnly(doc: Document): void {
   expect(doc.querySelectorAll('#root link[rel="preload"]')).toHaveLength(0)
   expect(doc.body.querySelectorAll('link[rel="preload"]')).toHaveLength(0)
 }
+
+describe('withEnglishLangParam', () => {
+  it('adds lang=en while handling existing queries, trailing ?, and fragments', () => {
+    expect(withEnglishLangParam('/promos')).toBe('/promos?lang=en')
+    expect(withEnglishLangParam('/promos?sort=price')).toBe('/promos?sort=price&lang=en')
+    expect(withEnglishLangParam('/promos?')).toBe('/promos?lang=en')
+    expect(withEnglishLangParam('/promos#section')).toBe('/promos?lang=en#section')
+    expect(withEnglishLangParam('/promos?sort=price#section')).toBe(
+      '/promos?sort=price&lang=en#section'
+    )
+    expect(withEnglishLangParam('/promos?lang=id&sort=price')).toBe('/promos?lang=en&sort=price')
+    expect(withEnglishLangParam('https://rumaq.example/promos?')).toBe(
+      'https://rumaq.example/promos?lang=en'
+    )
+  })
+})
 
 describe('renderPublicPage SSR', () => {
   it('renders dehydrated home state and escapes head + state JSON', async () => {

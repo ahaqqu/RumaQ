@@ -66,6 +66,7 @@ export type RenderPublicPageFn = (input: PublicSsrInput) => Promise<PublicSsrOut
 export interface WebRendererBundle {
   manifest: Record<string, { file: string; css?: string[]; isEntry?: boolean }>
   manifestHash: string
+  ssrBundleHash: string
   renderPublicPage: RenderPublicPageFn
 }
 
@@ -92,6 +93,10 @@ export async function loadWebRenderer(webDistDir: string): Promise<WebRendererBu
     const manifestRaw = readFileSync(manifestPath, 'utf8')
     const manifest = JSON.parse(manifestRaw) as WebRendererBundle['manifest']
     const manifestHash = sha256Hex(manifestRaw).slice(0, 16)
+    // The SSR bundle owns the rendered <head> (locale canonical/hreflang
+    // links), so hash it too; ETag seeds must change when only the renderer
+    // changes even if the client manifest is byte-identical.
+    const ssrBundleHash = sha256Hex(readFileSync(ssrEntryPath)).slice(0, 16)
     const mod = (await import(pathToFileURL(ssrEntryPath).href)) as {
       renderPublicPage?: unknown
     }
@@ -101,6 +106,7 @@ export async function loadWebRenderer(webDistDir: string): Promise<WebRendererBu
     return {
       manifest,
       manifestHash,
+      ssrBundleHash,
       renderPublicPage: mod.renderPublicPage as RenderPublicPageFn,
     }
   })()
@@ -136,6 +142,43 @@ export function publicCacheControl(ttlSeconds: number): string {
     return 'public, max-age=0, s-maxage=0, must-revalidate'
   }
   return `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`
+}
+
+export interface PrerenderEtagInput {
+  manifestHash: string
+  ssrBundleHash: string
+  htmlHash: string
+  route: string
+  locale: 'id' | 'en'
+}
+
+export function computePrerenderEtag(input: PrerenderEtagInput): string {
+  return `W/"${sha256Hex(
+    `prerender|${input.manifestHash}|${input.ssrBundleHash}|${input.htmlHash}|${input.route}|${input.locale}`
+  ).slice(0, 24)}"`
+}
+
+export interface SsrEtagInput {
+  manifestHash: string
+  ssrBundleHash: string
+  publicOrigin: string
+  canonicalPath: string
+  locale: 'id' | 'en'
+  head: PublicSsrHead
+  dataEtag: string
+  metaEtag: string
+}
+
+export function computeSsrEtag(input: SsrEtagInput): string {
+  // Resolved head copy lives in server route definitions rather than in the
+  // SSR bundle, so fingerprint it alongside the renderer version. A copy-only
+  // deploy must not let a 304 preserve the previous title/description.
+  const headHash = sha256Hex(
+    JSON.stringify([input.head.title, input.head.description, input.head.canonicalPath])
+  ).slice(0, 16)
+  return `W/"${sha256Hex(
+    `ssr|${input.manifestHash}|${input.ssrBundleHash}|${headHash}|${input.publicOrigin}|${input.canonicalPath}|${input.locale}|${input.dataEtag}|${input.metaEtag}`
+  ).slice(0, 24)}"`
 }
 
 function stripWeakPrefix(tag: string): string {
@@ -420,7 +463,14 @@ export function webRoutes({
         return c.text('Not Found', 404, { 'cache-control': 'no-store' })
       }
       const renderer = await loadWebRenderer(rootDir)
-      const etag = `W/"${sha256Hex(`prerender|${renderer.manifestHash}|${prerenderRoute}|${localeParsed.locale}`).slice(0, 24)}"`
+      const htmlHash = sha256Hex(readFileSync(htmlPath)).slice(0, 16)
+      const etag = computePrerenderEtag({
+        manifestHash: renderer.manifestHash,
+        ssrBundleHash: renderer.ssrBundleHash,
+        htmlHash,
+        route: prerenderRoute,
+        locale: localeParsed.locale,
+      })
       const headers = {
         'cache-control': 'public, max-age=300, s-maxage=300',
         etag,
@@ -582,9 +632,16 @@ export function webRoutes({
       )
     }
 
-    const etag = `W/"${sha256Hex(
-      `ssr|${renderer.manifestHash}|${normalizedPublicOrigin ?? ''}|${opts.canonicalPath}|${params.locale}|${envelope.etag}|${metaEnvelope.etag}`
-    ).slice(0, 24)}"`
+    const etag = computeSsrEtag({
+      manifestHash: renderer.manifestHash,
+      ssrBundleHash: renderer.ssrBundleHash,
+      publicOrigin: normalizedPublicOrigin ?? '',
+      canonicalPath: opts.canonicalPath,
+      locale: params.locale,
+      head,
+      dataEtag: envelope.etag,
+      metaEtag: metaEnvelope.etag,
+    })
     const ttl = computePublicTtlSeconds(envelope.nextTransitionAt, currentNow.getTime())
     const cacheHeaders = {
       'cache-control': publicCacheControl(ttl),

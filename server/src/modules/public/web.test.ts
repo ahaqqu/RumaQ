@@ -21,7 +21,9 @@ import type {
 } from '../../core/publication'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import {
+  computePrerenderEtag,
   computePublicTtlSeconds,
+  computeSsrEtag,
   hasWebDist,
   matchesIfNoneMatch,
   publicCacheControl,
@@ -315,6 +317,147 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(resolveSafeSubpath(assetsRoot, '%2e%2e/index.html')).toBeNull()
     expect(resolveSafeSubpath(assetsRoot, 'app%00.js')).toBeNull()
     expect(resolveSafeSubpath(assetsRoot, '')).toBeNull()
+  })
+
+  test('ETag seeds cover renderer/head/HTML content and stay deterministic for identical inputs', () => {
+    const prerenderInput = {
+      manifestHash: 'manifest-a',
+      ssrBundleHash: 'ssr-a',
+      htmlHash: 'html-a',
+      route: '/privacy',
+      locale: 'en' as const,
+    }
+    const prerenderEtag = computePrerenderEtag(prerenderInput)
+    expect(prerenderEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(computePrerenderEtag(prerenderInput)).toBe(prerenderEtag)
+    expect(computePrerenderEtag({ ...prerenderInput, manifestHash: 'manifest-b' })).not.toBe(
+      prerenderEtag
+    )
+    expect(computePrerenderEtag({ ...prerenderInput, ssrBundleHash: 'ssr-b' })).not.toBe(
+      prerenderEtag
+    )
+    expect(computePrerenderEtag({ ...prerenderInput, htmlHash: 'html-b' })).not.toBe(prerenderEtag)
+
+    const ssrInput = {
+      manifestHash: 'manifest-a',
+      ssrBundleHash: 'ssr-a',
+      publicOrigin: 'https://rumaq.example',
+      canonicalPath: '/campaigns',
+      locale: 'en' as const,
+      head: {
+        title: 'Catalog & Campaigns — RumaQ',
+        description: 'List of current supermarket campaigns and brochures.',
+        canonicalPath: '/campaigns',
+      },
+      dataEtag: 'W/"campaigns-1"',
+      metaEtag: 'W/"meta-1"',
+    }
+    const ssrEtag = computeSsrEtag(ssrInput)
+    expect(ssrEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(computeSsrEtag(ssrInput)).toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, ssrBundleHash: 'ssr-b' })).not.toBe(ssrEtag)
+    expect(
+      computeSsrEtag({ ...ssrInput, head: { ...ssrInput.head, title: 'Catalog — RumaQ' } })
+    ).not.toBe(ssrEtag)
+    expect(
+      computeSsrEtag({
+        ...ssrInput,
+        head: { ...ssrInput.head, description: 'Different description.' },
+      })
+    ).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, dataEtag: 'W/"campaigns-2"' })).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, metaEtag: 'W/"meta-2"' })).not.toBe(ssrEtag)
+  })
+
+  test('ETags invalidate when prerendered HTML or SSR bundle content changes and are stable otherwise', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const makeApp = (dist: string) =>
+      webRoutes({
+        sql: dummySql,
+        webDistDir: dist,
+        loaders: createStubLoaders({
+          nextTransitionAt: '2026-12-01T17:00:00.000Z',
+          campaignId,
+          productId,
+        }),
+      })
+    const dirs = [
+      createTempWebDist(),
+      createTempWebDist(),
+      createTempWebDist(),
+      createTempWebDist(),
+    ]
+    const [distA, distB, distC, distD] = dirs as [string, string, string, string]
+    try {
+      const appA = makeApp(distA)
+      const appB = makeApp(distB)
+      const appC = makeApp(distC)
+
+      // Identical HTML + same bundle across distinct roots produces the same
+      // ETag; repeated requests keep it.
+      const prerenderA = await appA.request('http://rumaq.test/privacy?lang=en')
+      const prerenderA2 = await appA.request('http://rumaq.test/privacy?lang=en')
+      const prerenderB = await appB.request('http://rumaq.test/privacy?lang=en')
+      const prerenderEtag = prerenderA.headers.get('etag')
+      expect(prerenderA.status).toBe(200)
+      expect(prerenderEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+      expect(prerenderA2.headers.get('etag')).toBe(prerenderEtag)
+      expect(prerenderB.headers.get('etag')).toBe(prerenderEtag)
+
+      // Changing one prerendered English HTML file invalidates its ETag while
+      // the untouched Indonesian file keeps the same ETag.
+      const idBefore = await appA.request('http://rumaq.test/privacy')
+      const enHtmlPath = join(distC, 'client', 'privacy', 'en', 'index.html')
+      writeFileSync(enHtmlPath, `${readFileSync(enHtmlPath, 'utf8')}<!-- head copy changed -->`)
+      const changedPrerender = await appC.request('http://rumaq.test/privacy?lang=en')
+      expect(changedPrerender.status).toBe(200)
+      expect(changedPrerender.headers.get('etag')).not.toBe(prerenderEtag)
+      expect(await changedPrerender.text()).toContain('head copy changed')
+      const stalePrerender = await appC.request('http://rumaq.test/privacy?lang=en', {
+        headers: { 'if-none-match': prerenderEtag as string },
+      })
+      expect(stalePrerender.status).toBe(200)
+      const idAfter = await appC.request('http://rumaq.test/privacy')
+      expect(idAfter.headers.get('etag')).toBe(idBefore.headers.get('etag'))
+
+      // SSR ETags are stable for identical renderer bundle + data, and change
+      // when the SSR bundle (which emits the head/hreflang links) changes.
+      const ssrA = await appA.request('http://rumaq.test/campaigns?lang=en')
+      const ssrA2 = await appA.request('http://rumaq.test/campaigns?lang=en')
+      const ssrB = await appB.request('http://rumaq.test/campaigns?lang=en')
+      const ssrEtag = ssrA.headers.get('etag')
+      expect(ssrA.status).toBe(200)
+      expect(ssrEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+      expect(ssrA2.headers.get('etag')).toBe(ssrEtag)
+      expect(ssrB.headers.get('etag')).toBe(ssrEtag)
+
+      const ssrEntryPath = join(distD, 'ssr', 'entry-server.js')
+      const originalSsr = readFileSync(ssrEntryPath, 'utf8')
+      const changedSsr = originalSsr.replace('>SSR</div>', '>SSR updated</div>')
+      expect(changedSsr).not.toBe(originalSsr)
+      writeFileSync(ssrEntryPath, changedSsr)
+      const appD = makeApp(distD)
+      const changedSsrRes = await appD.request('http://rumaq.test/campaigns?lang=en')
+      expect(changedSsrRes.status).toBe(200)
+      expect(await changedSsrRes.text()).toContain('SSR updated')
+      expect(changedSsrRes.headers.get('etag')).not.toBe(ssrEtag)
+      const staleSsr = await appD.request('http://rumaq.test/campaigns?lang=en', {
+        headers: { 'if-none-match': ssrEtag as string },
+      })
+      expect(staleSsr.status).toBe(200)
+      const freshSsr304 = await appD.request('http://rumaq.test/campaigns?lang=en', {
+        headers: { 'if-none-match': changedSsrRes.headers.get('etag') as string },
+      })
+      expect(freshSsr304.status).toBe(304)
+
+      const idSsr = await appA.request('http://rumaq.test/campaigns')
+      expect(idSsr.headers.get('etag')).not.toBe(ssrEtag)
+    } finally {
+      for (const dir of dirs) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
   })
 
   test('serves SSR routes with WIB-clamped Cache-Control, ETag, 304, and zero Cookie reliance', async () => {
