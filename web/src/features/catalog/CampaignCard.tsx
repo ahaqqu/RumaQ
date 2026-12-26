@@ -29,11 +29,13 @@ interface CampaignToneClasses {
   cover: string
   coverFallback: string
   coverIcon: string
+  showCurrentStatus: boolean
   statusEnded: string
   title: string
   meta: string
   metaIcon: string
   divider: string
+  metricsRow: string
   itemCount: string
   pageCount: string
   detail: string
@@ -47,11 +49,13 @@ const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
     cover: 'bg-surface-2',
     coverFallback: 'text-ink-3',
     coverIcon: 'text-ink-3',
+    showCurrentStatus: true,
     statusEnded: 'bg-surface-2 text-ink-2',
     title: 'text-ink group-hover:text-berry-deep',
     meta: 'text-ink-3',
     metaIcon: 'text-ink-3',
     divider: 'border-line',
+    metricsRow: '',
     itemCount: 'bg-surface-2 text-ink-2',
     pageCount: 'text-ink-3',
     detail: 'text-berry-deep',
@@ -63,11 +67,13 @@ const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
     cover: 'border border-line bg-surface-2',
     coverFallback: 'text-ink-3',
     coverIcon: 'text-gold-ink',
+    showCurrentStatus: false,
     statusEnded: 'bg-surface-2 text-ink-2',
     title: 'text-ink group-hover:text-berry-deep',
     meta: 'text-ink-2',
     metaIcon: 'text-gold-ink',
     divider: 'border-line',
+    metricsRow: 'justify-end',
     itemCount: 'bg-gold-soft text-gold-ink',
     pageCount: 'text-ink-3',
     detail: 'text-berry-deep',
@@ -95,11 +101,11 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
 
   const statusPill = (() => {
     if (campaign.status === 'current') {
-      return (
+      return classes.showCurrentStatus ? (
         <span className="inline-flex rounded-full bg-emerald-soft px-2.5 py-0.5 text-xs font-bold text-emerald-ink">
           {t('campaigns.statusCurrent')}
         </span>
-      )
+      ) : null
     }
     if (campaign.status === 'upcoming') {
       const startLabel = campaign.validFrom ? formatWibDate(campaign.validFrom, locale) : '—'
@@ -168,7 +174,9 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
         </div>
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
+          {statusPill ? (
+            <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
+          ) : null}
           <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', classes.title)}>
             {campaign.title}
           </h3>
@@ -187,7 +195,7 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
       </div>
 
       <div className={cn('mt-4 space-y-3 border-t pt-3 text-xs', classes.divider)}>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className={cn('flex flex-wrap items-center gap-1.5', classes.metricsRow)}>
           <span
             className={cn(
               'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
@@ -196,10 +204,10 @@ export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardPro
           >
             {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
           </span>
-          {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
           <span className={cn('text-xs font-semibold', classes.pageCount)}>
             {t('campaigns.pageCount', { count: campaign.pageCount })}
           </span>
+          {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StoreBadge

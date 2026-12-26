@@ -102,7 +102,11 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     expect(addButton).not.toHaveClass('absolute')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
-    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('text-gold')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass(
+      'h-5',
+      'w-5',
+      'text-gold'
+    )
     expect(addButton.textContent).toBe('')
     expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(addButton.closest('a')).toBeNull()
@@ -143,7 +147,7 @@ describe('OfferTile compact card mode (#1105)', () => {
       'min-w-[44px]'
     )
     expect(pressed.querySelector('svg.lucide-check')).not.toBeNull()
-    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('text-a1-gold-hi')
+    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('h-5', 'w-5', 'text-a1-gold-hi')
     expect(pressed.textContent).toBe('')
     expect(within(pressed).queryByText('Di Belanja')).not.toBeInTheDocument()
 

@@ -628,9 +628,11 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           return
         }
 
-        // Icon-only 44×44 add button: ShoppingBasket icon, no visible label.
+        // Icon-only 44×44 add button: 20px ShoppingBasket icon, no visible label.
         expect(geometry.addButtonText).toBe('')
         expect(geometry.addButtonIconClass).toContain('lucide-shopping-basket')
+        expect(geometry.addButtonIconClass).toContain('h-5')
+        expect(geometry.addButtonIconClass).toContain('w-5')
         expect(geometry.addButton.width).toBeGreaterThanOrEqual(43.5)
         expect(geometry.addButton.height).toBeGreaterThanOrEqual(43.5)
 
@@ -652,6 +654,96 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
         }
         expect(geometry.badge.bottom).toBeLessThanOrEqual(geometry.media.bottom)
         expect(geometry.discountPill.bottom).toBeLessThanOrEqual(geometry.media.bottom)
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+      })
+    }
+  }
+
+  for (const width of [320, 390] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      test(`Home A1 brochure card hides current status and right-aligns item/page/expiry chips at ${width}px (${locale}) (#1161)`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/?fixture=partial-total', locale)
+
+        const section = page.locator('section').filter({
+          has: page.getByRole('heading', {
+            name: locale === 'id' ? 'Brosur Aktif' : 'Active Brochures',
+          }),
+        })
+        const card = section.locator('a[href^="/campaigns/"]').first()
+        await expect(card).toBeVisible()
+        await expect(card.getByText('Katalog Mingguan Superindo')).toBeVisible()
+        await expect(
+          card.getByText(locale === 'id' ? 'Aktif' : 'Active', { exact: true })
+        ).toHaveCount(0)
+
+        const geometry = await card.evaluate((el, lang) => {
+          const round = (value: number) => +value.toFixed(2)
+          const toRect = (rect: DOMRect) => ({
+            left: round(rect.left),
+            right: round(rect.right),
+            top: round(rect.top),
+            bottom: round(rect.bottom),
+            width: round(rect.width),
+            height: round(rect.height),
+          })
+          const itemRe = lang === 'id' ? /^\d+ produk$/ : /^\d+ products?$/
+          const pageRe = lang === 'id' ? /^\d+ halaman$/ : /^\d+ pages?$/
+          const expiryRe =
+            lang === 'id'
+              ? /^(Sisa \d+ hari|Besok|Berakhir hari ini)$/
+              : /^(Ends today|Tomorrow|\d+ days? left)$/
+          const spans = Array.from(el.querySelectorAll('span'))
+          const item = spans.find((span) => itemRe.test((span.textContent ?? '').trim()))
+          const pageCount = spans.find((span) => pageRe.test((span.textContent ?? '').trim()))
+          const expiry = spans.find((span) => expiryRe.test((span.textContent ?? '').trim()))
+          const row = item?.parentElement ?? null
+          return {
+            card: toRect(el.getBoundingClientRect()),
+            row: row ? toRect(row.getBoundingClientRect()) : null,
+            rowClass: row?.getAttribute('class') ?? null,
+            rowJustify: row ? getComputedStyle(row).justifyContent : null,
+            item: item ? toRect(item.getBoundingClientRect()) : null,
+            page: pageCount ? toRect(pageCount.getBoundingClientRect()) : null,
+            expiry: expiry ? toRect(expiry.getBoundingClientRect()) : null,
+            order: row
+              ? Array.from(row.children).map((child) => {
+                  const text = (child.textContent ?? '').trim()
+                  if (itemRe.test(text)) return 'item'
+                  if (pageRe.test(text)) return 'page'
+                  if (expiryRe.test(text)) return 'expiry'
+                  return text
+                })
+              : [],
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }
+        }, locale)
+
+        expect(geometry.row, 'brochure metrics row missing').not.toBeNull()
+        expect(geometry.item, 'brochure item count missing').not.toBeNull()
+        expect(geometry.page, 'brochure page count missing').not.toBeNull()
+        expect(geometry.expiry, 'brochure expiry badge missing').not.toBeNull()
+        if (!geometry.row || !geometry.item || !geometry.page || !geometry.expiry) {
+          return
+        }
+
+        expect(geometry.order).toEqual(['item', 'page', 'expiry'])
+        expect(geometry.rowClass).toContain('justify-end')
+        expect(['flex-end', 'flow-end', 'end']).toContain(geometry.rowJustify)
+        for (const rect of [geometry.item, geometry.page, geometry.expiry]) {
+          expect(rect.left).toBeGreaterThanOrEqual(geometry.card.left)
+          expect(rect.right).toBeLessThanOrEqual(geometry.card.right)
+          expect(rect.top).toBeGreaterThanOrEqual(geometry.card.top)
+          expect(rect.bottom).toBeLessThanOrEqual(geometry.card.bottom)
+        }
+        expect(intersects(geometry.item, geometry.page)).toBe(false)
+        expect(intersects(geometry.page, geometry.expiry)).toBe(false)
+        expect(intersects(geometry.item, geometry.expiry)).toBe(false)
+        // Right-aligned: the last chip ends at the row's right edge.
+        expect(Math.abs(geometry.expiry.right - geometry.row.right)).toBeLessThanOrEqual(1)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

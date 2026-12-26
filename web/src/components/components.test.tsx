@@ -197,7 +197,11 @@ describe('shared UI primitives', () => {
       'bg-a1-espresso'
     )
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
-    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('text-gold')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass(
+      'h-5',
+      'w-5',
+      'text-gold'
+    )
     expect(addButton.textContent).toBe('')
     expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(within(addButton).queryByText('+ Belanja')).not.toBeInTheDocument()
@@ -223,7 +227,11 @@ describe('shared UI primitives', () => {
       'min-w-[44px]'
     )
     expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
-    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass('text-a1-gold-hi')
+    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass(
+      'h-5',
+      'w-5',
+      'text-a1-gold-hi'
+    )
     expect(pressedButton.textContent).toBe('')
     expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     assertNoSub12pxText(container)

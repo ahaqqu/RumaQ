@@ -126,6 +126,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     for (const tile of tiles) {
       const addButton = within(tile).getByRole('button', { name: 'Tambah ke Belanja' })
       expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+      expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
       expect(addButton.textContent).toBe('')
       expect(within(tile).queryByText('+ Belanja')).not.toBeInTheDocument()
     }
@@ -247,8 +248,12 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(card).not.toHaveClass('opacity-70')
     const title = within(card).getByText('Katalog Mingguan Superindo')
     expect(title).toHaveClass('text-ink', 'group-hover:text-berry-deep')
-    expect(within(card).getByText('Aktif')).toHaveClass('bg-emerald-soft', 'text-emerald-ink')
-    expect(within(card).getByText('1 produk')).toHaveClass('bg-gold-soft', 'text-gold-ink')
+    // Home "Brosur Aktif" already names the section, so the a1 card omits the
+    // current "Aktif" pill and its wrapper; the title starts at the top (#1161).
+    expect(within(card).queryByText('Aktif')).not.toBeInTheDocument()
+    expect(title.parentElement?.firstElementChild).toBe(title)
+    const itemCount = within(card).getByText('1 produk')
+    expect(itemCount).toHaveClass('bg-gold-soft', 'text-gold-ink')
     expect(within(card).getByText('2 halaman')).toHaveClass('text-ink-3')
     expect(within(card).getByText('Lihat detail & brosur').parentElement).toHaveClass(
       'text-berry-deep'
@@ -258,9 +263,40 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       'bg-surface-2',
       'text-ink-2'
     )
+    // A1 metrics run item count → page count → expiry and right-align (#1161).
+    const metrics = itemCount.parentElement as HTMLElement
+    expect(metrics).toHaveClass('flex', 'flex-wrap', 'items-center', 'justify-end')
+    expect(Array.from(metrics.children).map((el) => el.textContent?.trim())).toEqual([
+      '1 produk',
+      '2 halaman',
+      'Sisa 3 hari',
+    ])
     const expiry = within(card).getByText('Sisa 3 hari')
     expect(expiry).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
     expect(expiry.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
+  })
+
+  it('keeps non-current status pills on Home A1 brochure cards', async () => {
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    const heading = await screen.findByRole('heading', { name: 'Brosur Aktif' })
+    const section = heading.closest('section') as HTMLElement
+    const cards = Array.from(section.querySelectorAll('a[href^="/campaigns/"]')) as HTMLElement[]
+    const active = cards.find((card) => within(card).queryByText('Katalog Mingguan Superindo'))
+    const upcoming = cards.find((card) =>
+      within(card).queryByText('Promo Akhir Tahun Superindo (Segera Berlaku)')
+    )
+    const ended = cards.find((card) => within(card).queryByText('Katalog Superindo Periode Lalu'))
+    expect(active).toBeDefined()
+    expect(upcoming).toBeDefined()
+    expect(ended).toBeDefined()
+    if (!active || !upcoming || !ended) {
+      return
+    }
+
+    expect(within(active).queryByText('Aktif')).not.toBeInTheDocument()
+    expect(within(upcoming).getByText(/Akan datang/)).toHaveClass('bg-gold-soft', 'text-gold-ink')
+    expect(within(ended).getByText('Berakhir')).toHaveClass('bg-surface-2', 'text-ink-2')
   })
 
   it('renders /campaigns in a single column with one active brochure and 2-up only when two are active', async () => {
@@ -272,8 +308,20 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(singleGrid).not.toHaveClass('md:grid-cols-2')
     const singleCards = singleSection.querySelectorAll('a[href^="/campaigns/"]')
     expect(singleCards).toHaveLength(1)
-    expect(singleCards[0]).toHaveClass('border', 'border-line-2', 'bg-surface')
-    expect(singleCards[0]).not.toHaveClass('a1-brochure')
+    const lightCard = singleCards[0] as HTMLElement
+    expect(lightCard).toHaveClass('border', 'border-line-2', 'bg-surface')
+    expect(lightCard).not.toHaveClass('a1-brochure')
+    // Light /campaigns still shows the current status pill and left-aligned metrics,
+    // while sharing the item count → page count → expiry order (#1161).
+    expect(within(lightCard).getByText('Aktif')).toHaveClass('bg-emerald-soft', 'text-emerald-ink')
+    const lightItemCount = within(lightCard).getByText('1 produk')
+    const lightMetrics = lightItemCount.parentElement as HTMLElement
+    expect(lightMetrics).not.toHaveClass('justify-end')
+    expect(Array.from(lightMetrics.children).map((el) => el.textContent?.trim())).toEqual([
+      '1 produk',
+      '2 halaman',
+      'Sisa 3 hari',
+    ])
     single.unmount()
 
     await renderCatalogRoute('/campaigns?fixture=two-region')

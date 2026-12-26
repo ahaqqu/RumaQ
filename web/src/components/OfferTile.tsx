@@ -82,7 +82,7 @@ function AddToShoppingButton({
   onClick: () => void
   className?: string
 }) {
-  const iconClassName = cn('h-4 w-4 shrink-0', inShopping ? 'text-a1-gold-hi' : 'text-gold')
+  const iconClassName = cn('h-5 w-5 shrink-0', inShopping ? 'text-a1-gold-hi' : 'text-gold')
   return (
     <button
       type="button"
