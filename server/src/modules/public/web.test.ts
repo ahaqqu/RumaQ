@@ -169,6 +169,19 @@ function createTempWebDist(): string {
 const dummySql = undefined as unknown as Parameters<typeof webRoutes>[0]['sql']
 const dummyProvider = {} as ProviderPort
 
+interface StubSsrState {
+  queries: Array<{ queryKey: unknown[]; queryHash: string }>
+}
+
+function readStubSsrState(html: string): StubSsrState {
+  const marker = '<script id="__RUMAQ_SSR_STATE__" type="application/json">'
+  const start = html.indexOf(marker)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const end = html.indexOf('</script>', start)
+  expect(end).toBeGreaterThan(start)
+  return JSON.parse(html.slice(start + marker.length, end)) as StubSsrState
+}
+
 function createStubLoaders(opts: {
   nextTransitionAt: string
   offers?: PublicOffer[]
@@ -236,17 +249,17 @@ function createStubLoaders(opts: {
       etag: 'W/"meta-1"',
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    getHome: async () => ({
+    getHome: async ({ regionId }) => ({
       data: homeData,
-      etag: 'W/"home-1"',
+      etag: `W/"home-${regionId ?? 'all'}"`,
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    queryCampaigns: async () => ({
+    queryCampaigns: async ({ regionId }) => ({
       data: campaignsData,
-      etag: 'W/"campaigns-1"',
+      etag: `W/"campaigns-${regionId ?? 'all'}"`,
       nextTransitionAt: opts.nextTransitionAt,
     }),
-    getCampaignById: async ({ campaignId: reqId }) => {
+    getCampaignById: async ({ campaignId: reqId, regionId }) => {
       if (reqId !== campaignId) return null
       const data: PublicCampaignDetailResponse = {
         status: 'current',
@@ -256,9 +269,13 @@ function createStubLoaders(opts: {
         pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
         meta: { asOf: '2026-12-01', nextTransitionAt: opts.nextTransitionAt },
       }
-      return { data, etag: 'W/"camp-1"', nextTransitionAt: opts.nextTransitionAt }
+      return {
+        data,
+        etag: `W/"camp-${regionId ?? 'all'}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
     },
-    getProductById: async ({ productId: reqId }) => {
+    getProductById: async ({ productId: reqId, regionId }) => {
       if (reqId !== productId) return null
       const data: PublicProductDetailResponse = {
         status: 'current',
@@ -280,7 +297,11 @@ function createStubLoaders(opts: {
           enabledPublicStoreCount: 1,
         },
       }
-      return { data, etag: 'W/"prod-1"', nextTransitionAt: opts.nextTransitionAt }
+      return {
+        data,
+        etag: `W/"prod-${regionId ?? 'all'}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
     },
   }
 }
@@ -584,9 +605,10 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(productMissing.status).toBe(404)
     expect(productMissing.headers.get('cache-control')).toBe('no-store')
 
-    const badQuery = await app.request('http://rumaq.test/?regionId=invalid')
-    expect(badQuery.status).toBe(400)
-    expect(badQuery.headers.get('cache-control')).toBe('no-store')
+    const ignoredRegionQuery = await app.request('http://rumaq.test/?regionId=invalid')
+    expect(ignoredRegionQuery.status).toBe(200)
+    expect(ignoredRegionQuery.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
+    expect(await ignoredRegionQuery.text()).toContain('data-url="/"')
   })
 
   test('localises SSR metadata, canonical, hreflang and og:url for id and en, including invalid-id 404', async () => {
@@ -725,6 +747,226 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         englishHref,
       })
     }
+  })
+
+  test('ignores invalid ?regionId= on all SSR routes and keeps valid UUID filtering', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const validRegionId = newId()
+    const fixedNow = new Date('2026-12-01T16:59:15.000Z')
+    const baseLoaders = createStubLoaders({
+      nextTransitionAt: '2026-12-01T17:00:00.000Z',
+      campaignId,
+      productId,
+    }) as Required<WebSsrLoaders>
+    const loaderCalls: Array<{ loader: string; regionId: string | null }> = []
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      now: () => fixedNow,
+      loaders: {
+        getMeta: baseLoaders.getMeta,
+        getHome: (opts) => {
+          loaderCalls.push({ loader: 'home', regionId: opts.regionId ?? null })
+          return baseLoaders.getHome(opts)
+        },
+        queryCampaigns: (opts) => {
+          loaderCalls.push({ loader: 'campaigns', regionId: opts.regionId ?? null })
+          return baseLoaders.queryCampaigns(opts)
+        },
+        getCampaignById: (opts) => {
+          loaderCalls.push({ loader: 'campaign', regionId: opts.regionId ?? null })
+          return baseLoaders.getCampaignById(opts)
+        },
+        getProductById: (opts) => {
+          loaderCalls.push({ loader: 'product', regionId: opts.regionId ?? null })
+          return baseLoaders.getProductById(opts)
+        },
+      },
+    })
+
+    const cases = [
+      {
+        loader: 'home',
+        path: '/',
+        title: 'RumaQ — Promo Terverifikasi',
+        description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+        queryKey: (regionId: string | null) => ['public', 'home', { regionId, asOf: null }],
+      },
+      {
+        loader: 'campaigns',
+        path: '/campaigns',
+        title: 'Katalog & Kampanye — RumaQ',
+        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        queryKey: (regionId: string | null) => [
+          'public',
+          'campaigns',
+          { regionId, storeSourceId: null, status: 'all', asOf: null },
+        ],
+      },
+      {
+        loader: 'campaign',
+        path: `/campaigns/${campaignId}`,
+        title: `Kampanye ${campaignId} — RumaQ`,
+        description: 'Detail kampanye promo terverifikasi.',
+        queryKey: (regionId: string | null) => [
+          'public',
+          'campaign',
+          campaignId,
+          { regionId, asOf: null },
+        ],
+      },
+      {
+        loader: 'product',
+        path: `/products/${productId}`,
+        title: `Produk ${productId} — RumaQ`,
+        description: 'Detail produk dan penawaran promo terverifikasi.',
+        queryKey: (regionId: string | null) => [
+          'public',
+          'product',
+          productId,
+          { regionId, asOf: null },
+        ],
+      },
+    ] as const
+
+    // Mirrors the client `asOptionalUuid` (#1098) controls: whitespace is
+    // trimmed, uppercase/nil/all-f UUIDs are valid, and RFC-invalid UUID
+    // shapes are ignored.
+    const invalidRegionIds = [
+      '123',
+      'not-a-uuid',
+      '',
+      '   ',
+      '11111111-1111-1111-1111-111111111111',
+    ]
+    const validControls = [
+      { raw: validRegionId, expected: validRegionId },
+      { raw: `  ${validRegionId}  `, expected: validRegionId },
+      { raw: validRegionId.toUpperCase(), expected: validRegionId.toUpperCase() },
+      {
+        raw: '00000000-0000-0000-0000-000000000000',
+        expected: '00000000-0000-0000-0000-000000000000',
+      },
+      {
+        raw: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
+        expected: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
+      },
+    ] as const
+
+    for (const testCase of cases) {
+      const baseRes = await app.request(`http://rumaq.test${testCase.path}`)
+      expect(baseRes.status, testCase.path).toBe(200)
+      const baseEtag = baseRes.headers.get('etag')
+      expect(baseEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+
+      for (const invalidRegionId of invalidRegionIds) {
+        const url = `${testCase.path}?regionId=${encodeURIComponent(invalidRegionId)}`
+        loaderCalls.length = 0
+        const res = await app.request(`http://rumaq.test${url}`)
+        expect(res.status, url).toBe(200)
+        expect(res.headers.get('content-type'), url).toContain('text/html')
+        expect(res.headers.get('cache-control'), url).toBe('public, max-age=45, s-maxage=45')
+        expect(res.headers.get('etag'), url).toBe(baseEtag)
+        expect(loaderCalls, url).toEqual([{ loader: testCase.loader, regionId: null }])
+
+        const html = await res.text()
+        expect(html, url).toContain(`data-url="${testCase.path}"`)
+        expect(html, url).not.toContain('regionId=')
+        expectHeadMetadata(html, {
+          locale: 'id',
+          title: testCase.title,
+          description: testCase.description,
+          canonicalHref: testCase.path,
+          defaultHref: testCase.path,
+          englishHref: `${testCase.path}?lang=en`,
+        })
+        expect(
+          readStubSsrState(html).queries.map((query) => query.queryKey),
+          url
+        ).toEqual([['public', 'meta', { asOf: null }], testCase.queryKey(null)])
+      }
+
+      for (const control of validControls) {
+        const validUrl = `${testCase.path}?regionId=${encodeURIComponent(control.raw)}`
+        loaderCalls.length = 0
+        const validRes = await app.request(`http://rumaq.test${validUrl}`)
+        expect(validRes.status, validUrl).toBe(200)
+        expect(validRes.headers.get('content-type'), validUrl).toContain('text/html')
+        expect(validRes.headers.get('cache-control'), validUrl).toBe(
+          'public, max-age=45, s-maxage=45'
+        )
+        const validEtag = validRes.headers.get('etag')
+        expect(validEtag, validUrl).toMatch(/^W\/"[0-9a-f]{24}"$/)
+        // The stub loaders include regionId in their data ETag like the real
+        // loaders, so a valid filter must not share the unfiltered ETag.
+        expect(validEtag, validUrl).not.toBe(baseEtag)
+        expect(loaderCalls, validUrl).toEqual([
+          { loader: testCase.loader, regionId: control.expected },
+        ])
+
+        const validHtml = await validRes.text()
+        expect(validHtml, validUrl).toContain(
+          `data-url="${testCase.path}?regionId=${control.expected}"`
+        )
+        expectHeadMetadata(validHtml, {
+          locale: 'id',
+          title: testCase.title,
+          description: testCase.description,
+          canonicalHref: testCase.path,
+          defaultHref: testCase.path,
+          englishHref: `${testCase.path}?lang=en`,
+        })
+        expect(
+          readStubSsrState(validHtml).queries.map((query) => query.queryKey),
+          validUrl
+        ).toEqual([['public', 'meta', { asOf: null }], testCase.queryKey(control.expected)])
+
+        const notModified = await app.request(`http://rumaq.test${validUrl}`, {
+          headers: { 'if-none-match': validEtag as string },
+        })
+        expect(notModified.status, validUrl).toBe(304)
+        expect(notModified.headers.get('etag'), validUrl).toBe(validEtag)
+        expect(notModified.headers.get('cache-control'), validUrl).toBe(
+          'public, max-age=45, s-maxage=45'
+        )
+
+        const baseEtagOnValid = await app.request(`http://rumaq.test${validUrl}`, {
+          headers: { 'if-none-match': baseEtag as string },
+        })
+        expect(baseEtagOnValid.status, validUrl).toBe(200)
+        expect(baseEtagOnValid.headers.get('etag'), validUrl).toBe(validEtag)
+      }
+    }
+
+    // Invalid lang still fails fast even when regionId is invalid; a valid lang
+    // pairs with an ignored regionId and keeps the rendered URL canonical
+    // without the dropped regionId.
+    loaderCalls.length = 0
+    const badLang = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?regionId=123&lang=fr`
+    )
+    expect(badLang.status).toBe(400)
+    expect(badLang.headers.get('cache-control')).toBe('no-store')
+    expect(loaderCalls).toEqual([])
+
+    const enIgnored = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?regionId=123&lang=en`
+    )
+    expect(enIgnored.status).toBe(200)
+    expect(enIgnored.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
+    expect(loaderCalls).toEqual([{ loader: 'campaign', regionId: null }])
+    const enHtml = await enIgnored.text()
+    expect(enHtml).toContain(`data-url="/campaigns/${campaignId}?lang=en"`)
+    expect(enHtml).not.toContain('regionId=')
+    expectHeadMetadata(enHtml, {
+      locale: 'en',
+      title: `Campaign ${campaignId} — RumaQ`,
+      description: 'Verified promo campaign details.',
+      canonicalHref: `/campaigns/${campaignId}?lang=en`,
+      defaultHref: `/campaigns/${campaignId}`,
+      englishHref: `/campaigns/${campaignId}?lang=en`,
+    })
   })
 
   test('serves zero-second TTL at WIB midnight and 500 no-store on SSR throw', async () => {
