@@ -2405,7 +2405,12 @@ describe('compact Home hero (#996)', () => {
     const clear = await screen.findByRole('button', { name: 'Semua promo aktif' })
     const datePill = clear.parentElement as HTMLElement
     expect(within(datePill).getAllByRole('button')).toHaveLength(2)
-    expect(within(datePill).getByText('Selasa, 1 Des')).toBeInTheDocument()
+    const dateLabel = within(datePill).getByText('Selasa, 1 Des')
+    expect(dateLabel).toBeInTheDocument()
+    // Long full-weekday labels wrap inside the narrow 320px chip instead of
+    // overflowing into the clear × (#1104 A1).
+    expect(dateLabel).toHaveClass('min-w-0', 'text-balance', 'wrap-break-word')
+    expect(dateLabel).not.toHaveClass('whitespace-nowrap')
 
     fireEvent.click(clear)
     await waitFor(() => expect(dated.router.state.location.search).not.toHaveProperty('date'))

@@ -12,10 +12,11 @@ export interface QilaDecorationProps {
 /**
  * Decorative Qila mascot — the locked Kakatua Monokel brand character from the
  * prototype (prototypes/v3/v1-editorial-hangat.html + UX design system §8) —
- * for empty states and the sign-in entry card. Renders the idle pose with the
- * prototype's idle loop (float, blink, crest twitch, sparkle twinkle; see the
- * qila-* keyframes in styles.css, frozen under prefers-reduced-motion) with no
- * interactive triggers and strictly aria-hidden.
+ * for the Home summary hero, empty states (StatePanel, Shopping, Watchlist)
+ * and the sign-in entry card. Renders the idle pose with the prototype's idle
+ * loop (float, blink, crest twitch, sparkle twinkle; see the qila-* keyframes
+ * in styles.css, frozen under prefers-reduced-motion) with no interactive
+ * triggers and strictly aria-hidden.
  */
 export function QilaDecoration({ size = QILA_DECORATION_SIZE, className }: QilaDecorationProps) {
   // url(#id) rejects useId()'s raw punctuation, so keep [A-Za-z0-9_-] only.

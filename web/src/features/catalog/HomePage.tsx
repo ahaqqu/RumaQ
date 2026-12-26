@@ -131,9 +131,10 @@ export function HomePage({ search = {} }: HomePageProps) {
     })
   }
 
-  // The hero chip drops the year so the shared row still fits one line at
-  // 360px with a date and the Belanja CTA (#1032 A2); the picker keeps the
-  // full year.
+  // The hero chip drops the year to stay compact (#1032 A2); a long weekday
+  // label wraps inside the chip at 320px beside the mascot instead of
+  // overflowing toward the clear control (#1104 A1). The picker keeps the full
+  // year.
   const dateLabel = activeDate
     ? formatWibDate(activeDate, locale, { year: false })
     : t('promos.pickDate')
@@ -238,9 +239,12 @@ export function HomePage({ search = {} }: HomePageProps) {
           >
             <QilaDecoration />
           </div>
-          {/* One line for both labels at 360px (#1032 A2); when even the
-              compact pair cannot fit (320px), the CTA drops under the chip
-              instead of squeezing either label onto two lines. */}
+          {/* The chip and contextual CTA share the top row while they fit
+              beside the mascot; the CTA wraps onto a second row instead of
+              truncating when the pair cannot fit (#1032 A2). At 320px the
+              narrowed 168px row also shrinks a long selected-date chip, so its
+              label wraps inside the 44px date button rather than overflowing
+              into the clear × (#1104 A1). */}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
               <button
@@ -256,7 +260,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 )}
               >
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-                <span className="whitespace-nowrap">{dateLabel}</span>
+                <span className="min-w-0 text-balance wrap-break-word">{dateLabel}</span>
                 {activeDate === undefined ? (
                   <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
                 ) : null}

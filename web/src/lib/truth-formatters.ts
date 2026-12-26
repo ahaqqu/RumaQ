@@ -65,8 +65,9 @@ export function formatIdr(amount: string | number, locale: AppLocale): string {
 
 /**
  * Formats a calendar date in Asia/Jakarta (WIB) with full weekday, e.g. "Sabtu, 28 Nov 2026".
- * Pass `{ year: false }` for the compact hero chip ("Sabtu, 28 Nov"), which keeps
- * the shared Home hero row on one line at 360px (#1032 A2).
+ * Pass `{ year: false }` for the compact hero chip ("Sabtu, 28 Nov"), which
+ * drops the year and may wrap the full weekday at narrow widths beside the
+ * Home hero mascot (#1032 A2, #1104 A1).
  */
 export function formatWibDate(
   isoDate: string,

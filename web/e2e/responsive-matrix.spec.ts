@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const VIEWPORTS = [
@@ -17,6 +17,239 @@ const RESPONSIVE_ROUTES = [
   '/profile?fixture=partial-total',
   '/admin/review?fixture=missing-cost',
 ]
+
+const LONG_SELECTED_DATES = [
+  { locale: 'en', date: '2026-12-30', label: 'Wednesday 30 Dec' },
+  { locale: 'en', date: '2026-09-30', label: 'Wednesday 30 Sept' },
+  { locale: 'id', date: '2026-12-30', label: 'Rabu, 30 Des' },
+  { locale: 'id', date: '2026-08-30', label: 'Minggu, 30 Agu' },
+] as const
+
+type Rect = { left: number; right: number; top: number; bottom: number }
+
+function intersects(a: Rect, b: Rect): boolean {
+  return (
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+  )
+}
+
+async function readHeroGeometry(page: Page) {
+  return page.evaluate(() => {
+    const round = (value: number) => +value.toFixed(2)
+    const toRect = (rect: DOMRect) => ({
+      left: round(rect.left),
+      right: round(rect.right),
+      top: round(rect.top),
+      bottom: round(rect.bottom),
+      width: round(rect.width),
+      height: round(rect.height),
+    })
+    const lineRects = (el: Element | null) => {
+      if (!el) {
+        return []
+      }
+      const rects: ReturnType<typeof toRect>[] = []
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let node: Node | null
+      while ((node = walker.nextNode())) {
+        if (!node.textContent?.trim()) {
+          continue
+        }
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width > 0 && rect.height > 0) {
+            rects.push(toRect(rect))
+          }
+        }
+      }
+      return rects
+    }
+
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]')
+    const mascot = hero?.querySelector('[data-testid="home-hero-mascot"]')
+    const svg = mascot?.querySelector('svg')
+    if (!hero || !mascot || !svg) {
+      return null
+    }
+
+    const mascotRect = toRect(mascot.getBoundingClientRect())
+    const dataLines: Array<{
+      tag: string
+      text: string
+      lines: ReturnType<typeof lineRects>
+    }> = []
+    for (const el of [hero.querySelector('h1'), ...Array.from(hero.querySelectorAll('p'))]) {
+      if (!el) {
+        continue
+      }
+      dataLines.push({
+        tag: el.tagName.toLowerCase(),
+        text: (el.textContent ?? '').trim(),
+        lines: lineRects(el),
+      })
+    }
+    const controls = Array.from(hero.querySelectorAll('button, a')).map((el) => ({
+      tag: el.tagName.toLowerCase(),
+      rect: toRect(el.getBoundingClientRect()),
+    }))
+
+    const topRow = hero.querySelector('div.relative.z-10 > div.flex')
+    const topRowButtons = topRow ? Array.from(topRow.querySelectorAll('button')) : []
+    const dateButton = topRowButtons[0] ?? null
+    const clearButton = topRowButtons[1] ?? null
+    const chip = dateButton?.parentElement ?? null
+    const labelSpan = dateButton?.querySelector('span') ?? null
+
+    let chipGeometry = null
+    if (dateButton && chip && labelSpan) {
+      const chipRect = chip.getBoundingClientRect()
+      const buttonRect = dateButton.getBoundingClientRect()
+      const labelRect = labelSpan.getBoundingClientRect()
+      const labelLines = lineRects(labelSpan)
+      const clearRect = clearButton ? clearButton.getBoundingClientRect() : null
+      const xIcon = clearButton?.querySelector('svg') ?? null
+      const xIconRect = xIcon ? xIcon.getBoundingClientRect() : null
+      const labelTapHits = labelLines.flatMap((line) => {
+        const y = (line.top + line.bottom) / 2
+        return [line.left + 1, (line.left + line.right) / 2, line.right - 1].map((x) => {
+          const el = document.elementFromPoint(x, y)
+          return {
+            x: round(x),
+            y: round(y),
+            tag: el?.tagName.toLowerCase() ?? null,
+            insideDateButton: el !== null && dateButton.contains(el),
+            insideClearButton: el !== null && clearButton !== null && clearButton.contains(el),
+          }
+        })
+      })
+      const clearTapHit =
+        clearButton && clearRect
+          ? (() => {
+              const x = clearRect.left + clearRect.width / 2
+              const y = clearRect.top + clearRect.height / 2
+              const el = document.elementFromPoint(x, y)
+              return {
+                x: round(x),
+                y: round(y),
+                tag: el?.tagName.toLowerCase() ?? null,
+                insideClearButton: el !== null && clearButton.contains(el),
+              }
+            })()
+          : null
+      chipGeometry = {
+        text: (labelSpan.textContent ?? '').trim(),
+        chipRect: toRect(chipRect),
+        buttonRect: toRect(buttonRect),
+        labelRect: toRect(labelRect),
+        labelLines,
+        clearRect: clearRect ? toRect(clearRect) : null,
+        xIconRect: xIconRect ? toRect(xIconRect) : null,
+        labelTapHits,
+        clearTapHit,
+        scroll: {
+          chip: {
+            scrollWidth: chip.scrollWidth,
+            clientWidth: chip.clientWidth,
+            scrollHeight: chip.scrollHeight,
+            clientHeight: chip.clientHeight,
+          },
+          button: {
+            scrollWidth: dateButton.scrollWidth,
+            clientWidth: dateButton.clientWidth,
+          },
+          label: {
+            scrollWidth: labelSpan.scrollWidth,
+            clientWidth: labelSpan.clientWidth,
+          },
+        },
+      }
+    }
+
+    const svgRect = svg.getBoundingClientRect()
+    return {
+      widthAttr: svg.getAttribute('width'),
+      heightAttr: svg.getAttribute('height'),
+      renderedWidth: round(svgRect.width),
+      renderedHeight: round(svgRect.height),
+      mascotRect,
+      dataLines,
+      controls,
+      chip: chipGeometry,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }
+  })
+}
+
+type HeroGeometry = NonNullable<Awaited<ReturnType<typeof readHeroGeometry>>>
+
+function expectChipGeometry(geometry: HeroGeometry): void {
+  const chip = geometry.chip
+  expect(chip, 'hero date chip missing').not.toBeNull()
+  if (!chip) {
+    return
+  }
+  expect(chip.text.length).toBeGreaterThan(0)
+  expect(chip.labelLines.length).toBeGreaterThan(0)
+  expect(chip.scroll.chip.scrollWidth).toBeLessThanOrEqual(chip.scroll.chip.clientWidth)
+  expect(chip.scroll.chip.scrollHeight).toBeLessThanOrEqual(chip.scroll.chip.clientHeight)
+  expect(chip.scroll.button.scrollWidth).toBeLessThanOrEqual(chip.scroll.button.clientWidth)
+  expect(chip.scroll.label.scrollWidth).toBeLessThanOrEqual(chip.scroll.label.clientWidth)
+
+  for (const line of chip.labelLines) {
+    expect(intersects(line, geometry.mascotRect), 'date label overlaps mascot').toBe(false)
+    expect(line.left, 'date label clipped left').toBeGreaterThanOrEqual(chip.chipRect.left - 0.5)
+    expect(line.right, 'date label clipped right').toBeLessThanOrEqual(chip.chipRect.right + 0.5)
+    expect(line.top, 'date label clipped top').toBeGreaterThanOrEqual(chip.chipRect.top - 0.5)
+    expect(line.bottom, 'date label clipped bottom').toBeLessThanOrEqual(chip.chipRect.bottom + 0.5)
+  }
+  for (const hit of chip.labelTapHits) {
+    expect(
+      hit.insideDateButton,
+      `tap at ${hit.x},${hit.y} hits ${hit.tag ?? 'nothing'} instead of the date button`
+    ).toBe(true)
+  }
+  expect(intersects(chip.buttonRect, geometry.mascotRect), 'date button overlaps mascot').toBe(
+    false
+  )
+
+  if (chip.clearRect && chip.xIconRect) {
+    expect(intersects(chip.clearRect, geometry.mascotRect), 'clear × overlaps mascot').toBe(false)
+    for (const line of chip.labelLines) {
+      expect(intersects(line, chip.clearRect), 'date label overlaps clear hit box').toBe(false)
+      expect(intersects(line, chip.xIconRect), 'date label overlaps clear × icon').toBe(false)
+    }
+    expect(chip.clearTapHit?.insideClearButton, 'tap on clear × does not hit clear button').toBe(
+      true
+    )
+  } else {
+    expect(chip.clearTapHit).toBeNull()
+  }
+}
+
+function expectHeroGeometry(geometry: HeroGeometry): void {
+  expect(geometry.widthAttr).toBe('80')
+  expect(geometry.heightAttr).toBe('80')
+  expect(geometry.renderedWidth).toBe(80)
+  expect(geometry.renderedHeight).toBe(80)
+
+  // The loaded hero must render the h1 and both data lines; the fallback h1
+  // alone must not make the overlap checks pass vacuously.
+  expect(geometry.dataLines.map((line) => line.tag)).toEqual(['h1', 'p', 'p'])
+  for (const line of geometry.dataLines) {
+    expect(line.text.length).toBeGreaterThan(0)
+    expect(line.lines.length).toBeGreaterThan(0)
+  }
+  const allTextRects = geometry.dataLines.flatMap((line) => line.lines)
+  const overlaps = [...allTextRects, ...geometry.controls.map((control) => control.rect)]
+    .filter((rect) => intersects(rect, geometry.mascotRect))
+    .map((rect) => `${Math.round(rect.left)},${Math.round(rect.top)}`)
+  expect(overlaps).toEqual([])
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+  expectChipGeometry(geometry)
+}
 
 test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', () => {
   for (const vp of VIEWPORTS) {
@@ -150,6 +383,17 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           const url = variant === 'date+cta' ? '/?fixture=one&date=2026-12-01' : '/?fixture=one'
           await gotoWithLocale(page, url, locale)
 
+          // The loaded hero renders home-hero-count plus both data lines; the
+          // neutral fallback h1 alone must not make these checks pass.
+          await expect(page.getByTestId('home-hero-count')).toContainText(
+            locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+          )
+          const hero = page.locator('[aria-labelledby="home-hero-heading"]')
+          await expect(hero.locator('p')).toHaveCount(2)
+          for (const line of await hero.locator('p').allTextContents()) {
+            expect(line.trim().length).toBeGreaterThan(0)
+          }
+
           if (variant === 'date+cta') {
             await page.evaluate((key) => {
               const raw = window.localStorage.getItem(key)
@@ -187,73 +431,73 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
             ).toBeVisible()
           }
 
-          const geometry = await page.evaluate(() => {
-            const hero = document.querySelector('[aria-labelledby="home-hero-heading"]')
-            const mascot = hero?.querySelector('[data-testid="home-hero-mascot"]')
-            const svg = mascot?.querySelector('svg')
-            if (!hero || !mascot || !svg) {
-              return null
-            }
-            const mascotRect = mascot.getBoundingClientRect()
-            const intersects = (a: DOMRect, b: DOMRect): boolean =>
-              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
-              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
-            const lineRects = (el: Element | null): DOMRect[] => {
-              if (!el) {
-                return []
-              }
-              const rects: DOMRect[] = []
-              const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-              let node: Node | null
-              while ((node = walker.nextNode())) {
-                if (!node.textContent?.trim()) {
-                  continue
-                }
-                const range = document.createRange()
-                range.selectNodeContents(node)
-                for (const rect of Array.from(range.getClientRects())) {
-                  if (rect.width > 0 && rect.height > 0) {
-                    rects.push(rect)
-                  }
-                }
-              }
-              return rects
-            }
-            const textRects = [
-              hero.querySelector('h1'),
-              ...Array.from(hero.querySelectorAll('p')),
-            ].flatMap((el) => lineRects(el))
-            const controlRects = Array.from(hero.querySelectorAll('button, a')).map((el) =>
-              el.getBoundingClientRect()
-            )
-            const overlaps = [...textRects, ...controlRects]
-              .filter((rect) => intersects(rect, mascotRect))
-              .map((rect) => `${Math.round(rect.left)},${Math.round(rect.top)}`)
-            const svgRect = svg.getBoundingClientRect()
-            return {
-              widthAttr: svg.getAttribute('width'),
-              heightAttr: svg.getAttribute('height'),
-              renderedWidth: svgRect.width,
-              renderedHeight: svgRect.height,
-              overlaps,
-              scrollWidth: document.documentElement.scrollWidth,
-              innerWidth: window.innerWidth,
-            }
-          })
-
+          const geometry = await readHeroGeometry(page)
           expect(geometry, 'hero mascot geometry missing').not.toBeNull()
           if (!geometry) {
             return
           }
-          expect(geometry.widthAttr).toBe('80')
-          expect(geometry.heightAttr).toBe('80')
-          expect(geometry.renderedWidth).toBe(80)
-          expect(geometry.renderedHeight).toBe(80)
-          expect(geometry.overlaps).toEqual([])
-          expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+          expectHeroGeometry(geometry)
+          if (variant === 'date+cta') {
+            expect(geometry.chip?.text).toBe(locale === 'id' ? 'Selasa, 1 Des' : 'Tuesday 1 Dec')
+            expect(geometry.chip?.clearRect).not.toBeNull()
+            expect(geometry.chip?.xIconRect).not.toBeNull()
+          } else {
+            expect(geometry.chip?.text).toBe(locale === 'id' ? 'Pilih tanggal' : 'Pick a date')
+            expect(geometry.chip?.clearRect).toBeNull()
+          }
         })
       }
     }
+  }
+
+  for (const { locale, date, label } of LONG_SELECTED_DATES) {
+    test(`Home hero selected date chip keeps "${label}" clear of × and mascot at 320px (${locale}) (#1104 A1)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 844 })
+      await gotoWithLocale(page, `/?fixture=one&date=${date}`, locale)
+
+      await expect(page.getByTestId('home-hero-count')).toContainText(
+        locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+      )
+      await expect(page.locator('[aria-labelledby="home-hero-heading"] p')).toHaveCount(2)
+      const clearButton = page.getByRole('button', {
+        name: locale === 'id' ? 'Semua promo aktif' : 'All active promos',
+      })
+      await expect(clearButton).toBeVisible()
+
+      const geometry = await readHeroGeometry(page)
+      expect(geometry, 'hero geometry missing').not.toBeNull()
+      if (!geometry) {
+        return
+      }
+      expectHeroGeometry(geometry)
+      expect(geometry.chip?.text).toBe(label)
+      expect(geometry.chip?.clearRect).not.toBeNull()
+      expect(geometry.chip?.xIconRect).not.toBeNull()
+      if (label.startsWith('Wednesday')) {
+        // The long English weekday cannot sit on one line in the 168px row.
+        expect(geometry.chip?.labelLines.length ?? 0).toBeGreaterThan(1)
+      }
+
+      // Tapping the end of the last date line opens the picker, not clear ×.
+      const chip = geometry.chip
+      if (!chip) {
+        return
+      }
+      const lastLine = chip.labelLines[chip.labelLines.length - 1]
+      await page.mouse.click(lastLine.right - 1, (lastLine.top + lastLine.bottom) / 2)
+      await expect(page.getByRole('dialog')).toBeVisible()
+      expect(new URL(page.url()).searchParams.get('date')).toBe(date)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+
+      await clearButton.click()
+      await expect(
+        page.getByRole('button', { name: locale === 'id' ? 'Pilih tanggal' : 'Pick a date' })
+      ).toBeVisible()
+      expect(new URL(page.url()).searchParams.get('date')).toBeNull()
+    })
   }
 
   test('every decorative Qila (hero, empty states, sign-in entry) renders at 80px (#1104)', async ({
