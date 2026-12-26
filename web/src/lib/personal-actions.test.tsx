@@ -47,6 +47,7 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     window.sessionStorage.clear()
     clearSignedInHint()
     dismissShoppingAddedToast()
+    document.documentElement.lang = 'id'
   })
 
   it('uses guest localStorage in guest mode with zero /account/* requests', async () => {
@@ -106,6 +107,38 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     expect(readGuestStoreSafe().shoppingList.items).toHaveLength(0)
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
     expect(getShoppingAddedToastToken()).toBeNull()
+  })
+
+  it('keeps the active English locale when a guest writes shopping or watch state (#1079)', async () => {
+    document.documentElement.lang = 'en'
+    const fetchSpy = vi.fn()
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+    const storedLocale = () =>
+      (JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string) as { locale: string })
+        .locale
+
+    const qc = createWebQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <PersonalActionsHarness regionId={null} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle shopping' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('in-shopping')).toHaveTextContent('yes')
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storedLocale()).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    expect(getShoppingAddedToastToken()).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle watch' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('watched')).toHaveTextContent('yes')
+    })
+    expect(storedLocale()).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
   })
 
   it('reactively subscribes to account lists & watchlists when signed in and never falls back to guest localStorage', async () => {

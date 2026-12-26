@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { activeGuestLocale, defaultPersonalStoragePort, readGuestStoreSafe } from './guest-contract'
 import {
   GUEST_STORE_KEY,
   MAX_GUEST_SHOPPING_ITEMS,
@@ -15,6 +16,7 @@ import {
   removeGuestShoppingItem,
   removeGuestWatchItem,
   restoreGuestWatchItem,
+  setGuestPreferences,
   toGuestSnapshotPayload,
   updateGuestShoppingItem,
   useGuestStore,
@@ -25,6 +27,7 @@ describe('guest-store', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     window.localStorage.clear()
+    document.documentElement.lang = 'id'
   })
 
   it('normalizes watch keywords identically to server rules (NFKC, trim, id-ID lower, single space)', () => {
@@ -180,5 +183,49 @@ describe('guest-store', () => {
     })
     expect(result.current.hasData).toBe(false)
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('seeds a missing guest store with the active English document locale (#1079)', () => {
+    document.documentElement.lang = 'en'
+    const storedLocale = () =>
+      (JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string) as { locale: string })
+        .locale
+
+    expect(activeGuestLocale()).toBe('en')
+    expect(readGuestStore().locale).toBe('en')
+    expect(readGuestStoreSafe().locale).toBe('en')
+    expect(defaultPersonalStoragePort.read().locale).toBe('en')
+
+    expect(addGuestKeywordWatch('kopi').status).toBe('added')
+    expect(storedLocale()).toBe('en')
+    window.localStorage.clear()
+
+    expect(addGuestProductWatch({ productId: '01930000-0000-7000-8000-000000002001' }).status).toBe(
+      'added'
+    )
+    expect(storedLocale()).toBe('en')
+    window.localStorage.clear()
+
+    expect(addGuestCustomShoppingItem({ customLabel: 'Teh Manis' }).status).toBe('added')
+    expect(storedLocale()).toBe('en')
+    window.localStorage.clear()
+
+    expect(setGuestPreferences({ retailerRegionId: 'r-1' }).store.locale).toBe('en')
+    expect(storedLocale()).toBe('en')
+  })
+
+  it('keeps explicit fallbackLocale arguments and SSR defaults deterministic (id)', () => {
+    document.documentElement.lang = 'en'
+    expect(readGuestStore('id').locale).toBe('id')
+    expect(readGuestStoreSafe('id').locale).toBe('id')
+
+    vi.stubGlobal('window', undefined)
+    vi.stubGlobal('document', undefined)
+    try {
+      expect(activeGuestLocale()).toBe('id')
+      expect(readGuestStore().locale).toBe('id')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -17,7 +17,7 @@ import {
   OFFER_SANIA,
 } from '../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../i18n'
-import { GUEST_STORE_KEY } from '../lib/guest-contract'
+import { GUEST_STORE_KEY, readGuestStoreSafe } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
 import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
@@ -73,6 +73,8 @@ describe('shared UI primitives', () => {
     vi.restoreAllMocks()
     window.localStorage.clear()
     window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     clearSignedInHint()
   })
 
@@ -607,6 +609,87 @@ describe('shared UI primitives', () => {
     }
     expect(stored.locale).toBe('en')
     expect(stored.retailerRegionId).toBe('01930000-0000-7000-8000-000000000102')
+  })
+
+  it('gives an explicit ?lang= URL param precedence over a persisted guest locale (#1079)', () => {
+    window.history.replaceState(null, '', '/promos?lang=en')
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: null,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+
+    const i18n = createI18nInstance('id')
+    function ShellHarness() {
+      const { locale } = useAppShell()
+      return <span data-testid="shell-locale">{locale}</span>
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="en">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    expect(i18n.language).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    // The explicit URL visit does not rewrite the stored guest preference.
+    expect(readGuestStoreSafe().locale).toBe('id')
+  })
+
+  it('persists and applies a later explicit setLocale after a ?lang= visit (#1079)', () => {
+    window.history.replaceState(null, '', '/profile?lang=en')
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: null,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+
+    const i18n = createI18nInstance('id')
+    function ShellHarness() {
+      const { locale, setLocale } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => setLocale('id')}>
+            Switch to Indonesian
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="en">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Indonesian' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+    expect(document.documentElement.lang).toBe('id')
+
+    const stored = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) ?? '{}') as {
+      locale?: string
+    }
+    expect(stored.locale).toBe('id')
   })
 
   it('OfferTile renders product.image, shows illustrative disclaimer, and never falls back to brochure evidence', async () => {

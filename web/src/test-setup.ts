@@ -21,4 +21,7 @@ beforeEach(async () => {
   if (typeof window !== 'undefined') {
     window.localStorage.clear()
   }
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = 'id'
+  }
 })

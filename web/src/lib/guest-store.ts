@@ -4,6 +4,7 @@ import type { GuestSnapshotDto } from './account-queries'
 import {
   GUEST_STORE_EVENT,
   GUEST_STORE_KEY,
+  activeGuestLocale,
   createEmptyGuestStore,
   hasGuestStoreData,
   type GuestShoppingItem,
@@ -14,6 +15,7 @@ import {
 export {
   GUEST_STORE_EVENT,
   GUEST_STORE_KEY,
+  activeGuestLocale,
   createEmptyGuestStore,
   hasGuestStoreData,
   type GuestShoppingItem,
@@ -31,6 +33,7 @@ const STORAGE_ERROR_EVENT = 'rumaq:guest-storage-error'
 const SERVER_SNAPSHOT: GuestStoreV1 = createEmptyGuestStore('id')
 
 let cachedRawJson: string | null | undefined
+let cachedFallbackLocale: AppLocale | undefined
 let cachedParsedStore: GuestStoreV1 = SERVER_SNAPSHOT
 let lastStorageError: GuestStorageErrorKind = null
 
@@ -155,7 +158,10 @@ function sanitizeShoppingItem(raw: unknown): GuestShoppingItem | null {
   }
 }
 
-function parseGuestStoreJson(raw: string | null, fallbackLocale: AppLocale = 'id'): GuestStoreV1 {
+function parseGuestStoreJson(
+  raw: string | null,
+  fallbackLocale: AppLocale = activeGuestLocale()
+): GuestStoreV1 {
   if (!raw) {
     return createEmptyGuestStore(fallbackLocale)
   }
@@ -216,7 +222,7 @@ function parseGuestStoreJson(raw: string | null, fallbackLocale: AppLocale = 'id
  * Safely reads the versioned guest store (`rumaq:v2:guest:v1`) from localStorage.
  * Never throws in SSR, private browsing, or when stored JSON is corrupt/outdated.
  */
-export function readGuestStore(fallbackLocale: AppLocale = 'id'): GuestStoreV1 {
+export function readGuestStore(fallbackLocale: AppLocale = activeGuestLocale()): GuestStoreV1 {
   if (typeof window === 'undefined') {
     return createEmptyGuestStore(fallbackLocale)
   }
@@ -255,6 +261,7 @@ export function writeGuestStore(next: GuestStoreV1): {
     const serialized = JSON.stringify(bounded)
     window.localStorage.setItem(GUEST_STORE_KEY, serialized)
     cachedRawJson = serialized
+    cachedFallbackLocale = activeGuestLocale()
     cachedParsedStore = bounded
     setStorageError(null)
     window.dispatchEvent(new CustomEvent(GUEST_STORE_EVENT))
@@ -276,6 +283,7 @@ export function clearGuestStore(): boolean {
   try {
     window.localStorage.removeItem(GUEST_STORE_KEY)
     cachedRawJson = null
+    cachedFallbackLocale = undefined
     cachedParsedStore = SERVER_SNAPSHOT
     setStorageError(null)
     window.dispatchEvent(new CustomEvent(GUEST_STORE_EVENT))
@@ -318,11 +326,13 @@ function getClientSnapshot(): GuestStoreV1 {
   }
   try {
     const raw = window.localStorage.getItem(GUEST_STORE_KEY)
-    if (raw === cachedRawJson) {
+    const fallbackLocale = activeGuestLocale()
+    if (raw === cachedRawJson && fallbackLocale === cachedFallbackLocale) {
       return cachedParsedStore
     }
     cachedRawJson = raw
-    cachedParsedStore = parseGuestStoreJson(raw)
+    cachedFallbackLocale = fallbackLocale
+    cachedParsedStore = parseGuestStoreJson(raw, fallbackLocale)
     return cachedParsedStore
   } catch {
     return SERVER_SNAPSHOT

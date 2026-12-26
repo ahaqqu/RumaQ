@@ -135,6 +135,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
   })
 
@@ -181,6 +182,28 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(toast).toHaveAttribute('role', 'status')
     expect(toast).toHaveAttribute('aria-live', 'polite')
     expect(toast).toHaveTextContent('Ditambahkan ke Belanja')
+  })
+
+  it('keeps an English ?lang=en visit English after a guest add-to-Belanja (#1079)', async () => {
+    await renderCatalogRoute('/?fixture=one&lang=en', { locale: 'en' })
+    const addBtns = await screen.findAllByRole('button', { name: 'Add to Shopping' })
+    expect(addBtns[0]).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(addBtns[0])
+
+    await waitFor(() => {
+      const raw = window.localStorage.getItem(GUEST_STORE_KEY)
+      expect(raw).toBeTruthy()
+      const parsed = JSON.parse(raw as string)
+      expect(parsed.shoppingList.items).toHaveLength(1)
+      expect(parsed.locale).toBe('en')
+    })
+
+    const pressedButton = await screen.findByRole('button', { name: 'In Shopping' })
+    expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(within(pressedButton).getByText('In Shopping')).toBeInTheDocument()
+    const toast = await screen.findByTestId('shopping-added-toast')
+    expect(toast).toHaveTextContent('Added to Shopping')
+    expect(document.documentElement.lang).toBe('en')
   })
 
   it('does not show the add toast when removing an offer from Belanja', async () => {
@@ -1659,6 +1682,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
   })
 
@@ -1949,6 +1973,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
   })
 
@@ -2305,6 +2330,7 @@ describe('search relevance UI (#999)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
   })
 
