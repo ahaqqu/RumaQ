@@ -9,6 +9,7 @@ import { OfferTile } from '../../components/OfferTile'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { useCardMode } from '../../lib/card-mode'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
   publicCampaignPageOffersQueryOptions,
@@ -76,6 +77,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const copy = getCatalogCopy(locale)
   const navigate = useNavigate()
   const { regionId, activeFixture } = useAppShell()
+  const isCompactCards = useCardMode() === 'compact'
 
   const itemsTabId = useId()
   const brochureTabId = useId()
@@ -388,7 +390,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
               {activePageOffers.map((offer) => (
                 <OfferTile
                   key={offer.offerId}

@@ -1,0 +1,259 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { AppShellProvider } from '../../components/AppShellContext'
+import {
+  FIXTURE_CAMPAIGN_CURRENT_ID,
+  FIXTURE_REGION_JKT_ID,
+  getCatalogFixture,
+} from '../../fixtures/catalog-fixtures'
+import { makeOffer } from '../../fixtures/catalog-fixture-data'
+import { createI18nInstance } from '../../i18n'
+import { CARD_MODE_STORAGE_KEY, setCardMode } from '../../lib/card-mode'
+import { createWebQueryClient } from '../../lib/public-queries'
+import { createAppRouter } from '../../router'
+import { assertNoSub12pxText } from '../../test-assertions'
+
+async function renderCatalogRoute(url: string, opts: { locale?: 'id' | 'en' } = {}) {
+  const locale = opts.locale ?? 'id'
+  window.history.replaceState(null, '', url)
+  const queryClient = createWebQueryClient()
+  const i18n = createI18nInstance(locale)
+  const history = createMemoryHistory({ initialEntries: [url] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+
+  return {
+    queryClient,
+    router,
+    history,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale={locale} initialRegionId={null}>
+            <RouterProvider router={router} />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    ),
+  }
+}
+
+function expectCompactTiles(container: HTMLElement, expectedCount: number) {
+  const tiles = within(container).getAllByTestId('offer-tile')
+  expect(tiles).toHaveLength(expectedCount)
+  for (const tile of tiles) {
+    expect(tile).toHaveAttribute('data-card-mode', 'compact')
+    expect(tile.querySelector('img')).toBeNull()
+    expect(tile.querySelector('svg.lucide-package')).toBeNull()
+  }
+  return tiles
+}
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+describe('compact product card mode (#1105)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+    window.localStorage.clear()
+  })
+
+  it('switches Home rail and grids to single-column compact rows while preserving order and content', async () => {
+    window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const railSection = railHeading.closest('section') as HTMLElement
+    const railList = railSection.querySelector('div.grid') as HTMLElement
+    expect(railList).toHaveClass('grid-cols-1', 'gap-2')
+    expect(railList).not.toHaveClass('grid-cols-2')
+    expect(railList).not.toHaveClass('overflow-x-auto')
+    expect(railSection.querySelector('.overflow-x-auto')).toBeNull()
+
+    const railTiles = expectCompactTiles(railSection, 2)
+    expect(railTiles.map((tile) => tile.querySelector('strong')?.textContent)).toEqual([
+      'Sania Minyak Goreng Pouch',
+      'Ultra Milk Susu UHT Full Cream',
+    ])
+    for (const tile of railTiles) {
+      expect(tile).not.toHaveClass('w-[192px]')
+      const addButton = within(tile).getByRole('button', { name: 'Tambah ke Belanja' })
+      expect(addButton).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+    }
+
+    const newlyHeading = screen.getByRole('heading', { name: 'Baru Diverifikasi' })
+    const newlySection = newlyHeading.closest('section') as HTMLElement
+    const newlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    expect(newlyGrid).toHaveClass('grid-cols-1', 'gap-2')
+    expect(newlyGrid).not.toHaveClass('grid-cols-2')
+    const newlyTiles = expectCompactTiles(newlySection, 2)
+    for (const tile of newlyTiles) {
+      expect(within(tile).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+    }
+
+    // All offers remain listed once across the two sections.
+    expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
+    assertNoSub12pxText(document.body)
+  })
+
+  it('keeps the Home horizontal rail and two-column grids in the default image mode', async () => {
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const railSection = railHeading.closest('section') as HTMLElement
+    const rail = railHeading.parentElement?.nextElementSibling as HTMLElement
+    expect(rail).toHaveClass('overflow-x-auto', '-mx-4')
+    expect(rail).not.toHaveClass('grid-cols-1')
+    const railTiles = within(railSection).getAllByTestId('offer-tile')
+    expect(railTiles).toHaveLength(2)
+    for (const tile of railTiles) {
+      expect(tile).toHaveClass('w-[192px]', 'shrink-0')
+      expect(tile).not.toHaveAttribute('data-card-mode')
+      expect(tile.querySelector('img, svg.lucide-package')).not.toBeNull()
+    }
+
+    const newlyHeading = screen.getByRole('heading', { name: 'Baru Diverifikasi' })
+    const newlyGrid = newlyHeading.closest('section')?.querySelector('div.grid') as HTMLElement
+    expect(newlyGrid).toHaveClass('grid-cols-2')
+    expect(newlyGrid).not.toHaveClass('grid-cols-1')
+  })
+
+  it('re-renders mounted Home cards live when the device preference changes', async () => {
+    await renderCatalogRoute('/?fixture=one')
+
+    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const railSection = railHeading.closest('section') as HTMLElement
+    expect(railHeading.parentElement?.nextElementSibling).toHaveClass('overflow-x-auto')
+    expect(
+      within(railSection).getByTestId('offer-tile').querySelector('img, svg.lucide-package')
+    ).not.toBeNull()
+
+    act(() => setCardMode('compact'))
+
+    const compactList = railHeading.parentElement?.nextElementSibling as HTMLElement
+    expect(compactList).toHaveClass('grid-cols-1')
+    const compactTile = within(railSection).getByTestId('offer-tile')
+    expect(compactTile).toHaveAttribute('data-card-mode', 'compact')
+    expect(compactTile).not.toHaveClass('w-[192px]')
+    expect(compactTile.querySelector('img, svg.lucide-package')).toBeNull()
+
+    act(() => setCardMode('image'))
+    expect(railHeading.parentElement?.nextElementSibling).toHaveClass('overflow-x-auto')
+    expect(within(railSection).getByTestId('offer-tile')).not.toHaveAttribute('data-card-mode')
+  })
+
+  it('uses single-column compact grids on /promos and keeps count, tiles and chips', async () => {
+    window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+    await renderCatalogRoute('/promos?fixture=partial-total')
+
+    expect(await screen.findByText('Menampilkan 4 dari 4')).toBeInTheDocument()
+    const firstTile = screen.getAllByTestId('offer-tile')[0] as HTMLElement
+    const grid = firstTile.parentElement as HTMLElement
+    expect(grid).toHaveClass('grid-cols-1', 'gap-2')
+    expect(grid).not.toHaveClass('grid-cols-2')
+    expectCompactTiles(grid, 4)
+    expect(screen.getByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Urutkan' })).toBeInTheDocument()
+    assertNoSub12pxText(document.body)
+  })
+
+  it('keeps the /promos two-column grid in the default image mode', async () => {
+    await renderCatalogRoute('/promos?fixture=partial-total')
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    const firstTile = screen.getAllByTestId('offer-tile')[0] as HTMLElement
+    const grid = firstTile.parentElement as HTMLElement
+    expect(grid).toHaveClass('grid-cols-2', 'gap-3')
+    expect(grid).not.toHaveClass('grid-cols-1')
+    expect(firstTile.querySelector('img, svg.lucide-package')).not.toBeNull()
+  })
+
+  it('uses a single-column compact fallback grid on empty-search suggestions', async () => {
+    window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+    const one = getCatalogFixture('one')
+    const meta = one.offersByRegion[FIXTURE_REGION_JKT_ID].meta
+    const fallbackOffer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001399',
+      productId: '01930000-0000-7000-8000-000000002399',
+      product: {
+        id: '01930000-0000-7000-8000-000000002399',
+        name: 'Pasta Gigi Herbal',
+        brand: 'Fixture Brand',
+        sizeLabel: '100 g',
+        packLabel: null,
+        variant: null,
+        categorySlug: 'perawatan-mulut',
+        image: null,
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return jsonResponse(one.meta)
+        }
+        if (url.includes('/api/v1/offers')) {
+          return jsonResponse({
+            items: [],
+            pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+            meta: { ...meta, totalVerifiedInScope: 3 },
+            fallback: {
+              categorySlug: 'perawatan-mulut',
+              totalVerifiedInScope: 3,
+              items: [fallbackOffer],
+            },
+          })
+        }
+        return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })
+      })
+    )
+
+    await renderCatalogRoute('/promos?q=sikat%20gigi')
+    const heading = await screen.findByRole('heading', {
+      name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
+    })
+    const section = heading.closest('section') as HTMLElement
+    const grid = section.querySelector('div.grid') as HTMLElement
+    expect(grid).toHaveClass('grid-cols-1', 'gap-2')
+    expect(grid).not.toHaveClass('grid-cols-2')
+    expectCompactTiles(section, 1)
+    expect(screen.getByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
+  })
+
+  it('uses a single-column compact items grid on the campaign detail tab and leaves the pager alone', async () => {
+    window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+    await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
+
+    const itemsHeading = await screen.findByRole('heading', { name: 'Produk hal. 1/1 (4)' })
+    const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
+    const tiles = expectCompactTiles(itemsPanel, 4)
+    const grid = tiles[0]?.parentElement as HTMLElement
+    expect(grid).toHaveClass('grid-cols-1', 'gap-2')
+    expect(grid).not.toHaveClass('grid-cols-2')
+    expect(screen.getByTestId('campaign-items-pager')).toBeInTheDocument()
+    for (const tile of tiles) {
+      expect(within(tile).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
+    }
+    expect(within(itemsPanel).queryByText('Superindo')).not.toBeInTheDocument()
+  })
+
+  it('keeps the campaign detail two-column items grid in the default image mode', async () => {
+    await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
+    const itemsHeading = await screen.findByRole('heading', { name: 'Produk hal. 1/1 (4)' })
+    const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
+    const tiles = within(itemsPanel).getAllByTestId('offer-tile')
+    expect(tiles).toHaveLength(4)
+    const grid = tiles[0]?.parentElement as HTMLElement
+    expect(grid).toHaveClass('grid-cols-2', 'gap-3')
+    expect(grid).not.toHaveClass('grid-cols-1')
+  })
+})

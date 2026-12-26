@@ -1,0 +1,196 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  OFFER_EXACT_PACKSHOT_WITH_BBOX,
+  OFFER_ILLUSTRATIVE_WITH_BBOX,
+  OFFER_LONG,
+  OFFER_MULTI_BUY,
+  OFFER_SANIA,
+} from '../fixtures/catalog-fixtures'
+import { createI18nInstance } from '../i18n'
+import { CARD_MODE_STORAGE_KEY, setCardMode } from '../lib/card-mode'
+import { createWebQueryClient } from '../lib/public-queries'
+import { createAppRouter } from '../router'
+import { assertNoSub12pxText } from '../test-assertions'
+import { OfferTile } from './OfferTile'
+
+async function createWrapper() {
+  const queryClient = createWebQueryClient()
+  const history = createMemoryHistory({ initialEntries: ['/'] })
+  const router = createAppRouter({ queryClient, history })
+  await router.load()
+  const i18n = createI18nInstance('id')
+
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <RouterContextProvider router={router}>{children}</RouterContextProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+  }
+}
+
+describe('OfferTile compact card mode (#1105)', () => {
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.localStorage.clear()
+  })
+
+  it('renders an image-less list row with the shared text, price, badges and in-flow add pill', async () => {
+    const Wrapper = await createWrapper()
+    const onToggleShopping = vi.fn()
+
+    const { container } = render(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_EXACT_PACKSHOT_WITH_BBOX}
+          asOf="2026-12-01"
+          cardMode="compact"
+          onToggleShopping={onToggleShopping}
+        />
+      </Wrapper>
+    )
+
+    const tile = screen.getByTestId('offer-tile')
+    expect(tile).toHaveAttribute('data-card-mode', 'compact')
+    expect(tile).toHaveClass('rounded-[16px]')
+
+    // No image block of any kind — neither the packshot <img> nor the Package placeholder.
+    expect(within(tile).queryByRole('img')).not.toBeInTheDocument()
+    expect(tile.querySelector('img')).toBeNull()
+    expect(tile.querySelector('svg.lucide-package')).toBeNull()
+
+    // Combined Brand + Product title, descriptor, promo price and struck reference.
+    const title = screen.getByText('Sania Minyak Goreng Pouch')
+    expect(title.tagName).toBe('STRONG')
+    expect(title).toHaveClass('line-clamp-2', 'text-sm', 'font-extrabold')
+    expect(title).not.toHaveClass('truncate')
+    expect(screen.getByText(/2 L/)).toBeInTheDocument()
+    const promoPrice = screen.getByText('Rp 34.900')
+    expect(promoPrice).toHaveClass('text-[22px]', 'font-extrabold')
+    const referencePrice = screen.getByText('Rp 48.900')
+    expect(referencePrice.tagName).toBe('S')
+    expect(referencePrice).toHaveClass('text-xs')
+    expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
+    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+
+    // The add pill stays a sibling of the product link (never nested), at 44×44.
+    const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
+    expect(addButton).toHaveAttribute('aria-pressed', 'false')
+    expect(addButton).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'text-xs', 'shrink-0')
+    expect(addButton).not.toHaveClass('absolute')
+    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(addButton.closest('a')).toBeNull()
+    const productLink = tile.querySelector(
+      'a[href="/products/01930000-0000-7000-8000-000000002011"]'
+    )
+    expect(productLink).not.toBeNull()
+    expect(productLink?.contains(addButton)).toBe(false)
+    expect(productLink?.contains(title)).toBe(true)
+
+    assertNoSub12pxText(container)
+    fireEvent.click(addButton)
+    expect(onToggleShopping).toHaveBeenCalledWith(OFFER_EXACT_PACKSHOT_WITH_BBOX)
+  })
+
+  it('renders the pressed add pill and keeps multi-buy, member and footer rules in compact mode', async () => {
+    const Wrapper = await createWrapper()
+    const onToggleShopping = vi.fn()
+
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_SANIA}
+          cardMode="compact"
+          inShopping
+          onToggleShopping={onToggleShopping}
+        />
+      </Wrapper>
+    )
+    const pressed = screen.getByRole('button', { name: 'Di Belanja' })
+    expect(pressed).toHaveAttribute('aria-pressed', 'true')
+    expect(pressed).toHaveClass('bg-berry', 'text-white', 'min-h-[44px]', 'min-w-[44px]')
+    expect(within(pressed).getByText('Di Belanja')).toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_MULTI_BUY}
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+          isCheapestAcrossStores
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Beli 2')).toBeInTheDocument()
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.getByText('Termurah')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_ILLUSTRATIVE_WITH_BBOX}
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+          showStoreFooter={false}
+        />
+      </Wrapper>
+    )
+    // Illustrative packs show neither the image nor the illustrative photo badge.
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+  })
+
+  it('reads the device preference, honors a prop override, and keeps the image card intact', async () => {
+    const Wrapper = await createWrapper()
+    setCardMode('compact')
+
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_LONG} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
+    expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
+    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+    assertNoSub12pxText(container)
+
+    // Explicit prop override beats the stored preference.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_LONG} asOf="2026-12-01" cardMode="image" />
+      </Wrapper>
+    )
+    const imageTile = screen.getByTestId('offer-tile')
+    expect(imageTile).not.toHaveAttribute('data-card-mode')
+    expect(imageTile).toHaveClass('rounded-[22px]')
+    // The image card keeps its media block (Package placeholder here: no packshot).
+    expect(imageTile.querySelector('svg.lucide-package')).not.toBeNull()
+    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('keeps muted styling and optional action absence in compact mode', async () => {
+    const Wrapper = await createWrapper()
+    render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} cardMode="compact" muted className="custom-row" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    expect(tile).toHaveClass('bg-surface-2', 'custom-row')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+})

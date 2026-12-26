@@ -16,6 +16,7 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { useCardMode } from '../../lib/card-mode'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
   publicHomeQueryOptions,
@@ -115,6 +116,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const { regionId, activeFixture, uncheckedShoppingCount } = useAppShell()
   const navigate = useNavigate()
   const isClient = useIsClient()
+  const isCompactCards = useCardMode() === 'compact'
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
   // The route validator returns date explicitly, so the router merge
@@ -357,11 +359,18 @@ export function HomePage({ search = {} }: HomePageProps) {
         />
       ) : homeQuery.data ? (
         <div className="space-y-7">
-          {/* Diskon terbesar — server-composed horizontal rail */}
+          {/* Diskon terbesar — server-composed horizontal rail (vertical single-column
+              list in the compact card view, #1105) */}
           {topDiscount.length > 0 ? (
             <section aria-labelledby="home-top-discount-heading">
               <SectionHeading id="home-top-discount-heading" title={t('home.topDiscount')} />
-              <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
+              <div
+                className={
+                  isCompactCards
+                    ? 'grid grid-cols-1 gap-2'
+                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1'
+                }
+              >
                 {topDiscount.map((offer) => (
                   <OfferTile
                     key={`top-${offer.offerId}`}
@@ -372,7 +381,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                     muted={isStaleFixture}
                     inShopping={personal.isOfferInShopping(offer.offerId)}
                     onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                    className="w-[192px] shrink-0 snap-start"
+                    className={isCompactCards ? undefined : 'w-[192px] shrink-0 snap-start'}
                   />
                 ))}
               </div>
@@ -395,7 +404,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   </Link>
                 }
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
                 {homeQuery.data.newlyApproved.map((offer) => (
                   <OfferTile
                     key={`new-${offer.offerId}`}
@@ -428,7 +437,9 @@ export function HomePage({ search = {} }: HomePageProps) {
                 }
               />
               {watchedOffers.length > 0 ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div
+                  className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}
+                >
                   {watchedOffers.map((offer) => (
                     <OfferTile
                       key={`watch-${offer.offerId}`}

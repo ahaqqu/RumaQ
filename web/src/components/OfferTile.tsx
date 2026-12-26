@@ -8,6 +8,7 @@ import { cn } from '../lib/cn'
 import { ExpiryBadge } from './ExpiryBadge'
 import { StoreBadge } from './StoreBadge'
 import { useIsMember } from '../lib/member-preference'
+import { useCardMode, type CardMode } from '../lib/card-mode'
 import { getDemoProductImage } from '../lib/demo-product-images'
 import {
   computeOfferDiscountPercent,
@@ -28,6 +29,8 @@ export interface OfferTileProps {
   onToggleShopping?: (offer: PublicOfferDto) => void
   /** Hide the per-card store footer when the surrounding surface already names the store. */
   showStoreFooter?: boolean
+  /** Override the device card view (defaults to the useCardMode() preference, #1105). */
+  cardMode?: CardMode
   className?: string
 }
 
@@ -50,6 +53,11 @@ function resolveDisplayedPrice(
  * while one store is enabled). A labelled 44px add-to-Belanja pill overlays the image
  * top-right (#1040): plus + "Belanja" idle, check + "Di Belanja" pressed, with the
  * accessible name "Tambah ke Belanja" / "Di Belanja" matching the product page (#1003).
+ *
+ * In the compact device view (#1105) the card becomes a dense full-width list row: no
+ * image block, no illustrative badge and no overlay pill, keeping the combined title,
+ * descriptor, price, condition badges, store footer and an in-flow labelled 44px add
+ * button beside the text column.
  */
 export function OfferTile({
   offer,
@@ -60,6 +68,7 @@ export function OfferTile({
   inShopping = false,
   onToggleShopping,
   showStoreFooter = true,
+  cardMode,
   className,
 }: OfferTileProps) {
   const { t, i18n } = useTranslation()
@@ -75,6 +84,8 @@ export function OfferTile({
   const showImage = Boolean(imageUrl) && failedImageUrl !== imageUrl
 
   const isMember = useIsMember()
+  const preferenceCardMode = useCardMode()
+  const isCompact = (cardMode ?? preferenceCardMode) === 'compact'
   const { amount, showMemberTag } = resolveDisplayedPrice(offer, isMember)
   const referenceAmount =
     offer.referenceBasis && offer.referenceAmount ? offer.referenceAmount : null
@@ -94,6 +105,108 @@ export function OfferTile({
     : offer.memberRequired && !isMember
       ? t('truth.memberOnly')
       : null
+
+  if (isCompact) {
+    return (
+      <article
+        data-testid="offer-tile"
+        data-card-mode="compact"
+        className={cn(
+          'relative flex items-start gap-2 overflow-hidden rounded-[16px] border border-line bg-surface px-3 py-1 shadow-[0_2px_8px_rgba(33,28,25,0.04)]',
+          muted && 'bg-surface-2',
+          className
+        )}
+      >
+        <Link
+          to="/products/$productId"
+          params={{ productId: offer.product.id }}
+          className="flex min-w-0 flex-1 flex-col rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+        >
+          {productTitle ? (
+            <strong className="line-clamp-2 text-sm font-extrabold leading-[1.12] tracking-tight text-ink">
+              {productTitle}
+            </strong>
+          ) : null}
+          {descriptor ? (
+            <span className="block break-words text-xs font-medium leading-none text-ink-3">
+              {descriptor}
+            </span>
+          ) : null}
+
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <strong className="tabular-nums whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-berry-deep">
+              {amount ? `Rp ${formatIdr(amount, locale)}` : t('common.priceUnavailable')}
+            </strong>
+            {amount && referenceAmount ? (
+              <s className="tabular-nums whitespace-nowrap text-xs font-semibold text-ink-3">
+                Rp {formatIdr(referenceAmount, locale)}
+              </s>
+            ) : null}
+          </div>
+
+          {showMemberTag || discount || daysLeft !== null ? (
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+              {showMemberTag ? (
+                <span className="rounded-md bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold text-berry-deep">
+                  {t('home.memberTag')}
+                </span>
+              ) : null}
+              {discount ? (
+                <span className="tabular-nums rounded-md bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold text-gold-ink">
+                  -{discount}%
+                </span>
+              ) : null}
+              {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
+            </div>
+          ) : null}
+
+          {conditionLabel ? (
+            <span className="mt-0.5 text-xs font-bold leading-none text-gold-ink">
+              {conditionLabel}
+            </span>
+          ) : null}
+
+          {showStoreFooter && enabledPublicStoreCount >= 2 ? (
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+              <StoreBadge
+                retailerSlug={offer.retailerSlug}
+                retailerName={offer.retailerName}
+                label={offer.retailerName}
+                className="flex"
+              />
+              {isCheapestAcrossStores ? (
+                <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink">
+                  {t('home.cheapest')}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </Link>
+
+        {onToggleShopping ? (
+          <button
+            type="button"
+            aria-pressed={inShopping}
+            aria-label={inShopping ? t('truth.inShopping') : t('truth.addToShopping')}
+            onClick={() => onToggleShopping(offer)}
+            className={cn(
+              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[13px] border px-2 text-xs font-bold transition-colors',
+              inShopping
+                ? 'border-berry bg-berry text-white'
+                : 'border-ink/10 bg-white/95 text-ink hover:bg-surface'
+            )}
+          >
+            {inShopping ? (
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}</span>
+          </button>
+        ) : null}
+      </article>
+    )
+  }
 
   return (
     <article
