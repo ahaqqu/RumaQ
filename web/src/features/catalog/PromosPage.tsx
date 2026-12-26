@@ -263,7 +263,9 @@ export function PromosPage({ search }: PromosPageProps) {
 
   return (
     <div className="space-y-4">
-      <header className="flex min-h-[44px] items-center">
+      {/* Phones lead with the search field; the heading stays in the DOM and
+          accessibility tree but is visually hidden below sm (#1114). */}
+      <header className="sr-only sm:not-sr-only sm:mb-4 sm:flex sm:min-h-[44px] sm:items-center">
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
           {t('promos.title')}
         </h1>
