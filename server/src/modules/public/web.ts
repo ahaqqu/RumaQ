@@ -262,6 +262,24 @@ function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok:
   return { ok: true, locale: langParsed.output }
 }
 
+/**
+ * Normalises an optional `regionId` query value like the client's
+ * `asOptionalUuid` (#1098): whitespace is trimmed, empty reads as absent, and
+ * non-UUID values are ignored so an invalid filter behaves like no filter
+ * instead of returning a plain-text 400 (#1117).
+ */
+function parseOptionalRegionId(raw: string | undefined): string | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    return undefined
+  }
+  const parsed = v.safeParse(uuidSchema, trimmed)
+  return parsed.success ? parsed.output : undefined
+}
+
 function parsePublicQueryParams(c: Context):
   | {
       ok: true
@@ -275,15 +293,11 @@ function parsePublicQueryParams(c: Context):
   if (!langParsed.ok) {
     return { ok: false }
   }
-  const rawRegionId = c.req.query('regionId')
-  if (rawRegionId !== undefined) {
-    const regionParsed = v.safeParse(uuidSchema, rawRegionId)
-    if (!regionParsed.success) {
-      return { ok: false }
-    }
-    return { ok: true, locale: langParsed.locale, regionId: regionParsed.output }
+  const regionId = parseOptionalRegionId(c.req.query('regionId'))
+  if (regionId === undefined) {
+    return { ok: true, locale: langParsed.locale }
   }
-  return { ok: true, locale: langParsed.locale }
+  return { ok: true, locale: langParsed.locale, regionId }
 }
 
 function prerenderedHtmlPath(
@@ -585,7 +599,7 @@ export function webRoutes({
     opts: {
       canonicalPath: string
       head: LocalizedPublicSsrHead
-      queryKey: readonly unknown[]
+      queryKey: (regionId: string | null) => readonly unknown[]
       load: (params: { regionId?: string; now: Date }) => Promise<PublicReadEnvelope<T> | null>
     }
   ): Promise<Response> {
@@ -594,6 +608,7 @@ export function webRoutes({
       return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
     }
     const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
+    const queryKey = opts.queryKey(params.regionId ?? null)
 
     const currentNow = now()
     let renderer: WebRendererBundle
@@ -671,7 +686,7 @@ export function webRoutes({
         locale: params.locale,
         dehydratedState: buildDehydratedQueryState([
           { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
-          { queryKey: opts.queryKey, data: envelope.data },
+          { queryKey, data: envelope.data },
         ]),
         head,
         manifest: renderer.manifest,
@@ -682,9 +697,8 @@ export function webRoutes({
     )
   }
 
-  app.get('/', (c) => {
-    const rawRegionId = c.req.query('regionId') ?? null
-    return handlePublicSsr(c, {
+  app.get('/', (c) =>
+    handlePublicSsr(c, {
       canonicalPath: '/',
       head: {
         id: {
@@ -696,14 +710,13 @@ export function webRoutes({
           description: 'List of verified supermarket promos from official publications.',
         },
       },
-      queryKey: ['public', 'home', { regionId: rawRegionId, asOf: null }],
+      queryKey: (regionId) => ['public', 'home', { regionId, asOf: null }],
       load: (opts) => loadHome(opts),
     })
-  })
+  )
 
-  app.get('/campaigns', (c) => {
-    const rawRegionId = c.req.query('regionId') ?? null
-    return handlePublicSsr(c, {
+  app.get('/campaigns', (c) =>
+    handlePublicSsr(c, {
       canonicalPath: '/campaigns',
       head: {
         id: {
@@ -715,14 +728,14 @@ export function webRoutes({
           description: 'List of current supermarket campaigns and brochures.',
         },
       },
-      queryKey: [
+      queryKey: (regionId) => [
         'public',
         'campaigns',
-        { regionId: rawRegionId, storeSourceId: null, status: 'all', asOf: null },
+        { regionId, storeSourceId: null, status: 'all', asOf: null },
       ],
       load: (opts) => loadCampaigns(opts),
     })
-  })
+  )
 
   app.get('/campaigns/:id', async (c) => {
     const id = c.req.param('id')
@@ -751,7 +764,6 @@ export function webRoutes({
         localeParsed.locale
       )
     }
-    const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {
       canonicalPath: `/campaigns/${id}`,
       head: {
@@ -764,7 +776,7 @@ export function webRoutes({
           description: 'Verified promo campaign details.',
         },
       },
-      queryKey: ['public', 'campaign', id, { regionId: rawRegionId, asOf: null }],
+      queryKey: (regionId) => ['public', 'campaign', id, { regionId, asOf: null }],
       load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
     })
   })
@@ -796,7 +808,6 @@ export function webRoutes({
         localeParsed.locale
       )
     }
-    const rawRegionId = c.req.query('regionId') ?? null
     return handlePublicSsr(c, {
       canonicalPath: `/products/${id}`,
       head: {
@@ -809,7 +820,7 @@ export function webRoutes({
           description: 'Product details and verified promo offers.',
         },
       },
-      queryKey: ['public', 'product', id, { regionId: rawRegionId, asOf: null }],
+      queryKey: (regionId) => ['public', 'product', id, { regionId, asOf: null }],
       load: (opts) => loadProductById({ productId: id, ...opts }),
     })
   })
