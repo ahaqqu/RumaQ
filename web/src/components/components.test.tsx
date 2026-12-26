@@ -1,6 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  RouterContextProvider,
+  RouterProvider,
+  createBrowserHistory,
+  createMemoryHistory,
+} from '@tanstack/react-router'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -23,7 +28,7 @@ import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
 import { AppShell } from './AppShell'
-import { AppShellProvider, useAppShell } from './AppShellContext'
+import { AppShellProvider, readExplicitUrlLocale, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
 import { ModalDialog } from './ModalDialog'
@@ -67,6 +72,19 @@ async function createRouterWrapper() {
       </QueryClientProvider>
     )
   }
+}
+
+function seedStoredLocale(locale: 'id' | 'en') {
+  window.localStorage.setItem(
+    GUEST_STORE_KEY,
+    JSON.stringify({
+      schemaVersion: 1,
+      locale,
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+  )
 }
 
 describe('shared UI primitives', () => {
@@ -709,6 +727,324 @@ describe('shared UI primitives', () => {
       locale?: string
     }
     expect(stored.locale).toBe('id')
+  })
+
+  it('readExplicitUrlLocale only recognises explicit en/id URL params (#1093)', () => {
+    window.history.replaceState(null, '', '/promos')
+    expect(readExplicitUrlLocale()).toBeNull()
+
+    window.history.replaceState(null, '', '/promos?q=sikat&lang=en')
+    expect(readExplicitUrlLocale()).toBe('en')
+
+    window.history.replaceState(null, '', '/promos?lang=id')
+    expect(readExplicitUrlLocale()).toBe('id')
+
+    window.history.replaceState(null, '', '/promos?lang=xx')
+    expect(readExplicitUrlLocale()).toBeNull()
+
+    window.history.replaceState(null, '', '/promos?lang=EN')
+    expect(readExplicitUrlLocale()).toBeNull()
+  })
+
+  it('keeps an explicit ?lang=en override after resetSessionState and still resets other session state (#1093)', () => {
+    window.history.replaceState(null, '', '/profile?lang=en')
+    seedStoredLocale('id')
+    const i18n = createI18nInstance('en')
+
+    function ShellHarness() {
+      const {
+        locale,
+        regionId,
+        uncheckedShoppingCount,
+        setRegionId,
+        setUncheckedShoppingCount,
+        resetSessionState,
+      } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <span data-testid="shell-region">{regionId ?? 'none'}</span>
+          <span data-testid="shell-count">{uncheckedShoppingCount}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setRegionId('r-1', { persistGuest: false })
+              setUncheckedShoppingCount(5)
+            }}
+          >
+            Set session overrides
+          </button>
+          <button type="button" onClick={() => resetSessionState()}>
+            Reset
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="en">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    fireEvent.click(screen.getByRole('button', { name: 'Set session overrides' }))
+    expect(screen.getByTestId('shell-region')).toHaveTextContent('r-1')
+    expect(screen.getByTestId('shell-count')).toHaveTextContent('5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    expect(i18n.language).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    expect(screen.getByTestId('shell-region')).toHaveTextContent('none')
+    expect(screen.getByTestId('shell-count')).toHaveTextContent('0')
+    expect(window.location.search).toBe('?lang=en')
+    expect(readGuestStoreSafe().locale).toBe('id')
+  })
+
+  it('keeps an explicit ?lang=id override over a persisted guest en locale after resetSessionState (#1093)', () => {
+    window.history.replaceState(null, '', '/profile?lang=id')
+    seedStoredLocale('en')
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { locale, resetSessionState } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => resetSessionState()}>
+            Reset
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+    expect(document.documentElement.lang).toBe('id')
+    expect(window.location.search).toBe('?lang=id')
+    expect(readGuestStoreSafe().locale).toBe('en')
+  })
+
+  it('guest setLocale clears the stale lang param via replaceState, preserves other URL parts, and stays on reload (#1093)', () => {
+    window.history.replaceState(null, '', '/promos?q=sikat%20gigi&lang=en&sort=price_asc#hasil')
+    seedStoredLocale('id')
+    const pushStateSpy = vi.spyOn(window.history, 'pushState')
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
+    const i18n = createI18nInstance('en')
+
+    function ShellHarness() {
+      const { locale, setLocale } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => setLocale('id')}>
+            Switch to Indonesian
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="en">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    replaceStateSpy.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Indonesian' }))
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+    expect(document.documentElement.lang).toBe('id')
+    expect(pushStateSpy).not.toHaveBeenCalled()
+    expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+    const nextHref = String(replaceStateSpy.mock.calls[0]?.[2] ?? '')
+    expect(nextHref).not.toContain('lang=')
+    expect(nextHref).toContain('#hasil')
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/promos')
+    expect(url.searchParams.get('lang')).toBeNull()
+    expect(url.searchParams.get('q')).toBe('sikat gigi')
+    expect(url.searchParams.get('sort')).toBe('price_asc')
+    expect(url.hash).toBe('#hasil')
+    expect(readGuestStoreSafe().locale).toBe('id')
+
+    // Reloading the cleaned URL must not re-apply the stale `lang=en` override.
+    cleanup()
+    render(
+      <I18nextProvider i18n={createI18nInstance('id')}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+  })
+
+  it('signed-in setLocale with persistGuest: false clears the stale lang param without writing guest storage (#1093)', () => {
+    window.history.replaceState(null, '', '/profile?lang=en&tab=prefs#language')
+    seedStoredLocale('en')
+    const storedBefore = window.localStorage.getItem(GUEST_STORE_KEY)
+    const i18n = createI18nInstance('en')
+
+    function ShellHarness() {
+      const { locale, setLocale } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => setLocale('id', { persistGuest: false })}>
+            Switch to Indonesian
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="en">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Indonesian' }))
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+    expect(document.documentElement.lang).toBe('id')
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/profile')
+    expect(url.searchParams.get('lang')).toBeNull()
+    expect(url.searchParams.get('tab')).toBe('prefs')
+    expect(url.hash).toBe('#language')
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBe(storedBefore)
+  })
+
+  it('re-derives the explicit URL override on popstate back/forward without a router history (#1093)', () => {
+    window.history.replaceState(null, '', '/promos')
+    seedStoredLocale('id')
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { locale } = useAppShell()
+      return <span data-testid="shell-locale">{locale}</span>
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    act(() => {
+      window.history.replaceState(null, '', '/promos?lang=en')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+
+    act(() => {
+      window.history.replaceState(null, '', '/promos')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+  })
+
+  it('re-derives the explicit URL override on client-side router navigation and falls back when removed (#1093)', () => {
+    window.history.replaceState(null, '', '/promos')
+    seedStoredLocale('en')
+    const history = createMemoryHistory({ initialEntries: ['/promos'] })
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { locale } = useAppShell()
+      return <span data-testid="shell-locale">{locale}</span>
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" routerHistory={history}>
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    // No URL param: the persisted guest locale wins.
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+
+    act(() => {
+      history.replace('/promos?lang=id')
+    })
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+    expect(i18n.language).toBe('id')
+
+    act(() => {
+      history.replace('/promos?q=promo')
+    })
+    expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+    expect(i18n.language).toBe('en')
+  })
+
+  it('clears a stale lang param through the browser history without leaving the router search stale (#1093)', () => {
+    window.history.replaceState(null, '', '/profile?lang=en&tab=prefs#language')
+    seedStoredLocale('en')
+    const history = createBrowserHistory()
+    const i18n = createI18nInstance('en')
+
+    function ShellHarness() {
+      const { locale, setLocale } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-locale">{locale}</span>
+          <button type="button" onClick={() => setLocale('id')}>
+            Switch to Indonesian
+          </button>
+        </div>
+      )
+    }
+
+    try {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale="en" routerHistory={history}>
+            <ShellHarness />
+          </AppShellProvider>
+        </I18nextProvider>
+      )
+
+      expect(screen.getByTestId('shell-locale')).toHaveTextContent('en')
+      fireEvent.click(screen.getByRole('button', { name: 'Switch to Indonesian' }))
+
+      expect(screen.getByTestId('shell-locale')).toHaveTextContent('id')
+      expect(history.location.pathname).toBe('/profile')
+      expect(new URLSearchParams(history.location.search).get('lang')).toBeNull()
+      expect(new URLSearchParams(history.location.search).get('tab')).toBe('prefs')
+      expect(history.location.hash).toBe('#language')
+      expect(new URLSearchParams(window.location.search).get('lang')).toBeNull()
+      expect(readGuestStoreSafe().locale).toBe('id')
+    } finally {
+      history.destroy()
+    }
   })
 
   it('OfferTile renders product.image, shows illustrative disclaimer, and never falls back to brochure evidence', async () => {

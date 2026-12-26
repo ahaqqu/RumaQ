@@ -47,6 +47,7 @@ function ShellStateProbe() {
 }
 
 async function renderProfile(urlPath = '/profile', locale: 'id' | 'en' = 'id') {
+  window.history.replaceState(null, '', urlPath)
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: [urlPath] })
   const router = createAppRouter({ queryClient, history })
@@ -88,6 +89,8 @@ describe('ProfilePage', () => {
     vi.restoreAllMocks()
     window.localStorage.clear()
     window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
     clearSignedInHint()
   })
 
@@ -197,6 +200,30 @@ describe('ProfilePage', () => {
     await renderProfile()
     expect(screen.queryByRole('region', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+  })
+
+  it('clears the stale ?lang= URL param when a guest switches language on the profile (#1093)', async () => {
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile?lang=en', 'en')
+    expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'id')
+    })
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/profile')
+    expect(url.searchParams.get('lang')).toBeNull()
+    expect(readGuestStore().locale).toBe('id')
   })
 
   it('sizes the preferences grid from its container and keeps segmented labels on one line', async () => {
@@ -508,6 +535,60 @@ describe('ProfilePage', () => {
     })
 
     // Guest localStorage must remain completely untouched
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('clears the stale ?lang= URL param when a signed-in user switches language on the profile (#1093)', async () => {
+    setSignedInHint()
+    const meta = getCatalogFixture('one').meta
+    let currentLocale: 'id' | 'en' = 'en'
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-lang', email: 'lang@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as { locale?: 'id' | 'en' }
+        if (body.locale) currentLocale = body.locale
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: null,
+          version: 2,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: currentLocale,
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile?lang=en', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('lang@rumaq.test')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'id')
+    })
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/profile')
+    expect(url.searchParams.get('lang')).toBeNull()
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
   })
 

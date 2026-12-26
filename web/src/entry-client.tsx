@@ -40,7 +40,11 @@ async function mount(): Promise<void> {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <AppShellProvider initialLocale={initialLocale} initialRegionId={initialRegionId}>
+          <AppShellProvider
+            initialLocale={initialLocale}
+            initialRegionId={initialRegionId}
+            routerHistory={router.history}
+          >
             <RouterProvider router={router} />
           </AppShellProvider>
         </I18nextProvider>
