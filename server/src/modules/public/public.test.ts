@@ -47,6 +47,7 @@ import {
   purgePublicSearchTerms,
   recordPublicSearchTerm,
 } from '../../core/publication'
+import { SESSION_COOKIE } from '../account/helpers'
 import { computePublicCacheControl, etagMatches } from './cache'
 
 const stubProvider: ProviderPort = {
@@ -190,6 +191,32 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(overflowRes.status).toBe(400)
     expect(overflowRes.headers.get('cache-control')).toBe('no-store')
     expect(await overflowRes.json()).toEqual({ error: 'invalid_cursor' })
+  })
+
+  test('public API JSON responses and 304s never carry the legacy session hint cookie (#1150)', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const legacyCookie = `${SESSION_COOKIE}=legacy-session-token`
+
+    const meta = await app.request('http://rumaq.test/api/v1/meta', {
+      headers: { cookie: legacyCookie },
+    })
+    expect(meta.status).toBe(200)
+    expect(meta.headers.get('cache-control')).toMatch(/^public,/)
+    expect(meta.headers.getSetCookie()).toEqual([])
+    const etag = meta.headers.get('etag')
+    expect(etag).toBeTruthy()
+
+    const notModified = await app.request('http://rumaq.test/api/v1/meta', {
+      headers: { cookie: legacyCookie, 'if-none-match': etag as string },
+    })
+    expect(notModified.status).toBe(304)
+    expect(notModified.headers.get('cache-control')).toMatch(/^public,/)
+    expect(notModified.headers.getSetCookie()).toEqual([])
+
+    const guest = await app.request('http://rumaq.test/api/v1/meta')
+    expect(guest.status).toBe(200)
+    expect(guest.headers.getSetCookie()).toEqual([])
   })
 
   test('/readyz returns 503 with Cache-Control: no-store when unavailable (A3)', async () => {

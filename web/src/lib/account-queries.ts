@@ -60,8 +60,9 @@ export function accountMeQueryOptions() {
       }
       // No hint means guest: skip GET /account/me (which would only answer 401).
       // The hint is a non-secret presence cookie/marker planted at sign-in and
-      // re-planted server-side for legacy sessions (#1048 B1). A stale hint still
-      // hits the server so the 401 path below can clear it.
+      // re-planted server-side on private responses for legacy sessions
+      // (#1048 B1, #1150). A stale hint still hits the server so the 401 path
+      // below can clear it.
       if (!hasSignedInHint()) {
         return null
       }

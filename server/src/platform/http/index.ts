@@ -17,14 +17,28 @@ export type BunServer = ReturnType<typeof Bun.serve>
 // check reads (plan-R7 Decided reading 14).
 export type ServeBindings = { server?: BunServer; peerIp?: string | null }
 
+const SESSION_HINT_PRIVATE_CONTEXT_KEY = 'sessionHintPrivate'
+
+// Explicit opt-in marker for cookie-session responses that may receive the
+// legacy session-hint Set-Cookie re-plant (#1048 B1, #1150). Public/static
+// routes never set it, so a new public route defaults to no hint.
+export function markSessionHintPrivate(c: Context): void {
+  c.set(SESSION_HINT_PRIVATE_CONTEXT_KEY, true)
+}
+
+export function isSessionHintPrivate(c: Context): boolean {
+  return c.get(SESSION_HINT_PRIVATE_CONTEXT_KEY) === true
+}
+
 // A3 (plan-R5): every authenticated response carries no-store — account
 // data and session semantics must not sit in any cache. Mount it on each
 // authenticated path (the account module does for me/logout); future
-// session-bearing routes reuse it.
+// session-bearing routes reuse it and opt into the legacy hint re-plant.
 export function privateNoStore(): MiddlewareHandler {
   return async (c, next) => {
     await next()
     c.header('cache-control', 'no-store')
+    markSessionHintPrivate(c)
   }
 }
 
