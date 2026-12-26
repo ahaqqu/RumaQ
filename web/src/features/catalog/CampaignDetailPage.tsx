@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
@@ -109,8 +109,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     : null
 
   const campaignPages = campaignQuery.data?.pages ?? []
-  const clampedActivePage =
-    campaignPages[clampPageIndex(activePageNo, campaignPages.length)] ?? null
+  const clampedPageIndex = clampPageIndex(activePageNo, campaignPages.length)
+  const clampedActivePage = campaignPages[clampedPageIndex] ?? null
+  const effectivePageNo = clampedActivePage?.pageNo ?? 1
+  // A page past the end of the campaign's page list still renders the clamped
+  // page; track that so the URL can follow the visible page once data is known.
+  const activePageOutOfRange = clampedPageIndex !== activePageNo - 1
+  const canonicalPageTargetRef = useRef<string | null>(null)
   const pageOffersQuery = useQuery({
     ...publicCampaignPageOffersQueryOptions(campaignId, clampedActivePage?.pageNo ?? activePageNo, {
       regionId,
@@ -118,6 +123,50 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     enabled: campaignPages.length > 0 && clampedActivePage !== null,
     staleTime: activeFixture ? 0 : 30_000,
   })
+
+  // Canonicalize an out-of-range ?page= once the campaign's page count is known,
+  // so the address matches the clamped page actually rendered. Runs after
+  // hydration with replace/no-scroll; page 1 uses the clean URL (default page,
+  // matching updateViewSearch and the route validator).
+  useEffect(() => {
+    if (!campaignQuery.isSuccess || !campaignQuery.data) {
+      canonicalPageTargetRef.current = null
+      return
+    }
+    if (!activePageOutOfRange) {
+      canonicalPageTargetRef.current = null
+      return
+    }
+    const targetKey = `${campaignId}:${activePageNo}:${effectivePageNo}`
+    // One replace per clamped target: guards the stale search prop right after
+    // navigating and StrictMode's double effect run.
+    if (canonicalPageTargetRef.current === targetKey) {
+      return
+    }
+    canonicalPageTargetRef.current = targetKey
+    const canonicalPage = effectivePageNo > 1 ? effectivePageNo : undefined
+    void navigate({
+      to: '/campaigns/$campaignId',
+      params: { campaignId },
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+      hash: true,
+      state: true,
+      search: (prev: CampaignDetailSearch & Record<string, unknown>) => ({
+        ...prev,
+        page: canonicalPage,
+      }),
+    })
+  }, [
+    activePageNo,
+    activePageOutOfRange,
+    campaignId,
+    campaignQuery.data,
+    campaignQuery.isSuccess,
+    effectivePageNo,
+    navigate,
+  ])
 
   const updateViewSearch = (next: CampaignDetailSearch) => {
     void navigate({
@@ -200,7 +249,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const labelPageCount = pageCount > 0 ? pageCount : 1
   // Brochure tab copy keeps its campaign page-count fallback when pages are not embedded yet.
   const brochureTabPageCount = pageCount > 0 ? pageCount : campaign.pageCount
-  const displayPageNo = clampedActivePage?.pageNo ?? 1
+  const displayPageNo = effectivePageNo
   const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
   const pageOffersFailed = pageOffersQuery.isError
   // While the page endpoint is pending, bridge with the matching slice of detail.offers
