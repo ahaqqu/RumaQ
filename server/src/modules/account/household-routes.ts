@@ -9,6 +9,7 @@ import {
   setModuleEnabled,
   type HouseholdModuleRegistry,
 } from '../../core/households'
+import { jsonBodyGuard } from '../../platform/http'
 import {
   actorFromSession,
   errorResponse,
@@ -79,6 +80,7 @@ export function registerHouseholdRoutes(
       },
     }),
     validator('param', householdModuleKeyParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', patchHouseholdModuleBodySchema, validationHook),
     async (c) => {
       const { moduleKey } = c.req.valid('param')
@@ -154,6 +156,7 @@ export function registerHouseholdRoutes(
       },
     }),
     validator('param', householdModuleKeyParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', purgeHouseholdModuleBodySchema, validationHook),
     async (c) => {
       const { moduleKey } = c.req.valid('param')

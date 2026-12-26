@@ -274,6 +274,25 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     })
     expect(missingOriginRes.status).toBe(403)
     expect((await missingOriginRes.json()) as { error: string }).toEqual({ error: 'cross_origin' })
+
+    // 4. Malformed and empty JSON on an authenticated admin JSON route -> 400 bad_request + no-store
+    for (const body of ['{"revisionId":', '']) {
+      const malformedRes = await app.request(`${ORIGIN}/api/admin/review/time`, {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body,
+      })
+      expect(malformedRes.status).toBe(400)
+      expect(malformedRes.headers.get('cache-control')).toBe('no-store')
+      const malformedBody = (await malformedRes.json()) as {
+        error: string
+        issues?: Array<{ path?: string; message: string }>
+      }
+      expect(malformedBody.error).toBe('bad_request')
+      expect(malformedBody.issues).toEqual([
+        { path: '', message: 'Malformed JSON in request body' },
+      ])
+    }
   })
 
   test('pure domain image validation checks magic bytes and header dimensions for PNG, JPEG, WebP', () => {

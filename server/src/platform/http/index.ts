@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { Context, MiddlewareHandler } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Logger } from '../log'
@@ -105,6 +106,44 @@ export function noStoreJson<T>(c: Context, body: T, status: ContentfulStatusCode
   return c.json(body, status)
 }
 
+const JSON_MEDIA_TYPE_RE = /^application\/([\w.-]+\+)?json$/i
+
+function jsonMediaType(contentType: string | undefined): string {
+  return contentType ? contentType.split(';')[0].trim().toLowerCase() : ''
+}
+
+// Hono's validator('json') parses the body before running the schema hook and
+// turns a parse failure into HTTPException(400), which would otherwise reach
+// the base app's 500 handler. Mounted ahead of validator('json', ...), this
+// guard maps malformed/empty JSON (and ambiguous Content-Type headers) to the
+// documented 400 bad_request response. Hono caches the raw body text, so a
+// valid body — including one an earlier handler already read with c.req.json()
+// — still reaches schema validation unchanged.
+export async function jsonBodyGuard(
+  c: Context,
+  next: () => Promise<void>
+): Promise<Response | void> {
+  const contentType = c.req.header('content-type')
+  if (contentType?.replace(/"(?:[^"\\]|\\.)*"/g, '').includes(',')) {
+    return noStoreJson(
+      c,
+      { error: 'bad_request', issues: [{ path: '', message: 'Invalid Content-Type' }] },
+      400
+    )
+  }
+  if (!JSON_MEDIA_TYPE_RE.test(jsonMediaType(contentType))) return next()
+  try {
+    await c.req.json()
+  } catch {
+    return noStoreJson(
+      c,
+      { error: 'bad_request', issues: [{ path: '', message: 'Malformed JSON in request body' }] },
+      400
+    )
+  }
+  return next()
+}
+
 export function parseOrigin(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const trimmed = value.trim()
@@ -155,6 +194,19 @@ export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseApp
     })
   )
   app.onError((error, c) => {
+    // Hono's validator throws HTTPException(400) for client-side body errors
+    // (malformed JSON, invalid Content-Type); a 4xx client fault is not an
+    // internal server error and must not log at error level.
+    if (error instanceof HTTPException && error.status === 400) {
+      return noStoreJson(
+        c,
+        {
+          error: 'bad_request',
+          issues: [{ path: '', message: error.message || 'Bad Request' }],
+        },
+        400
+      )
+    }
     log.error('request failed', { error })
     c.header('cache-control', 'no-store')
     return c.json({ error: 'internal' }, 500)

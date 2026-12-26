@@ -23,7 +23,7 @@ import {
   resolvePublicOffersByIds,
   resolvePublicProductsByIds,
 } from '../../core/publication'
-import { noStoreJson } from '../../platform/http'
+import { jsonBodyGuard, noStoreJson } from '../../platform/http'
 import {
   actorFromSession,
   errorResponse,
@@ -98,6 +98,7 @@ export function registerPersonalRoutes(
         409: errorResponse('Optimistic concurrency version conflict.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', patchUserSettingsSchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -220,6 +221,7 @@ export function registerPersonalRoutes(
         409: errorResponse('Watchlist item limit (200) exceeded.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', addWatchlistItemBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -349,6 +351,7 @@ export function registerPersonalRoutes(
         409: errorResponse('User shopping list limit (20) exceeded.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', createListBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -378,6 +381,7 @@ export function registerPersonalRoutes(
       },
     }),
     validator('param', listIdParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', patchListBodySchema, validationHook),
     async (c) => {
       const { listId } = c.req.valid('param')
@@ -434,6 +438,7 @@ export function registerPersonalRoutes(
       },
     }),
     validator('param', listIdParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', addListItemBodySchema, validationHook),
     async (c) => {
       const { listId } = c.req.valid('param')
@@ -467,6 +472,7 @@ export function registerPersonalRoutes(
       },
     }),
     validator('param', listItemParamsSchema, validationHook),
+    jsonBodyGuard,
     validator('json', patchListItemBodySchema, validationHook),
     async (c) => {
       const { listId, itemId } = c.req.valid('param')
@@ -525,6 +531,7 @@ export function registerPersonalRoutes(
         401: errorResponse('Unauthenticated.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', guestSnapshotSchema, validationHook),
     async (c) => {
       const snapshot = c.req.valid('json')
@@ -548,6 +555,7 @@ export function registerPersonalRoutes(
         409: errorResponse('List or item capacity limit exceeded.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', importCommitBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')

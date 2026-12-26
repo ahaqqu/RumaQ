@@ -8,7 +8,7 @@ import {
   searchPantryCatalog,
   updatePantryItem,
 } from '../../core/pantry'
-import { noStoreJson } from '../../platform/http'
+import { jsonBodyGuard, noStoreJson } from '../../platform/http'
 import {
   actorFromSession,
   errorResponse,
@@ -82,6 +82,7 @@ export function registerPantryRoutes(
         409: errorResponse('Household pantry item cap (500) reached.'),
       },
     }),
+    jsonBodyGuard,
     validator('json', createPantryItemBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -124,6 +125,7 @@ export function registerPantryRoutes(
       },
     }),
     validator('param', itemIdParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', patchPantryItemBodySchema, validationHook),
     async (c) => {
       const { itemId } = c.req.valid('param')

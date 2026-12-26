@@ -22,7 +22,7 @@ import {
   createPublicOfferIssueReport,
 } from '../../core/reports'
 import type { ReadinessReport } from '../../platform/db/migrate'
-import { noStoreJson } from '../../platform/http'
+import { jsonBodyGuard, noStoreJson } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { respondCachedJson } from './cache'
 import {
@@ -507,6 +507,7 @@ export function publicRoutes({
       },
     }),
     validator('param', offerIdParamSchema, validationHook),
+    jsonBodyGuard,
     validator('json', reportOfferIssueBodySchema, validationHook),
     async (c) => {
       const { offerId } = c.req.valid('param')
