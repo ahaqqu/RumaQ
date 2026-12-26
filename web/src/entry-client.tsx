@@ -50,6 +50,13 @@ async function mount(): Promise<void> {
 
   if (isHydrating) {
     await router.load()
+    // Match the server render tree: the SSR bundle resolves isServer to true,
+    // so TanStack Router's Matches renders matches without the client-only
+    // Suspense boundary. Setting the same hydrated-router marker TanStack's
+    // SSR client leaves on its router keeps the client render aligned with
+    // the server HTML; keeping it after hydration leaves SPA navigation clean
+    // (#1034).
+    router.ssr = { manifest: undefined }
     hydrateRoot(rootElement, app)
   } else {
     createRoot(rootElement).render(app)

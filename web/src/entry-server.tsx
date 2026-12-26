@@ -7,7 +7,6 @@ import { createI18nInstance, type AppLocale } from './i18n'
 import { createWebQueryClient } from './lib/public-queries'
 import {
   SSR_STATE_ELEMENT_ID,
-  escapeHtmlText,
   isDehydratedStateRecord,
   normalizeOrigin,
   serializeSsrState,
@@ -77,29 +76,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     })
     await router.load()
 
-    const stream = await renderToReadableStream(
-      <QueryClientProvider client={queryClient}>
-        <I18nextProvider i18n={i18n}>
-          <AppShellProvider initialLocale={locale} initialRegionId={initialRegionId}>
-            <RouterProvider router={router} />
-          </AppShellProvider>
-        </I18nextProvider>
-      </QueryClientProvider>
-    )
-    await stream.allReady
-    const appHtml = await new Response(stream).text()
-
     const entry = resolveClientEntry(input.manifest)
-    const cssLinks = (entry?.css ?? [])
-      .map(
-        (cssFile) =>
-          `<link rel="stylesheet" href="${escapeHtmlText(normalizeAssetHref(cssFile))}" />`
-      )
-      .join('\n    ')
-    const scriptTag = entry
-      ? `<script type="module" src="${escapeHtmlText(normalizeAssetHref(entry.file))}"></script>`
-      : ''
-
     const safeState = serializeSsrState(input.dehydratedState ?? null)
     const isNotFoundMatch =
       router.state.matches.every((match) => match.routeId === '__root__') ||
@@ -113,35 +90,57 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
       ? `${normalizedOrigin}${canonicalPath}`
       : input.head.canonicalPath
 
-    const html = [
-      '<!doctype html>',
-      `<html lang="${locale}">`,
-      '  <head>',
-      '    <meta charset="UTF-8" />',
-      '    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
-      '    <meta name="theme-color" content="#FAF6F0" />',
-      `    <meta name="description" content="${escapeHtmlText(input.head.description)}" />`,
-      `    <link rel="canonical" href="${escapeHtmlText(canonicalHref)}" />`,
-      '    <meta property="og:type" content="website" />',
-      '    <meta property="og:site_name" content="RumaQ" />',
-      `    <meta property="og:title" content="${escapeHtmlText(input.head.title)}" />`,
-      `    <meta property="og:description" content="${escapeHtmlText(input.head.description)}" />`,
-      `    <meta property="og:url" content="${escapeHtmlText(canonicalHref)}" />`,
-      '    <link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />',
-      '    <link rel="manifest" href="/manifest.webmanifest" />',
-      `    <title>${escapeHtmlText(input.head.title)}</title>`,
-      cssLinks ? `    ${cssLinks}` : '',
-      '    <script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>',
-      '  </head>',
-      '  <body>',
-      `    <div id="root">${appHtml}</div>`,
-      `    <script id="${SSR_STATE_ELEMENT_ID}" type="application/json">${safeState}</script>`,
-      scriptTag ? `    ${scriptTag}` : '',
-      '  </body>',
-      '</html>',
-    ]
-      .filter((line) => line !== '')
-      .join('\n')
+    // React must own the whole document (<html>, <head> and <body>): React 19
+    // only hoists resource hints — such as the image preload emitted for an
+    // eager <img> in AppShell — into <head> when the root element is <html>.
+    // Rendering the app subtree into a hand-written <div id="root"> leaves
+    // those links inside #root, where the client tree has no matching node and
+    // hydration fails (#1034). Head text and attributes are escaped by React.
+    const stream = await renderToReadableStream(
+      <html lang={locale}>
+        <head>
+          <meta charSet="UTF-8" />
+          <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+          />
+          <meta name="theme-color" content="#FAF6F0" />
+          <meta name="description" content={input.head.description} />
+          <link rel="canonical" href={canonicalHref} />
+          <meta property="og:type" content="website" />
+          <meta property="og:site_name" content="RumaQ" />
+          <meta property="og:title" content={input.head.title} />
+          <meta property="og:description" content={input.head.description} />
+          <meta property="og:url" content={canonicalHref} />
+          <link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />
+          <link rel="manifest" href="/manifest.webmanifest" />
+          <title>{input.head.title}</title>
+          {(entry?.css ?? []).map((cssFile) => (
+            <link key={cssFile} rel="stylesheet" href={normalizeAssetHref(cssFile)} />
+          ))}
+          <script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer />
+        </head>
+        <body>
+          <div id="root">
+            <QueryClientProvider client={queryClient}>
+              <I18nextProvider i18n={i18n}>
+                <AppShellProvider initialLocale={locale} initialRegionId={initialRegionId}>
+                  <RouterProvider router={router} />
+                </AppShellProvider>
+              </I18nextProvider>
+            </QueryClientProvider>
+          </div>
+          <script
+            id={SSR_STATE_ELEMENT_ID}
+            type="application/json"
+            dangerouslySetInnerHTML={{ __html: safeState }}
+          />
+          {entry ? <script type="module" src={normalizeAssetHref(entry.file)} /> : null}
+        </body>
+      </html>
+    )
+    await stream.allReady
+    const html = await new Response(stream).text()
 
     return { html, status }
   } finally {

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -60,6 +61,11 @@ function ShoppingBadgeSync() {
  *   (region queries and i18next) for a later feature pass.
  */
 export function AppShell({ children }: AppShellProps) {
+  // React 19 would otherwise inject an image preload inline right before the
+  // eager BrandLogo <img>. Registering it here lets React hoist the link into
+  // <head> on the server and dedupe it against the same head link on the
+  // client, so the hydrated tree matches (#1034).
+  preload('/logo-rumaq-v3.svg', { as: 'image' })
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
