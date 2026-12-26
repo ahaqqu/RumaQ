@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   FIXTURE_REGION_JKT_ID,
   getCatalogFixture,
+  type CatalogFixtureSet,
   type PublicCampaignDetailDto,
   type PublicCampaignsDto,
   type PublicHomeDto,
@@ -253,6 +254,30 @@ function fixtureCategoryCounts(items: PublicOfferDto[]): Array<{ slug: string; c
     .sort((a, b) => b.count - a.count || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
 }
 
+/**
+ * One unpaginated fixture page: region fallback, filtered items, the filtered
+ * total (matching the live API for the same params), and first-page facets.
+ */
+function resolveFixtureOffersPage(
+  set: CatalogFixtureSet,
+  params: OffersQueryParams,
+  opts: { includeCategoryCounts: boolean }
+): PublicOffersDto {
+  const key = resolveFixtureRegion(params.regionId)
+  const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
+  const filtered = filterFixtureOffers(base.items, params)
+  const facetItems = filterFixtureOffers(base.items, {
+    ...params,
+    categorySlugs: undefined,
+  })
+  return {
+    ...base,
+    items: filtered,
+    meta: { ...base.meta, totalVerifiedInScope: filtered.length },
+    ...(opts.includeCategoryCounts ? { categoryCounts: fixtureCategoryCounts(facetItems) } : {}),
+  }
+}
+
 export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {}) {
   return infiniteQueryOptions<
     PublicOffersDto,
@@ -269,22 +294,9 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
       maybeThrowNetworkFixtureError()
       const fixture = readFixtureFromLocation()
       if (fixture) {
-        const set = getCatalogFixture(fixture)
-        const key = resolveFixtureRegion(params.regionId)
-        const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
-        const filtered = filterFixtureOffers(base.items, params)
-        const facetItems = filterFixtureOffers(base.items, {
-          ...params,
-          categorySlugs: undefined,
+        return resolveFixtureOffersPage(getCatalogFixture(fixture), params, {
+          includeCategoryCounts: pageParam === undefined,
         })
-        return {
-          ...base,
-          items: filtered,
-          // Fixture offers are one unpaginated page, so the filtered list is the
-          // whole scope — mirror the API's filtered total for the same params.
-          meta: { ...base.meta, totalVerifiedInScope: filtered.length },
-          ...(pageParam === undefined ? { categoryCounts: fixtureCategoryCounts(facetItems) } : {}),
-        }
       }
       return apiRequest({
         method: 'get',
@@ -315,24 +327,9 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
       maybeThrowNetworkFixtureError()
       const fixture = readFixtureFromLocation()
       if (fixture) {
-        const set = getCatalogFixture(fixture)
-        const key = resolveFixtureRegion(params.regionId)
-        const base = set.offersByRegion[key] ?? Object.values(set.offersByRegion)[0]
-        const filtered = filterFixtureOffers(base.items, params)
-        const facetItems = filterFixtureOffers(base.items, {
-          ...params,
-          categorySlugs: undefined,
+        return resolveFixtureOffersPage(getCatalogFixture(fixture), params, {
+          includeCategoryCounts: params.cursor === undefined,
         })
-        return {
-          ...base,
-          items: filtered,
-          // Fixture offers are one unpaginated page, so the filtered list is the
-          // whole scope — mirror the API's filtered total for the same params.
-          meta: { ...base.meta, totalVerifiedInScope: filtered.length },
-          ...(params.cursor === undefined
-            ? { categoryCounts: fixtureCategoryCounts(facetItems) }
-            : {}),
-        }
       }
       return apiRequest({
         method: 'get',

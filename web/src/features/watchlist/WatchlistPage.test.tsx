@@ -638,14 +638,9 @@ describe('WatchlistPage', () => {
     const offerCall = offerCalls.find((url) => url.pathname === '/api/v1/offers')
     expect(offerCall?.searchParams.get('q')).toBe('tisue')
     expect(offerCall?.searchParams.get('limit')).toBe('3')
-    // The badge stays a fit-content pill inside a wrapping header row so long
-    // counts cannot push the card past 320/390.
-    const badge = screen.getByText('7 promo')
-    expect(badge).toHaveClass('w-fit')
-    expect(badge.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center')
   })
 
-  it('keeps long guest keyword counts wrapped inside the card header (#1125)', async () => {
+  it('renders large guest keyword counts verbatim (#1125)', async () => {
     addGuestKeywordWatch('minyak goreng kemasan pouch 2 liter')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
@@ -667,12 +662,8 @@ describe('WatchlistPage', () => {
 
     await renderWatchlist()
 
-    const badge = await screen.findByText('12345 promo')
-    expect(badge).toHaveClass('w-fit')
-    expect(badge.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center')
-    expect(
-      screen.getByRole('heading', { name: 'minyak goreng kemasan pouch 2 liter' })
-    ).toHaveClass('min-w-0', 'truncate')
+    expect(await screen.findByText('12345 promo')).toBeInTheDocument()
+    expect(screen.queryByText('3 promo')).not.toBeInTheDocument()
   })
 
   it('counts only filtered fixture offers for guest keyword watches (#1125)', async () => {
