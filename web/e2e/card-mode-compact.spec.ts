@@ -4,6 +4,13 @@ import { CAMPAIGN_CURRENT_ID, gotoWithLocale } from './helpers'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+const LOCALES = ['id', 'en'] as const
+const VIEWPORTS = [
+  { width: 320, height: 568 },
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+] as const
 
 async function seedCardMode(page: Page, mode: 'image' | 'compact'): Promise<void> {
   await page.addInitScript(
@@ -20,7 +27,9 @@ async function seedCardMode(page: Page, mode: 'image' | 'compact'): Promise<void
  */
 async function measureOfferRows(page: Page) {
   return page.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Navigasi bawah"]')
+    const nav = document.querySelector(
+      'nav[aria-label="Navigasi bawah"], nav[aria-label="Bottom navigation"]'
+    )
     const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
     const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
     const grid = tiles[0]?.parentElement ?? null
@@ -85,118 +94,145 @@ async function measureOfferRows(page: Page) {
 }
 
 test.describe('Compact product card mode (#1105)', () => {
-  test('rows keep 44px targets, 12px floor and zero overflow at 320/360/390', async ({ page }) => {
+  test('rows keep 44px targets, 12px floor and zero overflow at 320/360/390/1440 in id and en', async ({
+    page,
+  }) => {
     await seedCardMode(page, 'compact')
 
-    for (const viewport of [
-      { width: 320, height: 568 },
-      { width: 360, height: 740 },
-      { width: 390, height: 844 },
-    ]) {
-      await page.setViewportSize(viewport)
-      await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
-      await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+    for (const locale of LOCALES) {
+      const profileLabel = locale === 'en' ? 'Card view' : 'Tampilan kartu'
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport)
+        await gotoWithLocale(page, '/promos?fixture=partial-total', locale)
+        await expect(page.locator('h1')).toHaveCount(1)
+        await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
-      const metrics = await measureOfferRows(page)
-      expect(metrics.scrollWidth, `overflow at ${viewport.width}`).toBeLessThanOrEqual(
-        metrics.innerWidth
-      )
-      expect(metrics.trackCounts).toEqual([1])
-      expect(metrics.rows).toHaveLength(4)
-      for (const row of metrics.rows) {
-        expect(row.mode).toBe('compact')
-        expect(row.hasImg).toBe(false)
-        expect(row.hasPackage).toBe(false)
-        expect(row.buttonWidth).toBeGreaterThanOrEqual(44)
-        expect(row.buttonHeight).toBeGreaterThanOrEqual(44)
-        expect(row.minFontSize).toBeGreaterThanOrEqual(12)
-        expect(row.height).toBeLessThanOrEqual(130)
-      }
-      if (viewport.width === 390) {
-        expect(metrics.maxHeight).toBeLessThanOrEqual(110)
-        // 5 typical rows fit in the list viewport above the tab bar at 390×844.
-        expect(metrics.capacityWithGap).toBeGreaterThanOrEqual(5)
-        expect(metrics.visibleCount).toBe(4)
-      }
-
-      // The new Card view control stays within the Profil preferences card at every width.
-      await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
-      const profile = await page.evaluate(() => {
-        const group = document.querySelector('[role="group"][aria-label="Tampilan kartu"]')
-        const buttons = Array.from(group?.querySelectorAll('button') ?? []).map((button) => {
-          const rect = button.getBoundingClientRect()
-          return { width: rect.width, height: rect.height }
-        })
-        return {
-          scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-          groupScrollWidth: group?.scrollWidth ?? 0,
-          groupClientWidth: group?.clientWidth ?? 0,
-          buttons,
+        const metrics = await measureOfferRows(page)
+        expect(
+          metrics.scrollWidth,
+          `overflow at ${viewport.width} (${locale})`
+        ).toBeLessThanOrEqual(metrics.innerWidth)
+        expect(metrics.trackCounts).toEqual([1])
+        expect(metrics.rows).toHaveLength(4)
+        for (const row of metrics.rows) {
+          expect(row.mode).toBe('compact')
+          expect(row.hasImg).toBe(false)
+          expect(row.hasPackage).toBe(false)
+          expect(row.buttonWidth).toBeGreaterThanOrEqual(44)
+          expect(row.buttonHeight).toBeGreaterThanOrEqual(44)
+          expect(row.minFontSize).toBeGreaterThanOrEqual(12)
+          expect(row.height).toBeLessThanOrEqual(130)
         }
-      })
-      expect(profile.scrollWidth, `profile overflow at ${viewport.width}`).toBeLessThanOrEqual(
-        profile.innerWidth
-      )
-      expect(profile.buttons).toHaveLength(2)
-      expect(profile.groupScrollWidth).toBeLessThanOrEqual(profile.groupClientWidth + 1)
-      for (const button of profile.buttons) {
-        expect(button.height).toBeGreaterThanOrEqual(44)
-        expect(button.width).toBeGreaterThanOrEqual(44)
+        if (viewport.width === 390) {
+          expect(metrics.maxHeight).toBeLessThanOrEqual(110)
+          // 5 typical rows fit in the list viewport above the tab bar at 390×844.
+          expect(metrics.capacityWithGap).toBeGreaterThanOrEqual(5)
+          expect(metrics.visibleCount).toBe(4)
+        }
+
+        // The new Card view control stays within the Profil preferences card at every width.
+        await gotoWithLocale(page, '/profile?fixture=partial-total', locale)
+        await expect(page.locator('h1')).toHaveCount(1)
+        const profile = await page.evaluate((label) => {
+          const group = document.querySelector(`[role="group"][aria-label="${label}"]`)
+          const buttons = Array.from(group?.querySelectorAll('button') ?? []).map((button) => {
+            const rect = button.getBoundingClientRect()
+            return { width: rect.width, height: rect.height }
+          })
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+            groupScrollWidth: group?.scrollWidth ?? 0,
+            groupClientWidth: group?.clientWidth ?? 0,
+            buttons,
+          }
+        }, profileLabel)
+        expect(profile.scrollWidth, `profile overflow at ${viewport.width}`).toBeLessThanOrEqual(
+          profile.innerWidth
+        )
+        expect(profile.buttons).toHaveLength(2)
+        expect(profile.groupScrollWidth).toBeLessThanOrEqual(profile.groupClientWidth + 1)
+        for (const button of profile.buttons) {
+          expect(button.height).toBeGreaterThanOrEqual(44)
+          expect(button.width).toBeGreaterThanOrEqual(44)
+        }
       }
     }
   })
 
-  test('switches Home, Promos and campaign items to single-column compact rows at 390×844', async ({
+  test('Home, Promos and campaign items stay single-column compact with one h1 and zero overflow at 320/360/390/1440 in id and en', async ({
+    page,
+  }) => {
+    await seedCardMode(page, 'compact')
+
+    for (const locale of LOCALES) {
+      const routes =
+        locale === 'en'
+          ? [
+              { url: '/?fixture=partial-total', heading: 'Biggest discounts' },
+              { url: '/promos?fixture=partial-total', heading: 'Search & Filter Promos' },
+              {
+                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+                heading: 'Products p. 1/1 (4)',
+              },
+            ]
+          : [
+              { url: '/?fixture=partial-total', heading: 'Diskon terbesar' },
+              { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
+              {
+                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+                heading: 'Produk hal. 1/1 (4)',
+              },
+            ]
+
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport)
+        for (const route of routes) {
+          await gotoWithLocale(page, route.url, locale)
+          await expect(page.locator('h1')).toHaveCount(1)
+          await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+          await expect(page.getByRole('heading', { name: route.heading })).toBeVisible()
+
+          const metrics = await measureOfferRows(page)
+          expect(
+            metrics.scrollWidth,
+            `overflow on ${route.url} at ${viewport.width} (${locale})`
+          ).toBeLessThanOrEqual(metrics.innerWidth)
+          expect(metrics.trackCounts).toEqual([1])
+          for (const row of metrics.rows) {
+            expect(row.mode).toBe('compact')
+            expect(row.hasImg).toBe(false)
+            expect(row.hasPackage).toBe(false)
+            expect(row.minFontSize).toBeGreaterThanOrEqual(12)
+            expect(row.buttonWidth).toBeGreaterThanOrEqual(44)
+            expect(row.buttonHeight).toBeGreaterThanOrEqual(44)
+          }
+        }
+      }
+    }
+  })
+
+  test('long titles stay under 110px per row and show 4+ complete rows at 390×844 in id and en', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await seedCardMode(page, 'compact')
 
-    const routes = [
-      { url: '/?fixture=partial-total', heading: 'Diskon terbesar' },
-      { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
-      {
-        url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-        heading: 'Produk hal. 1/1 (4)',
-      },
-    ]
-
-    for (const route of routes) {
-      await gotoWithLocale(page, route.url, 'id')
-      await expect(page.getByTestId('offer-tile')).toHaveCount(4)
-      await expect(page.getByRole('heading', { name: route.heading })).toBeVisible()
+    for (const locale of LOCALES) {
+      await gotoWithLocale(page, '/promos?fixture=long', locale)
+      await expect(page.locator('h1')).toHaveCount(1)
+      await expect(page.getByTestId('offer-tile')).toHaveCount(12)
 
       const metrics = await measureOfferRows(page)
-      expect(metrics.scrollWidth, `overflow on ${route.url}`).toBeLessThanOrEqual(
-        metrics.innerWidth
-      )
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
       expect(metrics.trackCounts).toEqual([1])
+      expect(metrics.maxHeight).toBeLessThanOrEqual(110)
+      expect(metrics.visibleCount).toBeGreaterThanOrEqual(4)
       for (const row of metrics.rows) {
-        expect(row.mode).toBe('compact')
         expect(row.hasImg).toBe(false)
         expect(row.hasPackage).toBe(false)
+        expect(row.minFontSize).toBeGreaterThanOrEqual(12)
       }
-    }
-  })
-
-  test('long titles stay under 110px per row and show 4+ complete rows at 390×844', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await seedCardMode(page, 'compact')
-    await gotoWithLocale(page, '/promos?fixture=long', 'id')
-    await expect(page.getByTestId('offer-tile')).toHaveCount(12)
-
-    const metrics = await measureOfferRows(page)
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
-    expect(metrics.trackCounts).toEqual([1])
-    expect(metrics.maxHeight).toBeLessThanOrEqual(110)
-    expect(metrics.visibleCount).toBeGreaterThanOrEqual(4)
-    for (const row of metrics.rows) {
-      expect(row.hasImg).toBe(false)
-      expect(row.hasPackage).toBe(false)
-      expect(row.minFontSize).toBeGreaterThanOrEqual(12)
     }
   })
 
