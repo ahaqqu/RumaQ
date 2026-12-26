@@ -109,12 +109,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     : null
 
   const campaignPages = campaignQuery.data?.pages ?? []
-  const clampedPageIndex = clampPageIndex(activePageNo, campaignPages.length)
-  const clampedActivePage = campaignPages[clampedPageIndex] ?? null
+  const clampedActivePage =
+    campaignPages[clampPageIndex(activePageNo, campaignPages.length)] ?? null
   const effectivePageNo = clampedActivePage?.pageNo ?? 1
   // A page past the end of the campaign's page list still renders the clamped
   // page; track that so the URL can follow the visible page once data is known.
-  const activePageOutOfRange = clampedPageIndex !== activePageNo - 1
+  const activePageOutOfRange = effectivePageNo !== activePageNo
   const canonicalPageTargetRef = useRef<string | null>(null)
   const pageOffersQuery = useQuery({
     ...publicCampaignPageOffersQueryOptions(campaignId, clampedActivePage?.pageNo ?? activePageNo, {
