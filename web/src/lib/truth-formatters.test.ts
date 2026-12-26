@@ -220,14 +220,14 @@ describe('truth-formatters', () => {
       'Sania Minyak Goreng Pouch'
     )
     expect(formatProductTitle({ brand: 'chitato', name: 'chitato potato chips' })).toBe(
-      'Chitato potato chips'
+      'Chitato Potato Chips'
     )
     expect(
       formatProductTitle({
         brand: 'naturally fresh',
         name: 'naturally fresh naturally fresh wortel',
       })
-    ).toBe('Naturally Fresh wortel')
+    ).toBe('Naturally Fresh Wortel')
     expect(formatProductTitle({ brand: 's26', name: 'S26 Gold' })).toBe('S26 Gold')
     expect(formatProductTitle({ brand: 'Ultra Milk', name: 'Susu UHT Full Cream' })).toBe(
       'Ultra Milk Susu UHT Full Cream'
@@ -263,7 +263,7 @@ describe('truth-formatters', () => {
     })
     expect(formatProductBrandName({ brand: 'chitato', name: 'chitato potato chips' })).toEqual({
       brand: 'Chitato',
-      name: 'potato chips',
+      name: 'Potato Chips',
     })
     expect(formatProductBrandName({ brand: null, name: 'Melon' })).toEqual({
       brand: '',
@@ -302,21 +302,22 @@ describe('truth-formatters', () => {
     expect(stripPackCodeTokens('  pck  ')).toBe('pck')
   })
 
-  it('drops pack codes from branded public titles and keeps brand dedupe (issue #1081)', () => {
-    // Live QA-F3 names render without the raw pck token, brand kept title-cased.
+  it('drops pack codes from branded public titles and keeps brand dedupe (issue #1081, #1095)', () => {
+    // Live QA-F3 names render without the raw pck token; lowercase-only names
+    // are title-cased like the brand (#1095).
     expect(formatProductTitle({ brand: 'Just Fry', name: 'just fry french fries pck' })).toBe(
-      'Just Fry french fries'
+      'Just Fry French Fries'
     )
     expect(formatProductTitle({ brand: 'Just Fry', name: 'french fries pck' })).toBe(
-      'Just Fry french fries'
+      'Just Fry French Fries'
     )
     expect(formatProductTitle({ brand: 'Bap', name: 'sirloin steak pck' })).toBe(
-      'Bap sirloin steak'
+      'Bap Sirloin Steak'
     )
-    expect(formatProductTitle({ brand: 'Mama Koko', name: 'santan pck' })).toBe('Mama Koko santan')
-    expect(formatProductTitle({ brand: null, name: 'ikan shisamo pck' })).toBe('ikan shisamo')
+    expect(formatProductTitle({ brand: 'Mama Koko', name: 'santan pck' })).toBe('Mama Koko Santan')
+    expect(formatProductTitle({ brand: null, name: 'ikan shisamo pck' })).toBe('Ikan Shisamo')
     expect(formatProductTitle({ brand: 'Mama Koko', name: 'mama koko santan pck' })).toBe(
-      'Mama Koko santan'
+      'Mama Koko Santan'
     )
     // Brand-only names still collapse to a single brand line when pack codes trail.
     expect(formatProductBrandName({ brand: 'Sania', name: 'Sania pck' })).toEqual({
@@ -333,10 +334,73 @@ describe('truth-formatters', () => {
     })
     expect(formatProductBrandName({ brand: 'Mama Koko', name: 'santan pck' })).toEqual({
       brand: 'Mama Koko',
-      name: 'santan',
+      name: 'Santan',
     })
     // Brand-less titles never render blank when the only name is a pack code.
     expect(formatProductTitle({ brand: null, name: 'pck' })).toBe('pck')
+    expect(formatProductBrandName({ brand: null, name: 'pck' })).toEqual({
+      brand: '',
+      name: 'pck',
+    })
+  })
+
+  it('title-cases lowercase-only product names and never damages mixed-case names (issue #1095)', () => {
+    // Live brand-less lowercase names render title-cased on cards and product pages.
+    expect(formatProductBrandName({ brand: null, name: 'ikan shisamo' })).toEqual({
+      brand: '',
+      name: 'Ikan Shisamo',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'daging paha' })).toEqual({
+      brand: '',
+      name: 'Daging Paha',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'iga sapi potong' })).toEqual({
+      brand: '',
+      name: 'Iga Sapi Potong',
+    })
+    // Live branded offers whose brand-stripped remainder is lowercase.
+    expect(formatProductBrandName({ brand: 'Mama Koko', name: 'santan' })).toEqual({
+      brand: 'Mama Koko',
+      name: 'Santan',
+    })
+    expect(formatProductBrandName({ brand: 'Just Fry', name: 'french fries' })).toEqual({
+      brand: 'Just Fry',
+      name: 'French Fries',
+    })
+    expect(formatProductBrandName({ brand: 'Bap', name: 'sirloin steak' })).toEqual({
+      brand: 'Bap',
+      name: 'Sirloin Steak',
+    })
+    // Any uppercase letter in the name keeps the source casing untouched.
+    expect(formatProductBrandName({ brand: null, name: '365 Facial Tissue' })).toEqual({
+      brand: '',
+      name: '365 Facial Tissue',
+    })
+    expect(formatProductBrandName({ brand: 'Prochiz', name: 'Keju' })).toEqual({
+      brand: 'Prochiz',
+      name: 'Keju',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'MEGA' })).toEqual({
+      brand: '',
+      name: 'MEGA',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'F&N' })).toEqual({
+      brand: '',
+      name: 'F&N',
+    })
+    expect(formatProductBrandName({ brand: null, name: 'Facial Tissue' })).toEqual({
+      brand: '',
+      name: 'Facial Tissue',
+    })
+    // Brand-only dedupe and the never-empty fallback stay intact after title-casing.
+    expect(formatProductBrandName({ brand: 'Mama Koko', name: 'mama koko' })).toEqual({
+      brand: 'Mama Koko',
+      name: '',
+    })
+    expect(formatProductBrandName({ brand: 'Sania', name: 'sania' })).toEqual({
+      brand: 'Sania',
+      name: '',
+    })
     expect(formatProductBrandName({ brand: null, name: 'pck' })).toEqual({
       brand: '',
       name: 'pck',

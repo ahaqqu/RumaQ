@@ -1032,7 +1032,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Chitato')).toBeInTheDocument()
-    expect(screen.getByText('potato chips')).toBeInTheDocument()
+    expect(screen.getByText('Potato Chips')).toBeInTheDocument()
     expect(screen.getByText('115 g')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/ikt/i)
     expect(container.textContent).not.toMatch(/115gr/i)
@@ -1058,7 +1058,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Naturally Fresh')).toBeInTheDocument()
-    expect(screen.getByText('wortel')).toBeInTheDocument()
+    expect(screen.getByText('Wortel')).toBeInTheDocument()
     expect(screen.getByText('500 g')).toBeInTheDocument()
     expect(container.textContent?.toLowerCase().match(/naturally fresh/g)).toHaveLength(1)
     expect(container.textContent).not.toMatch(/drg/i)
@@ -1130,7 +1130,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('S26')).toBeInTheDocument()
-    expect(screen.getByText('susu')).toBeInTheDocument()
+    expect(screen.getByText('Susu')).toBeInTheDocument()
     expect(screen.getByText('115 g · Pouch')).toBeInTheDocument()
 
     // Brand-only name renders a single brand line, never "Sania" twice (#1070 B1).
@@ -1168,7 +1168,7 @@ describe('shared UI primitives', () => {
         name: 'ikan shisamo pck',
         sizeLabel: '150GR',
         packLabel: 'pck',
-        expectedName: 'ikan shisamo',
+        expectedName: 'Ikan Shisamo',
         expectedDescriptor: '150 g',
       },
       {
@@ -1177,7 +1177,7 @@ describe('shared UI primitives', () => {
         name: 'santan pck',
         sizeLabel: '65ML',
         packLabel: 'pck',
-        expectedName: 'santan',
+        expectedName: 'Santan',
         expectedDescriptor: '65 ml',
       },
       {
@@ -1186,7 +1186,7 @@ describe('shared UI primitives', () => {
         name: 'french fries pck',
         sizeLabel: '900GR',
         packLabel: 'pck',
-        expectedName: 'french fries',
+        expectedName: 'French Fries',
         expectedDescriptor: '900 g',
       },
       {
@@ -1195,7 +1195,7 @@ describe('shared UI primitives', () => {
         name: 'sirloin steak pck',
         sizeLabel: '200GR',
         packLabel: 'pck',
-        expectedName: 'sirloin steak',
+        expectedName: 'Sirloin Steak',
         expectedDescriptor: '200 g',
       },
     ]

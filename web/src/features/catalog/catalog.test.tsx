@@ -758,7 +758,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         name: 'ikan shisamo pck',
         sizeLabel: '150GR',
         packLabel: 'pck',
-        expectedHeading: 'ikan shisamo',
+        expectedHeading: 'Ikan Shisamo',
         expectedDescriptor: '150 g',
       },
       {
@@ -766,7 +766,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         name: 'santan pck',
         sizeLabel: '65ML',
         packLabel: 'pck',
-        expectedHeading: 'santan',
+        expectedHeading: 'Santan',
         expectedDescriptor: '65 ml',
       },
       {
@@ -774,7 +774,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         name: 'french fries pck',
         sizeLabel: '900GR',
         packLabel: 'pck',
-        expectedHeading: 'french fries',
+        expectedHeading: 'French Fries',
         expectedDescriptor: '900 g',
       },
       {
@@ -782,7 +782,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         name: 'sirloin steak pck',
         sizeLabel: '200GR',
         packLabel: 'pck',
-        expectedHeading: 'sirloin steak',
+        expectedHeading: 'Sirloin Steak',
         expectedDescriptor: '200 g',
       },
     ]
