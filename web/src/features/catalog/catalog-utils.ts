@@ -191,6 +191,37 @@ export function normalizeWatchSearchText(raw: string): string {
   return raw.normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/\s+/g, ' ')
 }
 
+function watchOfferSearchText(offer: PublicOfferDto): string {
+  return normalizeWatchSearchText(
+    `${offer.product.brand ?? ''} ${offer.product.name} ${offer.product.variant ?? ''} ${offer.product.sizeLabel ?? ''}`
+  )
+}
+
+/**
+ * Returns the first keyword watch in `watchlistItems` order whose normalized
+ * keyword matches the offer, or null. Product-only watches have no keyword tag.
+ */
+export function findMatchingWatchKeyword(
+  offer: PublicOfferDto,
+  watchlistItems: readonly GuestWatchItem[]
+): string | null {
+  const haystack = watchOfferSearchText(offer)
+  for (const item of watchlistItems) {
+    if (item.kind !== 'keyword') {
+      continue
+    }
+    const keyword = (item.keyword ?? '').trim().replace(/\s+/g, ' ')
+    if (!keyword) {
+      continue
+    }
+    const normalized = item.keywordNormalized ?? normalizeWatchSearchText(keyword)
+    if (normalized.length > 0 && haystack.includes(normalized)) {
+      return keyword
+    }
+  }
+  return null
+}
+
 export function matchWatchedOffers(
   offers: readonly PublicOfferDto[],
   watchlistItems: readonly GuestWatchItem[]
@@ -216,9 +247,7 @@ export function matchWatchedOffers(
       continue
     }
     const matchesProduct = watchedProductIds.has(offer.product.id)
-    const haystack = normalizeWatchSearchText(
-      `${offer.product.brand ?? ''} ${offer.product.name} ${offer.product.variant ?? ''} ${offer.product.sizeLabel ?? ''}`
-    )
+    const haystack = watchOfferSearchText(offer)
     const matchesKeyword = watchedKeywords.some((kw) => haystack.includes(kw))
     if (matchesProduct || matchesKeyword) {
       seenOfferIds.add(offer.offerId)

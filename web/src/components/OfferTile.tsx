@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Check, Package, ShoppingBasket } from 'lucide-react'
+import { Check, Package, ShoppingBasket, Tag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
@@ -31,6 +31,8 @@ export interface OfferTileProps {
   showStoreFooter?: boolean
   /** Override the device card view (defaults to the useCardMode() preference, #1105). */
   cardMode?: CardMode
+  /** Keyword watch that surfaced this offer on Home; rendered as a compact badge. */
+  watchKeyword?: string | null
   className?: string
 }
 
@@ -102,6 +104,7 @@ function AddToShoppingButton({
 
 function ConditionBadges({
   showMemberTag,
+  watchKeyword,
   discount,
   daysLeft,
   conditionLabel,
@@ -109,6 +112,7 @@ function ConditionBadges({
   className,
 }: {
   showMemberTag: boolean
+  watchKeyword: string | null
   discount: number | null
   daysLeft: number | null
   conditionLabel: string | null
@@ -116,7 +120,7 @@ function ConditionBadges({
   className?: string
 }) {
   const { t } = useTranslation()
-  if (!showMemberTag && !discount && daysLeft === null && !conditionLabel) {
+  if (!showMemberTag && !watchKeyword && !discount && daysLeft === null && !conditionLabel) {
     return null
   }
   return (
@@ -124,6 +128,18 @@ function ConditionBadges({
       {showMemberTag ? (
         <span className="inline-flex items-center rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep">
           {t('home.memberTag')}
+        </span>
+      ) : null}
+      {watchKeyword ? (
+        <span
+          data-testid="offer-watch-keyword"
+          title={t('home.watchKeywordTag', { keyword: watchKeyword })}
+          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep"
+        >
+          <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            {t('home.watchKeywordTag', { keyword: watchKeyword })}
+          </span>
         </span>
       ) : null}
       {discount ? (
@@ -173,6 +189,7 @@ export function OfferTile({
   onToggleShopping,
   showStoreFooter = true,
   cardMode,
+  watchKeyword = null,
   className,
 }: OfferTileProps) {
   const { t, i18n } = useTranslation()
@@ -211,6 +228,7 @@ export function OfferTile({
       ? t('truth.memberOnly')
       : null
   const mediaTone = mediaToneFor(offer.offerId)
+  const matchedKeyword = watchKeyword?.trim() ? watchKeyword.trim() : null
   const priceUnavailable = t('common.priceUnavailable')
   const addButtonLabel = inShopping ? t('truth.inShopping') : t('truth.addToShopping')
 
@@ -254,6 +272,7 @@ export function OfferTile({
 
           <ConditionBadges
             showMemberTag={showMemberTag}
+            watchKeyword={matchedKeyword}
             discount={discount}
             daysLeft={daysLeft}
             conditionLabel={conditionLabel}
@@ -376,6 +395,7 @@ export function OfferTile({
           {/* Secondary facts sit under the price, never above the product name. */}
           <ConditionBadges
             showMemberTag={showMemberTag}
+            watchKeyword={matchedKeyword}
             discount={null}
             daysLeft={daysLeft}
             conditionLabel={conditionLabel}

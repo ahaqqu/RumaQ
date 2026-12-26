@@ -202,6 +202,112 @@ async function readHeroGeometry(page: Page) {
 
 type HeroGeometry = NonNullable<Awaited<ReturnType<typeof readHeroGeometry>>>
 
+async function readHeroActionsGeometry(page: Page) {
+  return page.evaluate(() => {
+    const round = (value: number) => +value.toFixed(2)
+    const toRect = (rect: DOMRect) => ({
+      left: round(rect.left),
+      right: round(rect.right),
+      top: round(rect.top),
+      bottom: round(rect.bottom),
+      width: round(rect.width),
+      height: round(rect.height),
+    })
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]')
+    const flowRoot = hero?.querySelector('div.flow-root') ?? null
+    const mascot = hero?.querySelector('[data-testid="home-hero-mascot"]') ?? null
+    const actionsRow = flowRoot?.nextElementSibling as HTMLElement | null
+    const paragraphs = hero ? Array.from(hero.querySelectorAll('p')) : []
+    const proof = paragraphs[paragraphs.length - 1] ?? null
+    const dateButton = actionsRow?.querySelector('button') ?? null
+    const chip = dateButton?.parentElement ?? null
+    const shopping = actionsRow?.querySelector('a[href="/shopping"]') ?? null
+    const watch = actionsRow?.querySelector('a[href="/watchlist"]') ?? null
+    const group = shopping?.parentElement ?? null
+    if (
+      !hero ||
+      !flowRoot ||
+      !mascot ||
+      !actionsRow ||
+      !proof ||
+      !dateButton ||
+      !chip ||
+      !shopping ||
+      !watch ||
+      !group
+    ) {
+      return null
+    }
+    const actionsStyle = window.getComputedStyle(actionsRow)
+    return {
+      flowRootClass: flowRoot.className,
+      actionsRowClass: actionsRow.className,
+      actionsJustify: actionsStyle.justifyContent,
+      actionsRow: toRect(actionsRow.getBoundingClientRect()),
+      mascot: toRect(mascot.getBoundingClientRect()),
+      proof: toRect(proof.getBoundingClientRect()),
+      chip: toRect(chip.getBoundingClientRect()),
+      group: toRect(group.getBoundingClientRect()),
+      shopping: toRect(shopping.getBoundingClientRect()),
+      watch: toRect(watch.getBoundingClientRect()),
+      shoppingText: (shopping.textContent ?? '').trim(),
+      watchText: (watch.textContent ?? '').trim(),
+      shoppingIconClass: shopping.querySelector('svg')?.getAttribute('class') ?? '',
+      watchIconClass: watch.querySelector('svg')?.getAttribute('class') ?? '',
+      sameGroup: shopping.parentElement === watch.parentElement,
+      groupParentIsActionsRow: group.parentElement === actionsRow,
+      order: Array.from(group.children).map((child) => child.getAttribute('href')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }
+  })
+}
+
+async function seedHeroActions(page: Page) {
+  await page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key)
+    const store = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    store.schemaVersion = 1
+    store.retailerRegionId = null
+    store.watchlistItems = [
+      {
+        localId: 'hero-actions-watch-1',
+        kind: 'keyword',
+        keyword: 'minyak goreng',
+        keywordNormalized: 'minyak goreng',
+        addedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ]
+    store.shoppingList = {
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      items: [
+        {
+          localId: 'hero-actions-1',
+          kind: 'custom',
+          customLabel: 'Gula Pasir',
+          quantity: 1,
+          unitLabel: null,
+          checked: false,
+          note: null,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          localId: 'hero-actions-2',
+          kind: 'custom',
+          customLabel: 'Garam Dapur',
+          quantity: 1,
+          unitLabel: null,
+          checked: false,
+          note: null,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    }
+    window.localStorage.setItem(key, JSON.stringify(store))
+    window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
+  }, GUEST_STORE_KEY)
+}
+
 function expectChipGeometry(geometry: HeroGeometry): void {
   const chip = geometry.chip
   expect(chip, 'hero date chip missing').not.toBeNull()
@@ -486,6 +592,92 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
     }
   }
 
+  for (const width of [320, 390] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      for (const variant of ['default', 'selected-date'] as const) {
+        test(`Home hero actions stay below proof, left aligned and grouped at ${width}px (${locale}, ${variant}) (#1161)`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 844 })
+          const url =
+            variant === 'selected-date' ? '/?fixture=one&date=2026-12-01' : '/?fixture=one'
+          await gotoWithLocale(page, url, locale)
+          await seedHeroActions(page)
+
+          const shoppingLabel = locale === 'id' ? 'Belanja (2)' : 'Shopping (2)'
+          const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
+          const shoppingLink = page.getByRole('link', { name: shoppingLabel })
+          const watchLink = page.getByRole('link', { name: watchLabel })
+          await expect(shoppingLink).toBeVisible()
+          await expect(watchLink).toBeVisible()
+
+          const geometry = await readHeroActionsGeometry(page)
+          expect(geometry, 'hero actions geometry missing').not.toBeNull()
+          if (!geometry) {
+            return
+          }
+          expect(geometry.flowRootClass).toContain('flow-root')
+          expect(geometry.actionsRowClass).toContain('flex-wrap')
+          expect(geometry.actionsRowClass).toContain('justify-start')
+          expect(geometry.actionsRowClass).not.toContain('justify-between')
+          expect(['flex-start', 'flow-start', 'start']).toContain(geometry.actionsJustify)
+          // The actions row starts below the full 80px mascot band and below
+          // the last-checked proof line.
+          expect(geometry.actionsRow.top).toBeGreaterThanOrEqual(geometry.mascot.bottom - 0.5)
+          expect(geometry.actionsRow.top).toBeGreaterThanOrEqual(geometry.proof.bottom - 0.5)
+          // Date chip starts at the left edge; the CTA group drops together to
+          // the next row left-aligned at 320/390.
+          expect(Math.abs(geometry.chip.left - geometry.actionsRow.left)).toBeLessThanOrEqual(1)
+          expect(Math.abs(geometry.group.left - geometry.actionsRow.left)).toBeLessThanOrEqual(1)
+          expect(geometry.group.top).toBeGreaterThanOrEqual(geometry.chip.bottom - 0.5)
+          expect(Math.abs(geometry.shopping.top - geometry.watch.top)).toBeLessThanOrEqual(1)
+          expect(geometry.shopping.right).toBeLessThanOrEqual(geometry.watch.left + 0.5)
+          expect(geometry.groupParentIsActionsRow).toBe(true)
+          expect(geometry.sameGroup).toBe(true)
+          expect(geometry.order).toEqual(['/shopping', '/watchlist'])
+          expect(geometry.shoppingText).toBe(shoppingLabel)
+          expect(geometry.watchText).toBe(watchLabel)
+          expect(geometry.shoppingIconClass).toContain('lucide-shopping-basket')
+          expect(geometry.watchIconClass).toContain('lucide-heart')
+          expect(geometry.watch.right).toBeLessThanOrEqual(geometry.actionsRow.right + 0.5)
+          expect(geometry.shopping.height).toBeGreaterThanOrEqual(44)
+          expect(geometry.watch.height).toBeGreaterThanOrEqual(44)
+          expect(geometry.shopping.width).toBeGreaterThanOrEqual(44)
+          expect(geometry.watch.width).toBeGreaterThanOrEqual(44)
+          expect(intersects(geometry.shopping, geometry.mascot)).toBe(false)
+          expect(intersects(geometry.watch, geometry.mascot)).toBe(false)
+          expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+        })
+      }
+    }
+  }
+
+  for (const locale of ['id', 'en'] as const) {
+    test(`Home hero actions share one row at 1440px (${locale}) (#1161)`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await gotoWithLocale(page, '/?fixture=one&date=2026-12-01', locale)
+      await seedHeroActions(page)
+
+      const shoppingLabel = locale === 'id' ? 'Belanja (2)' : 'Shopping (2)'
+      const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
+      await expect(page.getByRole('link', { name: shoppingLabel })).toBeVisible()
+      await expect(page.getByRole('link', { name: watchLabel })).toBeVisible()
+
+      const geometry = await readHeroActionsGeometry(page)
+      expect(geometry, 'hero actions geometry missing').not.toBeNull()
+      if (!geometry) {
+        return
+      }
+      expect(['flex-start', 'flow-start', 'start']).toContain(geometry.actionsJustify)
+      expect(Math.abs(geometry.chip.top - geometry.group.top)).toBeLessThanOrEqual(1)
+      expect(geometry.chip.right).toBeLessThanOrEqual(geometry.group.left + 0.5)
+      expect(Math.abs(geometry.shopping.top - geometry.watch.top)).toBeLessThanOrEqual(1)
+      expect(geometry.shopping.right).toBeLessThanOrEqual(geometry.watch.left + 0.5)
+      expect(geometry.watch.right).toBeLessThanOrEqual(geometry.actionsRow.right + 0.5)
+      expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+    })
+  }
+
   for (const locale of ['id', 'en'] as const) {
     test(`Home hero production-like 312 count stays one line beside mascot at 390x844 (${locale}) (#1161)`, async ({
       page,
@@ -526,6 +718,124 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       expectHeroGeometry(geometry)
       expectH1SingleLine(geometry)
     })
+  }
+
+  for (const width of [320, 390, 1440] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      test(`Home Favorit is first, matches a keyword via offers and tags the card at ${width}px (${locale}) (#1161)`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 })
+        await gotoWithLocale(page, '/?fixture=partial-total', locale)
+
+        const watchTitle = locale === 'id' ? 'Favorit' : 'Watchlist'
+        const topDiscountTitle = locale === 'id' ? 'Diskon terbesar' : 'Biggest discounts'
+        await expect(page.getByRole('heading', { name: watchTitle })).toHaveCount(0)
+        const headingsWithoutWatch = await page.locator('main h2').allTextContents()
+        expect(headingsWithoutWatch[0]).toBe(topDiscountTitle)
+
+        await page.evaluate(
+          ({ key, keyword, keywordNormalized }) => {
+            const raw = window.localStorage.getItem(key)
+            const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+            parsed.schemaVersion = 1
+            parsed.retailerRegionId = null
+            parsed.watchlistItems = [
+              {
+                localId: 'e2e-watch-kw',
+                kind: 'keyword',
+                keyword,
+                keywordNormalized,
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ]
+            parsed.shoppingList = parsed.shoppingList ?? {
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            }
+            window.localStorage.setItem(key, JSON.stringify(parsed))
+            window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
+          },
+          { key: GUEST_STORE_KEY, keyword: 'minyak goreng', keywordNormalized: 'minyak goreng' }
+        )
+
+        const watchHeading = page.getByRole('heading', { name: watchTitle })
+        await expect(watchHeading).toBeVisible()
+        const watchSection = page.locator('section[aria-labelledby="home-watchlist-heading"]')
+        await expect(watchSection.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
+        const tag = watchSection.getByTestId('offer-watch-keyword')
+        await expect(tag).toHaveText(
+          locale === 'id' ? 'Favorit: minyak goreng' : 'Watch: minyak goreng'
+        )
+        await expect(tag.locator('svg')).toHaveClass(/lucide-tag/)
+        await expect(
+          watchSection.getByText(
+            locale === 'id'
+              ? 'Belum ada promo cocok untuk favoritmu saat ini.'
+              : 'No active promos match your watchlist right now.'
+          )
+        ).toHaveCount(0)
+
+        expect((await page.locator('main h2').allTextContents()).slice(0, 4)).toEqual([
+          watchTitle,
+          topDiscountTitle,
+          locale === 'id' ? 'Baru Diverifikasi' : 'Newly Verified',
+          locale === 'id' ? 'Brosur Aktif' : 'Active Brochures',
+        ])
+
+        const geometry = await page.evaluate(() => {
+          const round = (value: number) => +value.toFixed(2)
+          const toRect = (rect: DOMRect) => ({
+            left: round(rect.left),
+            right: round(rect.right),
+            top: round(rect.top),
+            bottom: round(rect.bottom),
+            width: round(rect.width),
+            height: round(rect.height),
+          })
+          const hero = document.querySelector('[aria-labelledby="home-hero-heading"]')
+          const watch = document.querySelector('section[aria-labelledby="home-watchlist-heading"]')
+          const discount = document.querySelector(
+            'section[aria-labelledby="home-top-discount-heading"]'
+          )
+          const newly = document.querySelector(
+            'section[aria-labelledby="home-newly-approved-heading"]'
+          )
+          const watchGrid = watch?.querySelector('div.grid')
+          const newlyGrid = newly?.querySelector('div.grid')
+          const tile = watch?.querySelector('[data-testid="offer-tile"]')
+          const tag = watch?.querySelector('[data-testid="offer-watch-keyword"]')
+          if (!hero || !watch || !discount || !newly || !watchGrid || !newlyGrid || !tile || !tag) {
+            return null
+          }
+          return {
+            hero: toRect(hero.getBoundingClientRect()),
+            watch: toRect(watch.getBoundingClientRect()),
+            discount: toRect(discount.getBoundingClientRect()),
+            newly: toRect(newly.getBoundingClientRect()),
+            watchGridColumns: window.getComputedStyle(watchGrid).gridTemplateColumns,
+            newlyGridColumns: window.getComputedStyle(newlyGrid).gridTemplateColumns,
+            tile: toRect(tile.getBoundingClientRect()),
+            tag: toRect(tag.getBoundingClientRect()),
+            tagFontSize: parseFloat(window.getComputedStyle(tag).fontSize),
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }
+        })
+        expect(geometry, 'watch section geometry missing').not.toBeNull()
+        if (!geometry) {
+          return
+        }
+        expect(geometry.watch.top).toBeGreaterThanOrEqual(geometry.hero.bottom)
+        expect(geometry.discount.top).toBeGreaterThanOrEqual(geometry.watch.bottom)
+        expect(geometry.newly.top).toBeGreaterThanOrEqual(geometry.discount.bottom)
+        expect(geometry.watchGridColumns).toBe(geometry.newlyGridColumns)
+        expect(geometry.tag.left).toBeGreaterThanOrEqual(geometry.tile.left)
+        expect(geometry.tag.right).toBeLessThanOrEqual(geometry.tile.right + 1)
+        expect(geometry.tagFontSize).toBeGreaterThanOrEqual(12)
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+      })
+    }
   }
 
   for (const width of [320, 390] as const) {
@@ -777,10 +1087,9 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       expect(geometry.chip?.text).toBe(label)
       expect(geometry.chip?.clearRect).not.toBeNull()
       expect(geometry.chip?.xIconRect).not.toBeNull()
-      if (label.startsWith('Wednesday')) {
-        // The long English weekday cannot sit on one line in the 168px row.
-        expect(geometry.chip?.labelLines.length ?? 0).toBeGreaterThan(1)
-      }
+      // The full-width actions row now gives the longest weekday label the
+      // 256px content width at 320px, so it stays on one line.
+      expect(geometry.chip?.labelLines.length).toBe(1)
 
       // Tapping the end of the last date line opens the picker, not clear ×.
       const chip = geometry.chip

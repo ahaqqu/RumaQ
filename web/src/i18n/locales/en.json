@@ -143,7 +143,7 @@
     "seeAllPromos": "See all promos",
     "endingSoon": "Ending Soon",
     "newlyApproved": "Newly Verified",
-    "fromYourWatchlist": "From Your Watchlist",
+    "fromYourWatchlist": "Watchlist",
     "noWatchlistMatch": "No active promos match your watchlist right now.",
     "activeCampaigns": "Active Brochures",
     "topDiscount": "Biggest discounts",
@@ -155,8 +155,10 @@
     "expiryTomorrow": "Tomorrow",
     "multiBuyChip": "Buy {{qty}}",
     "memberTag": "Member",
+    "watchKeywordTag": "Watch: {{keyword}}",
     "lastCheckedShort": "Last checked {{checkedAt}}",
-    "heroShoppingCta": "Shopping ({{count}})"
+    "heroShoppingCta": "Shopping ({{count}})",
+    "heroWatchlistCta": "Favorites ({{count}})"
   },
   "promos": {
     "title": "Search & Filter Promos",
@@ -308,8 +310,8 @@
     "partialTotalNote_other": "+ {{count}} items without a verified price (not included yet)",
     "memberNotice_one": "Includes {{count}} item with member pricing",
     "memberNotice_other": "Includes {{count}} items with member pricing",
-    "customPlaceholder": "Add your own item…",
-    "addCustomItem": "Add item",
+    "customPlaceholder": "e.g. sugar",
+    "addCustomItem": "Add your own item",
     "otherStoreGroup": "Other items / No store",
     "quantityLabel": "Quantity",
     "decreaseQty": "Decrease quantity",

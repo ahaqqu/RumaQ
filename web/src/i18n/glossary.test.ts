@@ -38,7 +38,7 @@ describe('glossary guard', () => {
   })
 
   it('keeps barang for shopping-list entries', () => {
-    expect(id.shopping.customPlaceholder).toContain('barang')
+    expect(id.shopping.addCustomItem).toContain('barang')
     const idItems = idStrings.filter(
       ([key, text]) => !key.startsWith('shopping.') && /\bitem\b/i.test(text)
     )

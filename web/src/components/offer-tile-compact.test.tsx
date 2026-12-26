@@ -18,12 +18,12 @@ import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
 import { OfferTile } from './OfferTile'
 
-async function createWrapper() {
+async function createWrapper(locale: 'id' | 'en' = 'id') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: ['/'] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -120,6 +120,61 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_EXACT_PACKSHOT_WITH_BBOX)
+  })
+
+  it('renders the keyword watch tag in image and compact variants with i18n copy and truncation', async () => {
+    const Wrapper = await createWrapper()
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} watchKeyword="minyak goreng" />
+      </Wrapper>
+    )
+    const imageTag = screen.getByTestId('offer-watch-keyword')
+    expect(imageTag).toHaveTextContent('Favorit: minyak goreng')
+    expect(imageTag).toHaveClass(
+      'inline-flex',
+      'min-w-0',
+      'max-w-full',
+      'bg-berry-soft',
+      'text-berry-deep',
+      'text-xs'
+    )
+    expect(imageTag.querySelector('svg')).toHaveClass('lucide-tag', 'h-3', 'w-3', 'shrink-0')
+    expect(within(imageTag).getByText('Favorit: minyak goreng')).toHaveClass('min-w-0', 'truncate')
+    assertNoSub12pxText(container)
+
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_SANIA}
+          cardMode="compact"
+          watchKeyword="minyak goreng kemasan pouch 2 liter"
+        />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
+    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent(
+      'Favorit: minyak goreng kemasan pouch 2 liter'
+    )
+    expect(
+      within(screen.getByTestId('offer-watch-keyword')).getByText(/minyak goreng/)
+    ).toHaveClass('min-w-0', 'truncate')
+    assertNoSub12pxText(container)
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
+
+    const EnWrapper = await createWrapper('en')
+    rerender(
+      <EnWrapper>
+        <OfferTile offer={OFFER_SANIA} cardMode="compact" watchKeyword="cooking oil" />
+      </EnWrapper>
+    )
+    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent('Watch: cooking oil')
   })
 
   it('renders the pressed add pill and keeps multi-buy, member and footer rules in compact mode', async () => {

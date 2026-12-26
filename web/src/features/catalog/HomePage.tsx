@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   BadgeCheck,
@@ -7,8 +7,8 @@ import {
   Calendar,
   ChevronDown,
   ChevronRight,
-  Eye,
   Flame,
+  Heart,
   ShieldCheck,
   ShoppingBasket,
   type LucideIcon,
@@ -33,6 +33,7 @@ import {
   PROMO_WINDOW_DESCRIPTION_ID,
   publicHomeQueryOptions,
   publicMetaQueryOptions,
+  publicOffersQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
@@ -42,6 +43,7 @@ import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
+  findMatchingWatchKeyword,
   getRetryAfterSeconds,
   isCheapestComparableOffer,
   matchWatchedOffers,
@@ -100,6 +102,15 @@ function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
 
 const SECTION_LINK_CLASS =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
+
+const HERO_ACTION_PILL_CLASS =
+  'a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]'
+
+interface WatchOfferQuerySpec {
+  enabled: boolean
+  keyword: string | null
+  options: ReturnType<typeof publicOffersQueryOptions>
+}
 
 function SectionHeading({
   id,
@@ -219,6 +230,60 @@ export function HomePage({ search = {} }: HomePageProps) {
         ) ?? EMPTY_WATCHLIST)
       : guestWatchlistItems
 
+  // Home's featured payload is only a small slice of active offers; match each
+  // watch item against the full offers API (productId or keyword query).
+  const navigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+  const isWatchOffline =
+    activeFixture === 'offline' ||
+    navigatorOffline ||
+    (homeQuery.isError && classifyApiError(homeQuery.error) === 'offline')
+
+  const watchQuerySpecs: WatchOfferQuerySpec[] = isClient
+    ? activeWatchItems.flatMap((item): WatchOfferQuerySpec[] => {
+        if (item.kind === 'product') {
+          const productId = item.productId?.trim()
+          if (!productId) {
+            return []
+          }
+          return [
+            {
+              enabled: !isWatchOffline,
+              keyword: null,
+              options: publicOffersQueryOptions({
+                regionId,
+                productId,
+                limit: 4,
+                asOf: activeDate,
+              }),
+            },
+          ]
+        }
+        const keyword = item.keyword?.trim()
+        if (!keyword) {
+          return []
+        }
+        return [
+          {
+            enabled: !isWatchOffline,
+            keyword,
+            options: publicOffersQueryOptions({
+              regionId,
+              q: keyword,
+              limit: 3,
+              asOf: activeDate,
+            }),
+          },
+        ]
+      })
+    : []
+
+  const watchQueries = useQueries({
+    queries: watchQuerySpecs.map((spec) => ({ ...spec.options, enabled: spec.enabled })),
+  })
+  const isWatchQueriesPending = watchQuerySpecs.some(
+    (spec, index) => spec.enabled && (watchQueries[index]?.isPending ?? true)
+  )
+
   const regionName = resolveRegionName(metaQuery.data, regionId, homeQuery.data?.scope.regionName)
   // Hero line 3 names the region when the API gives one, else the single
   // retailer short name from meta.retailers[] (#996, #1032 B2). The empty
@@ -232,48 +297,138 @@ export function HomePage({ search = {} }: HomePageProps) {
     : []
   const enabledStoreCount =
     homeQuery.data?.scope.enabledPublicStoreCount ?? metaQuery.data?.enabledPublicStoreCount ?? 1
-  const watchedOffers = isClient ? matchWatchedOffers(allHomeOffers, activeWatchItems) : []
+  const localWatchOffers = isClient ? matchWatchedOffers(allHomeOffers, activeWatchItems) : []
+  const watchOfferMap = new Map<string, { offer: PublicOfferDto; keyword: string | null }>()
+  if (isClient) {
+    watchQueries.forEach((result, index) => {
+      const keyword = watchQuerySpecs[index]?.keyword ?? null
+      for (const offer of result.data?.items ?? []) {
+        const existing = watchOfferMap.get(offer.offerId)
+        if (existing) {
+          if (existing.keyword === null && keyword !== null) {
+            existing.keyword = keyword
+          }
+        } else {
+          watchOfferMap.set(offer.offerId, { offer, keyword })
+        }
+      }
+    })
+    for (const offer of localWatchOffers) {
+      if (!watchOfferMap.has(offer.offerId)) {
+        watchOfferMap.set(offer.offerId, { offer, keyword: null })
+      }
+    }
+  }
+  const watchedOfferEntries = [...watchOfferMap.values()]
+  const watchedOffers = watchedOfferEntries.map((entry) => entry.offer)
+  const watchKeywordByOffer = new Map<string, string>()
+  for (const entry of watchedOfferEntries) {
+    const keyword = entry.keyword ?? findMatchingWatchKeyword(entry.offer, activeWatchItems)
+    if (keyword) {
+      watchKeywordByOffer.set(entry.offer.offerId, keyword)
+    }
+  }
+  const watchedComparisonOffers = dedupeOffers([...allHomeOffers, ...watchedOffers])
   const isStaleFixture = activeFixture === 'stale'
 
   const verifiedCount = homeQuery.data?.scope.verifiedOfferCount ?? 0
   const lastCheckedAt = homeQuery.data?.scope.lastCheckedAt ?? null
   const asOf = homeQuery.data?.scope.asOf ?? null
+  const heroWatchCount = isClient ? activeWatchItems.length : 0
+  const hasHeroActions = uncheckedShoppingCount > 0 || heroWatchCount > 0
 
   // The "Diskon terbesar" rail is composed on the server from every current
   // offer in scope — render it exactly as returned, never padded.
   const topDiscount = homeQuery.data?.topDiscount ?? []
 
-  // Section order stays Diskon terbesar → Baru Diverifikasi → Dari Pantauanmu
-  // → Brosur Aktif; each heading's gold icon chip marks its section (decorative).
+  // Section order: Favorit (CSR, when watch items exist) → Diskon terbesar →
+  // Baru Diverifikasi → Brosur Aktif; each heading's gold icon chip marks its
+  // section (decorative).
 
   return (
     <div className="space-y-[22px]">
       {/* A1 espresso summary hero (#996, #1161): berry-ribbon surface, gold
-          border, Qila medallion. Line 1 (date) and line 5 (the one contextual
-          action) share the top row. Normal card padding (p-4, #1090). */}
+          border, Qila medallion. Normal card padding (p-4, #1090). The
+          mascot, title, scope and proof sit in a flow-root block; the date
+          chip and contextual actions sit below it, full width and left
+          aligned, so the actions row always starts below the 80px mascot
+          band. */}
       <section aria-labelledby="home-hero-heading" className="a1-hero p-4">
         <div className="relative z-10">
-          {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
-              content corner with an 8px left margin, now inside the A1 gold +
-              berry medallion ring. Its 80px box ends at content y=80; the flex
-              top row (an independent formatting context) and the h1/scope line
-              boxes automatically narrow beside its 88px margin box while they
-              share its vertical band, and the last-checked line always starts
-              below it. */}
-          <div
-            data-testid="home-hero-mascot"
-            aria-hidden="true"
-            className="pointer-events-none relative z-[1] float-right ml-2 h-20 w-20 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]"
-          >
-            <QilaDecoration />
+          <div className="flow-root">
+            {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
+                content corner with an 8px left margin, now inside the A1 gold
+                + berry medallion ring. Its 80px box ends at content y=80; the
+                flow-root block contains the float so the actions row below
+                always clears the full mascot band. The h1/scope/proof line
+                boxes narrow beside its 88px margin box while they share that
+                band. */}
+            <div
+              data-testid="home-hero-mascot"
+              aria-hidden="true"
+              className="pointer-events-none relative z-[1] float-right ml-2 h-20 w-20 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]"
+            >
+              <QilaDecoration />
+            </div>
+            {/* Lines 1-3 describe a loaded response only (A1): while the home
+                query is pending or failed, the hero claims no count, no scope
+                and no check state — the panel below carries loading or the
+                error on its own. */}
+            {homeQuery.data ? (
+              <>
+                {/* Line 1: the count phrase is the h1; the verified count is
+                    the A1 gold number while the unit stays cream. */}
+                <h1
+                  id="home-hero-heading"
+                  data-testid="home-hero-count"
+                  className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
+                >
+                  <span className="tabular-nums text-gold">{verifiedCount}</span>{' '}
+                  {t('home.heroCountUnit')}
+                </h1>
+
+                {/* Line 2: scope — region name when the API gives one, else
+                    the retailer short name alone. */}
+                <p className="mt-0.5 text-[13px] font-semibold leading-[1.3] text-a1-cream-2">
+                  {heroScopeLabel}
+                </p>
+
+                {/* Line 3: last check only (owner review: no validity segment). */}
+                <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold leading-[1.4] text-a1-muted">
+                  <ShieldCheck
+                    className="mt-px h-3.5 w-3.5 shrink-0 text-gold"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {lastCheckedAt !== null
+                      ? t('home.lastCheckedShort', {
+                          checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
+                        })
+                      : t('truth.neverChecked')}
+                  </span>
+                </p>
+              </>
+            ) : (
+              // A visible page-title h1 keeps the heading structure and the a11y
+              // audit while no data claim is safe to print; the loading or error
+              // panel below carries the state on its own.
+              <h1
+                id="home-hero-heading"
+                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
+              >
+                {t('nav.tabs.home')}
+              </h1>
+            )}
           </div>
-          {/* The chip and contextual CTA share the top row while they fit
-              beside the mascot; the CTA wraps onto a second row instead of
-              truncating when the pair cannot fit (#1032 A2). At 320px the
-              narrowed 168px row also shrinks a long selected-date chip, so its
-              label wraps inside the 44px date button rather than overflowing
-              into the clear × (#1104 A1). */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+
+          {/* Actions row: the date chip and contextual CTAs share full hero
+              width below the proof line, left aligned. Belanja and Favorit
+              sit in one nested group so the group drops together to the next
+              row at 320/390 instead of splitting the pills; at wider widths
+              everything shares one row. At 320px the row shrinks a long
+              selected-date chip, so its label wraps inside the 44px date
+              button rather than overflowing into the clear × (#1104 A1). */}
+          <div className="mt-3 flex flex-wrap items-center justify-start gap-2">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13">
               <button
                 type="button"
@@ -309,68 +464,30 @@ export function HomePage({ search = {} }: HomePageProps) {
                 {noWindowMessage}
               </span>
             ) : null}
-            {uncheckedShoppingCount > 0 ? (
-              <Link
-                to="/shopping"
-                className="a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]"
-              >
-                <ShoppingBasket
-                  className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi"
-                  aria-hidden="true"
-                />
-                <span className="tabular-nums whitespace-nowrap">
-                  {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
-                </span>
-              </Link>
+            {hasHeroActions ? (
+              <div className="flex items-center gap-2">
+                {uncheckedShoppingCount > 0 ? (
+                  <Link to="/shopping" className={HERO_ACTION_PILL_CLASS}>
+                    <ShoppingBasket
+                      className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi"
+                      aria-hidden="true"
+                    />
+                    <span className="tabular-nums whitespace-nowrap">
+                      {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
+                    </span>
+                  </Link>
+                ) : null}
+                {heroWatchCount > 0 ? (
+                  <Link to="/watchlist" className={HERO_ACTION_PILL_CLASS}>
+                    <Heart className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+                    <span className="tabular-nums whitespace-nowrap">
+                      {t('home.heroWatchlistCta', { count: heroWatchCount })}
+                    </span>
+                  </Link>
+                ) : null}
+              </div>
             ) : null}
           </div>
-
-          {/* Lines 2-4 describe a loaded response only (A1): while the home
-              query is pending or failed, the hero claims no count, no scope
-              and no check state — the panel below carries loading or the
-              error on its own. */}
-          {homeQuery.data ? (
-            <>
-              {/* Line 2: the count phrase is the h1; the verified count is the
-                  A1 gold number while the unit stays cream. */}
-              <h1
-                id="home-hero-heading"
-                data-testid="home-hero-count"
-                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
-              >
-                <span className="tabular-nums text-gold">{verifiedCount}</span>{' '}
-                {t('home.heroCountUnit')}
-              </h1>
-
-              {/* Line 3: scope — region name when the API gives one, else the
-                  retailer short name alone. */}
-              <p className="mt-0.5 text-[13px] font-semibold leading-[1.3] text-a1-cream-2">
-                {heroScopeLabel}
-              </p>
-
-              {/* Line 4: last check only (owner review: no validity segment). */}
-              <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold leading-[1.4] text-a1-muted">
-                <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-                <span>
-                  {lastCheckedAt !== null
-                    ? t('home.lastCheckedShort', {
-                        checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
-                      })
-                    : t('truth.neverChecked')}
-                </span>
-              </p>
-            </>
-          ) : (
-            // A visible page-title h1 keeps the heading structure and the a11y
-            // audit while no data claim is safe to print; the loading or error
-            // panel below carries the state on its own.
-            <h1
-              id="home-hero-heading"
-              className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
-            >
-              {t('nav.tabs.home')}
-            </h1>
-          )}
         </div>
       </section>
 
@@ -397,6 +514,67 @@ export function HomePage({ search = {} }: HomePageProps) {
         />
       ) : homeQuery.data ? (
         <div className="space-y-[22px]">
+          {/* Favorit — first when the shopper has watch items; same OfferTile
+              grid and card props as Baru Diverifikasi (CSR-only after
+              hydration). */}
+          {isClient && activeWatchItems.length > 0 ? (
+            <section aria-labelledby="home-watchlist-heading">
+              <SectionHeading
+                id="home-watchlist-heading"
+                title={t('home.fromYourWatchlist')}
+                icon={Heart}
+                action={
+                  <Link to="/watchlist" className={SECTION_LINK_CLASS}>
+                    {copy.homeManageWatchlist}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </Link>
+                }
+              />
+              {isWatchQueriesPending ? (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  className="a1-panel flex items-center gap-2 rounded-2xl p-4 text-sm font-semibold text-ink-2"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="skeleton-pulse h-4 w-4 shrink-0 rounded-full bg-ink/10"
+                  />
+                  <span>{t('states.loading.label')}</span>
+                </div>
+              ) : watchedOffers.length > 0 ? (
+                <div
+                  className={
+                    isCompactCards
+                      ? 'grid grid-cols-1 gap-2'
+                      : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                  }
+                >
+                  {watchedOffers.map((offer) => (
+                    <OfferTile
+                      key={`watch-${offer.offerId}`}
+                      offer={offer}
+                      asOf={asOf}
+                      enabledPublicStoreCount={enabledStoreCount}
+                      isCheapestAcrossStores={isCheapestComparableOffer(
+                        watchedComparisonOffers,
+                        offer
+                      )}
+                      muted={isStaleFixture}
+                      inShopping={personal.isOfferInShopping(offer.offerId)}
+                      onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
+                      watchKeyword={watchKeywordByOffer.get(offer.offerId) ?? null}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
+                  {t('home.noWatchlistMatch')}
+                </div>
+              )}
+            </section>
+          ) : null}
+
           {/* Diskon terbesar — server-composed horizontal rail (vertical single-column
               list in the compact card view, #1105) */}
           {topDiscount.length > 0 ? (
@@ -468,49 +646,6 @@ export function HomePage({ search = {} }: HomePageProps) {
                   />
                 ))}
               </div>
-            </section>
-          ) : null}
-
-          {/* Dari Pantauanmu (CSR-only after hydration) */}
-          {isClient && activeWatchItems.length > 0 ? (
-            <section aria-labelledby="home-watchlist-heading">
-              <SectionHeading
-                id="home-watchlist-heading"
-                title={t('home.fromYourWatchlist')}
-                icon={Eye}
-                action={
-                  <Link to="/watchlist" className={SECTION_LINK_CLASS}>
-                    {copy.homeManageWatchlist}
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  </Link>
-                }
-              />
-              {watchedOffers.length > 0 ? (
-                <div
-                  className={
-                    isCompactCards
-                      ? 'grid grid-cols-1 gap-2'
-                      : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
-                  }
-                >
-                  {watchedOffers.map((offer) => (
-                    <OfferTile
-                      key={`watch-${offer.offerId}`}
-                      offer={offer}
-                      asOf={asOf}
-                      enabledPublicStoreCount={enabledStoreCount}
-                      isCheapestAcrossStores={isCheapestComparableOffer(allHomeOffers, offer)}
-                      muted={isStaleFixture}
-                      inShopping={personal.isOfferInShopping(offer.offerId)}
-                      onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
-                  {t('home.noWatchlistMatch')}
-                </div>
-              )}
             </section>
           ) : null}
 

@@ -1,9 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, FolderPlus, Plus, Store, Trash2, WifiOff } from 'lucide-react'
+import { Copy, FolderPlus, Plus, ShoppingBasket, Store, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { GuestDeviceLine } from '../../components/GuestDeviceLine'
+import { InputBar } from '../../components/InputBar'
 import { PersonalSegment } from '../../components/PersonalSegment'
 import { PromosCta } from '../../components/PromosCta'
 import { QilaDecoration } from '../../components/QilaDecoration'
@@ -325,8 +326,7 @@ export function ShoppingPage() {
     }))
   }
 
-  const handleAddCustomSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleAddCustomSubmit = async () => {
     const cleaned = customDraft.trim().replace(/\s+/g, ' ')
     if (!cleaned) {
       return
@@ -582,39 +582,6 @@ export function ShoppingPage() {
   const showAccountLoading = isSignedIn && accountListsQuery.isPending
   const showAccountError = isSignedIn && accountListsQuery.isError
 
-  /** Add-item form, written once and rendered at one stable tree position (#1025). */
-  const renderAddCustomForm = (framed = true) => (
-    <form
-      onSubmit={(e) => {
-        void handleAddCustomSubmit(e)
-      }}
-      className={cn('w-full', framed ? 'rounded-2xl border border-line-2 bg-surface p-4' : 'mt-4')}
-    >
-      <div className="flex flex-col gap-2.5 sm:flex-row">
-        <label htmlFor="shopping-custom-input" className="sr-only">
-          {t('shopping.customPlaceholder')}
-        </label>
-        <input
-          id="shopping-custom-input"
-          type="text"
-          value={customDraft}
-          onChange={(e) => setCustomDraft(e.target.value)}
-          placeholder={t('shopping.customPlaceholder')}
-          maxLength={120}
-          className="min-h-[48px] flex-1 rounded-xl border border-line-control bg-bg px-3.5 text-base font-medium text-ink placeholder:text-ink-3"
-        />
-        <button
-          type="submit"
-          disabled={addAccountItemMutation.isPending}
-          className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep disabled:opacity-60"
-        >
-          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t('shopping.addCustomItem')}</span>
-        </button>
-      </div>
-    </form>
-  )
-
   return (
     <div className="space-y-6">
       {/* First element of the tab on both segments (#997): the selected half
@@ -727,7 +694,24 @@ export function ShoppingPage() {
             />
           )}
 
-          {renderAddCustomForm(totalItems !== 0)}
+          <InputBar
+            id="shopping-custom-input"
+            type="text"
+            value={customDraft}
+            onValueChange={setCustomDraft}
+            onSubmit={() => {
+              void handleAddCustomSubmit()
+            }}
+            label={t('shopping.addCustomItem')}
+            showLabel
+            placeholder={t('shopping.customPlaceholder')}
+            icon={ShoppingBasket}
+            submitIcon={Plus}
+            submitLabel={t('shopping.addCustomItem')}
+            maxLength={120}
+            submitDisabled={addAccountItemMutation.isPending}
+            className={totalItems === 0 ? 'mt-4' : undefined}
+          />
 
           {totalItems === 0 ? (
             <PromosCta />

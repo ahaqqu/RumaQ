@@ -19,6 +19,7 @@ import {
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../../i18n'
 import { accountMeQueryKey } from '../../lib/account-queries'
+import { setCardMode } from '../../lib/card-mode'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
   createWebQueryClient,
@@ -39,6 +40,13 @@ import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
 import { isCheapestComparableOffer } from './catalog-utils'
 import { buildPagedCampaign, renderCatalogRoute } from './catalog-test-helpers'
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
 
 describe('P3-7 Public Explorer & Evidence routes', () => {
   afterEach(() => {
@@ -208,6 +216,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     expect(ssr.html).not.toContain('Dari Pantauanmu')
+    expect(ssr.html).not.toContain('home-watchlist-heading')
+    expect(ssr.html).not.toContain('Kelola favorit')
     expect(ssr.html).not.toContain('Buka Favorit')
   })
 
@@ -1221,7 +1231,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByText('Toko Member')).not.toBeInTheDocument()
   })
 
-  it('reactively loads signed-in watchlists for Dari Pantauanmu and never falls back to guest localStorage (A2 regression)', async () => {
+  it('reactively loads signed-in watchlists for Favorit and never falls back to guest localStorage (A2 regression)', async () => {
     writeGuestStoreSafe({
       schemaVersion: 1,
       locale: 'id',
@@ -1240,58 +1250,54 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const twoOfferFixture = getCatalogFixture('two-region')
     const homePayload = twoOfferFixture.homeByRegion[FIXTURE_REGION_JKT_ID]
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.includes('/api/v1/meta')) {
-          return new Response(JSON.stringify(twoOfferFixture.meta), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          })
-        }
-        if (url.includes('/api/v1/home')) {
-          return new Response(JSON.stringify(homePayload), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          })
-        }
-        if (url.includes('/account/watchlists')) {
-          return new Response(
-            JSON.stringify({
-              watchlists: [
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(twoOfferFixture.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/api/v1/offers')) {
+        const requestUrl = new URL(url, 'http://localhost')
+        return jsonResponse({
+          ...twoOfferFixture.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items:
+            requestUrl.searchParams.get('productId') === OFFER_SANIA.product.id
+              ? [OFFER_SANIA]
+              : [],
+        })
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse({
+          watchlists: [
+            {
+              id: 'wl-acc-1',
+              name: 'Favorit Akun',
+              isDefault: true,
+              items: [
                 {
-                  id: 'wl-acc-1',
-                  name: 'Favorit Akun',
-                  isDefault: true,
-                  items: [
-                    {
-                      id: 'wli-1',
-                      kind: 'product',
-                      productId: OFFER_SANIA.product.id,
-                      keyword: null,
-                      keywordNormalized: null,
-                      product: OFFER_SANIA.product,
-                      matchCount: 1,
-                      matchExamples: [],
-                      createdAt: '2026-12-01T00:00:00.000Z',
-                    },
-                  ],
+                  id: 'wli-1',
+                  kind: 'product',
+                  productId: OFFER_SANIA.product.id,
+                  keyword: null,
+                  keywordNormalized: null,
+                  product: OFFER_SANIA.product,
+                  matchCount: 1,
+                  matchExamples: [],
+                  createdAt: '2026-12-01T00:00:00.000Z',
                 },
               ],
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          )
-        }
-        if (url.includes('/account/lists')) {
-          return new Response(JSON.stringify({ lists: [] }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          })
-        }
-        return new Response(JSON.stringify({ error: 'unexpected' }), { status: 404 })
-      })
-    )
+            },
+          ],
+        })
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({ lists: [] })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
     await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
@@ -1303,13 +1309,374 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
 
-    const watchHeading = await screen.findByRole('heading', { name: 'Dari Pantauanmu' })
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
     const watchChip = watchHeading.previousElementSibling as HTMLElement
     expect(watchChip).toHaveAttribute('aria-hidden', 'true')
-    expect(watchChip.querySelector('svg')).toHaveClass('lucide-eye')
+    expect(watchChip.querySelector('svg')).toHaveClass('lucide-heart')
     const watchSection = watchHeading.closest('section') as HTMLElement
-    expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
+    await waitFor(() => {
+      expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
+    })
     expect(watchSection).not.toHaveTextContent('Ultra Milk Susu UHT Full Cream')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(
+      fetchMock.mock.calls.some(([input]) => {
+        const url = String(input)
+        return (
+          url.includes('/api/v1/offers') &&
+          url.includes(`productId=${OFFER_SANIA.product.id}`) &&
+          url.includes('limit=4')
+        )
+      })
+    ).toBe(true)
+  })
+
+  it('loads a watched product absent from the featured home arrays via /api/v1/offers and places Favorit first', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-sania',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [OFFER_MEMBER_DUAL],
+      endingSoon: [],
+      newlyApproved: [OFFER_LONG],
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(base.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(homePayload)
+      }
+      if (url.includes('/api/v1/offers')) {
+        const requestUrl = new URL(url, 'http://localhost')
+        return jsonResponse({
+          ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items:
+            requestUrl.searchParams.get('productId') === OFFER_SANIA.product.id
+              ? [OFFER_SANIA]
+              : [],
+        })
+      }
+      return jsonResponse({ error: 'unexpected' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderCatalogRoute('/')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+    expect(within(watchSection).queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    ).toEqual(['Favorit', 'Diskon terbesar', 'Baru Diverifikasi', 'Brosur Aktif'])
+
+    const watchGrid = watchSection.querySelector('div.grid') as HTMLElement
+    const newlySection = (
+      await screen.findByRole('heading', { name: 'Baru Diverifikasi' })
+    ).closest('section') as HTMLElement
+    const newlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    expect(watchGrid.className).toBe(newlyGrid.className)
+    expect(watchGrid).toHaveClass('grid-cols-2', 'gap-3', 'max-[359px]:gap-2')
+
+    expect(
+      fetchMock.mock.calls.some(([input]) => {
+        const url = String(input)
+        return (
+          url.includes('/api/v1/offers') &&
+          url.includes(`productId=${OFFER_SANIA.product.id}`) &&
+          url.includes('limit=4')
+        )
+      })
+    ).toBe(true)
+  })
+
+  it('loads watched keywords via /api/v1/offers, tags the card with the first matching keyword, and dedupes matches', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'kw-goreng',
+          kind: 'keyword',
+          keyword: 'goreng',
+          keywordNormalized: 'goreng',
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          localId: 'kw-minyak',
+          kind: 'keyword',
+          keyword: 'minyak',
+          keywordNormalized: 'minyak',
+          addedAt: '2026-12-01T00:00:01.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+    }
+    const fetchedOffersUrls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return jsonResponse(base.meta)
+        }
+        if (url.includes('/api/v1/home')) {
+          return jsonResponse(homePayload)
+        }
+        if (url.includes('/api/v1/offers')) {
+          fetchedOffersUrls.push(url)
+          const requestUrl = new URL(url, 'http://localhost')
+          const query = requestUrl.searchParams.get('q')
+          return jsonResponse({
+            ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+            items: query === 'goreng' || query === 'minyak' ? [OFFER_SANIA] : [],
+          })
+        }
+        return jsonResponse({ error: 'unexpected' }, 404)
+      })
+    )
+
+    await renderCatalogRoute('/')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(within(watchSection).getAllByTestId('offer-tile')).toHaveLength(1)
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    const tag = within(watchSection).getByTestId('offer-watch-keyword')
+    expect(tag).toHaveTextContent('Favorit: goreng')
+    expect(tag).toHaveClass('bg-berry-soft', 'text-berry-deep', 'text-xs', 'min-w-0', 'max-w-full')
+    expect(tag.querySelector('svg')).toHaveClass('lucide-tag', 'h-3', 'w-3', 'shrink-0')
+    expect(within(tag).getByText('Favorit: goreng')).toHaveClass('min-w-0', 'truncate')
+
+    expect(fetchedOffersUrls).toHaveLength(2)
+    const fetchedParams = fetchedOffersUrls.map((url) => new URL(url, 'http://localhost'))
+    expect(fetchedParams.map((params) => params.searchParams.get('q')).sort()).toEqual([
+      'goreng',
+      'minyak',
+    ])
+    for (const params of fetchedParams) {
+      expect(params.searchParams.get('limit')).toBe('3')
+    }
+  })
+
+  it('renders Favorit in the same OfferTile grid as Baru Diverifikasi in image and compact modes', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-fixture',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    const newlySection = (
+      await screen.findByRole('heading', { name: 'Baru Diverifikasi' })
+    ).closest('section') as HTMLElement
+
+    const imageWatchGrid = watchSection.querySelector('div.grid') as HTMLElement
+    const imageNewlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    expect(imageWatchGrid.className).toBe(imageNewlyGrid.className)
+    expect(imageWatchGrid).toHaveClass('grid-cols-2', 'gap-3', 'max-[359px]:gap-2')
+
+    act(() => setCardMode('compact'))
+    const compactWatchGrid = watchSection.querySelector('div.grid') as HTMLElement
+    const compactNewlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    expect(compactWatchGrid.className).toBe(compactNewlyGrid.className)
+    expect(compactWatchGrid).toHaveClass('grid-cols-1', 'gap-2')
+    expect(within(watchSection).getByTestId('offer-tile')).toHaveAttribute(
+      'data-card-mode',
+      'compact'
+    )
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Favorit')
+    act(() => setCardMode('image'))
+  })
+
+  it('shows a loading state instead of the no-match copy while watch offer queries are pending', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-pending',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+    }
+    let resolveOffers!: (response: Response) => void
+    const offersPromise = new Promise<Response>((resolve) => {
+      resolveOffers = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return jsonResponse(base.meta)
+        }
+        if (url.includes('/api/v1/home')) {
+          return jsonResponse(homePayload)
+        }
+        if (url.includes('/api/v1/offers')) {
+          return offersPromise
+        }
+        return jsonResponse({ error: 'unexpected' }, 404)
+      })
+    )
+
+    await renderCatalogRoute('/')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    const loading = await within(watchSection).findByRole('status')
+    expect(loading).toHaveAttribute('aria-busy', 'true')
+    expect(loading).toHaveTextContent('Memuat data promo…')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    await act(async () => {
+      resolveOffers(
+        jsonResponse({
+          ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items: [OFFER_SANIA],
+        })
+      )
+    })
+    expect(
+      await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
+    ).toBeInTheDocument()
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+  })
+
+  it('shows the watchlist no-match copy only after watch offer queries settle empty', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-w-empty',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    const base = getCatalogFixture('two-region')
+    const baseHome = base.homeByRegion[FIXTURE_REGION_JKT_ID]
+    const homePayload: PublicHomeDto = {
+      ...baseHome,
+      topDiscount: [],
+      endingSoon: [],
+      newlyApproved: [OFFER_MEMBER_DUAL],
+    }
+    let resolveOffers!: (response: Response) => void
+    const offersPromise = new Promise<Response>((resolve) => {
+      resolveOffers = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/api/v1/meta')) {
+          return jsonResponse(base.meta)
+        }
+        if (url.includes('/api/v1/home')) {
+          return jsonResponse(homePayload)
+        }
+        if (url.includes('/api/v1/offers')) {
+          return offersPromise
+        }
+        return jsonResponse({ error: 'unexpected' }, 404)
+      })
+    )
+
+    await renderCatalogRoute('/')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchSection = watchHeading.closest('section') as HTMLElement
+    expect(await within(watchSection).findByRole('status')).toHaveTextContent('Memuat data promo…')
+    expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
+
+    await act(async () => {
+      resolveOffers(
+        jsonResponse({
+          ...base.offersByRegion[FIXTURE_REGION_JKT_ID],
+          items: [],
+        })
+      )
+    })
+    expect(
+      await within(watchSection).findByText('Belum ada promo cocok untuk favoritmu saat ini.')
+    ).toBeInTheDocument()
+    expect(within(watchSection).queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('keeps Diskon terbesar first when there are no watch items', async () => {
+    await renderCatalogRoute('/?fixture=partial-total')
+    await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    expect(screen.queryByRole('heading', { name: 'Favorit' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Diskon terbesar')
   })
 
   it('renders one merged brochure proof tile and hides the crop when bbox is null', async () => {
@@ -2356,13 +2723,32 @@ describe('compact Home hero (#996)', () => {
     expect(svg).toHaveAttribute('width', '80')
     expect(svg).toHaveAttribute('height', '80')
 
-    // The 88px float margin box (80px mascot + 8px gap) clears the flex top
-    // row and the h1/scope lines by flowing them beside it — not a fixed pr-14.
-    const topRow = hero.querySelector('div.relative.z-10 > div.flex')
-    expect(topRow).not.toBeNull()
-    expect(topRow).not.toHaveClass('pr-14')
-    expect(topRow?.contains(mascot)).toBe(false)
-    expect(mascot.nextElementSibling).toBe(topRow)
+    // The 88px float margin box (80px mascot + 8px gap) flows the h1/scope/
+    // proof lines beside it inside a flow-root block — not a fixed pr-14 —
+    // and the actions row is a sibling below that block so it always starts
+    // below the 80px mascot band.
+    const heroMain = hero.querySelector('div.relative.z-10 > div.flow-root') as HTMLElement
+    expect(heroMain).not.toBeNull()
+    expect(heroMain).toHaveClass('flow-root')
+    expect(heroMain).not.toHaveClass('pr-14')
+    expect(heroMain.contains(mascot)).toBe(true)
+    const heading = within(heroMain).getByRole('heading', { level: 1 })
+    expect(mascot.nextElementSibling).toBe(heading)
+    const actionsRow = heroMain.nextElementSibling as HTMLElement
+    expect(actionsRow).not.toBeNull()
+    expect(actionsRow).toHaveClass(
+      'mt-3',
+      'flex',
+      'flex-wrap',
+      'items-center',
+      'justify-start',
+      'gap-2'
+    )
+    expect(actionsRow).not.toHaveClass('justify-between')
+    expect(actionsRow.contains(mascot)).toBe(false)
+    expect(
+      within(actionsRow).getByRole('button', { name: 'Pilih tanggal' }).parentElement?.parentElement
+    ).toBe(actionsRow)
   })
 
   it('shows the compact chosen date and one clear control that returns to / without date (C4)', async () => {
@@ -2463,6 +2849,7 @@ describe('compact Home hero (#996)', () => {
       await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Favorit \(\d+\)/ })).not.toBeInTheDocument()
     cleanup()
 
     writeGuestStoreSafe({
@@ -2500,6 +2887,175 @@ describe('compact Home hero (#996)', () => {
     await renderCatalogRoute('/?fixture=one')
     const cta = await screen.findByRole('link', { name: 'Belanja (2)' })
     expect(cta.getAttribute('href')).toBe('/shopping')
+    expect(screen.queryByRole('link', { name: /Favorit \(\d+\)/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Favorit (n) in the hero only when watch items exist and matches the Heart section icon', async () => {
+    await renderCatalogRoute('/?fixture=one')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Favorit \(\d+\)/ })).not.toBeInTheDocument()
+    cleanup()
+
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'hero-watch-1',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          localId: 'hero-watch-2',
+          kind: 'keyword',
+          keyword: 'minyak',
+          keywordNormalized: 'minyak',
+          addedAt: '2026-12-01T00:00:01.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    await renderCatalogRoute('/?fixture=one')
+    const cta = await screen.findByRole('link', { name: 'Favorit (2)' })
+    expect(cta).toHaveAttribute('href', '/watchlist')
+    expect(cta).toHaveClass(
+      'a1-berry-cta',
+      'inline-flex',
+      'min-h-[44px]',
+      'items-center',
+      'gap-1',
+      'rounded-full',
+      'border',
+      'border-a1-wash-on-dark-strong',
+      'px-2.5',
+      'text-xs',
+      'font-extrabold',
+      'text-white'
+    )
+    const icon = cta.querySelector('svg')
+    expect(icon).toHaveClass('lucide-heart', 'h-3.5', 'w-3.5', 'text-a1-gold-hi')
+    expect(within(cta).getByText('Favorit (2)')).toHaveClass('whitespace-nowrap')
+
+    const watchHeading = await screen.findByRole('heading', { name: 'Favorit' })
+    const watchChip = watchHeading.previousElementSibling as HTMLElement
+    expect(watchChip.querySelector('svg')).toHaveClass('lucide-heart')
+    expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
+
+    cleanup()
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'hero-watch-en',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+    await renderCatalogRoute('/?fixture=one&lang=en', { locale: 'en' })
+    expect(await screen.findByRole('link', { name: 'Favorites (1)' })).toHaveAttribute(
+      'href',
+      '/watchlist'
+    )
+  })
+
+  it('orders date chip, Belanja and Favorit below the proof line with the CTAs in one group', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'hero-order-watch-1',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          localId: 'hero-order-watch-2',
+          kind: 'keyword',
+          keyword: 'minyak',
+          keywordNormalized: 'minyak',
+          addedAt: '2026-12-01T00:00:01.000Z',
+        },
+      ],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'hero-order-1',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            localId: 'hero-order-2',
+            kind: 'custom',
+            customLabel: 'Garam Dapur',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+
+    await renderCatalogRoute('/?fixture=one&date=2026-12-01')
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    const proof = await within(hero).findByText('Diperiksa 1 Des, 09.15 WIB')
+    const actionsRow = hero.querySelector('div.mt-3.flex') as HTMLElement
+    expect(actionsRow).not.toBeNull()
+    expect(actionsRow).toHaveClass(
+      'mt-3',
+      'flex',
+      'flex-wrap',
+      'items-center',
+      'justify-start',
+      'gap-2'
+    )
+    expect(actionsRow).not.toHaveClass('justify-between')
+    const heroMain = actionsRow.previousElementSibling as HTMLElement
+    expect(heroMain).toHaveClass('flow-root')
+    expect(heroMain).toContainElement(proof as HTMLElement)
+    expect(actionsRow.contains(proof)).toBe(false)
+    expect(
+      proof.compareDocumentPosition(actionsRow) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+
+    const dateButton = within(actionsRow).getByRole('button', { name: 'Selasa, 1 Des' })
+    const datePill = dateButton.parentElement as HTMLElement
+    expect(datePill.parentElement).toBe(actionsRow)
+    expect(
+      within(actionsRow).getByRole('button', { name: 'Semua promo aktif' })
+    ).toBeInTheDocument()
+
+    const shoppingLink = within(actionsRow).getByRole('link', { name: 'Belanja (2)' })
+    const watchLink = within(actionsRow).getByRole('link', { name: 'Favorit (2)' })
+    const group = shoppingLink.parentElement as HTMLElement
+    expect(group).toBe(watchLink.parentElement)
+    expect(group).toHaveClass('flex', 'items-center', 'gap-2')
+    expect(group.parentElement).toBe(actionsRow)
+    expect(Array.from(group.children)).toEqual([shoppingLink, watchLink])
+    expect(datePill.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(shoppingLink).toHaveAttribute('href', '/shopping')
+    expect(watchLink).toHaveAttribute('href', '/watchlist')
+    expect(shoppingLink.querySelector('svg')).toHaveClass('lucide-shopping-basket')
+    expect(watchLink.querySelector('svg')).toHaveClass('lucide-heart')
   })
 
   it('retires the three static hero actions and the repeated count line', async () => {

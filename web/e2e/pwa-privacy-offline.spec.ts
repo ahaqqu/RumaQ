@@ -234,8 +234,8 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     await expect(page.getByText('Minyak Sania')).toBeVisible()
 
     await gotoWithLocale(page, '/shopping', 'id')
-    await page.getByPlaceholder(/Tambah barang sendiri/i).fill('Beras Pandan Wangi')
-    await page.getByRole('button', { name: 'Tambah barang' }).click()
+    await page.getByPlaceholder(/mis\. gula pasir/i).fill('Beras Pandan Wangi')
+    await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
 
     // Go offline in Chromium!
@@ -250,8 +250,8 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
-    await page.getByPlaceholder(/Tambah barang sendiri/i).fill('Garam Dapur')
-    await page.getByRole('button', { name: 'Tambah barang' }).click()
+    await page.getByPlaceholder(/mis\. gula pasir/i).fill('Garam Dapur')
+    await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
     await expect(page.getByText('Garam Dapur')).toBeVisible()
 
     // Static prerendered /privacy and /credits load offline via SW

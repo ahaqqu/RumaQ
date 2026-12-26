@@ -143,8 +143,8 @@
     "seeAllPromos": "Lihat semua promo",
     "endingSoon": "Segera Berakhir",
     "newlyApproved": "Baru Diverifikasi",
-    "fromYourWatchlist": "Dari Pantauanmu",
-    "noWatchlistMatch": "Belum ada promo cocok untuk pantauanmu saat ini.",
+    "fromYourWatchlist": "Favorit",
+    "noWatchlistMatch": "Belum ada promo cocok untuk favoritmu saat ini.",
     "activeCampaigns": "Brosur Aktif",
     "topDiscount": "Diskon terbesar",
     "heroCountUnit": "promo",
@@ -155,8 +155,10 @@
     "expiryTomorrow": "Besok",
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
+    "watchKeywordTag": "Favorit: {{keyword}}",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
-    "heroShoppingCta": "Belanja ({{count}})"
+    "heroShoppingCta": "Belanja ({{count}})",
+    "heroWatchlistCta": "Favorit ({{count}})"
   },
   "promos": {
     "title": "Cari & Filter Promo",
@@ -302,8 +304,8 @@
     "verifiedSubtotalLabel": "Perkiraan total terverifikasi",
     "partialTotalNote_other": "+ {{count}} barang tanpa harga terverifikasi (belum termasuk)",
     "memberNotice_other": "Termasuk {{count}} barang harga khusus member",
-    "customPlaceholder": "Tambah barang sendiri…",
-    "addCustomItem": "Tambah barang",
+    "customPlaceholder": "mis. gula pasir",
+    "addCustomItem": "Tambah barang sendiri",
     "otherStoreGroup": "Barang lainnya / Tanpa toko",
     "quantityLabel": "Jumlah",
     "decreaseQty": "Kurangi jumlah",

@@ -144,18 +144,18 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping')
 
-    const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const customInput = screen.getByPlaceholderText('mis. gula pasir')
     customInput.focus()
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
     // Hoisting the form keeps the same input mounted and focused across the
     // empty-to-list swap, so the mobile keyboard stays open (#1025).
-    const keptInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const keptInput = screen.getByPlaceholderText('mis. gula pasir')
     expect(keptInput).toBe(customInput)
     expect(customInput).toHaveFocus()
     fireEvent.change(keptInput, { target: { value: 'Gula Pasir' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
@@ -212,7 +212,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(emptyQila).toHaveAttribute('width', '80')
     expect(emptyQila).toHaveAttribute('height', '80')
     expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
-    const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const customInput = screen.getByPlaceholderText('mis. gula pasir')
     expect(
       emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
@@ -225,6 +225,46 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(promosCta).toHaveAttribute('href', '/promos')
     expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('uses the shared A1 InputBar for adding an own item, matching the Favorit field', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderShopping('/shopping')
+
+    const input = screen.getByPlaceholderText('mis. gula pasir')
+    const label = screen.getByText('Tambah barang sendiri', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveAttribute('for', 'shopping-custom-input')
+    expect(input).toHaveAccessibleName('Tambah barang sendiri')
+
+    const form = input.closest('form')
+    expect(form).not.toBeNull()
+    expect(form).not.toHaveClass('border')
+    expect(form).not.toHaveClass('bg-surface')
+    expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
+    expect(form?.querySelector('.lucide-shopping-basket')).not.toBeNull()
+    expect(form?.querySelector('.lucide-search')).toBeNull()
+    expect(input).toHaveClass('min-h-[44px]', 'focus-visible:outline-gold')
+
+    const submit = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+    expect(submit).toHaveClass('h-11', 'w-11')
+    expect(submit.querySelector('.lucide-plus')).not.toBeNull()
+  })
+
+  it('uses the English own-item field label and placeholder in en', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderShopping('/shopping', 'en')
+
+    const input = screen.getByPlaceholderText('e.g. sugar')
+    expect(input).toHaveAccessibleName('Add your own item')
+    expect(screen.getByText('Add your own item', { selector: 'label' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add your own item' })).toHaveClass('h-11', 'w-11')
   })
 
   it('makes no GET /account/me request for a guest load (#1048)', async () => {

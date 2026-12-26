@@ -4,7 +4,7 @@ export const CATALOG_COPY = {
   id: {
     homeHeroActiveStatus: (count: number) => `${count} promo terverifikasi aktif`,
     homeHeroEmptyStatus: 'Belum ada promo aktif terverifikasi untuk wilayah ini.',
-    homeManageWatchlist: 'Kelola pantauan',
+    homeManageWatchlist: 'Kelola favorit',
     homeCampaignsSubtitle: 'Brosur resmi yang sedang berlaku untuk wilayah terpilih.',
     homeSeeAllCampaigns: 'Semua brosur',
     promosScopeAllRegions: 'Semua wilayah',
