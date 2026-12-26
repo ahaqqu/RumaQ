@@ -5,6 +5,11 @@ import idLocale from './locales/id.json'
 const PLURAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const
 type PluralCategory = (typeof PLURAL_CATEGORIES)[number]
 
+const LOCALE_RESOURCES = [
+  { code: 'id', locale: idLocale },
+  { code: 'en', locale: enLocale },
+] as const
+
 function collectLeaves(
   obj: Record<string, unknown>,
   prefix = ''
@@ -59,58 +64,59 @@ const FORBIDDEN_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
 
 describe('i18n bilingual parity & truth copy audit', () => {
   it('keeps identical key families and non-empty strings across id.json and en.json', () => {
-    const locales = [
-      { code: 'id', leaves: collectLeaves(idLocale as Record<string, unknown>) },
-      { code: 'en', leaves: collectLeaves(enLocale as Record<string, unknown>) },
-    ]
+    const familiesByCode = new Map<string, ReturnType<typeof groupByBase>>()
 
-    for (const { code, leaves } of locales) {
+    for (const { code, locale } of LOCALE_RESOURCES) {
+      const leaves = collectLeaves(locale as Record<string, unknown>)
       for (const entry of leaves) {
         expect(
           entry.value.trim().length,
           `empty ${code}.json value at ${entry.key}`
         ).toBeGreaterThan(0)
       }
+      familiesByCode.set(code, groupByBase(leaves))
     }
 
-    const idFamilies = groupByBase(locales[0].leaves)
-    const enFamilies = groupByBase(locales[1].leaves)
-    expect([...enFamilies.keys()].sort()).toEqual([...idFamilies.keys()].sort())
+    const localeCodes = [...familiesByCode.keys()].sort()
+    const allBases = [
+      ...new Set(localeCodes.flatMap((code) => [...(familiesByCode.get(code)?.keys() ?? [])])),
+    ].sort()
 
-    for (const [base, idEntries] of idFamilies) {
-      const enEntries = enFamilies.get(base)
-      expect(enEntries, `missing en.json family for ${base}`).toBeDefined()
-      if (!enEntries) continue
-      const hasPlural = [...idEntries.keys(), ...enEntries.keys()].some(
-        (category) => category !== null
+    for (const code of localeCodes) {
+      expect([...(familiesByCode.get(code)?.keys() ?? [])].sort(), `${code} key families`).toEqual(
+        allBases
+      )
+    }
+
+    for (const base of allBases) {
+      const entriesByCode = new Map(
+        localeCodes.map((code) => [code, familiesByCode.get(code)?.get(base) ?? new Map()] as const)
+      )
+      const hasPlural = [...entriesByCode.values()].some((entries) =>
+        [...entries.keys()].some((category) => category !== null)
       )
       if (!hasPlural) {
-        expect(idEntries.has(null), `id.${base} base key`).toBe(true)
-        expect(enEntries.has(null), `en.${base} base key`).toBe(true)
+        for (const [code, entries] of entriesByCode) {
+          expect(entries.has(null), `${code}.${base} base key`).toBe(true)
+        }
         continue
       }
-      expect(idEntries.has(null), `id.${base} mixes base and plural keys`).toBe(false)
-      expect(enEntries.has(null), `en.${base} mixes base and plural keys`).toBe(false)
-      expect([...idEntries.keys()].sort(), `id plural categories for ${base}`).toEqual(
-        pluralCategoriesFor('id')
-      )
-      expect([...enEntries.keys()].sort(), `en plural categories for ${base}`).toEqual(
-        pluralCategoriesFor('en')
-      )
+      for (const [code, entries] of entriesByCode) {
+        expect(entries.has(null), `${code}.${base} mixes base and plural keys`).toBe(false)
+        expect([...entries.keys()].sort(), `${code} plural categories for ${base}`).toEqual(
+          pluralCategoriesFor(code)
+        )
+      }
     }
   })
 
   it('contains zero forbidden gendered or unverified marketing terms', () => {
-    const allEntries = [
-      ...collectLeaves(idLocale as Record<string, unknown>).map((e) => ({
-        locale: 'id',
+    const allEntries = LOCALE_RESOURCES.flatMap(({ code, locale }) =>
+      collectLeaves(locale as Record<string, unknown>).map((e) => ({
+        locale: code,
         ...e,
-      })),
-      ...collectLeaves(enLocale as Record<string, unknown>).map((e) => ({
-        locale: 'en',
-        ...e,
-      })),
-    ]
+      }))
+    )
 
     for (const entry of allEntries) {
       for (const rule of FORBIDDEN_PATTERNS) {

@@ -155,8 +155,6 @@
     "expiryTomorrow": "Besok",
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
-    "partialTotalNote": "+ {{count}} produk tanpa harga terverifikasi (belum termasuk)",
-    "memberNotice": "Termasuk {{count}} produk harga khusus member",
     "validThrough": "Berlaku s.d. {{date}}",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
     "heroShoppingCta": "Belanja ({{count}})"

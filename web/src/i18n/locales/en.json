@@ -155,8 +155,6 @@
     "expiryTomorrow": "Tomorrow",
     "multiBuyChip": "Buy {{qty}}",
     "memberTag": "Member",
-    "partialTotalNote": "+ {{count}} products without a verified price (not included yet)",
-    "memberNotice": "Includes {{count}} products with member pricing",
     "validThrough": "Valid through {{date}}",
     "lastCheckedShort": "Last checked {{checkedAt}}",
     "heroShoppingCta": "Shopping ({{count}})"
