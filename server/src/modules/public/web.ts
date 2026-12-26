@@ -27,6 +27,25 @@ export interface PublicSsrHead {
   canonicalPath: string
 }
 
+export interface PublicSsrHeadCopy {
+  title: string
+  description: string
+}
+
+export interface LocalizedPublicSsrHead {
+  id: PublicSsrHeadCopy
+  en: PublicSsrHeadCopy
+}
+
+function resolvePublicHead(
+  canonicalPath: string,
+  head: LocalizedPublicSsrHead,
+  locale: 'id' | 'en'
+): PublicSsrHead {
+  const copy = head[locale]
+  return { title: copy.title, description: copy.description, canonicalPath }
+}
+
 export interface PublicSsrInput {
   url: string
   locale: 'id' | 'en'
@@ -47,6 +66,7 @@ export type RenderPublicPageFn = (input: PublicSsrInput) => Promise<PublicSsrOut
 export interface WebRendererBundle {
   manifest: Record<string, { file: string; css?: string[]; isEntry?: boolean }>
   manifestHash: string
+  ssrBundleHash: string
   renderPublicPage: RenderPublicPageFn
 }
 
@@ -73,6 +93,10 @@ export async function loadWebRenderer(webDistDir: string): Promise<WebRendererBu
     const manifestRaw = readFileSync(manifestPath, 'utf8')
     const manifest = JSON.parse(manifestRaw) as WebRendererBundle['manifest']
     const manifestHash = sha256Hex(manifestRaw).slice(0, 16)
+    // The SSR bundle owns the rendered <head> (locale canonical/hreflang
+    // links), so hash it too; ETag seeds must change when only the renderer
+    // changes even if the client manifest is byte-identical.
+    const ssrBundleHash = sha256Hex(readFileSync(ssrEntryPath)).slice(0, 16)
     const mod = (await import(pathToFileURL(ssrEntryPath).href)) as {
       renderPublicPage?: unknown
     }
@@ -82,6 +106,7 @@ export async function loadWebRenderer(webDistDir: string): Promise<WebRendererBu
     return {
       manifest,
       manifestHash,
+      ssrBundleHash,
       renderPublicPage: mod.renderPublicPage as RenderPublicPageFn,
     }
   })()
@@ -117,6 +142,43 @@ export function publicCacheControl(ttlSeconds: number): string {
     return 'public, max-age=0, s-maxage=0, must-revalidate'
   }
   return `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`
+}
+
+export interface PrerenderEtagInput {
+  manifestHash: string
+  ssrBundleHash: string
+  htmlHash: string
+  route: string
+  locale: 'id' | 'en'
+}
+
+export function computePrerenderEtag(input: PrerenderEtagInput): string {
+  return `W/"${sha256Hex(
+    `prerender|${input.manifestHash}|${input.ssrBundleHash}|${input.htmlHash}|${input.route}|${input.locale}`
+  ).slice(0, 24)}"`
+}
+
+export interface SsrEtagInput {
+  manifestHash: string
+  ssrBundleHash: string
+  publicOrigin: string
+  canonicalPath: string
+  locale: 'id' | 'en'
+  head: PublicSsrHead
+  dataEtag: string
+  metaEtag: string
+}
+
+export function computeSsrEtag(input: SsrEtagInput): string {
+  // Resolved head copy lives in server route definitions rather than in the
+  // SSR bundle, so fingerprint it alongside the renderer version. A copy-only
+  // deploy must not let a 304 preserve the previous title/description.
+  const headHash = sha256Hex(
+    JSON.stringify([input.head.title, input.head.description, input.head.canonicalPath])
+  ).slice(0, 16)
+  return `W/"${sha256Hex(
+    `ssr|${input.manifestHash}|${input.ssrBundleHash}|${headHash}|${input.publicOrigin}|${input.canonicalPath}|${input.locale}|${input.dataEtag}|${input.metaEtag}`
+  ).slice(0, 24)}"`
 }
 
 function stripWeakPrefix(tag: string): string {
@@ -401,7 +463,14 @@ export function webRoutes({
         return c.text('Not Found', 404, { 'cache-control': 'no-store' })
       }
       const renderer = await loadWebRenderer(rootDir)
-      const etag = `W/"${sha256Hex(`prerender|${renderer.manifestHash}|${prerenderRoute}|${localeParsed.locale}`).slice(0, 24)}"`
+      const htmlHash = sha256Hex(readFileSync(htmlPath)).slice(0, 16)
+      const etag = computePrerenderEtag({
+        manifestHash: renderer.manifestHash,
+        ssrBundleHash: renderer.ssrBundleHash,
+        htmlHash,
+        route: prerenderRoute,
+        locale: localeParsed.locale,
+      })
       const headers = {
         'cache-control': 'public, max-age=300, s-maxage=300',
         etag,
@@ -515,7 +584,7 @@ export function webRoutes({
     c: Context,
     opts: {
       canonicalPath: string
-      head: PublicSsrHead
+      head: LocalizedPublicSsrHead
       queryKey: readonly unknown[]
       load: (params: { regionId?: string; now: Date }) => Promise<PublicReadEnvelope<T> | null>
     }
@@ -524,6 +593,7 @@ export function webRoutes({
     if (!params.ok) {
       return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
     }
+    const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
 
     const currentNow = now()
     let renderer: WebRendererBundle
@@ -553,7 +623,7 @@ export function webRoutes({
           dehydratedState: buildDehydratedQueryState([
             { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
           ]),
-          head: opts.head,
+          head,
           manifest: renderer.manifest,
           publicOrigin: normalizedPublicOrigin,
         },
@@ -562,9 +632,16 @@ export function webRoutes({
       )
     }
 
-    const etag = `W/"${sha256Hex(
-      `ssr|${renderer.manifestHash}|${normalizedPublicOrigin ?? ''}|${opts.canonicalPath}|${params.locale}|${envelope.etag}|${metaEnvelope.etag}`
-    ).slice(0, 24)}"`
+    const etag = computeSsrEtag({
+      manifestHash: renderer.manifestHash,
+      ssrBundleHash: renderer.ssrBundleHash,
+      publicOrigin: normalizedPublicOrigin ?? '',
+      canonicalPath: opts.canonicalPath,
+      locale: params.locale,
+      head,
+      dataEtag: envelope.etag,
+      metaEtag: metaEnvelope.etag,
+    })
     const ttl = computePublicTtlSeconds(envelope.nextTransitionAt, currentNow.getTime())
     const cacheHeaders = {
       'cache-control': publicCacheControl(ttl),
@@ -596,7 +673,7 @@ export function webRoutes({
           { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
           { queryKey: opts.queryKey, data: envelope.data },
         ]),
-        head: opts.head,
+        head,
         manifest: renderer.manifest,
         publicOrigin: normalizedPublicOrigin,
       },
@@ -610,9 +687,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: '/',
       head: {
-        title: 'RumaQ — Promo Terverifikasi',
-        description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
-        canonicalPath: '/',
+        id: {
+          title: 'RumaQ — Promo Terverifikasi',
+          description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+        },
+        en: {
+          title: 'RumaQ — Verified Promos',
+          description: 'List of verified supermarket promos from official publications.',
+        },
       },
       queryKey: ['public', 'home', { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadHome(opts),
@@ -624,9 +706,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: '/campaigns',
       head: {
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
-        canonicalPath: '/campaigns',
+        id: {
+          title: 'Katalog & Kampanye — RumaQ',
+          description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        },
+        en: {
+          title: 'Catalog & Campaigns — RumaQ',
+          description: 'List of current supermarket campaigns and brochures.',
+        },
       },
       queryKey: [
         'public',
@@ -647,11 +734,20 @@ export function webRoutes({
       }
       return renderInvalidIdNotFound(
         c,
-        {
-          title: 'Kampanye Tidak Ditemukan — RumaQ',
-          description: 'Kampanye tidak ditemukan.',
-          canonicalPath: '/campaigns',
-        },
+        resolvePublicHead(
+          '/campaigns',
+          {
+            id: {
+              title: 'Kampanye Tidak Ditemukan — RumaQ',
+              description: 'Kampanye tidak ditemukan.',
+            },
+            en: {
+              title: 'Campaign Not Found — RumaQ',
+              description: 'Campaign not found.',
+            },
+          },
+          localeParsed.locale
+        ),
         localeParsed.locale
       )
     }
@@ -659,9 +755,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: `/campaigns/${id}`,
       head: {
-        title: `Kampanye ${id} — RumaQ`,
-        description: 'Detail kampanye promo terverifikasi.',
-        canonicalPath: `/campaigns/${id}`,
+        id: {
+          title: `Kampanye ${id} — RumaQ`,
+          description: 'Detail kampanye promo terverifikasi.',
+        },
+        en: {
+          title: `Campaign ${id} — RumaQ`,
+          description: 'Verified promo campaign details.',
+        },
       },
       queryKey: ['public', 'campaign', id, { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
@@ -678,11 +779,20 @@ export function webRoutes({
       }
       return renderInvalidIdNotFound(
         c,
-        {
-          title: 'Produk Tidak Ditemukan — RumaQ',
-          description: 'Produk tidak ditemukan.',
-          canonicalPath: '/products',
-        },
+        resolvePublicHead(
+          '/products',
+          {
+            id: {
+              title: 'Produk Tidak Ditemukan — RumaQ',
+              description: 'Produk tidak ditemukan.',
+            },
+            en: {
+              title: 'Product Not Found — RumaQ',
+              description: 'Product not found.',
+            },
+          },
+          localeParsed.locale
+        ),
         localeParsed.locale
       )
     }
@@ -690,9 +800,14 @@ export function webRoutes({
     return handlePublicSsr(c, {
       canonicalPath: `/products/${id}`,
       head: {
-        title: `Produk ${id} — RumaQ`,
-        description: 'Detail produk dan penawaran promo terverifikasi.',
-        canonicalPath: `/products/${id}`,
+        id: {
+          title: `Produk ${id} — RumaQ`,
+          description: 'Detail produk dan penawaran promo terverifikasi.',
+        },
+        en: {
+          title: `Product ${id} — RumaQ`,
+          description: 'Product details and verified promo offers.',
+        },
       },
       queryKey: ['public', 'product', id, { regionId: rawRegionId, asOf: null }],
       load: (opts) => loadProductById({ productId: id, ...opts }),

@@ -3,7 +3,12 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { VitePluginPWAAPI } from 'vite-plugin-pwa'
 import { resolveConfig } from 'vite-plus'
-import { PRERENDER_LOCALES, PRERENDER_ROUTES, prerenderRelativePath } from '../src/lib/prerender'
+import {
+  PRERENDER_LOCALES,
+  PRERENDER_ROUTES,
+  prerenderHead,
+  prerenderRelativePath,
+} from '../src/lib/prerender'
 import type { SsrRenderInput, SsrRenderOutput, ViteManifest } from '../src/lib/ssr-state'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
@@ -35,11 +40,7 @@ async function main(): Promise<void> {
         url,
         locale,
         dehydratedState: null,
-        head: {
-          title: page.title,
-          description: page.description,
-          canonicalPath,
-        },
+        head: prerenderHead(page, locale),
         manifest,
       })
       if (result.status !== 200) {

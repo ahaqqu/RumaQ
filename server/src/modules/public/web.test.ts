@@ -21,7 +21,9 @@ import type {
 } from '../../core/publication'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import {
+  computePrerenderEtag,
   computePublicTtlSeconds,
+  computeSsrEtag,
   hasWebDist,
   matchesIfNoneMatch,
   publicCacheControl,
@@ -31,6 +33,68 @@ import {
 } from './web'
 
 const REAL_WEB_DIST = resolve(import.meta.dir, '..', '..', '..', '..', 'web', 'dist')
+
+function escapeHeadText(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}
+
+function expectHeadMetadata(
+  html: string,
+  expected: {
+    locale: 'id' | 'en'
+    title: string
+    description: string
+    canonicalHref: string
+    defaultHref: string
+    englishHref: string
+  }
+): void {
+  const title = escapeHeadText(expected.title)
+  const description = escapeHeadText(expected.description)
+  expect(html).toContain(`<html lang="${expected.locale}">`)
+  expect(html).toContain(`<title>${title}</title>`)
+  expect(html).toContain(`<meta name="description" content="${description}" />`)
+  expect(html).toContain(`<link rel="canonical" href="${expected.canonicalHref}" />`)
+  expect(html).toContain(`<link rel="alternate" hreflang="id" href="${expected.defaultHref}" />`)
+  expect(html).toContain(`<link rel="alternate" hreflang="en" href="${expected.englishHref}" />`)
+  expect(html).toContain(
+    `<link rel="alternate" hreflang="x-default" href="${expected.defaultHref}" />`
+  )
+  expect(html).toContain(`<meta property="og:title" content="${title}" />`)
+  expect(html).toContain(`<meta property="og:description" content="${description}" />`)
+  expect(html).toContain(`<meta property="og:url" content="${expected.canonicalHref}" />`)
+}
+
+function expectRealHeadMetadata(
+  html: string,
+  expected: {
+    locale: 'id' | 'en'
+    title: string
+    description: string
+    canonicalHref: string
+    defaultHref: string
+    englishHref: string
+  }
+): void {
+  const title = escapeHeadText(expected.title)
+  const description = escapeHeadText(expected.description)
+  expect(html).toContain(`<html lang="${expected.locale}">`)
+  expect(html).toContain(`<title>${title}</title>`)
+  expect(html).toContain(`<meta name="description" content="${description}"/>`)
+  expect(html).toContain(`<link rel="canonical" href="${expected.canonicalHref}"/>`)
+  expect(html).toContain(`<link rel="alternate" hrefLang="id" href="${expected.defaultHref}"/>`)
+  expect(html).toContain(`<link rel="alternate" hrefLang="en" href="${expected.englishHref}"/>`)
+  expect(html).toContain(
+    `<link rel="alternate" hrefLang="x-default" href="${expected.defaultHref}"/>`
+  )
+  expect(html).toContain(`<meta property="og:title" content="${title}"/>`)
+  expect(html).toContain(`<meta property="og:description" content="${description}"/>`)
+  expect(html).toContain(`<meta property="og:url" content="${expected.canonicalHref}"/>`)
+}
 
 function createTempWebDist(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rumaq-web-dist-'))
@@ -86,9 +150,15 @@ function createTempWebDist(): string {
       '  if (input.url.includes("trigger-render-error")) {',
       '    throw new Error("boom");',
       '  }',
-      '  const canonicalHref = input.publicOrigin ? `${input.publicOrigin.replace(/\\/+$/, "")}${input.head.canonicalPath}` : input.head.canonicalPath;',
+      '  const canonicalPath = input.head.canonicalPath.startsWith("/") ? input.head.canonicalPath : `/${input.head.canonicalPath}`;',
+      '  const defaultHref = input.publicOrigin ? `${input.publicOrigin.replace(/\\/+$/, "")}${canonicalPath}` : input.head.canonicalPath;',
+      '  const englishHref = defaultHref.includes("?") ? `${defaultHref}&lang=en` : `${defaultHref}?lang=en`;',
+      '  const canonicalHref = input.locale === "en" ? englishHref : defaultHref;',
+      '  const esc = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll(String.fromCharCode(34), "&quot;");',
       '  const json = JSON.stringify(input.dehydratedState ?? null).replaceAll("<", "\\\\u003c");',
-      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${input.head.title}</title><link rel="canonical" href="${canonicalHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${input.head.title}" /><meta property="og:description" content="${input.head.description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
+      '  const title = esc(input.head.title);',
+      '  const description = esc(input.head.description);',
+      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${title}</title><meta name="description" content="${description}" /><link rel="canonical" href="${canonicalHref}" /><link rel="alternate" hreflang="id" href="${defaultHref}" /><link rel="alternate" hreflang="en" href="${englishHref}" /><link rel="alternate" hreflang="x-default" href="${defaultHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
       '  return { html, status: input.status ?? 200 };',
       '}',
     ].join('\n')
@@ -249,6 +319,147 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(resolveSafeSubpath(assetsRoot, '')).toBeNull()
   })
 
+  test('ETag seeds cover renderer/head/HTML content and stay deterministic for identical inputs', () => {
+    const prerenderInput = {
+      manifestHash: 'manifest-a',
+      ssrBundleHash: 'ssr-a',
+      htmlHash: 'html-a',
+      route: '/privacy',
+      locale: 'en' as const,
+    }
+    const prerenderEtag = computePrerenderEtag(prerenderInput)
+    expect(prerenderEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(computePrerenderEtag(prerenderInput)).toBe(prerenderEtag)
+    expect(computePrerenderEtag({ ...prerenderInput, manifestHash: 'manifest-b' })).not.toBe(
+      prerenderEtag
+    )
+    expect(computePrerenderEtag({ ...prerenderInput, ssrBundleHash: 'ssr-b' })).not.toBe(
+      prerenderEtag
+    )
+    expect(computePrerenderEtag({ ...prerenderInput, htmlHash: 'html-b' })).not.toBe(prerenderEtag)
+
+    const ssrInput = {
+      manifestHash: 'manifest-a',
+      ssrBundleHash: 'ssr-a',
+      publicOrigin: 'https://rumaq.example',
+      canonicalPath: '/campaigns',
+      locale: 'en' as const,
+      head: {
+        title: 'Catalog & Campaigns — RumaQ',
+        description: 'List of current supermarket campaigns and brochures.',
+        canonicalPath: '/campaigns',
+      },
+      dataEtag: 'W/"campaigns-1"',
+      metaEtag: 'W/"meta-1"',
+    }
+    const ssrEtag = computeSsrEtag(ssrInput)
+    expect(ssrEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(computeSsrEtag(ssrInput)).toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, ssrBundleHash: 'ssr-b' })).not.toBe(ssrEtag)
+    expect(
+      computeSsrEtag({ ...ssrInput, head: { ...ssrInput.head, title: 'Catalog — RumaQ' } })
+    ).not.toBe(ssrEtag)
+    expect(
+      computeSsrEtag({
+        ...ssrInput,
+        head: { ...ssrInput.head, description: 'Different description.' },
+      })
+    ).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, dataEtag: 'W/"campaigns-2"' })).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, metaEtag: 'W/"meta-2"' })).not.toBe(ssrEtag)
+  })
+
+  test('ETags invalidate when prerendered HTML or SSR bundle content changes and are stable otherwise', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const makeApp = (dist: string) =>
+      webRoutes({
+        sql: dummySql,
+        webDistDir: dist,
+        loaders: createStubLoaders({
+          nextTransitionAt: '2026-12-01T17:00:00.000Z',
+          campaignId,
+          productId,
+        }),
+      })
+    const dirs = [
+      createTempWebDist(),
+      createTempWebDist(),
+      createTempWebDist(),
+      createTempWebDist(),
+    ]
+    const [distA, distB, distC, distD] = dirs as [string, string, string, string]
+    try {
+      const appA = makeApp(distA)
+      const appB = makeApp(distB)
+      const appC = makeApp(distC)
+
+      // Identical HTML + same bundle across distinct roots produces the same
+      // ETag; repeated requests keep it.
+      const prerenderA = await appA.request('http://rumaq.test/privacy?lang=en')
+      const prerenderA2 = await appA.request('http://rumaq.test/privacy?lang=en')
+      const prerenderB = await appB.request('http://rumaq.test/privacy?lang=en')
+      const prerenderEtag = prerenderA.headers.get('etag')
+      expect(prerenderA.status).toBe(200)
+      expect(prerenderEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+      expect(prerenderA2.headers.get('etag')).toBe(prerenderEtag)
+      expect(prerenderB.headers.get('etag')).toBe(prerenderEtag)
+
+      // Changing one prerendered English HTML file invalidates its ETag while
+      // the untouched Indonesian file keeps the same ETag.
+      const idBefore = await appA.request('http://rumaq.test/privacy')
+      const enHtmlPath = join(distC, 'client', 'privacy', 'en', 'index.html')
+      writeFileSync(enHtmlPath, `${readFileSync(enHtmlPath, 'utf8')}<!-- head copy changed -->`)
+      const changedPrerender = await appC.request('http://rumaq.test/privacy?lang=en')
+      expect(changedPrerender.status).toBe(200)
+      expect(changedPrerender.headers.get('etag')).not.toBe(prerenderEtag)
+      expect(await changedPrerender.text()).toContain('head copy changed')
+      const stalePrerender = await appC.request('http://rumaq.test/privacy?lang=en', {
+        headers: { 'if-none-match': prerenderEtag as string },
+      })
+      expect(stalePrerender.status).toBe(200)
+      const idAfter = await appC.request('http://rumaq.test/privacy')
+      expect(idAfter.headers.get('etag')).toBe(idBefore.headers.get('etag'))
+
+      // SSR ETags are stable for identical renderer bundle + data, and change
+      // when the SSR bundle (which emits the head/hreflang links) changes.
+      const ssrA = await appA.request('http://rumaq.test/campaigns?lang=en')
+      const ssrA2 = await appA.request('http://rumaq.test/campaigns?lang=en')
+      const ssrB = await appB.request('http://rumaq.test/campaigns?lang=en')
+      const ssrEtag = ssrA.headers.get('etag')
+      expect(ssrA.status).toBe(200)
+      expect(ssrEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+      expect(ssrA2.headers.get('etag')).toBe(ssrEtag)
+      expect(ssrB.headers.get('etag')).toBe(ssrEtag)
+
+      const ssrEntryPath = join(distD, 'ssr', 'entry-server.js')
+      const originalSsr = readFileSync(ssrEntryPath, 'utf8')
+      const changedSsr = originalSsr.replace('>SSR</div>', '>SSR updated</div>')
+      expect(changedSsr).not.toBe(originalSsr)
+      writeFileSync(ssrEntryPath, changedSsr)
+      const appD = makeApp(distD)
+      const changedSsrRes = await appD.request('http://rumaq.test/campaigns?lang=en')
+      expect(changedSsrRes.status).toBe(200)
+      expect(await changedSsrRes.text()).toContain('SSR updated')
+      expect(changedSsrRes.headers.get('etag')).not.toBe(ssrEtag)
+      const staleSsr = await appD.request('http://rumaq.test/campaigns?lang=en', {
+        headers: { 'if-none-match': ssrEtag as string },
+      })
+      expect(staleSsr.status).toBe(200)
+      const freshSsr304 = await appD.request('http://rumaq.test/campaigns?lang=en', {
+        headers: { 'if-none-match': changedSsrRes.headers.get('etag') as string },
+      })
+      expect(freshSsr304.status).toBe(304)
+
+      const idSsr = await appA.request('http://rumaq.test/campaigns')
+      expect(idSsr.headers.get('etag')).not.toBe(ssrEtag)
+    } finally {
+      for (const dir of dirs) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  })
+
   test('serves SSR routes with WIB-clamped Cache-Control, ETag, 304, and zero Cookie reliance', async () => {
     const offerId = newId()
     const campaignId = newId()
@@ -376,6 +587,144 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const badQuery = await app.request('http://rumaq.test/?regionId=invalid')
     expect(badQuery.status).toBe(400)
     expect(badQuery.headers.get('cache-control')).toBe('no-store')
+  })
+
+  test('localises SSR metadata, canonical, hreflang and og:url for id and en, including invalid-id 404', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const missingCampaignId = newId()
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    const cases = [
+      {
+        url: '/',
+        locale: 'id',
+        status: 200,
+        title: 'RumaQ — Promo Terverifikasi',
+        description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+        canonicalPath: '/',
+      },
+      {
+        url: '/?lang=en',
+        locale: 'en',
+        status: 200,
+        title: 'RumaQ — Verified Promos',
+        description: 'List of verified supermarket promos from official publications.',
+        canonicalPath: '/',
+      },
+      {
+        url: '/campaigns',
+        locale: 'id',
+        status: 200,
+        title: 'Katalog & Kampanye — RumaQ',
+        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        canonicalPath: '/campaigns',
+      },
+      {
+        url: '/campaigns?lang=en',
+        locale: 'en',
+        status: 200,
+        title: 'Catalog & Campaigns — RumaQ',
+        description: 'List of current supermarket campaigns and brochures.',
+        canonicalPath: '/campaigns',
+      },
+      {
+        url: `/campaigns/${campaignId}`,
+        locale: 'id',
+        status: 200,
+        title: `Kampanye ${campaignId} — RumaQ`,
+        description: 'Detail kampanye promo terverifikasi.',
+        canonicalPath: `/campaigns/${campaignId}`,
+      },
+      {
+        url: `/campaigns/${campaignId}?lang=en`,
+        locale: 'en',
+        status: 200,
+        title: `Campaign ${campaignId} — RumaQ`,
+        description: 'Verified promo campaign details.',
+        canonicalPath: `/campaigns/${campaignId}`,
+      },
+      {
+        url: `/campaigns/${missingCampaignId}?lang=en`,
+        locale: 'en',
+        status: 404,
+        title: `Campaign ${missingCampaignId} — RumaQ`,
+        description: 'Verified promo campaign details.',
+        canonicalPath: `/campaigns/${missingCampaignId}`,
+      },
+      {
+        url: '/campaigns/not-a-uuid-probe',
+        locale: 'id',
+        status: 404,
+        title: 'Kampanye Tidak Ditemukan — RumaQ',
+        description: 'Kampanye tidak ditemukan.',
+        canonicalPath: '/campaigns',
+      },
+      {
+        url: '/campaigns/not-a-uuid-probe?lang=en',
+        locale: 'en',
+        status: 404,
+        title: 'Campaign Not Found — RumaQ',
+        description: 'Campaign not found.',
+        canonicalPath: '/campaigns',
+      },
+      {
+        url: `/products/${productId}`,
+        locale: 'id',
+        status: 200,
+        title: `Produk ${productId} — RumaQ`,
+        description: 'Detail produk dan penawaran promo terverifikasi.',
+        canonicalPath: `/products/${productId}`,
+      },
+      {
+        url: `/products/${productId}?lang=en`,
+        locale: 'en',
+        status: 200,
+        title: `Product ${productId} — RumaQ`,
+        description: 'Product details and verified promo offers.',
+        canonicalPath: `/products/${productId}`,
+      },
+      {
+        url: '/products/not-a-uuid-probe',
+        locale: 'id',
+        status: 404,
+        title: 'Produk Tidak Ditemukan — RumaQ',
+        description: 'Produk tidak ditemukan.',
+        canonicalPath: '/products',
+      },
+      {
+        url: '/products/not-a-uuid-probe?lang=en',
+        locale: 'en',
+        status: 404,
+        title: 'Product Not Found — RumaQ',
+        description: 'Product not found.',
+        canonicalPath: '/products',
+      },
+    ] as const
+
+    for (const testCase of cases) {
+      const res = await app.request(`http://rumaq.test${testCase.url}`)
+      expect(res.status, testCase.url).toBe(testCase.status)
+      const html = await res.text()
+      const defaultHref = testCase.canonicalPath
+      const englishHref = `${testCase.canonicalPath}?lang=en`
+      expectHeadMetadata(html, {
+        locale: testCase.locale,
+        title: testCase.title,
+        description: testCase.description,
+        canonicalHref: testCase.locale === 'en' ? englishHref : defaultHref,
+        defaultHref,
+        englishHref,
+      })
+    }
   })
 
   test('serves zero-second TTL at WIB midnight and 500 no-store on SSR throw', async () => {
@@ -574,11 +923,17 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     if (!hasWebDist(REAL_WEB_DIST)) {
       return
     }
+    const campaignId = newId()
+    const productId = newId()
     const app = webRoutes({
       sql: dummySql,
       webDistDir: REAL_WEB_DIST,
       publicOrigin: 'https://rumaq.example/',
-      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
     })
     const res = await app.request('http://rumaq.test/')
     expect(res.status).toBe(200)
@@ -587,11 +942,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(html).toContain('id="__RUMAQ_SSR_STATE__"')
     // React owns the full document (#1034), so attributes serialize the React
     // way: no space before "/>" and `defer=""` rather than bare `defer`.
-    expect(html).toContain('<link rel="canonical" href="https://rumaq.example/"/>')
+    expectRealHeadMetadata(html, {
+      locale: 'id',
+      title: 'RumaQ — Promo Terverifikasi',
+      description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+      canonicalHref: 'https://rumaq.example/',
+      defaultHref: 'https://rumaq.example/',
+      englishHref: 'https://rumaq.example/?lang=en',
+    })
     expect(html).toContain('<meta property="og:type" content="website"/>')
     expect(html).toContain('<meta property="og:site_name" content="RumaQ"/>')
-    expect(html).toContain('<meta property="og:title" content="RumaQ — Promo Terverifikasi"/>')
-    expect(html).toContain('<meta property="og:url" content="https://rumaq.example/"/>')
     expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg"/>')
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"/>')
     expect(html).toContain(
@@ -634,16 +994,170 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(precacheRes.status, `precache URL ${url}`).toBe(200)
     }
 
-    for (const [route, text] of [
-      ['privacy', 'Data Transparency'],
-      ['credits', 'Attribution'],
-      ['promos', 'Filter Promos'],
-    ] as const) {
-      const enRes = await app.request(`http://rumaq.test/${route}?lang=en`)
+    const homeEn = await app.request('http://rumaq.test/?lang=en')
+    expect(homeEn.status).toBe(200)
+    expectRealHeadMetadata(await homeEn.text(), {
+      locale: 'en',
+      title: 'RumaQ — Verified Promos',
+      description: 'List of verified supermarket promos from official publications.',
+      canonicalHref: 'https://rumaq.example/?lang=en',
+      defaultHref: 'https://rumaq.example/',
+      englishHref: 'https://rumaq.example/?lang=en',
+    })
+
+    const prerenderCases = [
+      {
+        route: 'privacy',
+        enBody: 'Data Transparency',
+        idTitle: 'Kebijakan Privasi — RumaQ',
+        idDescription:
+          'Kebijakan privasi RumaQ: tanpa pelacak pihak ketiga, data tamu lokal di perangkat.',
+        enTitle: 'Privacy & Data Transparency — RumaQ',
+        enDescription:
+          'Plain-language explanation of what stays on your device and what is synced when you log in.',
+      },
+      {
+        route: 'credits',
+        enBody: 'Attribution',
+        idTitle: 'Kredit & Atribusi — RumaQ',
+        idDescription: 'Atribusi sumber terbuka dan lisensi komponen yang digunakan oleh RumaQ.',
+        enTitle: 'Credits & Attribution — RumaQ',
+        enDescription: 'Official promotional sources and open-source software powering RumaQ.',
+      },
+      {
+        route: 'promos',
+        enBody: 'Filter Promos',
+        idTitle: 'Cari & Filter Promo — RumaQ',
+        idDescription: 'Eksplorasi promo supermarket terverifikasi berdasarkan wilayah dan toko.',
+        enTitle: 'Search & Filter Promos — RumaQ',
+        enDescription: 'Explore verified supermarket promos by region and store.',
+      },
+    ] as const
+
+    for (const testCase of prerenderCases) {
+      const canonicalPath = `/${testCase.route}`
+      const englishHref = `${canonicalPath}?lang=en`
+
+      const idRes = await app.request(`http://rumaq.test${canonicalPath}`)
+      expect(idRes.status).toBe(200)
+      expectRealHeadMetadata(await idRes.text(), {
+        locale: 'id',
+        title: testCase.idTitle,
+        description: testCase.idDescription,
+        canonicalHref: canonicalPath,
+        defaultHref: canonicalPath,
+        englishHref,
+      })
+
+      const enRes = await app.request(`http://rumaq.test${englishHref}`)
       expect(enRes.status).toBe(200)
       const enHtml = await enRes.text()
-      expect(enHtml).toContain('<html lang="en">')
-      expect(enHtml).toContain(text)
+      expect(enHtml).toContain(testCase.enBody)
+      expectRealHeadMetadata(enHtml, {
+        locale: 'en',
+        title: testCase.enTitle,
+        description: testCase.enDescription,
+        canonicalHref: englishHref,
+        defaultHref: canonicalPath,
+        englishHref,
+      })
+    }
+
+    const ssrCases = [
+      {
+        path: '/campaigns',
+        idTitle: 'Katalog & Kampanye — RumaQ',
+        idDescription: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        enTitle: 'Catalog & Campaigns — RumaQ',
+        enDescription: 'List of current supermarket campaigns and brochures.',
+      },
+      {
+        path: `/campaigns/${campaignId}`,
+        idTitle: `Kampanye ${campaignId} — RumaQ`,
+        idDescription: 'Detail kampanye promo terverifikasi.',
+        enTitle: `Campaign ${campaignId} — RumaQ`,
+        enDescription: 'Verified promo campaign details.',
+      },
+      {
+        path: `/products/${productId}`,
+        idTitle: `Produk ${productId} — RumaQ`,
+        idDescription: 'Detail produk dan penawaran promo terverifikasi.',
+        enTitle: `Product ${productId} — RumaQ`,
+        enDescription: 'Product details and verified promo offers.',
+      },
+    ] as const
+
+    for (const testCase of ssrCases) {
+      const baseHref = `https://rumaq.example${testCase.path}`
+      const englishHref = `${baseHref}?lang=en`
+
+      const idRes = await app.request(`http://rumaq.test${testCase.path}`)
+      expect(idRes.status).toBe(200)
+      expectRealHeadMetadata(await idRes.text(), {
+        locale: 'id',
+        title: testCase.idTitle,
+        description: testCase.idDescription,
+        canonicalHref: baseHref,
+        defaultHref: baseHref,
+        englishHref,
+      })
+
+      const enRes = await app.request(`http://rumaq.test${testCase.path}?lang=en`)
+      expect(enRes.status).toBe(200)
+      expectRealHeadMetadata(await enRes.text(), {
+        locale: 'en',
+        title: testCase.enTitle,
+        description: testCase.enDescription,
+        canonicalHref: englishHref,
+        defaultHref: baseHref,
+        englishHref,
+      })
+    }
+
+    const notFoundCases = [
+      {
+        path: '/campaigns/not-a-uuid-probe',
+        idTitle: 'Kampanye Tidak Ditemukan — RumaQ',
+        idDescription: 'Kampanye tidak ditemukan.',
+        enTitle: 'Campaign Not Found — RumaQ',
+        enDescription: 'Campaign not found.',
+        canonicalPath: '/campaigns',
+      },
+      {
+        path: '/products/not-a-uuid-probe',
+        idTitle: 'Produk Tidak Ditemukan — RumaQ',
+        idDescription: 'Produk tidak ditemukan.',
+        enTitle: 'Product Not Found — RumaQ',
+        enDescription: 'Product not found.',
+        canonicalPath: '/products',
+      },
+    ] as const
+
+    for (const testCase of notFoundCases) {
+      const baseHref = `https://rumaq.example${testCase.canonicalPath}`
+      const englishHref = `${baseHref}?lang=en`
+
+      const idRes = await app.request(`http://rumaq.test${testCase.path}`)
+      expect(idRes.status).toBe(404)
+      expectRealHeadMetadata(await idRes.text(), {
+        locale: 'id',
+        title: testCase.idTitle,
+        description: testCase.idDescription,
+        canonicalHref: baseHref,
+        defaultHref: baseHref,
+        englishHref,
+      })
+
+      const enRes = await app.request(`http://rumaq.test${testCase.path}?lang=en`)
+      expect(enRes.status).toBe(404)
+      expectRealHeadMetadata(await enRes.text(), {
+        locale: 'en',
+        title: testCase.enTitle,
+        description: testCase.enDescription,
+        canonicalHref: englishHref,
+        defaultHref: baseHref,
+        englishHref,
+      })
     }
 
     const watchlistEn = await app.request('http://rumaq.test/watchlist?lang=en')
@@ -698,12 +1212,35 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const ssrHtml = await ssrRes.text()
     expect(ssrHtml).toContain('<link rel="canonical" href="https://rumaq.example/campaigns" />')
     expect(ssrHtml).toContain(
+      '<link rel="alternate" hreflang="id" href="https://rumaq.example/campaigns" />'
+    )
+    expect(ssrHtml).toContain(
+      '<link rel="alternate" hreflang="en" href="https://rumaq.example/campaigns?lang=en" />'
+    )
+    expect(ssrHtml).toContain(
+      '<link rel="alternate" hreflang="x-default" href="https://rumaq.example/campaigns" />'
+    )
+    expect(ssrHtml).toContain(
       '<meta property="og:url" content="https://rumaq.example/campaigns" />'
     )
     expect(ssrHtml).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />')
     expect(ssrHtml).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
     expect(ssrHtml).toContain(
       '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script>'
+    )
+
+    const ssrEnRes = await ssrApp.request('http://rumaq.test/campaigns?lang=en')
+    expect(ssrEnRes.status).toBe(200)
+    const ssrEnHtml = await ssrEnRes.text()
+    expect(ssrEnHtml).toContain('<title>Catalog &amp; Campaigns — RumaQ</title>')
+    expect(ssrEnHtml).toContain(
+      '<meta name="description" content="List of current supermarket campaigns and brochures." />'
+    )
+    expect(ssrEnHtml).toContain(
+      '<link rel="canonical" href="https://rumaq.example/campaigns?lang=en" />'
+    )
+    expect(ssrEnHtml).toContain(
+      '<meta property="og:url" content="https://rumaq.example/campaigns?lang=en" />'
     )
   })
 })

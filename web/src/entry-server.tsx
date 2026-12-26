@@ -54,6 +54,24 @@ function normalizeAssetHref(file: string): string {
   return `/${trimmed}`
 }
 
+/**
+ * Adds `lang=en` to a canonical URL while preserving existing query params
+ * and any fragment, and normalising a trailing `?`. Current callers pass plain
+ * paths, but canonical hrefs are also built from `publicOrigin`; keeping the
+ * helper URL-safe avoids malformed alternates if that ever carries a query
+ * or fragment.
+ */
+export function withEnglishLangParam(href: string): string {
+  const hashIndex = href.indexOf('#')
+  const beforeHash = hashIndex === -1 ? href : href.slice(0, hashIndex)
+  const fragment = hashIndex === -1 ? '' : href.slice(hashIndex)
+  const queryIndex = beforeHash.indexOf('?')
+  const path = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex)
+  const params = new URLSearchParams(queryIndex === -1 ? '' : beforeHash.slice(queryIndex + 1))
+  params.set('lang', 'en')
+  return `${path}?${params.toString()}${fragment}`
+}
+
 export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRenderOutput> {
   const queryClient = createWebQueryClient()
   try {
@@ -87,9 +105,11 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     const canonicalPath = input.head.canonicalPath.startsWith('/')
       ? input.head.canonicalPath
       : `/${input.head.canonicalPath}`
-    const canonicalHref = normalizedOrigin
+    const defaultHref = normalizedOrigin
       ? `${normalizedOrigin}${canonicalPath}`
       : input.head.canonicalPath
+    const englishHref = withEnglishLangParam(defaultHref)
+    const canonicalHref = locale === 'en' ? englishHref : defaultHref
 
     // React must own the whole document (<html>, <head> and <body>): React 19
     // only hoists resource hints — such as the image preload emitted for an
@@ -108,6 +128,9 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
           <meta name="theme-color" content="#FAF6F0" />
           <meta name="description" content={input.head.description} />
           <link rel="canonical" href={canonicalHref} />
+          <link rel="alternate" hrefLang="id" href={defaultHref} />
+          <link rel="alternate" hrefLang="en" href={englishHref} />
+          <link rel="alternate" hrefLang="x-default" href={defaultHref} />
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="RumaQ" />
           <meta property="og:title" content={input.head.title} />
