@@ -144,7 +144,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   )
 
   // First IntersectionObserver use in web/src: dock the sticky bar only after the
-  // price-block sentinel has scrolled out above the viewport (#1003 §4).
+  // price-block sentinel has scrolled out above the viewport (#1003 §4). On a
+  // short viewport the page's whole scroll range cannot move the sentinel above
+  // the top edge (390×640: 75px scrollable, sentinel at 268px), so dock as soon
+  // as the page is scrolled instead (#1085).
   useEffect(() => {
     const sentinel = sentinelRef.current
     if (
@@ -155,6 +158,21 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       !sentinel
     ) {
       return
+    }
+    const root = document.documentElement
+    const maxScroll = root.scrollHeight - root.clientHeight
+    const sentinelDocumentTop = sentinel.getBoundingClientRect().top + window.scrollY
+    if (maxScroll > 0 && sentinelDocumentTop > maxScroll) {
+      let visible = false
+      const syncVisibility = () => {
+        const next = window.scrollY > 0
+        if (next === visible) return
+        visible = next
+        setStickyState({ key: stickyKey, visible: next })
+      }
+      syncVisibility()
+      window.addEventListener('scroll', syncVisibility, { passive: true })
+      return () => window.removeEventListener('scroll', syncVisibility)
     }
     const observer = new IntersectionObserver(
       (entries) => {

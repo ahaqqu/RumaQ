@@ -994,6 +994,65 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(root).not.toHaveClass('pb-14')
   })
 
+  it('docks the sticky bar on scroll when the sentinel can never leave the top edge (#1085)', async () => {
+    // 390×640 geometry: 715px document in a 640px viewport (75px scrollable),
+    // with the price-block sentinel 268px down, so the observer can never report
+    // it out above the top edge.
+    const scrollHeightSpy = vi
+      .spyOn(document.documentElement, 'scrollHeight', 'get')
+      .mockReturnValue(715)
+    const clientHeightSpy = vi
+      .spyOn(document.documentElement, 'clientHeight', 'get')
+      .mockReturnValue(640)
+    let scrollY = 0
+    const scrollYSpy = vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 268,
+      top: 268,
+      left: 0,
+      right: 0,
+      bottom: 268,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    try {
+      const base = getCatalogFixture('one')
+      await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+        },
+      })
+
+      await screen.findByTestId('product-price-section')
+      expect(IntersectionObserverStub.instances).toHaveLength(0)
+      expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+
+      scrollY = 75
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      const stickyBar = await screen.findByTestId('product-sticky-bar')
+      const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
+      expect(stickyAdd).toHaveClass('min-h-[44px]')
+      expect(stickyBar.parentElement).toHaveClass('pb-14')
+
+      scrollY = 0
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
+      expect(screen.getByTestId('product-price-section').parentElement).not.toHaveClass('pb-14')
+    } finally {
+      scrollHeightSpy.mockRestore()
+      clientHeightSpy.mockRestore()
+      scrollYSpy.mockRestore()
+      rectSpy.mockRestore()
+    }
+  })
+
   it('never renders the sticky bar for an inactive offer', async () => {
     const base = getCatalogFixture('one')
     const withdrawnDetail = { ...base.productDetail, status: 'withdrawn' as const }
