@@ -297,11 +297,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         >
           <BrandLogo size={36} />
           <span className="min-w-0">
-            <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-tight text-ink">
               {t('common.appName')}
-            </span>
-            <span className="mt-0.5 block truncate text-xs font-bold text-berry">
-              {t('common.tagline')}
             </span>
           </span>
         </Link>

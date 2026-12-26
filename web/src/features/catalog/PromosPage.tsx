@@ -201,18 +201,20 @@ export function PromosPage({ search }: PromosPageProps) {
         </h1>
       </header>
 
-      {/* The title scrolls away; the discovery field stays floating. */}
-      <div className="sticky top-2 z-30 -mx-4 -mt-2 px-4">
+      {/* The title scrolls away; the discovery field stays floating. mb-3 keeps
+          the gap to the slab at 12px: space-y-4's own 16px margin-bottom would
+          otherwise collapse over the slab's mt-3 (#1090). */}
+      <div className="sticky top-2 z-30 -mx-4 -mt-2 mb-3 px-4">
         <GlobalSearchBar />
       </div>
 
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
-      {/* Search + Filters — 24px below the search bar (#1042): two dark
-          espresso blocks need real air between them. */}
+      {/* Search + Filters — 12px below the search bar (#1090, was 24px in
+          #1042): one compact gap shared with the Home hero. */}
       <section
         aria-label={t('promos.title')}
-        className="mt-6 space-y-2 rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="mt-3 space-y-2 rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         {stores.length > 1 ? (
           <EspressoSelect

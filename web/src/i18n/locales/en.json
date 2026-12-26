@@ -33,7 +33,6 @@
   },
   "common": {
     "appName": "RumaQ",
-    "tagline": "Smart shopping, real savings",
     "retry": "Try again",
     "close": "Close",
     "cancel": "Cancel",

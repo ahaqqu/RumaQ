@@ -495,13 +495,15 @@ describe('shared UI primitives', () => {
     expect(badge).toHaveClass('text-xs')
   })
 
-  it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile', async () => {
+  it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile and no tagline', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const header = screen.getByRole('banner')
     expect(header.querySelectorAll('a')).toHaveLength(1)
     expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
     expect(header.querySelector('a[href="/profile"]')).toBeNull()
+    // Logo mark + wordmark only: the tagline is gone (#1090).
+    expect(header.textContent?.trim()).toBe('RumaQ')
   })
 
   it('AppShell marks Profil present and current on /profile', async () => {

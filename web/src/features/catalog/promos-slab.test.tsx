@@ -61,10 +61,10 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     ).toBeInTheDocument()
   })
 
-  it('gives Home 24px between the search bar and the hero, other tabs keep 16px', async () => {
+  it('gives Home 12px between the search bar and the hero, other tabs keep 16px', async () => {
     await renderRoute('/?fixture=one')
     const homeMain = document.querySelector('main#main-content') as HTMLElement
-    expect(homeMain).toHaveClass('pt-6')
+    expect(homeMain).toHaveClass('pt-3')
     expect(homeMain).not.toHaveClass('pt-4')
     // The sticky search bar is the shell's sibling right before main.
     expect(homeMain.previousElementSibling?.querySelector('#global-search-input')).toBeTruthy()
@@ -73,10 +73,10 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     await renderRoute('/promos?fixture=one')
     const promosMain = document.querySelector('main#main-content') as HTMLElement
     expect(promosMain).toHaveClass('pt-4')
-    expect(promosMain).not.toHaveClass('pt-6')
+    expect(promosMain).not.toHaveClass('pt-3')
   })
 
-  it('places the date trigger and sort select side by side in one 24px-separated slab row', async () => {
+  it('places the date trigger and sort select side by side in one 12px-separated slab row', async () => {
     await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania')).toBeInTheDocument()
 
@@ -96,9 +96,13 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(dateTrigger).toHaveClass('min-h-[44px]')
     expect(sortTrigger).toHaveClass('min-h-[44px]')
 
-    // The slab sits 24px under the search bar (root rhythm stays space-y-4).
+    // The slab sits 12px under the search bar (root rhythm stays space-y-4).
+    // The wrapper's mb-3 stops space-y-4's 16px margin-bottom collapsing over
+    // the slab's mt-3, so the rendered gap is 12px (#1090).
     const slab = screen.getByRole('region', { name: 'Cari & Filter Promo' })
-    expect(slab).toHaveClass('mt-6')
+    expect(slab).toHaveClass('mt-3')
+    expect(slab).not.toHaveClass('mt-6')
+    expect(slab.previousElementSibling).toHaveClass('mb-3')
     expect(slab.parentElement).toHaveClass('space-y-4')
   })
 
