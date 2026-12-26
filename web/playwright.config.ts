@@ -31,7 +31,8 @@ export default defineConfig({
             ...devices['Desktop Chrome'],
             baseURL: liveBaseUrl,
           },
-          testMatch: /a11y-wcag|responsive-matrix|a1-|keyboard-focus|pwa-privacy-offline/,
+          testMatch:
+            /(?:^|\/)(?:a11y-wcag|responsive-matrix|a1-[^/]+|keyboard-focus|pwa-privacy-offline)\.spec\.ts$/,
         },
       ]
     : [
