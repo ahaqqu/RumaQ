@@ -22,6 +22,13 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
+import {
+  CATEGORY_GROUPS,
+  categorySlugsForGroup,
+  groupForSlug,
+  resolveCategoryGroup,
+  type CategoryGroupKey,
+} from './category-groups'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import {
   getPrimaryOfferPriceNumber,
@@ -48,6 +55,7 @@ export interface PromosSearchState {
   store?: string
   date?: string
   sort?: OfferSort
+  category?: CategoryGroupKey
 }
 
 export interface PromosPageProps {
@@ -70,8 +78,9 @@ function sortOffersClientSide(offers: PublicOfferDto[], sort: OfferSort): Public
 }
 
 /**
- * URL-backed Promo Explorer (/promos) with a compact one-row date/sort filter slab,
- * removable filter chips, an accessible WIB date picker modal, and cursor pagination.
+ * URL-backed Promo Explorer (/promos) with a compact date/sort filter slab, a
+ * data-driven category chip rail, removable filter chips, an accessible WIB
+ * date picker modal, and cursor pagination.
  */
 export function PromosPage({ search }: PromosPageProps) {
   const { i18n, t } = useTranslation()
@@ -90,6 +99,7 @@ export function PromosPage({ search }: PromosPageProps) {
   const date = readOptionalString(search.date)
   const region = readOptionalString(search.region)
   const store = readOptionalString(search.store)
+  const category = resolveCategoryGroup(search.category)
   const hasQuery = q.length > 0
   const defaultSort: OfferSort = hasQuery ? 'relevance' : 'ending_soon'
   const sort: OfferSort = typeof search.sort === 'string' ? search.sort : defaultSort
@@ -107,6 +117,7 @@ export function PromosPage({ search }: PromosPageProps) {
       regionId: rawSelectedRegion,
       storeSourceId: store,
       q: q || undefined,
+      categorySlugs: category ? categorySlugsForGroup(category) : undefined,
       sort,
       asOf: date,
     }),
@@ -126,6 +137,8 @@ export function PromosPage({ search }: PromosPageProps) {
     if (typeof merged.region === 'string' && merged.region) clean.region = merged.region
     if (typeof merged.store === 'string' && merged.store) clean.store = merged.store
     if (typeof merged.date === 'string' && merged.date) clean.date = merged.date
+    const mergedCategory = resolveCategoryGroup(merged.category)
+    if (mergedCategory) clean.category = mergedCategory
     const mergedHasQuery = mergedQ.length > 0
     const mergedDefaultSort: OfferSort = mergedHasQuery ? 'relevance' : 'ending_soon'
     if (typeof merged.sort === 'string' && merged.sort !== mergedDefaultSort)
@@ -178,7 +191,37 @@ export function PromosPage({ search }: PromosPageProps) {
     return activeFixture ? sortOffersClientSide(filtered, sort) : filtered
   }, [activeFixture, allLoadedItems, search.date, sort])
 
-  const hasActiveFilters = Boolean(hasQuery || store || date)
+  const hasActiveFilters = Boolean(hasQuery || store || date || category)
+
+  // The category chip rail: sum per-slug first-page facets into curated
+  // groups, show groups with offers, and always keep an active deep-link
+  // group visible (pressed) even when it has 0 matches under other filters.
+  const categoryCounts = firstPage?.categoryCounts
+  const groupCounts = useMemo(() => {
+    const counts = new Map<CategoryGroupKey, number>()
+    for (const entry of categoryCounts ?? []) {
+      const group = groupForSlug(entry.slug)
+      if (!group) continue
+      counts.set(group, (counts.get(group) ?? 0) + entry.count)
+    }
+    return counts
+  }, [categoryCounts])
+  const visibleGroups = CATEGORY_GROUPS.filter(
+    (group) => (groupCounts.get(group.key) ?? 0) > 0 || group.key === category
+  )
+  // While the offers query is pending there is no facet data yet: render the
+  // rail with the data, like the result grid. Fewer than two non-empty groups
+  // hide the rail so a thin or uncategorised scope never shows a one-chip rail.
+  const showCategoryRail =
+    firstPage !== undefined && (visibleGroups.length >= 2 || category !== undefined)
+  const categoryLabel = (key: CategoryGroupKey) => t(`promos.categories.${key}`)
+  const selectCategory = (next: CategoryGroupKey | undefined) => {
+    if (next === undefined || next === category) {
+      updateSearch({ category: undefined })
+      return
+    }
+    updateSearch({ category: next })
+  }
 
   const filterSummaryParts: string[] = []
   if (q) filterSummaryParts.push(q)
@@ -187,11 +230,18 @@ export function PromosPage({ search }: PromosPageProps) {
 
   // One removable chip per user-facing filter; the store select and sort
   // keep their own controls.
-  const activeChips: Array<{ key: 'q' | 'date'; name: string }> = []
+  const activeChips: Array<{ key: 'q' | 'date' | 'category'; name: string }> = []
   if (q) activeChips.push({ key: 'q', name: q })
   if (date) activeChips.push({ key: 'date', name: formatWibDate(date, locale) })
-  const removeChip = (key: 'q' | 'date') => {
-    updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
+  if (category) activeChips.push({ key: 'category', name: categoryLabel(category) })
+  const removeChip = (key: 'q' | 'date' | 'category') => {
+    updateSearch(
+      key === 'q'
+        ? { q: undefined }
+        : key === 'date'
+          ? { date: undefined }
+          : { category: undefined }
+    )
   }
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
@@ -202,7 +252,7 @@ export function PromosPage({ search }: PromosPageProps) {
     metaQuery.data
   )
   const dateNoResultNote =
-    date && !hasQuery && !store && promoRange
+    date && !hasQuery && !store && !category && promoRange
       ? t('promos.noPromoOnDate', {
           date: formatWibDate(date, locale),
           range: formatWibDateRange(promoRange.from, promoRange.to, locale),
@@ -286,6 +336,48 @@ export function PromosPage({ search }: PromosPageProps) {
           <span id={PROMO_WINDOW_DESCRIPTION_ID} className="sr-only">
             {noWindowMessage}
           </span>
+        ) : null}
+
+        {showCategoryRail ? (
+          <div
+            role="group"
+            aria-label={copy.promosCategoryLabel}
+            data-testid="promos-category-row"
+            className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              aria-pressed={category === undefined}
+              onClick={() => selectCategory(undefined)}
+              className={cn(
+                'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
+                category === undefined
+                  ? 'border-gold/50 bg-gold/20 text-gold'
+                  : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+              )}
+            >
+              {t('common.allCategories')}
+            </button>
+            {visibleGroups.map((group) => {
+              const active = category === group.key
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectCategory(group.key)}
+                  className={cn(
+                    'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
+                    active
+                      ? 'border-gold/50 bg-gold/20 text-gold'
+                      : 'border-white/15 bg-white/[0.08] text-ink-on-dark hover:bg-white/[0.14]'
+                  )}
+                >
+                  {categoryLabel(group.key)}
+                </button>
+              )
+            })}
+          </div>
         ) : null}
 
         {activeChips.length > 0 ? (

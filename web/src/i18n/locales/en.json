@@ -180,6 +180,20 @@
     "fallbackHeading": "No \"{{query}}\". Other {{category}} promos:",
     "suggestionsLabel": "Try:",
     "suggestionsGroupLabel": "Search suggestions",
+    "categories": {
+      "sembako": "Pantry Staples",
+      "camilan": "Snacks",
+      "buah-sayur": "Fruits & Vegetables",
+      "daging-ikan-telur": "Meat, Fish & Eggs",
+      "susu-olah": "Milk & Dairy",
+      "makanan-beku-siap": "Frozen & Ready Meals",
+      "minuman": "Drinks",
+      "bayi": "Baby",
+      "perawatan-diri": "Health & Personal Care",
+      "rumah-tangga": "Household",
+      "hewan": "Pet Food",
+      "lainnya": "Others"
+    },
     "chips": {
       "remove": "Remove filter {{name}}",
       "clearAll": "Clear all"

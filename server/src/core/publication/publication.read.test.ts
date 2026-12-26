@@ -1190,6 +1190,206 @@ describePg('public offer search relevance, lexicon, fallback and suggestions (#9
   })
 })
 
+describePg('category filtering and facets (#1082)', () => {
+  test('filters by one or more taxonomy slugs, ignores duplicates, returns empty for unknown slugs, and excludes null-category offers', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Beras Premium', categorySlug: 'beras' },
+      { name: 'Minyak Goreng Pouch', categorySlug: 'minyak-goreng' },
+      { name: 'Snack Kentang', categorySlug: 'snack' },
+      { name: 'Tanpa Kategori', categorySlug: null },
+    ])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+
+    const rice = await queryPublicOffers(db.app, { ...base, category: 'beras' })
+    expect(rice.data.items.map((offer) => offer.product.name)).toEqual(['Beras Premium'])
+    expect(rice.data.meta.totalVerifiedInScope).toBe(1)
+
+    const multi = await queryPublicOffers(db.app, { ...base, category: 'snack,beras' })
+    expect(new Set(multi.data.items.map((offer) => offer.product.name))).toEqual(
+      new Set(['Beras Premium', 'Snack Kentang'])
+    )
+    expect(multi.data.meta.totalVerifiedInScope).toBe(2)
+    expect(multi.data.items.every((offer) => offer.product.categorySlug !== null)).toBe(true)
+
+    const duplicate = await queryPublicOffers(db.app, { ...base, category: 'beras,beras' })
+    expect(duplicate.data.items.map((offer) => offer.product.name)).toEqual(['Beras Premium'])
+    expect(duplicate.etag).toBe(rice.etag)
+
+    const unknown = await queryPublicOffers(db.app, { ...base, category: 'bogus' })
+    expect(unknown.data.items).toEqual([])
+    expect(unknown.data.meta.totalVerifiedInScope).toBe(0)
+
+    const all = await queryPublicOffers(db.app, base)
+    expect(all.data.items).toHaveLength(4)
+    expect(all.data.items.some((offer) => offer.product.categorySlug === null)).toBe(true)
+  })
+
+  test('categoryCounts ignores the category filter, respects other facets, and is first-page only', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Beras Premium Satu', categorySlug: 'beras' },
+      { name: 'Beras Premium Dua', categorySlug: 'beras' },
+      { name: 'Snack Kentang', categorySlug: 'snack' },
+      {
+        name: 'Minyak Goreng Promo',
+        categorySlug: 'minyak-goreng',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+      { name: 'Tanpa Kategori', categorySlug: null },
+    ])
+    // Another source's offers never leak into a scoped facet.
+    await publishSearchFixtures(db, [{ name: 'Snack Toko Lain', categorySlug: 'snack' }])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+    const expectedCounts = [
+      { slug: 'beras', count: 2 },
+      { slug: 'minyak-goreng', count: 1 },
+      { slug: 'snack', count: 1 },
+    ]
+
+    const first = await queryPublicOffers(db.app, { ...base, category: 'beras', limit: 1 })
+    expect(first.data.categoryCounts).toEqual(expectedCounts)
+    expect(first.data.pageInfo.hasMore).toBe(true)
+    const cursorPage = await queryPublicOffers(db.app, {
+      ...base,
+      category: 'beras',
+      limit: 1,
+      cursor: first.data.pageInfo.nextCursor ?? undefined,
+    })
+    expect(cursorPage.data.categoryCounts).toBeUndefined()
+
+    // Active category filter does not change the facet.
+    const otherCategory = await queryPublicOffers(db.app, { ...base, category: 'snack' })
+    expect(otherCategory.data.categoryCounts).toEqual(expectedCounts)
+
+    // q facet: only offers matching the query contribute.
+    const searched = await queryPublicOffers(db.app, { ...base, q: 'beras' })
+    expect(searched.data.categoryCounts).toEqual([{ slug: 'beras', count: 2 }])
+
+    // Date facet: minyak-goreng expired before this as_of.
+    const later = await queryPublicOffers(db.app, { ...base, asOf: '2026-12-15' })
+    expect(later.data.categoryCounts).toEqual([
+      { slug: 'beras', count: 2 },
+      { slug: 'snack', count: 1 },
+    ])
+
+    // Counts are present even when the filtered first page is empty.
+    const miss = await queryPublicOffers(db.app, { ...base, category: 'bogus' })
+    expect(miss.data.items).toEqual([])
+    expect(miss.data.categoryCounts).toEqual(expectedCounts)
+  })
+
+  test('category filter suppresses out-of-group fallback and keeps suggestions inside the filter', async () => {
+    const db = pgDb()
+    const pastes = Array.from({ length: 7 }, (_, index) => ({
+      name: `Pasta Gigi Herbal ${index + 1}`,
+      categorySlug: 'perawatan-mulut',
+    }))
+    const { source } = await publishSearchFixtures(db, [
+      ...pastes,
+      { name: 'Shampoo Anti Ketombe', categorySlug: 'alat-mandi' },
+      { name: 'Keripik Kentang Pedas', categorySlug: 'snack' },
+    ])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+
+    const inGroup = await queryPublicOffers(db.app, {
+      ...base,
+      q: 'sikat gigi',
+      category: 'perawatan-mulut',
+    })
+    expect(inGroup.data.items).toEqual([])
+    expect(inGroup.data.fallback?.categorySlug).toBe('perawatan-mulut')
+    expect(inGroup.data.fallback?.totalVerifiedInScope).toBe(7)
+    expect(inGroup.data.fallback?.items).toHaveLength(6)
+    expect(inGroup.data.suggestions).toBeUndefined()
+
+    const outOfGroup = await queryPublicOffers(db.app, {
+      ...base,
+      q: 'sikat gigi',
+      category: 'alat-mandi',
+    })
+    expect(outOfGroup.data.items).toEqual([])
+    expect(outOfGroup.data.fallback).toBeUndefined()
+
+    const filteredSuggestions = await queryPublicOffers(db.app, {
+      ...base,
+      q: 'zzznomatch',
+      category: 'alat-mandi',
+    })
+    expect(filteredSuggestions.data.suggestions).toEqual([{ term: 'sampo', count: 1 }])
+
+    const unfilteredSuggestions = await queryPublicOffers(db.app, {
+      ...base,
+      q: 'zzznomatch',
+    })
+    expect(unfilteredSuggestions.data.suggestions).toEqual([
+      { term: 'camilan', count: 1 },
+      { term: 'keripik', count: 1 },
+      { term: 'sampo', count: 1 },
+    ])
+  })
+
+  test('pagination across a category-filtered result set walks every offer once with no duplicate or skip', async () => {
+    const db = pgDb()
+    const snacks = Array.from({ length: 5 }, (_, index) => ({
+      name: `Snack Kentang ${index + 1}`,
+      categorySlug: 'snack',
+    }))
+    const { source, offers } = await publishSearchFixtures(db, [
+      ...snacks,
+      { name: 'Beras Premium', categorySlug: 'beras' },
+      { name: 'Beras Premium Dua', categorySlug: 'beras' },
+    ])
+    const snackOfferIds = new Set(offers.slice(0, 5).map((offer) => offer.offerId))
+    const seen: string[] = []
+    let cursor: string | undefined
+    let pages = 0
+    for (;;) {
+      const page = await queryPublicOffers(db.app, {
+        storeSourceId: source.storeSourceId,
+        asOf: '2026-12-03',
+        category: 'snack',
+        limit: 2,
+        cursor,
+      })
+      expect(page.data.meta.totalVerifiedInScope).toBe(5)
+      expect(page.data.items.every((offer) => offer.product.categorySlug === 'snack')).toBe(true)
+      seen.push(...page.data.items.map((offer) => offer.offerId))
+      pages += 1
+      if (!page.data.pageInfo.hasMore) break
+      cursor = page.data.pageInfo.nextCursor ?? undefined
+      if (pages > 5) throw new Error('category cursor did not terminate')
+    }
+    expect(pages).toBe(3)
+    expect(seen).toHaveLength(5)
+    expect(new Set(seen).size).toBe(5)
+    expect(new Set(seen)).toEqual(snackOfferIds)
+  })
+
+  test('category enters the ETag canonically: differs from unfiltered and matches reordered or duplicated slugs', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Beras Premium', categorySlug: 'beras' },
+      { name: 'Snack Kentang', categorySlug: 'snack' },
+    ])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+    const unfiltered = await queryPublicOffers(db.app, base)
+    const single = await queryPublicOffers(db.app, { ...base, category: 'beras' })
+    const ordered = await queryPublicOffers(db.app, { ...base, category: 'snack,beras' })
+    const reordered = await queryPublicOffers(db.app, { ...base, category: 'beras,snack' })
+    const duplicated = await queryPublicOffers(db.app, { ...base, category: 'snack,beras,snack' })
+
+    expect(single.etag).not.toBe(unfiltered.etag)
+    expect(ordered.etag).not.toBe(unfiltered.etag)
+    expect(ordered.etag).not.toBe(single.etag)
+    expect(reordered.etag).toBe(ordered.etag)
+    expect(duplicated.etag).toBe(ordered.etag)
+    expect(reordered.data.items.map((offer) => offer.offerId)).toEqual(
+      ordered.data.items.map((offer) => offer.offerId)
+    )
+  })
+})
+
 // Keyword watches and both admin lists keep exact matching for a synonym pair
 // (owner decision on #999): only queryPublicOffers expands the lexicon.
 describePg('keyword watches and admin lists keep exact matching (#999 regression)', () => {

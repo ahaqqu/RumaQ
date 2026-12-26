@@ -75,6 +75,32 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('date')).toBe('2026-12-01')
   })
 
+  it('preserves a validated category on /promos submit and clear (#1082)', async () => {
+    const { history } = renderPromos('/promos?fixture=partial-total&category=sembako&q=old')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'sania' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    let search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('sania')
+    expect(search.get('category')).toBe('sembako')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBeNull()
+    expect(search.get('category')).toBe('sembako')
+  })
+
+  it('a non-promos submit carries q only and never a category from the old route (#1082)', async () => {
+    const { history } = renderPromos('/?fixture=one&category=sembako')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'sania' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    expect(history.location.pathname).toBe('/promos')
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('sania')
+    expect(search.get('category')).toBeNull()
+  })
+
   it('the in-bar × clears a draft on a non-promos page without navigating', async () => {
     const { history } = renderPromos('/?fixture=one')
     const input = await searchInput()

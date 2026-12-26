@@ -105,6 +105,7 @@ export type {
   PublicHomeResponse,
   PublicOffersFallback,
   PublicOfferSuggestion,
+  PublicOfferCategoryCount,
   PublicOffersResponse,
   PublicCampaignsResponse,
   PublicCampaignDetailResponse,

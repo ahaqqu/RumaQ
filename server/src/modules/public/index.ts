@@ -299,7 +299,7 @@ export function publicRoutes({
     '/api/v1/offers',
     describeRoute({
       description:
-        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence.',
+        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.',
       responses: {
         200: {
           description: 'Paginated current offers matching the filter criteria.',
@@ -319,6 +319,7 @@ export function publicRoutes({
           campaignId: query.campaignId,
           productId: query.productId,
           q: query.q,
+          category: query.category,
           memberOnly: query.memberOnly === 'true',
           sort: query.sort,
           asOf: query.asOf,

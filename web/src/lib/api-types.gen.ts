@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. */
+        /** @description Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter. */
         get: operations["getApiV1Offers"];
         put?: never;
         post?: never;
@@ -1537,6 +1537,7 @@ export interface operations {
                 campaignId?: string;
                 productId?: string;
                 q?: string;
+                category?: string;
                 memberOnly?: "true" | "false";
                 sort?: "ending_soon" | "newest" | "price_asc" | "price_desc" | "relevance";
                 asOf?: string;
@@ -1694,6 +1695,10 @@ export interface operations {
                         };
                         suggestions?: {
                             term: string;
+                            count: number;
+                        }[];
+                        categoryCounts?: {
+                            slug: string;
                             count: number;
                         }[];
                     };

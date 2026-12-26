@@ -1862,7 +1862,7 @@
     "/api/v1/offers": {
       "get": {
         "operationId": "getApiV1Offers",
-        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence.",
+        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.",
         "responses": {
           "200": {
             "description": "Paginated current offers matching the filter criteria.",
@@ -2730,6 +2730,24 @@
                           "count"
                         ]
                       }
+                    },
+                    "categoryCounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "count"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -2816,6 +2834,15 @@
             "schema": {
               "type": "string",
               "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[a-z0-9-]+(,[a-z0-9-]+)*$"
             }
           },
           {

@@ -177,6 +177,11 @@ export interface PublicOfferSuggestion {
   count: number
 }
 
+export interface PublicOfferCategoryCount {
+  slug: string
+  count: number
+}
+
 export interface PublicOffersResponse {
   items: PublicOffer[]
   pageInfo: PageInfo
@@ -191,6 +196,12 @@ export interface PublicOffersResponse {
   fallback?: PublicOffersFallback
   /** Present only when `items` is empty and there is no fallback: lexicon terms with live offers. */
   suggestions?: PublicOfferSuggestion[]
+  /**
+   * First page only: non-empty category slug counts for every active filter
+   * except the category filter (uncategorised offers excluded). Present on
+   * every first-page response, including when `items` is empty.
+   */
+  categoryCounts?: PublicOfferCategoryCount[]
 }
 
 export interface PublicCampaignsResponse {
@@ -250,6 +261,8 @@ export interface QueryPublicOffersInput {
   campaignId?: string
   productId?: string
   q?: string
+  /** Comma-separated taxonomy category slugs; offers in any listed category. */
+  category?: string
   memberOnly?: boolean
   sort?: OfferSort
   asOf?: string

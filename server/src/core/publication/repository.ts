@@ -32,6 +32,7 @@ import type {
   PublicHomeResponse,
   PublicMetaResponse,
   PublicOffer,
+  PublicOfferCategoryCount,
   PublicOfferSuggestion,
   PublicOffersFallback,
   PublicOffersResponse,
@@ -1003,6 +1004,16 @@ function escapeRegexPattern(token: string): string {
 }
 
 /**
+ * Normalise the `category` query parameter (`snack,roti-bakery-cake`) into
+ * the filter slug list: split on commas, drop empties, dedupe, and sort so
+ * equivalent queries share one ETag.
+ */
+function normalizeCategorySlugs(category: string | undefined): string[] {
+  if (category === undefined) return []
+  return [...new Set(category.split(',').filter((slug) => slug.length > 0))].sort()
+}
+
+/**
  * One expanded query token: its text patterns OR-ed inside the token, plus a
  * direct category match when the token names a category (`camilan` → `snack`).
  */
@@ -1067,6 +1078,7 @@ function currentOfferWhereSql(
     searchTokens?: string[]
     searchLexiconTokens?: ExpandedSearchToken[]
     categorySlug?: string | null
+    categorySlugs?: string[] | null
   }
 ) {
   const tokens = opts.searchTokens ?? []
@@ -1088,6 +1100,11 @@ function currentOfferWhereSql(
     ${opts.productId ? tx`and ov.product_id = ${opts.productId}::uuid` : tx``}
     ${opts.memberOnly ? tx`and ov.member_required = true` : tx``}
     ${opts.categorySlug ? tx`and prod.category_slug = ${opts.categorySlug}` : tx``}
+    ${
+      opts.categorySlugs && opts.categorySlugs.length > 0
+        ? tx`and prod.category_slug = any(${opts.categorySlugs}::text[])`
+        : tx``
+    }
     ${tokens.reduce(
       (acc, pat) =>
         tx`${acc} and (coalesce(prod.brand, '') || ' ' || prod.name || ' ' || coalesce(prod.variant, '') || ' ' || coalesce(prod.size_label, '')) ilike ${pat} escape '\\'`,
@@ -1493,6 +1510,7 @@ async function readOfferFallback(
     productId: string | null
     memberOnly: boolean
     categorySlug: string
+    categorySlugs: string[]
     publicEvidenceBaseUrl?: string | null
   }
 ): Promise<PublicOffersFallback | null> {
@@ -1504,6 +1522,7 @@ async function readOfferFallback(
     productId: opts.productId,
     memberOnly: opts.memberOnly,
     categorySlug: opts.categorySlug,
+    categorySlugs: opts.categorySlugs,
   })
   const [countRow] = await tx`
     select count(distinct pc.offer_id)::int as total
@@ -1537,6 +1556,7 @@ async function readOfferSuggestions(
     campaignId: string | null
     productId: string | null
     memberOnly: boolean
+    categorySlugs: string[]
   }
 ): Promise<PublicOfferSuggestion[]> {
   const matches: PublicOfferSuggestion[] = []
@@ -1548,6 +1568,7 @@ async function readOfferSuggestions(
       campaignId: opts.campaignId,
       productId: opts.productId,
       memberOnly: opts.memberOnly,
+      categorySlugs: opts.categorySlugs,
       searchLexiconTokens: expandSearchTokens(term),
     })
     const [countRow] = await tx`
@@ -1578,6 +1599,8 @@ export async function queryPublicOffers(
   const campaignId = input.campaignId ?? null
   const productId = input.productId ?? null
   const memberOnly = input.memberOnly === true
+  const categorySlugs = normalizeCategorySlugs(input.category)
+  const activeCategorySlugs = categorySlugs.length > 0 ? categorySlugs : null
   // Same whitespace-collapsing normalization the tokens use (#1056 B2), so a
   // double-space query can still match a product name at rank 0.
   const trimmedQuery = normalizeSearchTerm(input.q ?? '')
@@ -1599,6 +1622,7 @@ export async function queryPublicOffers(
       campaignId,
       productId,
       memberOnly,
+      categorySlugs: activeCategorySlugs,
       searchLexiconTokens: expandedTokens,
     })
 
@@ -1607,6 +1631,36 @@ export async function queryPublicOffers(
       ${currentOfferFromSql(tx, true)}
       where ${baseWhere}`
     const totalVerifiedInScope = Number((countRow as { total: number }).total)
+
+    // First-page category facets: every active filter except the category
+    // filter, uncategorised offers excluded. Present even when the filtered
+    // first page is empty so the web can offer the other available groups.
+    let categoryCounts: PublicOfferCategoryCount[] | undefined
+    if (decodedCursor === null) {
+      const facetWhere = currentOfferWhereSql(tx, {
+        effectiveAsOf: clock.effectiveAsOf,
+        regionId,
+        storeSourceId,
+        campaignId,
+        productId,
+        memberOnly,
+        searchLexiconTokens: expandedTokens,
+      })
+      const categoryCountRows = (await tx`
+        select prod.category_slug as slug, count(distinct pc.offer_id)::int as offer_count
+        ${currentOfferFromSql(tx, true)}
+        where ${facetWhere}
+          and prod.category_slug is not null
+        group by prod.category_slug
+        order by offer_count desc, slug asc`) as unknown as Array<{
+        slug: string
+        offer_count: number
+      }>
+      categoryCounts = categoryCountRows.map((row) => ({
+        slug: row.slug,
+        count: Number(row.offer_count),
+      }))
+    }
 
     let pageRows: Array<{ offer_id: string; sort_key: string; rank?: number }>
     if (sort === 'ending_soon') {
@@ -1721,6 +1775,7 @@ export async function queryPublicOffers(
           productId,
           memberOnly,
           categorySlug: fallbackCategory,
+          categorySlugs,
           publicEvidenceBaseUrl: input.publicEvidenceBaseUrl,
         })
         if (resolvedFallback !== null) fallback = resolvedFallback
@@ -1733,6 +1788,7 @@ export async function queryPublicOffers(
           campaignId,
           productId,
           memberOnly,
+          categorySlugs,
         })
         if (resolvedSuggestions.length > 0) suggestions = resolvedSuggestions
       }
@@ -1750,6 +1806,7 @@ export async function queryPublicOffers(
       },
       ...(fallback !== undefined ? { fallback } : {}),
       ...(suggestions !== undefined ? { suggestions } : {}),
+      ...(categoryCounts !== undefined ? { categoryCounts } : {}),
     }
     const etag = computePublicationEtag(
       clock,
@@ -1760,6 +1817,7 @@ export async function queryPublicOffers(
         campaignId,
         productId,
         q: input.q?.trim() || null,
+        category: activeCategorySlugs ? activeCategorySlugs.join(',') : null,
         memberOnly,
         sort,
         asOf: input.asOf ?? null,

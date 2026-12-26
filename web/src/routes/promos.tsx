@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { resolveCategoryGroup } from '../features/catalog/category-groups'
 import { PromosPage, type PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
 import { asOptionalSearchString } from '../lib/search-params'
@@ -18,6 +19,7 @@ export function validatePromosSearch(raw: Record<string, unknown>): PromosSearch
   const rawDate = asOptionalSearchString(raw.date)
   const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
   const rawSort = asOptionalSearchString(raw.sort)
+  const category = resolveCategoryGroup(raw.category)
   const parsedSort =
     rawSort && (VALID_SORTS as readonly string[]).includes(rawSort)
       ? (rawSort as OfferSort)
@@ -32,7 +34,7 @@ export function validatePromosSearch(raw: Record<string, unknown>): PromosSearch
   // Return every key explicitly (undefined included): the router merges the
   // validated object over the raw search, and an omitted key would leave a
   // rejected raw value (e.g. `date=123` or `sort=123`) in place.
-  return { q, region, store, date, sort: normalizedSort }
+  return { q, region, store, date, sort: normalizedSort, category }
 }
 
 function PromosRouteComponent() {

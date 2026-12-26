@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { resolveCategoryGroup } from '../features/catalog/category-groups'
 import type { PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
 import { asOptionalSearchString } from '../lib/search-params'
@@ -29,12 +30,14 @@ function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
   const date = asOptionalSearchString(search.date)
   const rawSort = asOptionalSearchString(search.sort)
   const sort = VALID_SORTS.find((value) => value === rawSort)
+  const category = resolveCategoryGroup(search.category)
   return {
     ...(q ? { q } : {}),
     ...(region ? { region } : {}),
     ...(store ? { store } : {}),
     ...(date ? { date } : {}),
     ...(sort ? { sort } : {}),
+    ...(category ? { category } : {}),
   }
 }
 
@@ -71,6 +74,7 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
           // the route validator (#1056) drops relevance without q and
           // canonicalises the rest, so an explicit choice survives a submit.
           ...(committed.sort ? { sort: committed.sort } : {}),
+          ...(committed.category ? { category: committed.category } : {}),
           ...(trimmed ? { q: trimmed } : {}),
         },
       })

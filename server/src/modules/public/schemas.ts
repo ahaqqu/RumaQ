@@ -14,6 +14,14 @@ const limitQuerySchema = v.optional(
 
 const cursorQuerySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(512)))
 
+const categoryQuerySchema = v.optional(
+  v.pipe(
+    v.string(),
+    v.maxLength(512),
+    v.regex(/^[a-z0-9-]+(,[a-z0-9-]+)*$/, 'category must be comma-separated taxonomy slugs')
+  )
+)
+
 export const idPathParamSchema = v.object({
   id: uuidSchema,
 })
@@ -33,6 +41,7 @@ export const offersQuerySchema = v.object({
   campaignId: v.optional(uuidSchema),
   productId: v.optional(uuidSchema),
   q: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  category: categoryQuerySchema,
   memberOnly: v.optional(v.picklist(['true', 'false'])),
   sort: v.optional(v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc', 'relevance'])),
   asOf: v.optional(strictDateSchema),
@@ -260,6 +269,14 @@ export const publicOffersResponseSchema = v.object({
     v.array(
       v.object({
         term: v.string(),
+        count: v.number(),
+      })
+    )
+  ),
+  categoryCounts: v.optional(
+    v.array(
+      v.object({
+        slug: v.string(),
         count: v.number(),
       })
     )
