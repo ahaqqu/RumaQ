@@ -89,7 +89,7 @@ describe('OfferTile compact card mode (#1105)', () => {
       'font-semibold'
     )
 
-    // The add pill stays a sibling of the product link (never nested), at 44×44.
+    // The quiet porcelain add pill stays a sibling of the product link (never nested), at 44×44.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
     expect(addButton).toHaveClass(
@@ -98,10 +98,11 @@ describe('OfferTile compact card mode (#1105)', () => {
       'min-h-[44px]',
       'min-w-[44px]',
       'shrink-0',
-      'a1-gold-cta',
-      'border-transparent',
+      'a1-card-add',
       'text-a1-espresso'
     )
+    expect(addButton).not.toHaveClass('a1-gold-cta')
+    expect(addButton).not.toHaveClass('border-transparent')
     expect(addButton).not.toHaveClass('absolute')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
     expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')

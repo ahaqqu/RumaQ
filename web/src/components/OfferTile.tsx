@@ -62,14 +62,14 @@ function mediaToneFor(offerId: string): 'a1-media-gold' | 'a1-media-berry' {
 }
 
 const ADD_BUTTON_CLASS =
-  'inline-flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[12px] border p-0 transition-colors'
+  'inline-flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[12px] border p-0'
 
 function addButtonClassName(inShopping: boolean): string {
   return cn(
     ADD_BUTTON_CLASS,
     inShopping
       ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
-      : 'a1-gold-cta border-transparent text-a1-espresso'
+      : 'a1-card-add text-a1-espresso'
   )
 }
 
@@ -167,8 +167,9 @@ function ConditionBadges({
  * gold/berry media gradient, gold discount pill top-left with the short
  * warm-neutral `ExpiryBadge` stacked directly beneath it in the media overlay
  * (no illustrative badge; no duplicate expiry in the body), icon-only 44px
- * gold add button (espresso `ShoppingBasket`; berry selected state with white
- * `Check` when in shopping), berry 22px price with small `.rp` prefix and ink body
+ * quiet porcelain add button (`.a1-card-add`, espresso `ShoppingBasket`; berry
+ * selected state with white `Check` when in shopping; owner refinement
+ * 2026-12-27), berry 22px price with small `.rp` prefix and ink body
  * text. Combined Brand + Product title (clamped to two lines, size/format on
  * its own line), approved reference struck through, and the store footer
  * (retailer short name + Termurah, hidden while one store is enabled). Shared

@@ -183,9 +183,10 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    // The add-to-Belanja control is an icon-only 44×44 gold action button:
-    // espresso ShoppingBasket on gold, accessible name matching the product
-    // page (#1003), and no visible label text.
+    // The add-to-Belanja control is a quiet icon-only 44×44 porcelain secondary
+    // button: espresso ShoppingBasket on `.a1-card-add` (owner refinement
+    // 2026-12-27), accessible name matching the product page (#1003), and no
+    // visible label text.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
     expect(addButton).toHaveClass(
@@ -194,10 +195,11 @@ describe('shared UI primitives', () => {
       'min-h-[44px]',
       'min-w-[44px]',
       'shrink-0',
-      'a1-gold-cta',
-      'border-transparent',
+      'a1-card-add',
       'text-a1-espresso'
     )
+    expect(addButton).not.toHaveClass('a1-gold-cta')
+    expect(addButton).not.toHaveClass('border-transparent')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
     expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toHaveClass('text-gold')

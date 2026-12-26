@@ -1420,7 +1420,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const watchIcon = watchHeading.previousElementSibling as SVGElement
     expect(watchIcon.tagName.toLowerCase()).toBe('svg')
     expect(watchIcon).toHaveAttribute('aria-hidden', 'true')
-    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-gold')
+    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-white')
     const watchSection = watchHeading.closest('section') as HTMLElement
     await waitFor(() => {
       expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
@@ -3276,7 +3276,7 @@ describe('compact Home hero (#996)', () => {
     expect(within(hero).queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
-  it('marks each Home section heading with a larger decorative gold icon directly beside the title without a chip box (#1161)', async () => {
+  it('marks each Home section heading with a larger decorative white icon directly beside the title without a chip box (#1161)', async () => {
     await renderCatalogRoute('/?fixture=partial-total')
 
     for (const [title, iconClass] of [
@@ -3288,7 +3288,7 @@ describe('compact Home hero (#996)', () => {
       const icon = heading.previousElementSibling as SVGElement
       expect(icon.tagName.toLowerCase()).toBe('svg')
       expect(icon).toHaveAttribute('aria-hidden', 'true')
-      expect(icon).toHaveClass(iconClass, 'h-5', 'w-5', 'text-gold')
+      expect(icon).toHaveClass(iconClass, 'h-5', 'w-5', 'text-white')
       expect(icon.textContent).toBe('')
       // No bordered chip wrapper: the icon is a direct sibling of the h2 in the
       // heading row, with no chip border/background box.
@@ -3545,7 +3545,7 @@ describe('compact Home hero (#996)', () => {
     const watchIcon = watchHeading.previousElementSibling as SVGElement
     expect(watchIcon.tagName.toLowerCase()).toBe('svg')
     expect(watchIcon).toHaveAttribute('aria-hidden', 'true')
-    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-gold')
+    expect(watchIcon).toHaveClass('lucide-heart', 'h-5', 'w-5', 'text-white')
     expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
 
     cleanup()
@@ -3866,11 +3866,11 @@ describe('search relevance UI (#999)', () => {
     })
     expect(heading).toBeInTheDocument()
     // A1 wave 2 (#1162): the fallback section heading is cream with a 20px
-    // decorative gold Tag icon directly beside it (no bordered chip box).
+    // decorative white Tag icon directly beside it (no bordered chip box).
     expect(heading).toHaveClass('text-a1-cream')
     const fallbackIcon = heading.parentElement?.querySelector('svg.lucide-tag')
     expect(fallbackIcon).not.toBeNull()
-    expect(fallbackIcon).toHaveClass('h-5', 'w-5', 'text-gold')
+    expect(fallbackIcon).toHaveClass('h-5', 'w-5', 'text-white')
     expect(fallbackIcon).toHaveAttribute('aria-hidden', 'true')
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
     expect(screen.queryByText('Coba:')).not.toBeInTheDocument()

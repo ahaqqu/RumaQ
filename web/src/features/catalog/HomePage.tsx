@@ -129,9 +129,9 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-2.5 flex min-h-[44px] items-center gap-2">
-      {/* A1 gold section icon: decorative, larger directly beside the title
+      {/* A1 white section icon: decorative, larger directly beside the title
           with no bordered chip box; the heading keeps the accessible name. */}
-      <Icon className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
+      <Icon className="h-5 w-5 shrink-0 text-white" aria-hidden="true" />
       <h2
         id={id}
         className="mr-auto min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"

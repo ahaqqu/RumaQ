@@ -201,7 +201,8 @@ body {
   }
 
   /* Shared A1 button color contract (owner decision 2026-12-27):
-     gold = action, berry = selected/active, secondary = outlined dark/neutral.
+     gold = action, berry = selected/active, secondary = outlined dark/neutral,
+     quiet card add = neutral porcelain secondary icon control.
      Call sites carry layout/size utilities only. */
   .a1-gold-cta {
     background-color: var(--gold);
@@ -262,6 +263,43 @@ body {
   }
 
   .a1-secondary-cta:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Quiet product-card add control (owner refinement 2026-12-27): the default
+     OfferTile add is a neutral porcelain secondary icon button so product
+     name, berry price and discount stay the focus. Gold stays for primary
+     CTAs; selected/in-shopping cards use `.a1-berry-cta` with white content. */
+  .a1-card-add {
+    background-color: rgba(255, 252, 247, 0.94);
+    border: 1px solid rgba(141, 127, 115, 0.55);
+    color: var(--a1-espresso);
+    box-shadow: 0 2px 8px rgba(33, 28, 25, 0.16);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .a1-card-add:hover:not(:disabled) {
+    border-color: var(--gold);
+    background-color: var(--a1-cream);
+    box-shadow: 0 3px 10px rgba(33, 28, 25, 0.2);
+  }
+
+  .a1-card-add:active:not(:disabled) {
+    background-color: var(--a1-cream-2);
+    transform: translateY(1px);
+  }
+
+  .a1-card-add:focus-visible {
+    outline: 2.5px solid var(--berry);
+    outline-offset: 2px;
+  }
+
+  .a1-card-add:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -568,11 +606,13 @@ body {
 
   .a1-gold-cta,
   .a1-secondary-cta,
+  .a1-card-add,
   .a1-berry-cta {
     transition: none;
   }
 
-  .a1-gold-cta:active:not(:disabled) {
+  .a1-gold-cta:active:not(:disabled),
+  .a1-card-add:active:not(:disabled) {
     transform: none;
   }
 

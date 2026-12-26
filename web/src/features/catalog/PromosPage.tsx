@@ -458,10 +458,10 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
             />
             {fallback && fallback.items.length > 0 ? (
               <section aria-labelledby="promos-fallback-heading" className="space-y-3">
-                {/* A1 section heading: 20px gold icon directly beside the cream
+                {/* A1 section heading: 20px white icon directly beside the cream
                     Fraunces title, no bordered chip box (wave 1 pattern). */}
                 <div className="flex items-center gap-2">
-                  <Tag className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
+                  <Tag className="h-5 w-5 shrink-0 text-white" aria-hidden="true" />
                   <h2
                     id="promos-fallback-heading"
                     className="min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"

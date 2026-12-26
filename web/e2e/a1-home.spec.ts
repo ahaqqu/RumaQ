@@ -426,6 +426,8 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           const overlay = pill?.parentElement ?? expiry?.parentElement ?? null
           const media = overlay?.parentElement ?? null
           const coverImg = tileEl?.querySelector('img') ?? null
+          const sectionHeading = document.getElementById('home-newly-approved-heading')
+          const sectionIcon = sectionHeading?.previousElementSibling ?? null
           return {
             tile: toRect(tileEl),
             media: toRect(media),
@@ -439,6 +441,11 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
               tileEl?.querySelectorAll('[data-testid="illustrative-photo-badge"]').length ?? -1,
             addButtonText: (button?.textContent ?? '').trim(),
             addButtonIconClass: button?.querySelector('svg')?.getAttribute('class') ?? null,
+            addButtonClassName: button?.getAttribute('class') ?? null,
+            addButtonBg: button ? window.getComputedStyle(button).backgroundColor : null,
+            addButtonColor: button ? window.getComputedStyle(button).color : null,
+            addButtonBorderColor: button ? window.getComputedStyle(button).borderTopColor : null,
+            sectionIconClass: sectionIcon?.getAttribute('class') ?? null,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           }
@@ -465,13 +472,21 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.illustrativeCount).toBe(0)
         expect(geometry.coverImg).not.toBeNull()
 
-        // Icon-only 44×44 add button: 20px ShoppingBasket icon, no visible label.
+        // Quiet porcelain icon-only 44×44 add button (owner refinement
+        // 2026-12-27): `.a1-card-add` espresso ShoppingBasket, not gold.
         expect(geometry.addButtonText).toBe('')
         expect(geometry.addButtonIconClass).toContain('lucide-shopping-basket')
         expect(geometry.addButtonIconClass).toContain('h-5')
         expect(geometry.addButtonIconClass).toContain('w-5')
+        expect(geometry.addButtonClassName).toContain('a1-card-add')
+        expect(geometry.addButtonClassName).not.toContain('a1-gold-cta')
+        expect(geometry.addButtonBg).toBe('rgba(255, 252, 247, 0.94)')
+        expect(geometry.addButtonColor).toBe('rgb(33, 28, 25)')
+        expect(geometry.addButtonBorderColor).toBe('rgba(141, 127, 115, 0.55)')
         expect(geometry.addButton.width).toBeGreaterThanOrEqual(43.5)
         expect(geometry.addButton.height).toBeGreaterThanOrEqual(43.5)
+        expect(geometry.sectionIconClass).toContain('text-white')
+        expect(geometry.sectionIconClass).not.toContain('text-gold')
 
         // Discount pill top-left with the expiry stacked directly beneath it
         // in the same top-left media overlay; add button stays top-right.
