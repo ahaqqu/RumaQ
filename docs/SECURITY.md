@@ -8,6 +8,7 @@ How RumaQ protects household data and credentials. The full system design lives 
 - All household data is scoped by `household_id`; cross-household access returns `404`, not `403` (no resource existence leak).
 - Secrets live only in Worker secrets / `backend/.dev.vars` (gitignored). Never commit them, never read or display `.env` files.
 - The AI provider is always proxied through the Worker; user AI keys never reach the browser.
+- The v2 client build (`web/`) ships no source maps, and the v2 public `/assets/*` route serves only content-hashed filenames with allowlisted extensions (JS, CSS, fonts, images); `.map` and unknown files answer `404` with `no-store` even if present on disk (#1147). The frozen legacy v1 build (`frontend/`, `rumaq-v1.ahaqqu.com`) is out of scope and unchanged.
 
 ## Session & cookies
 

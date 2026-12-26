@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
 import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
+import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -251,37 +252,6 @@ function buildDehydratedQueryState(
       },
     })),
   }
-}
-
-export function resolveSafeSubpath(baseDir: string, rawRelativePath: string): string | null {
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(rawRelativePath)
-  } catch {
-    return null
-  }
-  if (decoded.includes('\0') || decoded.includes('\\')) {
-    return null
-  }
-  const stripped = decoded.replace(/^\/+/, '')
-  if (stripped === '' || stripped.split('/').some((seg) => seg === '..' || seg === '.')) {
-    return null
-  }
-  const baseResolved = resolve(baseDir)
-  const target = resolve(baseResolved, stripped)
-  if (!target.startsWith(baseResolved + sep)) {
-    return null
-  }
-  return target
-}
-
-function serveStaticFile(c: Context, filePath: string, headers: Record<string, string>): Response {
-  const file = Bun.file(filePath)
-  const responseHeaders = new Headers(headers)
-  if (!responseHeaders.has('content-type') && file.type) {
-    responseHeaders.set('content-type', file.type)
-  }
-  return new Response(file, { status: 200, headers: responseHeaders })
 }
 
 function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok: false } {
@@ -538,8 +508,8 @@ export function webRoutes({
     const prefix = '/assets/'
     const rawPath = c.req.path
     const rel = rawPath.startsWith(prefix) ? rawPath.slice(prefix.length) : ''
-    const resolved = resolveSafeSubpath(assetsDir, rel)
-    if (!resolved || !existsSync(resolved) || !statSync(resolved).isFile()) {
+    const resolved = resolvePublicAsset(assetsDir, rel)
+    if (!resolved) {
       return c.text('Not Found', 404, { 'cache-control': 'no-store' })
     }
     return serveStaticFile(c, resolved, {

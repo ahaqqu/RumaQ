@@ -9,6 +9,7 @@ import {
   prerenderHead,
   prerenderRelativePath,
 } from '../src/lib/prerender'
+import { assertNoSourceMaps } from '../src/lib/sourcemap-guard'
 import type { SsrRenderInput, SsrRenderOutput, ViteManifest } from '../src/lib/ssr-state'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
@@ -26,6 +27,10 @@ async function main(): Promise<void> {
       throw new Error(`Missing build artifact: ${required}`)
     }
   }
+
+  // Production serves dist/client/assets at /assets/*; a .map there exposes
+  // sourcesContent (full client source) to anyone who requests it (#1147).
+  assertNoSourceMaps(join(WEB_ROOT, 'dist'))
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ViteManifest
   const ssrMod = (await import(pathToFileURL(ssrEntryPath).href)) as {
