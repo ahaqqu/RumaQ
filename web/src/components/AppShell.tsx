@@ -122,11 +122,8 @@ export function AppShell({ children }: AppShellProps) {
             >
               <BrandLogo size={36} />
               <span className="min-w-0">
-                <span className="block font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+                <span className="block truncate font-display text-[23px] font-bold leading-none tracking-tight text-ink">
                   {t('common.appName')}
-                </span>
-                <span className="mt-0.5 block truncate text-xs font-bold text-berry">
-                  {t('common.tagline')}
                 </span>
               </span>
             </Link>
@@ -148,10 +145,11 @@ export function AppShell({ children }: AppShellProps) {
               ? 'px-4 pb-10 pt-4 sm:px-6 lg:px-8'
               : cn(
                   // Clears the 65px labelled bar (64px + 1px border) with the
-                  // safe-area inset carried through. Home starts 24px below
-                  // the search bar (#1042); every other tab starts at 16px.
+                  // safe-area inset carried through. Home starts 12px below
+                  // the search bar (#1090, was 24px in #1042); every other
+                  // tab starts at 16px.
                   'px-4 pb-[calc(72px+env(safe-area-inset-bottom))]',
-                  isHomeTab ? 'pt-6' : 'pt-4'
+                  isHomeTab ? 'pt-3' : 'pt-4'
                 )
           )}
         >

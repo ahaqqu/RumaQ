@@ -695,6 +695,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
+    // Brand-only header: logo + wordmark, no tagline (#1090).
+    const productHeader = document.querySelector('main#main-content header') as HTMLElement
+    expect(productHeader.textContent?.trim()).toBe('RumaQ')
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
@@ -2165,6 +2168,33 @@ describe('compact Home hero (#996)', () => {
     expect(
       await within(hero).findByText('Berlaku s.d. 4 Des · Diperiksa 1 Des, 09.15 WIB')
     ).toBeInTheDocument()
+  })
+
+  it('renders the decorative Qila mascot inside the p-4 hero without exposing it to AT (#1090)', async () => {
+    await renderCatalogRoute('/?fixture=one')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+    ).toBeInTheDocument()
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    // Normal card padding, same as the Promo slab and the other cards (#1090).
+    expect(hero).toHaveClass('p-4')
+
+    const mascot = within(hero).getByTestId('home-hero-mascot')
+    expect(mascot).toHaveAttribute('aria-hidden', 'true')
+    expect(mascot).toHaveClass('pointer-events-none')
+    expect(mascot).toHaveTextContent('')
+    // Decorative only: the SVG adds no image/role to the accessibility tree.
+    expect(within(hero).queryByRole('img')).not.toBeInTheDocument()
+    const svg = mascot.querySelector('svg')
+    expect(svg).toHaveAttribute('aria-hidden', 'true')
+    expect(svg).toHaveAttribute('width', '48')
+    expect(svg).toHaveAttribute('height', '48')
+
+    // The top row reserves the mascot's corner so no chip or CTA sits under it.
+    const topRow = hero.querySelector('div.pr-14')
+    expect(topRow).not.toBeNull()
+    expect(topRow?.contains(mascot)).toBe(false)
   })
 
   it('shows the compact chosen date and one clear control that returns to / without date (C4)', async () => {

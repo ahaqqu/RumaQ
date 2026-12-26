@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
+import { QilaDecoration } from '../../components/QilaDecoration'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import { useAppShell } from '../../components/AppShellContext'
 import type { AppLocale } from '../../i18n'
@@ -211,20 +212,32 @@ export function HomePage({ search = {} }: HomePageProps) {
     <div className="space-y-4">
       {/* Espresso summary hero (#996): five lines in one compact card so the
           first deals land on the first screen. Line 1 (date) and line 5 (the
-          one contextual action) share the top row. */}
+          one contextual action) share the top row. Normal card padding (p-4,
+          #1090). */}
       <section
         aria-labelledby="home-hero-heading"
-        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] px-2 py-[7px] text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
+        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
       >
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
         />
+        {/* Decorative Qila mascot (#1090): its 48px box stays inside the
+            top-row band, and that row reserves matching right padding
+            (48px + 8px gap) so the date chip and contextual CTA never sit
+            under it while lines 2-4 keep their full width. */}
+        <div
+          data-testid="home-hero-mascot"
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4 top-4 z-10 select-none"
+        >
+          <QilaDecoration size={48} className="h-12 w-12" />
+        </div>
         <div className="relative z-10">
           {/* One line for both labels at 360px (#1032 A2); when even the
               compact pair cannot fit (320px), the CTA drops under the chip
               instead of squeezing either label onto two lines. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-14">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
               <button
                 type="button"

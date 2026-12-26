@@ -26,7 +26,7 @@ RumaQ is **not an online store** (no checkout, no cart payment). RumaQ reads off
 
 ## 2. Brand Identity & Logo Rules
 
-- **Wordmark**: `RumaQ` in **Fraunces** (Bold `700`, tight tracking `-0.6px`), paired with tagline **`Anti boncos in this economy`** (Plus Jakarta Sans `700`, `--berry`).
+- **Wordmark**: `RumaQ` in **Fraunces** (Bold `700`, tight tracking `-0.6px`). The app lockup is the logo mark + wordmark only — no tagline under it (owner decision 2026-12-26, #1090).
 - **Logo Mark**: Unified **House + Letter Q / Magnifying Glass** continuous rounded stroke in Berry-Magenta gradient (`#D4145A → #A80A47`) enclosing an optically centered **4-point Golden Sparkle** (`#FBB924 → #EE960B`).
 - **Transparency Rule (CRITICAL)**:
   - In-app and web header logos MUST use a **transparent background** ([`logo-rumaq-v3.svg`](../frontend/public/prototypes/v3/logo-rumaq-v3.svg)) so the mark floats cleanly on `#FAF6F0`, `#FFFFFF`, or dark surfaces without a mismatched square box.
@@ -95,7 +95,7 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 
 ### 4.1 Top App Bar (Home)
 
-- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark + tagline. The tagline sits at the 12px text floor. The header is the brand lockup only — no tiles, no actions.
+- **Left**: Transparent `RumaQ` SVG mark (`36px`) + `RumaQ` wordmark, no tagline (owner decision 2026-12-26, #1090; the product-detail header uses the same lockup). The header is the brand lockup only — no tiles, no actions.
 - **Right**: nothing that duplicates a bottom-nav destination. Profil is a tab and Favorit lives inside the Belanja tab (§4.2), so neither gets a header shortcut. Bell is reserved for future account-only alerts (v2 Phase 8+) and must not open a guest storage notice.
 
 ### 4.2 Primary Navigation (5 Labelled Destinations)
@@ -122,15 +122,17 @@ Warm porcelain surfaces with deep espresso contrast anchors. **Berry-Magenta** a
 ### 4.3 Home Screen Vertical Order
 
 1. **Top Bar** (brand only, §4.1)
-2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`). 24px between it and row 3 (#1042; the same 24px gap separates the search bar from the `/promos` filter slab).
-3. **Compact Summary** (`--dark`, one card, ≤130px at 390px, no CTA row duplicating tabs). Five lines in order: (1) the date chip — opens the single-date picker, with an inline × that clears the date — sharing one 44px row with (5) the at most one contextual CTA (`Belanja (2)`, only when the list has unchecked items); (2) the verified count as the page's `h1`, the full phrase (`311 promo terverifikasi`), never the bare number; (3) the scope line — region name when the API provides one, else the retailer short name alone; (4) validity + last check (`Berlaku s.d. 30 Des · Diperiksa 25 Des, 05.29 WIB`), dropping the validity part when `scope.validUntil` is null and reading `Belum ada pemeriksaan selesai` / `No completed check yet` when no check exists. No aggregate savings figure, no static `Lihat semua` pills.
+2. **Dark Espresso Search Bar** (`Cari merek atau nama produk…`). 12px between it and row 3 (#1090, was 24px in #1042; the same 12px gap separates the search bar from the `/promos` filter slab).
+3. **Compact Summary** (`--dark`, one card, normal `p-4` padding, ≤150px in the default state at 390px — 146px measured at 360/390/1440, 163px at 320 where the validity line wraps; 194px at 360/390 and 211px at 320 when the top row wraps — no CTA row duplicating tabs). Five lines in order: (1) the date chip — opens the single-date picker, with an inline × that clears the date — sharing the top row with (5) the at most one contextual CTA (`Belanja (2)`, only when the list has unchecked items) where width allows; the CTA wraps onto a second row instead of truncating when the chip and CTA cannot fit together — at 320px in every CTA state, at 360px with a selected date + CTA in both locales, and at 390px with a selected date + CTA in English; (2) the verified count as the page's `h1`, the full phrase (`311 promo terverifikasi`), never the bare number; (3) the scope line — region name when the API provides one, else the retailer short name alone; (4) validity + last check (`Berlaku s.d. 30 Des · Diperiksa 25 Des, 05.29 WIB`), dropping the validity part when `scope.validUntil` is null and reading `Belum ada pemeriksaan selesai` / `No completed check yet` when no check exists. No aggregate savings figure, no static `Lihat semua` pills. A decorative 48px Qila mascot sits in the top-right corner (§8.1): only the top row carries matching right padding (`pr-14`, 56px), keeping the date chip and contextual CTA clear of it; summary lines 2–4 keep full width and clear the mascot because they start at or below its bottom edge (`h1` top 64px = mascot bottom 64px).
 4. **`Diskon terbesar`** — horizontal row sorted by discount percentage (owner decision D2, 2026-12-24). Only offers with a discount of at least 1% after rounding, same card anatomy, no rank badge, no static `Top N` label. Never call it popular/terpopuler unless a real popularity signal exists. The row is composed on the server from every current offer in scope, not from the other Home sections; it is shorter than eight when fewer offers qualify and is never padded.
 5. **`Baru diverifikasi`** — newly approved offers, excluding any offer already shown in row 4 (no offer appears twice on Home). When a date filter is active, its `Lihat semua` link carries the date.
 6. **`Brosur aktif`** — the shared full-width campaign card, single column (same card as `/campaigns`; single column there too when only one brochure is active). The per-campaign expiry badge stays: it is validity truth.
 
-> Fold targets: first product card top ≤325px at 390×844 (owner relaxed the 300px line for the 24px search→hero gap, #1042); first price fully visible above the fixed nav at 375×667. If the page lands taller, cut hero padding first, then the gap to the first section — never the label row.
+> Fold targets: first product card top ≤330px at 390×844 — default state measured 328.5px at 360/390/1440 (345.5px at 320; when the top row wraps the hero is 194px at 360/390 and 211px at 320, putting the first card top at ≈376.5px and ≈393.5px respectively, past this target). The ≤330 allowance is a measured allowance, not a separate owner-approved relaxation: it is the direct result of #1090's owner-requested 12px search→hero gap and normal `p-4` hero padding (hero 128px → 146px, gap 24px → 12px, net ≈ +6px vs main), so the old ≤325px target (#1042, relaxed from ≤300px) no longer holds. First price fully visible above the fixed nav at 375×667. If the page lands taller, cut hero padding first, then the gap to the first section — never the label row.
 
 > Category chips are optional (v2 §9.2) and belong on `/promos` once enough offers carry a category.
+
+> **Known geometry / evidence limits**: committed unit tests assert layout classes (`p-4` hero, `pr-14` top row, `pt-3` Home gap, `mt-3`/`mb-3` Promo slab, 48px `aria-hidden` mascot), not computed geometry. The gap, overlap and wrap measurements cited in §4.3 are manual Playwright evidence at 320/360/390/1440 (id/en), not committed assertions.
 
 ### 4.4 Unified Mental Model (Never Break)
 
@@ -228,7 +230,6 @@ No text on the product page is below 12px.
 
 | Avoid (Cringe / Inaccurate / Verbose / Brittle) | Use Instead                                                       |
 | ----------------------------------------------- | ----------------------------------------------------------------- |
-| `"Belanja hemat, keluarga senang"`              | `"Anti boncos in this economy"`                                   |
 | `"Selamat pagi 👋 Rangkuman promo hari ini..."` | _(Omit greeting; show data directly)_                             |
 | `"5 kebutuhan dapur"`                           | `"5 promo pilihan"` / `"barang harian"`                           |
 | `"Pilihan pantauan"`                            | `"Promo untukmu"`                                                 |
@@ -253,7 +254,8 @@ No text on the product page is below 12px.
 - **Eyes & Curved Beak**: Crisp **Espresso (`#211C19`)** expressive eyes and curved cockatoo beak.
 - **Signature Monocle**: **Berry-Magenta (`#C20E56`)** round monocle over the right eye with a diagonal **Q-handle** & delicate chain echoing the RumaQ House-Q logo.
 - **Placement**:
-  - Decorative (`aria-hidden`) on empty states and the sign-in entry, with no AI/chat claims (phase 3 addendum T2).
+  - Decorative (`aria-hidden`) on empty states, the sign-in entry, and the Home summary hero (owner decision 2026-12-26, #1090), with no AI/chat claims (phase 3 addendum T2).
+  - In the Home hero it sits in the top-right corner at `48px`; only the top row carries matching right padding (`pr-14`), keeping the date chip and contextual CTA clear of it, while summary lines 2–4 keep full width and start at or below its bottom edge (`h1` top 64px = mascot bottom 64px).
   - _Not_ in the bottom nav, and not as a chat launcher, until an assistant ships.
 
 ### 8.2 Reactive Animation State Machine
