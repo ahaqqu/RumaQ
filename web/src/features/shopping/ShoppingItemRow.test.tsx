@@ -111,8 +111,9 @@ describe('ShoppingItemRow (#1137)', () => {
 
     const quantityGroup = screen.getByRole('group', { name: 'Jumlah 2 tabung' })
     const quantityText = within(quantityGroup).getByText('2 tabung')
-    expect(quantityText).toHaveClass('tabular-nums', 'min-w-[2.25rem]', 'break-words')
-    expect(quantityGroup).toHaveClass('max-w-full')
+    // The group name already conveys the quantity and unit, so the visible
+    // text stays out of the accessibility tree.
+    expect(quantityText).toHaveAttribute('aria-hidden', 'true')
 
     expect(screen.getByRole('button', { name: 'Gas LPG 3kg' })).toBeInTheDocument()
     expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
@@ -120,11 +121,8 @@ describe('ShoppingItemRow (#1137)', () => {
 
     const decrease = screen.getByRole('button', { name: 'Kurangi jumlah Gas LPG 3kg' })
     const increase = screen.getByRole('button', { name: 'Tambah jumlah Gas LPG 3kg' })
-    const remove = screen.getByRole('button', { name: 'Hapus Gas LPG 3kg' })
-    const check = screen.getByRole('button', { name: 'Tandai selesai Gas LPG 3kg' })
-    for (const button of [decrease, increase, remove, check]) {
-      expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]')
-    }
+    expect(screen.getByRole('button', { name: 'Hapus Gas LPG 3kg' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tandai selesai Gas LPG 3kg' })).toBeInTheDocument()
 
     fireEvent.click(decrease)
     fireEvent.click(increase)

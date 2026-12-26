@@ -166,6 +166,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Garam Dapur' }))
     const nameField = screen.getByLabelText('Nama barang') as HTMLInputElement
     expect(nameField.value).toBe('Garam Dapur')
+    expect(screen.getByLabelText('Satuan (opsional)')).toHaveAttribute('maxlength', '40')
     fireEvent.change(nameField, { target: { value: 'Garam Meja' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
 

@@ -178,6 +178,7 @@ export function ShoppingModals({
                 id="edit-custom-unit"
                 type="text"
                 value={editUnit}
+                maxLength={40}
                 onChange={(e) => setEditUnit(e.target.value)}
                 placeholder="pcs / kg"
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
