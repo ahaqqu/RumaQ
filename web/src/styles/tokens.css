@@ -116,6 +116,9 @@
 
   --a1-espresso: #211c19;
   --a1-espresso-2: #332b26;
+  /* Semantic inline feedback on the dark A1 canvas (AA on #1A1513/#2B2421). */
+  --a1-danger: #ffb4ab;
+  --a1-success: #7ee2b8;
   --a1-qila-disc: #fff7f1;
   --a1-qila-head: #ffffff;
 

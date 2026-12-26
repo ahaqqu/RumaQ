@@ -17,6 +17,23 @@ export interface AppShellProps {
 }
 
 /**
+ * A1 “Roast & Ember” route scope (#1161, extended in #1164): every public route
+ * renders on the espresso outer stage + canvas except `/admin*` (always light)
+ * and the Promos/Campaign/Product surfaces that waves 2-3 still restyle.
+ */
+export function isA1Route(pathname: string): boolean {
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return false
+  }
+  for (const pendingPrefix of ['/promos', '/campaigns', '/products']) {
+    if (pathname === pendingPrefix || pathname.startsWith(`${pendingPrefix}/`)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
  * Keeps the shell's unchecked shopping badge synchronized with the signed-in user's
  * default account list across routes without firing /account/* requests for guests.
  */
@@ -69,6 +86,7 @@ export function AppShell({ children }: AppShellProps) {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
+  const isA1Active = isA1Route(pathname)
   // Chrome budget: the brand lockup and search field belong to the home tab.
   // Every other tab starts at content, and the five labelled tabs (with Profil
   // among them) cover the rest.
@@ -86,10 +104,11 @@ export function AppShell({ children }: AppShellProps) {
     <div
       className={cn(
         'min-h-dvh',
-        // A1 “Roast & Ember” (#1161): the Home tab owns the espresso outer
-        // stage + canvas. Still-light pages (waves 2-4) and /admin* keep the
-        // warm porcelain root so their dark ink stays readable until restyled.
-        isHomeTab ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
+        // A1 “Roast & Ember” (#1161, #1164): public routes own the espresso
+        // outer stage + canvas. `/admin*` and the Promos/Campaigns/Product
+        // surfaces still waiting on waves 2-3 keep the warm porcelain root so
+        // their dark ink stays readable.
+        isA1Active ? 'a1-page-outer text-a1-cream' : 'bg-bg text-ink'
       )}
       // 65px = the 64px labelled tab cell + its 1px top border (#997). Surfaces that
       // dock above the bar (product-detail sticky add bar, #1003) read this variable.
@@ -103,7 +122,7 @@ export function AppShell({ children }: AppShellProps) {
         className={cn(
           'mx-auto flex min-h-dvh w-full flex-col',
           isAdminRoute ? 'max-w-[1440px]' : 'max-w-[520px]',
-          isHomeTab && 'a1-canvas'
+          isA1Active && 'a1-canvas'
         )}
       >
         {isAdminRoute ? (

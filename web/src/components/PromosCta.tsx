@@ -26,8 +26,8 @@ export function PromosCta({ search, variant = 'button', className }: PromosCtaPr
       className={cn(
         'inline-flex min-h-[44px] min-w-[44px] items-center',
         variant === 'inline'
-          ? 'gap-1.5 text-xs font-extrabold text-berry hover:underline'
-          : 'mt-5 gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep',
+          ? 'gap-1.5 text-xs font-extrabold text-berry-deep hover:underline'
+          : 'a1-berry-cta mt-5 gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white transition-colors hover:bg-berry-deep',
         className
       )}
     >

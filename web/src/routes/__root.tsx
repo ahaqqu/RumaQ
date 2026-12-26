@@ -41,12 +41,12 @@ function RootLayout() {
 function RootNotFound() {
   const { t } = useTranslation()
   return (
-    <section className="rounded-2xl border border-line-2 bg-surface p-6">
+    <section className="a1-panel rounded-2xl p-6 text-ink">
       <h1 className="font-display text-xl font-bold text-ink">{t('common.notFoundTitle')}</h1>
       <p className="mt-2 text-sm text-ink-2">{t('common.notFoundBody')}</p>
       <Link
         to="/"
-        className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+        className="a1-berry-cta mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
       >
         {t('common.backHome')}
       </Link>

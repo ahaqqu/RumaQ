@@ -15,6 +15,11 @@ export interface InputBarProps {
   /** Visible label above the bar when `showLabel`; always the field's accessible name. */
   label: string
   showLabel?: boolean
+  /**
+   * Label surface: `a1` (default) sits on the dark A1 canvas; `light` sits on
+   * porcelain `.a1-panel` surfaces such as the Shopping empty state (#1164).
+   */
+  tone?: 'a1' | 'light'
   placeholder: string
   icon: LucideIcon
   submitIcon: LucideIcon
@@ -43,6 +48,7 @@ export function InputBar({
   onSubmit,
   label,
   showLabel = false,
+  tone = 'a1',
   placeholder,
   icon: Icon,
   submitIcon: SubmitIcon,
@@ -62,7 +68,13 @@ export function InputBar({
   return (
     <form onSubmit={handleSubmit} className={cn('w-full', className)}>
       {showLabel ? (
-        <label htmlFor={id} className="mb-1.5 block text-xs font-bold text-ink-2">
+        <label
+          htmlFor={id}
+          className={cn(
+            'mb-1.5 block text-xs font-bold',
+            tone === 'light' ? 'text-ink-2' : 'text-a1-cream-2'
+          )}
+        >
           {label}
         </label>
       ) : null}

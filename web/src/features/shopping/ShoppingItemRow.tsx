@@ -59,7 +59,7 @@ export function ShoppingItemRow({
     <li
       className={cn(
         'flex flex-col gap-3 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between',
-        item.checked && 'rounded-xl bg-surface-2/70 px-3 opacity-80'
+        item.checked && 'rounded-xl bg-surface-2/80 px-3 opacity-80'
       )}
     >
       <div className="min-w-0 flex-1 space-y-1">
@@ -139,7 +139,7 @@ export function ShoppingItemRow({
                 </span>
               ) : null}
               {multiBuy && item.multiBuyQuantity ? (
-                <span className="rounded-full bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
+                <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
                   {t('truth.multiBuy', {
                     qty: item.multiBuyQuantity,
                     total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
@@ -160,16 +160,26 @@ export function ShoppingItemRow({
           )}
         </div>
 
-        {lineResult &&
-        lineResult.unpricedQuantity > 0 &&
-        item.status === 'current' &&
-        item.kind !== 'custom' ? (
-          <p className="text-xs font-semibold text-warn-ink">
-            {t('truth.quantityOverflow', {
-              over: lineResult.unpricedQuantity,
-              unit: item.unitLabel ?? 'pcs',
-            })}
-          </p>
+        {lineResult && item.status === 'current' && item.kind !== 'custom' ? (
+          <>
+            {lineResult.limitOverflowQuantity > 0 ? (
+              <p className="text-xs font-semibold text-warn-ink">
+                {t('truth.quantityOverflow', {
+                  over: lineResult.limitOverflowQuantity,
+                  unit: item.unitLabel ?? 'pcs',
+                })}
+              </p>
+            ) : null}
+            {lineResult.multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity ? (
+              <p className="text-xs font-semibold text-warn-ink">
+                {t('truth.multiBuyShortfall', {
+                  over: lineResult.multiBuyUnpricedQuantity,
+                  unit: item.unitLabel ?? 'pcs',
+                  qty: item.multiBuyQuantity,
+                })}
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         {item.note ? <p className="text-xs font-medium text-ink-2">{item.note}</p> : null}
@@ -179,7 +189,7 @@ export function ShoppingItemRow({
         <div
           role="group"
           aria-label={`${t('shopping.quantityLabel')} ${quantityWithUnit}`}
-          className="inline-flex max-w-full items-center rounded-xl border border-line-control bg-bg"
+          className="inline-flex max-w-full items-center rounded-xl border border-line-control bg-surface"
         >
           <button
             type="button"
@@ -210,7 +220,7 @@ export function ShoppingItemRow({
           type="button"
           onClick={() => onDeleteItem(item)}
           aria-label={`${t('common.delete')} ${item.name}`}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:bg-berry-soft hover:text-berry-deep"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 hover:border-berry/40 hover:bg-berry-soft hover:text-berry-deep"
         >
           <Trash2 className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -223,8 +233,8 @@ export function ShoppingItemRow({
           className={cn(
             'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-2 transition-colors',
             item.checked
-              ? 'border-emerald bg-emerald text-white'
-              : 'border-line-control bg-surface text-transparent hover:border-emerald'
+              ? 'border-emerald-ink bg-emerald-ink text-white'
+              : 'border-line-control bg-surface text-transparent hover:border-emerald-ink'
           )}
         >
           <Check className="h-5 w-5" aria-hidden="true" />

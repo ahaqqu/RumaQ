@@ -526,6 +526,209 @@ describe('truth-formatters', () => {
     expect(summary.overflowWarnings).toEqual([
       { itemId: '1', name: 'Sania 2L', overflowQuantity: 2, unitLabel: 'pcs' },
     ])
+    expect(summary.multiBuyWarnings).toEqual([
+      {
+        itemId: '2',
+        name: 'Indomie Bundle',
+        unpricedQuantity: 1,
+        unitLabel: 'pcs',
+        bundleQuantity: 2,
+      },
+    ])
+    expect(summary.lines.find((line) => line.itemId === '1')).toMatchObject({
+      lineSubtotalIdr: '69800',
+      pricedQuantity: 2,
+      unpricedQuantity: 2,
+      limitOverflowQuantity: 2,
+      multiBuyUnpricedQuantity: 0,
+    })
+    expect(summary.lines.find((line) => line.itemId === '2')).toMatchObject({
+      lineSubtotalIdr: '30000',
+      pricedQuantity: 2,
+      unpricedQuantity: 1,
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 1,
+    })
+    expect(summary.lines.find((line) => line.itemId === '4')).toMatchObject({
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 0,
+    })
+  })
+
+  it('separates multi-buy shortfall/remainder from quantity-limit overflow (#1167)', () => {
+    const bundleBase = {
+      name: 'Indomie Mi Instan Goreng Special 5×85 g',
+      kind: 'offer' as const,
+      unitLabel: 'pcs',
+      status: 'current' as const,
+      shelfAmount: '30000',
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: null,
+    }
+
+    // qty 1 of Beli 2: the whole line is outside the bundle, so nothing is priced.
+    const shortfall = computeShoppingSummary([{ ...bundleBase, id: 'shortfall', quantity: 1 }])
+    expect(shortfall.verifiedSubtotalIdr).toBeNull()
+    expect(shortfall.pricedItemCount).toBe(0)
+    expect(shortfall.unpricedCount).toBe(1)
+    expect(shortfall.overflowWarnings).toEqual([])
+    expect(shortfall.multiBuyWarnings).toEqual([
+      {
+        itemId: 'shortfall',
+        name: bundleBase.name,
+        unpricedQuantity: 1,
+        unitLabel: 'pcs',
+        bundleQuantity: 2,
+      },
+    ])
+    expect(shortfall.lines[0]).toEqual({
+      itemId: 'shortfall',
+      lineSubtotalIdr: null,
+      pricedQuantity: 0,
+      unpricedQuantity: 1,
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 1,
+      usedMemberPrice: false,
+    })
+
+    // qty 3 of Beli 2: one bundle is priced, the single remainder is unpriced.
+    const remainder = computeShoppingSummary([{ ...bundleBase, id: 'remainder', quantity: 3 }])
+    expect(remainder.verifiedSubtotalIdr).toBe('30000')
+    expect(remainder.pricedItemCount).toBe(1)
+    expect(remainder.unpricedCount).toBe(1)
+    expect(remainder.overflowWarnings).toEqual([])
+    expect(remainder.multiBuyWarnings).toEqual([
+      {
+        itemId: 'remainder',
+        name: bundleBase.name,
+        unpricedQuantity: 1,
+        unitLabel: 'pcs',
+        bundleQuantity: 2,
+      },
+    ])
+    expect(remainder.lines[0]).toMatchObject({
+      lineSubtotalIdr: '30000',
+      pricedQuantity: 2,
+      unpricedQuantity: 1,
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 1,
+    })
+
+    // Quantity cap alone: only overflowWarnings carries the reason.
+    const capOnly = computeShoppingSummary([
+      {
+        ...bundleBase,
+        id: 'cap-only',
+        quantity: 4,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: 2,
+      },
+    ])
+    expect(capOnly.verifiedSubtotalIdr).toBe('60000')
+    expect(capOnly.overflowWarnings).toEqual([
+      { itemId: 'cap-only', name: bundleBase.name, overflowQuantity: 2, unitLabel: 'pcs' },
+    ])
+    expect(capOnly.multiBuyWarnings).toEqual([])
+    expect(capOnly.lines[0]).toMatchObject({
+      pricedQuantity: 2,
+      unpricedQuantity: 2,
+      limitOverflowQuantity: 2,
+      multiBuyUnpricedQuantity: 0,
+    })
+
+    // Both rules at once: cap keeps 4 eligible, Beli 3 prices 3 and leaves 1 remainder.
+    const both = computeShoppingSummary([
+      { ...bundleBase, id: 'both', quantity: 5, multiBuyQuantity: 3, quantityLimit: 4 },
+    ])
+    expect(both.verifiedSubtotalIdr).toBe('30000')
+    expect(both.pricedItemCount).toBe(1)
+    expect(both.unpricedCount).toBe(1)
+    expect(both.overflowWarnings).toEqual([
+      { itemId: 'both', name: bundleBase.name, overflowQuantity: 1, unitLabel: 'pcs' },
+    ])
+    expect(both.multiBuyWarnings).toEqual([
+      {
+        itemId: 'both',
+        name: bundleBase.name,
+        unpricedQuantity: 1,
+        unitLabel: 'pcs',
+        bundleQuantity: 3,
+      },
+    ])
+    expect(both.lines[0]).toMatchObject({
+      lineSubtotalIdr: '30000',
+      pricedQuantity: 3,
+      unpricedQuantity: 2,
+      limitOverflowQuantity: 1,
+      multiBuyUnpricedQuantity: 1,
+    })
+
+    // Cap plus shortfall: limit leaves 1 eligible, still below Beli 2.
+    const capShortfall = computeShoppingSummary([
+      { ...bundleBase, id: 'cap-shortfall', quantity: 2, quantityLimit: 1 },
+    ])
+    expect(capShortfall.verifiedSubtotalIdr).toBeNull()
+    expect(capShortfall.overflowWarnings).toEqual([
+      { itemId: 'cap-shortfall', name: bundleBase.name, overflowQuantity: 1, unitLabel: 'pcs' },
+    ])
+    expect(capShortfall.multiBuyWarnings).toEqual([
+      {
+        itemId: 'cap-shortfall',
+        name: bundleBase.name,
+        unpricedQuantity: 1,
+        unitLabel: 'pcs',
+        bundleQuantity: 2,
+      },
+    ])
+    expect(capShortfall.lines[0]).toMatchObject({
+      lineSubtotalIdr: null,
+      pricedQuantity: 0,
+      unpricedQuantity: 2,
+      limitOverflowQuantity: 1,
+      multiBuyUnpricedQuantity: 1,
+    })
+
+    // Per-unit bundle and unknown bundle semantics stay on the multi-buy reason.
+    const perUnitShortfall = computeShoppingSummary([
+      { ...bundleBase, id: 'per-unit', quantity: 1, multiBuyTotal: false },
+    ])
+    expect(perUnitShortfall.verifiedSubtotalIdr).toBeNull()
+    expect(perUnitShortfall.lines[0]).toMatchObject({
+      pricedQuantity: 0,
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 1,
+    })
+
+    const perUnitMet = computeShoppingSummary([
+      { ...bundleBase, id: 'per-unit-met', quantity: 2, multiBuyTotal: false },
+    ])
+    expect(perUnitMet.verifiedSubtotalIdr).toBe('60000')
+    expect(perUnitMet.unpricedCount).toBe(0)
+    expect(perUnitMet.multiBuyWarnings).toEqual([])
+
+    const unknownTotal = computeShoppingSummary([
+      { ...bundleBase, id: 'unknown-total', quantity: 2, multiBuyTotal: null },
+    ])
+    expect(unknownTotal.verifiedSubtotalIdr).toBeNull()
+    expect(unknownTotal.multiBuyWarnings).toEqual([
+      {
+        itemId: 'unknown-total',
+        name: bundleBase.name,
+        unpricedQuantity: 2,
+        unitLabel: 'pcs',
+        bundleQuantity: 2,
+      },
+    ])
+    expect(unknownTotal.lines[0]).toMatchObject({
+      pricedQuantity: 0,
+      unpricedQuantity: 2,
+      limitOverflowQuantity: 0,
+      multiBuyUnpricedQuantity: 2,
+    })
   })
 
   it('returns null subtotal when all shopping items lack verified current prices (never Rp0)', () => {

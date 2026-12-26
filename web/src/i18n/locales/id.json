@@ -130,6 +130,7 @@
     "multiBuyUnit": "({{unit}}/pcs)",
     "quantityLimit": "Maks. {{limit}} {{unit}}/transaksi",
     "quantityOverflow": "{{over}} {{unit}} melebihi batas promo — harga di luar promo tidak diketahui",
+    "multiBuyShortfall": "{{over}} {{unit}} di luar paket Beli {{qty}} — harga satuan tidak diketahui",
     "pwpBadge": "Tebus Murah (PWP)",
     "pwpMinSpend": "Min. belanja {{amount}}",
     "addToShopping": "Tambah ke Belanja",

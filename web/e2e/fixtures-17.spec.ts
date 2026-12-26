@@ -87,6 +87,49 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByText(/melebihi batas promo/i).first()).toBeVisible()
   })
 
+  test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({
+    page,
+  }) => {
+    for (const locale of ['id', 'en'] as const) {
+      await gotoWithLocale(page, '/shopping?fixture=multi-buy', locale)
+      const decrease = page.getByRole('button', {
+        name: locale === 'id' ? /Kurangi jumlah Indomie/i : /Decrease quantity Indomie/i,
+      })
+      const increase = page.getByRole('button', {
+        name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
+      })
+      const bundleCopy =
+        locale === 'id'
+          ? '1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
+          : '1 pcs outside the Buy 2 bundle — single-unit price unknown'
+      const limitCopy = locale === 'id' ? /melebihi batas promo/i : /over promo limit/i
+
+      // 1 of a Buy 2 bundle: shortfall copy in the row + summary, never "over promo limit".
+      await decrease.click()
+      await expect(page.getByText(bundleCopy).first()).toBeVisible()
+      await expect(page.getByText(bundleCopy)).toHaveCount(2)
+      await expect(page.getByText(limitCopy)).toHaveCount(0)
+
+      // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle copy.
+      await increase.click()
+      await increase.click()
+      await expect(page.getByText(bundleCopy).first()).toBeVisible()
+      await expect(page.getByText(bundleCopy)).toHaveCount(2)
+      await expect(page.getByText(limitCopy)).toHaveCount(0)
+
+      // Quantity-limit overflow keeps the limit copy only.
+      await gotoWithLocale(page, '/shopping?fixture=quantity-cap', locale)
+      const overflowCopy =
+        locale === 'id'
+          ? '2 pcs melebihi batas promo — harga di luar promo tidak diketahui'
+          : '2 pcs over promo limit — non-promo price unknown'
+      await expect(page.getByText(overflowCopy).first()).toBeVisible()
+      await expect(
+        page.getByText(locale === 'id' ? /di luar paket Beli/i : /outside the Buy/i)
+      ).toHaveCount(0)
+    }
+  })
+
   test('10. upcoming: shows upcoming banner on campaign detail', async ({ page }) => {
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_UPCOMING_ID}?fixture=upcoming`, 'id')
     await expect(page.getByText(/Kampanye ini akan berlaku mulai/i)).toBeVisible()

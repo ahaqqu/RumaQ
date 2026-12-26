@@ -21,7 +21,13 @@ const RESPONSIVE_ROUTES = [
   '/?fixture=partial-total',
   '/promos?fixture=partial-total',
   '/shopping?fixture=partial-total',
+  '/shopping?fixture=empty',
+  '/watchlist?fixture=partial-total',
   '/profile?fixture=partial-total',
+  '/household',
+  '/privacy',
+  '/credits',
+  '/no-such-route',
   '/admin/review?fixture=missing-cost',
 ]
 

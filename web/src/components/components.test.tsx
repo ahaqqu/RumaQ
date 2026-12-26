@@ -22,7 +22,7 @@ import { createWebQueryClient } from '../lib/public-queries'
 import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
-import { AppShell } from './AppShell'
+import { AppShell, isA1Route } from './AppShell'
 import { AppShellProvider, readExplicitUrlLocale, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
@@ -579,6 +579,64 @@ describe('shared UI primitives', () => {
     renderWithRouter('/profile')
     const profilTab = await screen.findByRole('link', { name: 'Profil' })
     expect(profilTab).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('A1 route scope covers wave-4 public routes while admin and pending waves 2-3 stay light (#1164)', () => {
+    for (const path of [
+      '/',
+      '/shopping',
+      '/watchlist',
+      '/profile',
+      '/household',
+      '/household/pantry',
+      '/privacy',
+      '/credits',
+      '/no-such-route',
+    ]) {
+      expect(isA1Route(path), `${path} should be A1`).toBe(true)
+    }
+    for (const path of [
+      '/admin',
+      '/admin/review',
+      '/promos',
+      '/promos/',
+      '/campaigns',
+      '/campaigns/01930000',
+      '/products',
+      '/products/01930000',
+    ]) {
+      expect(isA1Route(path), `${path} should stay light`).toBe(false)
+    }
+  })
+
+  it('AppShell applies the A1 outer stage and canvas to wave-4 public pages (#1164)', async () => {
+    renderWithRouter('/privacy')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Privasi|Privacy/i })
+    ).toBeInTheDocument()
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const root = document.querySelector('.a1-page-outer')
+    expect(root).toHaveClass('text-a1-cream')
+    expect(root).not.toHaveClass('bg-bg')
+  })
+
+  it('ModalDialog tone="a1" uses the porcelain A1 panel while the default stays light', () => {
+    const { rerender } = render(
+      <ModalDialog open onClose={() => {}} title="A1 dialog" tone="a1">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).toHaveClass('a1-panel', 'text-ink')
+    expect(screen.getByRole('dialog')).not.toHaveClass('bg-surface')
+
+    rerender(
+      <ModalDialog open onClose={() => {}} title="Light dialog">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).not.toHaveClass('a1-panel')
+    expect(screen.getByRole('dialog')).toHaveClass('border-line-2', 'bg-surface')
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {

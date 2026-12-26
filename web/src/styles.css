@@ -41,6 +41,7 @@
   --color-warn-soft: var(--warn-soft);
 
   /* A1 “Roast & Ember” semantic color utilities (#1161). */
+  --color-a1-canvas: var(--a1-canvas);
   --color-a1-wash-on-dark: var(--a1-wash-on-dark);
   --color-a1-wash-on-dark-strong: var(--a1-wash-on-dark-strong);
   --color-a1-cream: var(--a1-cream);
@@ -51,10 +52,14 @@
   --color-a1-gold-wash-13: var(--a1-gold-wash-13);
   --color-a1-gold-wash-14: var(--a1-gold-wash-14);
   --color-a1-gold-wash-22: var(--a1-gold-wash-22);
+  --color-a1-gold-line-soft: var(--a1-gold-line-soft);
   --color-a1-gold-line-mid: var(--a1-gold-line-mid);
   --color-a1-gold-line-strong: var(--a1-gold-line-strong);
+  --color-a1-gold-line-hot: var(--a1-gold-line-hot);
   --color-a1-espresso: var(--a1-espresso);
   --color-a1-espresso-2: var(--a1-espresso-2);
+  --color-a1-danger: var(--a1-danger);
+  --color-a1-success: var(--a1-success);
 
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
@@ -256,6 +261,16 @@ body {
     border-radius: 50%;
     background-color: var(--gold);
     transform: translateX(-50%);
+  }
+
+  /* Opaque dark sticky bar for personal tabs (Favorit keyword field): matches
+     the A1 nav glass with a gold hairline rule so page content never scrolls
+     visibly through the pinned label strip (#1065, restyled in #1164). */
+  .a1-sticky-bar {
+    background-color: var(--a1-nav);
+    border-bottom: 1px solid var(--a1-gold-line-nav);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+    backdrop-filter: blur(14px);
   }
 }
 

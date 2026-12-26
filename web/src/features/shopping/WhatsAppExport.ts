@@ -51,6 +51,27 @@ export function formatShoppingListForWhatsApp(input: {
       const qtyText = item.unitLabel ? `${item.quantity} ${item.unitLabel}` : `${item.quantity}`
       const summaryLine = lineById.get(item.id)
 
+      // Reason-aware unpriced quantities (#1167): quantity-limit overflow and
+      // multi-buy shortfall/remainder use distinct, honest copy, never a price.
+      const unit = item.unitLabel ?? 'pcs'
+      const ruleReasons: string[] = []
+      if (item.kind !== 'custom' && item.status === 'current' && summaryLine) {
+        if (summaryLine.limitOverflowQuantity > 0) {
+          ruleReasons.push(
+            locale === 'en'
+              ? `${summaryLine.limitOverflowQuantity} ${unit} over promo limit — non-promo price unknown`
+              : `${summaryLine.limitOverflowQuantity} ${unit} melebihi batas promo — harga di luar promo tidak diketahui`
+          )
+        }
+        if (summaryLine.multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity) {
+          ruleReasons.push(
+            locale === 'en'
+              ? `${summaryLine.multiBuyUnpricedQuantity} ${unit} outside the Buy ${item.multiBuyQuantity} bundle — single-unit price unknown`
+              : `${summaryLine.multiBuyUnpricedQuantity} ${unit} di luar paket Beli ${item.multiBuyQuantity} — harga satuan tidak diketahui`
+          )
+        }
+      }
+
       let pricePart = `(${unpricedLabel})`
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine?.lineSubtotalIdr) {
         const formatted = formatIdr(summaryLine.lineSubtotalIdr, locale)
@@ -58,14 +79,12 @@ export function formatShoppingListForWhatsApp(input: {
         if (summaryLine.usedMemberPrice) {
           parts.push(locale === 'en' ? 'Member price' : 'Harga member')
         }
-        if (summaryLine.unpricedQuantity > 0) {
-          parts.push(
-            locale === 'en'
-              ? `+ ${summaryLine.unpricedQuantity} ${item.unitLabel ?? 'pcs'} non-promo (${unpricedLabel})`
-              : `+ ${summaryLine.unpricedQuantity} ${item.unitLabel ?? 'pcs'} di luar promo (${unpricedLabel})`
-          )
+        for (const reason of ruleReasons) {
+          parts.push(`+ ${reason}`)
         }
         pricePart = parts.join(' · ')
+      } else if (item.kind !== 'custom' && item.status === 'current' && ruleReasons.length > 0) {
+        pricePart = `(${ruleReasons.join('; ')})`
       } else if (item.status === 'expired') {
         pricePart =
           locale === 'en'

@@ -1,0 +1,131 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { createI18nInstance, type AppLocale } from '../../i18n'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/truth-formatters'
+import { ShoppingSummaryCard } from './ShoppingSummaryCard'
+
+function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSummaryInput {
+  return {
+    id: 'bundle-1',
+    name: 'Indomie Mi Instan Goreng Special 5×85 g',
+    kind: 'offer',
+    quantity: 3,
+    unitLabel: 'pcs',
+    status: 'current',
+    shelfAmount: '30000',
+    memberAmount: null,
+    memberRequired: false,
+    multiBuyQuantity: 2,
+    multiBuyTotal: true,
+    quantityLimit: null,
+    ...overrides,
+  }
+}
+
+function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id') {
+  const summary = computeShoppingSummary(items)
+  return render(
+    <I18nextProvider i18n={createI18nInstance(locale)}>
+      <ShoppingSummaryCard
+        totalItems={items.length}
+        checkedItems={0}
+        summary={summary}
+        locale={locale}
+      />
+    </I18nextProvider>
+  )
+}
+
+describe('ShoppingSummaryCard (#1167)', () => {
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('shows the multi-buy remainder copy for qty 3 of Beli 2 without a promo-limit warning', () => {
+    renderCard([bundleInput({ quantity: 3 })])
+
+    expect(
+      screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Rp 30.000')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui/
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
+  it('uses the multi-buy shortfall copy when qty 1 of Beli 2 leaves the whole line unpriced', () => {
+    renderCard([bundleInput({ quantity: 1 })])
+
+    expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui/
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
+  it('keeps quantity-limit overflow and multi-buy reasons as separate warnings', () => {
+    renderCard([
+      bundleInput({
+        id: 'cap-only',
+        name: 'Sania Cap',
+        quantity: 4,
+        shelfAmount: '34900',
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: 2,
+      }),
+      bundleInput({
+        id: 'both',
+        name: 'Kopi Bundle',
+        quantity: 5,
+        multiBuyQuantity: 3,
+        quantityLimit: 4,
+      }),
+    ])
+
+    expect(
+      screen.getByText(
+        /Sania Cap: 2 pcs melebihi batas promo — harga di luar promo tidak diketahui/
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Kopi Bundle: 1 pcs melebihi batas promo — harga di luar promo tidak diketahui/
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Kopi Bundle: 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Sania Cap: 1 pcs di luar paket Beli/)).not.toBeInTheDocument()
+  })
+
+  it('renders the English multi-buy copy for remainder and shortfall', () => {
+    const { unmount } = renderCard([bundleInput({ quantity: 3 })], 'en')
+    expect(
+      screen.getByText(
+        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs outside the Buy 2 bundle — single-unit price unknown/
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/over promo limit/)).not.toBeInTheDocument()
+    unmount()
+
+    renderCard([bundleInput({ quantity: 1 })], 'en')
+    expect(
+      screen.getByText(
+        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs outside the Buy 2 bundle — single-unit price unknown/
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText('Price unavailable')).toBeInTheDocument()
+  })
+})

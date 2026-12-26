@@ -316,6 +316,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const label = screen.getByText('Tambah barang sendiri', { selector: 'label' })
     expect(label).toBeVisible()
     expect(label).toHaveAttribute('for', 'shopping-custom-input')
+    // Empty state renders the own-item field inside the porcelain panel (#1164).
+    expect(label).toHaveClass('text-ink-2')
     expect(input).toHaveAccessibleName('Tambah barang sendiri')
 
     const form = input.closest('form')
@@ -569,6 +571,84 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+  })
+
+  it('formatShoppingListForWhatsApp names quantity-limit and multi-buy reasons distinctly in id and en (#1167)', () => {
+    const bundleBase = {
+      id: 'bundle',
+      name: 'Indomie Mi Instan Goreng Special 5×85 g',
+      kind: 'offer' as const,
+      unitLabel: 'pcs',
+      checked: false,
+      status: 'current' as const,
+      shelfAmount: '30000',
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: null,
+      note: null,
+    }
+    const items = [
+      { ...bundleBase, id: 'shortfall', quantity: 1 },
+      { ...bundleBase, id: 'remainder', name: 'Indomie Remainder', quantity: 3 },
+      {
+        ...bundleBase,
+        id: 'cap',
+        name: 'Sania Cap',
+        quantity: 4,
+        shelfAmount: '34900',
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: 2,
+      },
+      {
+        ...bundleBase,
+        id: 'both',
+        name: 'Kopi Bundle',
+        quantity: 5,
+        multiBuyQuantity: 3,
+        quantityLimit: 4,
+      },
+    ]
+    const summary = computeShoppingSummary(items)
+    const format = (locale: AppLocale) =>
+      formatShoppingListForWhatsApp({
+        listTitle: 'Daftar Belanja',
+        groups: [{ storeLabel: 'Superindo', items }],
+        summary,
+        locale,
+      })
+
+    const id = format('id')
+    expect(id).toContain(
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 pcs) — (1 pcs di luar paket Beli 2 — harga satuan tidak diketahui)'
+    )
+    expect(id).toContain(
+      '- [ ] Indomie Remainder (3 pcs) — Rp 30.000 · + 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
+    )
+    expect(id).toContain(
+      '- [ ] Sania Cap (4 pcs) — Rp 69.800 · + 2 pcs melebihi batas promo — harga di luar promo tidak diketahui'
+    )
+    expect(id).toContain(
+      '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
+    )
+    expect(id).not.toMatch(/Rp\s*0\b/)
+
+    const en = format('en')
+    expect(en).toContain(
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 pcs) — (1 pcs outside the Buy 2 bundle — single-unit price unknown)'
+    )
+    expect(en).toContain(
+      '- [ ] Indomie Remainder (3 pcs) — Rp 30,000 · + 1 pcs outside the Buy 2 bundle — single-unit price unknown'
+    )
+    expect(en).toContain(
+      '- [ ] Sania Cap (4 pcs) — Rp 69,800 · + 2 pcs over promo limit — non-promo price unknown'
+    )
+    expect(en).toContain(
+      '- [ ] Kopi Bundle (5 pcs) — Rp 30,000 · + 1 pcs over promo limit — non-promo price unknown · + 1 pcs outside the Buy 3 bundle — single-unit price unknown'
+    )
+    expect(en).not.toMatch(/Rp\s*0\b/)
   })
 
   it('renders clean guest names, size labels, aria labels, and WhatsApp copy from raw snapshots (#1092)', async () => {
