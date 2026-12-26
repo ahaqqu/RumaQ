@@ -35,7 +35,7 @@ import { setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
 import { certifySource, listSources, setRunMode, setSourceVisibility } from '../../core/sources'
 import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
-import { jsonBodyGuard, noStoreJson, privateNoStore } from '../../platform/http'
+import { noStoreJson, privateNoStore } from '../../platform/http'
 import type { StoragePort } from '../../platform/storage/port'
 import {
   ADMIN_SESSION_COOKIE,
@@ -256,7 +256,6 @@ export function adminRoutes({
       },
     }),
     validator('param', taskIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', extractionDecisionBodySchema, validationHook),
     async (c) => {
       const { taskId } = c.req.valid('param')
@@ -296,7 +295,6 @@ export function adminRoutes({
       },
     }),
     validator('param', taskIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', reopenTaskBodySchema, validationHook),
     async (c) => {
       const { taskId } = c.req.valid('param')
@@ -332,7 +330,6 @@ export function adminRoutes({
       },
     }),
     validator('param', taskIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', identityDecisionBodySchema, validationHook),
     async (c) => {
       const { taskId } = c.req.valid('param')
@@ -531,7 +528,6 @@ export function adminRoutes({
       },
     }),
     validator('param', taskIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', categoryDecisionBodySchema, validationHook),
     async (c) => {
       const { taskId } = c.req.valid('param')
@@ -569,7 +565,6 @@ export function adminRoutes({
       },
     }),
     validator('param', revisionIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', bulkAcceptRevisionBodySchema, validationHook),
     async (c) => {
       const { revisionId } = c.req.valid('param')
@@ -643,7 +638,6 @@ export function adminRoutes({
       },
     }),
     validator('param', revisionIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', batchApproveSelectedBodySchema, validationHook),
     async (c) => {
       const { revisionId } = c.req.valid('param')
@@ -681,7 +675,6 @@ export function adminRoutes({
       },
     }),
     validator('param', productIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', patchAdminProductBodySchema, validationHook),
     async (c) => {
       const { productId } = c.req.valid('param')
@@ -718,7 +711,6 @@ export function adminRoutes({
       },
     }),
     validator('param', revisionIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', completeRevisionBodySchema, validationHook),
     async (c) => {
       const { revisionId } = c.req.valid('param')
@@ -754,7 +746,6 @@ export function adminRoutes({
         404: errorResponse('Campaign revision not found.'),
       },
     }),
-    jsonBodyGuard,
     validator('json', draftPublicationBatchBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -792,7 +783,6 @@ export function adminRoutes({
       },
     }),
     validator('param', batchIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', approvePublicationBatchBodySchema, validationHook),
     async (c) => {
       const { batchId } = c.req.valid('param')
@@ -832,7 +822,6 @@ export function adminRoutes({
       },
     }),
     validator('param', batchIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', commitPublicationBatchBodySchema, validationHook),
     async (c) => {
       const { batchId } = c.req.valid('param')
@@ -916,7 +905,6 @@ export function adminRoutes({
       },
     }),
     validator('param', storeSourceIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', sourceCertifyBodySchema, validationHook),
     async (c) => {
       const { storeSourceId } = c.req.valid('param')
@@ -963,7 +951,6 @@ export function adminRoutes({
       },
     }),
     validator('param', storeSourceIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', sourceRunModeBodySchema, validationHook),
     async (c) => {
       const { storeSourceId } = c.req.valid('param')
@@ -1004,7 +991,6 @@ export function adminRoutes({
       },
     }),
     validator('param', storeSourceIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', sourceVisibilityBodySchema, validationHook),
     async (c) => {
       const { storeSourceId } = c.req.valid('param')
@@ -1043,7 +1029,6 @@ export function adminRoutes({
         404: errorResponse('Campaign revision not found.'),
       },
     }),
-    jsonBodyGuard,
     validator('json', reviewTimeBodySchema, validationHook),
     async (c) => {
       const body = c.req.valid('json')
@@ -1123,7 +1108,6 @@ export function adminRoutes({
       },
     }),
     validator('param', revisionIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', autoPublishRevisionBodySchema, validationHook),
     async (c) => {
       const { revisionId } = c.req.valid('param')
@@ -1194,7 +1178,6 @@ export function adminRoutes({
       },
     }),
     validator('param', offerIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', patchLiveOfferBodySchema, validationHook),
     async (c) => {
       const { offerId } = c.req.valid('param')
@@ -1231,7 +1214,6 @@ export function adminRoutes({
       },
     }),
     validator('param', offerIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', hideLiveOfferBodySchema, validationHook),
     async (c) => {
       const { offerId } = c.req.valid('param')
@@ -1270,7 +1252,6 @@ export function adminRoutes({
       },
     }),
     validator('param', offerIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', restoreLiveOfferBodySchema, validationHook),
     async (c) => {
       const { offerId } = c.req.valid('param')
@@ -1356,7 +1337,6 @@ export function adminRoutes({
       },
     }),
     validator('param', reportIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', resolveReportBodySchema, validationHook),
     async (c) => {
       const { reportId } = c.req.valid('param')
@@ -1509,7 +1489,6 @@ export function adminRoutes({
       },
     }),
     validator('param', sourceTileIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', rescuePublishBodySchema, validationHook),
     async (c) => {
       const { sourceTileId } = c.req.valid('param')
@@ -1549,7 +1528,6 @@ export function adminRoutes({
       },
     }),
     validator('param', sourceTileIdParamSchema, validationHook),
-    jsonBodyGuard,
     validator('json', rescueSplitPublishBodySchema, validationHook),
     async (c) => {
       const { sourceTileId } = c.req.valid('param')

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import type { Context } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { validator } from 'hono-openapi'
 import * as v from 'valibot'
-import { createBaseApp, jsonBodyGuard, noStoreJson, sameOriginMutations } from './index'
+import { createBaseApp, noStoreJson, sameOriginMutations } from './index'
 import { createLogger } from '../log'
 
 function testValidationHook(
@@ -20,18 +21,15 @@ function testValidationHook(
   )
 }
 
-function jsonGuardApp(lines: string[] = []): ReturnType<typeof createBaseApp> {
+function validationApp(lines: string[] = []): ReturnType<typeof createBaseApp> {
   const log = createLogger({
     level: 'error',
     service: 'http-test',
     write: (line) => lines.push(line),
   })
   const app = createBaseApp({ log })
-  app.post(
-    '/json',
-    jsonBodyGuard,
-    validator('json', v.object({ reason: v.string() }), testValidationHook),
-    (c) => c.json({ ok: true, reason: c.req.valid('json').reason })
+  app.post('/json', validator('json', v.object({ reason: v.string() }), testValidationHook), (c) =>
+    c.json({ ok: true, reason: c.req.valid('json').reason })
   )
   return app
 }
@@ -249,10 +247,10 @@ describe('createBaseApp error cache hygiene', () => {
   })
 })
 
-describe('jsonBodyGuard (validator("json") routes)', () => {
-  it('turns malformed and empty JSON into 400 bad_request without an error log', async () => {
+describe('validator("json") body errors through the base app onError', () => {
+  it('maps malformed and empty JSON to 400 bad_request without an error log', async () => {
     const lines: string[] = []
-    const app = jsonGuardApp(lines)
+    const app = validationApp(lines)
     for (const body of ['{"reason":', '']) {
       const response = await app.request('http://rumaq.test/json', {
         method: 'POST',
@@ -270,7 +268,7 @@ describe('jsonBodyGuard (validator("json") routes)', () => {
   })
 
   it('leaves valid and schema-invalid JSON on the existing validation path', async () => {
-    const app = jsonGuardApp()
+    const app = validationApp()
     const valid = await app.request('http://rumaq.test/json', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -300,7 +298,6 @@ describe('jsonBodyGuard (validator("json") routes)', () => {
         await c.req.json()
         return next()
       },
-      jsonBodyGuard,
       validator('json', v.object({ reason: v.string() }), testValidationHook),
       (c) => c.json({ ok: true, reason: c.req.valid('json').reason })
     )
@@ -313,8 +310,9 @@ describe('jsonBodyGuard (validator("json") routes)', () => {
     expect(await response.json()).toEqual({ ok: true, reason: 'expired' })
   })
 
-  it('rejects ambiguous comma Content-Type with 400 bad_request and keeps non-JSON Content-Type behavior', async () => {
-    const app = jsonGuardApp()
+  it('maps ambiguous comma Content-Type to 400 bad_request and keeps non-JSON Content-Type behavior', async () => {
+    const lines: string[] = []
+    const app = validationApp(lines)
     const ambiguous = await app.request('http://rumaq.test/json', {
       method: 'POST',
       headers: { 'content-type': 'application/json, application/json' },
@@ -337,34 +335,56 @@ describe('jsonBodyGuard (validator("json") routes)', () => {
     const plainBody = (await plain.json()) as { error: string; issues: unknown[] }
     expect(plainBody.error).toBe('bad_request')
     expect(plainBody.issues.length).toBeGreaterThan(0)
+    expect(lines).toEqual([])
   })
-})
 
-describe('createBaseApp HTTPException handling', () => {
-  it('maps a Hono HTTPException(400) to 400 bad_request without an error log', async () => {
+  it('does not forward an arbitrary HTTPException(400) message', async () => {
     const lines: string[] = []
-    const log = createLogger({
-      level: 'error',
-      service: 'http-test',
-      write: (line) => lines.push(line),
+    const app = validationApp(lines)
+    app.post('/custom-message', () => {
+      throw new HTTPException(400, { message: 'secret internal detail' })
     })
-    const app = createBaseApp({ log })
-    app.post(
-      '/unguarded',
-      validator('json', v.object({ reason: v.string() }), testValidationHook),
-      (c) => c.json({ ok: true })
-    )
-    const response = await app.request('http://rumaq.test/unguarded', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{"reason":',
-    })
+    const response = await app.request('http://rumaq.test/custom-message', { method: 'POST' })
     expect(response.status).toBe(400)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await response.json()).toEqual({
+    const text = await response.text()
+    expect(text).not.toContain('secret')
+    expect(JSON.parse(text)).toEqual({
       error: 'bad_request',
-      issues: [{ path: '', message: 'Malformed JSON in request body' }],
+      issues: [{ path: '', message: 'Bad Request' }],
     })
     expect(lines).toEqual([])
+  })
+
+  it('preserves a caller-provided HTTPException(400) response with no-store added', async () => {
+    const lines: string[] = []
+    const app = validationApp(lines)
+    app.post('/custom-res', () => {
+      throw new HTTPException(400, {
+        res: new Response('{"custom":true}', {
+          status: 400,
+          headers: { 'content-type': 'application/json', 'x-custom-header': 'preserved' },
+        }),
+      })
+    })
+    const response = await app.request('http://rumaq.test/custom-res', { method: 'POST' })
+    expect(response.status).toBe(400)
+    expect(response.headers.get('x-custom-header')).toBe('preserved')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ custom: true })
+    expect(lines).toEqual([])
+  })
+
+  it('keeps non-400 HTTPException statuses on the existing server-fault path', async () => {
+    const lines: string[] = []
+    const app = validationApp(lines)
+    app.post('/forbidden', () => {
+      throw new HTTPException(403, { message: 'forbidden' })
+    })
+    const response = await app.request('http://rumaq.test/forbidden', { method: 'POST' })
+    expect(response.status).toBe(500)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ error: 'internal' })
+    expect(lines).toHaveLength(1)
   })
 })
