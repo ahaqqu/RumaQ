@@ -1,6 +1,38 @@
 import { expect, test } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID, gotoWithLocale } from './helpers'
 
+function parseColor(color: string): [number, number, number] {
+  if (color.startsWith('#')) {
+    const hex = color.slice(1)
+    return [
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    ]
+  }
+  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color)
+  if (!match) {
+    throw new Error(`Unsupported color: ${color}`)
+  }
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function relativeLuminance(color: string): number {
+  const channels = parseColor(color).map((value) => {
+    const channel = value / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const foregroundLuminance = relativeLuminance(foreground)
+  const backgroundLuminance = relativeLuminance(background)
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance)
+  const darker = Math.min(foregroundLuminance, backgroundLuminance)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
 test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochure arrow keys', () => {
   test('Skip link jumps to #main-content and :focus-visible outline renders', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -28,6 +60,148 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
     })
     expect(focusVisual).not.toBeNull()
     expect(focusVisual?.outlineStyle).not.toBe('none')
+  })
+
+  test('Home hero chip focus ring is gold; date-picker modal controls use berry with >=3:1 contrast (#1161)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/?fixture=partial-total', 'id')
+
+    const dateChip = page.getByRole('button', { name: 'Pilih tanggal' })
+    for (let step = 0; step < 15; step += 1) {
+      await page.keyboard.press('Tab')
+      if (await dateChip.evaluate((el) => el === document.activeElement)) {
+        break
+      }
+    }
+    await expect(dateChip).toBeFocused()
+    const chipRing = await dateChip.evaluate((el) => {
+      const style = window.getComputedStyle(el)
+      return {
+        outlineStyle: style.outlineStyle,
+        outlineColor: style.outlineColor,
+        focusVisible: el.matches(':focus-visible'),
+      }
+    })
+    expect(chipRing.focusVisible).toBe(true)
+    expect(chipRing.outlineStyle).not.toBe('none')
+    expect(chipRing.outlineColor).toBe('rgb(245, 166, 23)')
+    // Gold on the lightest hero gradient stop (#40242B); darker stops are higher.
+    expect(contrastRatio(chipRing.outlineColor, '#40242b')).toBeGreaterThanOrEqual(3)
+
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+
+    const dialogRings: Array<{
+      label: string
+      outlineStyle: string
+      outlineColor: string
+      focusVisible: boolean
+      panelBg: string
+      isDay: boolean
+    }> = []
+    for (let step = 0; step < 45; step += 1) {
+      const ring = await page.evaluate(() => {
+        const dialogEl = document.querySelector('[role="dialog"]')
+        const active = document.activeElement
+        if (
+          !(dialogEl instanceof HTMLElement) ||
+          !(active instanceof HTMLElement) ||
+          !dialogEl.contains(active)
+        ) {
+          return null
+        }
+        const style = window.getComputedStyle(active)
+        return {
+          label:
+            active.getAttribute('aria-label') ?? (active.textContent ?? '').trim().slice(0, 30),
+          outlineStyle: style.outlineStyle,
+          outlineColor: style.outlineColor,
+          focusVisible: active.matches(':focus-visible'),
+          panelBg: window.getComputedStyle(dialogEl).backgroundColor,
+          isDay: active.hasAttribute('aria-pressed'),
+        }
+      })
+      if (ring) {
+        dialogRings.push(ring)
+      }
+      await page.keyboard.press('Tab')
+    }
+    expect(dialogRings.length).toBeGreaterThan(5)
+    expect(dialogRings.some((ring) => ring.isDay)).toBe(true)
+    for (const ring of dialogRings) {
+      expect(ring.focusVisible, `dialog control ${ring.label} not focus-visible`).toBe(true)
+      expect(ring.outlineStyle, `dialog control ${ring.label} missing outline`).not.toBe('none')
+      expect(ring.outlineColor, `dialog control ${ring.label}`).toBe('rgb(194, 14, 86)')
+      expect(
+        contrastRatio(ring.outlineColor, ring.panelBg),
+        `dialog control ${ring.label} ring contrast`
+      ).toBeGreaterThanOrEqual(3)
+    }
+
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+
+  test('Home light StatePanel (offline warn and empty porcelain) focus rings use berry with >=3:1 contrast (#1161)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+
+    for (const panelCase of [
+      { path: '/?fixture=offline', selector: 'section.a1-focus-light', name: 'offline warn panel' },
+      { path: '/?fixture=empty', selector: 'section.a1-panel', name: 'empty porcelain panel' },
+    ]) {
+      await gotoWithLocale(page, panelCase.path, 'id')
+      const panel = page.locator(panelCase.selector).first()
+      await expect(panel).toBeVisible()
+
+      let ring: {
+        label: string
+        outlineStyle: string
+        outlineColor: string
+        focusVisible: boolean
+        panelBg: string
+      } | null = null
+      for (let step = 0; step < 30; step += 1) {
+        await page.keyboard.press('Tab')
+        ring = await panel.evaluate((panelEl) => {
+          const active = document.activeElement
+          if (
+            !(panelEl instanceof HTMLElement) ||
+            !(active instanceof HTMLElement) ||
+            !panelEl.contains(active)
+          ) {
+            return null
+          }
+          const style = window.getComputedStyle(active)
+          return {
+            label:
+              active.getAttribute('aria-label') ?? (active.textContent ?? '').trim().slice(0, 30),
+            outlineStyle: style.outlineStyle,
+            outlineColor: style.outlineColor,
+            focusVisible: active.matches(':focus-visible'),
+            panelBg: window.getComputedStyle(panelEl).backgroundColor,
+          }
+        })
+        if (ring) {
+          break
+        }
+      }
+      expect(ring, `no focusable control reached in ${panelCase.name}`).not.toBeNull()
+      if (!ring) {
+        continue
+      }
+      expect(ring.focusVisible, `${panelCase.name} control not focus-visible`).toBe(true)
+      expect(ring.outlineStyle, `${panelCase.name} control missing outline`).not.toBe('none')
+      expect(ring.outlineColor, `${panelCase.name} control ring`).toBe('rgb(194, 14, 86)')
+      expect(
+        contrastRatio(ring.outlineColor, ring.panelBg),
+        `${panelCase.name} ring contrast`
+      ).toBeGreaterThanOrEqual(3)
+    }
   })
 
   test('ModalDialog traps Tab focus and restores focus to trigger on Escape', async ({ page }) => {

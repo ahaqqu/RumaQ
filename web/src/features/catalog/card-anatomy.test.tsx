@@ -118,14 +118,15 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(
       within(itemsPanel).queryByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).not.toBeInTheDocument()
-    // The labelled add-to-Belanja pill (#1040) stays on every card: the visible
-    // "Belanja" label rides with the product-page accessible name.
-    expect(within(itemsPanel).getAllByText('Belanja')).toHaveLength(4)
+    // The icon-only add-to-Belanja button (#1161) stays on every card with its
+    // product-page accessible name and no visible label text.
+    expect(within(itemsPanel).queryByText('Belanja')).not.toBeInTheDocument()
     const addButtons = within(itemsPanel).getAllByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButtons).toHaveLength(4)
     for (const tile of tiles) {
-      expect(within(tile).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
-      expect(within(tile).getByText('Belanja')).toBeInTheDocument()
+      const addButton = within(tile).getByRole('button', { name: 'Tambah ke Belanja' })
+      expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+      expect(addButton.textContent).toBe('')
       expect(within(tile).queryByText('+ Belanja')).not.toBeInTheDocument()
     }
 
@@ -240,16 +241,26 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(cards).toHaveLength(1)
     const card = cards[0] as HTMLElement
     expect(card).toHaveAttribute('href', `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}`)
-    // Shared /campaigns card anatomy, not the old half-width Home card.
-    expect(card).toHaveClass('rounded-2xl')
+    // Shared /campaigns card anatomy on the cream porcelain A1 treatment (#1161).
+    expect(card).toHaveClass('a1-brochure', 'rounded-2xl', 'text-ink')
     expect(card).not.toHaveClass('rounded-[20px]')
-    expect(within(card).getByText('Katalog Mingguan Superindo')).toBeInTheDocument()
-    expect(within(card).getByText('Aktif')).toBeInTheDocument()
-    expect(within(card).getByText('1 produk')).toBeInTheDocument()
-    expect(within(card).getByText('2 halaman')).toBeInTheDocument()
-    expect(within(card).getByText('Lihat detail & brosur')).toBeInTheDocument()
-    expect(within(card).getByText('Superindo')).toBeInTheDocument()
-    expect(within(card).getByText('Sisa 3 hari')).toBeInTheDocument()
+    expect(card).not.toHaveClass('opacity-70')
+    const title = within(card).getByText('Katalog Mingguan Superindo')
+    expect(title).toHaveClass('text-ink', 'group-hover:text-berry-deep')
+    expect(within(card).getByText('Aktif')).toHaveClass('bg-emerald-soft', 'text-emerald-ink')
+    expect(within(card).getByText('1 produk')).toHaveClass('bg-gold-soft', 'text-gold-ink')
+    expect(within(card).getByText('2 halaman')).toHaveClass('text-ink-3')
+    expect(within(card).getByText('Lihat detail & brosur').parentElement).toHaveClass(
+      'text-berry-deep'
+    )
+    expect(within(card).getByText('Superindo').parentElement).toHaveClass(
+      'border-a1-gold-line-mid',
+      'bg-surface-2',
+      'text-ink-2'
+    )
+    const expiry = within(card).getByText('Sisa 3 hari')
+    expect(expiry).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
+    expect(expiry.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
   })
 
   it('renders /campaigns in a single column with one active brochure and 2-up only when two are active', async () => {
@@ -259,7 +270,10 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const singleGrid = singleSection.querySelector('div.grid') as HTMLElement
     expect(singleGrid).toHaveClass('grid-cols-1')
     expect(singleGrid).not.toHaveClass('md:grid-cols-2')
-    expect(singleSection.querySelectorAll('a[href^="/campaigns/"]')).toHaveLength(1)
+    const singleCards = singleSection.querySelectorAll('a[href^="/campaigns/"]')
+    expect(singleCards).toHaveLength(1)
+    expect(singleCards[0]).toHaveClass('border', 'border-line-2', 'bg-surface')
+    expect(singleCards[0]).not.toHaveClass('a1-brochure')
     single.unmount()
 
     await renderCatalogRoute('/campaigns?fixture=two-region')

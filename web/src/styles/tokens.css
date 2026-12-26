@@ -42,7 +42,7 @@
    * Explicit semantic tokens layered over the light editorial palette above so
    * the public app can roll out in waves without re-pointing the light root
    * tokens still used by pages waiting for waves 2-4 and by /admin*.
-   * Values mirror .scratch/home-color-2026-12-26/deepseek/variant-1.html.
+   * Values mirror docs/design/a1-roast-ember-home.html.
    */
   --a1-page: #100d0b;
   --a1-page-glow:
@@ -65,21 +65,20 @@
   --a1-card-bottom: #faf2e5;
   --a1-media-gold: radial-gradient(120% 100% at 78% 0%, #fef3d4 0%, #f7e3b9 56%, #efd097 100%);
   --a1-media-berry: radial-gradient(120% 100% at 78% 0%, #fff3f7 0%, #fce7f0 54%, #f4cfdf 100%);
-  --a1-brochure-gradient: linear-gradient(180deg, #2e2622 0%, #221b18 100%);
-  --a1-brochure-bottom: #221b18;
   --a1-tile-gradient: linear-gradient(160deg, #fffaf2 0%, #f2e6d5 100%);
   --a1-berry-cta: linear-gradient(180deg, #d81661 0%, #b90d52 100%);
   --a1-berry-active: linear-gradient(180deg, #d81661 0%, #b10c4e 100%);
   --a1-gold-button: linear-gradient(160deg, #ffc43d 0%, #f5a617 100%);
   --a1-gold-pill: linear-gradient(180deg, #ffc53f 0%, #f5a617 100%);
   --a1-nav: rgba(17, 13, 11, 0.97);
+  --a1-wash-on-dark: rgba(255, 255, 255, 0.08);
+  --a1-wash-on-dark-strong: rgba(255, 255, 255, 0.16);
 
   --a1-cream: #fff9f2;
   --a1-cream-2: #e9ded4;
   --a1-muted: #cfc3b8;
   --a1-placeholder: #b8aca2;
   --a1-gold-hi: #ffd464;
-  --a1-gold-bright: #ffc53f;
   --a1-gold-wash-13: rgba(245, 166, 23, 0.13);
   --a1-gold-wash-14: rgba(245, 166, 23, 0.14);
   --a1-gold-wash-22: rgba(245, 166, 23, 0.22);
@@ -89,7 +88,6 @@
   --a1-gold-line-hot: rgba(245, 166, 23, 0.9);
   --a1-gold-line-nav: rgba(245, 166, 23, 0.4);
   --a1-hero-line: rgba(245, 166, 23, 0.38);
-  --a1-hero-ring: rgba(194, 14, 86, 0.36);
   --a1-hero-glow: radial-gradient(
     circle,
     rgba(245, 166, 23, 0.34) 0%,
@@ -105,8 +103,6 @@
   --a1-shadow-active-cell:
     0 6px 14px rgba(194, 14, 86, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --a1-shadow-nav: 0 -10px 26px rgba(0, 0, 0, 0.45);
-  --a1-shadow-brochure: 0 10px 22px rgba(0, 0, 0, 0.36);
-  --a1-shadow-brochure-hover: 0 16px 30px rgba(0, 0, 0, 0.46);
   --a1-shadow-gold-pill: 0 2px 7px rgba(33, 28, 25, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   --a1-shadow-search: 0 10px 22px rgba(0, 0, 0, 0.38);
   --a1-shadow-search-focus: 0 0 0 3px rgba(245, 166, 23, 0.22), 0 10px 22px rgba(0, 0, 0, 0.38);
@@ -122,14 +118,6 @@
   --a1-espresso-2: #332b26;
   --a1-qila-disc: #fff7f1;
   --a1-qila-head: #ffffff;
-
-  /* Semantic tones that stay readable on both light and espresso surfaces. */
-  --a1-emerald: #0f8a5f;
-  --a1-emerald-soft: #e7f7f0;
-  --a1-emerald-ink: #0b6344;
-  --a1-emerald-on-dark: #5ee0a8;
-  --a1-danger-on-dark: #ff8a7a;
-  --a1-warn-on-dark: #ffb066;
 
   --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
   --font-sans:

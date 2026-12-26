@@ -312,7 +312,7 @@ export function HomePage({ search = {} }: HomePageProps) {
             {uncheckedShoppingCount > 0 ? (
               <Link
                 to="/shopping"
-                className="a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-white/[0.18] px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]"
+                className="a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]"
               >
                 <ShoppingBasket
                   className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi"

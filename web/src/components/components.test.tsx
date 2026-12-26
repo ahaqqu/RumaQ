@@ -183,19 +183,30 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    // The add-to-Belanja pill is recognisable without the aria-label (#1040):
-    // plus + visible "Belanja", accessible name matching the product page (#1003),
-    // and a 44x44 hit area (#1038).
+    // The add-to-Belanja control is an icon-only 44×44 button (#1161):
+    // gold ShoppingBasket on espresso, accessible name matching the product
+    // page (#1003), and no visible label text.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
-    expect(addButton).toHaveClass('h-11', 'min-w-[44px]', 'text-xs')
-    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(addButton).toHaveClass(
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]',
+      'shrink-0',
+      'bg-a1-espresso'
+    )
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('text-gold')
+    expect(addButton.textContent).toBe('')
+    expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(within(addButton).queryByText('+ Belanja')).not.toBeInTheDocument()
+    expect(screen.getByTestId('offer-tile')).toHaveClass('a1-card', 'rounded-[20px]')
     assertNoSub12pxText(container)
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
 
-    // Pressed state: check + "Di Belanja" on the berry fill, announced via aria-pressed.
+    // Pressed state: Check in a1-gold-hi on the berry fill, announced via aria-pressed.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} inShopping onToggleShopping={onToggleShopping} />
@@ -203,8 +214,18 @@ describe('shared UI primitives', () => {
     )
     const pressedButton = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(pressedButton).toHaveClass('bg-berry', 'text-white', 'h-11', 'min-w-[44px]')
-    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressedButton).toHaveClass(
+      'bg-berry',
+      'text-white',
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]'
+    )
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass('text-a1-gold-hi')
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
 
     rerender(
@@ -486,8 +507,14 @@ describe('shared UI primitives', () => {
     // The bar's chrome is capped at the 520px app column and centred (#1044),
     // so the inner grid no longer repeats the cap.
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(nav).toHaveClass('mx-auto', 'w-full', 'max-w-[520px]')
+    expect(nav).toHaveClass('a1-tabbar', 'mx-auto', 'w-full', 'max-w-[520px]')
     expect(nav.firstElementChild).not.toHaveClass('max-w-[520px]')
+    expect(within(nav).getByRole('link', { name: 'Beranda' })).toHaveClass('a1-tab-active')
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const header = screen.getByRole('banner')
+    expect(header).toHaveClass('a1-topbar')
+    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
   })
 
   it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {
@@ -531,6 +558,8 @@ describe('shared UI primitives', () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const header = screen.getByRole('banner')
+    expect(header).toHaveClass('a1-topbar')
+    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
     expect(header.querySelectorAll('a')).toHaveLength(1)
     expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
     expect(header.querySelector('a[href="/profile"]')).toBeNull()
@@ -1437,7 +1466,14 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     const expiryBadge = screen.getByText('Sisa 3 hari')
-    expect(expiryBadge).toHaveClass('text-xs')
+    expect(expiryBadge).toHaveClass(
+      'text-xs',
+      'border-line',
+      'bg-surface-2',
+      'font-semibold',
+      'text-ink-2'
+    )
+    expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
     assertNoSub12pxText(container)
 
     // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
@@ -1839,7 +1875,9 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" />
       </Wrapper>
     )
-    expect(screen.getByText('Berakhir hari ini')).toHaveClass('bg-warn-soft')
+    const todayBadge = screen.getByText('Berakhir hari ini')
+    expect(todayBadge).toHaveClass('bg-warn-soft', 'font-bold', 'text-warn-ink')
+    expect(todayBadge.querySelector('svg.lucide-clock')).toHaveClass('text-warn-ink')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
 
     rerender(
@@ -1847,7 +1885,9 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" />
       </Wrapper>
     )
-    expect(screen.getByText('Besok')).toHaveClass('bg-a1-espresso', 'text-a1-cream')
+    const tomorrowBadge = screen.getByText('Besok')
+    expect(tomorrowBadge).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
+    expect(tomorrowBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
   })

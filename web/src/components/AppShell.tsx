@@ -130,7 +130,7 @@ export function AppShell({ children }: AppShellProps) {
           // with a gold ring, cream Fraunces wordmark and gold sparkle. No
           // divider under the top bar (owner review). Brand lockup only (#997):
           // Profil and Favorit stay in the bottom bar.
-          <header className="px-4 pb-1.5 pt-3.5">
+          <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
               className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"

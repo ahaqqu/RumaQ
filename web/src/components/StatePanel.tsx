@@ -124,7 +124,7 @@ export function StatePanel({
           </Link>
           <Link
             to="/shopping"
-            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
           >
             {t('states.empty.ctaShopping')}
           </Link>
@@ -192,7 +192,7 @@ export function StatePanel({
           <button
             type="button"
             onClick={onResetFilters}
-            className="a1-berry-cta mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
           >
             {t('states.noFilterResult.resetCta')}
           </button>
@@ -205,7 +205,10 @@ export function StatePanel({
     return (
       <section
         role="status"
-        className={cn('rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink', className)}
+        className={cn(
+          'a1-focus-light rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink',
+          className
+        )}
       >
         <div className="flex items-start gap-3">
           <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-warn-ink" aria-hidden="true" />
@@ -248,7 +251,10 @@ export function StatePanel({
     return (
       <section
         role="alert"
-        className={cn('rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink', className)}
+        className={cn(
+          'a1-focus-light rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink',
+          className
+        )}
       >
         <div className="flex items-start gap-3">
           <Clock className="mt-0.5 h-5 w-5 shrink-0 text-warn-ink" aria-hidden="true" />
@@ -281,7 +287,10 @@ export function StatePanel({
   return (
     <section
       role="alert"
-      className={cn('rounded-2xl border border-danger/30 bg-danger-soft p-5 text-ink', className)}
+      className={cn(
+        'a1-focus-light rounded-2xl border border-danger/30 bg-danger-soft p-5 text-ink',
+        className
+      )}
     >
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />

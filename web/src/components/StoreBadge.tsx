@@ -6,7 +6,7 @@ export interface StoreBadgeProps {
   retailerName?: string | null
   label: string
   className?: string
-  /** `a1` renders the cream-on-espresso pill with a gold hairline (#1161). */
+  /** `a1` renders a light gold-hairline pill readable on porcelain cards (#1161). */
   tone?: 'default' | 'a1'
 }
 
@@ -25,7 +25,7 @@ export function StoreBadge({
       className={cn(
         'inline-flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs',
         isA1
-          ? 'rounded-full border border-a1-gold-line-soft bg-white/[0.06] font-bold text-a1-cream'
+          ? 'rounded-full border border-a1-gold-line-mid bg-surface-2 font-bold text-ink-2'
           : 'rounded-[11px] font-extrabold',
         className
       )}

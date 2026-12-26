@@ -74,7 +74,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await renderCatalogRoute('/?fixture=one')
     const addBtns = await screen.findAllByRole('button', { name: 'Tambah ke Belanja' })
     expect(addBtns[0]).toHaveAttribute('aria-pressed', 'false')
-    expect(within(addBtns[0]).getByText('Belanja')).toBeInTheDocument()
+    expect(addBtns[0].querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addBtns[0].textContent).toBe('')
+    expect(within(addBtns[0]).queryByText('Belanja')).not.toBeInTheDocument()
     fireEvent.click(addBtns[0])
 
     await waitFor(() => {
@@ -88,7 +90,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Pressed state and confirmation toast (#1040).
     const pressedButton = await screen.findByRole('button', { name: 'Di Belanja' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     const toast = await screen.findByTestId('shopping-added-toast')
     expect(toast).toHaveAttribute('role', 'status')
     expect(toast).toHaveAttribute('aria-live', 'polite')
@@ -111,7 +115,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const pressedButton = await screen.findByRole('button', { name: 'In Shopping' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(within(pressedButton).getByText('In Shopping')).toBeInTheDocument()
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('In Shopping')).not.toBeInTheDocument()
     const toast = await screen.findByTestId('shopping-added-toast')
     expect(toast).toHaveTextContent('Added to Shopping')
     expect(document.documentElement.lang).toBe('en')
@@ -1099,11 +1105,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
     const offlineRender = await renderCatalogRoute('/?fixture=offline')
-    expect(await screen.findByText('Kamu sedang offline')).toBeInTheDocument()
+    const offlineText = await screen.findByText('Kamu sedang offline')
+    expect(offlineText.closest('section')).toHaveClass('a1-focus-light', 'bg-warn-soft')
     offlineRender.unmount()
 
     const err500Render = await renderCatalogRoute('/promos?fixture=error')
-    expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    const errorText = await screen.findByText('Server sedang mengalami gangguan')
+    expect(errorText.closest('section')).toHaveClass('a1-focus-light', 'bg-danger-soft')
     err500Render.unmount()
 
     const err429Render = await renderCatalogRoute('/campaigns?fixture=error-429')
@@ -2335,7 +2343,7 @@ describe('compact Home hero (#996)', () => {
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     // Normal card padding, same as the Promo slab and the other cards (#1090).
-    expect(hero).toHaveClass('p-4')
+    expect(hero).toHaveClass('a1-hero', 'p-4')
 
     const mascot = within(hero).getByTestId('home-hero-mascot')
     expect(mascot).toHaveAttribute('aria-hidden', 'true')

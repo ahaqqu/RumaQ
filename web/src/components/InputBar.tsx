@@ -88,7 +88,7 @@ export function InputBar({
             type="button"
             onClick={clear.onClick}
             aria-label={clear.label}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.08] text-a1-muted transition-colors hover:bg-white/[0.15] hover:text-a1-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-a1-wash-on-dark text-a1-muted transition-colors hover:bg-a1-wash-on-dark-strong hover:text-a1-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -98,7 +98,7 @@ describe('InputBar shared A1 52px search pill (#1041, #1161)', () => {
     })
 
     const clear = screen.getByRole('button', { name: 'Hapus pencarian' })
-    expect(clear).toHaveClass('h-11', 'w-11', 'rounded-xl', 'bg-white/[0.08]')
+    expect(clear).toHaveClass('h-11', 'w-11', 'rounded-xl', 'bg-a1-wash-on-dark')
     expect(clear.querySelector('.lucide-x')).not.toBeNull()
   })
 
