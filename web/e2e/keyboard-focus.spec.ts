@@ -1,37 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, gotoWithLocale } from './helpers'
-
-function parseColor(color: string): [number, number, number] {
-  if (color.startsWith('#')) {
-    const hex = color.slice(1)
-    return [
-      Number.parseInt(hex.slice(0, 2), 16),
-      Number.parseInt(hex.slice(2, 4), 16),
-      Number.parseInt(hex.slice(4, 6), 16),
-    ]
-  }
-  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color)
-  if (!match) {
-    throw new Error(`Unsupported color: ${color}`)
-  }
-  return [Number(match[1]), Number(match[2]), Number(match[3])]
-}
-
-function relativeLuminance(color: string): number {
-  const channels = parseColor(color).map((value) => {
-    const channel = value / 255
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-}
-
-function contrastRatio(foreground: string, background: string): number {
-  const foregroundLuminance = relativeLuminance(foreground)
-  const backgroundLuminance = relativeLuminance(background)
-  const lighter = Math.max(foregroundLuminance, backgroundLuminance)
-  const darker = Math.min(foregroundLuminance, backgroundLuminance)
-  return (lighter + 0.05) / (darker + 0.05)
-}
+import { CAMPAIGN_CURRENT_ID, contrastRatio, gotoWithLocale } from './helpers'
 
 test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochure arrow keys', () => {
   test('Skip link jumps to #main-content and :focus-visible outline renders', async ({ page }) => {
@@ -200,6 +168,60 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
       expect(
         contrastRatio(ring.outlineColor, ring.panelBg),
         `${panelCase.name} ring contrast`
+      ).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  test('Promo explorer slab controls use the gold A1 focus ring with >=3:1 contrast (#1162)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await expect(page.getByRole('region', { name: 'Cari & Filter Promo' })).toBeVisible()
+
+    const rings: Array<{
+      label: string
+      outlineStyle: string
+      outlineColor: string
+      focusVisible: boolean
+      slabBg: string
+    }> = []
+    for (let step = 0; step < 60; step += 1) {
+      await page.keyboard.press('Tab')
+      const ring = await page.evaluate(() => {
+        const active = document.activeElement
+        const slab = document.querySelector('.a1-slab')
+        if (
+          !(active instanceof HTMLElement) ||
+          !(slab instanceof HTMLElement) ||
+          !slab.contains(active)
+        ) {
+          return null
+        }
+        const style = window.getComputedStyle(active)
+        return {
+          label:
+            active.getAttribute('aria-label') ?? (active.textContent ?? '').trim().slice(0, 30),
+          outlineStyle: style.outlineStyle,
+          outlineColor: style.outlineColor,
+          focusVisible: active.matches(':focus-visible'),
+          slabBg: window.getComputedStyle(slab).backgroundColor,
+        }
+      })
+      if (ring) {
+        rings.push(ring)
+      }
+    }
+    // Date trigger, sort select and the category chips are all focusable inside
+    // the slab; at least the date/sort pair plus one category chip must appear.
+    expect(rings.length).toBeGreaterThanOrEqual(3)
+    for (const ring of rings) {
+      expect(ring.focusVisible, `slab control ${ring.label} not focus-visible`).toBe(true)
+      expect(ring.outlineStyle, `slab control ${ring.label} missing outline`).not.toBe('none')
+      expect(ring.outlineColor, `slab control ${ring.label} ring`).toBe('rgb(245, 166, 23)')
+      expect(
+        contrastRatio(ring.outlineColor, ring.slabBg),
+        `slab control ${ring.label} ring contrast`
       ).toBeGreaterThanOrEqual(3)
     }
   })

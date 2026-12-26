@@ -394,7 +394,18 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await renderCatalogRoute('/promos')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Muat lebih banyak' }))
+    const loadMore = screen.getByRole('button', { name: 'Muat lebih banyak' })
+    // A1 wave 2 (#1162): the pagination control is a berry CTA on the dark
+    // Promo canvas instead of the old light surface pill.
+    expect(loadMore).toHaveClass(
+      'a1-berry-cta',
+      'min-h-[44px]',
+      'min-w-[44px]',
+      'border-a1-wash-on-dark-strong',
+      'bg-berry',
+      'text-white'
+    )
+    fireEvent.click(loadMore)
     expect(await screen.findByText('Ultra Milk Susu UHT Full Cream')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
@@ -3273,6 +3284,13 @@ describe('search relevance UI (#999)', () => {
       name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
     })
     expect(heading).toBeInTheDocument()
+    // A1 wave 2 (#1162): the fallback section heading is cream with a 20px
+    // decorative gold Tag icon directly beside it (no bordered chip box).
+    expect(heading).toHaveClass('text-a1-cream')
+    const fallbackIcon = heading.parentElement?.querySelector('svg.lucide-tag')
+    expect(fallbackIcon).not.toBeNull()
+    expect(fallbackIcon).toHaveClass('h-5', 'w-5', 'text-gold')
+    expect(fallbackIcon).toHaveAttribute('aria-hidden', 'true')
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
     expect(screen.queryByText('Coba:')).not.toBeInTheDocument()
   })
