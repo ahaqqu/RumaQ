@@ -56,6 +56,29 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('date')).toBe('2026-12-01')
   })
 
+  it('keeps valid UUID region and store params but drops invalid ones on submit (#1098)', async () => {
+    const regionId = '01930000-0000-7000-8000-000000000101'
+    const storeId = '01930000-0000-7000-8000-000000000302'
+    const valid = renderPromos(`/promos?fixture=one&region=${regionId}&store=${storeId}&q=365`)
+    const validInput = await searchInput()
+    fireEvent.change(validInput, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const validSearch = new URLSearchParams(valid.history.location.search)
+    expect(validSearch.get('q')).toBe('susu')
+    expect(validSearch.get('region')).toBe(regionId)
+    expect(validSearch.get('store')).toBe(storeId)
+    valid.unmount()
+
+    const invalid = renderPromos('/promos?fixture=one&region=123&store=abc&q=365')
+    const invalidInput = await searchInput()
+    fireEvent.change(invalidInput, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const invalidSearch = new URLSearchParams(invalid.history.location.search)
+    expect(invalidSearch.get('q')).toBe('susu')
+    expect(invalidSearch.get('region')).toBeNull()
+    expect(invalidSearch.get('store')).toBeNull()
+  })
+
   it('submitting a new query keeps an explicit ending_soon sort with q', async () => {
     const { history } = renderPromos('/promos?fixture=one&q=old&sort=ending_soon')
     const input = await searchInput()

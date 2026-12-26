@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { AppShellProvider } from './components/AppShellContext'
 import { createI18nInstance, type AppLocale } from './i18n'
 import { createWebQueryClient } from './lib/public-queries'
+import { asOptionalUuid } from './lib/search-params'
 import {
   SSR_STATE_ELEMENT_ID,
   isDehydratedStateRecord,
@@ -63,7 +64,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     const locale: AppLocale = input.locale === 'en' ? 'en' : 'id'
     const i18n = createI18nInstance(locale)
     const parsedUrl = new URL(input.url, 'http://localhost')
-    const initialRegionId = parsedUrl.searchParams.get('regionId')
+    const initialRegionId = asOptionalUuid(parsedUrl.searchParams.get('regionId')) ?? null
 
     const history = createMemoryHistory({
       initialEntries: [input.url],

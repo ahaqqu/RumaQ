@@ -2853,7 +2853,8 @@ describe('numeric and non-string search params (#1080)', () => {
     expect(validatePromosSearch({ q: '   ' }).q).toBeUndefined()
     expect(validatePromosSearch({ date: 123 }).date).toBeUndefined()
     expect(validatePromosSearch({ sort: 123 }).sort).toBeUndefined()
-    expect(validatePromosSearch({ region: 123 }).region).toBe('123')
+    expect(validatePromosSearch({ region: 123 }).region).toBeUndefined()
+    expect(validatePromosSearch({ store: 123 }).store).toBeUndefined()
   })
 
   it('renders /promos?q=365 as a string query without crashing to the error boundary', async () => {
@@ -2879,9 +2880,9 @@ describe('numeric and non-string search params (#1080)', () => {
     expect(merged.sort).toBeUndefined()
   })
 
-  it('preserves numeric region and store params when submitting from the search bar', async () => {
+  it('drops invalid region and store params when submitting from the search bar while preserving q', async () => {
     const { history, router } = await renderCatalogRoute(
-      '/promos?fixture=one&region=123&store=456&q=365'
+      '/promos?fixture=one&region=123&store=abc&q=365'
     )
     const input = (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
     expect(input.value).toBe('365')
@@ -2892,9 +2893,11 @@ describe('numeric and non-string search params (#1080)', () => {
     await waitFor(() => {
       const search = router.state.location.search as Record<string, unknown>
       expect(search.q).toBe('susu')
-      expect(search.region).toBe('123')
-      expect(search.store).toBe('456')
+      expect(search.region).toBeUndefined()
+      expect(search.store).toBeUndefined()
     })
+    expect(history.location.search).not.toContain('region=')
+    expect(history.location.search).not.toContain('store=')
     expect(history.location.search).not.toContain('undefined')
   })
 
@@ -2938,5 +2941,143 @@ describe('numeric and non-string search params (#1080)', () => {
     expect(validateCampaignDetailSearch({ bbox: 123 }).bbox).toBeUndefined()
     await renderCatalogRoute('/campaigns/c-up?fixture=upcoming&bbox=123')
     expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+  })
+})
+
+describe('UUID region and store search params (#1098)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.unstubAllGlobals()
+  })
+
+  // Mirrors the API's Valibot `v.uuid()` rule (server/src/modules/public/schemas.ts)
+  // rather than the frontend helper, so the test double is an independent oracle.
+  const SERVER_UUID_PATTERN =
+    /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu
+
+  function stubOffersApiWithUuidValidation() {
+    const one = getCatalogFixture('one')
+    const offersPayload = one.offersByRegion[FIXTURE_REGION_JKT_ID]
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return new Response(JSON.stringify(one.meta), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/v1/offers')) {
+        const params = new URL(url, 'http://localhost').searchParams
+        const regionId = params.get('regionId')
+        const storeSourceId = params.get('storeSourceId')
+        if (
+          (regionId && !SERVER_UUID_PATTERN.test(regionId)) ||
+          (storeSourceId && !SERVER_UUID_PATTERN.test(storeSourceId))
+        ) {
+          return new Response(
+            JSON.stringify({
+              error: 'validation_error',
+              issues: [{ message: 'Invalid UUID' }],
+            }),
+            {
+              status: 400,
+              headers: { 'content-type': 'application/json' },
+            }
+          )
+        }
+        return new Response(JSON.stringify(offersPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  function offerRequestUrls(fetchMock: ReturnType<typeof vi.fn>): string[] {
+    return fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.includes('/api/v1/offers'))
+  }
+
+  it('validates region/store UUID params in the /promos validator', () => {
+    expect(
+      validatePromosSearch({
+        region: FIXTURE_REGION_JKT_ID,
+        store: FIXTURE_STORE_SBY_ID,
+      })
+    ).toMatchObject({
+      region: FIXTURE_REGION_JKT_ID,
+      store: FIXTURE_STORE_SBY_ID,
+    })
+    expect(validatePromosSearch({ region: FIXTURE_REGION_JKT_ID.toUpperCase() }).region).toBe(
+      FIXTURE_REGION_JKT_ID.toUpperCase()
+    )
+    expect(validatePromosSearch({ region: 123 }).region).toBeUndefined()
+    expect(validatePromosSearch({ region: 'abc' }).region).toBeUndefined()
+    expect(validatePromosSearch({ store: 123 }).store).toBeUndefined()
+    expect(validatePromosSearch({ store: 'abc' }).store).toBeUndefined()
+    expect(
+      validatePromosSearch({ region: '11111111-1111-1111-1111-111111111111' }).region
+    ).toBeUndefined()
+    expect(
+      validatePromosSearch({ store: '00000000-0000-0000-0000-000000000001' }).store
+    ).toBeUndefined()
+  })
+
+  it('drops invalid region/store URL params instead of sending a 400 and showing the outage panel', async () => {
+    for (const [param, value] of [
+      ['region', '123'],
+      ['store', '123'],
+      ['region', 'abc'],
+      ['store', 'abc'],
+      ['region', '11111111-1111-1111-1111-111111111111'],
+      ['store', '12345678-1234-1234-1234-123456789012'],
+      ['region', '00000000-0000-0000-0000-000000000001'],
+      ['store', '01930000-0000-0000-8000-000000000101'],
+    ] as const) {
+      const fetchMock = stubOffersApiWithUuidValidation()
+      const { router, unmount } = await renderCatalogRoute(`/promos?${param}=${value}`)
+
+      expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+      expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+
+      const offerUrls = offerRequestUrls(fetchMock)
+      expect(offerUrls.length).toBeGreaterThan(0)
+      for (const url of offerUrls) {
+        expect(url).not.toContain('regionId=')
+        expect(url).not.toContain('storeSourceId=')
+      }
+
+      const search = router.state.matches.at(-1)?.search as Record<string, unknown>
+      expect(search[param]).toBeUndefined()
+
+      unmount()
+      cleanup()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps valid region and store UUID filters in the /promos API query', async () => {
+    const fetchMock = stubOffersApiWithUuidValidation()
+    const { router } = await renderCatalogRoute(
+      `/promos?region=${FIXTURE_REGION_JKT_ID}&store=${FIXTURE_STORE_SBY_ID}`
+    )
+
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+
+    const offerUrls = offerRequestUrls(fetchMock)
+    expect(offerUrls.length).toBeGreaterThan(0)
+    expect(offerUrls[0]).toContain(`regionId=${FIXTURE_REGION_JKT_ID}`)
+    expect(offerUrls[0]).toContain(`storeSourceId=${FIXTURE_STORE_SBY_ID}`)
+    expect(router.state.matches.at(-1)?.search).toMatchObject({
+      region: FIXTURE_REGION_JKT_ID,
+      store: FIXTURE_STORE_SBY_ID,
+    })
   })
 })

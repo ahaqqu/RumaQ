@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { resolveCategoryGroup } from '../features/catalog/category-groups'
 import type { PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
-import { asOptionalSearchString } from '../lib/search-params'
+import { asOptionalSearchString, asOptionalUuid } from '../lib/search-params'
 import { InputBar } from './InputBar'
 
 export interface GlobalSearchBarProps {
@@ -25,8 +25,8 @@ const VALID_SORTS: readonly OfferSort[] = [
 /** Reads only the validated promos search fields from the URL search object. */
 function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
   const q = asOptionalSearchString(search.q)
-  const region = asOptionalSearchString(search.region)
-  const store = asOptionalSearchString(search.store)
+  const region = asOptionalUuid(search.region)
+  const store = asOptionalUuid(search.store)
   const date = asOptionalSearchString(search.date)
   const rawSort = asOptionalSearchString(search.sort)
   const sort = VALID_SORTS.find((value) => value === rawSort)

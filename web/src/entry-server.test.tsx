@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { dehydrate } from '@tanstack/react-query'
 import { renderPublicPage } from './entry-server'
-import { getCatalogFixture } from './fixtures'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from './fixtures'
 import { PRERENDER_LOCALES, PRERENDER_ROUTES } from './lib/prerender'
 import { createWebQueryClient, publicHomeQueryKey } from './lib/public-queries'
 
@@ -129,6 +129,47 @@ describe('renderPublicPage SSR', () => {
       expect(doc.documentElement.lang).toBe(locale)
       expectLogoPreloadInHeadOnly(doc)
     }
+  })
+
+  it('drops an invalid ?regionId= URL param and keeps a valid UUID region scope (#1098)', async () => {
+    const qc = createWebQueryClient()
+    const oneFixture = getCatalogFixture('one')
+    const home = oneFixture.homeByRegion[FIXTURE_REGION_JKT_ID]
+    qc.setQueryData(publicHomeQueryKey(null), {
+      ...home,
+      scope: { ...home.scope, verifiedOfferCount: 7 },
+    })
+    qc.setQueryData(publicHomeQueryKey(FIXTURE_REGION_JKT_ID), {
+      ...home,
+      scope: { ...home.scope, verifiedOfferCount: 9 },
+    })
+    const dehydratedState = dehydrate(qc)
+
+    const renderWithUrl = async (url: string) => {
+      const result = await renderPublicPage({
+        url,
+        locale: 'id',
+        dehydratedState,
+        head: {
+          title: 'RumaQ',
+          description: 'Promo & katalog',
+          canonicalPath: '/',
+        },
+        manifest: TEST_MANIFEST,
+      })
+      return parseSsrHtml(result.html)
+    }
+
+    const heroCount = (doc: Document) =>
+      doc.querySelector('[data-testid="home-hero-count"]')?.textContent ?? ''
+
+    const invalidDoc = await renderWithUrl('/?regionId=123')
+    expect(heroCount(invalidDoc)).toContain('7 promo terverifikasi')
+    expect(heroCount(invalidDoc)).not.toContain('9 promo terverifikasi')
+
+    const validDoc = await renderWithUrl(`/?regionId=${FIXTURE_REGION_JKT_ID}`)
+    expect(heroCount(validDoc)).toContain('9 promo terverifikasi')
+    expect(heroCount(validDoc)).not.toContain('7 promo terverifikasi')
   })
 
   it('renders absolute canonical and OpenGraph URLs when publicOrigin is provided', async () => {
