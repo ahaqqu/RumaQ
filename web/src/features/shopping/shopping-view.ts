@@ -2,7 +2,13 @@ import type { PublicOfferDto, PublicOffersDto } from '../../fixtures/catalog-fix
 import type { AppLocale } from '../../i18n'
 import type { AccountListsDto } from '../../lib/account-queries'
 import type { GuestShoppingItem } from '../../lib/guest-store'
-import type { ShoppingItemStatus, ShoppingSummaryInput } from '../../lib/truth-formatters'
+import {
+  formatProductDescriptor,
+  formatProductTitle,
+  formatSizeLabel,
+  type ShoppingItemStatus,
+  type ShoppingSummaryInput,
+} from '../../lib/truth-formatters'
 
 export type AccountList = AccountListsDto['lists'][number]
 export type AccountListItem = AccountList['items'][number]
@@ -107,14 +113,8 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
 
   const offer = item.offer
   const prod = offer?.product ?? item.productState?.product ?? null
-  const displayName = prod
-    ? prod.brand
-      ? `${prod.brand} ${prod.name}`
-      : prod.name
-    : (item.productId ?? item.offerId ?? '')
-  const sizeLabel = prod
-    ? [prod.sizeLabel, prod.packLabel, prod.variant].filter(Boolean).join(' · ') || null
-    : null
+  const displayName = prod ? formatProductTitle(prod) : (item.productId ?? item.offerId ?? '')
+  const sizeLabel = prod ? formatProductDescriptor(prod) || null : null
 
   const activePrices = item.currentPrices.length > 0 ? item.currentPrices : (offer?.prices ?? [])
   const { shelfAmount, memberAmount } = splitPrices(activePrices)
@@ -203,10 +203,10 @@ export function buildGuestShoppingViews(opts: {
     const prod = matchedOffer?.product
     const brand = prod?.brand ?? snap?.brand ?? null
     const baseName = prod?.name ?? snap?.name ?? item.productId ?? item.offerId ?? ''
-    const displayName = brand ? `${brand} ${baseName}` : baseName
+    const displayName = formatProductTitle({ brand, name: baseName })
     const sizeLabel = prod
-      ? [prod.sizeLabel, prod.packLabel, prod.variant].filter(Boolean).join(' · ') || null
-      : (snap?.sizeLabel ?? null)
+      ? formatProductDescriptor(prod) || null
+      : formatSizeLabel(snap?.sizeLabel) || null
 
     if (matchedOffer && !isOffline) {
       const { shelfAmount, memberAmount } = splitPrices(matchedOffer.prices)
