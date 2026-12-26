@@ -74,7 +74,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await renderCatalogRoute('/?fixture=one')
     const addBtns = await screen.findAllByRole('button', { name: 'Tambah ke Belanja' })
     expect(addBtns[0]).toHaveAttribute('aria-pressed', 'false')
-    expect(within(addBtns[0]).getByText('Belanja')).toBeInTheDocument()
+    expect(addBtns[0].querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addBtns[0].textContent).toBe('')
+    expect(within(addBtns[0]).queryByText('Belanja')).not.toBeInTheDocument()
     fireEvent.click(addBtns[0])
 
     await waitFor(() => {
@@ -88,7 +90,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Pressed state and confirmation toast (#1040).
     const pressedButton = await screen.findByRole('button', { name: 'Di Belanja' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     const toast = await screen.findByTestId('shopping-added-toast')
     expect(toast).toHaveAttribute('role', 'status')
     expect(toast).toHaveAttribute('aria-live', 'polite')
@@ -111,7 +115,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const pressedButton = await screen.findByRole('button', { name: 'In Shopping' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(within(pressedButton).getByText('In Shopping')).toBeInTheDocument()
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('In Shopping')).not.toBeInTheDocument()
     const toast = await screen.findByTestId('shopping-added-toast')
     expect(toast).toHaveTextContent('Added to Shopping')
     expect(document.documentElement.lang).toBe('en')
@@ -1099,11 +1105,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
     const offlineRender = await renderCatalogRoute('/?fixture=offline')
-    expect(await screen.findByText('Kamu sedang offline')).toBeInTheDocument()
+    const offlineText = await screen.findByText('Kamu sedang offline')
+    expect(offlineText.closest('section')).toHaveClass('a1-focus-light', 'bg-warn-soft')
     offlineRender.unmount()
 
     const err500Render = await renderCatalogRoute('/promos?fixture=error')
-    expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    const errorText = await screen.findByText('Server sedang mengalami gangguan')
+    expect(errorText.closest('section')).toHaveClass('a1-focus-light', 'bg-danger-soft')
     err500Render.unmount()
 
     const err429Render = await renderCatalogRoute('/campaigns?fixture=error-429')
@@ -1296,6 +1304,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const watchHeading = await screen.findByRole('heading', { name: 'Dari Pantauanmu' })
+    const watchChip = watchHeading.previousElementSibling as HTMLElement
+    expect(watchChip).toHaveAttribute('aria-hidden', 'true')
+    expect(watchChip.querySelector('svg')).toHaveClass('lucide-eye')
     const watchSection = watchHeading.closest('section') as HTMLElement
     expect(watchSection).toHaveTextContent('Sania Minyak Goreng Pouch')
     expect(watchSection).not.toHaveTextContent('Ultra Milk Susu UHT Full Cream')
@@ -2285,7 +2296,7 @@ describe('compact Home hero (#996)', () => {
     return { ...base, ...overrides }
   }
 
-  it('renders the five hero lines: date chip, full-phrase h1, scope, validity and last check', async () => {
+  it('renders the hero data lines: date chip, count h1, scope and last-checked proof', async () => {
     await renderCatalogRoute('/?fixture=one')
 
     // Line 1: the date chip names the action, and no clear control sits
@@ -2294,31 +2305,45 @@ describe('compact Home hero (#996)', () => {
     const datePill = dateChip.parentElement as HTMLElement
     expect(within(datePill).getAllByRole('button')).toHaveLength(1)
 
-    // Line 2: the full phrase is the page's h1.
+    // Line 2: the count phrase is the page's h1.
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
 
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     // Line 3: the fixture's scope names the region.
     expect(await within(hero).findByText('Jabodetabek-Palembang')).toBeInTheDocument()
 
-    // Line 4: validity from scope.validUntil plus the last-checked time,
-    // pinned to literal output rather than the formatters under test.
-    expect(
-      await within(hero).findByText('Berlaku s.d. 4 Des · Diperiksa 1 Des, 09.15 WIB')
-    ).toBeInTheDocument()
+    // Line 4: only the last-checked segment (owner review: no validity segment).
+    expect(await within(hero).findByText('Diperiksa 1 Des, 09.15 WIB')).toBeInTheDocument()
+    expect(within(hero).queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
+  })
+
+  it('marks each Home section heading with a decorative gold icon chip instead of a section number (#1161)', async () => {
+    await renderCatalogRoute('/?fixture=partial-total')
+
+    for (const [title, iconClass] of [
+      ['Diskon terbesar', 'lucide-flame'],
+      ['Baru Diverifikasi', 'lucide-badge-check'],
+      ['Brosur Aktif', 'lucide-book-open'],
+    ] as const) {
+      const heading = await screen.findByRole('heading', { name: title })
+      const chip = heading.previousElementSibling as HTMLElement
+      expect(chip).toHaveAttribute('aria-hidden', 'true')
+      expect(chip.querySelector('svg')).toHaveClass(iconClass)
+      expect(chip).toHaveTextContent('')
+    }
   })
 
   it('renders the decorative 80px Qila mascot inside the p-4 hero without exposing it to AT (#1090, #1104)', async () => {
     await renderCatalogRoute('/?fixture=one')
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     // Normal card padding, same as the Promo slab and the other cards (#1090).
-    expect(hero).toHaveClass('p-4')
+    expect(hero).toHaveClass('a1-hero', 'p-4')
 
     const mascot = within(hero).getByTestId('home-hero-mascot')
     expect(mascot).toHaveAttribute('aria-hidden', 'true')
@@ -2379,9 +2404,7 @@ describe('compact Home hero (#996)', () => {
     // neutral page-title h1 keeps the heading structure (web-qa a11y audit).
     expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /^\d+ promo$/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
   })
@@ -2401,14 +2424,12 @@ describe('compact Home hero (#996)', () => {
     await renderCatalogRoute('/')
     expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { level: 1, name: /promo terverifikasi/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /^\d+ promo$/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
   })
 
-  it('drops the validity part when scope.validUntil is null and says so when never checked', async () => {
+  it('says so when never checked and never renders a validity segment', async () => {
     await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
@@ -2423,31 +2444,23 @@ describe('compact Home hero (#996)', () => {
     expect(screen.queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
-  it('drops validity but keeps the last-checked time when only validUntil is null (C4)', async () => {
+  it('renders only the last-checked segment in the hero proof line (no validity segment)', async () => {
     await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), getCatalogFixture('one').meta)
-        qc.setQueryData(
-          publicHomeQueryKey(null, undefined),
-          seededHome({
-            scope: {
-              ...seededHome({}).scope,
-              validUntil: null,
-              lastCheckedAt: '2026-12-01T02:15:00.000Z',
-            },
-          })
-        )
+        qc.setQueryData(publicHomeQueryKey(null, undefined), seededHome({}))
       },
     })
 
-    expect(await screen.findByText('Diperiksa 1 Des, 09.15 WIB')).toBeInTheDocument()
-    expect(screen.queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    expect(await within(hero).findByText('Diperiksa 1 Des, 09.15 WIB')).toBeInTheDocument()
+    expect(within(hero).queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
   it('shows Belanja (n) only when the guest list has unchecked items', async () => {
     await renderCatalogRoute('/?fixture=one')
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Belanja \(\d+\)/ })).not.toBeInTheDocument()
     cleanup()
@@ -2492,7 +2505,7 @@ describe('compact Home hero (#996)', () => {
   it('retires the three static hero actions and the repeated count line', async () => {
     await renderCatalogRoute('/?fixture=one')
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Lihat semua promo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Lihat brosur' })).not.toBeInTheDocument()
@@ -2522,7 +2535,7 @@ describe('compact Home hero (#996)', () => {
     // carry the retailer name too. Await the mount first: the router paints
     // its first frame asynchronously.
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     expect(await within(hero).findByText('Superindo')).toBeInTheDocument()
@@ -2569,7 +2582,7 @@ describe('compact Home hero (#996)', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /promo terverifikasi/ })
+      await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     expect(within(hero).getByText('Semua wilayah')).toBeInTheDocument()

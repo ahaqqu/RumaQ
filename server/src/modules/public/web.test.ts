@@ -2022,8 +2022,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         testCase.path
       ).toBe(true)
       if (testCase.path === '/') {
-        expect(html).toContain('data-testid="home-hero-count"')
-        expect(html).toContain('promo terverifikasi')
+        const hero = /data-testid="home-hero-count"[^>]*>([\s\S]*?)<\/h1>/.exec(html)
+        expect(hero?.[1]).toContain('promo')
+        expect(hero?.[1]).not.toContain('terverifikasi')
       } else if (testCase.path === `/campaigns/${campaignId}`) {
         expect(html).toContain('Katalog Mingguan')
       } else if (testCase.path === `/products/${productId}`) {

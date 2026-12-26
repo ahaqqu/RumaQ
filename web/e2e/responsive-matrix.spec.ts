@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import {
+  OFFER_ILLUSTRATIVE_WITH_BBOX,
+  OFFER_MEMBER_DUAL,
+  OFFER_MULTI_BUY,
+  OFFER_SANIA,
+} from '../src/fixtures/catalog-fixtures'
 import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const VIEWPORTS = [
@@ -169,6 +175,9 @@ async function readHeroGeometry(page: Page) {
     }
 
     const svgRect = svg.getBoundingClientRect()
+    const h1 = hero.querySelector('h1')
+    const h1Rect = h1?.getBoundingClientRect() ?? null
+    const h1LineHeight = h1 ? parseFloat(window.getComputedStyle(h1).lineHeight) : 0
     return {
       widthAttr: svg.getAttribute('width'),
       heightAttr: svg.getAttribute('height'),
@@ -178,6 +187,13 @@ async function readHeroGeometry(page: Page) {
       dataLines,
       controls,
       chip: chipGeometry,
+      h1: h1Rect
+        ? {
+            text: (h1?.textContent ?? '').trim(),
+            height: round(h1Rect.height),
+            lineHeight: round(h1LineHeight),
+          }
+        : null,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }
@@ -250,6 +266,18 @@ function expectHeroGeometry(geometry: HeroGeometry): void {
   expect(overlaps).toEqual([])
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
   expectChipGeometry(geometry)
+}
+
+function expectH1SingleLine(geometry: HeroGeometry): void {
+  expect(geometry.h1, 'hero h1 missing').not.toBeNull()
+  if (!geometry.h1) {
+    return
+  }
+  expect(geometry.h1.lineHeight).toBeGreaterThan(0)
+  expect(
+    geometry.h1.height,
+    `hero h1 "${geometry.h1.text}" wrapped onto more than one line`
+  ).toBeLessThanOrEqual(geometry.h1.lineHeight * 1.5)
 }
 
 test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', () => {
@@ -384,10 +412,14 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
           const url = variant === 'date+cta' ? '/?fixture=one&date=2026-12-01' : '/?fixture=one'
           await gotoWithLocale(page, url, locale)
 
-          // The loaded hero renders home-hero-count plus both data lines; the
-          // neutral fallback h1 alone must not make these checks pass.
+          // The loaded hero renders home-hero-count plus the scope and
+          // last-checked data lines; the neutral fallback h1 alone must not
+          // make these checks pass.
           await expect(page.getByTestId('home-hero-count')).toContainText(
-            locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+            locale === 'id' ? 'promo' : 'promos'
+          )
+          await expect(page.getByTestId('home-hero-count')).not.toContainText(
+            locale === 'id' ? 'terverifikasi' : 'verified'
           )
           const hero = page.locator('[aria-labelledby="home-hero-heading"]')
           await expect(hero.locator('p')).toHaveCount(2)
@@ -438,6 +470,9 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
             return
           }
           expectHeroGeometry(geometry)
+          if (width === 390) {
+            expectH1SingleLine(geometry)
+          }
           if (variant === 'date+cta') {
             expect(geometry.chip?.text).toBe(locale === 'id' ? 'Selasa, 1 Des' : 'Tuesday 1 Dec')
             expect(geometry.chip?.clearRect).not.toBeNull()
@@ -451,6 +486,177 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
     }
   }
 
+  for (const locale of ['id', 'en'] as const) {
+    test(`Home hero production-like 312 count stays one line beside mascot at 390x844 (${locale}) (#1161)`, async ({
+      page,
+    }) => {
+      const fixture = getCatalogFixture('partial-total')
+      const home =
+        fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
+      expect(home).toBeDefined()
+      const payload = {
+        ...home,
+        scope: { ...home!.scope, verifiedOfferCount: 312 },
+      }
+      await page.route('**/api/v1/meta*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(fixture.meta),
+        })
+      })
+      await page.route('**/api/v1/home*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(payload),
+        })
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await gotoWithLocale(page, '/', locale)
+
+      await expect(page.getByTestId('home-hero-count')).toHaveText(
+        locale === 'id' ? '312 promo' : '312 promos'
+      )
+      const geometry = await readHeroGeometry(page)
+      expect(geometry, 'hero geometry missing').not.toBeNull()
+      if (!geometry) {
+        return
+      }
+      expectHeroGeometry(geometry)
+      expectH1SingleLine(geometry)
+    })
+  }
+
+  for (const width of [320, 390] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      test(`Home illustrative card badge, discount pill and icon-only add button do not intersect at ${width}px (${locale}) (#1161)`, async ({
+        page,
+      }) => {
+        const fixture = getCatalogFixture('one')
+        const home =
+          fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
+        expect(home).toBeDefined()
+        const payload = {
+          ...home!,
+          topDiscount: [],
+          endingSoon: [],
+          newlyApproved: [OFFER_ILLUSTRATIVE_WITH_BBOX],
+          campaigns: [],
+          scope: {
+            ...home!.scope,
+            verifiedOfferCount: 1,
+            productCount: 1,
+            validUntil: OFFER_ILLUSTRATIVE_WITH_BBOX.validUntilInclusive,
+          },
+        }
+        await page.route('**/api/v1/meta*', async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(fixture.meta),
+          })
+        })
+        await page.route('**/api/v1/home*', async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(payload),
+          })
+        })
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/', locale)
+
+        const tile = page.getByTestId('offer-tile')
+        await expect(tile).toBeVisible()
+        await expect(tile).toHaveClass(/a1-card/)
+        const addButton = tile.getByRole('button', {
+          name: locale === 'id' ? 'Tambah ke Belanja' : 'Add to Shopping',
+        })
+        await expect(addButton).toBeVisible()
+        await expect(tile.getByTestId('illustrative-photo-badge')).toBeVisible()
+        const discountPill = tile.locator('.a1-gold-pill')
+        await expect(discountPill).toHaveCount(1)
+        await expect(discountPill).toBeVisible()
+
+        const geometry = await page.evaluate(() => {
+          const round = (value: number) => +value.toFixed(2)
+          const toRect = (el: Element | null) => {
+            if (!el) {
+              return null
+            }
+            const rect = el.getBoundingClientRect()
+            return {
+              left: round(rect.left),
+              right: round(rect.right),
+              top: round(rect.top),
+              bottom: round(rect.bottom),
+              width: round(rect.width),
+              height: round(rect.height),
+            }
+          }
+          const tileEl = document.querySelector('[data-testid="offer-tile"]')
+          const button = tileEl?.querySelector('button[aria-pressed]') ?? null
+          const badge = tileEl?.querySelector('[data-testid="illustrative-photo-badge"]') ?? null
+          const pill = tileEl?.querySelector('.a1-gold-pill') ?? null
+          const media = badge?.parentElement ?? null
+          return {
+            tile: toRect(tileEl),
+            media: toRect(media),
+            addButton: toRect(button),
+            badge: toRect(badge),
+            discountPill: toRect(pill),
+            addButtonText: (button?.textContent ?? '').trim(),
+            addButtonIconClass: button?.querySelector('svg')?.getAttribute('class') ?? null,
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }
+        })
+
+        expect(geometry.tile, 'offer tile missing').not.toBeNull()
+        expect(geometry.media, 'offer media block missing').not.toBeNull()
+        expect(geometry.addButton, 'add button missing').not.toBeNull()
+        expect(geometry.badge, 'illustrative badge missing').not.toBeNull()
+        expect(geometry.discountPill, 'discount pill missing').not.toBeNull()
+        if (
+          !geometry.tile ||
+          !geometry.media ||
+          !geometry.addButton ||
+          !geometry.badge ||
+          !geometry.discountPill
+        ) {
+          return
+        }
+
+        // Icon-only 44×44 add button: ShoppingBasket icon, no visible label.
+        expect(geometry.addButtonText).toBe('')
+        expect(geometry.addButtonIconClass).toContain('lucide-shopping-basket')
+        expect(geometry.addButton.width).toBeGreaterThanOrEqual(43.5)
+        expect(geometry.addButton.height).toBeGreaterThanOrEqual(43.5)
+
+        // Discount pill top-left, add button top-right, illustrative badge bottom-left.
+        expect(intersects(geometry.discountPill, geometry.addButton)).toBe(false)
+        expect(intersects(geometry.badge, geometry.addButton)).toBe(false)
+        expect(intersects(geometry.badge, geometry.discountPill)).toBe(false)
+        expect(Math.abs(geometry.discountPill.top - geometry.addButton.top)).toBeLessThanOrEqual(2)
+        expect(geometry.discountPill.left).toBeLessThan(geometry.addButton.left)
+        expect(geometry.badge.left).toBeLessThan(geometry.addButton.left)
+        expect(geometry.badge.top).toBeGreaterThan(geometry.discountPill.bottom)
+
+        // All three overlays stay inside the card media block.
+        for (const overlay of [geometry.addButton, geometry.badge, geometry.discountPill]) {
+          expect(overlay.left).toBeGreaterThanOrEqual(geometry.tile.left)
+          expect(overlay.right).toBeLessThanOrEqual(geometry.tile.right)
+          expect(overlay.top).toBeGreaterThanOrEqual(geometry.tile.top)
+          expect(overlay.bottom).toBeLessThanOrEqual(geometry.tile.bottom)
+        }
+        expect(geometry.badge.bottom).toBeLessThanOrEqual(geometry.media.bottom)
+        expect(geometry.discountPill.bottom).toBeLessThanOrEqual(geometry.media.bottom)
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+      })
+    }
+  }
+
   for (const { locale, date, label } of LONG_SELECTED_DATES) {
     test(`Home hero selected date chip keeps "${label}" clear of × and mascot at 320px (${locale}) (#1104 A1)`, async ({
       page,
@@ -459,7 +665,10 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       await gotoWithLocale(page, `/?fixture=one&date=${date}`, locale)
 
       await expect(page.getByTestId('home-hero-count')).toContainText(
-        locale === 'id' ? 'promo terverifikasi' : 'verified promos'
+        locale === 'id' ? 'promo' : 'promos'
+      )
+      await expect(page.getByTestId('home-hero-count')).not.toContainText(
+        locale === 'id' ? 'terverifikasi' : 'verified'
       )
       await expect(page.locator('[aria-labelledby="home-hero-heading"] p')).toHaveCount(2)
       const clearButton = page.getByRole('button', {

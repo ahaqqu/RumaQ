@@ -18,7 +18,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
   test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=one', 'id')
     // The hero h1 is the full phrase (#996), not the bare number.
-    await expect(page.getByTestId('home-hero-count')).toHaveText('1 promo terverifikasi')
+    await expect(page.getByTestId('home-hero-count')).toHaveText('1 promo')
     await expect(page.getByText('Superindo').first()).toBeVisible()
     await expect(page.getByText(/Termurah dari/i)).toHaveCount(0)
   })

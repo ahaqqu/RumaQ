@@ -31,7 +31,7 @@ function alternateHref(doc: Document, hreflang: string): string | null {
 }
 
 function expectHeadMetaAndLinks(doc: Document): void {
-  expect(metaContent(doc, 'meta[name="theme-color"]')).toBe('#FAF6F0')
+  expect(metaContent(doc, 'meta[name="theme-color"]')).toBe('#1A1513')
   expect(metaContent(doc, 'meta[property="og:type"]')).toBe('website')
   expect(metaContent(doc, 'meta[property="og:site_name"]')).toBe('RumaQ')
   expect(doc.head.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
@@ -115,7 +115,7 @@ describe('renderPublicPage SSR', () => {
     expect(result.html).toContain('RumaQ &lt;Home&gt;')
     expect(result.html).toContain('Promo &amp; katalog')
 
-    expect(doc.body.textContent).toContain('promo terverifikasi')
+    expect(doc.querySelector('[data-testid="home-hero-count"]')?.textContent).toMatch(/^\d+ promo$/)
     expect(doc.head.querySelector('link[rel="stylesheet"]')?.getAttribute('href')).toBe(
       '/assets/index-abc123.css'
     )
@@ -291,12 +291,12 @@ describe('renderPublicPage SSR', () => {
       doc.querySelector('[data-testid="home-hero-count"]')?.textContent ?? ''
 
     const invalidDoc = await renderWithUrl('/?regionId=123')
-    expect(heroCount(invalidDoc)).toContain('7 promo terverifikasi')
-    expect(heroCount(invalidDoc)).not.toContain('9 promo terverifikasi')
+    expect(heroCount(invalidDoc)).toMatch(/^7 promo$/)
+    expect(heroCount(invalidDoc)).not.toMatch(/^9 promo$/)
 
     const validDoc = await renderWithUrl(`/?regionId=${FIXTURE_REGION_JKT_ID}`)
-    expect(heroCount(validDoc)).toContain('9 promo terverifikasi')
-    expect(heroCount(validDoc)).not.toContain('7 promo terverifikasi')
+    expect(heroCount(validDoc)).toMatch(/^9 promo$/)
+    expect(heroCount(validDoc)).not.toMatch(/^7 promo$/)
   })
 
   it('renders absolute canonical and OpenGraph URLs when publicOrigin is provided', async () => {

@@ -1,7 +1,19 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
+import {
+  BadgeCheck,
+  BookOpen,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  Flame,
+  ShieldCheck,
+  ShoppingBasket,
+  type LucideIcon,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
 import { QilaDecoration } from '../../components/QilaDecoration'
@@ -23,11 +35,7 @@ import {
   publicMetaQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
-import {
-  formatWibDate,
-  formatWibDayMonth,
-  formatWibShortDateTime,
-} from '../../lib/truth-formatters'
+import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { cn } from '../../lib/cn'
 import { CampaignCard } from './CampaignCard'
@@ -90,10 +98,34 @@ function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
   })
 }
 
-function SectionHeading({ id, title, action }: { id: string; title: string; action?: ReactNode }) {
+const SECTION_LINK_CLASS =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
+
+function SectionHeading({
+  id,
+  title,
+  icon: Icon,
+  action,
+}: {
+  id: string
+  title: string
+  icon: LucideIcon
+  action?: ReactNode
+}) {
   return (
-    <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
-      <h2 id={id} className="font-display text-[19px] font-bold tracking-tight text-ink">
+    <div className="mb-2.5 flex min-h-[44px] items-center gap-2">
+      {/* A1 gold section icon chip: decorative; the heading keeps the
+          accessible name. */}
+      <span
+        aria-hidden="true"
+        className="inline-flex shrink-0 items-center justify-center rounded-[9px] border border-a1-gold-line-mid bg-a1-gold-wash-14 px-[7px] py-[3px] text-gold"
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </span>
+      <h2
+        id={id}
+        className="mr-auto min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"
+      >
         {title}
       </h2>
       {action}
@@ -206,36 +238,32 @@ export function HomePage({ search = {} }: HomePageProps) {
   const verifiedCount = homeQuery.data?.scope.verifiedOfferCount ?? 0
   const lastCheckedAt = homeQuery.data?.scope.lastCheckedAt ?? null
   const asOf = homeQuery.data?.scope.asOf ?? null
-  const validUntil = homeQuery.data?.scope.validUntil ?? null
 
   // The "Diskon terbesar" rail is composed on the server from every current
   // offer in scope — render it exactly as returned, never padded.
   const topDiscount = homeQuery.data?.topDiscount ?? []
+
+  // Section order stays Diskon terbesar → Baru Diverifikasi → Dari Pantauanmu
+  // → Brosur Aktif; each heading's gold icon chip marks its section (decorative).
+
   return (
-    <div className="space-y-4">
-      {/* Espresso summary hero (#996): five lines in one compact card so the
-          first deals land on the first screen. Line 1 (date) and line 5 (the
-          one contextual action) share the top row. Normal card padding (p-4,
-          #1090). */}
-      <section
-        aria-labelledby="home-hero-heading"
-        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
-        />
+    <div className="space-y-[22px]">
+      {/* A1 espresso summary hero (#996, #1161): berry-ribbon surface, gold
+          border, Qila medallion. Line 1 (date) and line 5 (the one contextual
+          action) share the top row. Normal card padding (p-4, #1090). */}
+      <section aria-labelledby="home-hero-heading" className="a1-hero p-4">
         <div className="relative z-10">
           {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
-              content corner with an 8px left margin. Its 80px box ends at
-              content y=80; the flex top row (an independent formatting
-              context) and the h1/scope line boxes automatically narrow beside
-              its 88px margin box while they share its vertical band, and the
-              validity line always starts below it. */}
+              content corner with an 8px left margin, now inside the A1 gold +
+              berry medallion ring. Its 80px box ends at content y=80; the flex
+              top row (an independent formatting context) and the h1/scope line
+              boxes automatically narrow beside its 88px margin box while they
+              share its vertical band, and the last-checked line always starts
+              below it. */}
           <div
             data-testid="home-hero-mascot"
             aria-hidden="true"
-            className="pointer-events-none float-right ml-2 h-20 w-20 select-none"
+            className="pointer-events-none relative z-[1] float-right ml-2 h-20 w-20 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]"
           >
             <QilaDecoration />
           </div>
@@ -246,23 +274,23 @@ export function HomePage({ search = {} }: HomePageProps) {
               label wraps inside the 44px date button rather than overflowing
               into the clear × (#1104 A1). */}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
+            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13">
               <button
                 type="button"
                 onClick={() => setDateModalOpen(true)}
                 disabled={dateNoWindow}
                 {...disabledTriggerProps}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-bold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-extrabold transition-colors',
                   dateNoWindow
-                    ? 'cursor-not-allowed text-ink-muted-dark opacity-60'
-                    : 'text-ink-on-dark hover:bg-white/[0.14]'
+                    ? 'cursor-not-allowed text-a1-muted opacity-60'
+                    : 'text-gold-soft hover:bg-a1-gold-wash-22'
                 )}
               >
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
                 <span className="min-w-0 text-balance wrap-break-word">{dateLabel}</span>
                 {activeDate === undefined ? (
-                  <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                  <ChevronDown className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
                 ) : null}
               </button>
               {activeDate !== undefined ? (
@@ -270,7 +298,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   type="button"
                   onClick={() => selectDate(undefined)}
                   aria-label={t('promos.allActiveDates')}
-                  className="grid min-h-[44px] w-11 shrink-0 place-items-center text-ink-muted-dark transition-colors hover:text-white"
+                  className="grid min-h-[44px] w-11 shrink-0 place-items-center text-gold-soft/80 transition-colors hover:bg-a1-gold-wash-22 hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -284,9 +312,12 @@ export function HomePage({ search = {} }: HomePageProps) {
             {uncheckedShoppingCount > 0 ? (
               <Link
                 to="/shopping"
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-berry px-2 text-xs font-extrabold text-white transition-colors hover:bg-berry-hi"
+                className="a1-berry-cta inline-flex min-h-[44px] items-center gap-1 rounded-full border border-a1-wash-on-dark-strong px-2.5 text-xs font-extrabold text-white transition-[filter] hover:brightness-[1.09]"
               >
-                <ShoppingBasket className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
+                <ShoppingBasket
+                  className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi"
+                  aria-hidden="true"
+                />
                 <span className="tabular-nums whitespace-nowrap">
                   {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
                 </span>
@@ -300,32 +331,33 @@ export function HomePage({ search = {} }: HomePageProps) {
               error on its own. */}
           {homeQuery.data ? (
             <>
-              {/* Line 2: the full phrase is the h1, so the digits stop being
-                  the largest type on the page. */}
+              {/* Line 2: the count phrase is the h1; the verified count is the
+                  A1 gold number while the unit stays cream. */}
               <h1
                 id="home-hero-heading"
                 data-testid="home-hero-count"
-                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
+                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
               >
-                <span className="tabular-nums">{verifiedCount}</span> {t('home.heroCountUnit')}
+                <span className="tabular-nums text-gold">{verifiedCount}</span>{' '}
+                {t('home.heroCountUnit')}
               </h1>
 
               {/* Line 3: scope — region name when the API gives one, else the
                   retailer short name alone. */}
-              <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
+              <p className="mt-0.5 text-[13px] font-semibold leading-[1.3] text-a1-cream-2">
                 {heroScopeLabel}
               </p>
 
-              {/* Line 4: validity (dropped when null) and last check. */}
-              <p className="mt-0.5 text-xs font-medium leading-[17px] text-ink-muted-dark">
-                {validUntil !== null
-                  ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
-                  : ''}
-                {lastCheckedAt !== null
-                  ? t('home.lastCheckedShort', {
-                      checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
-                    })
-                  : t('truth.neverChecked')}
+              {/* Line 4: last check only (owner review: no validity segment). */}
+              <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold leading-[1.4] text-a1-muted">
+                <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
+                <span>
+                  {lastCheckedAt !== null
+                    ? t('home.lastCheckedShort', {
+                        checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
+                      })
+                    : t('truth.neverChecked')}
+                </span>
               </p>
             </>
           ) : (
@@ -334,7 +366,7 @@ export function HomePage({ search = {} }: HomePageProps) {
             // panel below carries the state on its own.
             <h1
               id="home-hero-heading"
-              className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
+              className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
             >
               {t('nav.tabs.home')}
             </h1>
@@ -364,17 +396,21 @@ export function HomePage({ search = {} }: HomePageProps) {
           lastCheckedAt={homeQuery.data.scope.lastCheckedAt}
         />
       ) : homeQuery.data ? (
-        <div className="space-y-7">
+        <div className="space-y-[22px]">
           {/* Diskon terbesar — server-composed horizontal rail (vertical single-column
               list in the compact card view, #1105) */}
           {topDiscount.length > 0 ? (
             <section aria-labelledby="home-top-discount-heading">
-              <SectionHeading id="home-top-discount-heading" title={t('home.topDiscount')} />
+              <SectionHeading
+                id="home-top-discount-heading"
+                title={t('home.topDiscount')}
+                icon={Flame}
+              />
               <div
                 className={
                   isCompactCards
                     ? 'grid grid-cols-1 gap-2'
-                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1'
+                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2.5 pt-0.5 [scrollbar-width:none] max-[359px]:gap-2.5 [&::-webkit-scrollbar]:hidden'
                 }
               >
                 {topDiscount.map((offer) => (
@@ -400,17 +436,25 @@ export function HomePage({ search = {} }: HomePageProps) {
               <SectionHeading
                 id="home-newly-approved-heading"
                 title={t('home.newlyApproved')}
+                icon={BadgeCheck}
                 action={
                   <Link
                     to="/promos"
                     search={{ sort: 'newest', ...(activeDate ? { date: activeDate } : {}) }}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
+                    className={SECTION_LINK_CLASS}
                   >
                     {t('home.seeAll')}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
                 }
               />
-              <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
+              <div
+                className={
+                  isCompactCards
+                    ? 'grid grid-cols-1 gap-2'
+                    : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                }
+              >
                 {homeQuery.data.newlyApproved.map((offer) => (
                   <OfferTile
                     key={`new-${offer.offerId}`}
@@ -433,18 +477,21 @@ export function HomePage({ search = {} }: HomePageProps) {
               <SectionHeading
                 id="home-watchlist-heading"
                 title={t('home.fromYourWatchlist')}
+                icon={Eye}
                 action={
-                  <Link
-                    to="/watchlist"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
-                  >
+                  <Link to="/watchlist" className={SECTION_LINK_CLASS}>
                     {copy.homeManageWatchlist}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
                 }
               />
               {watchedOffers.length > 0 ? (
                 <div
-                  className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}
+                  className={
+                    isCompactCards
+                      ? 'grid grid-cols-1 gap-2'
+                      : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                  }
                 >
                   {watchedOffers.map((offer) => (
                     <OfferTile
@@ -460,7 +507,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-line-2 bg-surface p-4 text-sm text-ink-2">
+                <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
                   {t('home.noWatchlistMatch')}
                 </div>
               )}
@@ -473,18 +520,22 @@ export function HomePage({ search = {} }: HomePageProps) {
               <SectionHeading
                 id="home-campaigns-heading"
                 title={t('home.activeCampaigns')}
+                icon={BookOpen}
                 action={
-                  <Link
-                    to="/campaigns"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
-                  >
+                  <Link to="/campaigns" className={SECTION_LINK_CLASS}>
                     {copy.homeSeeAllCampaigns}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
                 }
               />
-              <div className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-1 gap-3">
                 {homeQuery.data.campaigns.map((campaign) => (
-                  <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
+                  <CampaignCard
+                    key={campaign.campaignId}
+                    campaign={campaign}
+                    asOf={asOf}
+                    tone="a1"
+                  />
                 ))}
               </div>
             </section>

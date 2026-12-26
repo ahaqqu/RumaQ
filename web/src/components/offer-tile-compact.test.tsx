@@ -60,7 +60,7 @@ describe('OfferTile compact card mode (#1105)', () => {
 
     const tile = screen.getByTestId('offer-tile')
     expect(tile).toHaveAttribute('data-card-mode', 'compact')
-    expect(tile).toHaveClass('rounded-[16px]')
+    expect(tile).toHaveClass('a1-panel', 'rounded-[16px]')
 
     // No image block of any kind — neither the packshot <img> nor the Package placeholder.
     expect(within(tile).queryByRole('img')).not.toBeInTheDocument()
@@ -74,19 +74,37 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(title).not.toHaveClass('truncate')
     expect(screen.getByText(/2 L/)).toBeInTheDocument()
     const promoPrice = screen.getByText('Rp 34.900')
-    expect(promoPrice).toHaveClass('text-[22px]', 'font-extrabold')
-    const referencePrice = screen.getByText('Rp 48.900')
-    expect(referencePrice.tagName).toBe('S')
-    expect(referencePrice).toHaveClass('text-xs')
+    expect(promoPrice).toHaveClass('sr-only')
+    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold')
+    const referencePrice = screen.getAllByText('Rp 48.900')[0]
+    const referencePriceEl = referencePrice.closest('s')
+    expect(referencePriceEl).not.toBeNull()
+    expect(referencePriceEl).toHaveClass('text-xs')
     expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+    expect(screen.getByText('Sisa 3 hari')).toHaveClass(
+      'text-xs',
+      'border-line',
+      'bg-surface-2',
+      'text-ink-2',
+      'font-semibold'
+    )
 
     // The add pill stays a sibling of the product link (never nested), at 44×44.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
-    expect(addButton).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'text-xs', 'shrink-0')
+    expect(addButton).toHaveClass(
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]',
+      'shrink-0',
+      'bg-a1-espresso'
+    )
     expect(addButton).not.toHaveClass('absolute')
-    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('text-gold')
+    expect(addButton.textContent).toBe('')
+    expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(addButton.closest('a')).toBeNull()
     const productLink = tile.querySelector(
       'a[href="/products/01930000-0000-7000-8000-000000002011"]'
@@ -116,8 +134,18 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const pressed = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressed).toHaveAttribute('aria-pressed', 'true')
-    expect(pressed).toHaveClass('bg-berry', 'text-white', 'min-h-[44px]', 'min-w-[44px]')
-    expect(within(pressed).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressed).toHaveClass(
+      'bg-berry',
+      'text-white',
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]'
+    )
+    expect(pressed.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('text-a1-gold-hi')
+    expect(pressed.textContent).toBe('')
+    expect(within(pressed).queryByText('Di Belanja')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -163,8 +191,13 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
+    expect(screen.getByText('Sisa 3 hari')).toHaveClass(
+      'text-xs',
+      'bg-surface-2',
+      'text-ink-2',
+      'font-semibold'
+    )
     assertNoSub12pxText(container)
 
     // Explicit prop override beats the stored preference.
@@ -175,10 +208,10 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const imageTile = screen.getByTestId('offer-tile')
     expect(imageTile).not.toHaveAttribute('data-card-mode')
-    expect(imageTile).toHaveClass('rounded-[22px]')
+    expect(imageTile).toHaveClass('a1-card', 'rounded-[20px]')
     // The image card keeps its media block (Package placeholder here: no packshot).
     expect(imageTile.querySelector('svg.lucide-package')).not.toBeNull()
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 

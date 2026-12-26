@@ -15,6 +15,64 @@ export interface CampaignCardProps {
   campaign: PublicCampaignSummaryDto
   /** As-of date from the API scope; keeps the expiry badge anchored to the data, not the clock. */
   asOf?: string | null
+  /**
+   * `a1` renders the porcelain brochure card (same cream gradient, gold hairline
+   * and shadow as Home offer cards, #1161); `light` is the default for
+   * still-light pages until waves 2-4.
+   */
+  tone?: 'light' | 'a1'
+}
+
+interface CampaignToneClasses {
+  card: string
+  cardMuted: string
+  cover: string
+  coverFallback: string
+  coverIcon: string
+  statusEnded: string
+  title: string
+  meta: string
+  metaIcon: string
+  divider: string
+  itemCount: string
+  pageCount: string
+  detail: string
+  storeBadgeTone: 'default' | 'a1'
+}
+
+const TONE_CLASSES: Record<'light' | 'a1', CampaignToneClasses> = {
+  light: {
+    card: 'border border-line-2 bg-surface transition-colors hover:border-line-control',
+    cardMuted: 'bg-surface-2/60',
+    cover: 'bg-surface-2',
+    coverFallback: 'text-ink-3',
+    coverIcon: 'text-ink-3',
+    statusEnded: 'bg-surface-2 text-ink-2',
+    title: 'text-ink group-hover:text-berry-deep',
+    meta: 'text-ink-3',
+    metaIcon: 'text-ink-3',
+    divider: 'border-line',
+    itemCount: 'bg-surface-2 text-ink-2',
+    pageCount: 'text-ink-3',
+    detail: 'text-berry-deep',
+    storeBadgeTone: 'default',
+  },
+  a1: {
+    card: 'a1-brochure text-ink',
+    cardMuted: '',
+    cover: 'border border-line bg-surface-2',
+    coverFallback: 'text-ink-3',
+    coverIcon: 'text-gold-ink',
+    statusEnded: 'bg-surface-2 text-ink-2',
+    title: 'text-ink group-hover:text-berry-deep',
+    meta: 'text-ink-2',
+    metaIcon: 'text-gold-ink',
+    divider: 'border-line',
+    itemCount: 'bg-gold-soft text-gold-ink',
+    pageCount: 'text-ink-3',
+    detail: 'text-berry-deep',
+    storeBadgeTone: 'a1',
+  },
 }
 
 /**
@@ -22,8 +80,9 @@ export interface CampaignCardProps {
  * One anatomy on both surfaces: cover, status pill, title, validity window,
  * verified offer count, page count, expiry badge, store badge and detail link.
  */
-export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
+export function CampaignCard({ campaign, asOf, tone = 'light' }: CampaignCardProps) {
   const { i18n, t } = useTranslation()
+  const classes = TONE_CLASSES[tone]
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const coverUrl = demoBrochureCover(campaign.title) ?? campaign.coverEvidence?.url ?? null
@@ -32,6 +91,7 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
     : null
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null)
   const showCover = Boolean(coverUrl) && failedCoverUrl !== coverUrl
+  const isMuted = campaign.status !== 'current'
 
   const statusPill = (() => {
     if (campaign.status === 'current') {
@@ -57,7 +117,12 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
       )
     }
     return (
-      <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
+      <span
+        className={cn(
+          'inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold',
+          classes.statusEnded
+        )}
+      >
         {t('campaigns.statusEnded')}
       </span>
     )
@@ -68,12 +133,18 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
       to="/campaigns/$campaignId"
       params={{ campaignId: campaign.campaignId }}
       className={cn(
-        'group flex flex-col justify-between rounded-2xl border border-line-2 bg-surface p-4 transition-colors hover:border-line-control',
-        campaign.status !== 'current' && 'bg-surface-2/60'
+        'group flex flex-col justify-between rounded-2xl p-4',
+        classes.card,
+        isMuted && classes.cardMuted
       )}
     >
       <div className="flex items-start gap-4">
-        <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2">
+        <div
+          className={cn(
+            'flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl',
+            classes.cover
+          )}
+        >
           {showCover && coverUrl ? (
             <img
               src={coverUrl}
@@ -84,8 +155,13 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex flex-col items-center justify-center gap-1 px-1 text-center text-ink-3">
-              <BookOpen className="h-6 w-6" aria-hidden="true" />
+            <div
+              className={cn(
+                'flex flex-col items-center justify-center gap-1 px-1 text-center',
+                classes.coverFallback
+              )}
+            >
+              <BookOpen className={cn('h-6 w-6', classes.coverIcon)} aria-hidden="true" />
               <span className="text-xs font-semibold">{t('common.imageUnavailable')}</span>
             </div>
           )}
@@ -93,12 +169,15 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">{statusPill}</div>
-          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-ink group-hover:text-berry-deep">
+          <h3 className={cn('line-clamp-2 text-base font-extrabold leading-snug', classes.title)}>
             {campaign.title}
           </h3>
           {campaign.validFrom && campaign.validUntilInclusive ? (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
-              <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <p className={cn('flex items-center gap-1.5 text-xs font-medium', classes.meta)}>
+              <Calendar
+                className={cn('h-3.5 w-3.5 shrink-0', classes.metaIcon)}
+                aria-hidden="true"
+              />
               <span>
                 {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
               </span>
@@ -107,13 +186,18 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
         </div>
       </div>
 
-      <div className="mt-4 space-y-3 border-t border-line pt-3 text-xs">
+      <div className={cn('mt-4 space-y-3 border-t pt-3 text-xs', classes.divider)}>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="tabular-nums rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">
+          <span
+            className={cn(
+              'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
+              classes.itemCount
+            )}
+          >
             {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
           </span>
           {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
-          <span className="text-xs font-semibold text-ink-3">
+          <span className={cn('text-xs font-semibold', classes.pageCount)}>
             {t('campaigns.pageCount', { count: campaign.pageCount })}
           </span>
         </div>
@@ -122,8 +206,9 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
             retailerSlug={campaign.retailerSlug}
             retailerName={campaign.retailerName}
             label={campaign.retailerName}
+            tone={classes.storeBadgeTone}
           />
-          <span className="inline-flex items-center gap-1 font-bold text-berry-deep">
+          <span className={cn('inline-flex items-center gap-1 font-bold', classes.detail)}>
             <span>{copy.campaignsViewDetail}</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </span>

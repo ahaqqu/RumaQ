@@ -147,7 +147,7 @@
     "noWatchlistMatch": "Belum ada promo cocok untuk pantauanmu saat ini.",
     "activeCampaigns": "Brosur Aktif",
     "topDiscount": "Diskon terbesar",
-    "heroCountUnit": "promo terverifikasi",
+    "heroCountUnit": "promo",
     "seeAll": "Lihat semua",
     "cheapest": "Termurah",
     "daysLeft": "Sisa {{count}} hari",
@@ -155,7 +155,6 @@
     "expiryTomorrow": "Besok",
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
-    "validThrough": "Berlaku s.d. {{date}}",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
     "heroShoppingCta": "Belanja ({{count}})"
   },

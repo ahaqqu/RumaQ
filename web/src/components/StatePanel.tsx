@@ -84,15 +84,11 @@ export function StatePanel({
         <span className="sr-only">{t('states.loading.label')}</span>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: skeletonCount }, (_, idx) => (
-            <div
-              key={idx}
-              aria-hidden="true"
-              className="skeleton-pulse rounded-2xl border border-line bg-surface p-4"
-            >
-              <div className="h-28 rounded-xl bg-surface-2" />
-              <div className="mt-3 h-4 w-1/3 rounded bg-surface-2" />
-              <div className="mt-2 h-4 w-3/4 rounded bg-surface-2" />
-              <div className="mt-4 h-7 w-1/2 rounded bg-surface-2" />
+            <div key={idx} aria-hidden="true" className="skeleton-pulse a1-panel rounded-2xl p-4">
+              <div className="h-28 rounded-xl bg-ink/10" />
+              <div className="mt-3 h-4 w-1/3 rounded bg-ink/10" />
+              <div className="mt-2 h-4 w-3/4 rounded bg-ink/10" />
+              <div className="mt-4 h-7 w-1/2 rounded bg-ink/10" />
             </div>
           ))}
         </div>
@@ -104,7 +100,7 @@ export function StatePanel({
     return (
       <section
         className={cn(
-          'flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center',
+          'a1-panel flex flex-col items-center rounded-2xl px-6 py-8 text-center text-ink',
           className
         )}
       >
@@ -128,7 +124,7 @@ export function StatePanel({
           </Link>
           <Link
             to="/shopping"
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
           >
             {t('states.empty.ctaShopping')}
           </Link>
@@ -150,7 +146,7 @@ export function StatePanel({
       <section
         role="status"
         className={cn(
-          'flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center',
+          'a1-panel flex flex-col items-center rounded-2xl px-6 py-8 text-center text-ink',
           className
         )}
       >
@@ -196,7 +192,7 @@ export function StatePanel({
           <button
             type="button"
             onClick={onResetFilters}
-            className="mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+            className="a1-berry-cta mt-5 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white transition-[filter] hover:brightness-[1.09]"
           >
             {t('states.noFilterResult.resetCta')}
           </button>
@@ -209,7 +205,10 @@ export function StatePanel({
     return (
       <section
         role="status"
-        className={cn('rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink', className)}
+        className={cn(
+          'a1-focus-light rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink',
+          className
+        )}
       >
         <div className="flex items-start gap-3">
           <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-warn-ink" aria-hidden="true" />
@@ -252,7 +251,10 @@ export function StatePanel({
     return (
       <section
         role="alert"
-        className={cn('rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink', className)}
+        className={cn(
+          'a1-focus-light rounded-2xl border border-warn-ink/30 bg-warn-soft p-5 text-ink',
+          className
+        )}
       >
         <div className="flex items-start gap-3">
           <Clock className="mt-0.5 h-5 w-5 shrink-0 text-warn-ink" aria-hidden="true" />
@@ -285,7 +287,10 @@ export function StatePanel({
   return (
     <section
       role="alert"
-      className={cn('rounded-2xl border border-danger/30 bg-danger-soft p-5 text-ink', className)}
+      className={cn(
+        'a1-focus-light rounded-2xl border border-danger/30 bg-danger-soft p-5 text-ink',
+        className
+      )}
     >
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />

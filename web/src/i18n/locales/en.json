@@ -147,7 +147,7 @@
     "noWatchlistMatch": "No active promos match your watchlist right now.",
     "activeCampaigns": "Active Brochures",
     "topDiscount": "Biggest discounts",
-    "heroCountUnit": "verified promos",
+    "heroCountUnit": "promos",
     "seeAll": "See all",
     "cheapest": "Lowest",
     "daysLeft": "{{count}} days left",
@@ -155,7 +155,6 @@
     "expiryTomorrow": "Tomorrow",
     "multiBuyChip": "Buy {{qty}}",
     "memberTag": "Member",
-    "validThrough": "Valid through {{date}}",
     "lastCheckedShort": "Last checked {{checkedAt}}",
     "heroShoppingCta": "Shopping ({{count}})"
   },

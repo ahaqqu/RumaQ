@@ -40,6 +40,22 @@
   --color-warn-ink: var(--warn-ink);
   --color-warn-soft: var(--warn-soft);
 
+  /* A1 “Roast & Ember” semantic color utilities (#1161). */
+  --color-a1-wash-on-dark: var(--a1-wash-on-dark);
+  --color-a1-wash-on-dark-strong: var(--a1-wash-on-dark-strong);
+  --color-a1-cream: var(--a1-cream);
+  --color-a1-cream-2: var(--a1-cream-2);
+  --color-a1-muted: var(--a1-muted);
+  --color-a1-placeholder: var(--a1-placeholder);
+  --color-a1-gold-hi: var(--a1-gold-hi);
+  --color-a1-gold-wash-13: var(--a1-gold-wash-13);
+  --color-a1-gold-wash-14: var(--a1-gold-wash-14);
+  --color-a1-gold-wash-22: var(--a1-gold-wash-22);
+  --color-a1-gold-line-mid: var(--a1-gold-line-mid);
+  --color-a1-gold-line-strong: var(--a1-gold-line-strong);
+  --color-a1-espresso: var(--a1-espresso);
+  --color-a1-espresso-2: var(--a1-espresso-2);
+
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
 }
@@ -75,9 +91,206 @@ body {
   font-weight: 700;
 }
 
-:focus-visible {
-  outline: 2.5px solid var(--berry);
-  outline-offset: 2px;
+/* A1 “Roast & Ember” surfaces (#1161). Layout stays on Tailwind utilities;
+   these classes own only the signature gradients, hairline borders, shadows
+   and states that reference the A1 tokens. They live in @layer components so
+   per-instance Tailwind utilities can still override them. */
+@layer components {
+  .a1-page-outer {
+    background-color: var(--a1-page);
+    background-image: var(--a1-page-glow);
+  }
+
+  .a1-canvas {
+    background-color: var(--a1-canvas);
+    background-image: var(--a1-canvas-gradient);
+  }
+
+  .a1-searchwrap {
+    background-image: var(--a1-searchwrap-gradient);
+  }
+
+  .a1-brand-tile {
+    background-image: var(--a1-tile-gradient);
+    box-shadow: var(--a1-shadow-tile);
+  }
+
+  .a1-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid var(--a1-hero-line);
+    background-image: var(--a1-hero-gradient);
+    box-shadow: var(--a1-shadow-hero);
+    color: var(--a1-cream);
+  }
+
+  .a1-hero::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    right: -54px;
+    top: -62px;
+    width: 214px;
+    height: 214px;
+    border-radius: 50%;
+    background-image: var(--a1-hero-glow);
+    pointer-events: none;
+  }
+
+  .a1-card,
+  .a1-brochure {
+    background-color: var(--a1-card-bottom);
+    background-image: var(--a1-card-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-card);
+    transition:
+      transform 0.18s,
+      box-shadow 0.18s,
+      border-color 0.18s;
+  }
+
+  .a1-card:hover,
+  .a1-brochure:hover {
+    transform: translateY(-2px);
+    border-color: var(--a1-gold-line-hot);
+    box-shadow: var(--a1-shadow-card-hover);
+  }
+
+  .a1-card:focus-within,
+  .a1-brochure:focus-within {
+    border-color: var(--gold);
+  }
+
+  .a1-panel {
+    background-color: var(--a1-card-bottom);
+    background-image: var(--a1-card-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-panel);
+  }
+
+  .a1-media-gold {
+    background-image: var(--a1-media-gold);
+  }
+
+  .a1-media-berry {
+    background-image: var(--a1-media-berry);
+  }
+
+  .a1-gold-pill {
+    background-image: var(--a1-gold-pill);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-gold-pill);
+  }
+
+  .a1-berry-cta {
+    background-image: var(--a1-berry-cta);
+    box-shadow: var(--a1-shadow-cta);
+  }
+
+  .a1-search {
+    background-color: var(--a1-search);
+    border: 1.5px solid var(--a1-gold-line-soft);
+    box-shadow: var(--a1-shadow-search);
+    transition:
+      border-color 0.18s,
+      box-shadow 0.18s;
+  }
+
+  .a1-search:focus-within {
+    border-color: var(--gold);
+    box-shadow: var(--a1-shadow-search-focus);
+  }
+
+  .a1-badge {
+    background-image: var(--a1-gold-pill);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-badge);
+  }
+
+  .a1-tabbar {
+    border-top: 1px solid var(--a1-gold-line-nav);
+    background-color: var(--a1-nav);
+    box-shadow: var(--a1-shadow-nav);
+  }
+
+  .a1-tab {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .a1-tab::before {
+    content: '';
+    position: absolute;
+    inset: 5px 3px;
+    z-index: -1;
+    border-radius: 15px;
+    opacity: 0;
+    transition:
+      opacity 0.16s,
+      background-color 0.16s;
+  }
+
+  .a1-tab:hover::before {
+    opacity: 1;
+    background-color: var(--a1-wash-on-dark);
+  }
+
+  .a1-tab-active::before,
+  .a1-tab-active:hover::before {
+    opacity: 1;
+    background-color: transparent;
+    background-image: var(--a1-berry-active);
+    box-shadow: var(--a1-shadow-active-cell);
+  }
+
+  .a1-tab-active::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    z-index: 1;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: var(--gold);
+    transform: translateX(-50%);
+  }
+}
+
+/* Focus ring scheme (#1161): one global ring whose color inherits --focus-ring —
+   gold on the dark A1 canvas/hero/search/tabbar/topbar, berry on light cards,
+   panels, dialogs, StatePanel warn/danger panels, and still-light pages. The
+   base-layer rule lets per-instance Tailwind outline utilities win where set. */
+.a1-page-outer,
+.a1-canvas,
+.a1-hero,
+.a1-search,
+.a1-tabbar,
+.a1-topbar {
+  --focus-ring: var(--gold);
+}
+
+.a1-card,
+.a1-panel,
+.a1-brochure,
+[role='dialog'],
+.a1-focus-light {
+  --focus-ring: var(--berry);
+}
+
+@layer base {
+  /* Keep outline-color at its final ring color even at rest, so controls with
+     transition-colors never animate the ring from currentColor. */
+  * {
+    outline-color: var(--focus-ring, var(--berry));
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
 }
 
 /* The espresso search bar owns its own dark surface: gold ring instead of berry. */
@@ -104,8 +317,8 @@ body {
   min-height: 44px;
   min-width: 44px;
   padding: 0.625rem 1rem;
-  background-color: var(--dark);
-  color: var(--ink-on-dark);
+  background-color: var(--gold);
+  color: var(--a1-espresso);
   font-weight: 700;
   font-size: 0.875rem;
   border-radius: 0.5rem;
@@ -212,6 +425,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-pulse {
     animation: none;
+  }
+
+  .a1-card:hover,
+  .a1-brochure:hover {
+    transform: none;
   }
 
   *,
