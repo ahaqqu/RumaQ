@@ -154,6 +154,12 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
       '/watchlist'
     )
 
+    // The sign-in entry card keeps the shared 80px decorative Qila (#1104).
+    const qila = screen.getByTestId('qila-decoration')
+    expect(qila).toHaveAttribute('width', '80')
+    expect(qila).toHaveAttribute('height', '80')
+    expect(qila).toHaveAttribute('aria-hidden', 'true')
+    expect(qila.parentElement).toHaveClass('hidden', 'shrink-0', 'sm:block')
     const link = screen.getByRole('link', { name: /Login dengan AutQ/i })
     expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
     expect(hasSignedInHint()).toBe(false)

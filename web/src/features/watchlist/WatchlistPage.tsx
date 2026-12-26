@@ -798,7 +798,7 @@ export function WatchlistPage() {
         />
       ) : totalItemsCount === 0 ? (
         <section className="flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center">
-          <QilaDecoration size={80} />
+          <QilaDecoration />
           <h2 className="mt-3 font-display text-xl font-bold text-ink">
             {t('watchlist.emptyTitle')}
           </h2>

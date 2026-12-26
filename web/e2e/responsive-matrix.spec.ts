@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { gotoWithLocale } from './helpers'
+import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const VIEWPORTS = [
   { name: '320', width: 320, height: 568, isMobile: true },
@@ -138,6 +138,147 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       innerWidth: window.innerWidth,
     }))
     expect(reflow400.scrollWidth).toBeLessThanOrEqual(reflow400.innerWidth)
+  })
+
+  for (const width of [320, 390] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      for (const variant of ['default', 'date+cta'] as const) {
+        test(`Home hero 80px Qila clears controls and lines at ${width}px (${locale}, ${variant}) (#1104)`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 844 })
+          const url = variant === 'date+cta' ? '/?fixture=one&date=2026-12-01' : '/?fixture=one'
+          await gotoWithLocale(page, url, locale)
+
+          if (variant === 'date+cta') {
+            await page.evaluate((key) => {
+              const raw = window.localStorage.getItem(key)
+              const store = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+              store.shoppingList = {
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [
+                  {
+                    localId: 'hero-cta-1',
+                    kind: 'custom',
+                    customLabel: 'Gula Pasir',
+                    quantity: 1,
+                    unitLabel: null,
+                    checked: false,
+                    note: null,
+                    addedAt: '2026-12-01T00:00:00.000Z',
+                  },
+                  {
+                    localId: 'hero-cta-2',
+                    kind: 'custom',
+                    customLabel: 'Garam Dapur',
+                    quantity: 1,
+                    unitLabel: null,
+                    checked: false,
+                    note: null,
+                    addedAt: '2026-12-01T00:00:00.000Z',
+                  },
+                ],
+              }
+              window.localStorage.setItem(key, JSON.stringify(store))
+              window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
+            }, GUEST_STORE_KEY)
+            await expect(
+              page.getByRole('link', { name: locale === 'id' ? 'Belanja (2)' : 'Shopping (2)' })
+            ).toBeVisible()
+          }
+
+          const geometry = await page.evaluate(() => {
+            const hero = document.querySelector('[aria-labelledby="home-hero-heading"]')
+            const mascot = hero?.querySelector('[data-testid="home-hero-mascot"]')
+            const svg = mascot?.querySelector('svg')
+            if (!hero || !mascot || !svg) {
+              return null
+            }
+            const mascotRect = mascot.getBoundingClientRect()
+            const intersects = (a: DOMRect, b: DOMRect): boolean =>
+              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+            const lineRects = (el: Element | null): DOMRect[] => {
+              if (!el) {
+                return []
+              }
+              const rects: DOMRect[] = []
+              const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+              let node: Node | null
+              while ((node = walker.nextNode())) {
+                if (!node.textContent?.trim()) {
+                  continue
+                }
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of Array.from(range.getClientRects())) {
+                  if (rect.width > 0 && rect.height > 0) {
+                    rects.push(rect)
+                  }
+                }
+              }
+              return rects
+            }
+            const textRects = [
+              hero.querySelector('h1'),
+              ...Array.from(hero.querySelectorAll('p')),
+            ].flatMap((el) => lineRects(el))
+            const controlRects = Array.from(hero.querySelectorAll('button, a')).map((el) =>
+              el.getBoundingClientRect()
+            )
+            const overlaps = [...textRects, ...controlRects]
+              .filter((rect) => intersects(rect, mascotRect))
+              .map((rect) => `${Math.round(rect.left)},${Math.round(rect.top)}`)
+            const svgRect = svg.getBoundingClientRect()
+            return {
+              widthAttr: svg.getAttribute('width'),
+              heightAttr: svg.getAttribute('height'),
+              renderedWidth: svgRect.width,
+              renderedHeight: svgRect.height,
+              overlaps,
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+            }
+          })
+
+          expect(geometry, 'hero mascot geometry missing').not.toBeNull()
+          if (!geometry) {
+            return
+          }
+          expect(geometry.widthAttr).toBe('80')
+          expect(geometry.heightAttr).toBe('80')
+          expect(geometry.renderedWidth).toBe(80)
+          expect(geometry.renderedHeight).toBe(80)
+          expect(geometry.overlaps).toEqual([])
+          expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+        })
+      }
+    }
+  }
+
+  test('every decorative Qila (hero, empty states, sign-in entry) renders at 80px (#1104)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    for (const route of [
+      '/?fixture=empty',
+      '/shopping?fixture=empty',
+      '/watchlist?fixture=empty',
+      '/profile?fixture=partial-total',
+    ]) {
+      await gotoWithLocale(page, route, 'id')
+      const sizes = await page.locator('[data-testid="qila-decoration"]').evaluateAll((els) =>
+        els.map((el) => ({
+          width: el.getAttribute('width'),
+          height: el.getAttribute('height'),
+        }))
+      )
+      expect(sizes.length, `expected a decorative Qila on ${route}`).toBeGreaterThan(0)
+      for (const entry of sizes) {
+        expect(entry.width).toBe('80')
+        expect(entry.height).toBe('80')
+      }
+    }
   })
 
   test('prefers-reduced-motion: reduce disables skeleton shimmer animations', async ({ page }) => {

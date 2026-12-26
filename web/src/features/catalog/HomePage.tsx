@@ -224,22 +224,24 @@ export function HomePage({ search = {} }: HomePageProps) {
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
         />
-        {/* Decorative Qila mascot (#1090): its 48px box stays inside the
-            top-row band, and that row reserves matching right padding
-            (48px + 8px gap) so the date chip and contextual CTA never sit
-            under it while lines 2-4 keep their full width. */}
-        <div
-          data-testid="home-hero-mascot"
-          aria-hidden="true"
-          className="pointer-events-none absolute right-4 top-4 z-10 select-none"
-        >
-          <QilaDecoration size={48} className="h-12 w-12" />
-        </div>
         <div className="relative z-10">
+          {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
+              content corner with an 8px left margin. Its 80px box ends at
+              content y=80; the flex top row (an independent formatting
+              context) and the h1/scope line boxes automatically narrow beside
+              its 88px margin box while they share its vertical band, and the
+              validity line always starts below it. */}
+          <div
+            data-testid="home-hero-mascot"
+            aria-hidden="true"
+            className="pointer-events-none float-right ml-2 h-20 w-20 select-none"
+          >
+            <QilaDecoration />
+          </div>
           {/* One line for both labels at 360px (#1032 A2); when even the
               compact pair cannot fit (320px), the CTA drops under the chip
               instead of squeezing either label onto two lines. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pr-14">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
               <button
                 type="button"

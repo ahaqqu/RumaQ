@@ -30,6 +30,7 @@ import { ModalDialog } from './ModalDialog'
 import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
 import { PromosCta } from './PromosCta'
+import { QilaDecoration } from './QilaDecoration'
 import { StatePanel, StatusBanner } from './StatePanel'
 
 function renderWithRouter(uiPath = '/') {
@@ -268,6 +269,11 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
+    // Empty states use the shared 80px decorative Qila size (#1104).
+    const emptyMascot = screen.getByTestId('qila-decoration')
+    expect(emptyMascot).toHaveAttribute('width', '80')
+    expect(emptyMascot).toHaveAttribute('height', '80')
+    expect(emptyMascot).toHaveAttribute('aria-hidden', 'true')
     expect(
       screen.getByText('Terakhir diperiksa: Belum ada pemeriksaan selesai')
     ).toBeInTheDocument()
@@ -355,6 +361,17 @@ describe('shared UI primitives', () => {
     expect(screen.getByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
     expect(screen.getByText(/Promo ini berakhir pada/)).toBeInTheDocument()
     expect(screen.getByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+  })
+
+  it('QilaDecoration defaults to the shared 80px decorative size (#1104)', () => {
+    render(<QilaDecoration />)
+    const qila = screen.getByTestId('qila-decoration')
+    expect(qila).toHaveAttribute('width', '80')
+    expect(qila).toHaveAttribute('height', '80')
+    expect(qila).toHaveAttribute('viewBox', '0 0 96 96')
+    expect(qila).toHaveAttribute('aria-hidden', 'true')
+    expect(qila).toHaveAttribute('focusable', 'false')
+    expect(qila).toHaveTextContent('')
   })
 
   it('PromosCta keeps one button shape for empty states and an inline keyword variant (#1049)', async () => {

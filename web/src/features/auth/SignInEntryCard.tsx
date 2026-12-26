@@ -70,7 +70,7 @@ export function SignInEntryCard({
         </div>
 
         <div className="hidden shrink-0 sm:block">
-          <QilaDecoration size={76} />
+          <QilaDecoration />
         </div>
       </div>
 

@@ -2369,7 +2369,7 @@ describe('compact Home hero (#996)', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders the decorative Qila mascot inside the p-4 hero without exposing it to AT (#1090)', async () => {
+  it('renders the decorative 80px Qila mascot inside the p-4 hero without exposing it to AT (#1090, #1104)', async () => {
     await renderCatalogRoute('/?fixture=one')
 
     expect(
@@ -2381,19 +2381,22 @@ describe('compact Home hero (#996)', () => {
 
     const mascot = within(hero).getByTestId('home-hero-mascot')
     expect(mascot).toHaveAttribute('aria-hidden', 'true')
-    expect(mascot).toHaveClass('pointer-events-none')
+    expect(mascot).toHaveClass('pointer-events-none', 'float-right', 'ml-2', 'h-20', 'w-20')
     expect(mascot).toHaveTextContent('')
     // Decorative only: the SVG adds no image/role to the accessibility tree.
     expect(within(hero).queryByRole('img')).not.toBeInTheDocument()
     const svg = mascot.querySelector('svg')
     expect(svg).toHaveAttribute('aria-hidden', 'true')
-    expect(svg).toHaveAttribute('width', '48')
-    expect(svg).toHaveAttribute('height', '48')
+    expect(svg).toHaveAttribute('width', '80')
+    expect(svg).toHaveAttribute('height', '80')
 
-    // The top row reserves the mascot's corner so no chip or CTA sits under it.
-    const topRow = hero.querySelector('div.pr-14')
+    // The 88px float margin box (80px mascot + 8px gap) clears the flex top
+    // row and the h1/scope lines by flowing them beside it — not a fixed pr-14.
+    const topRow = hero.querySelector('div.relative.z-10 > div.flex')
     expect(topRow).not.toBeNull()
+    expect(topRow).not.toHaveClass('pr-14')
     expect(topRow?.contains(mascot)).toBe(false)
+    expect(mascot.nextElementSibling).toBe(topRow)
   })
 
   it('shows the compact chosen date and one clear control that returns to / without date (C4)', async () => {

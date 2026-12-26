@@ -174,6 +174,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
     ).not.toBeInTheDocument()
 
     const emptyTitle = screen.getByText('Daftar belanjamu masih kosong')
+    // The empty state uses the shared 80px decorative Qila size (#1104).
+    const emptyQila = screen.getByTestId('qila-decoration')
+    expect(emptyQila).toHaveAttribute('width', '80')
+    expect(emptyQila).toHaveAttribute('height', '80')
+    expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
     const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
     expect(
       emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING

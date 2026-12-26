@@ -1,6 +1,9 @@
 import { useId } from 'react'
 import { cn } from '../lib/cn'
 
+/** Shared decorative size for every Qila placement (#1104). */
+export const QILA_DECORATION_SIZE = 80
+
 export interface QilaDecorationProps {
   size?: number
   className?: string
@@ -14,7 +17,7 @@ export interface QilaDecorationProps {
  * qila-* keyframes in styles.css, frozen under prefers-reduced-motion) with no
  * interactive triggers and strictly aria-hidden.
  */
-export function QilaDecoration({ size = 88, className }: QilaDecorationProps) {
+export function QilaDecoration({ size = QILA_DECORATION_SIZE, className }: QilaDecorationProps) {
   // url(#id) rejects useId()'s raw punctuation, so keep [A-Za-z0-9_-] only.
   const gradientBase = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const goldGradientId = `${gradientBase}qila-gold`
@@ -22,6 +25,7 @@ export function QilaDecoration({ size = 88, className }: QilaDecorationProps) {
 
   return (
     <svg
+      data-testid="qila-decoration"
       width={size}
       height={size}
       viewBox="0 0 96 96"
