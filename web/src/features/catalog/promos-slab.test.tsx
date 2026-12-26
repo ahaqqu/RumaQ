@@ -76,6 +76,43 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(promosMain).not.toHaveClass('pt-3')
   })
 
+  it('keeps the Promos h1 accessible while hiding the header on mobile and restoring it on sm+ (#1114)', async () => {
+    const idRender = await renderRoute('/promos?fixture=one')
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Cari & Filter Promo',
+    })
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // Present in the DOM and accessibility tree; only the visual presentation
+    // is hidden below sm.
+    expect(heading).toBeInTheDocument()
+    const header = heading.closest('header') as HTMLElement
+    expect(header).not.toBeNull()
+    expect(header).toHaveClass(
+      'sr-only',
+      'sm:not-sr-only',
+      'sm:mb-4',
+      'sm:flex',
+      'sm:min-h-[44px]',
+      'sm:items-center'
+    )
+    expect(header).not.toHaveClass('flex')
+    expect(header).not.toHaveClass('min-h-[44px]')
+    expect(header).not.toHaveClass('hidden')
+    expect(header).not.toHaveAttribute('aria-hidden')
+    // The hidden mobile header is out of flow and does not add a space-y-4 gap.
+    expect(header.parentElement).toHaveClass('space-y-4')
+    expect(header.parentElement?.firstElementChild).toBe(header)
+    expect(header.nextElementSibling).toHaveClass('sticky', '-mt-2', 'mb-3')
+    idRender.unmount()
+
+    const enRender = await renderRoute('/promos?fixture=one', { locale: 'en' })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Search & Filter Promos' })
+    ).toBeInTheDocument()
+    enRender.unmount()
+  })
+
   it('places the date trigger and sort select side by side in one 12px-separated slab row', async () => {
     await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()

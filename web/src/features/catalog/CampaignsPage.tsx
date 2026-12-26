@@ -62,7 +62,11 @@ export function CampaignsPage() {
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
           {t('campaigns.title')}
         </h1>
-        <p className="text-sm text-ink-2">{t('campaigns.subtitle')}</p>
+        {/* Hidden visually on phones (the h1 and scope line lead), kept in the
+            accessibility tree; restored from sm up (#1114). */}
+        <p className="text-sm text-ink-2 sr-only sm:not-sr-only sm:mb-1.5">
+          {t('campaigns.subtitle')}
+        </p>
         <p className="text-xs font-semibold text-ink-3">{scopeLabel}</p>
       </header>
 

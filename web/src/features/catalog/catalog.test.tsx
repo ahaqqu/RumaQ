@@ -496,6 +496,41 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     sbyRender.unmount()
   })
 
+  it('keeps the Brochures h1, subtitle and scope line accessible with the subtitle hidden on mobile only (#1114)', async () => {
+    const idRender = await renderCatalogRoute('/campaigns?fixture=partial-total')
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const header = heading.closest('header') as HTMLElement
+    expect(header).toHaveClass('space-y-1.5')
+    expect(heading).not.toHaveClass('sr-only')
+
+    const subtitle = within(header).getByText(
+      'Telusuri brosur resmi beserta bukti halaman asli dan daftar produk terverifikasi.'
+    )
+    expect(subtitle).toBeInTheDocument()
+    expect(subtitle).toHaveClass('sr-only', 'sm:not-sr-only', 'sm:mb-1.5')
+    expect(subtitle).not.toHaveClass('hidden')
+    expect(subtitle).not.toHaveAttribute('aria-hidden')
+
+    const scopeLine = within(header).getByText(/Superindo · /)
+    expect(scopeLine).toBeInTheDocument()
+    expect(scopeLine).not.toHaveClass('sr-only')
+    idRender.unmount()
+
+    const enRender = await renderCatalogRoute('/campaigns?fixture=partial-total', {
+      locale: 'en',
+    })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Campaigns & Brochures' })
+    ).toBeInTheDocument()
+    const enSubtitle = screen.getByText(
+      'Explore official brochures with original page evidence and verified product lists.'
+    )
+    expect(enSubtitle).toHaveClass('sr-only', 'sm:not-sr-only', 'sm:mb-1.5')
+    expect(enSubtitle).not.toHaveClass('hidden')
+    enRender.unmount()
+  })
+
   it('empty states never link to their own route: /campaigns drops the archive CTA, Home keeps it (#1049)', async () => {
     const campaignsRender = await renderCatalogRoute('/campaigns?fixture=empty')
     const campaignsHeading = await screen.findByText('Belum ada promo terverifikasi saat ini')
