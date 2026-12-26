@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { resolveCategoryGroup } from '../features/catalog/category-groups'
 import { PromosPage, type PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
-import { asOptionalSearchString } from '../lib/search-params'
+import { asOptionalSearchString, asOptionalUuid } from '../lib/search-params'
 
 const VALID_SORTS: readonly OfferSort[] = [
   'ending_soon',
@@ -14,8 +14,8 @@ const VALID_SORTS: readonly OfferSort[] = [
 
 export function validatePromosSearch(raw: Record<string, unknown>): PromosSearchState {
   const q = asOptionalSearchString(raw.q)
-  const region = asOptionalSearchString(raw.region)
-  const store = asOptionalSearchString(raw.store)
+  const region = asOptionalUuid(raw.region)
+  const store = asOptionalUuid(raw.store)
   const rawDate = asOptionalSearchString(raw.date)
   const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
   const rawSort = asOptionalSearchString(raw.sort)

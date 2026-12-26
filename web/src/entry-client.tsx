@@ -8,12 +8,14 @@ import { AppShellProvider, readExplicitUrlLocale } from './components/AppShellCo
 import { createI18nInstance, type AppLocale } from './i18n'
 import { readGuestStoreSafe } from './lib/guest-contract'
 import { createWebQueryClient } from './lib/public-queries'
+import { asOptionalUuid } from './lib/search-params'
 import { readSsrStateFromDocument } from './lib/ssr-state'
 import { createAppRouter } from './router'
 
-async function mount(): Promise<void> {
-  const rootElement = document.getElementById('root')
-  if (!rootElement) {
+export async function mount(rootElement?: HTMLElement | null): Promise<() => void> {
+  const targetRoot =
+    rootElement ?? (typeof document === 'undefined' ? null : document.getElementById('root'))
+  if (!targetRoot) {
     throw new Error('Root element #root not found')
   }
 
@@ -23,10 +25,11 @@ async function mount(): Promise<void> {
     hydrate(queryClient, ssrState)
   }
 
-  const isHydrating = rootElement.hasChildNodes()
+  const isHydrating = targetRoot.hasChildNodes()
   const docLocale: AppLocale = document.documentElement.lang === 'en' ? 'en' : 'id'
   const explicitLocale = readExplicitUrlLocale()
-  const urlRegionId = new URLSearchParams(window.location.search).get('regionId')
+  const urlRegionId =
+    asOptionalUuid(new URLSearchParams(window.location.search).get('regionId')) ?? null
   const initialLocale: AppLocale = isHydrating
     ? (explicitLocale ?? docLocale)
     : (explicitLocale ?? readGuestStoreSafe(docLocale).locale)
@@ -61,10 +64,15 @@ async function mount(): Promise<void> {
     // the server HTML; keeping it after hydration leaves SPA navigation clean
     // (#1034).
     router.ssr = { manifest: undefined }
-    hydrateRoot(rootElement, app)
-  } else {
-    createRoot(rootElement).render(app)
+    const root = hydrateRoot(targetRoot, app)
+    return () => root.unmount()
   }
+  const root = createRoot(targetRoot)
+  root.render(app)
+  return () => root.unmount()
 }
 
-void mount()
+const initialRootElement = typeof document === 'undefined' ? null : document.getElementById('root')
+if (initialRootElement) {
+  void mount(initialRootElement)
+}
