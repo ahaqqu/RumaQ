@@ -1556,3 +1556,82 @@ export const rescueSplitPublishResponseSchema = v.object({
     })
   ),
 })
+
+// --- Non-Promo OCR Flags (Phase 9, P9-4b, #1184) ---
+
+export const flagIdParamSchema = v.object({
+  flagId: uuidSchema,
+})
+
+export const nonPromoFlagStatusSchema = v.picklist(['open', 'acknowledged', 'filter_updated'])
+
+export const nonPromoDetectionSourceSchema = v.picklist(['auto_zero_tiles', 'admin_flag'])
+
+export const adminNonPromoFlagsQuerySchema = v.object({
+  status: v.optional(v.picklist(['open', 'acknowledged', 'filter_updated', 'all'])),
+  storeCode: v.optional(
+    v.pipe(
+      v.string(),
+      v.trim(),
+      v.regex(/^[a-z0-9][a-z0-9-]{1,63}$/, 'storeCode must be a valid store code')
+    )
+  ),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 200'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 200
+      }, 'limit must be between 1 and 200')
+    )
+  ),
+})
+
+export const adminNonPromoFlagItemSchema = v.object({
+  id: v.string(),
+  storeSourceId: v.string(),
+  storeCode: v.string(),
+  storeName: v.string(),
+  campaignRevisionId: v.string(),
+  campaignTitle: v.string(),
+  pageId: v.nullable(v.string()),
+  sourceTileId: v.nullable(v.string()),
+  sourceCampaignRef: v.string(),
+  shortCode: v.nullable(v.string()),
+  permalink: v.nullable(v.string()),
+  caption: v.nullable(v.string()),
+  matchedSignals: v.array(v.string()),
+  detectionSource: nonPromoDetectionSourceSchema,
+  spendUsd: v.nullable(v.number()),
+  notes: v.nullable(v.string()),
+  status: nonPromoFlagStatusSchema,
+  flaggedBy: v.nullable(v.string()),
+  resolvedBy: v.nullable(v.string()),
+  resolvedAt: v.nullable(v.string()),
+  createdAt: v.string(),
+})
+
+export const adminNonPromoFlagsResponseSchema = v.object({
+  items: v.array(adminNonPromoFlagItemSchema),
+  openCount: v.number(),
+})
+
+export const createNonPromoFlagBodySchema = v.strictObject({
+  campaignRevisionId: uuidSchema,
+  pageId: v.optional(v.nullable(uuidSchema)),
+  sourceTileId: v.optional(v.nullable(uuidSchema)),
+  notes: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(500)))),
+})
+
+export const createNonPromoFlagResponseSchema = v.object({
+  ...adminNonPromoFlagItemSchema.entries,
+  created: v.boolean(),
+})
+
+export const resolveNonPromoFlagBodySchema = v.strictObject({
+  status: v.picklist(['acknowledged', 'filter_updated']),
+  notes: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(500)))),
+})
+
+export const resolveNonPromoFlagResponseSchema = adminNonPromoFlagItemSchema

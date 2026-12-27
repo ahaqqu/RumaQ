@@ -19,6 +19,7 @@ export {
   type EditableLiveOffer,
 } from './LiveOffersAndReportsPanel'
 export { ManualProductImageCard, type ManualProductImageCardProps } from './ManualProductImageCard'
+export { NonPromoFlagsPanel } from './NonPromoFlagsPanel'
 export {
   LivePublicationPreviewCard,
   PublicationAndOpsPanel,

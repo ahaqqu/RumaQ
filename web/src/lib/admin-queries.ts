@@ -179,6 +179,24 @@ export type AdminResolveReportResponse = JsonSuccessResponse<
   'post'
 >
 
+export type AdminNonPromoFlagsQuery = NonNullable<QueryParams<'/api/admin/non-promo-flags', 'get'>>
+export type AdminNonPromoFlagStatusFilter = NonNullable<AdminNonPromoFlagsQuery['status']>
+export type AdminNonPromoFlagsResponse = JsonSuccessResponse<'/api/admin/non-promo-flags', 'get'>
+export type AdminNonPromoFlagDto = AdminNonPromoFlagsResponse['items'][number]
+export type AdminCreateNonPromoFlagBody = JsonRequestBody<'/api/admin/non-promo-flags', 'post'>
+export type AdminCreateNonPromoFlagResponse = JsonSuccessResponse<
+  '/api/admin/non-promo-flags',
+  'post'
+>
+export type AdminResolveNonPromoFlagBody = JsonRequestBody<
+  '/api/admin/non-promo-flags/{flagId}/resolve',
+  'post'
+>
+export type AdminResolveNonPromoFlagResponse = JsonSuccessResponse<
+  '/api/admin/non-promo-flags/{flagId}/resolve',
+  'post'
+>
+
 export type AdminHeldTilesQuery = NonNullable<
   QueryParams<'/api/admin/revisions/{revisionId}/held-tiles', 'get'>
 >
@@ -411,6 +429,42 @@ export function adminReportsQueryOptions(params: AdminReportsParams = {}) {
           status: params.status ?? 'open',
           offerId: params.offerId,
           page: params.page !== undefined ? String(params.page) : undefined,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
+        },
+        signal,
+      }),
+  })
+}
+
+export interface AdminNonPromoFlagsParams {
+  status?: AdminNonPromoFlagStatusFilter
+  storeCode?: string
+  limit?: number
+}
+
+export function adminNonPromoFlagsQueryKey(params: AdminNonPromoFlagsParams = {}) {
+  return [
+    'admin',
+    'non-promo-flags',
+    {
+      status: params.status ?? 'open',
+      storeCode: params.storeCode?.trim() || null,
+      limit: params.limit ?? 50,
+    },
+  ] as const
+}
+
+export function adminNonPromoFlagsQueryOptions(params: AdminNonPromoFlagsParams = {}) {
+  const normalizedStoreCode = params.storeCode?.trim() || undefined
+  return queryOptions<AdminNonPromoFlagsResponse>({
+    queryKey: adminNonPromoFlagsQueryKey(params),
+    queryFn: ({ signal }) =>
+      apiRequest({
+        method: 'get',
+        path: '/api/admin/non-promo-flags',
+        query: {
+          status: params.status ?? 'open',
+          storeCode: normalizedStoreCode,
           limit: params.limit !== undefined ? String(params.limit) : undefined,
         },
         signal,
@@ -997,6 +1051,41 @@ export function useResolveReportMutation() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
       await queryClient.invalidateQueries({ queryKey: ['admin', 'live-offers'] })
+    },
+  })
+}
+
+export function useCreateNonPromoFlagMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<AdminCreateNonPromoFlagResponse, ApiError, AdminCreateNonPromoFlagBody>({
+    mutationFn: (body) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/non-promo-flags',
+        body,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'non-promo-flags'] })
+    },
+  })
+}
+
+export function useResolveNonPromoFlagMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<
+    AdminResolveNonPromoFlagResponse,
+    ApiError,
+    { flagId: string; status: 'acknowledged' | 'filter_updated'; notes?: string }
+  >({
+    mutationFn: ({ flagId, status, notes }) =>
+      apiRequest({
+        method: 'post',
+        path: '/api/admin/non-promo-flags/{flagId}/resolve',
+        pathParams: { flagId },
+        body: notes?.trim() ? { status, notes: notes.trim() } : { status },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'non-promo-flags'] })
     },
   })
 }

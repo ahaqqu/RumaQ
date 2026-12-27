@@ -44,11 +44,25 @@ import {
   setCategoryDecisionTx,
 } from '../categorization'
 import {
+  queryRevisionCostSummary,
   recordReviewTimeEntry,
   summarizeRevisionCosts,
   type ReviewQueue,
   type ReviewTimeEntryRow,
 } from '../costs'
+import {
+  campaignPageBelongsToRevision,
+  extractNonPromoManifestFields,
+  findExistingNonPromoFlagByScope,
+  findNonPromoFlagById,
+  findRevisionMetaForNonPromoFlag,
+  findSourceTileMetaForNonPromoFlag,
+  insertNonPromoOcrFlag,
+  listNonPromoOcrFlags,
+  resolveNonPromoOcrFlagTx,
+  type AdminNonPromoOcrFlagRow,
+  type NonPromoFlagStatus,
+} from '../non-promo-flags'
 import {
   findBestRevisionValidityWindow,
   findExtractionItemById,
@@ -269,6 +283,22 @@ export class CampaignPageNotFoundError extends Error {
 
   constructor(revisionId: string, pageNo: number) {
     super(`page ${pageNo} for campaign revision ${revisionId} does not exist`)
+  }
+}
+
+export class NonPromoFlagNotFoundError extends Error {
+  readonly name = 'NonPromoFlagNotFoundError'
+
+  constructor(flagId: string) {
+    super(`non-promo OCR flag ${flagId} was not found`)
+  }
+}
+
+export class NonPromoFlagAlreadyResolvedError extends Error {
+  readonly name = 'NonPromoFlagAlreadyResolvedError'
+
+  constructor(flagId: string, status: string) {
+    super(`non-promo OCR flag ${flagId} is already ${status}`)
   }
 }
 
@@ -1371,6 +1401,30 @@ export async function decideExtractionTask(
                 actorUserId: input.actor.userId,
                 after: { tileDecisionId: decisionId, reasonCode },
               })
+            }
+
+            if (reasonCode === 'non_promo_content') {
+              const meta = await findRevisionMetaForNonPromoFlag(etx, tile.campaignRevisionId)
+              if (meta !== null) {
+                const costSummary = await queryRevisionCostSummary(etx, tile.campaignRevisionId)
+                const manifestMeta = extractNonPromoManifestFields(meta.manifest)
+                await insertNonPromoOcrFlag(etx, {
+                  id: newId(),
+                  storeSourceId: meta.storeSourceId,
+                  campaignRevisionId: tile.campaignRevisionId,
+                  pageId: tile.pageId,
+                  sourceTileId: tileId,
+                  sourceCampaignRef: meta.sourceCampaignRef,
+                  shortCode: manifestMeta.shortCode,
+                  permalink: manifestMeta.permalink,
+                  caption: manifestMeta.caption,
+                  matchedSignals: manifestMeta.matchedSignals,
+                  detectionSource: 'admin_flag',
+                  spendUsd: costSummary.totalCostUsd,
+                  notes,
+                  flaggedBy: input.actor.userId,
+                })
+              }
             }
 
             await insertAuditEvent(etx, {
@@ -6220,4 +6274,179 @@ export async function rescueSplitPublishTileAdmin(
   )
 
   return { batchId, published }
+}
+
+// --- Non-Promo OCR Flags (Phase 9, P9-4b, #1184) ---
+
+export async function listAdminNonPromoFlags(
+  sql: AdminSql,
+  input: {
+    status?: NonPromoFlagStatus | 'all'
+    storeCode?: string
+    limit?: number
+  }
+): Promise<{ items: AdminNonPromoOcrFlagRow[]; openCount: number }> {
+  return listNonPromoOcrFlags(sql, input)
+}
+
+export async function createAdminNonPromoFlag(
+  sql: AdminSql,
+  input: {
+    campaignRevisionId: string
+    pageId?: string | null
+    sourceTileId?: string | null
+    notes?: string | null
+    actor: ReviewActor
+  }
+): Promise<{ flag: AdminNonPromoOcrFlagRow; created: boolean }> {
+  let result!: { flag: AdminNonPromoOcrFlagRow; created: boolean }
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const meta = await findRevisionMetaForNonPromoFlag(tx2, input.campaignRevisionId)
+      if (meta === null) {
+        throw new CampaignRevisionNotFoundError(input.campaignRevisionId)
+      }
+
+      const sourceTileId = input.sourceTileId ?? null
+      let pageId = input.pageId ?? null
+
+      if (sourceTileId !== null) {
+        const tileMeta = await findSourceTileMetaForNonPromoFlag(tx2, sourceTileId)
+        if (tileMeta === null || tileMeta.campaignRevisionId !== input.campaignRevisionId) {
+          throw new InvalidAdminInputError(
+            `sourceTileId ${sourceTileId} does not belong to campaignRevisionId ${input.campaignRevisionId}`
+          )
+        }
+        if (pageId !== null && tileMeta.pageId !== pageId) {
+          throw new InvalidAdminInputError(
+            `sourceTileId ${sourceTileId} does not belong to pageId ${pageId}`
+          )
+        }
+        pageId = tileMeta.pageId
+      } else if (pageId !== null) {
+        const belongs = await campaignPageBelongsToRevision(tx2, {
+          campaignRevisionId: input.campaignRevisionId,
+          pageId,
+        })
+        if (!belongs) {
+          throw new InvalidAdminInputError(
+            `pageId ${pageId} does not belong to campaignRevisionId ${input.campaignRevisionId}`
+          )
+        }
+      }
+
+      const manifestMeta = extractNonPromoManifestFields(meta.manifest)
+      const costSummary = await queryRevisionCostSummary(tx2, input.campaignRevisionId)
+      const flagId = newId()
+      const inserted = await insertNonPromoOcrFlag(
+        tx2,
+        {
+          id: flagId,
+          storeSourceId: meta.storeSourceId,
+          campaignRevisionId: input.campaignRevisionId,
+          pageId,
+          sourceTileId,
+          sourceCampaignRef: meta.sourceCampaignRef,
+          shortCode: manifestMeta.shortCode,
+          permalink: manifestMeta.permalink,
+          caption: manifestMeta.caption,
+          matchedSignals: manifestMeta.matchedSignals,
+          detectionSource: 'admin_flag',
+          spendUsd: costSummary.totalCostUsd,
+          notes: input.notes ?? null,
+          flaggedBy: input.actor.userId,
+        },
+        { onConflictDoNothing: sourceTileId === null }
+      )
+
+      if (inserted === null) {
+        const existing = await findExistingNonPromoFlagByScope(tx2, {
+          campaignRevisionId: input.campaignRevisionId,
+          pageId,
+          detectionSource: 'admin_flag',
+        })
+        if (existing === null) {
+          throw new Error('non-promo flag conflict occurred but existing row was not found')
+        }
+        result = { flag: existing, created: false }
+        return
+      }
+
+      await insertAuditEvent(tx2, {
+        action: 'review.non_promo_flagged',
+        subjectType: 'non_promo_ocr_flag',
+        subjectId: inserted.id,
+        requestId: input.actor.requestId,
+        after: {
+          campaignRevisionId: inserted.campaignRevisionId,
+          pageId: inserted.pageId,
+          sourceTileId: inserted.sourceTileId,
+          storeSourceId: inserted.storeSourceId,
+          detectionSource: inserted.detectionSource,
+        },
+      })
+
+      result = {
+        flag: {
+          ...inserted,
+          storeCode: meta.storeCode,
+          storeName: meta.storeName,
+          campaignTitle: meta.title ?? meta.sourceCampaignRef,
+        },
+        created: true,
+      }
+    })
+  )
+
+  return result
+}
+
+export async function resolveAdminNonPromoFlag(
+  sql: AdminSql,
+  input: {
+    flagId: string
+    status: 'acknowledged' | 'filter_updated'
+    notes?: string | null
+    actor: ReviewActor
+  }
+): Promise<AdminNonPromoOcrFlagRow> {
+  let updated!: AdminNonPromoOcrFlagRow
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const existing = await findNonPromoFlagById(tx2, input.flagId)
+      if (existing === null) {
+        throw new NonPromoFlagNotFoundError(input.flagId)
+      }
+      if (existing.status !== 'open') {
+        throw new NonPromoFlagAlreadyResolvedError(input.flagId, existing.status)
+      }
+      const next = await resolveNonPromoOcrFlagTx(tx2, {
+        flagId: input.flagId,
+        status: input.status,
+        notes: input.notes,
+        resolvedBy: input.actor.userId,
+      })
+      if (next === null) {
+        throw new NonPromoFlagAlreadyResolvedError(input.flagId, 'resolved')
+      }
+      await insertAuditEvent(tx2, {
+        action: 'review.non_promo_resolved',
+        subjectType: 'non_promo_ocr_flag',
+        subjectId: input.flagId,
+        requestId: input.actor.requestId,
+        before: { status: existing.status, notes: existing.notes },
+        after: { status: next.status, notes: next.notes },
+      })
+      updated = {
+        ...next,
+        storeCode: existing.storeCode,
+        storeName: existing.storeName,
+        campaignTitle: existing.campaignTitle,
+      }
+    })
+  )
+
+  return updated
 }

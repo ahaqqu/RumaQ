@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { NonPromoFlagsPanel } from './NonPromoFlagsPanel'
 import { ModalDialog } from '../../components/ModalDialog'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
@@ -203,6 +204,9 @@ export function LiveOffersAndReportsPanel() {
 
   return (
     <div data-testid="live-offers-and-reports-panel" className="space-y-6">
+      {/* Non-Promo OCR Flags Audit */}
+      <NonPromoFlagsPanel />
+
       {/* Live Published Offers */}
       <section
         aria-labelledby="live-offers-heading"

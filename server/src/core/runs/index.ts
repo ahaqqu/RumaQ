@@ -10,6 +10,8 @@ export {
 export {
   ArtifactCorruptionError,
   IllegalTransitionError,
+  InvalidRunEventPayloadError,
+  NonPromoRevisionNotFoundError,
   RunNotCapturingError,
   RunNotFoundError,
   RunQuarantinedError,

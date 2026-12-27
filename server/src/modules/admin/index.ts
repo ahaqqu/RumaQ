@@ -10,6 +10,7 @@ import {
   bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
   completeCampaignRevisionAdmin,
+  createAdminNonPromoFlag,
   decideCategoryTask,
   decideExtractionTask,
   decideIdentityTask,
@@ -20,6 +21,7 @@ import {
   getCompactReviewQueue,
   getRevisionPageTilesAdmin,
   hideLiveOfferAdmin,
+  listAdminNonPromoFlags,
   listAdminReviewQueues,
   listHeldTilesAdmin,
   listLiveOffersAdmin,
@@ -29,6 +31,7 @@ import {
   reopenExtractionTask,
   rescuePublishTileAdmin,
   rescueSplitPublishTileAdmin,
+  resolveAdminNonPromoFlag,
   restoreLiveOfferAdmin,
 } from '../../core/admin'
 import { setManualProductImage } from '../../core/product-images'
@@ -51,6 +54,8 @@ import {
   adminLiveOffersQuerySchema,
   adminLiveOffersResponseSchema,
   adminHeldTilesResponseSchema,
+  adminNonPromoFlagsQuerySchema,
+  adminNonPromoFlagsResponseSchema,
   adminReportsQuerySchema,
   adminReportsResponseSchema,
   adminRevisionPagesResponseSchema,
@@ -73,10 +78,13 @@ import {
   compactReviewQueueResponseSchema,
   completeRevisionBodySchema,
   completeRevisionResponseSchema,
+  createNonPromoFlagBodySchema,
+  createNonPromoFlagResponseSchema,
   draftPublicationBatchBodySchema,
   draftPublicationBatchResponseSchema,
   extractionDecisionBodySchema,
   extractionDecisionResponseSchema,
+  flagIdParamSchema,
   heldTilesQuerySchema,
   hideLiveOfferBodySchema,
   hideLiveOfferResponseSchema,
@@ -97,6 +105,8 @@ import {
   rescuePublishResponseSchema,
   rescueSplitPublishBodySchema,
   rescueSplitPublishResponseSchema,
+  resolveNonPromoFlagBodySchema,
+  resolveNonPromoFlagResponseSchema,
   resolveReportBodySchema,
   resolveReportResponseSchema,
   restoreLiveOfferBodySchema,
@@ -1539,6 +1549,170 @@ export function adminRoutes({
           lines: body.lines,
         })
         return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  const serializeNonPromoFlag = (row: {
+    id: string
+    storeSourceId: string
+    storeCode: string
+    storeName: string
+    campaignRevisionId: string
+    campaignTitle: string
+    pageId: string | null
+    sourceTileId: string | null
+    sourceCampaignRef: string
+    shortCode: string | null
+    permalink: string | null
+    caption: string | null
+    matchedSignals: string[]
+    detectionSource: 'auto_zero_tiles' | 'admin_flag'
+    spendUsd: number | null
+    notes: string | null
+    status: 'open' | 'acknowledged' | 'filter_updated'
+    flaggedBy: string | null
+    resolvedBy: string | null
+    resolvedAt: Date | null
+    createdAt: Date
+  }) => ({
+    id: row.id,
+    storeSourceId: row.storeSourceId,
+    storeCode: row.storeCode,
+    storeName: row.storeName,
+    campaignRevisionId: row.campaignRevisionId,
+    campaignTitle: row.campaignTitle,
+    pageId: row.pageId,
+    sourceTileId: row.sourceTileId,
+    sourceCampaignRef: row.sourceCampaignRef,
+    shortCode: row.shortCode,
+    permalink: row.permalink,
+    caption: row.caption,
+    matchedSignals: row.matchedSignals,
+    detectionSource: row.detectionSource,
+    spendUsd: row.spendUsd,
+    notes: row.notes,
+    status: row.status,
+    flaggedBy: row.flaggedBy,
+    resolvedBy: row.resolvedBy,
+    resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  })
+
+  app.get(
+    '/api/admin/non-promo-flags',
+    describeRoute({
+      description:
+        'Lists non-promo OCR flags (auto zero-tile detections and manual admin flags) joined with store source and campaign revision metadata, plus global openCount.',
+      responses: {
+        200: {
+          description: 'Non-promo OCR flags and open count.',
+          content: {
+            'application/json': { schema: resolver(adminNonPromoFlagsResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    validator('query', adminNonPromoFlagsQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const res = await listAdminNonPromoFlags(sql, {
+        status: query.status,
+        storeCode: query.storeCode,
+        limit: query.limit !== undefined ? Number(query.limit) : undefined,
+      })
+      return c.json({
+        items: res.items.map(serializeNonPromoFlag),
+        openCount: res.openCount,
+      })
+    }
+  )
+
+  app.post(
+    '/api/admin/non-promo-flags',
+    describeRoute({
+      description:
+        'Creates a manual admin non-promo OCR flag for a campaign revision (and optional page/tile), enriching metadata from manifest and summing cost_ledger spend (null when unavailable).',
+      responses: {
+        200: {
+          description: 'Existing manual flag returned idempotently (created = false).',
+          content: {
+            'application/json': { schema: resolver(createNonPromoFlagResponseSchema) },
+          },
+        },
+        201: {
+          description: 'Non-promo OCR flag created.',
+          content: {
+            'application/json': { schema: resolver(createNonPromoFlagResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid body or pageId/sourceTileId mismatch.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Campaign revision not found.'),
+      },
+    }),
+    validator('json', createNonPromoFlagBodySchema, validationHook),
+    async (c) => {
+      const body = c.req.valid('json')
+      try {
+        const res = await createAdminNonPromoFlag(sql, {
+          campaignRevisionId: body.campaignRevisionId,
+          pageId: body.pageId,
+          sourceTileId: body.sourceTileId,
+          notes: body.notes,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(
+          {
+            ...serializeNonPromoFlag(res.flag),
+            created: res.created,
+          },
+          res.created ? 201 : 200
+        )
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/non-promo-flags/:flagId/resolve',
+    describeRoute({
+      description:
+        'Transitions an open non-promo OCR flag to acknowledged or filter_updated and records an audit event.',
+      responses: {
+        200: {
+          description: 'Non-promo OCR flag resolved.',
+          content: {
+            'application/json': { schema: resolver(resolveNonPromoFlagResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid flagId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Non-promo OCR flag not found.'),
+        409: errorResponse('Non-promo OCR flag is already resolved.'),
+      },
+    }),
+    validator('param', flagIdParamSchema, validationHook),
+    validator('json', resolveNonPromoFlagBodySchema, validationHook),
+    async (c) => {
+      const { flagId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await resolveAdminNonPromoFlag(sql, {
+          flagId,
+          status: body.status,
+          notes: body.notes,
+          actor: actorFromAdminSession(c.get('session')),
+        })
+        return c.json(serializeNonPromoFlag(res))
       } catch (error) {
         return mapAdminError(c, error)
       }

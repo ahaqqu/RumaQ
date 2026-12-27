@@ -281,6 +281,7 @@ describe('the frozen internal wire fixtures', () => {
     for (const eventType of [
       'extraction.page_succeeded',
       'extraction.page_failed',
+      'extraction.non_promo_detected',
       'reprocess.started',
       'enrichment.canonicalized',
       'enrichment.completed',

@@ -81,6 +81,7 @@ export const runEventTypeSchema = v.picklist([
   'extraction.started',
   'extraction.page_succeeded',
   'extraction.page_failed',
+  'extraction.non_promo_detected',
   'extraction.completed',
   'reprocess.started',
   'reprocess.page_succeeded',

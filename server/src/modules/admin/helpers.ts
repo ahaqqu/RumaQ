@@ -7,6 +7,8 @@ import {
   CampaignPageNotFoundError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
+  NonPromoFlagAlreadyResolvedError,
+  NonPromoFlagNotFoundError,
   NothingToRestoreError,
   OfferNotFoundError,
   ProductNotFoundError,
@@ -140,6 +142,7 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof BatchNotFoundError ||
     error instanceof OfferNotFoundError ||
     error instanceof OfferIssueReportNotFoundError ||
+    error instanceof NonPromoFlagNotFoundError ||
     error instanceof ProductNotFoundError ||
     error instanceof ProductNotFoundForCategoryError ||
     error instanceof ProductNotFoundForImageError ||
@@ -166,6 +169,7 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof RevisionAlreadyCompleteError ||
     error instanceof AutoPublishPreconditionError ||
     error instanceof OfferIssueReportAlreadyResolvedError ||
+    error instanceof NonPromoFlagAlreadyResolvedError ||
     error instanceof BatchNotApprovedError ||
     error instanceof ManifestMismatchError ||
     error instanceof VersionNotAcceptableError ||
