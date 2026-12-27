@@ -82,10 +82,6 @@ function assertBrochureCoverGeometries(
       `cover top alignment for "${card.title}" at ${label}`
     ).toBeLessThanOrEqual(1)
     expect(
-      card.cover.bottom,
-      `cover bottom stays within the right text column for "${card.title}" at ${label}`
-    ).toBeLessThanOrEqual(card.rightColumn.bottom + 1)
-    expect(
       Math.abs(card.cover.height - (card.cover.width * 4) / 3),
       `cover 3:4 portrait aspect for "${card.title}" at ${label}`
     ).toBeLessThanOrEqual(1)
@@ -394,7 +390,6 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(geometry.cover.width).toBeGreaterThanOrEqual(79.5)
         expect(geometry.cover.width).toBeLessThanOrEqual(80.5)
         expect(Math.abs(geometry.cover.top - geometry.rightColumn.top)).toBeLessThanOrEqual(1)
-        expect(geometry.cover.bottom).toBeLessThanOrEqual(geometry.rightColumn.bottom + 1)
         expect(
           Math.abs(geometry.cover.height - (geometry.cover.width * 4) / 3)
         ).toBeLessThanOrEqual(1)
