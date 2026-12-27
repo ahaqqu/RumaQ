@@ -36,6 +36,58 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
       })
     })
 
+    await page.route('**/api/admin/sources', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sources: [
+            {
+              id: '01930000-0000-7000-8000-000000000301',
+              storeCode: 'superindo-jabodetabek-palembang',
+              name: 'Superindo (Jabodetabek-Palembang)',
+              pluginSlug: 'superindo',
+              retailerId: '01930000-0000-7000-8000-000000000201',
+              retailerSlug: 'superindo',
+              retailerName: 'Superindo',
+              regionId: '01930000-0000-7000-8000-000000000101',
+              regionCode: 'jabodetabek-palembang',
+              regionName: 'Jabodetabek-Palembang',
+              runMode: 'scheduled',
+              publicVisibility: 'public',
+              certificationState: 'certified',
+              runnable: true,
+              version: 3,
+              latestCertification: {
+                id: '01930000-0000-7000-8000-000000000501',
+                certifiedBy: '01930000-0000-7000-8000-000000009999',
+                scope: 'superindo-jabodetabek-palembang-gate-c4-weekly',
+                createdAt: '2026-12-27T04:00:00.000Z',
+              },
+            },
+            {
+              id: '01930000-0000-7000-8000-000000000302',
+              storeCode: 'hijrah-meatshop-jabodetabek-bandung',
+              name: 'Hijrahfood Meatshop (Jabodetabek-Bandung)',
+              pluginSlug: 'instagram-promo',
+              retailerId: '01930000-0000-7000-8000-000000000202',
+              retailerSlug: 'hijrah-meatshop',
+              retailerName: 'Hijrahfood Meatshop',
+              regionId: '01930000-0000-7000-8000-000000000102',
+              regionCode: 'jabodetabek-bandung',
+              regionName: 'Jabodetabek-Bandung',
+              runMode: 'manual_only',
+              publicVisibility: 'hidden',
+              certificationState: 'uncertified',
+              runnable: true,
+              version: 1,
+              latestCertification: null,
+            },
+          ],
+        }),
+      })
+    })
+
     const tasks = [
       {
         id: TASK_EXT_ID,
@@ -481,6 +533,58 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
           user_id: '01930000-0000-7000-8000-000000009999',
           email: 'admin@rumaq.test',
           roles: ['admin'],
+        }),
+      })
+    })
+
+    await page.route('**/api/admin/sources', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sources: [
+            {
+              id: '01930000-0000-7000-8000-000000000301',
+              storeCode: 'superindo-jabodetabek-palembang',
+              name: 'Superindo (Jabodetabek-Palembang)',
+              pluginSlug: 'superindo',
+              retailerId: '01930000-0000-7000-8000-000000000201',
+              retailerSlug: 'superindo',
+              retailerName: 'Superindo',
+              regionId: '01930000-0000-7000-8000-000000000101',
+              regionCode: 'jabodetabek-palembang',
+              regionName: 'Jabodetabek-Palembang',
+              runMode: 'scheduled',
+              publicVisibility: 'public',
+              certificationState: 'certified',
+              runnable: true,
+              version: 3,
+              latestCertification: {
+                id: '01930000-0000-7000-8000-000000000501',
+                certifiedBy: '01930000-0000-7000-8000-000000009999',
+                scope: 'superindo-jabodetabek-palembang-gate-c4-weekly',
+                createdAt: '2026-12-27T04:00:00.000Z',
+              },
+            },
+            {
+              id: '01930000-0000-7000-8000-000000000302',
+              storeCode: 'hijrah-meatshop-jabodetabek-bandung',
+              name: 'Hijrahfood Meatshop (Jabodetabek-Bandung)',
+              pluginSlug: 'instagram-promo',
+              retailerId: '01930000-0000-7000-8000-000000000202',
+              retailerSlug: 'hijrah-meatshop',
+              retailerName: 'Hijrahfood Meatshop',
+              regionId: '01930000-0000-7000-8000-000000000102',
+              regionCode: 'jabodetabek-bandung',
+              regionName: 'Jabodetabek-Bandung',
+              runMode: 'manual_only',
+              publicVisibility: 'hidden',
+              certificationState: 'uncertified',
+              runnable: true,
+              version: 1,
+              latestCertification: null,
+            },
+          ],
         }),
       })
     })
