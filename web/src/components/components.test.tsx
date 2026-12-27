@@ -603,13 +603,22 @@ describe('shared UI primitives', () => {
     expect(header.textContent?.trim()).toBe('RumaQ')
   })
 
-  it('AppShell home lockup carries a gold wordmark and the bold mark (owner review 2026-12-27)', async () => {
+  it('AppShell home lockup reads as one gold system on the espresso brand tile (owner review 2026-12-27)', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const header = screen.getByRole('banner')
     const wordmark = header.querySelector('a > span:nth-of-type(2) > span')
     expect(wordmark).toHaveTextContent('RumaQ')
     expect(wordmark).toHaveClass('text-gold')
+    // The brand's own 4-point sparkle, not lucide `Sparkle`, which read as a
+    // "+" right after the wordmark.
+    const sparkle = header.querySelector('a > svg')
+    expect(sparkle).toHaveClass('text-gold')
+    expect(sparkle).not.toHaveClass('lucide-sparkle')
+    expect(sparkle?.querySelector('path')).toHaveAttribute(
+      'd',
+      'M12 3.2c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8Z'
+    )
     // The mark ships bold: the v3 prototype's stroke 10 all but vanished at 32px.
     // `vp test` runs from web/, where the public asset lives.
     const mark = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')

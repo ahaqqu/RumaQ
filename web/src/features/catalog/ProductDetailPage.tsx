@@ -11,11 +11,10 @@ import {
   Heart,
   Package,
   Plus,
-  Sparkle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
-import { BrandLogo } from '../../components/BrandLogo'
+import { BrandLogo, BrandSparkle } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
@@ -358,11 +357,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               {t('common.appName')}
             </span>
           </span>
-          <Sparkle
-            className="h-[15px] w-[15px] shrink-0 text-gold"
-            fill="currentColor"
-            aria-hidden="true"
-          />
+          <BrandSparkle className="h-[17px] w-[17px] text-gold" />
         </Link>
       </header>
 

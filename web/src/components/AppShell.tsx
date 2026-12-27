@@ -2,13 +2,13 @@ import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } f
 import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Sparkle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
 import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
-import { BrandLogo } from './BrandLogo'
+import { BrandLogo, BrandSparkle } from './BrandLogo'
 import { GlobalSearchBar } from './GlobalSearchBar'
 import { NAV_TABS, resolveActiveTab } from './nav-tabs'
 
@@ -138,11 +138,10 @@ export function AppShell({ children }: AppShellProps) {
           </header>
         ) : isHomeTab ? (
           // A1 lockup (#1161): transparent BrandLogo inside an espresso tile
-          // with a gold ring and a gold Fraunces wordmark (owner review
-          // 2026-12-27 replaced the mockup's porcelain tile and cream
-          // wordmark). No divider under the top bar (owner review). Brand
-          // lockup only (#997):
-          // Profil and Favorit stay in the bottom bar.
+          // with a gold ring, gold Fraunces wordmark and gold brand sparkle
+          // (owner review 2026-12-27 replaced the mockup's porcelain tile and
+          // cream wordmark). No divider under the top bar (owner review).
+          // Brand lockup only (#997): Profil and Favorit stay in the bottom bar.
           <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
@@ -159,11 +158,7 @@ export function AppShell({ children }: AppShellProps) {
                   {t('common.appName')}
                 </span>
               </span>
-              <Sparkle
-                className="h-[15px] w-[15px] shrink-0 text-gold"
-                fill="currentColor"
-                aria-hidden="true"
-              />
+              <BrandSparkle className="h-[17px] w-[17px] text-gold" />
             </Link>
           </header>
         ) : null}
