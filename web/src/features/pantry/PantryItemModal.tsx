@@ -25,7 +25,7 @@ import {
 export interface PantryItemFormValues {
   name: string
   productId: string | null
-  quantity: number
+  quantity?: number
   unitLabel: string | null
   storageLocation: PantryStorageLocation
   categorySlug: string | null
@@ -67,13 +67,12 @@ function PantryItemForm({
   const noteId = useId()
 
   const isEdit = item !== null
+  const isConsumed = item?.status === 'consumed'
   const [name, setName] = useState(item?.name ?? '')
   const [selectedProduct, setSelectedProduct] = useState<PantryProductSummaryDto | null>(
     item?.product ?? null
   )
-  const [quantityText, setQuantityText] = useState(
-    item ? String(item.quantity > 0 ? item.quantity : 1) : '1'
-  )
+  const [quantityText, setQuantityText] = useState(item ? String(item.quantity) : '1')
   const [unitLabel, setUnitLabel] = useState(item?.unitLabel ?? '')
   const [storageLocation, setStorageLocation] = useState<PantryStorageLocation>(
     item?.storageLocation ?? 'pantry'
@@ -106,30 +105,36 @@ function PantryItemForm({
       setLocalError(t('pantry.modal.nameRequired'))
       return
     }
-    const parsedQuantity = Number(quantityText.trim().replace(',', '.'))
-    const minQty = item?.status === 'consumed' ? 0 : MIN_ACTIVE_PANTRY_QUANTITY
-    if (
-      !Number.isFinite(parsedQuantity) ||
-      parsedQuantity < minQty ||
-      parsedQuantity > MAX_PANTRY_QUANTITY
-    ) {
-      setLocalError(t('pantry.modal.quantityInvalid'))
-      return
+    let normalizedQuantity: number | undefined
+    if (!isConsumed) {
+      const parsedQuantity = Number(quantityText.trim().replace(',', '.'))
+      if (
+        !Number.isFinite(parsedQuantity) ||
+        parsedQuantity < MIN_ACTIVE_PANTRY_QUANTITY ||
+        parsedQuantity > MAX_PANTRY_QUANTITY
+      ) {
+        setLocalError(t('pantry.modal.quantityInvalid'))
+        return
+      }
+      normalizedQuantity = Math.round(parsedQuantity * 1000) / 1000
     }
     setLocalError(null)
 
     const trimmedUnit = unitLabel.trim()
     const trimmedNote = note.trim()
-    await onSubmit({
+    const payload: PantryItemFormValues = {
       name: trimmedName.slice(0, MAX_PANTRY_NAME_LENGTH),
       productId: selectedProduct?.id ?? null,
-      quantity: Math.round(parsedQuantity * 1000) / 1000,
       unitLabel: trimmedUnit ? trimmedUnit.slice(0, MAX_PANTRY_UNIT_LENGTH) : null,
       storageLocation,
       categorySlug: categorySlug || null,
       expiresOn: expiresOn.trim() || null,
       note: trimmedNote ? trimmedNote.slice(0, MAX_PANTRY_NOTE_LENGTH) : null,
-    })
+    }
+    if (normalizedQuantity !== undefined) {
+      payload.quantity = normalizedQuantity
+    }
+    await onSubmit(payload)
   }
 
   const displayedError = localError ?? submitError
@@ -179,13 +184,18 @@ function PantryItemForm({
             type="number"
             inputMode="decimal"
             step="any"
-            min={item?.status === 'consumed' ? '0' : String(MIN_ACTIVE_PANTRY_QUANTITY)}
+            min={isConsumed ? '0' : String(MIN_ACTIVE_PANTRY_QUANTITY)}
             max={String(MAX_PANTRY_QUANTITY)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isConsumed}
             value={quantityText}
             onChange={(event) => setQuantityText(event.target.value)}
             className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-semibold tabular-nums text-ink disabled:opacity-60 sm:text-sm"
           />
+          {isConsumed ? (
+            <p className="text-xs font-medium text-ink-2">
+              {t('pantry.modal.consumedQuantityHint')}
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">

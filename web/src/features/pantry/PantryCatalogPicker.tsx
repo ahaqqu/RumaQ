@@ -58,9 +58,15 @@ export function PantryCatalogPicker({
   })
 
   const products = searchQuery.data?.products ?? []
-  const showListbox = open && selectedProduct === null && queryText.trim().length > 0
+  const isDropdownOpen = open && selectedProduct === null && queryText.trim().length > 0
+  const isSettledWithResults =
+    isDropdownOpen &&
+    effectiveQuery === queryText.trim() &&
+    !searchQuery.isFetching &&
+    !searchQuery.isError &&
+    products.length > 0
   const activeOptionId =
-    showListbox && activeIndex >= 0 && activeIndex < products.length
+    isSettledWithResults && activeIndex >= 0 && activeIndex < products.length
       ? `${listboxId}-opt-${activeIndex}`
       : undefined
 
@@ -91,7 +97,12 @@ export function PantryCatalogPicker({
       setActiveIndex((prev) => (prev - 1 >= 0 ? prev - 1 : products.length - 1))
       return
     }
-    if (event.key === 'Enter' && showListbox && activeIndex >= 0 && activeIndex < products.length) {
+    if (
+      event.key === 'Enter' &&
+      isSettledWithResults &&
+      activeIndex >= 0 &&
+      activeIndex < products.length
+    ) {
       event.preventDefault()
       const chosen = products[activeIndex]
       if (chosen) {
@@ -99,7 +110,7 @@ export function PantryCatalogPicker({
       }
       return
     }
-    if (event.key === 'Escape' && showListbox) {
+    if (event.key === 'Escape' && isDropdownOpen) {
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
@@ -152,8 +163,8 @@ export function PantryCatalogPicker({
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={showListbox}
-          aria-controls={showListbox ? listboxId : undefined}
+          aria-expanded={isSettledWithResults}
+          aria-controls={isSettledWithResults ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
           autoComplete="off"
           disabled={disabled}
@@ -178,69 +189,71 @@ export function PantryCatalogPicker({
         />
       </div>
 
-      {showListbox ? (
+      {isSettledWithResults ? (
         <div
           id={listboxId}
           role="listbox"
           aria-label={t('pantry.catalogPicker.label')}
           className="z-20 max-h-56 overflow-y-auto rounded-xl border border-a1-gold-line-mid bg-surface p-1.5 shadow-lg"
         >
+          {products.map((product, index) => {
+            const displayName = buildProductDisplayName(product)
+            const descriptor = [product.variant, product.sizeLabel].filter(Boolean).join(' · ')
+            const isHighlighted = index === activeIndex
+            return (
+              <div
+                key={product.id}
+                id={`${listboxId}-opt-${index}`}
+                role="option"
+                aria-selected={isHighlighted}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  handleSelectProduct(product)
+                }}
+                className={cn(
+                  'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
+                  isHighlighted ? 'bg-gold-soft text-ink' : 'text-ink hover:bg-surface-2'
+                )}
+              >
+                {product.image?.url ? (
+                  <img
+                    src={product.image.url}
+                    alt=""
+                    className="h-9 w-9 shrink-0 rounded-lg border border-line bg-surface-2 object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-ink-3"
+                  >
+                    <Package className="h-4 w-4" />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold text-ink">{displayName}</span>
+                  {descriptor ? (
+                    <span className="block truncate text-xs text-ink-2">{descriptor}</span>
+                  ) : null}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      ) : isDropdownOpen ? (
+        <div className="z-20 rounded-xl border border-a1-gold-line-mid bg-surface p-1.5 shadow-lg">
           {effectiveQuery !== queryText.trim() || searchQuery.isFetching ? (
-            <p className="px-3 py-2 text-xs font-semibold text-ink-2">
+            <p role="status" className="px-3 py-2 text-xs font-semibold text-ink-2">
               {t('pantry.catalogPicker.searching')}
             </p>
           ) : searchQuery.isError ? (
             <p role="alert" className="px-3 py-2 text-xs font-semibold text-danger">
               {t('pantry.catalogPicker.error')}
             </p>
-          ) : products.length === 0 ? (
-            <p className="px-3 py-2 text-xs font-semibold text-ink-2">
+          ) : (
+            <p role="status" className="px-3 py-2 text-xs font-semibold text-ink-2">
               {t('pantry.catalogPicker.empty')}
             </p>
-          ) : (
-            products.map((product, index) => {
-              const displayName = buildProductDisplayName(product)
-              const descriptor = [product.variant, product.sizeLabel].filter(Boolean).join(' · ')
-              const isHighlighted = index === activeIndex
-              return (
-                <div
-                  key={product.id}
-                  id={`${listboxId}-opt-${index}`}
-                  role="option"
-                  aria-selected={isHighlighted}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={(event) => {
-                    event.preventDefault()
-                    handleSelectProduct(product)
-                  }}
-                  className={cn(
-                    'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
-                    isHighlighted ? 'bg-gold-soft text-ink' : 'text-ink hover:bg-surface-2'
-                  )}
-                >
-                  {product.image?.url ? (
-                    <img
-                      src={product.image.url}
-                      alt=""
-                      className="h-9 w-9 shrink-0 rounded-lg border border-line bg-surface-2 object-cover"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-ink-3"
-                    >
-                      <Package className="h-4 w-4" />
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold text-ink">{displayName}</span>
-                    {descriptor ? (
-                      <span className="block truncate text-xs text-ink-2">{descriptor}</span>
-                    ) : null}
-                  </span>
-                </div>
-              )
-            })
           )}
         </div>
       ) : null}

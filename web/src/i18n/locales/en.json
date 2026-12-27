@@ -1002,6 +1002,7 @@
       "nameRequired": "Item name is required.",
       "quantityLabel": "Quantity",
       "quantityInvalid": "Quantity must be greater than 0 and at most 999,999.",
+      "consumedQuantityHint": "This item is used up. Use Restock to move it back to active stock.",
       "unitLabel": "Unit (optional)",
       "unitPlaceholder": "e.g. pack, carton, kg",
       "unitQuickLabel": "Quick unit presets",

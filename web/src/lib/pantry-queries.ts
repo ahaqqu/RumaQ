@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ApiError,
   apiRequest,
@@ -88,6 +88,7 @@ export function pantryItemsQueryOptions(filters: PantryItemsFilters = {}) {
   return queryOptions<PantryListResponseDto>({
     queryKey: pantryItemsQueryKey({ status, location: filters.location, q }),
     staleTime: 15_000,
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }) =>
       apiRequest({
         method: 'get',

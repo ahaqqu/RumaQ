@@ -49,6 +49,7 @@ export function PantryPage() {
   const [statusTab, setStatusTab] = useState<PantryStatusTab>('active')
   const [locationFilter, setLocationFilter] = useState<PantryStorageLocation | null>(null)
   const [searchText, setSearchText] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
 
   const [modalOpen, setModalOpen] = useState(false)
   const [modalFormKey, setModalFormKey] = useState(0)
@@ -80,11 +81,25 @@ export function PantryPage() {
   const apiStatus = statusTab === 'consumed' ? 'consumed' : 'active'
   const trimmedSearch = searchText.trim()
 
+  useEffect(() => {
+    if (!trimmedSearch) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmedSearch)
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [trimmedSearch])
+
+  const effectiveSearch = trimmedSearch ? debouncedSearch : ''
+
   const pantryQuery = useQuery({
     ...pantryItemsQueryOptions({
       status: apiStatus,
       location: locationFilter ?? undefined,
-      q: trimmedSearch || undefined,
+      q: effectiveSearch || undefined,
     }),
     enabled: isPantryEnabled,
     retry: false,
@@ -192,7 +207,10 @@ export function PantryPage() {
           return
         }
         await queryClient.invalidateQueries({ queryKey: pantryRootQueryKey })
-        setModalError(t('pantry.errors.conflict'))
+        setModalOpen(false)
+        setEditingItem(null)
+        setModalError(null)
+        setAnnouncement({ kind: 'error', text: t('pantry.errors.conflict') })
         return
       }
       setModalError(t('pantry.errors.saveFailed'))
@@ -509,14 +527,23 @@ export function PantryPage() {
             id="pantry-search-input"
             type="search"
             value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value
+              setSearchText(next)
+              if (!next.trim()) {
+                setDebouncedSearch('')
+              }
+            }}
             placeholder={t('pantry.filters.searchPlaceholder')}
             className="min-h-[44px] w-full rounded-full border border-a1-gold-line-soft bg-a1-search py-2 pr-11 pl-10 text-base font-medium text-a1-cream placeholder:text-a1-placeholder sm:text-sm"
           />
           {searchText ? (
             <button
               type="button"
-              onClick={() => setSearchText('')}
+              onClick={() => {
+                setSearchText('')
+                setDebouncedSearch('')
+              }}
               aria-label={t('common.clear')}
               className="absolute top-1/2 right-0 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full text-a1-cream-2 hover:text-white"
             >
@@ -588,6 +615,7 @@ export function PantryPage() {
               onClick={() => {
                 setLocationFilter(null)
                 setSearchText('')
+                setDebouncedSearch('')
               }}
               className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
             >
