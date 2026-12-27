@@ -545,7 +545,11 @@ describe('shared UI primitives', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
     expect(nav).toHaveClass('a1-tabbar', 'mx-auto', 'w-full', 'max-w-[520px]')
     expect(nav.firstElementChild).not.toHaveClass('max-w-[520px]')
-    expect(within(nav).getByRole('link', { name: 'Beranda' })).toHaveClass('a1-tab-active')
+    // Selected cell: brand gold with espresso content (owner review
+    // 2026-12-27) — the white content of the former berry cell is gone.
+    const selected = within(nav).getByRole('link', { name: 'Beranda' })
+    expect(selected).toHaveClass('a1-tab-active', 'text-a1-espresso')
+    expect(selected).not.toHaveClass('text-white')
     expect(document.querySelector('.a1-page-outer')).not.toBeNull()
     expect(document.querySelector('.a1-canvas')).not.toBeNull()
     const header = screen.getByRole('banner')
@@ -587,7 +591,31 @@ describe('shared UI primitives', () => {
     expect(belanja).toHaveTextContent('1')
     const badge = within(belanja).getByRole('img', { name: 'Daftar belanja: 1 belum selesai' })
     expect(badge).toHaveTextContent('1')
-    expect(badge).toHaveClass('text-xs')
+    expect(badge).toHaveClass('a1-badge', 'text-xs')
+  })
+
+  it("A1 gold fills share the logo mark's brand gold ramp, and the bottom bar pins the colour switch (owner review 2026-12-27)", () => {
+    const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
+    // "One gold everywhere": both fill tokens use exactly the mark's two stops.
+    const ramp = [
+      ...read('public/logo-rumaq-v3.svg').matchAll(/stop-color="(#[0-9A-Fa-f]{6})"/g),
+    ].map((match) => match[1].toLowerCase())
+    expect(ramp).toHaveLength(2)
+    const tokens = read('src/styles/tokens.css')
+    for (const name of ['--a1-gold-button', '--a1-gold-pill']) {
+      const value = tokens.match(new RegExp(`${name}:([^;]+);`))?.[1]?.toLowerCase() ?? ''
+      expect(value).toContain(ramp[0])
+      expect(value).toContain(ramp[1])
+    }
+    // Bar switch: the selected cell sits on the gold ramp and the unread-count
+    // badge is berry with porcelain content.
+    const css = read('src/styles.css')
+    expect(css).toMatch(
+      /\.a1-tab-active::before,\s*\.a1-tab-active:hover::before\s*\{[^}]*background-image:\s*var\(--a1-gold-button\)/
+    )
+    expect(css).toMatch(
+      /\.a1-badge\s*\{[^}]*background-image:\s*var\(--a1-berry-cta\);[^}]*color:\s*var\(--a1-cream\)/
+    )
   })
 
   it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile and no tagline', async () => {

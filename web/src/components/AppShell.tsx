@@ -190,10 +190,11 @@ export function AppShell({ children }: AppShellProps) {
         <nav
           aria-label={t('nav.mobileNavLabel')}
           // A1 shared bottom bar (#1161): dark espresso glass, gold hairline
-          // top rule, berry active cell with a white dot. Chrome is capped at
-          // the 520px app column and centred on wide screens (#1044). The 1px
-          // top border still joins the 64px cells into the 65px --tabbar-h the
-          // sticky add bar docks against.
+          // top rule, brand-gold active cell with an espresso dot (owner
+          // review 2026-12-27). Chrome is capped at the 520px app column and
+          // centred on wide screens (#1044). The 1px top border still joins
+          // the 64px cells into the 65px --tabbar-h the sticky add bar docks
+          // against.
           className="a1-tabbar fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] backdrop-blur-[14px]"
         >
           <div className="grid grid-cols-5 px-1.5 pb-[env(safe-area-inset-bottom)]">
@@ -211,7 +212,7 @@ export function AppShell({ children }: AppShellProps) {
                     // bar (#997). Each link fills its grid cell, so the tap
                     // target stays above 44x44 even at 320px.
                     'a1-tab flex min-h-[64px] flex-col items-center justify-center gap-[2px] rounded-[14px] px-0.5 py-1.5 transition-colors',
-                    active ? 'a1-tab-active text-white' : 'text-a1-muted hover:text-a1-cream'
+                    active ? 'a1-tab-active text-a1-espresso' : 'text-a1-muted hover:text-a1-cream'
                   )}
                 >
                   <span className="relative inline-flex">
@@ -229,8 +230,8 @@ export function AppShell({ children }: AppShellProps) {
                     ) : null}
                   </span>
                   {/* 12px floor label; active doubles the weight and adds the
-                      white dot (a1-tab-active::after) so the state never relies
-                      on colour alone. */}
+                      espresso dot (a1-tab-active::after) so the state never
+                      relies on colour alone. */}
                   <span
                     className={cn(
                       'max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[15px]',

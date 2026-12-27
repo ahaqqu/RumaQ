@@ -42,7 +42,9 @@
    * Explicit semantic tokens layered over the light editorial palette above so
    * all public A1 routes share one palette without re-pointing the light root
    * tokens still used by /admin*.
-   * Values mirror docs/design/a1-roast-ember-home.html.
+   * Values mirror docs/design/a1-roast-ember-home.html, except the gold fill
+   * ramp and the bottom-bar selected cell / unread badge (owner review
+   * 2026-12-27; docs/UX_DESIGN_SYSTEM.md).
    */
   --a1-page: #100d0b;
   --a1-page-glow:
@@ -69,9 +71,10 @@
   --a1-media-berry: radial-gradient(120% 100% at 78% 0%, #fff3f7 0%, #fce7f0 54%, #f4cfdf 100%);
   --a1-berry-cta: linear-gradient(180deg, #d81661 0%, #b90d52 100%);
   --a1-berry-cta-pressed: linear-gradient(180deg, #b90d52 0%, #8f083f 100%);
-  --a1-berry-active: linear-gradient(180deg, #d81661 0%, #b10c4e 100%);
-  --a1-gold-button: linear-gradient(160deg, #ffc43d 0%, #f5a617 100%);
-  --a1-gold-pill: linear-gradient(180deg, #ffc53f 0%, #f5a617 100%);
+  /* Every gold fill sits on the logo mark's brand gold ramp (owner review
+     2026-12-27, "one gold everywhere"); --gold #f5a617 is the ramp's midpoint. */
+  --a1-gold-button: linear-gradient(160deg, #fbb924 0%, #ee960b 100%);
+  --a1-gold-pill: linear-gradient(180deg, #fbb924 0%, #ee960b 100%);
   --a1-nav: rgba(17, 13, 11, 0.97);
   --a1-wash-on-dark: rgba(255, 255, 255, 0.08);
   --a1-wash-on-dark-strong: rgba(255, 255, 255, 0.16);
@@ -105,6 +108,9 @@
   --a1-shadow-cta: 0 6px 14px rgba(194, 14, 86, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --a1-shadow-active-cell:
     0 6px 14px rgba(194, 14, 86, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  /* Selected bottom-tab cell: the active cell's lift, in gold. */
+  --a1-shadow-active-tab:
+    0 6px 14px rgba(245, 166, 23, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   --a1-shadow-nav: 0 -10px 26px rgba(0, 0, 0, 0.45);
   --a1-shadow-gold-pill: 0 2px 7px rgba(33, 28, 25, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   --a1-shadow-search: 0 10px 22px rgba(0, 0, 0, 0.38);
