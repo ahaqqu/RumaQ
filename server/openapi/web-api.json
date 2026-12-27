@@ -790,6 +790,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -798,7 +808,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -1173,6 +1184,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -1181,7 +1202,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -1556,6 +1578,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -1564,7 +1596,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -1751,6 +1784,16 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "tileUrl": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -1759,7 +1802,8 @@
                                   "mimeType",
                                   "sourceUrl",
                                   "attribution",
-                                  "bbox"
+                                  "bbox",
+                                  "tileUrl"
                                 ]
                               },
                               {
@@ -2201,6 +2245,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -2209,7 +2263,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -2653,6 +2708,16 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "tileUrl": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2661,7 +2726,8 @@
                                     "mimeType",
                                     "sourceUrl",
                                     "attribution",
-                                    "bbox"
+                                    "bbox",
+                                    "tileUrl"
                                   ]
                                 }
                               },
@@ -3051,6 +3117,16 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "tileUrl": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -3059,7 +3135,8 @@
                                   "mimeType",
                                   "sourceUrl",
                                   "attribution",
-                                  "bbox"
+                                  "bbox",
+                                  "tileUrl"
                                 ]
                               },
                               {
@@ -3397,6 +3474,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -3405,7 +3492,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             },
                             {
@@ -3826,6 +3914,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -3834,7 +3932,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -4386,6 +4485,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -4394,7 +4503,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -5031,6 +5141,16 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -5039,7 +5159,8 @@
                                 "mimeType",
                                 "sourceUrl",
                                 "attribution",
-                                "bbox"
+                                "bbox",
+                                "tileUrl"
                               ]
                             }
                           },
@@ -6471,6 +6592,16 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "tileUrl": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -6479,7 +6610,8 @@
                                                     "mimeType",
                                                     "sourceUrl",
                                                     "attribution",
-                                                    "bbox"
+                                                    "bbox",
+                                                    "tileUrl"
                                                   ]
                                                 }
                                               },
@@ -6876,6 +7008,16 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "tileUrl": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -6884,7 +7026,8 @@
                                                     "mimeType",
                                                     "sourceUrl",
                                                     "attribution",
-                                                    "bbox"
+                                                    "bbox",
+                                                    "tileUrl"
                                                   ]
                                                 }
                                               },
@@ -8149,6 +8292,16 @@
                                                     "type": "null"
                                                   }
                                                 ]
+                                              },
+                                              "tileUrl": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -8157,7 +8310,8 @@
                                               "mimeType",
                                               "sourceUrl",
                                               "attribution",
-                                              "bbox"
+                                              "bbox",
+                                              "tileUrl"
                                             ]
                                           }
                                         },
@@ -8708,6 +8862,16 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "tileUrl": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "required": [
@@ -8716,7 +8880,8 @@
                                                     "mimeType",
                                                     "sourceUrl",
                                                     "attribution",
-                                                    "bbox"
+                                                    "bbox",
+                                                    "tileUrl"
                                                   ]
                                                 }
                                               },

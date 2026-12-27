@@ -123,6 +123,76 @@ export function buildEvidenceUrl(
   return `${normalized}/public/${sha256Hex}`
 }
 
+const EVIDENCE_TILE_PADDING_RATIO = 0.12
+const EVIDENCE_TILE_WIDTH = 400
+
+function clampUnit(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+function formatTrimPercent(value: number, minPositive = false): string {
+  const rounded = Math.round(value * 10) / 10
+  if (rounded === 0) {
+    return minPositive && value > 0 ? '0.1p' : '0p'
+  }
+  return `${rounded}p`
+}
+
+/**
+ * Builds the Cloudflare Image Transformations URL for a brochure evidence tile.
+ * Returns null unless the evidence has a valid absolute URL and a valid
+ * normalized [x1, y1, x2, y2] bbox. The URL keeps one fixed option set so each
+ * page/tile pair has a single deterministic transformation.
+ */
+export function buildEvidenceTileUrl(
+  evidenceUrl: string | null | undefined,
+  bbox: readonly number[] | null | undefined
+): string | null {
+  if (!evidenceUrl || !Array.isArray(bbox) || bbox.length !== 4) return null
+  const [x1, y1, x2, y2] = bbox
+  if (
+    typeof x1 !== 'number' ||
+    typeof y1 !== 'number' ||
+    typeof x2 !== 'number' ||
+    typeof y2 !== 'number' ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1) ||
+    !Number.isFinite(x2) ||
+    !Number.isFinite(y2) ||
+    x2 <= x1 ||
+    y2 <= y1
+  ) {
+    return null
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(evidenceUrl)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+
+  const padX = (x2 - x1) * EVIDENCE_TILE_PADDING_RATIO
+  const padY = (y2 - y1) * EVIDENCE_TILE_PADDING_RATIO
+  const left = clampUnit(x1 - padX)
+  const top = clampUnit(y1 - padY)
+  const right = clampUnit(x2 + padX)
+  const bottom = clampUnit(y2 + padY)
+  const width = right - left
+  const height = bottom - top
+  if (!(width > 0) || !(height > 0)) return null
+
+  const options =
+    `trim=(mode=area,` +
+    `left=${formatTrimPercent(left * 100)},` +
+    `top=${formatTrimPercent(top * 100)},` +
+    `width=${formatTrimPercent(width * 100, true)},` +
+    `height=${formatTrimPercent(height * 100, true)}),` +
+    `fit=scale-down,width=${EVIDENCE_TILE_WIDTH},format=webp`
+  return `${parsed.origin}/cdn-cgi/image/${options}${parsed.pathname}`
+}
+
 export function computePublicationEtag(
   clock: VersionClock,
   route: string,
@@ -225,14 +295,19 @@ export function mapHydratedOffer(
     pwpMinSpendIdr: raw.pwp_min_spend_idr === null ? null : Number(raw.pwp_min_spend_idr),
     prices: raw.prices,
     regionIds: raw.region_ids,
-    evidence: raw.evidence.map((ev) => ({
-      sha256Hex: ev.sha256Hex,
-      url: buildEvidenceUrl(publicEvidenceBaseUrl, ev.sha256Hex),
-      mimeType: ev.mimeType,
-      sourceUrl: ev.sourceUrl,
-      attribution: ev.attribution,
-      bbox: normalizeEvidenceBbox(ev.bbox),
-    })),
+    evidence: raw.evidence.map((ev) => {
+      const url = buildEvidenceUrl(publicEvidenceBaseUrl, ev.sha256Hex)
+      const bbox = normalizeEvidenceBbox(ev.bbox)
+      return {
+        sha256Hex: ev.sha256Hex,
+        url,
+        mimeType: ev.mimeType,
+        sourceUrl: ev.sourceUrl,
+        attribution: ev.attribution,
+        bbox,
+        tileUrl: buildEvidenceTileUrl(url, bbox),
+      }
+    }),
     decidedAt: raw.decided_at ? new Date(raw.decided_at).toISOString() : null,
   }
 }
@@ -266,6 +341,7 @@ export function mapCampaignSummary(
             sourceUrl: row.cover_source_url,
             attribution: row.cover_attribution,
             bbox: null,
+            tileUrl: null,
           }
         : null,
     createdAt: new Date(row.created_at).toISOString(),

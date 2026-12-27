@@ -15,6 +15,8 @@ import {
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
   OFFER_SANIA,
+  OFFER_TILE_ONLY,
+  OFFER_TILE_WITH_ILLUSTRATIVE,
 } from '../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../i18n'
 import { GUEST_STORE_KEY, readGuestStoreSafe } from '../lib/guest-contract'
@@ -49,18 +51,18 @@ function renderWithRouter(uiPath = '/') {
   )
 }
 
-async function createRouterWrapper() {
+async function createRouterWrapper(locale: 'id' | 'en' = 'id') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: ['/'] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <AppShellProvider initialLocale="id">
+          <AppShellProvider initialLocale={locale}>
             <RouterContextProvider router={router}>{children}</RouterContextProvider>
           </AppShellProvider>
         </I18nextProvider>
@@ -1299,7 +1301,7 @@ describe('shared UI primitives', () => {
     }
   })
 
-  it('OfferTile renders product.image, omits the illustrative badge, and never falls back to brochure evidence', async () => {
+  it('OfferTile chooses the card image in packshot → evidence tile → illustrative → placeholder order', async () => {
     const Wrapper = await createRouterWrapper()
 
     const { rerender } = render(
@@ -1309,24 +1311,139 @@ describe('shared UI primitives', () => {
     )
     const exactImg = screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })
     expect(exactImg).toHaveAttribute('src', '/demo/products/sania-minyak-goreng-2l.webp')
+    expect(exactImg).toHaveClass('h-full', 'w-full', 'object-cover', 'object-top')
+    expect(exactImg).not.toHaveClass('object-contain')
+    expect(exactImg.parentElement).not.toHaveClass('bg-surface-2')
+    expect(exactImg.parentElement?.className).toMatch(/a1-media-(gold|berry)/)
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
+
+    const tileOnlyTileUrl = OFFER_TILE_ONLY.evidence.find((entry) => entry.tileUrl)?.tileUrl
+    expect(tileOnlyTileUrl).toBeTruthy()
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_TILE_ONLY} />
+      </Wrapper>
+    )
+    const tileImg = screen.getByRole('img', { name: /Tepung Terigu Serbaguna/i })
+    expect(tileImg.getAttribute('src')).toBe(tileOnlyTileUrl)
+    expect(tileImg.getAttribute('src')).not.toBe(OFFER_TILE_ONLY.evidence[0]?.url)
+    expect(tileImg).toHaveClass('h-full', 'w-full', 'object-contain')
+    expect(tileImg).not.toHaveClass('object-cover')
+    expect(tileImg.parentElement).toHaveClass('bg-surface-2')
+    expect(tileImg.parentElement).not.toHaveClass('a1-media-gold', 'a1-media-berry')
+    const tileBadge = screen.getByTestId('offer-evidence-badge')
+    expect(tileBadge).toHaveTextContent('Dari brosur')
+    expect(tileBadge).toHaveClass('text-xs', 'bg-a1-espresso', 'text-a1-cream')
+    expect(tileImg.parentElement?.contains(tileBadge)).toBe(true)
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_TILE_WITH_ILLUSTRATIVE} />
+      </Wrapper>
+    )
+    const tileWinsImg = screen.getByRole('img', { name: /Mie Telur Kering/i })
+    expect(tileWinsImg.getAttribute('src')).toBe(OFFER_TILE_WITH_ILLUSTRATIVE.evidence[0]?.tileUrl)
+    expect(tileWinsImg).toHaveClass('h-full', 'w-full', 'object-contain')
+    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('Dari brosur')
 
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
       </Wrapper>
     )
-    expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
+    const illustrativeImg = screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })
+    expect(illustrativeImg.getAttribute('src')).toBe(
+      OFFER_ILLUSTRATIVE_WITH_BBOX.product.image?.url
+    )
+    expect(illustrativeImg.getAttribute('src')).not.toBe(
+      OFFER_ILLUSTRATIVE_WITH_BBOX.evidence[0]?.url
+    )
+    expect(illustrativeImg).toHaveClass('h-full', 'w-full', 'object-cover', 'object-top')
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
 
-    // Product with image: null (and no demo packshot) falls back to the Package icon,
-    // never to the brochure evidence URL on offer.evidence.
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_MISSING_IMAGE} />
+      </Wrapper>
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('offer-tile').querySelector('svg.lucide-package')).not.toBeNull()
+
+    // Evidence with a full brochure page URL but no tileUrl or image renders the placeholder.
+    expect(OFFER_NULL_CATEGORY.evidence[0]?.url).not.toBeNull()
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_NULL_CATEGORY} />
       </Wrapper>
     )
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
+  })
+
+  it('OfferTile labels the evidence tile badge in English', async () => {
+    const Wrapper = await createRouterWrapper('en')
+    render(
+      <Wrapper>
+        <OfferTile offer={OFFER_TILE_ONLY} />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('From brochure')
+  })
+
+  it('OfferTile falls through failed packshot and tile images to the next kind and then the placeholder', async () => {
+    const Wrapper = await createRouterWrapper()
+    const { rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_EXACT_PACKSHOT_WITH_BBOX} />
+      </Wrapper>
+    )
+    const packshot = screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })
+    expect(packshot).toHaveAttribute('src', '/demo/products/sania-minyak-goreng-2l.webp')
+    fireEvent.error(packshot)
+    const tileAfterPackshot = screen.getByRole('img', { name: /Sania Minyak Goreng Pouch/i })
+    expect(tileAfterPackshot.getAttribute('src')).toBe(
+      OFFER_EXACT_PACKSHOT_WITH_BBOX.evidence[0]?.tileUrl
+    )
+    expect(tileAfterPackshot).toHaveClass('h-full', 'w-full', 'object-contain')
+    expect(tileAfterPackshot.parentElement).toHaveClass('bg-surface-2')
+    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('Dari brosur')
+    fireEvent.error(tileAfterPackshot)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('offer-tile').querySelector('svg.lucide-package')).not.toBeNull()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_TILE_WITH_ILLUSTRATIVE} />
+      </Wrapper>
+    )
+    const tileImg = screen.getByRole('img', { name: /Mie Telur Kering/i })
+    expect(tileImg.getAttribute('src')).toBe(OFFER_TILE_WITH_ILLUSTRATIVE.evidence[0]?.tileUrl)
+    fireEvent.error(tileImg)
+    const illustrativeImg = screen.getByRole('img', { name: /Mie Telur Kering/i })
+    expect(illustrativeImg.getAttribute('src')).toBe(
+      OFFER_TILE_WITH_ILLUSTRATIVE.product.image?.url
+    )
+    expect(illustrativeImg).toHaveClass('h-full', 'w-full', 'object-cover', 'object-top')
+    expect(illustrativeImg.parentElement?.className).toMatch(/a1-media-(gold|berry)/)
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
+    fireEvent.error(illustrativeImg)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_TILE_ONLY} />
+      </Wrapper>
+    )
+    const tileOnlyImg = screen.getByRole('img', { name: /Tepung Terigu Serbaguna/i })
+    fireEvent.error(tileOnlyImg)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
   })
 
   it('computePaddedCropBox adds 12% padding clamped to [0,1] and BrochureCropPreview hides for null bbox', () => {

@@ -35,10 +35,22 @@ const SAMPLE_SVG_DATA_URI =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 440"><rect width="320" height="440" fill="#FAF6F0"/><rect x="16" y="16" width="288" height="72" rx="12" fill="#211C19"/><text x="32" y="58" fill="#FAF6F0" font-family="sans-serif" font-size="22" font-weight="700">Superindo Promo</text><rect x="24" y="112" width="272" height="140" rx="12" fill="#FFFFFF" stroke="#DFD3C3"/><text x="40" y="156" fill="#211C19" font-family="sans-serif" font-size="18" font-weight="700">Sania Minyak Goreng 2L</text><text x="40" y="206" fill="#980942" font-family="sans-serif" font-size="28" font-weight="800">Rp 34.900</text></svg>'
   )
 
+function makeSampleTileDataUri(label: string): string {
+  return (
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><rect width="160" height="120" fill="#FFF9F2"/><rect x="8" y="8" width="144" height="104" rx="10" fill="#FDE7B0" stroke="#CDA24A"/><text x="80" y="66" text-anchor="middle" fill="#211C19" font-family="sans-serif" font-size="14" font-weight="700">${label}</text></svg>`
+    )
+  )
+}
+
+const SAMPLE_ILLUSTRATIVE_SVG_DATA_URI = makeSampleTileDataUri('Ilustrasi')
+
 export function makeEvidence(
   shaSuffix: string,
   hasImage = true,
-  bbox: [number, number, number, number] | null = null
+  bbox: [number, number, number, number] | null = null,
+  tileUrl: string | null = null
 ) {
   return {
     sha256Hex: shaSuffix.padStart(64, '0'),
@@ -47,6 +59,7 @@ export function makeEvidence(
     sourceUrl: 'https://www.superindo.co.id/promosi/promo-mingguan',
     attribution: 'Superindo Indonesia',
     bbox,
+    tileUrl,
   }
 }
 
@@ -296,7 +309,7 @@ export const OFFER_EXACT_PACKSHOT_WITH_BBOX = makeOffer({
       kind: 'exact_packshot',
     },
   },
-  evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57])],
+  evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57], makeSampleTileDataUri('A1 tile'))],
 })
 
 export const OFFER_ILLUSTRATIVE_WITH_BBOX = makeOffer({
@@ -312,7 +325,7 @@ export const OFFER_ILLUSTRATIVE_WITH_BBOX = makeOffer({
     categorySlug: 'ikan-seafood',
     image: {
       sha256Hex: 'd3'.padStart(64, '0'),
-      url: SAMPLE_SVG_DATA_URI,
+      url: SAMPLE_ILLUSTRATIVE_SVG_DATA_URI,
       mimeType: 'image/svg+xml',
       attribution: 'Ilustrasi stok',
       kind: 'illustrative_placeholder',
@@ -321,6 +334,55 @@ export const OFFER_ILLUSTRATIVE_WITH_BBOX = makeOffer({
   prices: [{ basis: 'member', amount: '12500' }],
   memberRequired: true,
   evidence: [makeEvidence('a2', true, [0.1, 0.2, 0.5, 0.6])],
+})
+
+/** No packshot and no illustrative image: the first evidence entry with tileUrl wins. */
+export const OFFER_TILE_ONLY = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001013',
+  productId: '01930000-0000-7000-8000-000000002013',
+  product: {
+    id: '01930000-0000-7000-8000-000000002013',
+    name: 'Tepung Terigu Serbaguna',
+    brand: 'Segitiga Biru',
+    sizeLabel: '1 kg',
+    packLabel: 'Kantong',
+    variant: null,
+    categorySlug: 'tepung',
+    image: null,
+  },
+  prices: [{ basis: 'shelf', amount: '12500' }],
+  referenceBasis: 'printed_original',
+  referenceAmount: '15000',
+  evidence: [
+    makeEvidence('t0', true, null),
+    makeEvidence('t1', true, [0.1, 0.2, 0.6, 0.7], makeSampleTileDataUri('T1 tile')),
+  ],
+})
+
+/** Both an evidence tile and an illustrative image: the evidence tile wins. */
+export const OFFER_TILE_WITH_ILLUSTRATIVE = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001014',
+  productId: '01930000-0000-7000-8000-000000002014',
+  product: {
+    id: '01930000-0000-7000-8000-000000002014',
+    name: 'Mie Telur Kering',
+    brand: null,
+    sizeLabel: '200 g',
+    packLabel: 'Bungkus',
+    variant: null,
+    categorySlug: 'mi-instan-pasta',
+    image: {
+      sha256Hex: 'd4'.padStart(64, '0'),
+      url: SAMPLE_ILLUSTRATIVE_SVG_DATA_URI,
+      mimeType: 'image/svg+xml',
+      attribution: 'Ilustrasi stok',
+      kind: 'illustrative_placeholder',
+    },
+  },
+  prices: [{ basis: 'shelf', amount: '8500' }],
+  referenceBasis: 'printed_original',
+  referenceAmount: '11000',
+  evidence: [makeEvidence('t2', true, [0.15, 0.2, 0.65, 0.75], makeSampleTileDataUri('T2 tile'))],
 })
 
 export const CAMPAIGN_CURRENT: PublicCampaignSummaryDto = {

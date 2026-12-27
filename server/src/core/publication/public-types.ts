@@ -38,6 +38,7 @@ export interface PublicEvidenceRef {
   sourceUrl: string | null
   attribution: string | null
   bbox: [number, number, number, number] | null
+  tileUrl: string | null
 }
 
 export interface PublicOffer {

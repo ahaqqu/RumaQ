@@ -92,6 +92,7 @@ const publicEvidenceRefSchema = v.object({
   sourceUrl: v.nullable(v.string()),
   attribution: v.nullable(v.string()),
   bbox: v.nullable(v.tuple([v.number(), v.number(), v.number(), v.number()])),
+  tileUrl: v.nullable(v.string()),
 })
 
 const publicOfferSchema = v.object({
