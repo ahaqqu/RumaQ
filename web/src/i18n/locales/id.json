@@ -157,6 +157,7 @@
     "expiryTomorrow": "Besok",
     "multiBuyChip": "Beli {{qty}}",
     "memberTag": "Member",
+    "evidenceBadge": "Dari brosur",
     "watchKeywordTag": "Favorit: {{keyword}}",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
     "heroShoppingCta": "Belanja ({{count}})",

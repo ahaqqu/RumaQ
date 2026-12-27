@@ -4,7 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import {
+  OFFER_MEMBER_DUAL,
+  OFFER_MULTI_BUY,
+  OFFER_SANIA,
+  OFFER_TILE_ONLY,
+  OFFER_TILE_WITH_ILLUSTRATIVE,
+} from '../../fixtures/catalog-fixtures'
+import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import {
@@ -43,6 +50,55 @@ function jsonResponse(body: unknown, status = 200) {
     status,
     headers: { 'content-type': 'application/json' },
   })
+}
+
+function accountWatchlistPayload(productOffer: PublicOfferDto, keywordOffer: PublicOfferDto) {
+  return {
+    watchlists: [
+      {
+        id: 'wl-acc-1',
+        name: 'Favorit Akun',
+        isDefault: true,
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            id: 'wli-prod-1',
+            watchlistId: 'wl-acc-1',
+            kind: 'product' as const,
+            productId: productOffer.product.id,
+            keyword: null,
+            keywordNormalized: null,
+            version: 1,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            productState: {
+              exists: true,
+              status: 'current',
+              product: productOffer.product,
+              currentOfferCount: 1,
+              currentOffers: [productOffer],
+            },
+            keywordMatch: null,
+          },
+          {
+            id: 'wli-kw-1',
+            watchlistId: 'wl-acc-1',
+            kind: 'keyword' as const,
+            productId: null,
+            keyword: 'promo',
+            keywordNormalized: 'promo',
+            version: 1,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            productState: null,
+            keywordMatch: { matchCount: 1, examples: [keywordOffer] },
+          },
+        ],
+      },
+    ],
+  }
 }
 
 describe('WatchlistPage', () => {
@@ -889,5 +945,108 @@ describe('WatchlistPage', () => {
     const input = screen.getByPlaceholderText('e.g. cooking oil')
     expect(input).toHaveAccessibleName('Add watch')
     expect(screen.getByText('Add watch', { selector: 'label' })).toBeVisible()
+  })
+
+  it('uses evidence tiles with a compact brochure badge on product-watch and keyword-watch thumbs (#1006 A2)', async () => {
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: null,
+          roles: [],
+        })
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse(accountWatchlistPayload(OFFER_TILE_ONLY, OFFER_TILE_ONLY))
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    const { container } = await renderWatchlist()
+    await waitFor(() => {
+      expect(container.querySelectorAll('img')).toHaveLength(2)
+    })
+
+    const tileUrl = OFFER_TILE_ONLY.evidence.find((entry) => entry.tileUrl)?.tileUrl
+    expect(tileUrl).toBeTruthy()
+    const images = Array.from(container.querySelectorAll('img'))
+    for (const image of images) {
+      expect(image).toHaveAttribute('src', tileUrl)
+      expect(image).toHaveAttribute('alt', '')
+      expect(image).toHaveClass('h-full', 'w-full', 'object-contain')
+      expect(image).not.toHaveClass('object-cover')
+      expect(image.parentElement).toHaveClass('relative', 'bg-surface-2')
+      expect(image.parentElement).not.toHaveClass('a1-media-gold')
+    }
+    expect(images[0]?.parentElement).toHaveClass('h-14', 'w-14', 'rounded-[14px]')
+    expect(images[1]?.parentElement).toHaveClass('h-9', 'w-9', 'rounded-[10px]')
+
+    const badges = screen.getAllByTestId('watch-evidence-badge')
+    expect(badges).toHaveLength(2)
+    for (const badge of badges) {
+      expect(badge).toHaveAttribute('title', 'Dari brosur')
+      expect(badge).toHaveTextContent('Dari brosur')
+      expect(badge).toHaveClass('bg-a1-espresso', 'text-a1-cream')
+      expect(badge.querySelector('.lucide-book-open')).not.toBeNull()
+      expect(badge.querySelector('svg')).toHaveClass('h-2.5', 'w-2.5')
+    }
+  })
+
+  it('falls through a failed watchlist tile to the next candidate and then the placeholder (#1006 A2)', async () => {
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: '01930000-0000-7000-8000-000000000099',
+          email: null,
+          roles: [],
+        })
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse(
+          accountWatchlistPayload(OFFER_TILE_WITH_ILLUSTRATIVE, OFFER_TILE_WITH_ILLUSTRATIVE)
+        )
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    const { container } = await renderWatchlist()
+    await waitFor(() => {
+      expect(container.querySelectorAll('img')).toHaveLength(2)
+    })
+    const tileUrl = OFFER_TILE_WITH_ILLUSTRATIVE.evidence[0]?.tileUrl
+    const illustrativeUrl = OFFER_TILE_WITH_ILLUSTRATIVE.product.image?.url
+    expect(tileUrl).toBeTruthy()
+    expect(illustrativeUrl).toBeTruthy()
+    expect(container.querySelectorAll('img')[0]).toHaveAttribute('src', tileUrl)
+    expect(screen.getAllByTestId('watch-evidence-badge')).toHaveLength(2)
+
+    const productTile = container.querySelectorAll('img')[0]!
+    fireEvent.error(productTile)
+    const afterTileError = container.querySelectorAll('img')
+    expect(afterTileError).toHaveLength(2)
+    const productIllustrative = afterTileError[0]!
+    expect(productIllustrative).toHaveAttribute('src', illustrativeUrl)
+    expect(productIllustrative).toHaveClass('h-full', 'w-full', 'object-cover', 'object-top')
+    expect(productIllustrative.parentElement).toHaveClass('a1-media-gold')
+    expect(
+      productIllustrative.parentElement?.querySelector('[data-testid="watch-evidence-badge"]')
+    ).toBeNull()
+    expect(screen.getAllByTestId('watch-evidence-badge')).toHaveLength(1)
+
+    fireEvent.error(productIllustrative)
+    expect(container.querySelectorAll('img')).toHaveLength(1)
+    const productCard = screen
+      .getByRole('button', { name: /Hapus Mie Telur Kering/i })
+      .closest('article') as HTMLElement
+    expect(productCard.querySelector('svg.lucide-package')).not.toBeNull()
+    expect(productCard.querySelector('[data-testid="watch-evidence-badge"]')).toBeNull()
+    const remainingKeywordTile = container.querySelector('img')
+    expect(remainingKeywordTile).toHaveAttribute('src', tileUrl)
+    expect(remainingKeywordTile).toHaveClass('h-full', 'w-full', 'object-contain')
+    expect(screen.getByTestId('watch-evidence-badge')).toHaveAttribute('title', 'Dari brosur')
   })
 })

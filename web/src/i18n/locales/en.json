@@ -157,6 +157,7 @@
     "expiryTomorrow": "Tomorrow",
     "multiBuyChip": "Buy {{qty}}",
     "memberTag": "Member",
+    "evidenceBadge": "From brochure",
     "watchKeywordTag": "Watch: {{keyword}}",
     "lastCheckedShort": "Last checked {{checkedAt}}",
     "heroShoppingCta": "Shopping ({{count}})",

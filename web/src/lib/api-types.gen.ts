@@ -1354,6 +1354,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1414,6 +1415,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1474,6 +1476,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1506,6 +1509,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             } | null;
                             createdAt: string;
                         }[];
@@ -1614,6 +1618,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -1689,6 +1694,7 @@ export interface operations {
                                         number,
                                         number
                                     ] | null;
+                                    tileUrl: string | null;
                                 }[];
                                 decidedAt: string | null;
                             }[];
@@ -1773,6 +1779,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             } | null;
                             createdAt: string;
                         }[];
@@ -1859,6 +1866,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             } | null;
                             createdAt: string;
                         };
@@ -1928,6 +1936,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -2055,6 +2064,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -2191,6 +2201,7 @@ export interface operations {
                                     number,
                                     number
                                 ] | null;
+                                tileUrl: string | null;
                             }[];
                             decidedAt: string | null;
                         }[];
@@ -2700,6 +2711,7 @@ export interface operations {
                                                 number,
                                                 number
                                             ] | null;
+                                            tileUrl: string | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];
@@ -2763,6 +2775,7 @@ export interface operations {
                                                 number,
                                                 number
                                             ] | null;
+                                            tileUrl: string | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];
@@ -3140,6 +3153,7 @@ export interface operations {
                                             number,
                                             number
                                         ] | null;
+                                        tileUrl: string | null;
                                     }[];
                                     decidedAt: string | null;
                                 } | null;
@@ -3227,6 +3241,7 @@ export interface operations {
                                                 number,
                                                 number
                                             ] | null;
+                                            tileUrl: string | null;
                                         }[];
                                         decidedAt: string | null;
                                     }[];

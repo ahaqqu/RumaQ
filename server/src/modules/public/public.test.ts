@@ -366,7 +366,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
         validUntil: string
         validUntilInclusive: string
         prices: Array<{ basis: string; amount: string }>
-        evidence: Array<{ url: string | null }>
+        evidence: Array<{ url: string | null; tileUrl: string | null }>
       }>
       pageInfo: { hasMore: boolean; nextCursor: string | null; limit: number }
       meta: { totalVerifiedInScope: number }
@@ -381,6 +381,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(page1.items[0]?.validUntil).toBe('2026-12-06')
     expect(page1.items[0]?.validUntilInclusive).toBe('2026-12-05')
     expect(page1.items[0]?.evidence[0]?.url).toStartWith('https://evidence.example.test/public/')
+    expect(page1.items[0]?.evidence[0]?.tileUrl).toBeNull()
     expect(page1.pageInfo.hasMore).toBe(true)
     expect(page1.pageInfo.nextCursor).not.toBeNull()
 
@@ -403,10 +404,13 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       `http://rumaq.test/api/v1/offers?productId=${milk.productId}&asOf=2026-12-03`
     )
     const noBaseBody = (await noBaseRes.json()) as {
-      items: Array<{ evidence: Array<{ sha256Hex: string; url: string | null }> }>
+      items: Array<{
+        evidence: Array<{ sha256Hex: string; url: string | null; tileUrl: string | null }>
+      }>
     }
     expect(noBaseBody.items[0]?.evidence[0]?.sha256Hex).toMatch(/^[0-9a-f]{64}$/)
     expect(noBaseBody.items[0]?.evidence[0]?.url).toBeNull()
+    expect(noBaseBody.items[0]?.evidence[0]?.tileUrl).toBeNull()
 
     // Search q + memberOnly + price_desc sort
     const searchRes = await appWithEvidenceBase.request(
@@ -790,7 +794,12 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
             kind: string
           } | null
         }
-        evidence: Array<{ sha256Hex: string; bbox: number[] | null }>
+        evidence: Array<{
+          sha256Hex: string
+          bbox: number[] | null
+          url: string | null
+          tileUrl: string | null
+        }>
       }>
     }
     const item = offersBody.items.find((o) => o.offerId === offerId)
@@ -805,6 +814,12 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(item?.evidence).toHaveLength(1)
     expect(item?.evidence[0]?.sha256Hex).toBe(pageSha)
     expect(item?.evidence[0]?.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
+    expect(item?.evidence[0]?.url).toBe(`https://evidence.example.test/public/${pageSha}`)
+    expect(item?.evidence[0]?.tileUrl).toBe(
+      `https://evidence.example.test/cdn-cgi/image/` +
+        `trim=(mode=area,left=6.5p,top=19p,width=62p,height=62p),` +
+        `fit=scale-down,width=400,format=webp/public/${pageSha}`
+    )
 
     const prodRes = await app.request(
       `http://rumaq.test/api/v1/products/${prod.productId}?asOf=2026-12-05`
@@ -821,9 +836,10 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     )
     expect(campRes.status).toBe(200)
     const campBody = (await campRes.json()) as {
-      campaign: { coverEvidence: { bbox: number[] | null } | null }
+      campaign: { coverEvidence: { bbox: number[] | null; tileUrl: string | null } | null }
     }
     expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
+    expect(campBody.campaign.coverEvidence?.tileUrl).toBeNull()
   })
 
   test('POST /api/v1/offers/:offerId/report validates input, hashes IP, stores report, and exposes pwpMinSpendIdr', async () => {

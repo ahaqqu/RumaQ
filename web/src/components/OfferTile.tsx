@@ -10,7 +10,7 @@ import { PriceDisplay } from './PriceDisplay'
 import { StoreBadge } from './StoreBadge'
 import { useIsMember } from '../lib/member-preference'
 import { useCardMode, type CardMode } from '../lib/card-mode'
-import { getDemoProductImage } from '../lib/demo-product-images'
+import { resolveCardImage } from '../lib/card-image'
 import {
   computeOfferDiscountPercent,
   daysLeftUntil,
@@ -164,7 +164,9 @@ function ConditionBadges({
 
 /**
  * A1 “Roast & Ember” pcard (#1161): a porcelain slab with a gold hairline and
- * gold/berry media gradient, gold discount pill top-left with the short
+ * gold/berry media gradient (evidence tiles instead render whole with
+ * `object-contain` on `bg-surface-2` and a small “Dari brosur” badge), gold
+ * discount pill top-left with the short
  * warm-neutral `ExpiryBadge` stacked directly beneath it in the media overlay
  * (no illustrative badge; no duplicate expiry in the body), icon-only 44px
  * quiet porcelain add button (`.a1-card-add`, espresso `ShoppingBasket`; berry
@@ -198,13 +200,23 @@ export function OfferTile({
   const { t, i18n } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
 
-  const productImage = offer.product.image ?? null
-  // Canonical product packshot comes from product.image; fixture builds may use demo packshots.
-  // Never fall back to full brochure pages as product card thumbnails.
-  const demoImage = getDemoProductImage(offer.product.id)
-  const imageUrl = productImage?.url ?? demoImage ?? null
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
-  const showImage = Boolean(imageUrl) && failedImageUrl !== imageUrl
+  // Card image order: exact packshot → evidence tile → illustrative image →
+  // fixture-only demo packshot → placeholder. Failed URLs fall through to the
+  // next candidate; evidence.url (the full brochure page) is never used.
+  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set())
+  const cardImage = resolveCardImage(offer, failedImageUrls)
+  const imageUrl = cardImage.url
+  const showImage = cardImage.kind !== 'placeholder' && imageUrl !== null
+  const isEvidenceTile = showImage && cardImage.kind === 'evidence-tile'
+  const markImageFailed = () => {
+    if (!imageUrl) return
+    setFailedImageUrls((previous) => {
+      if (previous.has(imageUrl)) return previous
+      const next = new Set(previous)
+      next.add(imageUrl)
+      return next
+    })
+  }
 
   const isMember = useIsMember()
   const preferenceCardMode = useCardMode()
@@ -336,7 +348,7 @@ export function OfferTile({
         <div
           className={cn(
             'relative flex aspect-[4/3] items-center justify-center overflow-hidden',
-            mediaTone
+            isEvidenceTile ? 'bg-surface-2' : mediaTone
           )}
         >
           {showImage && imageUrl ? (
@@ -345,14 +357,26 @@ export function OfferTile({
               alt={formatProductTitle(offer.product)}
               loading="lazy"
               decoding="async"
-              onError={() => setFailedImageUrl(imageUrl)}
-              className="h-full w-full object-cover object-top"
+              onError={markImageFailed}
+              className={
+                isEvidenceTile
+                  ? 'h-full w-full object-contain'
+                  : 'h-full w-full object-cover object-top'
+              }
             />
           ) : (
             <span className="grid h-full w-full place-items-center text-ink-3">
               <Package className="h-8 w-8" aria-hidden="true" />
             </span>
           )}
+          {isEvidenceTile ? (
+            <span
+              data-testid="offer-evidence-badge"
+              className="absolute bottom-2 left-2 z-[2] inline-flex items-center rounded-[7px] bg-a1-espresso px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-a1-cream"
+            >
+              {t('home.evidenceBadge')}
+            </span>
+          ) : null}
           {discount || daysLeft !== null ? (
             <div className="absolute left-2 top-2 z-[2] flex flex-col items-start gap-1.5">
               {discount ? (
