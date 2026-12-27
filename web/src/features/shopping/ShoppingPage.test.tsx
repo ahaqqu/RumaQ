@@ -76,6 +76,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-shopping-header', email: null, roles: [] })
       }
+      if (url.includes('/account/household')) {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
+        })
+      }
       if (url.includes('/account/lists')) {
         return jsonResponse({
           lists: [
@@ -334,6 +340,63 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByText('Daftar belanjamu masih kosong')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
+    expect(requested.some((url) => url.includes('/account/household'))).toBe(false)
+    expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the Pantry shortcut pill on Shopping only when signed in and Pantry is enabled (P1=A)', async () => {
+    setSignedInHint()
+    let pantryEnabled = false
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-pantry', email: 'pantry@example.com', roles: [] })
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [
+            {
+              moduleKey: 'pantry',
+              enabled: pantryEnabled,
+              enabledAt: pantryEnabled ? '2026-12-25T05:00:00.000Z' : null,
+              disabledAt: null,
+              retainedItemCount: 0,
+              version: 1,
+            },
+          ],
+        })
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({
+          lists: [
+            {
+              id: 'list-pantry',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const disabledView = await renderShopping('/shopping')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Buat daftar baru' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
+    disabledView.unmount()
+
+    pantryEnabled = true
+    await renderShopping('/shopping')
+    const link = await screen.findByRole('link', { name: /Stok Dapur/i })
+    expect(link).toHaveAttribute('href', '/household/pantry')
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {
@@ -657,6 +720,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
       const url = String(input)
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-1092', email: 'u1092@example.com', roles: [] })
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
+        })
       }
       if (url.startsWith('/account/lists')) {
         return jsonResponse({

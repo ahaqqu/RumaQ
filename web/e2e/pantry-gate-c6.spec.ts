@@ -1,0 +1,504 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { gotoWithLocale, seedSignedInHint } from './helpers'
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+const VIEWPORTS = [
+  { width: 320, height: 740 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+] as const
+
+async function expectZeroSevereAxe(page: Page, label: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+  const severe = results.violations.filter(
+    (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+  )
+  expect(
+    severe,
+    `Expected 0 critical/serious axe violations on ${label}, found:\n${JSON.stringify(severe, null, 2)}`
+  ).toEqual([])
+}
+
+interface MockPantryItem {
+  id: string
+  householdId: string
+  productId: string | null
+  product: null
+  name: string
+  quantity: number
+  unitLabel: string | null
+  storageLocation: 'fridge' | 'freezer' | 'pantry' | 'other'
+  categorySlug: string | null
+  taxonomyVersion: string | null
+  expiresOn: string | null
+  expiryStatus: 'expired' | 'expiring_urgent' | 'expiring_soon' | 'safe' | 'undated'
+  daysUntilExpiry: number | null
+  status: 'active' | 'consumed'
+  consumedAt: string | null
+  note: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+function makeSummary(items: MockPantryItem[]) {
+  return {
+    activeCount: items.filter((i) => i.status === 'active').length,
+    expiredCount: items.filter((i) => i.status === 'active' && i.expiryStatus === 'expired').length,
+    expiringUrgentCount: items.filter(
+      (i) => i.status === 'active' && i.expiryStatus === 'expiring_urgent'
+    ).length,
+    expiringSoonCount: items.filter(
+      (i) => i.status === 'active' && i.expiryStatus === 'expiring_soon'
+    ).length,
+    consumedCount: items.filter((i) => i.status === 'consumed').length,
+  }
+}
+
+test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
+  test('disabled guard makes zero pantry API requests and passes axe on /profile#household-modules', async ({
+    page,
+  }) => {
+    let pantryRequests = 0
+    await page.route('**/account/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009901',
+          email: 'keluarga@rumaq.test',
+          roles: ['user'],
+        }),
+      })
+    })
+    await page.route('**/account/settings', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-27T00:00:00.000Z',
+        }),
+      })
+    })
+    await page.route('**/account/lists*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lists: [] }),
+      })
+    })
+    await page.route('**/account/household/pantry/**', async (route) => {
+      pantryRequests += 1
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'module_disabled', moduleKey: 'pantry' }),
+      })
+    })
+    await page.route('**/account/household', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [
+            {
+              moduleKey: 'pantry',
+              enabled: false,
+              enabledAt: null,
+              disabledAt: null,
+              retainedItemCount: 0,
+              version: 1,
+            },
+          ],
+        }),
+      })
+    })
+
+    await seedSignedInHint(page)
+    await gotoWithLocale(page, '/household/pantry', 'id')
+    await expect(page.getByText('Belum ada modul rumah tangga aktif')).toBeVisible()
+    expect(pantryRequests).toBe(0)
+
+    await gotoWithLocale(page, '/profile#household-modules', 'id')
+    await expect(page.getByRole('heading', { name: /Modul Rumah Tangga/i })).toBeVisible()
+    await expectZeroSevereAxe(page, 'profile-household-modules [id]')
+  })
+
+  test('enabled CRUD, P3=B two-tier expiry badges, 320/390/768/1440 reflow, axe-core, and SW cache isolation before/after sign-out', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    let signedIn = true
+    let items: MockPantryItem[] = [
+      {
+        id: 'p-expired',
+        householdId: 'hh-1',
+        productId: null,
+        product: null,
+        name: 'Roti Tawar',
+        quantity: 1,
+        unitLabel: 'bungkus',
+        storageLocation: 'pantry',
+        categorySlug: 'roti-bakery-cake',
+        taxonomyVersion: 'v0.4',
+        expiresOn: '2026-12-25',
+        expiryStatus: 'expired',
+        daysUntilExpiry: -2,
+        status: 'active',
+        consumedAt: null,
+        note: null,
+        version: 1,
+        createdAt: '2026-12-20T00:00:00.000Z',
+        updatedAt: '2026-12-20T00:00:00.000Z',
+      },
+      {
+        id: 'p-urgent',
+        householdId: 'hh-1',
+        productId: null,
+        product: null,
+        name: 'Susu UHT',
+        quantity: 2,
+        unitLabel: 'kotak',
+        storageLocation: 'fridge',
+        categorySlug: 'susu-uht',
+        taxonomyVersion: 'v0.4',
+        expiresOn: '2026-12-29',
+        expiryStatus: 'expiring_urgent',
+        daysUntilExpiry: 2,
+        status: 'active',
+        consumedAt: null,
+        note: 'Sudah dibuka',
+        version: 1,
+        createdAt: '2026-12-21T00:00:00.000Z',
+        updatedAt: '2026-12-21T00:00:00.000Z',
+      },
+      {
+        id: 'p-soon',
+        householdId: 'hh-1',
+        productId: null,
+        product: null,
+        name: 'Keju Cheddar',
+        quantity: 1,
+        unitLabel: 'kotak',
+        storageLocation: 'fridge',
+        categorySlug: 'keju-yogurt',
+        taxonomyVersion: 'v0.4',
+        expiresOn: '2027-01-01',
+        expiryStatus: 'expiring_soon',
+        daysUntilExpiry: 5,
+        status: 'active',
+        consumedAt: null,
+        note: null,
+        version: 1,
+        createdAt: '2026-12-22T00:00:00.000Z',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+      },
+      {
+        id: 'p-safe',
+        householdId: 'hh-1',
+        productId: null,
+        product: null,
+        name: 'Beras Ramos',
+        quantity: 5,
+        unitLabel: 'kg',
+        storageLocation: 'pantry',
+        categorySlug: 'beras',
+        taxonomyVersion: 'v0.4',
+        expiresOn: '2027-02-01',
+        expiryStatus: 'safe',
+        daysUntilExpiry: 36,
+        status: 'active',
+        consumedAt: null,
+        note: null,
+        version: 1,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+      {
+        id: 'p-undated',
+        householdId: 'hh-1',
+        productId: null,
+        product: null,
+        name: 'Garam Halus',
+        quantity: 1,
+        unitLabel: 'bungkus',
+        storageLocation: 'pantry',
+        categorySlug: 'bumbu-bahan-masak',
+        taxonomyVersion: 'v0.4',
+        expiresOn: null,
+        expiryStatus: 'undated',
+        daysUntilExpiry: null,
+        status: 'active',
+        consumedAt: null,
+        note: null,
+        version: 1,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+    ]
+
+    await page.route('**/account/me', async (route) => {
+      if (!signedIn) {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'unauthorized' }),
+        })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009901',
+          email: 'keluarga@rumaq.test',
+          roles: ['user'],
+        }),
+      })
+    })
+    await page.route('**/account/logout', async (route) => {
+      signedIn = false
+      await route.fulfill({ status: 204 })
+    })
+    await page.route('**/account/settings', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-27T00:00:00.000Z',
+        }),
+      })
+    })
+    await page.route('**/account/household', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [
+            {
+              moduleKey: 'pantry',
+              enabled: true,
+              enabledAt: '2026-12-25T05:00:00.000Z',
+              disabledAt: null,
+              retainedItemCount: items.length,
+              version: 2,
+            },
+          ],
+        }),
+      })
+    })
+    await page.route('**/account/lists', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          lists: [
+            {
+              id: 'list-default',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+          ],
+        }),
+      })
+    })
+    await page.route('**/account/lists/list-default/items', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ item: { id: 'li-1' } }),
+      })
+    })
+    await page.route(/\/account\/household\/pantry\/items(\/|\?|$)/, async (route) => {
+      const method = route.request().method()
+      const url = new URL(route.request().url())
+      if (method === 'GET') {
+        const statusParam = url.searchParams.get('status') ?? 'active'
+        const filtered =
+          statusParam === 'all' ? items : items.filter((row) => row.status === statusParam)
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: filtered,
+            summary: makeSummary(items),
+            urgentThresholdDays: 3,
+            expiringThresholdDays: 7,
+            asOfDate: '2026-12-27',
+          }),
+        })
+        return
+      }
+      if (method === 'POST') {
+        const body = route.request().postDataJSON() as Record<string, unknown>
+        const created: MockPantryItem = {
+          id: 'p-created',
+          householdId: 'hh-1',
+          productId: null,
+          product: null,
+          name: String(body.name),
+          quantity: Number(body.quantity ?? 1),
+          unitLabel: (body.unitLabel as string | null) ?? null,
+          storageLocation: (body.storageLocation as MockPantryItem['storageLocation']) ?? 'pantry',
+          categorySlug: (body.categorySlug as string | null) ?? null,
+          taxonomyVersion: body.categorySlug ? 'v0.4' : null,
+          expiresOn: (body.expiresOn as string | null) ?? null,
+          expiryStatus: 'undated',
+          daysUntilExpiry: null,
+          status: 'active',
+          consumedAt: null,
+          note: (body.note as string | null) ?? null,
+          version: 1,
+          createdAt: '2026-12-27T01:00:00.000Z',
+          updatedAt: '2026-12-27T01:00:00.000Z',
+        }
+        items = [created, ...items]
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ item: created }),
+        })
+        return
+      }
+      const itemId = url.pathname.split('/items/')[1] ?? ''
+      if (method === 'PATCH') {
+        const body = route.request().postDataJSON() as Record<string, unknown>
+        items = items.map((row) =>
+          row.id === itemId
+            ? {
+                ...row,
+                name: typeof body.name === 'string' ? body.name : row.name,
+                quantity: typeof body.quantity === 'number' ? body.quantity : row.quantity,
+                status:
+                  body.status === 'consumed' || body.quantity === 0
+                    ? 'consumed'
+                    : body.status === 'active'
+                      ? 'active'
+                      : row.status,
+                version: row.version + 1,
+              }
+            : row
+        )
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ item: items.find((r) => r.id === itemId) }),
+        })
+        return
+      }
+      if (method === 'DELETE') {
+        items = items.filter((row) => row.id !== itemId)
+        await route.fulfill({ status: 204 })
+      }
+    })
+
+    // Ensure real sw.js registers and controls the client
+    await gotoWithLocale(page, '/', 'id')
+    const swActive = await page.evaluate(async () => {
+      if (!('serviceWorker' in navigator)) {
+        return false
+      }
+      const reg = await navigator.serviceWorker.ready
+      return Boolean(reg.active)
+    })
+    expect(swActive).toBe(true)
+
+    await context.addCookies([
+      {
+        name: 'rumaq_session_hint',
+        value: '1',
+        url: baseURL ?? 'http://127.0.0.1:4173',
+      },
+    ])
+    await gotoWithLocale(page, '/household/pantry', 'id')
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Stok Dapur' })).toBeVisible()
+    await expect(page.getByText('Kedaluwarsa 2 hari lalu')).toBeVisible()
+    await expect(page.getByText('Mendesak · sisa 2 hari')).toBeVisible()
+    await expect(page.getByText('Segera · sisa 5 hari')).toBeVisible()
+    await expect(page.getByText('Aman · 36 hari')).toBeVisible()
+    await expect(page.getByText('Tanpa tanggal')).toBeVisible()
+
+    // Axe check on /household/pantry
+    await expectZeroSevereAxe(page, 'household-pantry [id]')
+
+    // Zero horizontal overflow across 320/390/768/1440
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize(vp)
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }))
+      expect(
+        overflow.scrollWidth,
+        `Horizontal overflow at ${vp.width}x${vp.height}: ${overflow.scrollWidth} > ${overflow.innerWidth}`
+      ).toBeLessThanOrEqual(overflow.innerWidth)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+
+    // Create item via modal
+    await page.getByRole('button', { name: 'Tambah Barang' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByLabel(/Nama barang/i).fill('Kopi Bubuk')
+    await dialog.getByRole('button', { name: 'Simpan Barang' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Kopi Bubuk' })).toBeVisible()
+
+    // Consume item via Mark Used Up
+    await page
+      .getByTestId('pantry-item-p-created')
+      .getByRole('button', { name: 'Tandai Habis' })
+      .click()
+    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk ditandai habis/i)
+
+    // Delete item via modal
+    await page.getByRole('button', { name: 'Habis', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Kopi Bubuk' })).toBeVisible()
+    await page
+      .getByTestId('pantry-item-p-created')
+      .getByRole('button', { name: 'Hapus Kopi Bubuk' })
+      .click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Hapus Barang' }).click()
+    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk dihapus dari Stok Dapur/i)
+
+    // Audit SW Cache Storage BEFORE sign-out: zero /account/* or /household/*
+    const auditCaches = async () =>
+      page.evaluate(async () => {
+        const names = await caches.keys()
+        const urls: string[] = []
+        for (const name of names) {
+          const cache = await caches.open(name)
+          const reqs = await cache.keys()
+          for (const req of reqs) {
+            urls.push(req.url)
+          }
+        }
+        return urls.filter((entry) => /\/(account|household)(\/|$)/i.test(new URL(entry).pathname))
+      })
+
+    expect(await auditCaches()).toEqual([])
+
+    // Sign out from /profile and verify SW Cache Storage AFTER sign-out
+    await gotoWithLocale(page, '/profile', 'id')
+    await page.getByRole('button', { name: 'Logout' }).click()
+    await expect(page.getByText('Mode Tamu (Lokal)')).toBeVisible()
+    expect(await auditCaches()).toEqual([])
+  })
+})

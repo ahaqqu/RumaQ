@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, FolderPlus, Plus, ShoppingBasket, Store, Trash2, WifiOff } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import {
+  Copy,
+  FolderPlus,
+  Package,
+  Plus,
+  ShoppingBasket,
+  Store,
+  Trash2,
+  WifiOff,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { GuestDeviceLine } from '../../components/GuestDeviceLine'
@@ -13,6 +23,7 @@ import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
 import type { FixtureKey } from '../../fixtures/types'
 import type { AppLocale } from '../../i18n'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../../lib/account-queries'
+import { householdQueryOptions } from '../../lib/household-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
 import {
@@ -82,6 +93,17 @@ export function ShoppingPage() {
     ...accountListsQueryOptions(regionId),
     enabled: isSignedIn,
   })
+
+  // Strictly gated on isSignedIn (accountMeQueryOptions skips guests via hasSignedInHint(), #1073).
+  const householdQuery = useQuery({
+    ...householdQueryOptions(),
+    enabled: isSignedIn,
+    retry: false,
+  })
+  const isPantryEnabled = Boolean(
+    isSignedIn &&
+    householdQuery.data?.modules.some((mod) => mod.moduleKey === 'pantry' && mod.enabled)
+  )
 
   const navigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false
   const isFixtureMode =
@@ -602,14 +624,34 @@ export function ShoppingPage() {
         </div>
 
         {isSignedIn ? (
-          <button
-            type="button"
-            onClick={() => setCreateListOpen(true)}
-            className="a1-gold-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso sm:ml-0"
-          >
-            <FolderPlus className="h-4 w-4" aria-hidden="true" />
-            <span>{t('shopping.createList')}</span>
-          </button>
+          isPantryEnabled ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2 sm:ml-0">
+              <Link
+                to="/household/pantry"
+                className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-a1-gold-line-soft bg-a1-wash-on-dark px-3 text-xs font-bold text-a1-cream hover:bg-a1-wash-on-dark-strong"
+              >
+                <Package className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+                <span>{t('pantry.shortcutShopping')}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setCreateListOpen(true)}
+                className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso"
+              >
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                <span>{t('shopping.createList')}</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCreateListOpen(true)}
+              className="a1-gold-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso sm:ml-0"
+            >
+              <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('shopping.createList')}</span>
+            </button>
+          )
         ) : null}
       </header>
 

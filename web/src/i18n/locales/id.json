@@ -912,5 +912,131 @@
         "openCta": "Buka Stok Dapur"
       }
     }
+  },
+  "pantry": {
+    "title": "Stok Dapur",
+    "subtitle": "Pantau stok bahan di rumah, tanggal kedaluwarsa WIB, dan tambahkan cepat ke daftar belanja keluargamu.",
+    "settingsLink": "Pengaturan modul",
+    "shortcutHome": "Rumah Tangga · Stok Dapur",
+    "shortcutShopping": "Stok Dapur",
+    "addCta": "Tambah Barang",
+    "loading": "Memuat stok dapur…",
+    "disabledTitle": "Stok Dapur sedang nonaktif",
+    "disabledBody": "Aktifkan modul Stok Dapur di pengaturan Profil untuk melihat atau mencatat stok rumah. Tidak ada data stok yang dimuat saat nonaktif.",
+    "disabledCta": "Buka Pengaturan Modul",
+    "summary": {
+      "label": "Ringkasan stok dapur",
+      "active": "Aktif",
+      "expired": "Kedaluwarsa",
+      "urgent": "Mendesak (0–3 hr)",
+      "soon": "Segera (4–7 hr)",
+      "consumed": "Habis"
+    },
+    "filters": {
+      "statusLabel": "Status stok",
+      "locationLabel": "Lokasi penyimpanan",
+      "searchLabel": "Cari stok dapur",
+      "searchPlaceholder": "Cari nama bahan atau catatan…"
+    },
+    "status": {
+      "active": "Tersedia",
+      "expiring": "Segera kedaluwarsa",
+      "consumed": "Habis"
+    },
+    "locations": {
+      "all": "Semua",
+      "fridge": "Kulkas",
+      "freezer": "Freezer",
+      "pantry": "Rak Dapur",
+      "other": "Lainnya"
+    },
+    "expiry": {
+      "expiredDaysAgo_other": "Kedaluwarsa {{count}} hari lalu",
+      "urgentToday": "Mendesak · Hari ini",
+      "urgentDaysLeft_other": "Mendesak · sisa {{count}} hari",
+      "soonDaysLeft_other": "Segera · sisa {{count}} hari",
+      "safeDaysLeft_other": "Aman · {{count}} hari",
+      "undated": "Tanpa tanggal",
+      "dateLabel": "Baik sebelum {{date}}"
+    },
+    "empty": {
+      "activeTitle": "Stok dapur masih kosong",
+      "activeBody": "Tambahkan bahan harian secara manual atau hubungkan dengan produk katalog RumaQ.",
+      "expiringTitle": "Tidak ada barang yang segera kedaluwarsa",
+      "expiringBody": "Semua stok aktifmu masih aman atau belum diberi tanggal kedaluwarsa.",
+      "consumedTitle": "Belum ada riwayat barang habis",
+      "consumedBody": "Barang yang ditandai habis akan muncul di sini agar mudah diisi ulang atau dibeli kembali.",
+      "filteredTitle": "Tidak ada stok yang cocok",
+      "filteredBody": "Ubah kata kunci pencarian atau pilih filter lokasi lain.",
+      "resetFilters": "Reset filter"
+    },
+    "card": {
+      "catalogBadge": "Terkait katalog",
+      "decreaseQty": "Kurangi jumlah {{name}}",
+      "increaseQty": "Tambah jumlah {{name}}",
+      "markConsumed": "Tandai Habis",
+      "restock": "Isi Ulang",
+      "addToShopping": "Tambah ke Belanja",
+      "edit": "Ubah",
+      "delete": "Hapus",
+      "editAria": "Ubah {{name}}",
+      "deleteAria": "Hapus {{name}}",
+      "consumedLabel": "Sudah habis"
+    },
+    "modal": {
+      "createTitle": "Tambah Barang ke Stok Dapur",
+      "editTitle": "Ubah Barang Stok Dapur",
+      "description": "Catat secara manual atau pilih dari katalog produk terverifikasi RumaQ (opsional).",
+      "nameLabel": "Nama barang",
+      "namePlaceholder": "mis. Susu UHT full cream",
+      "nameRequired": "Nama barang wajib diisi.",
+      "quantityLabel": "Jumlah",
+      "quantityInvalid": "Jumlah harus berupa angka lebih dari 0 hingga 999.999.",
+      "unitLabel": "Satuan (opsional)",
+      "unitPlaceholder": "mis. bungkus, kotak, kg",
+      "unitQuickLabel": "Pilihan satuan cepat",
+      "locationLabel": "Lokasi penyimpanan",
+      "categoryLabel": "Kategori (opsional)",
+      "categoryNone": "Tanpa kategori",
+      "expiresLabel": "Tanggal kedaluwarsa (opsional)",
+      "noteLabel": "Catatan (opsional)",
+      "notePlaceholder": "mis. Sudah dibuka, taruh rak tengah",
+      "saveCreate": "Simpan Barang",
+      "saveEdit": "Simpan Perubahan",
+      "saving": "Menyimpan…"
+    },
+    "catalogPicker": {
+      "label": "Cari di katalog RumaQ (opsional)",
+      "placeholder": "Ketik merek atau nama produk…",
+      "searching": "Mencari katalog…",
+      "empty": "Produk terverifikasi tidak ditemukan. Kamu tetap bisa simpan sebagai catatan manual.",
+      "error": "Pencarian katalog sedang bermasalah. Lanjutkan dengan catatan manual.",
+      "linkedPrefix": "Terkait produk:",
+      "clearLink": "Lepas tautan katalog"
+    },
+    "deleteModal": {
+      "title": "Hapus {{name}}?",
+      "body": "Barang ini akan dihapus permanen dari stok dapur keluargamu dan tidak bisa dikembalikan.",
+      "confirm": "Hapus Barang"
+    },
+    "announce": {
+      "created": "{{name}} ditambahkan ke Stok Dapur.",
+      "updated": "{{name}} diperbarui.",
+      "consumed": "{{name}} ditandai habis.",
+      "restocked": "{{name}} diisi ulang ke stok aktif.",
+      "deleted": "{{name}} dihapus dari Stok Dapur.",
+      "addedToShopping": "{{name}} ditambahkan ke Daftar Belanja.",
+      "viewShopping": "Buka Daftar Belanja"
+    },
+    "errors": {
+      "saveFailed": "Gagal menyimpan barang. Periksa isianmu lalu coba lagi.",
+      "deleteFailed": "Gagal menghapus barang. Coba lagi.",
+      "updateFailed": "Gagal memperbarui stok. Coba lagi.",
+      "conflict": "Barang ini diubah dari sesi lain (409). Daftar stok terbaru dimuat ulang.",
+      "limitExceeded": "Batas maksimum 500 barang di Stok Dapur telah tercapai. Hapus barang lama terlebih dahulu.",
+      "moduleDisabled": "Modul Stok Dapur sedang nonaktif. Aktifkan kembali di Profil.",
+      "shoppingListMissing": "Daftar belanja belum tersedia. Buka halaman Belanja terlebih dahulu lalu coba lagi.",
+      "shoppingAddFailed": "Gagal menambahkan ke Daftar Belanja. Coba lagi."
+    }
   }
 }
