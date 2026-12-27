@@ -614,11 +614,12 @@ describe('shared UI primitives', () => {
     const wordmark = link.querySelector('span > span')
     expect(wordmark).toHaveTextContent('RumaQ')
     expect(wordmark).toHaveClass('text-a1-cream')
-    // The shipped mark is a solid berry house with a porcelain five-point
+    // The shipped mark is a solid gold house with an espresso five-point
     // star: the body is filled as well as stroked (nothing shows through the
     // centre) and the old sparkle and crescent paths are gone.
     const svg = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')
-    expect(svg).toMatch(/fill="url\(#rq-berry\)"\s+stroke="url\(#rq-berry\)"/)
+    expect(svg).toMatch(/fill="url\(#rq-gold\)"\s+stroke="url\(#rq-gold\)"/)
+    expect(svg).toContain('fill="#211C19"')
     expect(svg).toContain('M48 29 L53.11 40.96')
     expect(svg).not.toContain('M46.1 34.2')
     expect(svg).not.toContain('A18 18 0 1 1')
