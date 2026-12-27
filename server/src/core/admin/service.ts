@@ -1407,23 +1407,30 @@ export async function decideExtractionTask(
               const meta = await findRevisionMetaForNonPromoFlag(etx, tile.campaignRevisionId)
               if (meta !== null) {
                 const costSummary = await queryRevisionCostSummary(etx, tile.campaignRevisionId)
-                const manifestMeta = extractNonPromoManifestFields(meta.manifest)
-                await insertNonPromoOcrFlag(etx, {
-                  id: newId(),
-                  storeSourceId: meta.storeSourceId,
-                  campaignRevisionId: tile.campaignRevisionId,
-                  pageId: tile.pageId,
-                  sourceTileId: tileId,
-                  sourceCampaignRef: meta.sourceCampaignRef,
-                  shortCode: manifestMeta.shortCode,
-                  permalink: manifestMeta.permalink,
-                  caption: manifestMeta.caption,
-                  matchedSignals: manifestMeta.matchedSignals,
-                  detectionSource: 'admin_flag',
-                  spendUsd: costSummary.totalCostUsd,
-                  notes,
-                  flaggedBy: input.actor.userId,
-                })
+                const manifestMeta = extractNonPromoManifestFields(
+                  meta.manifest,
+                  meta.sourceCampaignRef
+                )
+                await insertNonPromoOcrFlag(
+                  etx,
+                  {
+                    id: newId(),
+                    storeSourceId: meta.storeSourceId,
+                    campaignRevisionId: tile.campaignRevisionId,
+                    pageId: tile.pageId,
+                    sourceTileId: tileId,
+                    sourceCampaignRef: meta.sourceCampaignRef,
+                    shortCode: manifestMeta.shortCode,
+                    permalink: manifestMeta.permalink,
+                    caption: manifestMeta.caption,
+                    matchedSignals: manifestMeta.matchedSignals,
+                    detectionSource: 'admin_flag',
+                    spendUsd: costSummary.totalCostUsd,
+                    notes,
+                    flaggedBy: input.actor.userId,
+                  },
+                  { onConflictDoNothing: true }
+                )
               }
             }
 
@@ -6336,7 +6343,7 @@ export async function createAdminNonPromoFlag(
         }
       }
 
-      const manifestMeta = extractNonPromoManifestFields(meta.manifest)
+      const manifestMeta = extractNonPromoManifestFields(meta.manifest, meta.sourceCampaignRef)
       const costSummary = await queryRevisionCostSummary(tx2, input.campaignRevisionId)
       const flagId = newId()
       const inserted = await insertNonPromoOcrFlag(
@@ -6357,13 +6364,14 @@ export async function createAdminNonPromoFlag(
           notes: input.notes ?? null,
           flaggedBy: input.actor.userId,
         },
-        { onConflictDoNothing: sourceTileId === null }
+        { onConflictDoNothing: true }
       )
 
       if (inserted === null) {
         const existing = await findExistingNonPromoFlagByScope(tx2, {
           campaignRevisionId: input.campaignRevisionId,
           pageId,
+          sourceTileId,
           detectionSource: 'admin_flag',
         })
         if (existing === null) {

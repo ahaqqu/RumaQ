@@ -40,5 +40,9 @@ create unique index non_promo_ocr_flags_auto_page_uidx
   on app.non_promo_ocr_flags (campaign_revision_id, page_id, detection_source)
   where page_id is not null and source_tile_id is null;
 
+create unique index non_promo_ocr_flags_tile_dedup_idx
+  on app.non_promo_ocr_flags (campaign_revision_id, source_tile_id, detection_source)
+  where source_tile_id is not null;
+
 grant select, insert, update on app.non_promo_ocr_flags to rumaq_app;
 grant select on app.non_promo_ocr_flags to rumaq_readonly;

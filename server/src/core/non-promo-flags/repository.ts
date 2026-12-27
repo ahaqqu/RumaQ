@@ -109,28 +109,78 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function extractShortCodeFromHubSlug(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const match = /^ig-(.+)$/i.exec(trimmed)
+  return match?.[1] ? sanitizeNullableText(match[1], MAX_SHORT_CODE_LEN) : null
+}
+
+function extractShortCodeFromCampaignRef(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  const idx = trimmed.toLowerCase().indexOf(':ig:')
+  if (idx === -1) return null
+  const tail = trimmed.slice(idx + 4).split(':')[0]
+  return sanitizeNullableText(tail, MAX_SHORT_CODE_LEN)
+}
+
 /**
  * Gracefully extracts optional Instagram/post metadata and promo filter signals
- * from `app.campaign_revisions.manifest`, supporting both current
- * `manifest.promoFilter.matchedSignals` and legacy manifests without it.
+ * from `app.campaign_revisions.manifest` (and optional `sourceCampaignRef`),
+ * supporting both current `manifest.promoFilter.matchedSignals`, P9-4
+ * `HubManifest` keys (`instagramPost`, `hubUrl`, `hubSlug`, `pages[0]`), and
+ * legacy manifests without them.
  */
-export function extractNonPromoManifestFields(manifest: unknown): ExtractedManifestMeta {
+export function extractNonPromoManifestFields(
+  manifest: unknown,
+  sourceCampaignRef?: string | null
+): ExtractedManifestMeta {
   const m = asRecord(manifest)
   if (m === null) {
-    return { shortCode: null, permalink: null, caption: null, matchedSignals: [] }
+    return {
+      shortCode: extractShortCodeFromCampaignRef(sourceCampaignRef),
+      permalink: null,
+      caption: null,
+      matchedSignals: [],
+    }
   }
   const promoFilter = asRecord(m.promoFilter) ?? asRecord(m.promo_filter)
-  const shortCode = sanitizeNullableText(
-    m.shortCode ?? m.short_code ?? m.shortcode,
-    MAX_SHORT_CODE_LEN
-  )
+  const instagramPost = asRecord(m.instagramPost) ?? asRecord(m.instagram_post)
+  const pages = Array.isArray(m.pages) ? m.pages : []
+  const firstPage = asRecord(pages[0])
+
+  const shortCode =
+    sanitizeNullableText(
+      instagramPost?.shortCode ??
+        instagramPost?.short_code ??
+        m.shortCode ??
+        m.short_code ??
+        m.shortcode,
+      MAX_SHORT_CODE_LEN
+    ) ??
+    extractShortCodeFromHubSlug(m.hubSlug ?? m.hub_slug) ??
+    extractShortCodeFromCampaignRef(sourceCampaignRef)
+
   const permalink = sanitizeHttpsPermalink(
-    m.permalink ?? m.postUrl ?? m.post_url ?? m.sourceUrl ?? m.source_url
+    instagramPost?.permalink ??
+      m.permalink ??
+      m.postUrl ??
+      m.post_url ??
+      m.sourceUrl ??
+      m.source_url ??
+      m.hubUrl ??
+      m.hub_url ??
+      firstPage?.sourceUrl ??
+      firstPage?.source_url
   )
+
   const caption = sanitizeNullableText(
-    m.caption ?? m.postCaption ?? m.post_caption,
+    instagramPost?.caption ?? m.caption ?? m.postCaption ?? m.post_caption ?? firstPage?.caption,
     MAX_CAPTION_LEN
   )
+
   const matchedSignals = sanitizeMatchedSignals(
     promoFilter?.matchedSignals ??
       promoFilter?.matched_signals ??
@@ -345,11 +395,13 @@ export async function findExistingNonPromoFlagByScope(
   input: {
     campaignRevisionId: string
     pageId: string | null
+    sourceTileId?: string | null
     detectionSource: NonPromoDetectionSource
   }
 ): Promise<AdminNonPromoOcrFlagRow | null> {
+  const sourceTileId = input.sourceTileId ?? null
   const rows =
-    input.pageId === null
+    sourceTileId !== null
       ? await sql`
           select
             f.id, f.store_source_id, f.campaign_revision_id, f.page_id, f.source_tile_id,
@@ -362,26 +414,42 @@ export async function findExistingNonPromoFlagByScope(
           join app.store_sources ss on ss.id = f.store_source_id
           join app.campaign_revisions cr on cr.id = f.campaign_revision_id
           where f.campaign_revision_id = ${input.campaignRevisionId}::uuid
-            and f.page_id is null
-            and f.source_tile_id is null
+            and f.source_tile_id = ${sourceTileId}::uuid
             and f.detection_source = ${input.detectionSource}
           limit 1`
-      : await sql`
-          select
-            f.id, f.store_source_id, f.campaign_revision_id, f.page_id, f.source_tile_id,
-            f.source_campaign_ref, f.short_code, f.permalink, f.caption, f.matched_signals,
-            f.detection_source, f.spend_usd, f.notes, f.status, f.flagged_by,
-            f.resolved_by, f.resolved_at, f.created_at,
-            ss.store_code, ss.name as store_name,
-            coalesce(cr.title, f.source_campaign_ref) as campaign_title
-          from app.non_promo_ocr_flags f
-          join app.store_sources ss on ss.id = f.store_source_id
-          join app.campaign_revisions cr on cr.id = f.campaign_revision_id
-          where f.campaign_revision_id = ${input.campaignRevisionId}::uuid
-            and f.page_id = ${input.pageId}::uuid
-            and f.source_tile_id is null
-            and f.detection_source = ${input.detectionSource}
-          limit 1`
+      : input.pageId === null
+        ? await sql`
+            select
+              f.id, f.store_source_id, f.campaign_revision_id, f.page_id, f.source_tile_id,
+              f.source_campaign_ref, f.short_code, f.permalink, f.caption, f.matched_signals,
+              f.detection_source, f.spend_usd, f.notes, f.status, f.flagged_by,
+              f.resolved_by, f.resolved_at, f.created_at,
+              ss.store_code, ss.name as store_name,
+              coalesce(cr.title, f.source_campaign_ref) as campaign_title
+            from app.non_promo_ocr_flags f
+            join app.store_sources ss on ss.id = f.store_source_id
+            join app.campaign_revisions cr on cr.id = f.campaign_revision_id
+            where f.campaign_revision_id = ${input.campaignRevisionId}::uuid
+              and f.page_id is null
+              and f.source_tile_id is null
+              and f.detection_source = ${input.detectionSource}
+            limit 1`
+        : await sql`
+            select
+              f.id, f.store_source_id, f.campaign_revision_id, f.page_id, f.source_tile_id,
+              f.source_campaign_ref, f.short_code, f.permalink, f.caption, f.matched_signals,
+              f.detection_source, f.spend_usd, f.notes, f.status, f.flagged_by,
+              f.resolved_by, f.resolved_at, f.created_at,
+              ss.store_code, ss.name as store_name,
+              coalesce(cr.title, f.source_campaign_ref) as campaign_title
+            from app.non_promo_ocr_flags f
+            join app.store_sources ss on ss.id = f.store_source_id
+            join app.campaign_revisions cr on cr.id = f.campaign_revision_id
+            where f.campaign_revision_id = ${input.campaignRevisionId}::uuid
+              and f.page_id = ${input.pageId}::uuid
+              and f.source_tile_id is null
+              and f.detection_source = ${input.detectionSource}
+            limit 1`
   if (!rows[0]) return null
   return mapAdminFlagRow(rows[0])
 }

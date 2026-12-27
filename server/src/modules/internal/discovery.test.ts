@@ -1034,10 +1034,11 @@ describePg('internal discovery API routes', () => {
     const beforeAudit = await db.app`
       select count(*)::int as cnt from private.audit_events`
 
-    // Malformed payloads (missing campaignRevisionId, negative spendUsd, foreign pageId) -> 400 and no run_event written
+    // Malformed payloads (missing campaignRevisionId, negative/overflow spendUsd, foreign pageId) -> 400 and no run_event written
     const badPayloads = [
       { shortCode: 'ABC' },
       { campaignRevisionId: rev1.revisionId, spendUsd: -0.01 },
+      { campaignRevisionId: rev1.revisionId, spendUsd: 10000 },
       { campaignRevisionId: rev1.revisionId, pageId: page2Id },
     ]
     for (const payload of badPayloads) {

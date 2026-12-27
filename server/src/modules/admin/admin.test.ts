@@ -5464,5 +5464,111 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       'review.non_promo_flagged',
       'review.non_promo_resolved',
     ])
+
+    // Round 1 review regression tests:
+    // (1) Real P9-4 Instagram HubManifest fallback keys (hubSlug/hubUrl/pages[0])
+    const igRev = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `hijrah-meatshop:ig:DqTest789-${newId().slice(0, 6)}`,
+      title: 'IG Operational Notice',
+      revisionManifest: {
+        hubSlug: 'ig-DqTest789',
+        hubUrl: 'https://www.instagram.com/p/DqTest789/',
+        pages: [
+          {
+            pageNo: 1,
+            sourceUrl: 'https://www.instagram.com/p/DqTest789/',
+            caption: 'Info libur operasional cabang',
+          },
+        ],
+      },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const igPage = await capturePage(db.app, storage, {
+      revisionId: igRev.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9203),
+      mimeType: 'image/webp',
+      sourceUrl: `https://official.example.test/nonpromo-ig-${newId()}.webp`,
+      attribution: 'Official IG',
+    })
+    const igTileId = newId()
+    await insertSourceTile(db.app, {
+      id: igTileId,
+      revisionId: igRev.revisionId,
+      pageId: igPage.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+    })
+    const igTask = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: igTileId,
+      createdBy: admin.userId,
+    })
+
+    // (2) Tile-level manual flag idempotency (double POST + reject_tile hook)
+    const igFlag1Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: igRev.revisionId,
+        sourceTileId: igTileId,
+      }),
+    })
+    expect(igFlag1Res.status).toBe(201)
+    const igFlag1Body = (await igFlag1Res.json()) as {
+      id: string
+      created: boolean
+      shortCode: string | null
+      permalink: string | null
+      caption: string | null
+      pageId: string | null
+      sourceTileId: string | null
+    }
+    expect(igFlag1Body).toMatchObject({
+      created: true,
+      shortCode: 'DqTest789',
+      permalink: 'https://www.instagram.com/p/DqTest789/',
+      caption: 'Info libur operasional cabang',
+      pageId: igPage.pageId,
+      sourceTileId: igTileId,
+    })
+
+    const igFlag2Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: igRev.revisionId,
+        sourceTileId: igTileId,
+      }),
+    })
+    expect(igFlag2Res.status).toBe(200)
+    expect((await igFlag2Res.json()) as { id: string; created: boolean }).toMatchObject({
+      id: igFlag1Body.id,
+      created: false,
+    })
+
+    const igRejectRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${igTask.taskId}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'reject_tile',
+          expectedVersion: 1,
+          reasonCode: 'non_promo_content',
+          notes: 'Pengumuman libur',
+        }),
+      }
+    )
+    expect(igRejectRes.status).toBe(200)
+
+    const igTileRows = await db.readonly`
+      select id from app.non_promo_ocr_flags
+      where campaign_revision_id = ${igRev.revisionId}::uuid
+        and source_tile_id = ${igTileId}::uuid`
+    expect(igTileRows).toHaveLength(1)
   })
 })

@@ -361,6 +361,11 @@ function AdminReviewWorkbenchLive() {
   const reopenMutation = useReopenTaskMutation(activeTaskId, activeRevisionId)
   const reviewTimeMutation = useLogReviewTimeMutation()
   const createNonPromoFlagMutation = useCreateNonPromoFlagMutation()
+  const resetNonPromoFlagMutation = createNonPromoFlagMutation.reset
+
+  useEffect(() => {
+    resetNonPromoFlagMutation()
+  }, [activeTaskId, resetNonPromoFlagMutation])
 
   const handleOpenNonPromoPanel = () => {
     setAdminMode('live')
@@ -399,6 +404,7 @@ function AdminReviewWorkbenchLive() {
     identityMutation.reset()
     categoryMutation.reset()
     reopenMutation.reset()
+    createNonPromoFlagMutation.reset()
   }
 
   const handleInspectCompactTask = (taskId: string) => {
@@ -731,7 +737,7 @@ function AdminReviewWorkbenchLive() {
             type="button"
             data-testid="non-promo-alert-open-button"
             onClick={handleOpenNonPromoPanel}
-            className="inline-flex min-h-[36px] items-center rounded-xl bg-danger px-3 text-xs font-bold text-white hover:opacity-90"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-3 text-xs font-bold text-white hover:opacity-90"
           >
             {t('admin.nonPromoAlertViewButton')}
           </button>

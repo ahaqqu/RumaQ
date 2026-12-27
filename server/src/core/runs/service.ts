@@ -85,7 +85,9 @@ const nonPromoEventPayloadSchema = v.object({
   permalink: v.optional(v.nullable(v.string())),
   caption: v.optional(v.nullable(v.string())),
   matchedSignals: v.optional(v.nullable(v.array(v.string()))),
-  spendUsd: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0)))),
+  spendUsd: v.optional(
+    v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(9999.999999)))
+  ),
   notes: v.optional(v.nullable(v.string())),
 })
 
@@ -298,7 +300,7 @@ export async function recordRunEvent(
           )
         }
       }
-      const manifestMeta = extractNonPromoManifestFields(meta.manifest)
+      const manifestMeta = extractNonPromoManifestFields(meta.manifest, meta.sourceCampaignRef)
       const shortCode = sanitizeNullableText(data.shortCode ?? manifestMeta.shortCode, 200)
       const permalink = sanitizeHttpsPermalink(data.permalink ?? manifestMeta.permalink)
       const caption = sanitizeNullableText(data.caption ?? manifestMeta.caption, 4000)
