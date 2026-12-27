@@ -97,6 +97,14 @@ function getCertificationBadge(
   }
 }
 
+function pickNewerSource(
+  snapshot: AdminStoreSourceDto,
+  cached: AdminStoreSourceDto | undefined
+): AdminStoreSourceDto {
+  if (!cached) return snapshot
+  return cached.version > snapshot.version ? cached : snapshot
+}
+
 /**
  * Always-visible Store Sources operations section:
  * - Lists every registered store source from GET /api/admin/sources even when no review task is open.
@@ -118,6 +126,7 @@ export function StoreSourcesSection({
   const certifyMutation = useCertifySourceMutation()
 
   const [pendingSourceId, setPendingSourceId] = useState<string | null>(null)
+  const anySourceActionPending = pendingSourceId !== null
   const [sectionStatus, setSectionStatus] = useState<string | null>(null)
   const [sectionError, setSectionError] = useState<{
     message: string
@@ -140,24 +149,21 @@ export function StoreSourcesSection({
       })
     : rawSources
 
+  const cachedModalSource = modalState
+    ? rawSources.find((s) => s.id === modalState.sourceSnapshot.id)
+    : undefined
   const liveModalSource = modalState
-    ? (rawSources.find((s) => s.id === modalState.sourceSnapshot.id) ?? modalState.sourceSnapshot)
+    ? pickNewerSource(modalState.sourceSnapshot, cachedModalSource)
     : null
 
-  // Determine whether certification step 1 is already complete for the modal session.
-  // If a refetch after partial failure confirms the source is certified, skip re-certifying.
+  // Single source of truth: pickNewerSource prevents stale cache (e.g. failed refetch
+  // after Step 1 succeeded) from rolling back certificationState, while still honoring
+  // newer concurrent revocations (cached.version > snapshot.version).
   const modalAlreadyCertified =
-    modalState !== null &&
-    liveModalSource !== null &&
-    (liveModalSource.certificationState === 'certified' ||
-      (modalState.certifiedVersion !== null &&
-        modalState.sourceSnapshot.id === liveModalSource.id &&
-        sourcesQuery.data?.sources.find((s) => s.id === liveModalSource.id)?.certificationState !==
-          'recertification_required' &&
-        sourcesQuery.data?.sources.find((s) => s.id === liveModalSource.id)?.certificationState !==
-          'uncertified'))
+    liveModalSource !== null && liveModalSource.certificationState === 'certified'
 
   const handleOpenCertifyModal = (source: AdminStoreSourceDto) => {
+    if (anySourceActionPending) return
     setSectionError(null)
     setSectionStatus(null)
     resetSourceMutations()
@@ -173,13 +179,13 @@ export function StoreSourcesSection({
   }
 
   const handleCloseCertifyModal = () => {
-    if (modalState?.isSubmitting) return
+    if (modalState?.isSubmitting || anySourceActionPending) return
     resetSourceMutations()
     setModalState(null)
   }
 
   const handleRunModeChange = async (source: AdminStoreSourceDto, runMode: AdminSourceRunMode) => {
-    if (source.runMode === runMode) return
+    if (anySourceActionPending || source.runMode === runMode) return
     setSectionStatus(null)
     setSectionError(null)
     resetSourceMutations()
@@ -212,7 +218,7 @@ export function StoreSourcesSection({
     source: AdminStoreSourceDto,
     publicVisibility: 'public' | 'hidden'
   ) => {
-    if (source.publicVisibility === publicVisibility) return
+    if (anySourceActionPending || source.publicVisibility === publicVisibility) return
     setSectionStatus(null)
     setSectionError(null)
     resetSourceMutations()
@@ -242,7 +248,7 @@ export function StoreSourcesSection({
   }
 
   const handleAutoClick = (source: AdminStoreSourceDto) => {
-    if (source.runMode === 'scheduled') return
+    if (anySourceActionPending || source.runMode === 'scheduled') return
     if (source.certificationState === 'certified') {
       void handleRunModeChange(source, 'scheduled')
       return
@@ -251,7 +257,26 @@ export function StoreSourcesSection({
   }
 
   const handleConfirmCertifyAndSchedule = async () => {
-    if (!modalState || !liveModalSource || modalState.isSubmitting) return
+    if (!modalState || !liveModalSource || modalState.isSubmitting || anySourceActionPending) return
+
+    // If a concurrent update or earlier retry already moved the source to scheduled, close cleanly.
+    if (liveModalSource.runMode === 'scheduled') {
+      const scope = modalState.certifiedScope ?? liveModalSource.latestCertification?.scope ?? null
+      setModalState(null)
+      setSectionStatus(
+        scope
+          ? t('admin.statusSourceCertifiedAndScheduled', {
+              name: liveModalSource.name,
+              scope,
+              version: liveModalSource.version,
+            })
+          : t('admin.statusSourceRunModeUpdated', {
+              runMode: 'scheduled',
+              version: liveModalSource.version,
+            })
+      )
+      return
+    }
 
     const sourceId = liveModalSource.id
     const trimmedScope = modalState.scopeInput.trim()
@@ -293,7 +318,7 @@ export function StoreSourcesSection({
 
     let activeScope =
       modalState.certifiedScope ?? liveModalSource.latestCertification?.scope ?? trimmedScope
-    let nextExpectedVersion = liveModalSource.version
+    let stepSnapshot: AdminStoreSourceDto = liveModalSource
     let didCertifyInThisSubmit = false
 
     // Step 1: certify (only when not already certified)
@@ -306,27 +331,34 @@ export function StoreSourcesSection({
         })
         didCertifyInThisSubmit = true
         activeScope = certRes.certification.scope
-        nextExpectedVersion = certRes.version
+        stepSnapshot = {
+          ...liveModalSource,
+          certificationState: certRes.certificationState,
+          version: certRes.version,
+          latestCertification: certRes.certification,
+        }
         setModalState((prev) =>
           prev
             ? {
                 ...prev,
                 certifiedScope: certRes.certification.scope,
                 certifiedVersion: certRes.version,
-                sourceSnapshot: {
-                  ...prev.sourceSnapshot,
-                  certificationState: certRes.certificationState,
-                  version: certRes.version,
-                  latestCertification: certRes.certification,
-                },
+                sourceSnapshot: stepSnapshot,
               }
             : null
         )
       } catch (error) {
         const isConflict = error instanceof ApiError && error.status === 409
         const rawMessage = error instanceof Error ? error.message : String(error)
+        let nextSnapshot = liveModalSource
         if (isConflict) {
-          await sourcesQuery.refetch()
+          const refreshed = await sourcesQuery.refetch()
+          if (!refreshed.isError) {
+            nextSnapshot = pickNewerSource(
+              liveModalSource,
+              refreshed.data?.sources.find((s) => s.id === sourceId)
+            )
+          }
         }
         setModalState((prev) =>
           prev
@@ -334,6 +366,7 @@ export function StoreSourcesSection({
                 ...prev,
                 isSubmitting: false,
                 isConflict,
+                sourceSnapshot: nextSnapshot,
                 error: t('admin.sourceCertifyModalCertifyError', { error: rawMessage }),
               }
             : null
@@ -341,11 +374,6 @@ export function StoreSourcesSection({
         setPendingSourceId(null)
         return
       }
-    } else if (
-      modalState.certifiedVersion !== null &&
-      modalState.certifiedVersion > nextExpectedVersion
-    ) {
-      nextExpectedVersion = modalState.certifiedVersion
     }
 
     // Step 2: switch run_mode -> scheduled
@@ -353,7 +381,7 @@ export function StoreSourcesSection({
       const modeRes = await runModeMutation.mutateAsync({
         storeSourceId: sourceId,
         runMode: 'scheduled',
-        expectedVersion: nextExpectedVersion,
+        expectedVersion: stepSnapshot.version,
       })
       setModalState(null)
       setSectionStatus(
@@ -372,26 +400,49 @@ export function StoreSourcesSection({
       const isConflict = error instanceof ApiError && error.status === 409
       const rawMessage = error instanceof Error ? error.message : String(error)
       const refreshed = await sourcesQuery.refetch()
-      const refreshedSource = refreshed.data?.sources.find((s) => s.id === sourceId)
-      const partialMessage = t('admin.sourceCertifyModalPartialFailure', {
-        scope: activeScope,
-        version: refreshedSource?.version ?? nextExpectedVersion,
-        error: rawMessage,
-      })
+      const refreshedSource = !refreshed.isError
+        ? refreshed.data?.sources.find((s) => s.id === sourceId)
+        : undefined
+      const nextSource = pickNewerSource(stepSnapshot, refreshedSource)
+
+      if (nextSource.runMode === 'scheduled') {
+        setModalState(null)
+        setSectionStatus(
+          didCertifyInThisSubmit || modalState.certifiedScope !== null
+            ? t('admin.statusSourceCertifiedAndScheduled', {
+                name: nextSource.name,
+                scope: nextSource.latestCertification?.scope ?? activeScope,
+                version: nextSource.version,
+              })
+            : t('admin.statusSourceRunModeUpdated', {
+                runMode: nextSource.runMode,
+                version: nextSource.version,
+              })
+        )
+        return
+      }
+
+      const stillCertified = nextSource.certificationState === 'certified'
+      const errorMessage = stillCertified
+        ? t('admin.sourceCertifyModalPartialFailure', {
+            scope: nextSource.latestCertification?.scope ?? activeScope,
+            version: nextSource.version,
+            error: rawMessage,
+          })
+        : t('admin.sourceCertifyModalCertifyError', { error: rawMessage })
+
       setModalState((prev) =>
         prev
           ? {
               ...prev,
               isSubmitting: false,
-              isConflict,
-              error: partialMessage,
-              sourceSnapshot: refreshedSource ?? prev.sourceSnapshot,
-              certifiedVersion:
-                refreshedSource?.certificationState === 'certified'
-                  ? refreshedSource.version
-                  : prev.certifiedVersion,
-              certifiedScope:
-                refreshedSource?.latestCertification?.scope ?? prev.certifiedScope ?? activeScope,
+              isConflict: isConflict || !stillCertified,
+              error: errorMessage,
+              sourceSnapshot: nextSource,
+              certifiedVersion: stillCertified ? nextSource.version : null,
+              certifiedScope: stillCertified
+                ? (nextSource.latestCertification?.scope ?? prev.certifiedScope ?? activeScope)
+                : null,
             }
           : null
       )
@@ -481,7 +532,7 @@ export function StoreSourcesSection({
         <ul className="space-y-3">
           {sources.map((source) => {
             const isActive = activeStoreSourceId !== null && source.id === activeStoreSourceId
-            const isBusy = pendingSourceId === source.id
+            const isBusy = anySourceActionPending
             const runModeBadge = getRunModeLabel(source.runMode, t)
             const certBadge = getCertificationBadge(source.certificationState, t)
             const isPublic = source.publicVisibility === 'public'

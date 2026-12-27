@@ -592,4 +592,262 @@ describe('StoreSourcesSection', () => {
       })
     )
   })
+
+  it('keeps certified v3 snapshot and retries setRunMode (not certify) when Step 2 and refetch transiently fail', async () => {
+    const staleUncertified = makeHijrahSource({ version: 2, certificationState: 'uncertified' })
+    let certifyCalls = 0
+    let runModeCalls = 0
+    let listCalls = 0
+    let failRefetch = false
+    const runModeVersions: number[] = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/api/admin/sources') {
+          listCalls += 1
+          if (failRefetch) {
+            return new Response(JSON.stringify({ message: 'Network hiccup' }), {
+              status: 503,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          // Return stale v2 uncertified on post-certify refetch attempt as well
+          return new Response(JSON.stringify({ sources: [staleUncertified] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === `/api/admin/sources/${HIJRAH_ID}/certify`) {
+          certifyCalls += 1
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            scope: string
+            expectedVersion: number
+          }
+          failRefetch = true
+          return new Response(
+            JSON.stringify({
+              storeSourceId: HIJRAH_ID,
+              certificationState: 'certified',
+              version: body.expectedVersion + 1,
+              certification: {
+                id: 'cert-h1',
+                certifiedBy: 'admin-1',
+                scope: body.scope,
+                createdAt: '2026-12-27T12:00:00.000Z',
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/sources/${HIJRAH_ID}/run-mode`) {
+          runModeCalls += 1
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            runMode: AdminStoreSourceDto['runMode']
+            expectedVersion: number
+          }
+          runModeVersions.push(body.expectedVersion)
+          if (runModeCalls === 1) {
+            return new Response(JSON.stringify({ message: 'Temporary 500' }), {
+              status: 500,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(
+            JSON.stringify({
+              storeSourceId: HIJRAH_ID,
+              runMode: body.runMode,
+              version: body.expectedVersion + 1,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    renderWithQuery(<StoreSourcesSection />, 'en')
+    fireEvent.click(await screen.findByRole('button', { name: 'Auto (Scheduled)' }))
+    const dialog = await screen.findByRole('dialog')
+    const initialListCalls = listCalls
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Certify & enable Auto/i }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert.textContent).toMatch(/Certification succeeded/i)
+    expect(alert.textContent).toMatch(/v3/i)
+    expect(certifyCalls).toBe(1)
+    expect(runModeCalls).toBe(1)
+    expect(listCalls).toBeGreaterThan(initialListCalls)
+    expect(within(dialog).getByLabelText(/Certification scope label/i)).toBeDisabled()
+
+    // Retry must NOT re-call certify and must send expectedVersion=3
+    fireEvent.click(within(dialog).getByRole('button', { name: /Retry Auto \(Scheduled\)/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(certifyCalls).toBe(1)
+    expect(runModeCalls).toBe(2)
+    expect(runModeVersions).toEqual([3, 3])
+  })
+
+  it('handles newer concurrent revocation and already-scheduled state after Step 2 409', async () => {
+    let serverSource = makeHijrahSource({ version: 2, certificationState: 'uncertified' })
+    let runModeCalls = 0
+    let modeScenario: 'revoked' | 'already_scheduled' = 'revoked'
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/api/admin/sources') {
+          return new Response(JSON.stringify({ sources: [serverSource] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === `/api/admin/sources/${HIJRAH_ID}/certify`) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            scope: string
+            expectedVersion: number
+          }
+          serverSource = {
+            ...serverSource,
+            certificationState: 'certified',
+            version: body.expectedVersion + 1,
+            latestCertification: {
+              id: 'cert-h1',
+              certifiedBy: 'admin-1',
+              scope: body.scope,
+              createdAt: '2026-12-27T12:00:00.000Z',
+            },
+          }
+          return new Response(
+            JSON.stringify({
+              storeSourceId: HIJRAH_ID,
+              certificationState: 'certified',
+              version: serverSource.version,
+              certification: serverSource.latestCertification,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === `/api/admin/sources/${HIJRAH_ID}/run-mode`) {
+          runModeCalls += 1
+          if (modeScenario === 'revoked') {
+            serverSource = {
+              ...serverSource,
+              certificationState: 'recertification_required',
+              version: 5,
+            }
+            return new Response(
+              JSON.stringify({
+                error: 'source_not_certified',
+                message: 'Recertification required',
+              }),
+              { status: 409, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          serverSource = {
+            ...serverSource,
+            runMode: 'scheduled',
+            version: 7,
+          }
+          return new Response(
+            JSON.stringify({ error: 'version_conflict', message: 'Already scheduled' }),
+            { status: 409, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    renderWithQuery(<StoreSourcesSection />, 'en')
+    fireEvent.click(await screen.findByRole('button', { name: 'Auto (Scheduled)' }))
+    const dialog = await screen.findByRole('dialog')
+
+    // Case 1: newer concurrent revocation (v5 recertification_required) unlocks scope input for re-certifying
+    fireEvent.click(within(dialog).getByRole('button', { name: /Certify & enable Auto/i }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert.textContent).toMatch(/Recertification required/i)
+    expect(alert.textContent).not.toMatch(/without re-certifying/i)
+    expect(within(dialog).getByLabelText(/Certification scope label/i)).not.toBeDisabled()
+    expect(
+      within(dialog).getByRole('button', { name: /Certify & enable Auto/i })
+    ).toBeInTheDocument()
+
+    // Case 2: next submit hits 409 but refetch shows source is already scheduled (v7) -> closes modal with success status
+    modeScenario = 'already_scheduled'
+    fireEvent.click(within(dialog).getByRole('button', { name: /Certify & enable Auto/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(runModeCalls).toBe(2)
+    expect((await screen.findByRole('status')).textContent).toMatch(
+      /enabled for Auto \(Scheduled\) \(v7\)/i
+    )
+  })
+
+  it('disables sibling store card actions while another store mutation is in flight', async () => {
+    const superindo = makeSource({
+      runMode: 'manual_only',
+      certificationState: 'certified',
+      version: 4,
+    })
+    const hijrah = makeHijrahSource({
+      runMode: 'manual_only',
+      certificationState: 'certified',
+      version: 2,
+    })
+    let resolveRunMode!: () => void
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/admin/sources') {
+          return new Response(JSON.stringify({ sources: [superindo, hijrah] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url === `/api/admin/sources/${SUPERINDO_ID}/run-mode`) {
+          await new Promise<void>((resolve) => {
+            resolveRunMode = resolve
+          })
+          return new Response(
+            JSON.stringify({
+              storeSourceId: SUPERINDO_ID,
+              runMode: 'scheduled',
+              version: 5,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    renderWithQuery(<StoreSourcesSection />, 'en')
+    const superindoCard = await screen.findByTestId(
+      'store-source-card-superindo-jabodetabek-palembang'
+    )
+    const hijrahCard = screen.getByTestId('store-source-card-hijrah-meatshop-jabodetabek-bandung')
+
+    fireEvent.click(within(superindoCard).getByRole('button', { name: 'Auto (Scheduled)' }))
+
+    await waitFor(() => {
+      for (const btn of within(superindoCard).getAllByRole('button')) {
+        expect(btn).toBeDisabled()
+      }
+      for (const btn of within(hijrahCard).getAllByRole('button')) {
+        expect(btn).toBeDisabled()
+      }
+    })
+
+    resolveRunMode()
+
+    await waitFor(() => {
+      for (const btn of within(hijrahCard).getAllByRole('button')) {
+        expect(btn).not.toBeDisabled()
+      }
+    })
+  })
 })
