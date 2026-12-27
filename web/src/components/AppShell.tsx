@@ -137,9 +137,11 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </header>
         ) : isHomeTab ? (
-          // A1 lockup (#1161): transparent BrandLogo inside a porcelain tile
-          // with a gold ring, cream Fraunces wordmark and gold sparkle. No
-          // divider under the top bar (owner review). Brand lockup only (#997):
+          // A1 lockup (#1161): transparent BrandLogo inside an espresso tile
+          // with a gold ring and a gold Fraunces wordmark (owner review
+          // 2026-12-27 replaced the mockup's porcelain tile and cream
+          // wordmark). No divider under the top bar (owner review). Brand
+          // lockup only (#997):
           // Profil and Favorit stay in the bottom bar.
           <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
@@ -153,7 +155,7 @@ export function AppShell({ children }: AppShellProps) {
                 <BrandLogo size={32} />
               </span>
               <span className="min-w-0">
-                <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
+                <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-gold">
                   {t('common.appName')}
                 </span>
               </span>

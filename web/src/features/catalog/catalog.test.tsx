@@ -761,6 +761,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const productHeader = document.querySelector('main#main-content header') as HTMLElement
     expect(productHeader.textContent?.trim()).toBe('RumaQ')
     expect(productHeader.querySelector('.a1-brand-tile')).not.toBeNull()
+    // Same gold wordmark as the Home header (owner review 2026-12-27).
+    expect(productHeader.querySelector('a > span:nth-of-type(2) > span')).toHaveClass('text-gold')
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')

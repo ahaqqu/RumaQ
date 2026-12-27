@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -599,6 +601,19 @@ describe('shared UI primitives', () => {
     expect(header.querySelector('a[href="/profile"]')).toBeNull()
     // Logo mark + wordmark only: the tagline is gone (#1090).
     expect(header.textContent?.trim()).toBe('RumaQ')
+  })
+
+  it('AppShell home lockup carries a gold wordmark and the bold mark (owner review 2026-12-27)', async () => {
+    renderWithRouter('/')
+    expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+    const header = screen.getByRole('banner')
+    const wordmark = header.querySelector('a > span:nth-of-type(2) > span')
+    expect(wordmark).toHaveTextContent('RumaQ')
+    expect(wordmark).toHaveClass('text-gold')
+    // The mark ships bold: the v3 prototype's stroke 10 all but vanished at 32px.
+    // `vp test` runs from web/, where the public asset lives.
+    const mark = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')
+    expect(mark).toContain('stroke-width="13"')
   })
 
   it('AppShell marks Profil present and current on /profile', async () => {
