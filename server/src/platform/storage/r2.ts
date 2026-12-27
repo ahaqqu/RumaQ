@@ -12,6 +12,10 @@ import {
   type StoragePort,
 } from './port'
 
+// Public evidence objects are content-addressed and served by the public media
+// host, so a public object never changes at its key.
+const PUBLIC_OBJECT_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
@@ -80,6 +84,7 @@ export function createR2Storage(client: S3Client, config: R2StorageConfig): Stor
             Body: bytes,
             ContentType: mimeType,
             IfNoneMatch: '*',
+            ...(visibility === 'public' ? { CacheControl: PUBLIC_OBJECT_CACHE_CONTROL } : {}),
           })
         )
         outcome = 'written'
