@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describePg, pgDb, type TestDatabase } from '../test-support/pg'
 import { vocabularies } from './contract'
 
@@ -544,11 +546,16 @@ describePg('the schema-shape catalog lint', () => {
     }
   })
 
-  test('Phase 4 seed installs only Superindo (manual_only, hidden, uncertified), unique store_code index, and is idempotent', async () => {
+  test('Phase 4 & Phase 9 seeds install Superindo and Hijrah Meatshop (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
     const d = db()
     const retailers = await d.app`
       select id, slug, name from app.retailers order by slug`
     expect([...retailers]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000002',
+        slug: 'hijrah-meatshop',
+        name: 'Hijrah Meatshop',
+      },
       {
         id: '01930000-0000-7000-8000-000000000001',
         slug: 'superindo',
@@ -559,6 +566,12 @@ describePg('the schema-shape catalog lint', () => {
     const regions = await d.app`
       select id, retailer_id, code, name from app.retailer_regions order by code`
     expect([...regions]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000102',
+        retailer_id: '01930000-0000-7000-8000-000000000002',
+        code: 'jabodetabek-bandung',
+        name: 'Jabodetabek & Bandung',
+      },
       {
         id: '01930000-0000-7000-8000-000000000101',
         retailer_id: '01930000-0000-7000-8000-000000000001',
@@ -572,6 +585,17 @@ describePg('the schema-shape catalog lint', () => {
              run_mode::text as run_mode, public_visibility, certification_state
       from app.store_sources order by store_code`
     expect([...sources]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000202',
+        retailer_id: '01930000-0000-7000-8000-000000000002',
+        region_id: '01930000-0000-7000-8000-000000000102',
+        store_code: 'hijrah-meatshop-jabodetabek-bandung',
+        name: 'Hijrah Meatshop (Jabodetabek & Bandung)',
+        plugin_slug: 'instagram-promo',
+        run_mode: 'manual_only',
+        public_visibility: 'hidden',
+        certification_state: 'uncertified',
+      },
       {
         id: '01930000-0000-7000-8000-000000000201',
         retailer_id: '01930000-0000-7000-8000-000000000001',
@@ -594,7 +618,7 @@ describePg('the schema-shape catalog lint', () => {
     expect(indexes.length).toBe(1)
     expect((indexes[0] as { indexdef: string }).indexdef).toContain('UNIQUE INDEX')
 
-    // Re-running the seed statements is a clean no-op (ON CONFLICT DO NOTHING).
+    // Re-running both seed statements (including the actual P9-1 migration SQL) is a clean no-op.
     await d.migrator.unsafe(`
       insert into app.retailers (id, slug, name)
       values ('01930000-0000-7000-8000-000000000001'::uuid, 'superindo', 'Superindo')
@@ -624,12 +648,17 @@ describePg('the schema-shape catalog lint', () => {
       )
       on conflict do nothing;
     `)
+    const hijrahMigrationSql = readFileSync(
+      resolve(import.meta.dir, '../migrations/20261227001601_phase9_hijrah_meatshop_source.sql'),
+      'utf8'
+    )
+    await d.migrator.unsafe(hijrahMigrationSql)
     const [counts] = await d.app`
       select
         (select count(*)::int from app.retailers) as retailers,
         (select count(*)::int from app.retailer_regions) as regions,
         (select count(*)::int from app.store_sources) as sources`
-    expect(counts).toEqual({ retailers: 1, regions: 1, sources: 1 })
+    expect(counts).toEqual({ retailers: 2, regions: 2, sources: 2 })
   })
 
   test('Phase 5 sealed taxonomy v0.4 matches canonical SHA-256 across all 49 buckets', async () => {

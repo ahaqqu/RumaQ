@@ -56,6 +56,8 @@ export const discoverySentinelCodeSchema = v.picklist([
   'invalid_image_payload',
   'validity_ambiguous',
   'source_not_runnable',
+  'provider_quota_exhausted',
+  'provider_unavailable',
 ])
 export type DiscoverySentinelCode = v.InferOutput<typeof discoverySentinelCodeSchema>
 
