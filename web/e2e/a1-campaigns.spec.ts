@@ -60,16 +60,17 @@ function assertBrochureCoverGeometries(
   expect(cards.length, `brochure cards missing at ${label}`).toBeGreaterThan(0)
   for (const card of cards) {
     expect(card.rowClass, `cover row classes for "${card.title}" at ${label}`).toContain('flex')
-    expect(card.rowClass).toContain('items-stretch')
-    expect(card.rowClass).not.toContain('items-start')
+    expect(card.rowClass).toContain('items-start')
+    expect(card.rowClass).not.toContain('items-stretch')
     expect(card.cover, `cover missing for "${card.title}" at ${label}`).not.toBeNull()
     expect(card.coverImg, `cover image missing for "${card.title}" at ${label}`).not.toBeNull()
     expect(card.rightColumn, `right column missing for "${card.title}" at ${label}`).not.toBeNull()
     if (!card.card || !card.cover || !card.coverImg || !card.rightColumn) {
       continue
     }
-    // The 80px cover stretches to the full inner height of the right text
-    // column, aligned top and bottom, instead of a fixed 96px box.
+    // The 80px cover is a fixed 3:4 portrait frame (~80×106.67px) top-aligned
+    // with the right text column, instead of stretching to the column height or
+    // a fixed 96px box (owner refinement 2026-12-27).
     expect(card.cover.width, `cover width for "${card.title}" at ${label}`).toBeGreaterThanOrEqual(
       79.5
     )
@@ -81,12 +82,8 @@ function assertBrochureCoverGeometries(
       `cover top alignment for "${card.title}" at ${label}`
     ).toBeLessThanOrEqual(1)
     expect(
-      Math.abs(card.cover.bottom - card.rightColumn.bottom),
-      `cover bottom alignment for "${card.title}" at ${label}`
-    ).toBeLessThanOrEqual(1)
-    expect(
-      Math.abs(card.cover.height - card.rightColumn.height),
-      `cover full-height stretch for "${card.title}" at ${label}`
+      Math.abs(card.cover.height - (card.cover.width * 4) / 3),
+      `cover 3:4 portrait aspect for "${card.title}" at ${label}`
     ).toBeLessThanOrEqual(1)
     expect(
       card.cover.height,
@@ -120,6 +117,97 @@ function assertBrochureCoverGeometries(
     expect(card.coverImg.right).toBeLessThanOrEqual(card.cover.right)
     expect(card.coverImg.bottom).toBeLessThanOrEqual(card.cover.bottom)
     expect(card.scrollWidth).toBeLessThanOrEqual(card.innerWidth)
+  }
+}
+
+async function readCampaignCardColumns(page: Page) {
+  return page.evaluate(() => {
+    const round = (value: number) => +value.toFixed(2)
+    const toRect = (el: Element | null) => {
+      if (!el) {
+        return null
+      }
+      const rect = el.getBoundingClientRect()
+      return {
+        left: round(rect.left),
+        right: round(rect.right),
+        top: round(rect.top),
+        bottom: round(rect.bottom),
+        width: round(rect.width),
+        height: round(rect.height),
+      }
+    }
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('main a.a1-brochure'))
+    return cards.map((card) => {
+      const grid = card.parentElement
+      const row = card.firstElementChild as HTMLElement | null
+      const title = row?.lastElementChild?.querySelector('h3') as HTMLElement | null
+      return {
+        title: (title?.textContent ?? '').trim(),
+        card: toRect(card),
+        grid: toRect(grid),
+        gridClass: grid?.getAttribute('class') ?? '',
+        gridColumns: grid ? window.getComputedStyle(grid).gridTemplateColumns : '',
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+    })
+  })
+}
+
+function assertSingleCampaignColumn(
+  cards: Awaited<ReturnType<typeof readCampaignCardColumns>>,
+  label: string
+) {
+  expect(cards.length, `campaign cards missing at ${label}`).toBeGreaterThan(0)
+  for (const entry of cards) {
+    expect(entry.gridClass, `campaign grid classes for "${entry.title}" at ${label}`).toContain(
+      'grid-cols-1'
+    )
+    expect(entry.gridClass, `campaign grid classes for "${entry.title}" at ${label}`).not.toContain(
+      'md:grid-cols-2'
+    )
+    expect(entry.card, `campaign card missing for "${entry.title}" at ${label}`).not.toBeNull()
+    expect(entry.grid, `campaign grid missing for "${entry.title}" at ${label}`).not.toBeNull()
+    if (!entry.card || !entry.grid) {
+      continue
+    }
+    // Single column at every width, like Home's Brosur Aktif list (owner
+    // refinement 2026-12-27): one computed track, and the card spans the full
+    // grid width instead of half of a desktop 2-up row.
+    expect(
+      entry.gridColumns.trim().split(/\s+/),
+      `campaign grid tracks for "${entry.title}" at ${label}`
+    ).toHaveLength(1)
+    expect(
+      Math.abs(entry.card.left - entry.grid.left),
+      `campaign card left alignment for "${entry.title}" at ${label}`
+    ).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(entry.card.width - entry.grid.width),
+      `campaign card full-width column for "${entry.title}" at ${label}`
+    ).toBeLessThanOrEqual(1)
+    expect(entry.scrollWidth).toBeLessThanOrEqual(entry.innerWidth)
+  }
+  // No side-by-side placement: cards within the same grid stack vertically,
+  // and every card shares the same full column left edge.
+  const sorted = [...cards].sort((a, b) => (a.card?.top ?? 0) - (b.card?.top ?? 0))
+  for (let i = 1; i < sorted.length; i += 1) {
+    const previous = sorted[i - 1]
+    const current = sorted[i]
+    if (!previous.card || !current.card) {
+      continue
+    }
+    expect(current.card.left, `campaign cards share the column left at ${label}`).toBe(
+      previous.card.left
+    )
+    expect(current.card.width, `campaign cards share the column width at ${label}`).toBe(
+      previous.card.width
+    )
+    expect(
+      current.card.top,
+      `campaign cards stack vertically without side-by-side placement at ${label}`
+    ).toBeGreaterThanOrEqual(previous.card.bottom)
   }
 }
 
@@ -291,18 +379,20 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(intersects(geometry.item, geometry.page)).toBe(false)
         expect(intersects(geometry.page, geometry.expiry)).toBe(false)
         expect(intersects(geometry.item, geometry.expiry)).toBe(false)
-        // Cover stretches to the full content height of the right text column
-        // in its own stretch row (owner refinement 2026-12-27), instead of the
-        // old fixed 96px h-24 tile.
+        // Cover keeps a fixed 3:4 portrait frame (~80×106.67px) top-aligned with
+        // the right text column in an items-start row (owner refinement
+        // 2026-12-27), instead of stretching to the column height or the old
+        // fixed 96px h-24 tile.
         expect(geometry.coverRowClass).toContain('flex')
-        expect(geometry.coverRowClass).toContain('items-stretch')
-        expect(geometry.coverRowClass).not.toContain('items-start')
+        expect(geometry.coverRowClass).toContain('items-start')
+        expect(geometry.coverRowClass).not.toContain('items-stretch')
         expect(geometry.cover.right).toBeLessThanOrEqual(geometry.rightColumn.left)
         expect(geometry.cover.width).toBeGreaterThanOrEqual(79.5)
         expect(geometry.cover.width).toBeLessThanOrEqual(80.5)
         expect(Math.abs(geometry.cover.top - geometry.rightColumn.top)).toBeLessThanOrEqual(1)
-        expect(Math.abs(geometry.cover.bottom - geometry.rightColumn.bottom)).toBeLessThanOrEqual(1)
-        expect(Math.abs(geometry.cover.height - geometry.rightColumn.height)).toBeLessThanOrEqual(1)
+        expect(
+          Math.abs(geometry.cover.height - (geometry.cover.width * 4) / 3)
+        ).toBeLessThanOrEqual(1)
         expect(geometry.cover.height).toBeGreaterThan(96)
         expect(geometry.cover.top).toBeGreaterThan(geometry.card.top)
         expect(geometry.cover.bottom).toBeLessThan(geometry.card.bottom)
@@ -355,8 +445,8 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(intersects(geometry.store, geometry.row)).toBe(false)
         expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.card.bottom)
 
-        // Every Home card (short and long titles) keeps the cover stretched
-        // with padded inset image at this width.
+        // Every Home card (short and long titles) keeps the fixed 3:4 padded
+        // inset cover at this width.
         assertBrochureCoverGeometries(
           await readBrochureCoverGeometry(page),
           `Home ${width}px (${locale})`
@@ -426,7 +516,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
       ] as const) {
         await page.setViewportSize({ width: vp.width, height: vp.height })
 
-        // Both Home and the /campaigns archive keep the full-height padded
+        // Both Home and the /campaigns archive keep the fixed 3:4 padded
         // brochure cover geometry, including the desktop 1440px layout.
         for (const listRoute of ['/?fixture=partial-total', '/campaigns?fixture=partial-total']) {
           await gotoWithLocale(page, listRoute, locale)
@@ -435,7 +525,22 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
             await readBrochureCoverGeometry(page),
             `${listRoute} ${vp.width}px (${locale})`
           )
+          if (listRoute.startsWith('/campaigns')) {
+            assertSingleCampaignColumn(
+              await readCampaignCardColumns(page),
+              `${listRoute} ${vp.width}px (${locale})`
+            )
+          }
         }
+
+        // /campaigns stays a single full-width column even when a section holds
+        // two active brochures (no desktop 2-up; owner refinement 2026-12-27).
+        await gotoWithLocale(page, '/campaigns?fixture=two-region', locale)
+        await expect(page.locator('main a.a1-brochure')).toHaveCount(2)
+        assertSingleCampaignColumn(
+          await readCampaignCardColumns(page),
+          `/campaigns?fixture=two-region ${vp.width}px (${locale})`
+        )
 
         // Campaign detail identity hero + dark brochure viewer chrome + zoom modal.
         await gotoWithLocale(

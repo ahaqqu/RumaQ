@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
-import { cn } from '../../lib/cn'
 import { publicCampaignsQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
 import { CampaignCard } from './CampaignCard'
 import {
@@ -13,14 +12,11 @@ import {
   resolveRegionName,
 } from './catalog-utils'
 
-/** Two-up on desktop only when a section actually has a second brochure to fill the row. */
-function campaignGridClass(count: number) {
-  return cn('grid grid-cols-1 gap-4', count >= 2 && 'md:grid-cols-2')
-}
-
 /**
  * Public Campaigns & Brochures Directory (/campaigns) strictly separating
  * Aktif sekarang (current), Akan datang (upcoming), and Berakhir (ended/withdrawn).
+ * Every section is a single full-width column at all widths, matching Home's
+ * Brosur Aktif list (owner refinement 2026-12-27).
  */
 export function CampaignsPage() {
   const { t } = useTranslation()
@@ -98,7 +94,7 @@ export function CampaignsPage() {
               >
                 {t('campaigns.sectionCurrent')}
               </h2>
-              <div className={campaignGridClass(currentCampaigns.length)}>
+              <div className="grid grid-cols-1 gap-3">
                 {currentCampaigns.map((campaign) => (
                   <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
@@ -114,7 +110,7 @@ export function CampaignsPage() {
               >
                 {t('campaigns.sectionUpcoming')}
               </h2>
-              <div className={campaignGridClass(upcomingCampaigns.length)}>
+              <div className="grid grid-cols-1 gap-3">
                 {upcomingCampaigns.map((campaign) => (
                   <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
@@ -130,7 +126,7 @@ export function CampaignsPage() {
               >
                 {t('campaigns.sectionEnded')}
               </h2>
-              <div className={campaignGridClass(endedCampaigns.length)}>
+              <div className="grid grid-cols-1 gap-3">
                 {endedCampaigns.map((campaign) => (
                   <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}
