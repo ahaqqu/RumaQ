@@ -605,7 +605,7 @@ export function ShoppingPage() {
           <button
             type="button"
             onClick={() => setCreateListOpen(true)}
-            className="a1-secondary-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-cream sm:ml-0"
+            className="a1-gold-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso sm:ml-0"
           >
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
             <span>{t('shopping.createList')}</span>
@@ -759,13 +759,13 @@ export function ShoppingPage() {
                 </section>
               ))}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-[390px]:flex-nowrap">
                 <button
                   type="button"
                   onClick={() => {
                     void handleCopyWhatsApp()
                   }}
-                  className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
+                  className="a1-gold-cta inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-a1-espresso"
                 >
                   <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
@@ -776,10 +776,10 @@ export function ShoppingPage() {
                 <button
                   type="button"
                   onClick={() => setClearAllOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-3.5 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
                 >
                   <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('shopping.clearAll')}</span>
+                  <span className="whitespace-nowrap">{t('shopping.clearAll')}</span>
                 </button>
               </div>
             </div>

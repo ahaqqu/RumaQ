@@ -1,47 +1,13 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { I18nextProvider } from 'react-i18next'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { AppShellProvider } from '../../components/AppShellContext'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { buildOffersDto, makeOffer } from '../../fixtures/catalog-fixture-data'
-import { createI18nInstance, type AppLocale } from '../../i18n'
+import type { AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
-import { createWebQueryClient } from '../../lib/public-queries'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
-import { createAppRouter } from '../../router'
-import { ShoppingPage } from './ShoppingPage'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
-
-async function renderShopping(urlPath = '/shopping', locale: AppLocale = 'id') {
-  window.history.replaceState(null, '', urlPath)
-  const queryClient = createWebQueryClient()
-  const history = createMemoryHistory({ initialEntries: [urlPath] })
-  const router = createAppRouter({ queryClient, history })
-  await router.load()
-  const i18n = createI18nInstance(locale)
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <I18nextProvider i18n={i18n}>
-        <AppShellProvider initialLocale={locale}>
-          <RouterContextProvider router={router}>
-            <ShoppingPage />
-          </RouterContextProvider>
-        </AppShellProvider>
-      </I18nextProvider>
-    </QueryClientProvider>
-  )
-}
-
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
+import { jsonResponse, renderShopping } from './shopping-test-helpers'
 
 describe('ShoppingPage & WhatsAppExport', () => {
   afterEach(() => {
@@ -140,6 +106,17 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
     expect(createButton).toBeVisible()
     expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
+    expect(createButton).toHaveClass(
+      'a1-gold-cta',
+      'min-h-[44px]',
+      'rounded-xl',
+      'px-3.5',
+      'text-xs',
+      'font-bold',
+      'text-a1-espresso'
+    )
+    expect(createButton).not.toHaveClass('a1-secondary-cta')
+    expect(createButton.querySelector('svg')).toBeInTheDocument()
     expect(createButton).not.toHaveClass('sr-only')
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -357,136 +334,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByText('Daftar belanjamu masih kosong')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
-  })
-
-  it('shows the guest device line only once the guest has saved something (#997)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    // With nothing saved: no device line (the empty state teaches storage).
-    await renderShopping('/shopping')
-    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
-    cleanup()
-    window.localStorage.clear()
-
-    // One saved shopping item: the device line composes the three strings.
-    writeGuestStore({
-      schemaVersion: 1,
-      locale: 'id',
-      retailerRegionId: null,
-      watchlistItems: [],
-      shoppingList: {
-        updatedAt: new Date().toISOString(),
-        items: [
-          {
-            localId: 'custom-test-gula',
-            kind: 'custom',
-            customLabel: 'Gula Pasir',
-            quantity: 1,
-            unitLabel: null,
-            checked: false,
-            note: null,
-            addedAt: new Date().toISOString(),
-          },
-        ],
-      },
-    })
-
-    await renderShopping('/shopping')
-    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
-      )
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
-    ).not.toBeInTheDocument()
-
-    // The device line sits below the list and the copy/clear actions (#1161),
-    // with the 24px top rhythm explicitly applied over the display:contents
-    // non-empty wrapper (owner refinement 2026-12-27).
-    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
-    expect(deviceLine).toHaveClass('mt-6')
-    const list = screen.getByRole('list')
-    const copyButton = screen.getByRole('button', { name: 'Salin untuk WhatsApp' })
-    const clearButton = screen.getByRole('button', { name: 'Hapus semua' })
-    expect(list.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(
-      copyButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    expect(
-      clearButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-  })
-
-  it('shows the guest device line for a guest with only a watch, and in English (C4)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/api/v1/offers')) {
-        return jsonResponse({
-          items: [],
-          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
-          meta: {
-            asOf: '2026-12-01',
-            nextTransitionAt: '2026-12-01T17:00:00.000Z',
-            totalVerifiedInScope: 0,
-            lastCheckedAt: '2026-12-01T02:15:00.000Z',
-            enabledPublicStoreCount: 1,
-          },
-        })
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    const watchOnly = {
-      schemaVersion: 1 as const,
-      locale: 'id' as const,
-      retailerRegionId: null,
-      watchlistItems: [
-        {
-          localId: 'watch-only-1',
-          kind: 'keyword' as const,
-          keyword: 'minyak goreng',
-          keywordNormalized: 'minyak goreng',
-          addedAt: '2026-12-01T00:00:00.000Z',
-        },
-      ],
-      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
-    }
-
-    // Only a watch is saved, no list items: /shopping still shows the line,
-    // and the empty-state CTA comes first (#1161).
-    writeGuestStore(watchOnly)
-    await renderShopping('/shopping')
-    expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
-      )
-    ).toBeInTheDocument()
-    const emptyDeviceLine = screen
-      .getByText('Tersimpan di perangkat ini.')
-      .closest('p') as HTMLElement
-    expect(emptyDeviceLine).toHaveClass('mt-6')
-    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
-    expect(
-      promosCta.compareDocumentPosition(emptyDeviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    cleanup()
-    window.localStorage.clear()
-
-    // The English sentence renders too.
-    writeGuestStore({ ...watchOnly, locale: 'en' })
-    await renderShopping('/shopping', 'en')
-    expect(screen.getByText('Saved on this device.')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Your favorites and shopping list are saved on this device only. Log in to sync.'
-      )
-    ).toBeInTheDocument()
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {

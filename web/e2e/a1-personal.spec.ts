@@ -590,4 +590,278 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       }
     })
   }
+
+  for (const locale of ['id', 'en'] as const) {
+    test(`Guest Shopping copy and clear-all actions stay on one row at 390 and 393 (${locale}) (#1171)`, async ({
+      page,
+    }) => {
+      await page.route('**/api/v1/offers*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [],
+            pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+            meta: {
+              asOf: '2026-12-01',
+              nextTransitionAt: '2026-12-01T17:00:00.000Z',
+              totalVerifiedInScope: 0,
+              lastCheckedAt: '2026-12-01T02:15:00.000Z',
+              enabledPublicStoreCount: 1,
+            },
+          }),
+        })
+      })
+      await page.addInitScript(
+        ({ key, locale }) => {
+          window.localStorage.setItem(
+            key,
+            JSON.stringify({
+              schemaVersion: 1,
+              locale,
+              retailerRegionId: null,
+              watchlistItems: [],
+              shoppingList: {
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [
+                  {
+                    localId: 'e2e-1171-item',
+                    kind: 'custom',
+                    customLabel: locale === 'id' ? 'Gula Pasir' : 'Sugar',
+                    quantity: 1,
+                    unitLabel: null,
+                    checked: false,
+                    note: null,
+                    addedAt: '2026-12-01T00:00:00.000Z',
+                  },
+                ],
+              },
+            })
+          )
+        },
+        { key: GUEST_STORE_KEY, locale }
+      )
+      // Headless Chromium denies clipboard writes without a permission grant;
+      // stub the write so the copied-label state renders deterministically.
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async () => {} },
+          configurable: true,
+        })
+      })
+
+      const copy =
+        locale === 'id'
+          ? {
+              item: 'Gula Pasir',
+              labels: /Salin untuk WhatsApp|Daftar disalin untuk WhatsApp/,
+              copied: 'Daftar disalin untuk WhatsApp',
+              clear: 'Hapus semua',
+            }
+          : {
+              item: 'Sugar',
+              labels: /Copy for WhatsApp|Copied checklist for WhatsApp/,
+              copied: 'Copied checklist for WhatsApp',
+              clear: 'Clear all',
+            }
+
+      for (const width of [320, 360, 390, 393] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/shopping', locale)
+        await expect(page.getByText(copy.item).first()).toBeVisible()
+        const copyButton = page.getByRole('button', { name: copy.labels })
+        const clearButton = page.getByRole('button', { name: copy.clear })
+        await expect(copyButton).toBeVisible()
+        await expect(clearButton).toBeVisible()
+        await expect(copyButton).toHaveClass(/a1-gold-cta/)
+        await expect(copyButton).not.toHaveClass(/a1-secondary-cta/)
+        await expect(clearButton).toHaveClass(/bg-berry-soft/)
+
+        const assertRowGeometry = async (state: 'default' | 'copied') => {
+          const copyBox = await copyButton.boundingBox()
+          const clearBox = await clearButton.boundingBox()
+          expect(copyBox, `copy button missing at ${width}px (${state})`).not.toBeNull()
+          expect(clearBox, `clear-all button missing at ${width}px (${state})`).not.toBeNull()
+          if (!copyBox || !clearBox) {
+            return
+          }
+          const scroll = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }))
+          expect(
+            scroll.scrollWidth,
+            `horizontal overflow at ${width}px (${state})`
+          ).toBeLessThanOrEqual(scroll.innerWidth)
+          expect(
+            copyBox.height,
+            `copy touch height at ${width}px (${state})`
+          ).toBeGreaterThanOrEqual(43.5)
+          expect(
+            clearBox.height,
+            `clear-all touch height at ${width}px (${state})`
+          ).toBeGreaterThanOrEqual(43.5)
+          for (const [label, box] of [
+            ['copy', copyBox],
+            ['clear-all', clearBox],
+          ] as const) {
+            expect(box.x, `${label} clipped left at ${width}px (${state})`).toBeGreaterThanOrEqual(
+              0
+            )
+            expect(
+              box.x + box.width,
+              `${label} clipped right at ${width}px (${state})`
+            ).toBeLessThanOrEqual(scroll.innerWidth)
+          }
+          if (width >= 390) {
+            expect(
+              Math.max(copyBox.y, clearBox.y),
+              `copy and clear-all wrapped onto two rows at ${width}px (${state})`
+            ).toBeLessThan(Math.min(copyBox.y + copyBox.height, clearBox.y + clearBox.height))
+          }
+        }
+
+        await assertRowGeometry('default')
+
+        await copyButton.click()
+        await expect(copyButton).toHaveText(copy.copied)
+        await assertRowGeometry('copied')
+      }
+    })
+  }
+
+  for (const locale of ['id', 'en'] as const) {
+    test(`Signed-in Shopping CTA classes and list switcher stay within viewport at 320/393 (${locale}) (#1171)`, async ({
+      page,
+    }) => {
+      await page.route('**/account/me', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            user_id: '01930000-0000-7000-8000-000000009912',
+            email: 'switcher@rumaq.test',
+            roles: ['user'],
+          }),
+        })
+      })
+      await page.route('**/account/lists*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            lists: [
+              {
+                id: 'list-default-1171',
+                name: locale === 'id' ? 'Belanja' : 'Groceries',
+                isDefault: true,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+              {
+                id: 'list-weekly-1171',
+                name: locale === 'id' ? 'Mingguan' : 'Weekly',
+                isDefault: false,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+            ],
+          }),
+        })
+      })
+      await seedSignedInHint(page)
+
+      const copy =
+        locale === 'id'
+          ? {
+              create: 'Buat daftar baru',
+              rename: 'Ubah nama daftar',
+              remove: 'Hapus daftar',
+              switcher: 'Pilih daftar belanja',
+              weekly: /Mingguan/,
+            }
+          : {
+              create: 'Create new list',
+              rename: 'Rename list',
+              remove: 'Delete list',
+              switcher: 'Select shopping list',
+              weekly: /Weekly/,
+            }
+
+      for (const width of [320, 393] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/shopping', locale)
+        const createButton = page.getByRole('button', { name: copy.create })
+        await expect(createButton).toBeVisible()
+        await expect(createButton).toHaveClass(/a1-gold-cta/)
+        await expect(createButton).not.toHaveClass(/a1-secondary-cta/)
+
+        const switcher = page.getByRole('region', { name: copy.switcher })
+        await expect(switcher).toBeVisible()
+        await switcher.getByRole('tab', { name: copy.weekly }).click()
+        const renameButton = switcher.getByRole('button', { name: copy.rename })
+        const deleteButton = switcher.getByRole('button', { name: copy.remove })
+        await expect(renameButton).toBeVisible()
+        await expect(deleteButton).toBeVisible()
+        await expect(renameButton).toHaveClass(/a1-secondary-cta/)
+        await expect(renameButton).not.toHaveClass(/a1-gold-cta/)
+        await expect(deleteButton).toHaveClass(/bg-berry-soft/)
+
+        const createBox = await createButton.boundingBox()
+        const switcherBox = await switcher.boundingBox()
+        const renameBox = await renameButton.boundingBox()
+        const deleteBox = await deleteButton.boundingBox()
+        expect(createBox, `create button missing at ${width}px`).not.toBeNull()
+        expect(switcherBox, `switcher missing at ${width}px`).not.toBeNull()
+        expect(renameBox, `rename button missing at ${width}px`).not.toBeNull()
+        expect(deleteBox, `delete button missing at ${width}px`).not.toBeNull()
+        if (!createBox || !switcherBox || !renameBox || !deleteBox) {
+          continue
+        }
+        const scroll = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }))
+        expect(scroll.scrollWidth, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(
+          scroll.innerWidth
+        )
+        for (const [label, box] of [
+          ['create', createBox],
+          ['rename', renameBox],
+          ['delete', deleteBox],
+        ] as const) {
+          expect(box.x, `${label} clipped left at ${width}px`).toBeGreaterThanOrEqual(0)
+          expect(box.x + box.width, `${label} clipped right at ${width}px`).toBeLessThanOrEqual(
+            scroll.innerWidth
+          )
+          expect(box.height, `${label} touch height at ${width}px`).toBeGreaterThanOrEqual(43.5)
+        }
+        for (const [label, box] of [
+          ['rename', renameBox],
+          ['delete', deleteBox],
+        ] as const) {
+          expect(box.x, `${label} left outside switcher at ${width}px`).toBeGreaterThanOrEqual(
+            switcherBox.x - 0.5
+          )
+          expect(
+            box.x + box.width,
+            `${label} right outside switcher at ${width}px`
+          ).toBeLessThanOrEqual(switcherBox.x + switcherBox.width + 0.5)
+          expect(box.y, `${label} top outside switcher at ${width}px`).toBeGreaterThanOrEqual(
+            switcherBox.y - 0.5
+          )
+          expect(
+            box.y + box.height,
+            `${label} bottom outside switcher at ${width}px`
+          ).toBeLessThanOrEqual(switcherBox.y + switcherBox.height + 0.5)
+        }
+      }
+    })
+  }
 })
