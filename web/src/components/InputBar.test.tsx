@@ -36,10 +36,11 @@ describe('InputBar shared A1 52px search pill (#1041, #1161)', () => {
     expect(bar).toHaveClass('min-h-[52px]')
 
     const input = screen.getByPlaceholderText('Cari produk')
-    expect(input).toHaveClass('min-h-[44px]', 'search-field')
-    expect(input).toHaveClass('focus-visible:outline-2')
-    expect(input).toHaveClass('focus-visible:outline-offset-2')
-    expect(input).toHaveClass('focus-visible:outline-gold')
+    expect(input).toHaveClass('min-h-[44px]', 'search-field', 'outline-none')
+    // No border while typing (owner review 2026-12-27): the input takes no
+    // focus ring; the gold caret is the only focus cue.
+    expect(input).not.toHaveClass('focus-visible:outline-gold')
+    expect(input).not.toHaveClass('focus-visible:outline-2')
 
     const submit = screen.getByRole('button', { name: 'Cari' })
     expect(submit).toHaveClass('h-11', 'w-11', 'a1-gold-cta', 'text-a1-espresso')

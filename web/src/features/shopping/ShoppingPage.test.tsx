@@ -139,6 +139,21 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
+  it('never breaks the checked/total count in a store group header (owner review 2026-12-27)', async () => {
+    await renderShopping('/shopping?fixture=partial-total')
+    expect(screen.getByText('Rp 78.700')).toBeInTheDocument()
+
+    // The store title takes the remaining width and may wrap; the count can
+    // neither shrink nor break, so a long name never splits it over two lines.
+    const counts = Array.from(document.querySelectorAll('h2 + span.tabular-nums')) as HTMLElement[]
+    expect(counts.length).toBeGreaterThanOrEqual(1)
+    for (const count of counts) {
+      expect(count).toHaveClass('shrink-0', 'whitespace-nowrap')
+      expect((count.textContent ?? '').trim()).toMatch(/^\d+ \/ \d+$/)
+      expect(count.previousElementSibling).toHaveClass('min-w-0', 'flex-1')
+    }
+  })
+
   it('enforces quantity-cap overflow, multi-buy bundle math, and member-only notice', async () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
     expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
@@ -310,7 +325,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
     expect(form?.querySelector('.lucide-shopping-basket')).not.toBeNull()
     expect(form?.querySelector('.lucide-search')).toBeNull()
-    expect(input).toHaveClass('min-h-[44px]', 'focus-visible:outline-gold')
+    expect(input).toHaveClass('min-h-[44px]', 'outline-none')
+    expect(input).not.toHaveClass('focus-visible:outline-gold')
 
     const submit = screen.getByRole('button', { name: 'Tambah barang sendiri' })
     expect(submit).toHaveClass('h-11', 'w-11')

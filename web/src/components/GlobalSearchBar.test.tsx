@@ -134,12 +134,12 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(new URLSearchParams(history.location.search).get('q')).toBeNull()
   })
 
-  it('shows a dark-surface gold focus-visible ring on the search input (QA-F3 / #1059)', async () => {
+  it('shows no border or ring on the search input while typing (owner review 2026-12-27)', async () => {
     renderPromos('/promos?fixture=one')
     const input = await searchInput()
-    expect(input).toHaveClass('focus-visible:outline-2')
-    expect(input).toHaveClass('focus-visible:outline-offset-2')
-    expect(input).toHaveClass('focus-visible:outline-gold')
+    expect(input).toHaveClass('outline-none')
+    expect(input).not.toHaveClass('focus-visible:outline-gold')
+    expect(input).not.toHaveClass('focus-visible:outline-2')
   })
 
   it('mounts the shared A1 52px search pill with a 44px submit button on Promos and Home (#1041, #1161)', async () => {

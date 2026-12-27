@@ -848,7 +848,12 @@ describe('HomePage conditional Pantry shortcut (P1=A & #1073)', () => {
     })
 
     await renderHome('id')
-    const link = await screen.findByRole('link', { name: /Rumah Tangga · Stok Dapur/i })
+    // The shortcut is a gold pill inside the hero actions row (owner review
+    // 2026-12-27), labelled "Stok" beside the Favorit pill.
+    const link = await screen.findByRole('link', { name: 'Stok' })
     expect(link).toHaveAttribute('href', '/household/pantry')
+    expect(link).toHaveClass('a1-gold-cta', 'shrink-0', 'text-a1-espresso')
+    expect(link.closest('[aria-labelledby="home-hero-heading"]')).not.toBeNull()
+    expect(link.querySelector('.lucide-package')).not.toBeNull()
   })
 })

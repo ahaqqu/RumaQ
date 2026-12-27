@@ -8,7 +8,7 @@ export interface BrandLogoProps {
 }
 
 /**
- * Renders the transparent RumaQ v3 house-and-magnifier brand mark without an enclosing box.
+ * Renders the transparent RumaQ house-and-magnifier brand mark without an enclosing box.
  */
 export function BrandLogo({
   size = 32,

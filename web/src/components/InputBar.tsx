@@ -37,9 +37,9 @@ export interface InputBarProps {
  * area (review 2026-12-24 M5; #1038, restyled in #1161). The gold-edged
  * #2B2421 surface is used by Home search, Promos search, the Favorit keyword
  * field, and the Shopping own-item field; it reads on both the espresso A1
- * canvas and porcelain `.a1-panel` surfaces. The input
- * keeps `.search-field` so the dark surface gets the gold focus-visible ring
- * (#1059), and the form itself rings gold on focus-within.
+ * canvas and porcelain `.a1-panel` surfaces. No border shows while typing
+ * (owner review 2026-12-27): the input takes no focus ring and the bar keeps
+ * its resting hairline — the gold caret is the only focus cue.
  */
 export function InputBar({
   id,
@@ -93,7 +93,7 @@ export function InputBar({
           placeholder={placeholder}
           maxLength={maxLength}
           autoComplete={autoComplete}
-          className="search-field min-h-[44px] min-w-0 flex-1 rounded-lg bg-transparent px-1 text-sm font-semibold text-a1-cream outline-none placeholder:text-a1-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+          className="search-field min-h-[44px] min-w-0 flex-1 rounded-lg bg-transparent px-1 text-sm font-semibold text-a1-cream outline-none placeholder:text-a1-placeholder"
         />
         {clear ? (
           // 44x44 target (#1038); the soft white wash matches the A1 clear chip.

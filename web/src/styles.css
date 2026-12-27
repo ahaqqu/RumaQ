@@ -115,11 +115,6 @@ body {
     background-image: var(--a1-searchwrap-gradient);
   }
 
-  .a1-brand-tile {
-    background-image: var(--a1-tile-gradient);
-    box-shadow: var(--a1-shadow-tile);
-  }
-
   .a1-hero {
     position: relative;
     isolation: isolate;
@@ -203,7 +198,9 @@ body {
   /* Shared A1 button color contract (owner decision 2026-12-27):
      gold = action, berry = selected/active, secondary = outlined dark/neutral,
      quiet card add = neutral porcelain secondary icon control.
-     Call sites carry layout/size utilities only. */
+     Call sites carry layout/size utilities only. The bottom bar is the one
+     exception (owner review 2026-12-27): its selected cell is gold and its
+     unread-count badge is berry. */
   .a1-gold-cta {
     background-color: var(--gold);
     background-image: var(--a1-gold-button);
@@ -305,7 +302,8 @@ body {
   }
 
   /* Shared berry selected/active CTA contract (#1165 B1): ONLY selected, toggled
-     or active states use berry — all content inside is white. Fill, visible
+     or active states use berry — all content inside is white. The one other
+     berry use is the bottom bar's unread-count badge (.a1-badge). Fill, visible
      hover, pressed/selected states (`aria-pressed="true"`, `aria-current="page"`
      or `.a1-berry-cta-active`), focus ring and disabled treatment live here. */
   .a1-berry-cta {
@@ -346,15 +344,11 @@ body {
     background-color: var(--a1-search);
     border: 1.5px solid var(--a1-gold-line-soft);
     box-shadow: var(--a1-shadow-search);
-    transition:
-      border-color 0.18s,
-      box-shadow 0.18s;
+    transition: border-color 0.18s;
   }
 
-  .a1-search:focus-within {
-    border-color: var(--gold);
-    box-shadow: var(--a1-shadow-search-focus);
-  }
+  /* No focus border (owner review 2026-12-27): the bar keeps its resting
+     hairline while typing on every surface; the caret is the indicator. */
 
   .a1-slab {
     background-color: var(--a1-slab);
@@ -363,9 +357,11 @@ body {
     box-shadow: var(--a1-shadow-slab);
   }
 
+  /* Unread-count notification (owner review 2026-12-27): berry with porcelain
+     content, ringed in the bar colour so it also reads on the gold cell. */
   .a1-badge {
-    background-image: var(--a1-gold-pill);
-    color: var(--a1-espresso);
+    background-image: var(--a1-berry-cta);
+    color: var(--a1-cream);
     box-shadow: var(--a1-shadow-badge);
   }
 
@@ -397,12 +393,14 @@ body {
     background-color: var(--a1-wash-on-dark);
   }
 
+  /* Selected cell (owner review 2026-12-27): the logo's brand gold with
+     espresso content, in place of the mockup's berry cell. */
   .a1-tab-active::before,
   .a1-tab-active:hover::before {
     opacity: 1;
     background-color: transparent;
-    background-image: var(--a1-berry-active);
-    box-shadow: var(--a1-shadow-active-cell);
+    background-image: var(--a1-gold-button);
+    box-shadow: var(--a1-shadow-active-tab);
   }
 
   .a1-tab-active::after {
@@ -414,7 +412,7 @@ body {
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background-color: #fff;
+    background-color: var(--a1-espresso);
     transform: translateX(-50%);
   }
 
@@ -431,8 +429,10 @@ body {
 
 /* Focus ring scheme (#1161): one global ring whose color inherits --focus-ring —
    gold on the dark A1 canvas/hero/search/tabbar/topbar, berry on light cards,
-   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages. The
-   base-layer rule lets per-instance Tailwind outline utilities win where set. */
+   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages.
+   The base-layer rule lets per-instance Tailwind outline utilities win where
+   set. Text-entry fields are the exception (owner review 2026-12-27): they
+   never take a ring or focus border while typing — the caret shows focus. */
 .a1-page-outer,
 .a1-canvas,
 .a1-hero,
@@ -463,12 +463,29 @@ body {
     outline: 2.5px solid var(--focus-ring, var(--berry));
     outline-offset: 2px;
   }
+
+  /* No border while typing (owner review 2026-12-27): every text-entry field
+     opts out of the ring on any surface. Checkboxes, radios, ranges, file
+     inputs, buttons, links, native selects and custom triggers keep it. */
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='color']
+    ),
+    textarea
+  ):focus-visible {
+    outline: none;
+  }
 }
 
-/* The espresso search bar owns its own dark surface: gold ring instead of berry. */
-.search-field:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+/* The espresso search bar owns its own dark surface: gold caret, no ring. */
+.search-field {
   caret-color: var(--gold);
 }
 

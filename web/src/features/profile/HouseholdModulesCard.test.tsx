@@ -193,11 +193,17 @@ describe('HouseholdModulesCard', () => {
       expect(screen.getByText('Stok Dapur')).toBeInTheDocument()
     })
 
+    // Short heading and no household-name chip (owner review 2026-12-27).
+    expect(screen.getByRole('heading', { level: 2, name: 'Modul' })).toBeInTheDocument()
+    expect(screen.queryByText('Rumahku')).not.toBeInTheDocument()
+
     // Switch meets 44x44 minimum target and starts unchecked
     const toggleSwitch = screen.getByRole('switch', { name: /Stok Dapur/i })
     expect(toggleSwitch).toHaveAttribute('aria-checked', 'false')
     expect(toggleSwitch.className).toContain('min-h-[44px]')
     expect(toggleSwitch.className).toContain('min-w-[44px]')
+    const track = toggleSwitch.firstElementChild as HTMLElement
+    expect(track).toHaveClass('border-line-control', 'bg-surface-2')
     expect(screen.getByText('Nonaktif')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Buka Stok Dapur/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ekspor JSON/i })).not.toBeInTheDocument()
@@ -207,7 +213,11 @@ describe('HouseholdModulesCard', () => {
     await waitFor(() => {
       expect(patchCalls).toEqual([{ enabled: true, expectedVersion: 1 }])
       expect(toggleSwitch).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByText('Aktif')).toBeInTheDocument()
+      // In theme (owner review 2026-12-27): the ON track is the brand gold
+      // ramp instead of the v1 emerald, and so is the Aktif chip.
+      expect(track).toHaveClass('bg-gold', 'bg-[image:var(--a1-gold-button)]')
+      expect(track).not.toHaveClass('bg-emerald-ink')
+      expect(screen.getByText('Aktif')).toHaveClass('bg-gold-soft', 'text-gold-ink')
       expect(screen.getByRole('link', { name: /Buka Stok Dapur/i })).toHaveAttribute(
         'href',
         '/household/pantry'

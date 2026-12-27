@@ -39,9 +39,21 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           }
 
           if (variant === 'date+cta') {
+            // Favorit is the hero's only count pill (owner review 2026-12-27):
+            // Belanja lives in the bottom tab, so the two unchecked items below
+            // must not add a pill either.
             await page.evaluate((key) => {
               const raw = window.localStorage.getItem(key)
               const store = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+              store.watchlistItems = [
+                {
+                  localId: 'hero-cta-watch',
+                  kind: 'keyword',
+                  keyword: 'minyak goreng',
+                  keywordNormalized: 'minyak goreng',
+                  addedAt: '2026-12-01T00:00:00.000Z',
+                },
+              ]
               store.shoppingList = {
                 updatedAt: '2026-12-01T00:00:00.000Z',
                 items: [
@@ -71,7 +83,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
               window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
             }, GUEST_STORE_KEY)
             await expect(
-              page.getByRole('link', { name: locale === 'id' ? 'Belanja (2)' : 'Shopping (2)' })
+              page.getByRole('link', { name: locale === 'id' ? 'Favorit (1)' : 'Favorites (1)' })
             ).toBeVisible()
           }
 
@@ -97,10 +109,10 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
     }
   }
 
-  for (const width of [320, 390] as const) {
+  for (const width of [320, 393] as const) {
     for (const locale of ['id', 'en'] as const) {
       for (const variant of ['default', 'selected-date'] as const) {
-        test(`Home hero actions stay below proof, left aligned and grouped at ${width}px (${locale}, ${variant}) (#1161)`, async ({
+        test(`Home hero actions stay on one row below proof at ${width}px (${locale}, ${variant}) (#1161)`, async ({
           page,
         }) => {
           await page.setViewportSize({ width, height: 844 })
@@ -109,12 +121,13 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           await gotoWithLocale(page, url, locale)
           await seedHeroActions(page)
 
-          const shoppingLabel = locale === 'id' ? 'Belanja (2)' : 'Shopping (2)'
           const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
-          const shoppingLink = page.getByRole('link', { name: shoppingLabel })
-          const watchLink = page.getByRole('link', { name: watchLabel })
-          await expect(shoppingLink).toBeVisible()
-          await expect(watchLink).toBeVisible()
+          await expect(page.getByRole('link', { name: watchLabel })).toBeVisible()
+          // Belanja is the bottom tab's job (owner review 2026-12-27): the two
+          // unchecked items seedHeroActions writes add no hero pill.
+          await expect(
+            page.getByRole('link', { name: locale === 'id' ? 'Belanja (2)' : 'Shopping (2)' })
+          ).toHaveCount(0)
 
           const geometry = await readHeroActionsGeometry(page)
           expect(geometry, 'hero actions geometry missing').not.toBeNull()
@@ -130,26 +143,22 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           // the last-checked proof line.
           expect(geometry.actionsRow.top).toBeGreaterThanOrEqual(geometry.mascot.bottom - 0.5)
           expect(geometry.actionsRow.top).toBeGreaterThanOrEqual(geometry.proof.bottom - 0.5)
-          // Date chip starts at the left edge; the CTA group drops together to
-          // the next row left-aligned at 320/390.
+          // One row at 320 and 393 (owner review 2026-12-27): the date chip
+          // starts at the left edge and the pills sit to its right on the same
+          // line. The chip is 46px tall and the pill 44px, so their tops differ
+          // by 1px; the date label may wrap inside the chip, the row may not.
           expect(Math.abs(geometry.chip.left - geometry.actionsRow.left)).toBeLessThanOrEqual(1)
-          expect(Math.abs(geometry.group.left - geometry.actionsRow.left)).toBeLessThanOrEqual(1)
-          expect(geometry.group.top).toBeGreaterThanOrEqual(geometry.chip.bottom - 0.5)
-          expect(Math.abs(geometry.shopping.top - geometry.watch.top)).toBeLessThanOrEqual(1)
-          expect(geometry.shopping.right).toBeLessThanOrEqual(geometry.watch.left + 0.5)
+          expect(Math.abs(geometry.chip.top - geometry.group.top)).toBeLessThanOrEqual(1.5)
+          expect(geometry.chip.right).toBeLessThanOrEqual(geometry.group.left + 0.5)
+          expect(geometry.actionsRow.height).toBeLessThan(60)
           expect(geometry.groupParentIsActionsRow).toBe(true)
-          expect(geometry.sameGroup).toBe(true)
-          expect(geometry.order).toEqual(['/shopping', '/watchlist'])
-          expect(geometry.shoppingText).toBe(shoppingLabel)
+          expect(geometry.order).toEqual(['/watchlist'])
+          expect(geometry.shoppingInHero).toBe(false)
           expect(geometry.watchText).toBe(watchLabel)
-          expect(geometry.shoppingIconClass).toContain('lucide-shopping-basket')
           expect(geometry.watchIconClass).toContain('lucide-heart')
           expect(geometry.watch.right).toBeLessThanOrEqual(geometry.actionsRow.right + 0.5)
-          expect(geometry.shopping.height).toBeGreaterThanOrEqual(44)
           expect(geometry.watch.height).toBeGreaterThanOrEqual(44)
-          expect(geometry.shopping.width).toBeGreaterThanOrEqual(44)
           expect(geometry.watch.width).toBeGreaterThanOrEqual(44)
-          expect(intersects(geometry.shopping, geometry.mascot)).toBe(false)
           expect(intersects(geometry.watch, geometry.mascot)).toBe(false)
           expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
         })
@@ -163,10 +172,11 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
       await gotoWithLocale(page, '/?fixture=one&date=2026-12-01', locale)
       await seedHeroActions(page)
 
-      const shoppingLabel = locale === 'id' ? 'Belanja (2)' : 'Shopping (2)'
       const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
-      await expect(page.getByRole('link', { name: shoppingLabel })).toBeVisible()
       await expect(page.getByRole('link', { name: watchLabel })).toBeVisible()
+      await expect(
+        page.getByRole('link', { name: locale === 'id' ? 'Belanja (2)' : 'Shopping (2)' })
+      ).toHaveCount(0)
 
       const geometry = await readHeroActionsGeometry(page)
       expect(geometry, 'hero actions geometry missing').not.toBeNull()
@@ -174,10 +184,8 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         return
       }
       expect(['flex-start', 'flow-start', 'start']).toContain(geometry.actionsJustify)
-      expect(Math.abs(geometry.chip.top - geometry.group.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(geometry.chip.top - geometry.group.top)).toBeLessThanOrEqual(1.5)
       expect(geometry.chip.right).toBeLessThanOrEqual(geometry.group.left + 0.5)
-      expect(Math.abs(geometry.shopping.top - geometry.watch.top)).toBeLessThanOrEqual(1)
-      expect(geometry.shopping.right).toBeLessThanOrEqual(geometry.watch.left + 0.5)
       expect(geometry.watch.right).toBeLessThanOrEqual(geometry.actionsRow.right + 0.5)
       expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
     })

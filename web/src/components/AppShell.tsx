@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } f
 import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Sparkle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
@@ -137,31 +137,23 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </header>
         ) : isHomeTab ? (
-          // A1 lockup (#1161): transparent BrandLogo inside a porcelain tile
-          // with a gold ring, cream Fraunces wordmark and gold sparkle. No
-          // divider under the top bar (owner review). Brand lockup only (#997):
-          // Profil and Favorit stay in the bottom bar.
+          // A1 lockup (#1161): bare transparent BrandLogo on the espresso
+          // canvas (no tile or ring, so the mark blends with the page) next
+          // to a cream Fraunces wordmark, with no trailing icon — owner review
+          // 2026-12-27, replacing the mockup's porcelain tile and sparkle.
+          // No divider under the top bar (owner review). Brand lockup only
+          // (#997): Profil and Favorit stay in the bottom bar.
           <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
               className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
             >
-              <span
-                aria-hidden="true"
-                className="a1-brand-tile grid h-10 w-10 shrink-0 place-items-center rounded-[13px]"
-              >
-                <BrandLogo size={32} />
-              </span>
+              <BrandLogo size={40} />
               <span className="min-w-0">
                 <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
                   {t('common.appName')}
                 </span>
               </span>
-              <Sparkle
-                className="h-[15px] w-[15px] shrink-0 text-gold"
-                fill="currentColor"
-                aria-hidden="true"
-              />
             </Link>
           </header>
         ) : null}
@@ -198,10 +190,11 @@ export function AppShell({ children }: AppShellProps) {
         <nav
           aria-label={t('nav.mobileNavLabel')}
           // A1 shared bottom bar (#1161): dark espresso glass, gold hairline
-          // top rule, berry active cell with a white dot. Chrome is capped at
-          // the 520px app column and centred on wide screens (#1044). The 1px
-          // top border still joins the 64px cells into the 65px --tabbar-h the
-          // sticky add bar docks against.
+          // top rule, brand-gold active cell with an espresso dot (owner
+          // review 2026-12-27). Chrome is capped at the 520px app column and
+          // centred on wide screens (#1044). The 1px top border still joins
+          // the 64px cells into the 65px --tabbar-h the sticky add bar docks
+          // against.
           className="a1-tabbar fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] backdrop-blur-[14px]"
         >
           <div className="grid grid-cols-5 px-1.5 pb-[env(safe-area-inset-bottom)]">
@@ -219,7 +212,7 @@ export function AppShell({ children }: AppShellProps) {
                     // bar (#997). Each link fills its grid cell, so the tap
                     // target stays above 44x44 even at 320px.
                     'a1-tab flex min-h-[64px] flex-col items-center justify-center gap-[2px] rounded-[14px] px-0.5 py-1.5 transition-colors',
-                    active ? 'a1-tab-active text-white' : 'text-a1-muted hover:text-a1-cream'
+                    active ? 'a1-tab-active text-a1-espresso' : 'text-a1-muted hover:text-a1-cream'
                   )}
                 >
                   <span className="relative inline-flex">
@@ -237,8 +230,8 @@ export function AppShell({ children }: AppShellProps) {
                     ) : null}
                   </span>
                   {/* 12px floor label; active doubles the weight and adds the
-                      white dot (a1-tab-active::after) so the state never relies
-                      on colour alone. */}
+                      espresso dot (a1-tab-active::after) so the state never
+                      relies on colour alone. */}
                   <span
                     className={cn(
                       'max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[15px]',
