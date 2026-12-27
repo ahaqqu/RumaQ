@@ -190,6 +190,7 @@ SMOKE=$(gh run list -R "$REPO" --workflow smoke.yml --event schedule --limit 1 -
 - **Freshness proxy**: the 6-hourly Production Smoke workflow runs `scripts/github/check-price-freshness.sh` with the ingest secret. Its `Check price-data freshness` step result is the pipeline freshness signal; a skipped step (secret unset) is `not checked`, never green.
 - **Store failures, rejected/OCR items, run report**: `not checked — admin-gated` (published run reports are behind `GET /api/admin/price-runs`, cookie auth; #656/Y is still the credential decision). Do not run `scripts/vps-state.sh` (needs a sudo TTY) or read box env files.
 - **Review-queue pending by reason**: `test -f scripts/review-queue-report.sh` and the credential already exported → run that read-only script; otherwise write `not checked — script absent / admin credential Y pending`. Never derive counts by guessing.
+- **Non-promo OCR flags**: check open `GET /api/admin/non-promo-flags?status=open` (cookie auth) or pipeline `v2-scheduled.status` (`non_promo_detected=<n>`); if the admin credential is absent, write `not checked — admin-gated`. Stay read-only — never create or resolve flags, and never read session cookies, tokens, or env files.
 - **#116 sized-key/anchor**: `gh issue view 116 -R "$PIPE" --json state,title,closedAt,url`; cross-check the inbox V. If the issue is closed while V remains open, report V as a stale-inbox candidate (verify, do not run `repair-catalog.sh`).
 
 ### 6. Owner inbox — `docs/MANUAL_ACTIONS.md`
