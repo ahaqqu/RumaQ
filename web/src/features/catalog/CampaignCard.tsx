@@ -39,9 +39,10 @@ const PAGE_COUNT_CLASS =
  * badge and optional status pill sit in a compact top row above the title in
  * the right text column, followed by the title, validity window and
  * left-aligned metric chips (verified offer count, page count, expiry). No
- * redundant detail CTA/footer; the cover tile stretches to the full content
- * height with its padding/frame (owner refinement 2026-12-27). The A1 tone
- * frames the cover in espresso + gold over the porcelain card (#1161).
+ * redundant detail CTA/footer; the cover tile is a fixed 3:4 portrait frame
+ * (~80×107px, matching the first brochure card) top-aligned with its
+ * padding/frame (owner refinement 2026-12-27). The A1 tone frames the cover in
+ * espresso + gold over the porcelain card (#1161).
  */
 export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
   const { i18n, t } = useTranslation()
@@ -91,10 +92,10 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
       params={{ campaignId: campaign.campaignId }}
       className={cn('group flex flex-col rounded-2xl p-4', CARD_CLASS)}
     >
-      <div className="flex items-stretch gap-4">
+      <div className="flex items-start gap-4">
         <div
           className={cn(
-            'flex w-20 shrink-0 self-stretch items-center justify-center overflow-hidden rounded-xl',
+            'flex aspect-[3/4] w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl',
             COVER_CLASS
           )}
         >

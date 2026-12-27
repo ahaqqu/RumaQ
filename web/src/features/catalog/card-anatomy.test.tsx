@@ -269,23 +269,26 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const storeBadge = within(card).getByText('Superindo').parentElement as HTMLElement
     const topRow = storeBadge.parentElement as HTMLElement
 
-    // Espresso-framed cover tile stretches to the full content height with its
-    // padding and gold frame, while the inset cover image fills the frame
+    // Espresso-framed cover tile keeps a fixed 3:4 portrait frame (matching the
+    // first brochure card) top-aligned with the text column, with its padding
+    // and gold frame intact while the inset cover image fills the frame
     // (owner refinement 2026-12-27).
-    const coverRow = title.closest('div.flex.items-stretch.gap-4') as HTMLElement
+    const coverRow = title.closest('div.flex.items-start.gap-4') as HTMLElement
     expect(coverRow).not.toBeNull()
-    expect(coverRow).toHaveClass('flex', 'items-stretch', 'gap-4')
+    expect(coverRow).toHaveClass('flex', 'items-start', 'gap-4')
+    expect(coverRow).not.toHaveClass('items-stretch')
     const cover = coverRow.firstElementChild as HTMLElement
     expect(cover).toHaveClass(
+      'aspect-[3/4]',
       'w-20',
       'shrink-0',
-      'self-stretch',
       'border-2',
       'border-a1-gold-line-strong',
       'bg-a1-espresso',
       'p-1',
       'shadow-[var(--a1-shadow-add)]'
     )
+    expect(cover).not.toHaveClass('self-stretch')
     expect(cover).not.toHaveClass('h-24')
     expect(cover.querySelector('img')).toHaveClass(
       'h-full',
@@ -397,7 +400,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(endedTopRow.children).toHaveLength(2)
   })
 
-  it('renders /campaigns in a single column with one active brochure and 2-up only when two are active', async () => {
+  it('renders /campaigns in a single full-width column at every width, even with two active brochures', async () => {
     const single = await renderCatalogRoute('/campaigns?fixture=one')
     const singleHeading = await screen.findByRole('heading', { name: 'Aktif sekarang' })
     const singleSection = singleHeading.closest('section') as HTMLElement
@@ -452,11 +455,15 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     ).toBeTruthy()
     single.unmount()
 
+    // Two active brochures stay stacked in the same single full-width column
+    // as Home's Brosur Aktif list — no desktop 2-up (owner refinement 2026-12-27).
     await renderCatalogRoute('/campaigns?fixture=two-region')
     const heading = await screen.findByRole('heading', { name: 'Aktif sekarang' })
     const section = heading.closest('section') as HTMLElement
     const grid = section.querySelector('div.grid') as HTMLElement
-    expect(grid).toHaveClass('grid-cols-1', 'md:grid-cols-2')
+    expect(grid).toHaveClass('grid-cols-1', 'gap-3')
+    expect(grid).not.toHaveClass('md:grid-cols-2')
+    expect(grid).not.toHaveClass('grid-cols-2')
     expect(section.querySelectorAll('a[href^="/campaigns/"]')).toHaveLength(2)
   })
 })
