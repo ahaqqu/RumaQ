@@ -8,4 +8,9 @@ export {
   listPinnedAssets,
   verifyEvidenceAssetIntegrity,
 } from './repository'
-export type { EvidenceAsset, EvidenceAssetIntegrityReport, EvidenceSql } from './repository'
+export type {
+  EvidenceAsset,
+  EvidenceAssetIntegrityReport,
+  EvidenceSql,
+  EvidenceSqlOrTx,
+} from './repository'

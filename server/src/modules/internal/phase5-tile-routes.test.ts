@@ -23,6 +23,7 @@ import {
   insertCampaignPage,
   insertSourceTile,
   registerCampaign,
+  updateSourceTileReview,
 } from '../../core/campaigns'
 import { registerVerifiedAsset, verifyEvidenceAssetIntegrity } from '../../core/evidence'
 import {
@@ -36,6 +37,7 @@ import {
 } from '../../core/offers'
 import { commitPublicationBatch } from '../../core/publication'
 import { insertProduct } from '../../core/products'
+import { insertReviewDecision, openReviewTask } from '../../core/review'
 import { newId } from '../../domain'
 import { buildInternalApp } from '../../entrypoints/web-api/app'
 import { withTenant } from '../../platform/db'
@@ -165,16 +167,20 @@ async function createTileLineage(
     pageAttribution?: string | null
     pageAssetVisibility?: 'public' | 'private'
     complete?: boolean
+    pageNo?: number
+    tileNo?: number
   } = {}
 ): Promise<TileLineageFixture> {
   const db = pgDb()
+  const pageNo = opts.pageNo ?? 1
+  const tileNo = opts.tileNo ?? 1
   const source = await makeSource(db, { publicVisibility: 'public' })
   const { revisionId } = await registerCampaign(db.app, {
     storeSourceId: source.storeSourceId,
     sourceCampaignRef: `tile-lineage-${testTag()}`,
-    revisionManifest: { source: 'test', pages: 1, tiles: 1 },
-    discoveredPages: 1,
-    discoveredTiles: 1,
+    revisionManifest: { source: 'test', pages: pageNo, tiles: tileNo },
+    discoveredPages: pageNo,
+    discoveredTiles: tileNo,
   })
   let pageId: string
   if (opts.pageAssetVisibility === 'private') {
@@ -188,13 +194,13 @@ async function createTileLineage(
     await insertCampaignPage(db.app, {
       id: pageId,
       revisionId,
-      pageNo: 1,
+      pageNo,
       evidenceSha256: asset.sha256Hex,
     })
   } else {
     const captured = await capturePage(db.app, storage, {
       revisionId,
-      pageNo: 1,
+      pageNo,
       bytes: uniqueBytes(),
       mimeType: 'image/webp',
       sourceUrl: opts.pageSourceUrl ?? `https://example.test/tile-page-${testTag()}`,
@@ -207,7 +213,7 @@ async function createTileLineage(
     id: tileId,
     revisionId,
     pageId,
-    tileNo: 1,
+    tileNo,
     disposition: 'accepted',
     evidenceBbox: opts.tileBbox === undefined ? [0.1, 0.2, 0.8, 0.9] : opts.tileBbox,
   })
@@ -218,7 +224,7 @@ async function createTileLineage(
       actor: syntheticActor(),
     })
   }
-  return { revisionId, pageId, tileId, pageNo: 1, tileNo: 1 }
+  return { revisionId, pageId, tileId, pageNo, tileNo }
 }
 
 describePg('Phase 5 durable evidence tile routes (#1020)', () => {
@@ -569,6 +575,128 @@ describePg('Phase 5 durable evidence tile routes (#1020)', () => {
     expect(fakeS3.store.has(`${R2_PUBLIC_BUCKET}/public/${failingSha}`)).toBe(false)
   })
 
+  test('PUT tile echoes distinct pageNo/tileNo and resolves them independently', async () => {
+    const db = pgDb()
+    const app = appWithStorage(true)
+    const lineage = await createTileLineage({ pageNo: 2, tileNo: 3 })
+    const img = makeUniqueJpeg(320, 400)
+    const sha = sha256Hex(img)
+    const res = await dispatch(app, TILE_PATH(lineage.revisionId, '2', '3'), {
+      method: 'PUT',
+      headers: { 'x-evidence-sha256': sha },
+      body: img,
+    })
+    expect(res.status).toBe(201)
+    const body = (await res.json()) as Record<string, unknown>
+    expect(body).toMatchObject({
+      sourceTileId: lineage.tileId,
+      revisionId: lineage.revisionId,
+      pageNo: 2,
+      tileNo: 3,
+      sha256Hex: sha,
+      outcome: 'stored',
+    })
+    expect(v.safeParse(putEvidenceTileResponseSchema, body).success).toBe(true)
+    const [row] = await db.readonly`
+      select tile_no, encode(tile_sha256, 'hex') as sha
+      from app.source_tiles where id = ${lineage.tileId}::uuid`
+    expect(row).toEqual({ tile_no: 3, sha })
+
+    const swappedImg = makeUniqueJpeg(320, 400)
+    const swapped = await dispatch(app, TILE_PATH(lineage.revisionId, '3', '2'), {
+      method: 'PUT',
+      headers: { 'x-evidence-sha256': sha256Hex(swappedImg) },
+      body: swappedImg,
+    })
+    expect(swapped.status).toBe(404)
+  })
+
+  test('PUT tile row lock serializes a concurrent bbox update before the bind commits', async () => {
+    const db = pgDb()
+    const lineage = await createTileLineage()
+    const img = makeUniqueJpeg(320, 400)
+    const sha = sha256Hex(img)
+    let notifyPutEntered!: () => void
+    const putEntered = new Promise<void>((resolve) => {
+      notifyPutEntered = resolve
+    })
+    let releasePut!: () => void
+    const putReleased = new Promise<void>((resolve) => {
+      releasePut = resolve
+    })
+    let gated = false
+    const gatedStorage: StoragePort = {
+      putIfAbsent: async (input) => {
+        if (!gated) {
+          gated = true
+          notifyPutEntered()
+          await putReleased
+        }
+        return storage.putIfAbsent(input)
+      },
+      getVerified: (input) => storage.getVerified(input),
+      exists: (input) => storage.exists(input),
+      verifyAsset: (input) => storage.verifyAsset(input),
+    }
+    const gatedApp = buildInternalApp({
+      log: noopLogger,
+      deps: { sql: db.app, tokenHash: TOKEN_HASH, storage: gatedStorage },
+    })
+    const putPromise = dispatch(gatedApp, TILE_PATH(lineage.revisionId), {
+      method: 'PUT',
+      headers: { 'x-evidence-sha256': sha },
+      body: img,
+    })
+    await putEntered
+
+    const actor = syntheticActor()
+    const { taskId } = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: lineage.tileId,
+    })
+    const decisionId = newId()
+    await insertReviewDecision(db.app, {
+      id: decisionId,
+      taskId,
+      decision: 'accept_tile',
+      actorUserId: actor.userId,
+      expectedVersion: 1,
+    })
+    let updateDone = false
+    const updatePromise = db.app
+      .begin(async (tx) =>
+        withTenant(tx, actor, (tx2) =>
+          updateSourceTileReview(tx2, {
+            tileId: lineage.tileId,
+            disposition: 'accepted',
+            reasonCode: null,
+            decisionId,
+            decidedBy: actor.userId,
+            evidenceBbox: [0.25, 0.25, 0.75, 0.75],
+          })
+        )
+      )
+      .then(() => {
+        updateDone = true
+      })
+
+    // The row lock holds the admin bbox update while putIfAbsent is in flight.
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(updateDone).toBe(false)
+    releasePut()
+    const putRes = await putPromise
+    expect(putRes.status).toBe(201)
+    await updatePromise
+
+    const [row] = await db.readonly`
+      select encode(tile_sha256, 'hex') as sha, evidence_bbox
+      from app.source_tiles where id = ${lineage.tileId}::uuid`
+    const finalRow = row as { sha: string | null; evidence_bbox: Array<number | string> }
+    expect(finalRow.sha).toBeNull()
+    expect(finalRow.evidence_bbox.map(Number)).toEqual([0.25, 0.25, 0.75, 0.75])
+  })
+
   test('PUT tile refuses a public page asset with a blank source_url (409, no asset written)', async () => {
     const db = pgDb()
     const app = appWithStorage(true)
@@ -750,6 +878,15 @@ describePg('Phase 5 durable evidence tile routes (#1020)', () => {
       targets: [],
     })
 
+    // Excluded: matching page evidence asset is private (not exposed publicly).
+    const privatePageEvidence = await createPublishedBackfillScenario(db, {
+      pageVisibility: 'private',
+    })
+    expect(await queryRevision(privatePageEvidence.revisionId)).toEqual({
+      totalRemaining: 0,
+      targets: [],
+    })
+
     // Cursor paging over a revision with three eligible tiles.
     const multi = await createMultiTargetRevision(db, 3)
     for (const tileId of multi.tileIds) expectedEligibleTileIds.add(tileId)
@@ -758,7 +895,9 @@ describePg('Phase 5 durable evidence tile routes (#1020)', () => {
     expect(allThree.totalRemaining).toBe(3)
     expect(allThree.targets.map((target) => target.sourceTileId)).toEqual(sortedTileIds)
     for (const target of allThree.targets) {
-      expect(target.tileNo).toBe(multi.pageNosByTileId.get(target.sourceTileId) ?? 0)
+      expect(target.pageNo).toBe(multi.pageNosByTileId.get(target.sourceTileId) ?? 0)
+      expect(target.tileNo).toBe(multi.tileNosByTileId.get(target.sourceTileId) ?? 0)
+      expect(target.pageNo).not.toBe(target.tileNo)
     }
 
     const pageOne = await dispatch(app, `${BACKFILL_PATH}?revisionId=${multi.revisionId}&limit=1`)
@@ -880,6 +1019,7 @@ interface BackfillScenarioOptions {
   hiddenSource?: boolean
   tileBound?: boolean
   offerEvidence?: 'page' | 'other'
+  pageVisibility?: 'public' | 'private'
   productImage?: {
     kind: 'exact_packshot' | 'illustrative_placeholder'
     visibility: 'public' | 'private'
@@ -974,14 +1114,32 @@ async function createPublishedBackfillScenario(
     discoveredPages: 1,
     discoveredTiles: 1,
   })
-  const page = await capturePage(db.app, storage, {
-    revisionId,
-    pageNo: 1,
-    bytes: uniqueBytes(),
-    mimeType: 'image/webp',
-    sourceUrl: `https://example.test/backfill-page-${testTag()}`,
-    attribution: 'fixture',
-  })
+  let page: { pageId: string; sha256Hex: string }
+  if (opts.pageVisibility === 'private') {
+    const pageAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: uniqueBytes(),
+      mimeType: 'image/webp',
+      kind: 'campaign_page',
+      visibility: 'private',
+    })
+    const pageId = newId()
+    await insertCampaignPage(db.app, {
+      id: pageId,
+      revisionId,
+      pageNo: 1,
+      evidenceSha256: pageAsset.sha256Hex,
+    })
+    page = { pageId, sha256Hex: pageAsset.sha256Hex }
+  } else {
+    page = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: uniqueBytes(),
+      mimeType: 'image/webp',
+      sourceUrl: `https://example.test/backfill-page-${testTag()}`,
+      attribution: 'fixture',
+    })
+  }
   const tileId = newId()
   await insertSourceTile(db.app, {
     id: tileId,
@@ -1111,6 +1269,7 @@ async function createMultiTargetRevision(
   revisionId: string
   tileIds: string[]
   pageNosByTileId: Map<string, number>
+  tileNosByTileId: Map<string, number>
 }> {
   const source = await makeSource(db, { publicVisibility: 'public' })
   const { revisionId } = await registerCampaign(db.app, {
@@ -1121,6 +1280,7 @@ async function createMultiTargetRevision(
     discoveredTiles: count,
   })
   const pageNosByTileId = new Map<string, number>()
+  const tileNosByTileId = new Map<string, number>()
   const tileIds: string[] = []
   const pageShas = new Map<string, string>()
   for (let pageNo = 1; pageNo <= count; pageNo++) {
@@ -1133,15 +1293,17 @@ async function createMultiTargetRevision(
       attribution: 'fixture',
     })
     const tileId = newId()
+    const tileNo = pageNo + count
     await insertSourceTile(db.app, {
       id: tileId,
       revisionId,
       pageId: page.pageId,
-      tileNo: pageNo,
+      tileNo,
       disposition: 'accepted',
       evidenceBbox: [0.1, 0.2, 0.8, 0.9],
     })
     pageNosByTileId.set(tileId, pageNo)
+    tileNosByTileId.set(tileId, tileNo)
     pageShas.set(tileId, page.sha256Hex)
     tileIds.push(tileId)
   }
@@ -1163,5 +1325,5 @@ async function createMultiTargetRevision(
     })
     await publishOffer(db, offer.offerId, offer.offerVersionId)
   }
-  return { revisionId, tileIds, pageNosByTileId }
+  return { revisionId, tileIds, pageNosByTileId, tileNosByTileId }
 }

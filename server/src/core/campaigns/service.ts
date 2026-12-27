@@ -721,12 +721,15 @@ export async function listStoreSourceRevisions(
   return listSourceRevisionSummaries(sql, storeSourceId)
 }
 
-// Durable evidence tile storage (#1020): resolve the tile's lineage, verify-
-// then-record the public tile asset copying the page's source_url/attribution,
-// then bind source_tiles.tile_sha256 (the trigger pins the asset). A replay of
-// the already-bound sha still ensures the stored object and returns 200; a
-// new or changed crop binds and returns 201. The historical pin of a replaced
-// crop stays, and an orphan public asset on a crash is harmless.
+// Durable evidence tile storage (#1020): lock the tile and resolve its lineage
+// inside one transaction, verify-then-record the public tile asset copying the
+// page's source_url/attribution, then bind source_tiles.tile_sha256 (the
+// trigger pins the asset) before committing. The row lock serializes the bind
+// with concurrent admin bbox edits/clears, so a crop validated against bbox B1
+// cannot be bound after B1 changed. A replay of the already-bound sha still
+// ensures the stored object and returns 200; a new or changed crop binds and
+// returns 201. The historical pin of a replaced crop stays, and an orphan
+// public asset on a crash is harmless.
 export async function storeSourceTileEvidence(
   sql: CampaignsSql,
   storage: StoragePort,
@@ -752,54 +755,60 @@ export async function storeSourceTileEvidence(
   height: number
   outcome: 'stored' | 'replayed'
 }> {
-  const page = await findCampaignPage(sql, { revisionId: input.revisionId, pageNo: input.pageNo })
-  if (page === null) {
-    throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
-  }
-  const tile = await findSourceTileByPageAndTileNo(sql, { pageId: page.id, tileNo: input.tileNo })
-  if (tile === null) {
-    throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
-  }
-  if (tile.evidenceBbox === null) {
-    throw new SourceTileEvidenceBboxMissingError(tile.id)
-  }
-  const pageAsset = await findAsset(sql, page.evidenceSha256Hex)
-  const pageSourceUrl = pageAsset?.sourceUrl?.trim() ?? ''
-  if (pageAsset === null || pageAsset.visibility !== 'public' || pageSourceUrl === '') {
-    throw new SourceTilePageEvidenceUnavailableError(page.id)
-  }
-  const asset = await registerVerifiedAsset(sql, storage, {
-    bytes: input.bytes,
-    mimeType: input.mimeType,
-    kind: 'evidence_tile',
-    visibility: 'public',
-    sourceUrl: pageSourceUrl,
-    attribution: pageAsset.attribution,
-  })
-  if (asset.sha256Hex !== input.sha256Hex) {
-    throw new EvidenceTileHashMismatchError(input.sha256Hex, asset.sha256Hex)
-  }
-  const outcome: 'stored' | 'replayed' =
-    tile.tileSha256Hex === input.sha256Hex ? 'replayed' : 'stored'
-  if (outcome === 'stored') {
-    const bound = await bindSourceTileTileSha(sql, {
-      tileId: tile.id,
-      sha256Hex: asset.sha256Hex,
-    })
-    if (!bound) {
+  return await sql.begin(async (tx) => {
+    const page = await findCampaignPage(tx, { revisionId: input.revisionId, pageNo: input.pageNo })
+    if (page === null) {
       throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
     }
-  }
-  return {
-    sourceTileId: tile.id,
-    revisionId: tile.campaignRevisionId,
-    pageNo: page.pageNo,
-    tileNo: tile.tileNo,
-    sha256Hex: asset.sha256Hex,
-    mimeType: asset.mimeType,
-    sizeBytes: asset.sizeBytes,
-    width: input.width,
-    height: input.height,
-    outcome,
-  }
+    const tile = await findSourceTileByPageAndTileNo(tx, {
+      pageId: page.id,
+      tileNo: input.tileNo,
+      forUpdate: true,
+    })
+    if (tile === null) {
+      throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
+    }
+    if (tile.evidenceBbox === null) {
+      throw new SourceTileEvidenceBboxMissingError(tile.id)
+    }
+    const pageAsset = await findAsset(tx, page.evidenceSha256Hex)
+    const pageSourceUrl = pageAsset?.sourceUrl?.trim() ?? ''
+    if (pageAsset === null || pageAsset.visibility !== 'public' || pageSourceUrl === '') {
+      throw new SourceTilePageEvidenceUnavailableError(page.id)
+    }
+    const asset = await registerVerifiedAsset(tx, storage, {
+      bytes: input.bytes,
+      mimeType: input.mimeType,
+      kind: 'evidence_tile',
+      visibility: 'public',
+      sourceUrl: pageSourceUrl,
+      attribution: pageAsset.attribution,
+    })
+    if (asset.sha256Hex !== input.sha256Hex) {
+      throw new EvidenceTileHashMismatchError(input.sha256Hex, asset.sha256Hex)
+    }
+    const outcome: 'stored' | 'replayed' =
+      tile.tileSha256Hex === input.sha256Hex ? 'replayed' : 'stored'
+    if (outcome === 'stored') {
+      const bound = await bindSourceTileTileSha(tx, {
+        tileId: tile.id,
+        sha256Hex: asset.sha256Hex,
+      })
+      if (!bound) {
+        throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
+      }
+    }
+    return {
+      sourceTileId: tile.id,
+      revisionId: tile.campaignRevisionId,
+      pageNo: page.pageNo,
+      tileNo: tile.tileNo,
+      sha256Hex: asset.sha256Hex,
+      mimeType: asset.mimeType,
+      sizeBytes: asset.sizeBytes,
+      width: input.width,
+      height: input.height,
+      outcome,
+    }
+  })
 }

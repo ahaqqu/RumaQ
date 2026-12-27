@@ -10,7 +10,12 @@ import {
 import { makeSource, syntheticEvidenceBytes } from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity, grantPlatformRole } from '../../core/accounts'
 import { autoPublishRevision, decideExtractionTask, decideIdentityTask } from '../../core/admin'
-import { capturePage, insertSourceTile, registerCampaign } from '../../core/campaigns'
+import {
+  bindSourceTileTileSha,
+  capturePage,
+  insertSourceTile,
+  registerCampaign,
+} from '../../core/campaigns'
 import {
   executeSafeSplitForTileTx,
   recordCanonicalizationsIdempotent,
@@ -18,6 +23,7 @@ import {
 import { withTenant } from '../../platform/db'
 import { recordCategorySuggestion } from '../../core/categorization'
 import { ingestPageExtraction } from '../../core/extractions'
+import { registerVerifiedAsset } from '../../core/evidence'
 import { ingestProductImageCandidate } from '../../core/product-images'
 import { findProductById, insertProduct } from '../../core/products'
 import { listCurrentOffers } from '../../core/publication'
@@ -5101,5 +5107,108 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       'source.run_mode_changed',
       'source.run_mode_changed',
     ])
+  })
+
+  test('accept_tile invalidates a bound tile on bbox clear/edit and preserves it on disposition-only accept', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-tile-bbox-${newId()}`, { admin: true })
+    const source = await makeSource(db, { runMode: 'manual_only', publicVisibility: 'public' })
+    const pageSourceUrl = `https://official.example.test/tile-bbox-${newId()}.webp`
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `admin-tile-bbox-${newId()}`,
+      revisionManifest: { source: 'admin-tile-bbox', pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 3,
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9100),
+      mimeType: 'image/webp',
+      sourceUrl: pageSourceUrl,
+      attribution: 'Official Promo',
+    })
+    const tileIds = [newId(), newId(), newId()]
+    const bboxes = [
+      [0.1, 0.1, 0.4, 0.4],
+      [0.5, 0.1, 0.9, 0.4],
+      [0.1, 0.5, 0.4, 0.9],
+    ]
+    for (let index = 0; index < tileIds.length; index++) {
+      await insertSourceTile(db.app, {
+        id: tileIds[index]!,
+        revisionId: campaign.revisionId,
+        pageId: page.pageId,
+        tileNo: index + 1,
+        disposition: 'accepted',
+        evidenceBbox: bboxes[index]!,
+      })
+    }
+    const tasks = await Promise.all(
+      tileIds.map((tileId) =>
+        openReviewTask(db.app, {
+          queue: 'extraction',
+          subjectType: 'source_tile',
+          subjectId: tileId,
+          createdBy: admin.userId,
+        })
+      )
+    )
+    async function bindTile(tileId: string, seed: number): Promise<string> {
+      const asset = await registerVerifiedAsset(db.app, storage, {
+        bytes: syntheticEvidenceBytes(seed),
+        mimeType: 'image/webp',
+        kind: 'evidence_tile',
+        visibility: 'public',
+        sourceUrl: pageSourceUrl,
+        attribution: 'Official Promo',
+      })
+      expect(await bindSourceTileTileSha(db.app, { tileId, sha256Hex: asset.sha256Hex })).toBe(true)
+      return asset.sha256Hex
+    }
+    async function decide(tileIndex: number, edits?: Record<string, unknown>) {
+      const res = await app.request(
+        `${ORIGIN}/api/admin/review/tasks/${tasks[tileIndex]!.taskId}/extraction-decision`,
+        {
+          method: 'POST',
+          headers: adminHeaders(admin.token, true),
+          body: JSON.stringify({
+            decision: 'accept_tile',
+            expectedVersion: 1,
+            ...(edits === undefined ? {} : { edits }),
+          }),
+        }
+      )
+      expect(res.status).toBe(200)
+    }
+    async function readTile(tileId: string) {
+      const [row] = await db.readonly`
+        select encode(tile_sha256, 'hex') as sha, evidence_bbox
+        from app.source_tiles where id = ${tileId}::uuid`
+      const raw = row as { sha: string | null; evidence_bbox: Array<number | string> | null }
+      return {
+        sha: raw.sha,
+        evidenceBbox: raw.evidence_bbox === null ? null : raw.evidence_bbox.map(Number),
+      }
+    }
+
+    // 1. clearEvidenceBbox clears bbox and the now-stale bound tile.
+    await bindTile(tileIds[0]!, 9101)
+    await decide(0, { clearEvidenceBbox: true })
+    expect(await readTile(tileIds[0]!)).toEqual({ sha: null, evidenceBbox: null })
+
+    // 2. evidenceBbox: null (schema-allowed clear form) clears both.
+    await bindTile(tileIds[1]!, 9102)
+    await decide(1, { evidenceBbox: null })
+    expect(await readTile(tileIds[1]!)).toEqual({ sha: null, evidenceBbox: null })
+
+    // 3. Disposition-only accept leaves bbox and bound tile untouched.
+    const sha3 = await bindTile(tileIds[2]!, 9103)
+    await decide(2)
+    expect(await readTile(tileIds[2]!)).toEqual({
+      sha: sha3,
+      evidenceBbox: [0.1, 0.5, 0.4, 0.9],
+    })
   })
 })

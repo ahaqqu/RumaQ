@@ -1,5 +1,5 @@
 import type { EvidenceVisibility, StoragePort } from '../../platform/storage/port'
-import type { EvidenceSql } from './repository'
+import type { EvidenceSqlOrTx } from './repository'
 import { findAsset, insertAsset, insertPin } from './repository'
 import type { EvidenceAsset } from './repository'
 
@@ -10,7 +10,7 @@ import type { EvidenceAsset } from './repository'
 // re-written at the same address). A declared hash is never trusted — the
 // adapter computes the address from the bytes and refuses any mismatch.
 export async function registerVerifiedAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   storage: StoragePort,
   input: {
     bytes: Uint8Array
@@ -64,7 +64,7 @@ export async function registerVerifiedAsset(
 // EvidenceCorruptionError for bytes that do not match their address — it
 // never returns mismatched bytes.
 export async function getVerifiedAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   storage: StoragePort,
   { visibility, sha256Hex }: { visibility: EvidenceVisibility; sha256Hex: string }
 ): Promise<{ asset: EvidenceAsset; bytes: Uint8Array } | null> {
@@ -83,7 +83,7 @@ export async function getVerifiedAsset(
 // calls it is the R7 worker slice): the row exists and the object still
 // matches its address. Propagates EvidenceCorruptionError.
 export async function verifyRegisteredAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   storage: StoragePort,
   sha256Hex: string
 ): Promise<boolean> {
@@ -97,7 +97,7 @@ export async function verifyRegisteredAsset(
 // The only pin writer in Phase 2 (tests, then R7/R8 in production). The
 // composite PK deduplicates a repeat pin.
 export async function pinAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   { sha256Hex, ownerType, ownerId }: { sha256Hex: string; ownerType: string; ownerId: string }
 ): Promise<void> {
   await insertPin(sql, { sha256Hex, ownerType, ownerId })

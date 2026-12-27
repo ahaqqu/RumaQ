@@ -1432,7 +1432,7 @@ export async function decideExtractionTask(
             decisionId,
             decidedBy: input.actor.userId,
             clearEvidenceBbox: edits?.clearEvidenceBbox,
-            evidenceBbox: edits?.evidenceBbox ?? undefined,
+            evidenceBbox: edits?.evidenceBbox,
           })
 
           let activeOfferVersionId = pendingOffer?.id ?? null

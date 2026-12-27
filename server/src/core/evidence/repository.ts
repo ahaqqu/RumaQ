@@ -1,11 +1,13 @@
-import type { Sql } from 'postgres'
+import type { Sql, TransactionSql } from 'postgres'
 import type { RetentionCandidate, RetentionOptions } from '../../platform/storage/port'
 
 // The evidence tables' only SQL home (architecture rule R3). Evidence
 // carries no tenant key, so no withTenant anywhere. `EvidenceSql` is a
 // re-exported `Sql` type so the service and entrypoints need no `postgres`
-// import (only SQL homes may name it).
+// import (only SQL homes may name it); `EvidenceSqlOrTx` lets asset
+// registration and lookup join a caller's transaction (e.g. the tile bind).
 export type EvidenceSql = Sql
+export type EvidenceSqlOrTx = Sql | TransactionSql
 
 export interface EvidenceAsset {
   sha256Hex: string
@@ -24,7 +26,7 @@ export interface EvidenceAsset {
 // read-back matched), so the same-content register is idempotent — null
 // means the row already exists and the caller reads it back.
 export async function insertAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   asset: EvidenceAsset
 ): Promise<EvidenceAsset | null> {
   const rows = await sql`
@@ -47,7 +49,7 @@ export async function insertAsset(
 }
 
 export async function findAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   sha256Hex: string
 ): Promise<EvidenceAsset | null> {
   const rows = await sql`
@@ -58,7 +60,7 @@ export async function findAsset(
 }
 
 export async function insertPin(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   { sha256Hex, ownerType, ownerId }: { sha256Hex: string; ownerType: string; ownerId: string }
 ): Promise<void> {
   await sql`
