@@ -160,7 +160,6 @@
     "evidenceBadge": "From brochure",
     "watchKeywordTag": "Watch: {{keyword}}",
     "lastCheckedShort": "Last checked {{checkedAt}}",
-    "heroShoppingCta": "Shopping ({{count}})",
     "heroWatchlistCta": "Favorites ({{count}})"
   },
   "promos": {
@@ -877,6 +876,7 @@
   },
   "household": {
     "title": "Household Modules (Optional)",
+    "cardTitle": "Modules",
     "subtitle": "Enable only the extra tools your household needs. Every module starts off and disabling never deletes your data.",
     "loading": "Loading household modules…",
     "empty": "No optional household modules are active yet.",
@@ -923,7 +923,7 @@
     "title": "Pantry",
     "subtitle": "Track household stock, WIB expiration dates, and send low items straight to your shopping list.",
     "settingsLink": "Module settings",
-    "shortcutHome": "Household · Pantry",
+    "shortcutHome": "Pantry",
     "shortcutShopping": "Pantry",
     "addCta": "Add Item",
     "loading": "Loading pantry…",

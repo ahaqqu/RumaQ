@@ -114,7 +114,6 @@
   --a1-shadow-nav: 0 -10px 26px rgba(0, 0, 0, 0.45);
   --a1-shadow-gold-pill: 0 2px 7px rgba(33, 28, 25, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   --a1-shadow-search: 0 10px 22px rgba(0, 0, 0, 0.38);
-  --a1-shadow-search-focus: 0 0 0 3px rgba(245, 166, 23, 0.22), 0 10px 22px rgba(0, 0, 0, 0.38);
   --a1-shadow-button: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.3);
   --a1-shadow-medallion:
     0 0 0 2px rgba(245, 166, 23, 0.8), 0 0 0 6px rgba(194, 14, 86, 0.42),

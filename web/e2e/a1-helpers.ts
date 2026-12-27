@@ -197,9 +197,12 @@ export async function readHeroActionsGeometry(page: Page) {
     const proof = paragraphs[paragraphs.length - 1] ?? null
     const dateButton = actionsRow?.querySelector('button') ?? null
     const chip = dateButton?.parentElement ?? null
+    // No Belanja pill in the hero (owner review 2026-12-27): the bottom tab
+    // carries the count, so Favorit (and Stok, when the pantry module is on)
+    // are the only pills.
     const shopping = actionsRow?.querySelector('a[href="/shopping"]') ?? null
     const watch = actionsRow?.querySelector('a[href="/watchlist"]') ?? null
-    const group = shopping?.parentElement ?? null
+    const group = watch?.parentElement ?? null
     if (
       !hero ||
       !flowRoot ||
@@ -208,7 +211,6 @@ export async function readHeroActionsGeometry(page: Page) {
       !proof ||
       !dateButton ||
       !chip ||
-      !shopping ||
       !watch ||
       !group
     ) {
@@ -224,13 +226,10 @@ export async function readHeroActionsGeometry(page: Page) {
       proof: toRect(proof.getBoundingClientRect()),
       chip: toRect(chip.getBoundingClientRect()),
       group: toRect(group.getBoundingClientRect()),
-      shopping: toRect(shopping.getBoundingClientRect()),
       watch: toRect(watch.getBoundingClientRect()),
-      shoppingText: (shopping.textContent ?? '').trim(),
       watchText: (watch.textContent ?? '').trim(),
-      shoppingIconClass: shopping.querySelector('svg')?.getAttribute('class') ?? '',
       watchIconClass: watch.querySelector('svg')?.getAttribute('class') ?? '',
-      sameGroup: shopping.parentElement === watch.parentElement,
+      shoppingInHero: shopping !== null,
       groupParentIsActionsRow: group.parentElement === actionsRow,
       order: Array.from(group.children).map((child) => child.getAttribute('href')),
       scrollWidth: document.documentElement.scrollWidth,

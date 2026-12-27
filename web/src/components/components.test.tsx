@@ -618,6 +618,21 @@ describe('shared UI primitives', () => {
     )
   })
 
+  it('text fields show no border while typing on any surface (owner review 2026-12-27)', () => {
+    const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
+    const css = read('src/styles.css')
+    // The search bar keeps its resting hairline: no focus-within border or ring.
+    expect(css).not.toMatch(/\.a1-search:focus-within/)
+    expect(css).not.toMatch(/\.search-field:focus-visible/)
+    // Every text-entry control opts out of the global ring, which stays on
+    // buttons, links, checkboxes and native selects.
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2\.5px solid var\(--focus-ring/)
+    expect(css).toMatch(
+      /input:not\(\s*\[type='checkbox'\],[^)]*\)[^{]*:focus-visible\s*\{[^}]*outline:\s*none/
+    )
+    expect(read('src/styles/tokens.css')).not.toContain('--a1-shadow-search-focus')
+  })
+
   it('AppShell home header keeps the brand lockup only — no Favorit or Profil tile and no tagline', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()

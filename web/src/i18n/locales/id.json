@@ -160,7 +160,6 @@
     "evidenceBadge": "Dari brosur",
     "watchKeywordTag": "Favorit: {{keyword}}",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
-    "heroShoppingCta": "Belanja ({{count}})",
     "heroWatchlistCta": "Favorit ({{count}})"
   },
   "promos": {
@@ -871,6 +870,7 @@
   },
   "household": {
     "title": "Modul Rumah Tangga (Opsional)",
+    "cardTitle": "Modul",
     "subtitle": "Aktifkan hanya fitur tambahan yang keluargamu butuhkan. Semua modul nonaktif secara bawaan dan menonaktifkan tidak menghapus data.",
     "loading": "Memuat modul rumah tangga…",
     "empty": "Belum ada modul rumah tangga opsional yang aktif.",
@@ -917,7 +917,7 @@
     "title": "Stok Dapur",
     "subtitle": "Pantau stok bahan di rumah, tanggal kedaluwarsa WIB, dan tambahkan cepat ke daftar belanja keluargamu.",
     "settingsLink": "Pengaturan modul",
-    "shortcutHome": "Rumah Tangga · Stok Dapur",
+    "shortcutHome": "Stok",
     "shortcutShopping": "Stok Dapur",
     "addCta": "Tambah Barang",
     "loading": "Memuat stok dapur…",

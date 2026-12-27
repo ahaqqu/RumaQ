@@ -14,7 +14,6 @@ import {
   Package,
   RefreshCw,
   ShieldCheck,
-  ShoppingBasket,
   WifiOff,
   type LucideIcon,
   X,
@@ -115,8 +114,10 @@ function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
 const SECTION_LINK_CLASS =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
 
+// 8px side padding (was 10px) so Favorit and Stok sit beside the date chip on
+// one row at iPhone 16 width (owner review 2026-12-27).
 const HERO_ACTION_PILL_CLASS =
-  'a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-full border border-a1-gold-line-strong px-2.5 text-xs font-extrabold text-a1-espresso'
+  'a1-gold-cta inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 rounded-full border border-a1-gold-line-strong px-2 text-xs font-extrabold text-a1-espresso'
 
 function SectionHeading({
   id,
@@ -197,7 +198,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
-  const { regionId, activeFixture, uncheckedShoppingCount } = useAppShell()
+  const { regionId, activeFixture } = useAppShell()
   const navigate = useNavigate()
   const isClient = useHydrated()
   const isCompactCards = useCardMode() === 'compact'
@@ -378,7 +379,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const lastCheckedAt = homeQuery.data?.scope.lastCheckedAt ?? null
   const asOf = homeQuery.data?.scope.asOf ?? null
   const heroWatchCount = isClient ? activeWatchItems.length : 0
-  const hasHeroActions = uncheckedShoppingCount > 0 || heroWatchCount > 0
+  const hasHeroActions = heroWatchCount > 0 || isPantryEnabled
 
   // The "Diskon terbesar" rail is composed on the server from every current
   // offer in scope — render it exactly as returned, never padded.
@@ -465,21 +466,24 @@ export function HomePage({ search = {} }: HomePageProps) {
           </div>
 
           {/* Actions row: the date chip and contextual CTAs share full hero
-              width below the proof line, left aligned. Belanja and Favorit
-              sit in one nested group so the group drops together to the next
-              row at 320/390 instead of splitting the pills; at wider widths
-              everything shares one row. At 320px the row shrinks a long
-              selected-date chip, so its label wraps inside the 44px date
-              button rather than overflowing into the clear × (#1104 A1). */}
-          <div className="mt-3 flex flex-wrap items-center justify-start gap-2">
-            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13">
+              width below the proof line, left aligned, on ONE row (owner
+              review 2026-12-27 — dropping the CTAs to a second row wasted
+              height on iPhone 16). The chip is the flexible item: it grows
+              from its wrapped-label minimum and never past its content
+              width, so the count pills keep their size and a long date wraps
+              inside the 44px date button instead of pushing the group down
+              (#1104 A1). The row still wraps as a last resort when even that
+              minimum does not fit (320px, or a long English date). The pills
+              sit in one nested group so they always drop together. */}
+          <div className="mt-3 flex flex-wrap items-center justify-start gap-1.5">
+            <div className="inline-flex min-h-[44px] min-w-min max-w-max grow basis-0 items-stretch overflow-hidden rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13">
               <button
                 type="button"
                 onClick={() => setDateModalOpen(true)}
                 disabled={dateNoWindow}
                 {...disabledTriggerProps}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-extrabold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-0.5 px-1.5 text-xs font-extrabold transition-colors',
                   dateNoWindow
                     ? 'cursor-not-allowed text-a1-muted opacity-60'
                     : 'text-gold-soft hover:bg-a1-gold-wash-22'
@@ -507,16 +511,10 @@ export function HomePage({ search = {} }: HomePageProps) {
                 {noWindowMessage}
               </span>
             ) : null}
+            {/* No Belanja pill (owner review 2026-12-27): the bottom tab's
+                unread badge already carries the shopping count. */}
             {hasHeroActions ? (
-              <div className="flex items-center gap-2">
-                {uncheckedShoppingCount > 0 ? (
-                  <Link to="/shopping" className={HERO_ACTION_PILL_CLASS}>
-                    <ShoppingBasket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="tabular-nums whitespace-nowrap">
-                      {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
-                    </span>
-                  </Link>
-                ) : null}
+              <div className="flex shrink-0 items-center gap-1.5">
                 {heroWatchCount > 0 ? (
                   <Link to="/watchlist" className={HERO_ACTION_PILL_CLASS}>
                     <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -525,24 +523,19 @@ export function HomePage({ search = {} }: HomePageProps) {
                     </span>
                   </Link>
                 ) : null}
+                {/* Pantry shortcut as a gold pill beside Favorit (owner review
+                    2026-12-27), replacing the outlined row under the hero. */}
+                {isPantryEnabled ? (
+                  <Link to="/household/pantry" className={HERO_ACTION_PILL_CLASS}>
+                    <Package className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">{t('pantry.shortcutHome')}</span>
+                  </Link>
+                ) : null}
               </div>
             ) : null}
           </div>
         </div>
       </section>
-
-      {isPantryEnabled ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/household/pantry"
-            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-full border border-a1-gold-line-soft bg-a1-wash-on-dark px-3.5 text-xs font-extrabold text-a1-cream hover:bg-a1-wash-on-dark-strong"
-          >
-            <Package className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
-            <span>{t('pantry.shortcutHome')}</span>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi" aria-hidden="true" />
-          </Link>
-        </div>
-      ) : null}
 
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 

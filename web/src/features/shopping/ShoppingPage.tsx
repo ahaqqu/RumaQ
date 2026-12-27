@@ -768,12 +768,18 @@ export function ShoppingPage() {
                   aria-label={group.storeLabel}
                   className="a1-panel space-y-2.5 rounded-2xl p-4 text-ink"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-a1-gold-line-mid pb-2.5">
-                    <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink">
-                      <Store className="h-4 w-4 text-berry-deep" aria-hidden="true" />
-                      <span>{group.storeLabel}</span>
+                  {/* Long store names wrap inside the title; the checked/total
+                      count never breaks and stays on the first line (owner
+                      review 2026-12-27). */}
+                  <div className="flex items-start justify-between gap-3 border-b border-a1-gold-line-mid pb-2.5">
+                    <h2 className="flex min-w-0 flex-1 items-start gap-2 font-display text-lg font-bold text-ink">
+                      <Store
+                        className="mt-1.5 h-4 w-4 shrink-0 text-berry-deep"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 wrap-break-word">{group.storeLabel}</span>
                     </h2>
-                    <span className="tabular-nums text-xs font-bold text-ink-3">
+                    <span className="mt-1.5 shrink-0 whitespace-nowrap tabular-nums text-xs font-bold text-ink-3">
                       {group.items.filter((i) => i.checked).length} / {group.items.length}
                     </span>
                   </div>

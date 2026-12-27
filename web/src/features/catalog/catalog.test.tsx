@@ -3346,7 +3346,7 @@ describe('compact Home hero (#996)', () => {
       'flex-wrap',
       'items-center',
       'justify-start',
-      'gap-2'
+      'gap-1.5'
     )
     expect(actionsRow).not.toHaveClass('justify-between')
     expect(actionsRow.contains(mascot)).toBe(false)
@@ -3447,7 +3447,7 @@ describe('compact Home hero (#996)', () => {
     expect(within(hero).queryByText(/Berlaku s\.d\./)).not.toBeInTheDocument()
   })
 
-  it('shows Belanja (n) only when the guest list has unchecked items', async () => {
+  it('never repeats Belanja in the hero — the bottom tab carries the count (owner review 2026-12-27)', async () => {
     await renderCatalogRoute('/?fixture=one')
     expect(
       await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
@@ -3489,8 +3489,10 @@ describe('compact Home hero (#996)', () => {
     })
 
     await renderCatalogRoute('/?fixture=one')
-    const cta = await screen.findByRole('link', { name: 'Belanja (2)' })
-    expect(cta.getAttribute('href')).toBe('/shopping')
+    await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
+    const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
+    expect(within(hero).queryByRole('link', { name: /Belanja \(\d+\)/ })).toBeNull()
+    expect(hero.querySelector('a[href="/shopping"]')).toBeNull()
     expect(screen.queryByRole('link', { name: /Favorit \(\d+\)/ })).not.toBeInTheDocument()
   })
 
@@ -3532,12 +3534,13 @@ describe('compact Home hero (#996)', () => {
       'inline-flex',
       'min-h-[44px]',
       'min-w-[44px]',
+      'shrink-0',
       'items-center',
       'gap-1',
       'rounded-full',
       'border',
       'border-a1-gold-line-strong',
-      'px-2.5',
+      'px-2',
       'text-xs',
       'font-extrabold',
       'text-a1-espresso'
@@ -3635,7 +3638,7 @@ describe('compact Home hero (#996)', () => {
       'flex-wrap',
       'items-center',
       'justify-start',
-      'gap-2'
+      'gap-1.5'
     )
     expect(actionsRow).not.toHaveClass('justify-between')
     const heroMain = actionsRow.previousElementSibling as HTMLElement
@@ -3649,21 +3652,25 @@ describe('compact Home hero (#996)', () => {
     const dateButton = within(actionsRow).getByRole('button', { name: 'Selasa, 1 Des' })
     const datePill = dateButton.parentElement as HTMLElement
     expect(datePill.parentElement).toBe(actionsRow)
+    // One row at iPhone 16 width (owner review 2026-12-27): the date chip is
+    // the flexible item — it grows from its wrapped-label minimum and never
+    // past its content width — so the pills keep their size beside it.
+    expect(datePill).toHaveClass('grow', 'basis-0', 'min-w-min', 'max-w-max')
     expect(
       within(actionsRow).getByRole('button', { name: 'Semua promo aktif' })
     ).toBeInTheDocument()
 
-    const shoppingLink = within(actionsRow).getByRole('link', { name: 'Belanja (2)' })
+    // No Belanja pill (owner review 2026-12-27): the bottom tab carries the
+    // count, so only Favorit sits in the hero group.
+    expect(within(actionsRow).queryByRole('link', { name: /Belanja \(\d+\)/ })).toBeNull()
+    expect(actionsRow.querySelector('a[href="/shopping"]')).toBeNull()
     const watchLink = within(actionsRow).getByRole('link', { name: 'Favorit (2)' })
-    const group = shoppingLink.parentElement as HTMLElement
-    expect(group).toBe(watchLink.parentElement)
-    expect(group).toHaveClass('flex', 'items-center', 'gap-2')
+    const group = watchLink.parentElement as HTMLElement
+    expect(group).toHaveClass('flex', 'shrink-0', 'items-center', 'gap-1.5')
     expect(group.parentElement).toBe(actionsRow)
-    expect(Array.from(group.children)).toEqual([shoppingLink, watchLink])
+    expect(Array.from(group.children)).toEqual([watchLink])
     expect(datePill.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(shoppingLink).toHaveAttribute('href', '/shopping')
     expect(watchLink).toHaveAttribute('href', '/watchlist')
-    expect(shoppingLink.querySelector('svg')).toHaveClass('lucide-shopping-basket')
     expect(watchLink.querySelector('svg')).toHaveClass('lucide-heart')
   })
 

@@ -344,15 +344,11 @@ body {
     background-color: var(--a1-search);
     border: 1.5px solid var(--a1-gold-line-soft);
     box-shadow: var(--a1-shadow-search);
-    transition:
-      border-color 0.18s,
-      box-shadow 0.18s;
+    transition: border-color 0.18s;
   }
 
-  .a1-search:focus-within {
-    border-color: var(--gold);
-    box-shadow: var(--a1-shadow-search-focus);
-  }
+  /* No focus border (owner review 2026-12-27): the bar keeps its resting
+     hairline while typing on every surface; the caret is the indicator. */
 
   .a1-slab {
     background-color: var(--a1-slab);
@@ -433,8 +429,10 @@ body {
 
 /* Focus ring scheme (#1161): one global ring whose color inherits --focus-ring —
    gold on the dark A1 canvas/hero/search/tabbar/topbar, berry on light cards,
-   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages. The
-   base-layer rule lets per-instance Tailwind outline utilities win where set. */
+   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages.
+   The base-layer rule lets per-instance Tailwind outline utilities win where
+   set. Text-entry fields are the exception (owner review 2026-12-27): they
+   never take a ring or focus border while typing — the caret shows focus. */
 .a1-page-outer,
 .a1-canvas,
 .a1-hero,
@@ -465,12 +463,29 @@ body {
     outline: 2.5px solid var(--focus-ring, var(--berry));
     outline-offset: 2px;
   }
+
+  /* No border while typing (owner review 2026-12-27): every text-entry field
+     opts out of the ring on any surface. Checkboxes, radios, ranges, file
+     inputs, buttons, links, native selects and custom triggers keep it. */
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='color']
+    ),
+    textarea
+  ):focus-visible {
+    outline: none;
+  }
 }
 
-/* The espresso search bar owns its own dark surface: gold ring instead of berry. */
-.search-field:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+/* The espresso search bar owns its own dark surface: gold caret, no ring. */
+.search-field {
   caret-color: var(--gold);
 }
 

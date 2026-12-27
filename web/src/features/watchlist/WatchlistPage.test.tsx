@@ -931,8 +931,9 @@ describe('WatchlistPage', () => {
     expect(form?.querySelector('.lucide-search')).toBeNull()
     // Shared A1 52px search pill with a 44px submit button (review 2026-12-24 M5; #1161).
     expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
-    expect(input).toHaveClass('min-h-[44px]')
-    expect(input).toHaveClass('focus-visible:outline-gold')
+    expect(input).toHaveClass('min-h-[44px]', 'outline-none')
+    // No border while typing (owner review 2026-12-27): the field takes no ring.
+    expect(input).not.toHaveClass('focus-visible:outline-gold')
     expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')
     // The sticky wrapper is opaque so page content never scrolls visibly
     // through the label strip while the bar is pinned (#1065 B1, A1 in #1164).

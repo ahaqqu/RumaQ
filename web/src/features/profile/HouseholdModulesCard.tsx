@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Download, Home, Lock, Trash2 } from 'lucide-react'
+import { ArrowRight, Download, Lock, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
@@ -263,20 +263,13 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
       aria-labelledby="household-modules-heading"
       className={cn('a1-panel space-y-4 rounded-2xl p-5 text-ink', className)}
     >
+      {/* Plain title like every other Profile section (no icon — owner review
+          2026-12-27) and no household-name chip; the full "Modul Rumah
+          Tangga (Opsional)" title stays on /household. */}
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-            <h2 id="household-modules-heading" className="font-display text-lg font-bold text-ink">
-              {t('household.title')}
-            </h2>
-          </div>
-          {household ? (
-            <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
-              {household.name}
-            </span>
-          ) : null}
-        </div>
+        <h2 id="household-modules-heading" className="font-display text-lg font-bold text-ink">
+          {t('household.cardTitle')}
+        </h2>
         <p className="text-sm text-ink-2">{t('household.subtitle')}</p>
       </div>
 
@@ -342,9 +335,7 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                           <span
                             className={cn(
                               'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold',
-                              mod.enabled
-                                ? 'bg-emerald-soft text-emerald-ink'
-                                : 'bg-surface-2 text-ink-2'
+                              mod.enabled ? 'bg-gold-soft text-gold-ink' : 'bg-surface-2 text-ink-2'
                             )}
                           >
                             {mod.enabled
@@ -376,12 +367,16 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                         }}
                         className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry disabled:cursor-not-allowed disabled:opacity-50"
                       >
+                        {/* In theme (owner review 2026-12-27): the v1 emerald
+                            track was off-palette; ON is the brand gold ramp
+                            every gold button uses, OFF stays the neutral
+                            control. */}
                         <span
                           aria-hidden="true"
                           className={cn(
                             'relative inline-flex h-7 w-12 items-center rounded-full border transition-colors',
                             mod.enabled
-                              ? 'border-emerald-ink bg-emerald-ink'
+                              ? 'border-gold-ink/20 bg-gold bg-[image:var(--a1-gold-button)]'
                               : 'border-line-control bg-surface-2'
                           )}
                         >
