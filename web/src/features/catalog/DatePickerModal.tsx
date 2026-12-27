@@ -193,7 +193,7 @@ export function DatePickerModal({
                   outOfWindow
                     ? 'cursor-not-allowed border border-transparent bg-surface-2/40 text-ink-3/60'
                     : isSelected
-                      ? 'bg-berry text-white'
+                      ? 'a1-berry-cta a1-berry-cta-active text-white'
                       : 'border border-transparent bg-surface-2/60 text-ink hover:border-line-control hover:bg-surface-2'
                 )}
               >
@@ -232,7 +232,7 @@ export function DatePickerModal({
               onSelectDate?.(draftDate)
               onClose()
             }}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-xs font-bold text-white hover:bg-berry-deep"
+            className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-xs font-bold text-a1-espresso"
           >
             {copy.promosApplyDate}
           </button>

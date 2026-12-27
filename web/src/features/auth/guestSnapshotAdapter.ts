@@ -3,8 +3,6 @@ import type { GuestStoreV1 } from '../../lib/guest-contract'
 
 export const SESSION_IMPORT_DISMISSED_KEY = 'rumaq:v2:import-dismissed'
 export const SESSION_IMPORT_DISMISSED_EVENT = 'rumaq:import-dismissed-changed'
-export const PROFILE_SIGN_IN_DISMISSED_KEY = 'rumaq:v2:profile-signin-dismissed'
-export const PROFILE_SIGN_IN_DISMISSED_EVENT = 'rumaq:profile-signin-dismissed-changed'
 export const OPEN_IMPORT_PREVIEW_EVENT = 'rumaq:open-import-preview'
 
 export {
@@ -196,20 +194,11 @@ const importDismissal = createSessionDismissal(
   SESSION_IMPORT_DISMISSED_KEY,
   SESSION_IMPORT_DISMISSED_EVENT
 )
-const profileSignInDismissal = createSessionDismissal(
-  PROFILE_SIGN_IN_DISMISSED_KEY,
-  PROFILE_SIGN_IN_DISMISSED_EVENT
-)
 
 export const isImportDismissedForSession = importDismissal.read
 export const markImportDismissedForSession = importDismissal.mark
 export const clearImportDismissedForSession = importDismissal.clear
 export const subscribeImportDismissed = importDismissal.subscribe
-
-export const isProfileSignInDismissedForSession = profileSignInDismissal.read
-export const markProfileSignInDismissedForSession = profileSignInDismissal.mark
-export const clearProfileSignInDismissedForSession = profileSignInDismissal.clear
-export const subscribeProfileSignInDismissed = profileSignInDismissal.subscribe
 
 /**
  * Triggers the mounted ImportPreviewHost to open the explicit import preview modal.

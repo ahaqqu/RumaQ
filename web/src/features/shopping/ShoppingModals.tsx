@@ -112,6 +112,7 @@ export function ShoppingModals({
   return (
     <>
       <ModalDialog
+        tone="a1"
         open={clearAllOpen}
         onClose={onCloseClearAll}
         title={t('shopping.clearAllTitle')}
@@ -128,7 +129,7 @@ export function ShoppingModals({
           <button
             type="button"
             onClick={onConfirmClearAll}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95"
           >
             {t('shopping.clearAll')}
           </button>
@@ -136,6 +137,7 @@ export function ShoppingModals({
       </ModalDialog>
 
       <ModalDialog
+        tone="a1"
         open={editingItem !== null}
         onClose={onCloseEditingItem}
         title={locale === 'en' ? 'Edit custom item' : 'Ubah barang sendiri'}
@@ -151,7 +153,7 @@ export function ShoppingModals({
               required
               value={editLabel}
               onChange={(e) => setEditLabel(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
             />
           </div>
 
@@ -167,7 +169,7 @@ export function ShoppingModals({
                 max={999}
                 value={editQty}
                 onChange={(e) => setEditQty(Number(e.target.value) || 1)}
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
               />
             </div>
             <div className="space-y-1">
@@ -181,7 +183,7 @@ export function ShoppingModals({
                 maxLength={40}
                 onChange={(e) => setEditUnit(e.target.value)}
                 placeholder="pcs / kg"
-                className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+                className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
               />
             </div>
           </div>
@@ -195,7 +197,7 @@ export function ShoppingModals({
               type="text"
               value={editNote}
               onChange={(e) => setEditNote(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
             />
           </div>
 
@@ -209,7 +211,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -218,6 +220,7 @@ export function ShoppingModals({
       </ModalDialog>
 
       <ModalDialog
+        tone="a1"
         open={createListOpen}
         onClose={onCloseCreateList}
         title={t('shopping.createList')}
@@ -230,7 +233,7 @@ export function ShoppingModals({
             onChange={(e) => setCreateListName(e.target.value)}
             placeholder={locale === 'en' ? 'List name…' : 'Nama daftar…'}
             aria-label={t('shopping.createList')}
-            className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
           />
           <div className="flex flex-wrap justify-end gap-2.5">
             <button
@@ -242,7 +245,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -251,6 +254,7 @@ export function ShoppingModals({
       </ModalDialog>
 
       <ModalDialog
+        tone="a1"
         open={renamingList !== null}
         onClose={onCloseRenamingList}
         title={t('shopping.renameList')}
@@ -262,7 +266,7 @@ export function ShoppingModals({
             value={renameDraft}
             onChange={(e) => setRenameDraft(e.target.value)}
             aria-label={t('shopping.renameList')}
-            className="min-h-[44px] w-full rounded-xl border border-line-control bg-bg px-3 text-base font-medium text-ink"
+            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
           />
           <div className="flex flex-wrap justify-end gap-2.5">
             <button
@@ -274,7 +278,7 @@ export function ShoppingModals({
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
             </button>
@@ -283,6 +287,7 @@ export function ShoppingModals({
       </ModalDialog>
 
       <ModalDialog
+        tone="a1"
         open={deletingList !== null}
         onClose={onCloseDeletingList}
         title={t('shopping.deleteList')}
@@ -299,7 +304,7 @@ export function ShoppingModals({
           <button
             type="button"
             onClick={onConfirmDeleteList}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95"
           >
             {t('common.delete')}
           </button>

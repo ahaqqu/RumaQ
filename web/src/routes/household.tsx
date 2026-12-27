@@ -50,14 +50,14 @@ export function HouseholdLayout() {
   if (!meQuery.data) {
     return (
       <div className="space-y-4">
-        <section className="space-y-2 rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel space-y-2 rounded-2xl p-5 text-ink">
           <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
             <h1 className="font-display text-2xl font-bold text-ink">{t('household.title')}</h1>
           </div>
           <p className="text-sm text-ink-2">{t('household.guestGuardBody')}</p>
         </section>
-        <SignInEntryCard returnTo={pathname} />
+        <SignInEntryCard tone="a1" returnTo={pathname} />
       </div>
     )
   }
@@ -79,9 +79,9 @@ export function HouseholdLayout() {
 
   if (enabledModules.length === 0) {
     return (
-      <section className="space-y-4 rounded-2xl border border-line-2 bg-surface p-6">
+      <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
         <div className="flex items-center gap-2">
-          <Home className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+          <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold text-ink">
             {t('household.disabledGuardTitle')}
           </h1>
@@ -90,7 +90,7 @@ export function HouseholdLayout() {
         <Link
           to="/profile"
           hash="household-modules"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
+          className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
           <span>{t('household.disabledGuardCta')}</span>
@@ -104,10 +104,10 @@ export function HouseholdLayout() {
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-line-2 bg-surface p-6">
+    <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
       <div className="space-y-1">
         <div className="flex items-center gap-2">
-          <Home className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+          <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold text-ink">{t('household.title')}</h1>
         </div>
         <p className="text-sm text-ink-2">{t('household.indexSubtitle')}</p>
@@ -122,7 +122,7 @@ export function HouseholdLayout() {
             <Link
               key={mod.moduleKey}
               to={info.href}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-dark px-4 text-sm font-bold text-ink-on-dark hover:bg-dark-2"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
             >
               <span>{t(info.titleKey)}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

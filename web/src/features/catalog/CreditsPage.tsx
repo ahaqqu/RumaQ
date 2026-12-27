@@ -15,30 +15,30 @@ export function CreditsPage() {
   return (
     <article className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-2">
-        <div className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-2">
-          <BookOpen className="h-4 w-4" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 rounded-full border border-a1-gold-line-mid bg-a1-wash-on-dark px-3 py-1 text-xs font-bold text-a1-cream">
+          <BookOpen className="h-4 w-4 text-gold" aria-hidden="true" />
           <span>{t('nav.credits')}</span>
         </div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
           {t('credits.title')}
         </h1>
-        <p className="text-sm text-ink-2">{t('credits.subtitle')}</p>
+        <p className="text-sm text-a1-muted">{t('credits.subtitle')}</p>
       </header>
 
       <div className="space-y-4">
-        <section className="rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel rounded-2xl p-5 text-ink">
           <h2 className="font-display text-lg font-bold text-ink">
             {t('credits.retailerHeading')}
           </h2>
           <p className="mt-2 text-sm text-ink-2">{t('credits.retailerBody')}</p>
         </section>
 
-        <section className="rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel rounded-2xl p-5 text-ink">
           <h2 className="font-display text-lg font-bold text-ink">{t('credits.ossHeading')}</h2>
           <p className="mt-2 text-sm text-ink-2">{t('credits.ossBody')}</p>
         </section>
 
-        <section className="rounded-2xl border border-line-2 bg-surface p-5">
+        <section className="a1-panel rounded-2xl p-5 text-ink">
           <h2 className="font-display text-lg font-bold text-ink">
             {copy.creditsMethodologyHeading}
           </h2>
@@ -46,7 +46,7 @@ export function CreditsPage() {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/campaigns"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
             >
               {copy.creditsExploreCampaigns}
             </Link>

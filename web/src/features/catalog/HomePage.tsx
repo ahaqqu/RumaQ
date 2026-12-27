@@ -1,7 +1,23 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Calendar, ChevronDown, ShoppingBasket, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  BadgeCheck,
+  BookOpen,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  Flame,
+  Heart,
+  Info,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingBasket,
+  WifiOff,
+  type LucideIcon,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
 import { QilaDecoration } from '../../components/QilaDecoration'
@@ -23,23 +39,27 @@ import {
   publicMetaQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
-import {
-  formatWibDate,
-  formatWibDayMonth,
-  formatWibShortDateTime,
-} from '../../lib/truth-formatters'
+import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
+import { useHydrated } from '../../lib/use-hydrated'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { cn } from '../../lib/cn'
+import {
+  accountWatchItems,
+  deriveAccountWatchPreview,
+  deriveGuestWatchPreview,
+  planGuestWatchPreviewQueries,
+  resolveWatchContentState,
+  type WatchContentState,
+  type WatchPreviewResult,
+} from '../watchlist/watch-offer-preview'
 import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
-  matchWatchedOffers,
   resolveRegionName,
   resolveRetailerShortName,
-  useIsClient,
 } from './catalog-utils'
 
 const EMPTY_WATCHLIST: readonly GuestWatchItem[] = []
@@ -90,12 +110,74 @@ function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
   })
 }
 
-function SectionHeading({ id, title, action }: { id: string; title: string; action?: ReactNode }) {
+const SECTION_LINK_CLASS =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end gap-0.5 px-0.5 text-xs font-extrabold text-gold transition-colors hover:text-a1-gold-hi hover:underline hover:underline-offset-[3px]'
+
+const HERO_ACTION_PILL_CLASS =
+  'a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-full border border-a1-gold-line-strong px-2.5 text-xs font-extrabold text-a1-espresso'
+
+function SectionHeading({
+  id,
+  title,
+  icon: Icon,
+  action,
+}: {
+  id: string
+  title: string
+  icon: LucideIcon
+  action?: ReactNode
+}) {
   return (
-    <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
-      <h2 id={id} className="font-display text-[19px] font-bold tracking-tight text-ink">
+    <div className="mb-2.5 flex min-h-[44px] items-center gap-2">
+      {/* A1 white section icon: decorative, larger directly beside the title
+          with no bordered chip box; the heading keeps the accessible name. */}
+      <Icon className="h-5 w-5 shrink-0 text-white" aria-hidden="true" />
+      <h2
+        id={id}
+        className="mr-auto min-w-0 font-display text-[clamp(17px,4.8vw,20px)] font-bold leading-[1.15] tracking-[-0.2px] text-a1-cream"
+      >
         {title}
       </h2>
+      {action}
+    </div>
+  )
+}
+
+function WatchPreviewNotice({
+  tone,
+  message,
+  onRetry,
+  action,
+}: {
+  tone: 'warn' | 'danger' | 'neutral'
+  message: string
+  onRetry?: () => void
+  action?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const Icon = tone === 'warn' ? WifiOff : tone === 'danger' ? AlertTriangle : Info
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cn(
+        'flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold',
+        tone === 'warn' && 'a1-focus-light border-warn-ink/30 bg-warn-soft text-warn-ink',
+        tone === 'danger' && 'a1-focus-light border-danger/30 bg-danger-soft text-danger',
+        tone === 'neutral' && 'border-a1-gold-line-mid bg-a1-wash-on-dark text-a1-cream-2'
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{message}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-current/30 bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+        >
+          <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('common.retry')}</span>
+        </button>
+      ) : null}
       {action}
     </div>
   )
@@ -115,7 +197,7 @@ export function HomePage({ search = {} }: HomePageProps) {
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture, uncheckedShoppingCount } = useAppShell()
   const navigate = useNavigate()
-  const isClient = useIsClient()
+  const isClient = useHydrated()
   const isCompactCards = useCardMode() === 'compact'
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
@@ -167,25 +249,100 @@ export function HomePage({ search = {} }: HomePageProps) {
   })
   const isSignedIn = isClient && (meQuery.data ?? null) !== null
 
+  // Signed-in watchlists share the WatchlistPage cache when region/date match
+  // (#1165 A1); Home's Favorit preview derives from this hydrated payload.
   const accountWatchlistsQuery = useQuery({
-    ...accountWatchlistsQueryOptions(null),
+    ...accountWatchlistsQueryOptions({ regionId, asOf: activeDate }),
     enabled: isSignedIn,
   })
 
   const activeWatchItems: readonly GuestWatchItem[] = !isClient
     ? EMPTY_WATCHLIST
     : isSignedIn
-      ? (accountWatchlistsQuery.data?.watchlists.flatMap((wl) =>
-          wl.items.map((item) => ({
-            localId: item.id,
-            kind: item.kind,
-            productId: item.productId ?? undefined,
-            keyword: item.keyword ?? undefined,
-            keywordNormalized: item.keywordNormalized ?? undefined,
-            addedAt: item.createdAt,
-          }))
-        ) ?? EMPTY_WATCHLIST)
+      ? accountWatchItems(accountWatchlistsQuery.data?.watchlists)
       : guestWatchlistItems
+
+  const allHomeOffers = homeQuery.data
+    ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
+    : []
+
+  const navigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+  const isWatchOffline =
+    activeFixture === 'offline' ||
+    navigatorOffline ||
+    (homeQuery.isError && classifyApiError(homeQuery.error) === 'offline')
+
+  // Guests match the Home payload locally, then issue a bounded fan-out of
+  // remote preview queries (product watches first, capped) (#1165 A1).
+  const guestWatchPlan =
+    isClient && !isSignedIn
+      ? planGuestWatchPreviewQueries({
+          items: guestWatchlistItems,
+          regionId,
+          asOf: activeDate,
+          offline: isWatchOffline,
+        })
+      : { specs: [], skippedCount: 0 }
+
+  const watchQueries = useQueries({
+    queries: guestWatchPlan.specs.map((spec) => ({ ...spec.options, enabled: spec.enabled })),
+  })
+
+  const watchPreview: WatchPreviewResult | null = !isClient
+    ? null
+    : isSignedIn
+      ? deriveAccountWatchPreview({
+          watchlists: accountWatchlistsQuery.data?.watchlists,
+          watchItems: activeWatchItems,
+          homeOffers: allHomeOffers,
+        })
+      : deriveGuestWatchPreview({
+          watchItems: activeWatchItems,
+          specs: guestWatchPlan.specs,
+          results: watchQueries.map((query) => query.data),
+          homeOffers: allHomeOffers,
+          skippedCount: guestWatchPlan.skippedCount,
+        })
+
+  const enabledGuestWatchResults = watchQueries.filter(
+    (_, index) => guestWatchPlan.specs[index]?.enabled
+  )
+  const failedGuestWatchQuery = enabledGuestWatchResults.find((query) => query.isError)
+  const watchOffline = isSignedIn
+    ? activeFixture === 'offline' ||
+      navigatorOffline ||
+      (accountWatchlistsQuery.isError &&
+        classifyApiError(accountWatchlistsQuery.error) === 'offline')
+    : isWatchOffline ||
+      (failedGuestWatchQuery !== undefined &&
+        classifyApiError(failedGuestWatchQuery.error) === 'offline')
+  const watchState: WatchContentState = isSignedIn
+    ? resolveWatchContentState({
+        offline: watchOffline,
+        pending: accountWatchlistsQuery.isPending,
+        failed: accountWatchlistsQuery.isError,
+      })
+    : resolveWatchContentState({
+        offline: watchOffline,
+        pending: enabledGuestWatchResults.some((query) => query.isPending),
+        failed: failedGuestWatchQuery !== undefined,
+      })
+  const retryWatchPreview = () => {
+    if (isSignedIn) {
+      void accountWatchlistsQuery.refetch()
+      return
+    }
+    for (const query of watchQueries) {
+      if (query.isError) {
+        void query.refetch()
+      }
+    }
+  }
+  const watchSkippedCount = watchPreview?.skippedCount ?? 0
+  const showWatchSection =
+    isClient &&
+    (activeWatchItems.length > 0 ||
+      (isSignedIn && (accountWatchlistsQuery.isPending || accountWatchlistsQuery.isError)))
 
   const regionName = resolveRegionName(metaQuery.data, regionId, homeQuery.data?.scope.regionName)
   // Hero line 3 names the region when the API gives one, else the single
@@ -195,74 +352,128 @@ export function HomePage({ search = {} }: HomePageProps) {
     regionName ?? resolveRetailerShortName(metaQuery.data) ?? t('nav.allRegions')
   const scopeLabel = regionName ?? t('nav.allRegions')
 
-  const allHomeOffers = homeQuery.data
-    ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
-    : []
   const enabledStoreCount =
     homeQuery.data?.scope.enabledPublicStoreCount ?? metaQuery.data?.enabledPublicStoreCount ?? 1
-  const watchedOffers = isClient ? matchWatchedOffers(allHomeOffers, activeWatchItems) : []
+  const watchedOffers = watchPreview?.offers ?? []
+  const watchKeywordByOffer = watchPreview?.keywordByOffer ?? new Map<string, string>()
+  const watchedComparisonOffers = dedupeOffers([...allHomeOffers, ...watchedOffers])
   const isStaleFixture = activeFixture === 'stale'
 
   const verifiedCount = homeQuery.data?.scope.verifiedOfferCount ?? 0
   const lastCheckedAt = homeQuery.data?.scope.lastCheckedAt ?? null
   const asOf = homeQuery.data?.scope.asOf ?? null
-  const validUntil = homeQuery.data?.scope.validUntil ?? null
+  const heroWatchCount = isClient ? activeWatchItems.length : 0
+  const hasHeroActions = uncheckedShoppingCount > 0 || heroWatchCount > 0
 
   // The "Diskon terbesar" rail is composed on the server from every current
   // offer in scope — render it exactly as returned, never padded.
   const topDiscount = homeQuery.data?.topDiscount ?? []
+
+  // Section order: Favorit (CSR, when watch items exist) → Diskon terbesar →
+  // Baru Diverifikasi → Brosur Aktif; each heading's larger gold icon marks its
+  // section (decorative).
+
   return (
-    <div className="space-y-4">
-      {/* Espresso summary hero (#996): five lines in one compact card so the
-          first deals land on the first screen. Line 1 (date) and line 5 (the
-          one contextual action) share the top row. Normal card padding (p-4,
-          #1090). */}
-      <section
-        aria-labelledby="home-hero-heading"
-        className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(145deg,#28221E,#1A1513)] p-4 text-ink-on-dark shadow-[0_16px_32px_rgba(27,22,20,0.18)]"
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-9 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(245,166,23,0.24),transparent_70%)]"
-        />
+    <div className="space-y-[22px]">
+      {/* A1 espresso summary hero (#996, #1161): berry-ribbon surface, gold
+          border, Qila medallion. Normal card padding (p-4, #1090). The
+          mascot, title, scope and proof sit in a flow-root block; the date
+          chip and contextual actions sit below it, full width and left
+          aligned, so the actions row always starts below the 80px mascot
+          band. */}
+      <section aria-labelledby="home-hero-heading" className="a1-hero p-4">
         <div className="relative z-10">
-          {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
-              content corner with an 8px left margin. Its 80px box ends at
-              content y=80; the flex top row (an independent formatting
-              context) and the h1/scope line boxes automatically narrow beside
-              its 88px margin box while they share its vertical band, and the
-              validity line always starts below it. */}
-          <div
-            data-testid="home-hero-mascot"
-            aria-hidden="true"
-            className="pointer-events-none float-right ml-2 h-20 w-20 select-none"
-          >
-            <QilaDecoration />
+          <div className="flow-root">
+            {/* Decorative Qila mascot (#1090, 80px #1104): floated into the
+                content corner with an 8px left margin, now inside the A1 gold
+                + berry medallion ring. Its 80px box ends at content y=80; the
+                flow-root block contains the float so the actions row below
+                always clears the full mascot band. The h1/scope/proof line
+                boxes narrow beside its 88px margin box while they share that
+                band. */}
+            <div
+              data-testid="home-hero-mascot"
+              aria-hidden="true"
+              className="pointer-events-none relative z-[1] float-right ml-2 h-20 w-20 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]"
+            >
+              <QilaDecoration />
+            </div>
+            {/* Lines 1-3 describe a loaded response only (A1): while the home
+                query is pending or failed, the hero claims no count, no scope
+                and no check state — the panel below carries loading or the
+                error on its own. */}
+            {homeQuery.data ? (
+              <>
+                {/* Line 1: the count phrase is the h1; the verified count is
+                    the A1 gold number while the unit stays cream. */}
+                <h1
+                  id="home-hero-heading"
+                  data-testid="home-hero-count"
+                  className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
+                >
+                  <span className="tabular-nums text-gold">{verifiedCount}</span>{' '}
+                  {t('home.heroCountUnit')}
+                </h1>
+
+                {/* Line 2: scope — region name when the API gives one, else
+                    the retailer short name alone. */}
+                <p className="mt-0.5 text-[13px] font-semibold leading-[1.3] text-a1-cream-2">
+                  {heroScopeLabel}
+                </p>
+
+                {/* Line 3: last check only (owner review: no validity segment). */}
+                <p className="mt-1 flex items-start gap-1.5 text-xs font-semibold leading-[1.4] text-a1-muted">
+                  <ShieldCheck
+                    className="mt-px h-3.5 w-3.5 shrink-0 text-gold"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {lastCheckedAt !== null
+                      ? t('home.lastCheckedShort', {
+                          checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
+                        })
+                      : t('truth.neverChecked')}
+                  </span>
+                </p>
+              </>
+            ) : (
+              // A visible page-title h1 keeps the heading structure and the a11y
+              // audit while no data claim is safe to print; the loading or error
+              // panel below carries the state on its own.
+              <h1
+                id="home-hero-heading"
+                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-[1.24] tracking-[-0.3px] text-balance text-a1-cream"
+              >
+                {t('nav.tabs.home')}
+              </h1>
+            )}
           </div>
-          {/* The chip and contextual CTA share the top row while they fit
-              beside the mascot; the CTA wraps onto a second row instead of
-              truncating when the pair cannot fit (#1032 A2). At 320px the
-              narrowed 168px row also shrinks a long selected-date chip, so its
-              label wraps inside the 44px date button rather than overflowing
-              into the clear × (#1104 A1). */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-white/15 bg-white/[0.08]">
+
+          {/* Actions row: the date chip and contextual CTAs share full hero
+              width below the proof line, left aligned. Belanja and Favorit
+              sit in one nested group so the group drops together to the next
+              row at 320/390 instead of splitting the pills; at wider widths
+              everything shares one row. At 320px the row shrinks a long
+              selected-date chip, so its label wraps inside the 44px date
+              button rather than overflowing into the clear × (#1104 A1). */}
+          <div className="mt-3 flex flex-wrap items-center justify-start gap-2">
+            <div className="inline-flex min-h-[44px] items-stretch overflow-hidden rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13">
               <button
                 type="button"
                 onClick={() => setDateModalOpen(true)}
                 disabled={dateNoWindow}
                 {...disabledTriggerProps}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-bold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1 px-2 text-xs font-extrabold transition-colors',
                   dateNoWindow
-                    ? 'cursor-not-allowed text-ink-muted-dark opacity-60'
-                    : 'text-ink-on-dark hover:bg-white/[0.14]'
+                    ? 'cursor-not-allowed text-a1-muted opacity-60'
+                    : 'text-gold-soft hover:bg-a1-gold-wash-22'
                 )}
               >
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
                 <span className="min-w-0 text-balance wrap-break-word">{dateLabel}</span>
                 {activeDate === undefined ? (
-                  <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                  <ChevronDown className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
                 ) : null}
               </button>
               {activeDate !== undefined ? (
@@ -270,7 +481,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   type="button"
                   onClick={() => selectDate(undefined)}
                   aria-label={t('promos.allActiveDates')}
-                  className="grid min-h-[44px] w-11 shrink-0 place-items-center text-ink-muted-dark transition-colors hover:text-white"
+                  className="grid min-h-[44px] w-11 shrink-0 place-items-center text-gold-soft/80 transition-colors hover:bg-a1-gold-wash-22 hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -281,64 +492,27 @@ export function HomePage({ search = {} }: HomePageProps) {
                 {noWindowMessage}
               </span>
             ) : null}
-            {uncheckedShoppingCount > 0 ? (
-              <Link
-                to="/shopping"
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-berry px-2 text-xs font-extrabold text-white transition-colors hover:bg-berry-hi"
-              >
-                <ShoppingBasket className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-                <span className="tabular-nums whitespace-nowrap">
-                  {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
-                </span>
-              </Link>
+            {hasHeroActions ? (
+              <div className="flex items-center gap-2">
+                {uncheckedShoppingCount > 0 ? (
+                  <Link to="/shopping" className={HERO_ACTION_PILL_CLASS}>
+                    <ShoppingBasket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums whitespace-nowrap">
+                      {t('home.heroShoppingCta', { count: uncheckedShoppingCount })}
+                    </span>
+                  </Link>
+                ) : null}
+                {heroWatchCount > 0 ? (
+                  <Link to="/watchlist" className={HERO_ACTION_PILL_CLASS}>
+                    <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums whitespace-nowrap">
+                      {t('home.heroWatchlistCta', { count: heroWatchCount })}
+                    </span>
+                  </Link>
+                ) : null}
+              </div>
             ) : null}
           </div>
-
-          {/* Lines 2-4 describe a loaded response only (A1): while the home
-              query is pending or failed, the hero claims no count, no scope
-              and no check state — the panel below carries loading or the
-              error on its own. */}
-          {homeQuery.data ? (
-            <>
-              {/* Line 2: the full phrase is the h1, so the digits stop being
-                  the largest type on the page. */}
-              <h1
-                id="home-hero-heading"
-                data-testid="home-hero-count"
-                className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
-              >
-                <span className="tabular-nums">{verifiedCount}</span> {t('home.heroCountUnit')}
-              </h1>
-
-              {/* Line 3: scope — region name when the API gives one, else the
-                  retailer short name alone. */}
-              <p className="mt-0.5 text-[13px] font-medium leading-[17px] text-ink-muted-dark">
-                {heroScopeLabel}
-              </p>
-
-              {/* Line 4: validity (dropped when null) and last check. */}
-              <p className="mt-0.5 text-xs font-medium leading-[17px] text-ink-muted-dark">
-                {validUntil !== null
-                  ? `${t('home.validThrough', { date: formatWibDayMonth(validUntil, locale) })} · `
-                  : ''}
-                {lastCheckedAt !== null
-                  ? t('home.lastCheckedShort', {
-                      checkedAt: formatWibShortDateTime(lastCheckedAt, locale),
-                    })
-                  : t('truth.neverChecked')}
-              </p>
-            </>
-          ) : (
-            // A visible page-title h1 keeps the heading structure and the a11y
-            // audit while no data claim is safe to print; the loading or error
-            // panel below carries the state on its own.
-            <h1
-              id="home-hero-heading"
-              className="mt-0.5 font-display text-[clamp(20px,6.2vw,23px)] font-bold leading-7 tracking-tight text-white"
-            >
-              {t('nav.tabs.home')}
-            </h1>
-          )}
         </div>
       </section>
 
@@ -364,17 +538,108 @@ export function HomePage({ search = {} }: HomePageProps) {
           lastCheckedAt={homeQuery.data.scope.lastCheckedAt}
         />
       ) : homeQuery.data ? (
-        <div className="space-y-7">
+        <div className="space-y-[22px]">
+          {/* Favorit — first when the shopper has watch items; same OfferTile
+              grid and card props as Baru Diverifikasi (CSR-only after
+              hydration). */}
+          {showWatchSection ? (
+            <section aria-labelledby="home-watchlist-heading">
+              <SectionHeading
+                id="home-watchlist-heading"
+                title={t('home.fromYourWatchlist')}
+                icon={Heart}
+                action={
+                  <Link to="/watchlist" className={SECTION_LINK_CLASS}>
+                    {copy.homeManageWatchlist}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </Link>
+                }
+              />
+              {watchState === 'loading' ? (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  className="a1-panel flex items-center gap-2 rounded-2xl p-4 text-sm font-semibold text-ink-2"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="skeleton-pulse h-4 w-4 shrink-0 rounded-full bg-ink/10"
+                  />
+                  <span>{t('states.loading.label')}</span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {watchState === 'offline' ? (
+                    <WatchPreviewNotice tone="warn" message={t('watchlist.offlineMatchesNotice')} />
+                  ) : null}
+                  {watchState === 'error' ? (
+                    <WatchPreviewNotice
+                      tone="danger"
+                      message={t('states.error5xx.title')}
+                      onRetry={retryWatchPreview}
+                    />
+                  ) : null}
+                  {watchedOffers.length > 0 ? (
+                    <div
+                      className={
+                        isCompactCards
+                          ? 'grid grid-cols-1 gap-2'
+                          : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                      }
+                    >
+                      {watchedOffers.map((offer) => (
+                        <OfferTile
+                          key={`watch-${offer.offerId}`}
+                          offer={offer}
+                          asOf={asOf}
+                          enabledPublicStoreCount={enabledStoreCount}
+                          isCheapestAcrossStores={isCheapestComparableOffer(
+                            watchedComparisonOffers,
+                            offer
+                          )}
+                          muted={isStaleFixture}
+                          inShopping={personal.isOfferInShopping(offer.offerId)}
+                          onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
+                          watchKeyword={watchKeywordByOffer.get(offer.offerId) ?? null}
+                        />
+                      ))}
+                    </div>
+                  ) : watchState === 'ok' && watchSkippedCount === 0 ? (
+                    <div className="a1-panel rounded-2xl p-4 text-sm text-ink-2">
+                      {t('home.noWatchlistMatch')}
+                    </div>
+                  ) : null}
+                  {watchSkippedCount > 0 && watchState === 'ok' ? (
+                    <WatchPreviewNotice
+                      tone="neutral"
+                      message={t('home.watchlistPreviewCapped')}
+                      action={
+                        <Link to="/watchlist" className={SECTION_LINK_CLASS}>
+                          {copy.homeManageWatchlist}
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        </Link>
+                      }
+                    />
+                  ) : null}
+                </div>
+              )}
+            </section>
+          ) : null}
+
           {/* Diskon terbesar — server-composed horizontal rail (vertical single-column
               list in the compact card view, #1105) */}
           {topDiscount.length > 0 ? (
             <section aria-labelledby="home-top-discount-heading">
-              <SectionHeading id="home-top-discount-heading" title={t('home.topDiscount')} />
+              <SectionHeading
+                id="home-top-discount-heading"
+                title={t('home.topDiscount')}
+                icon={Flame}
+              />
               <div
                 className={
                   isCompactCards
                     ? 'grid grid-cols-1 gap-2'
-                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1'
+                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2.5 pt-0.5 [scrollbar-width:none] max-[359px]:gap-2.5 [&::-webkit-scrollbar]:hidden'
                 }
               >
                 {topDiscount.map((offer) => (
@@ -400,17 +665,25 @@ export function HomePage({ search = {} }: HomePageProps) {
               <SectionHeading
                 id="home-newly-approved-heading"
                 title={t('home.newlyApproved')}
+                icon={BadgeCheck}
                 action={
                   <Link
                     to="/promos"
                     search={{ sort: 'newest', ...(activeDate ? { date: activeDate } : {}) }}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
+                    className={SECTION_LINK_CLASS}
                   >
                     {t('home.seeAll')}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
                 }
               />
-              <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
+              <div
+                className={
+                  isCompactCards
+                    ? 'grid grid-cols-1 gap-2'
+                    : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
+                }
+              >
                 {homeQuery.data.newlyApproved.map((offer) => (
                   <OfferTile
                     key={`new-${offer.offerId}`}
@@ -427,62 +700,21 @@ export function HomePage({ search = {} }: HomePageProps) {
             </section>
           ) : null}
 
-          {/* Dari Pantauanmu (CSR-only after hydration) */}
-          {isClient && activeWatchItems.length > 0 ? (
-            <section aria-labelledby="home-watchlist-heading">
-              <SectionHeading
-                id="home-watchlist-heading"
-                title={t('home.fromYourWatchlist')}
-                action={
-                  <Link
-                    to="/watchlist"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
-                  >
-                    {copy.homeManageWatchlist}
-                  </Link>
-                }
-              />
-              {watchedOffers.length > 0 ? (
-                <div
-                  className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}
-                >
-                  {watchedOffers.map((offer) => (
-                    <OfferTile
-                      key={`watch-${offer.offerId}`}
-                      offer={offer}
-                      asOf={asOf}
-                      enabledPublicStoreCount={enabledStoreCount}
-                      isCheapestAcrossStores={isCheapestComparableOffer(allHomeOffers, offer)}
-                      muted={isStaleFixture}
-                      inShopping={personal.isOfferInShopping(offer.offerId)}
-                      onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-line-2 bg-surface p-4 text-sm text-ink-2">
-                  {t('home.noWatchlistMatch')}
-                </div>
-              )}
-            </section>
-          ) : null}
-
           {/* Kampanye & Brosur */}
           {homeQuery.data.campaigns.length > 0 ? (
             <section aria-labelledby="home-campaigns-heading">
               <SectionHeading
                 id="home-campaigns-heading"
                 title={t('home.activeCampaigns')}
+                icon={BookOpen}
                 action={
-                  <Link
-                    to="/campaigns"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-xs font-extrabold text-berry hover:underline"
-                  >
+                  <Link to="/campaigns" className={SECTION_LINK_CLASS}>
                     {copy.homeSeeAllCampaigns}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
                 }
               />
-              <div className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-1 gap-3">
                 {homeQuery.data.campaigns.map((campaign) => (
                   <CampaignCard key={campaign.campaignId} campaign={campaign} asOf={asOf} />
                 ))}

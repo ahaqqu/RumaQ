@@ -5,9 +5,10 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
+import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { createAppRouter } from '../../router'
 import { ShoppingItemRow, type ShoppingItemRowProps } from './ShoppingItemRow'
-import type { ShoppingItemView } from './shopping-view'
+import { toSummaryInput, type ShoppingItemView } from './shopping-view'
 
 function customItem(overrides: Partial<ShoppingItemView> = {}): ShoppingItemView {
   return {
@@ -174,5 +175,79 @@ describe('ShoppingItemRow (#1137)', () => {
 
     const quantityGroup = screen.getByRole('group', { name: 'Quantity 2 tabung' })
     expect(within(quantityGroup).getByText('2 tabung')).toBeInTheDocument()
+  })
+
+  it('renders multi-buy shortfall and remainder copy separately from quantity-limit overflow (#1167)', async () => {
+    const bundleBase = offerItem({
+      id: 'offer-indomie',
+      name: 'Indomie Mi Instan Goreng Special 5×85 g',
+      shelfAmount: '30000',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantity: 1,
+    })
+
+    const shortfall = await renderRow(bundleBase, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
+    })
+    expect(
+      screen.getByText('1 pcs di luar paket Beli 2 — harga satuan tidak diketahui')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+    shortfall.unmount()
+
+    const remainderItem = offerItem({ ...bundleBase, quantity: 3 })
+    const remainder = await renderRow(remainderItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(remainderItem)]).lines[0],
+    })
+    expect(
+      screen.getByText('1 pcs di luar paket Beli 2 — harga satuan tidak diketahui')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Rp\s*30\.000/).length).toBeGreaterThanOrEqual(1)
+    remainder.unmount()
+
+    const limitItem = offerItem({
+      ...bundleBase,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantity: 3,
+      quantityLimit: 2,
+    })
+    const limit = await renderRow(limitItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(limitItem)]).lines[0],
+    })
+    expect(
+      screen.getByText('1 pcs melebihi batas promo — harga di luar promo tidak diketahui')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/di luar paket Beli/)).not.toBeInTheDocument()
+    limit.unmount()
+
+    const bothItem = offerItem({
+      ...bundleBase,
+      multiBuyQuantity: 3,
+      quantity: 5,
+      quantityLimit: 4,
+    })
+    const both = await renderRow(bothItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(bothItem)]).lines[0],
+    })
+    expect(
+      screen.getByText('1 pcs melebihi batas promo — harga di luar promo tidak diketahui')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('1 pcs di luar paket Beli 3 — harga satuan tidak diketahui')
+    ).toBeInTheDocument()
+    both.unmount()
+
+    const english = await renderRow(bundleBase, 'en', {
+      lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
+    })
+    expect(
+      screen.getByText('1 pcs outside the Buy 2 bundle — single-unit price unknown')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/over promo limit/)).not.toBeInTheDocument()
+    english.unmount()
   })
 })

@@ -6,6 +6,7 @@ import { resolveCategoryGroup } from '../features/catalog/category-groups'
 import type { PromosSearchState } from '../features/catalog/PromosPage'
 import type { OfferSort } from '../lib/public-queries'
 import { asOptionalSearchString, asOptionalUuid } from '../lib/search-params'
+import { useHydrated } from '../lib/use-hydrated'
 import { InputBar } from './InputBar'
 
 export interface GlobalSearchBarProps {
@@ -41,15 +42,19 @@ function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
   }
 }
 
-/** Dark espresso search field; submits into the promo explorer's `q` filter. */
+/** A1 gold-edged search pill; submits into the promo explorer's `q` filter. */
 export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   // Non-strict read: the committed query lives in the URL, so a link,
   // back/forward, or the other bar's submit re-seeds this draft. Only the
-  // draft follows the keystrokes; typing alone never navigates.
+  // draft follows the keystrokes; typing alone never navigates. The committed
+  // query is ignored during hydration: the static prerender has no search
+  // params, so seeding the input/clear button from the URL before hydration
+  // would mismatch the server HTML (#1162).
+  const hydrated = useHydrated()
   const location = useRouterState({ select: (s) => s.location })
-  const committed = readCommittedSearch(location.search)
+  const committed: CommittedSearch = hydrated ? readCommittedSearch(location.search) : {}
   const committedQ = committed.q ?? ''
 
   const [searchDraft, setSearchDraft] = useState(committedQ)

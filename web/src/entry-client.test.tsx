@@ -80,8 +80,8 @@ describe('client entry ?regionId= param (#1098)', () => {
       const fetchMock = await mountAt(`/?regionId=${value}`)
 
       expect(
-        await screen.findByTestId('home-hero-count', undefined, { timeout: 5000 })
-      ).toHaveTextContent('promo terverifikasi')
+        (await screen.findByTestId('home-hero-count', undefined, { timeout: 5000 })).textContent
+      ).toMatch(/^\d+ promo$/)
       expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
 
       await waitFor(
@@ -100,8 +100,8 @@ describe('client entry ?regionId= param (#1098)', () => {
     const fetchMock = await mountAt(`/?regionId=${FIXTURE_REGION_JKT_ID}`)
 
     expect(
-      await screen.findByTestId('home-hero-count', undefined, { timeout: 5000 })
-    ).toHaveTextContent('promo terverifikasi')
+      (await screen.findByTestId('home-hero-count', undefined, { timeout: 5000 })).textContent
+    ).toMatch(/^\d+ promo$/)
     expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
 
     await waitFor(

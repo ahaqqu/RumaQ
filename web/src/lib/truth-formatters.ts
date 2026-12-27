@@ -681,11 +681,24 @@ export interface ShoppingOverflowWarning {
   unitLabel: string | null
 }
 
+export interface ShoppingMultiBuyWarning {
+  itemId: string
+  name: string
+  unpricedQuantity: number
+  unitLabel: string | null
+  bundleQuantity: number
+}
+
 export interface ShoppingSummaryLineResult {
   itemId: string
   lineSubtotalIdr: string | null
   pricedQuantity: number
+  /** Total unpriced quantity: quantity-limit overflow plus multi-buy shortfall/remainder. */
   unpricedQuantity: number
+  /** Quantity above the promotion's per-transaction quantity limit (#1167). */
+  limitOverflowQuantity: number
+  /** Quantity left outside a multi-buy bundle because the single-unit price is unknown (#1167). */
+  multiBuyUnpricedQuantity: number
   usedMemberPrice: boolean
 }
 
@@ -694,7 +707,9 @@ export interface ShoppingSummaryResult {
   pricedItemCount: number
   unpricedCount: number
   memberItemCount: number
+  /** Quantity-limit overflow only; multi-buy shortfalls live in `multiBuyWarnings` (#1167). */
   overflowWarnings: ShoppingOverflowWarning[]
+  multiBuyWarnings: ShoppingMultiBuyWarning[]
   lines: ShoppingSummaryLineResult[]
 }
 
@@ -708,6 +723,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
   let unpricedCount = 0
   let memberItemCount = 0
   const overflowWarnings: ShoppingOverflowWarning[] = []
+  const multiBuyWarnings: ShoppingMultiBuyWarning[] = []
   const lines: ShoppingSummaryLineResult[] = []
 
   for (const item of items) {
@@ -720,6 +736,8 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         lineSubtotalIdr: null,
         pricedQuantity: 0,
         unpricedQuantity: qty,
+        limitOverflowQuantity: 0,
+        multiBuyUnpricedQuantity: 0,
         usedMemberPrice: false,
       })
       continue
@@ -739,6 +757,8 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         lineSubtotalIdr: null,
         pricedQuantity: 0,
         unpricedQuantity: qty,
+        limitOverflowQuantity: 0,
+        multiBuyUnpricedQuantity: 0,
         usedMemberPrice: false,
       })
       continue
@@ -763,7 +783,8 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
 
     let linePricedSubtotal = 0
     let pricedQuantity = 0
-    let unpricedFromRule = overflowQty
+    const limitOverflowQuantity = overflowQty
+    let multiBuyUnpricedQuantity = 0
 
     if (item.multiBuyQuantity !== null && item.multiBuyQuantity >= 2) {
       if (item.multiBuyTotal === true) {
@@ -773,22 +794,33 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
           linePricedSubtotal = bundles * selectedPrice
           pricedQuantity = bundles * item.multiBuyQuantity
         }
-        unpricedFromRule += remainder
+        multiBuyUnpricedQuantity = remainder
       } else if (item.multiBuyTotal === false) {
         if (eligibleQty >= item.multiBuyQuantity) {
           linePricedSubtotal = eligibleQty * selectedPrice
           pricedQuantity = eligibleQty
         } else {
-          unpricedFromRule += eligibleQty
+          multiBuyUnpricedQuantity = eligibleQty
         }
       } else {
-        unpricedFromRule += eligibleQty
+        multiBuyUnpricedQuantity = eligibleQty
       }
     } else {
       linePricedSubtotal = eligibleQty * selectedPrice
       pricedQuantity = eligibleQty
     }
 
+    if (multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity !== null) {
+      multiBuyWarnings.push({
+        itemId: item.id,
+        name: item.name,
+        unpricedQuantity: multiBuyUnpricedQuantity,
+        unitLabel: item.unitLabel ?? null,
+        bundleQuantity: item.multiBuyQuantity,
+      })
+    }
+
+    const unpricedFromRule = limitOverflowQuantity + multiBuyUnpricedQuantity
     if (pricedQuantity > 0) {
       totalIdr += Math.round(linePricedSubtotal)
       pricedItemCount += 1
@@ -802,6 +834,8 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
       lineSubtotalIdr: pricedQuantity > 0 ? String(Math.round(linePricedSubtotal)) : null,
       pricedQuantity,
       unpricedQuantity: unpricedFromRule,
+      limitOverflowQuantity,
+      multiBuyUnpricedQuantity,
       usedMemberPrice,
     })
   }
@@ -812,6 +846,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     unpricedCount,
     memberItemCount,
     overflowWarnings,
+    multiBuyWarnings,
     lines,
   }
 }

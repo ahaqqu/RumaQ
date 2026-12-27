@@ -168,6 +168,22 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
     expect(screen.getByRole('link', { name: /Lanjut tanpa login/i })).toBeInTheDocument()
 
+    // The merged Profile guest card opts out of the continue link and keeps
+    // the guest summary + sign-in block in one section (owner refinement 2026-12-27).
+    cleanup()
+    await renderAuthTree(
+      <SignInEntryCard
+        tone="a1"
+        showContinueGuest={false}
+        guestModeSummary={{ title: 'Mode Tamu (Lokal)', body: 'Tersimpan di perangkat.' }}
+      />,
+      '/profile'
+    )
+    expect(screen.getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Login dengan AutQ' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Lanjut tanpa login/i })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /Login dengan AutQ/i })).toHaveLength(1)
+
     // Cookie-only session hint also satisfies hasSignedInHint() and clears cleanly (G1/G2)
     window.sessionStorage.clear()
     expect(hasSignedInHint()).toBe(false)

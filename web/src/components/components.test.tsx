@@ -22,7 +22,7 @@ import { createWebQueryClient } from '../lib/public-queries'
 import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
-import { AppShell } from './AppShell'
+import { AppShell, isA1DarkRoute } from './AppShell'
 import { AppShellProvider, readExplicitUrlLocale, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
@@ -183,19 +183,35 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    // The add-to-Belanja pill is recognisable without the aria-label (#1040):
-    // plus + visible "Belanja", accessible name matching the product page (#1003),
-    // and a 44x44 hit area (#1038).
+    // The add-to-Belanja control is a quiet icon-only 44×44 porcelain secondary
+    // button: espresso ShoppingBasket on `.a1-card-add` (owner refinement
+    // 2026-12-27), accessible name matching the product page (#1003), and no
+    // visible label text.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
-    expect(addButton).toHaveClass('h-11', 'min-w-[44px]', 'text-xs')
-    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(addButton).toHaveClass(
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]',
+      'shrink-0',
+      'a1-card-add',
+      'text-a1-espresso'
+    )
+    expect(addButton).not.toHaveClass('a1-gold-cta')
+    expect(addButton).not.toHaveClass('border-transparent')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toHaveClass('text-gold')
+    expect(addButton.textContent).toBe('')
+    expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(within(addButton).queryByText('+ Belanja')).not.toBeInTheDocument()
+    expect(screen.getByTestId('offer-tile')).toHaveClass('a1-card', 'rounded-[20px]')
     assertNoSub12pxText(container)
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_SANIA)
 
-    // Pressed state: check + "Di Belanja" on the berry fill, announced via aria-pressed.
+    // Pressed state: white Check on the berry selected state, announced via aria-pressed.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} inShopping onToggleShopping={onToggleShopping} />
@@ -203,8 +219,21 @@ describe('shared UI primitives', () => {
     )
     const pressedButton = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(pressedButton).toHaveClass('bg-berry', 'text-white', 'h-11', 'min-w-[44px]')
-    expect(within(pressedButton).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressedButton).toHaveClass(
+      'a1-berry-cta',
+      'border-a1-wash-on-dark-strong',
+      'text-white',
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]'
+    )
+    expect(pressedButton).not.toHaveClass('bg-berry')
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressedButton.querySelector('svg.lucide-check')).toHaveClass('h-5', 'w-5')
+    expect(pressedButton.querySelector('svg.lucide-check')).not.toHaveClass('text-a1-gold-hi')
+    expect(pressedButton.textContent).toBe('')
+    expect(within(pressedButton).queryByText('Di Belanja')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
 
     rerender(
@@ -268,6 +297,17 @@ describe('shared UI primitives', () => {
     const Wrapper = await createRouterWrapper()
     const onRetry = vi.fn()
     const onReset = vi.fn()
+    const expectGoldRetry = ({ mt4 = false }: { mt4?: boolean } = {}) => {
+      const retry = screen.getByRole('button', { name: 'Coba lagi' })
+      expect(retry).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'gap-2', 'text-a1-espresso')
+      if (mt4) {
+        expect(retry).toHaveClass('mt-4')
+      }
+      expect(retry).not.toHaveClass('bg-dark')
+      expect(retry).not.toHaveClass('bg-danger')
+      expect(retry).not.toHaveClass('text-ink-on-dark')
+      expect(retry.querySelector('svg')).not.toBeNull()
+    }
 
     const { rerender } = render(
       <Wrapper>
@@ -344,6 +384,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Kamu sedang offline')).toBeInTheDocument()
+    expectGoldRetry()
 
     rerender(
       <Wrapper>
@@ -352,6 +393,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Terlalu banyak permintaan')).toBeInTheDocument()
     expect(screen.getByText(/30 detik/)).toBeInTheDocument()
+    expectGoldRetry({ mt4: true })
 
     rerender(
       <Wrapper>
@@ -359,6 +401,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Server sedang mengalami gangguan')).toBeInTheDocument()
+    expectGoldRetry({ mt4: true })
 
     rerender(
       <Wrapper>
@@ -396,7 +439,7 @@ describe('shared UI primitives', () => {
     )
     const button = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(button).toHaveAttribute('href', '/promos')
-    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'bg-berry')
+    expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'a1-gold-cta', 'text-a1-espresso')
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     // The keyword card keeps the compact text link, shares the icon, and
@@ -410,6 +453,8 @@ describe('shared UI primitives', () => {
     expect(inline).toHaveAttribute('href', '/promos?q=sania')
     expect(inline).toHaveClass('min-h-[44px]', 'min-w-[44px]')
     expect(inline).not.toHaveClass('bg-berry')
+    expect(inline).not.toHaveClass('a1-berry-cta')
+    expect(inline).not.toHaveClass('a1-gold-cta')
     expect(inline.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
@@ -473,6 +518,14 @@ describe('shared UI primitives', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.activeElement).toBe(trigger)
+
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    const overlay = dialog.parentElement
+    expect(overlay).not.toBeNull()
+    fireEvent.mouseDown(overlay!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
@@ -486,8 +539,14 @@ describe('shared UI primitives', () => {
     // The bar's chrome is capped at the 520px app column and centred (#1044),
     // so the inner grid no longer repeats the cap.
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(nav).toHaveClass('mx-auto', 'w-full', 'max-w-[520px]')
+    expect(nav).toHaveClass('a1-tabbar', 'mx-auto', 'w-full', 'max-w-[520px]')
     expect(nav.firstElementChild).not.toHaveClass('max-w-[520px]')
+    expect(within(nav).getByRole('link', { name: 'Beranda' })).toHaveClass('a1-tab-active')
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const header = screen.getByRole('banner')
+    expect(header).toHaveClass('a1-topbar')
+    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
   })
 
   it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {
@@ -531,6 +590,8 @@ describe('shared UI primitives', () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const header = screen.getByRole('banner')
+    expect(header).toHaveClass('a1-topbar')
+    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
     expect(header.querySelectorAll('a')).toHaveLength(1)
     expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
     expect(header.querySelector('a[href="/profile"]')).toBeNull()
@@ -542,6 +603,69 @@ describe('shared UI primitives', () => {
     renderWithRouter('/profile')
     const profilTab = await screen.findByRole('link', { name: 'Profil' })
     expect(profilTab).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('AppShell dark stage covers every public route while /admin* stays light (#1161, #1162, #1163, #1164)', async () => {
+    for (const path of [
+      '/',
+      '/promos',
+      '/promos/',
+      '/promos/something',
+      '/campaigns',
+      '/campaigns/abc',
+      '/products/p1',
+      '/shopping',
+      '/watchlist',
+      '/profile',
+      '/household',
+      '/household/pantry',
+      '/privacy',
+      '/credits',
+      '/no-such-route',
+    ]) {
+      expect(isA1DarkRoute(path), `${path} should be A1`).toBe(true)
+    }
+    for (const path of ['/admin', '/admin/review', '/admin/offers']) {
+      expect(isA1DarkRoute(path), `${path} should stay light`).toBe(false)
+    }
+
+    // Only /admin* keeps the warm porcelain root now; the admin shell must not
+    // receive the A1 outer stage or dark canvas.
+    const admin = renderWithRouter('/admin')
+    await screen.findByText('Lewati ke konten utama')
+    expect(document.querySelector('.a1-page-outer')).toBeNull()
+    expect(document.querySelector('.a1-canvas')).toBeNull()
+    admin.unmount()
+  })
+
+  it('AppShell applies the A1 outer stage and canvas to wave-4 public pages (#1164)', async () => {
+    renderWithRouter('/privacy')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Privasi|Privacy/i })
+    ).toBeInTheDocument()
+    expect(document.querySelector('.a1-page-outer')).not.toBeNull()
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    const root = document.querySelector('.a1-page-outer')
+    expect(root).toHaveClass('text-a1-cream')
+    expect(root).not.toHaveClass('bg-bg')
+  })
+
+  it('ModalDialog tone="a1" uses the porcelain A1 panel while the default stays light', () => {
+    const { rerender } = render(
+      <ModalDialog open onClose={() => {}} title="A1 dialog" tone="a1">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).toHaveClass('a1-panel', 'text-ink')
+    expect(screen.getByRole('dialog')).not.toHaveClass('bg-surface')
+
+    rerender(
+      <ModalDialog open onClose={() => {}} title="Light dialog">
+        <button type="button">Aksi</button>
+      </ModalDialog>
+    )
+    expect(screen.getByRole('dialog')).not.toHaveClass('a1-panel')
+    expect(screen.getByRole('dialog')).toHaveClass('border-line-2', 'bg-surface')
   })
 
   it('ConditionBadges avoids dangling English preposition for undated dated_prior_approved (A3)', () => {
@@ -1175,7 +1299,7 @@ describe('shared UI primitives', () => {
     }
   })
 
-  it('OfferTile renders product.image, shows illustrative disclaimer, and never falls back to brochure evidence', async () => {
+  it('OfferTile renders product.image, omits the illustrative badge, and never falls back to brochure evidence', async () => {
     const Wrapper = await createRouterWrapper()
 
     const { rerender } = render(
@@ -1192,7 +1316,8 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} />
       </Wrapper>
     )
-    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+    expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
 
     // Product with image: null (and no demo packshot) falls back to the Package icon,
     // never to the brochure evidence URL on offer.evidence.
@@ -1401,12 +1526,14 @@ describe('shared UI primitives', () => {
     // and the struck reference price sits at the 12px floor, visible at every
     // width (never hidden below 380px).
     const promoPrice = screen.getByText('Rp 35.500')
-    expect(promoPrice).toHaveClass('text-[22px]')
-    const referencePrice = screen.getByText('Rp 52.900')
-    expect(referencePrice.tagName).toBe('S')
-    expect(referencePrice).toHaveClass('text-xs')
-    expect(referencePrice).not.toHaveClass('hidden')
-    expect(referencePrice.getAttribute('class') ?? '').not.toMatch(/380px/)
+    expect(promoPrice).toHaveClass('sr-only')
+    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold', 'text-berry-deep')
+    const referencePrice = screen.getAllByText('Rp 52.900')[0]
+    const referencePriceEl = referencePrice.closest('s')
+    expect(referencePriceEl).not.toBeNull()
+    expect(referencePriceEl).toHaveClass('text-xs')
+    expect(referencePriceEl).not.toHaveClass('hidden')
+    expect(referencePriceEl?.getAttribute('class') ?? '').not.toMatch(/380px/)
 
     // Combined Brand + Product title: clamped to two lines, never single-line truncated…
     const titleEl = screen.getByText(/^Rinso Molto Anti Noda Deterjen Cair Konsentrat/)
@@ -1434,8 +1561,32 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_LONG} asOf="2026-12-01" />
       </Wrapper>
     )
-    const expiryBadge = screen.getByText('Sisa 3 hari')
-    expect(expiryBadge).toHaveClass('text-xs')
+    const expiryBadge = screen.getByTestId('expiry-badge')
+    expect(expiryBadge).toHaveTextContent('3 hari')
+    expect(expiryBadge).toHaveClass(
+      'text-xs',
+      'border-line',
+      'bg-surface-2',
+      'font-semibold',
+      'text-ink-2'
+    )
+    expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
+    // Image cards stack the short expiry directly under the gold discount pill
+    // in the media overlay, never repeating it in the body badge row.
+    const overlay = expiryBadge.parentElement as HTMLElement
+    expect(overlay).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+    expect(within(overlay).getByText(/^-\d+%$/)).toBeInTheDocument()
+    expect(within(overlay).getByTestId('expiry-badge')).toBe(expiryBadge)
+    expect(within(screen.getByTestId('offer-tile')).getAllByTestId('expiry-badge')).toHaveLength(1)
     assertNoSub12pxText(container)
 
     // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
@@ -1469,13 +1620,15 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
 
-    // Illustrative packshot: the overlay badge and store footer both stay at the floor.
+    // Illustrative packshot: the photo still renders without the retired
+    // illustrative badge, and the store footer stays at the floor.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} enabledPublicStoreCount={2} />
       </Wrapper>
     )
-    expect(screen.getByTestId('illustrative-photo-badge')).toHaveTextContent('Foto ilustrasi')
+    expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
+    expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
     expect(screen.getByText('Superindo')).toBeInTheDocument()
     assertNoSub12pxText(container)
 
@@ -1830,14 +1983,18 @@ describe('shared UI primitives', () => {
     }
   })
 
-  it('OfferTile renders final-day and tomorrow expiry copy without a bare unit (#1009 C1)', async () => {
+  it('OfferTile renders short final-day and tomorrow expiry copy without Sisa or a bare unit (#1009 C1)', async () => {
     const Wrapper = await createRouterWrapper()
     const { container, rerender } = render(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" />
       </Wrapper>
     )
-    expect(screen.getByText('Berakhir hari ini')).toHaveClass('bg-warn-soft')
+    const todayBadge = screen.getByTestId('expiry-badge')
+    expect(todayBadge).toHaveTextContent('Hari ini')
+    expect(todayBadge).toHaveClass('bg-warn-soft', 'font-bold', 'text-warn-ink')
+    expect(todayBadge.querySelector('svg.lucide-clock')).toHaveClass('text-warn-ink')
+    expect(screen.queryByText(/Sisa/)).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
 
     rerender(
@@ -1845,8 +2002,37 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" />
       </Wrapper>
     )
-    expect(screen.getByText('Besok')).toHaveClass('bg-surface-2')
+    const tomorrowBadge = screen.getByTestId('expiry-badge')
+    expect(tomorrowBadge).toHaveTextContent('Besok')
+    expect(tomorrowBadge).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
+    expect(tomorrowBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
+  })
+
+  it('OfferTile puts expiry top-left when an image card has no discount pill', async () => {
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <OfferTile offer={OFFER_NO_REFERENCE} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    const expiryBadge = within(tile).getByTestId('expiry-badge')
+    expect(expiryBadge).toHaveTextContent('3 hari')
+    const overlay = expiryBadge.parentElement as HTMLElement
+    expect(overlay).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+    expect(overlay.querySelector('.a1-gold-pill')).toBeNull()
+    expect(overlay.firstElementChild).toBe(expiryBadge)
+    expect(within(tile).getAllByTestId('expiry-badge')).toHaveLength(1)
   })
 })

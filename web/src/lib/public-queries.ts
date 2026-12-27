@@ -205,6 +205,9 @@ export function publicOffersQueryKey(params: OffersQueryParams = {}) {
       memberOnly: params.memberOnly ?? false,
       sort: params.sort ?? 'ending_soon',
       asOf: params.asOf ?? null,
+      // Callers request different page sizes (Home preview 4, Watchlist 5,
+      // Shopping 10), so `limit` is part of the cache identity (#1165 A3).
+      limit: params.limit ?? null,
     },
   ] as const
 }

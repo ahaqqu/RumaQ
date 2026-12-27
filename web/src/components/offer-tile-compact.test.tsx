@@ -18,12 +18,12 @@ import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
 import { OfferTile } from './OfferTile'
 
-async function createWrapper() {
+async function createWrapper(locale: 'id' | 'en' = 'id') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: ['/'] })
   const router = createAppRouter({ queryClient, history })
   await router.load()
-  const i18n = createI18nInstance('id')
+  const i18n = createI18nInstance(locale)
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -60,7 +60,7 @@ describe('OfferTile compact card mode (#1105)', () => {
 
     const tile = screen.getByTestId('offer-tile')
     expect(tile).toHaveAttribute('data-card-mode', 'compact')
-    expect(tile).toHaveClass('rounded-[16px]')
+    expect(tile).toHaveClass('a1-panel', 'rounded-[16px]')
 
     // No image block of any kind — neither the packshot <img> nor the Package placeholder.
     expect(within(tile).queryByRole('img')).not.toBeInTheDocument()
@@ -74,19 +74,41 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(title).not.toHaveClass('truncate')
     expect(screen.getByText(/2 L/)).toBeInTheDocument()
     const promoPrice = screen.getByText('Rp 34.900')
-    expect(promoPrice).toHaveClass('text-[22px]', 'font-extrabold')
-    const referencePrice = screen.getByText('Rp 48.900')
-    expect(referencePrice.tagName).toBe('S')
-    expect(referencePrice).toHaveClass('text-xs')
+    expect(promoPrice).toHaveClass('sr-only')
+    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold')
+    const referencePrice = screen.getAllByText('Rp 48.900')[0]
+    const referencePriceEl = referencePrice.closest('s')
+    expect(referencePriceEl).not.toBeNull()
+    expect(referencePriceEl).toHaveClass('text-xs')
     expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+    expect(screen.getByText('3 hari')).toHaveClass(
+      'text-xs',
+      'border-line',
+      'bg-surface-2',
+      'text-ink-2',
+      'font-semibold'
+    )
 
-    // The add pill stays a sibling of the product link (never nested), at 44×44.
+    // The quiet porcelain add pill stays a sibling of the product link (never nested), at 44×44.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
-    expect(addButton).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'text-xs', 'shrink-0')
+    expect(addButton).toHaveClass(
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]',
+      'shrink-0',
+      'a1-card-add',
+      'text-a1-espresso'
+    )
+    expect(addButton).not.toHaveClass('a1-gold-cta')
+    expect(addButton).not.toHaveClass('border-transparent')
     expect(addButton).not.toHaveClass('absolute')
-    expect(within(addButton).getByText('Belanja')).toBeInTheDocument()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toHaveClass('text-gold')
+    expect(addButton.textContent).toBe('')
+    expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
     expect(addButton.closest('a')).toBeNull()
     const productLink = tile.querySelector(
       'a[href="/products/01930000-0000-7000-8000-000000002011"]'
@@ -98,6 +120,61 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
     fireEvent.click(addButton)
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_EXACT_PACKSHOT_WITH_BBOX)
+  })
+
+  it('renders the keyword watch tag in image and compact variants with i18n copy and truncation', async () => {
+    const Wrapper = await createWrapper()
+    const { container, rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} watchKeyword="minyak goreng" />
+      </Wrapper>
+    )
+    const imageTag = screen.getByTestId('offer-watch-keyword')
+    expect(imageTag).toHaveTextContent('Favorit: minyak goreng')
+    expect(imageTag).toHaveClass(
+      'inline-flex',
+      'min-w-0',
+      'max-w-full',
+      'bg-berry-soft',
+      'text-berry-deep',
+      'text-xs'
+    )
+    expect(imageTag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
+    expect(within(imageTag).getByText('Favorit: minyak goreng')).toHaveClass('min-w-0', 'truncate')
+    assertNoSub12pxText(container)
+
+    rerender(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_SANIA}
+          cardMode="compact"
+          watchKeyword="minyak goreng kemasan pouch 2 liter"
+        />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
+    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent(
+      'Favorit: minyak goreng kemasan pouch 2 liter'
+    )
+    expect(
+      within(screen.getByTestId('offer-watch-keyword')).getByText(/minyak goreng/)
+    ).toHaveClass('min-w-0', 'truncate')
+    assertNoSub12pxText(container)
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
+
+    const EnWrapper = await createWrapper('en')
+    rerender(
+      <EnWrapper>
+        <OfferTile offer={OFFER_SANIA} cardMode="compact" watchKeyword="cooking oil" />
+      </EnWrapper>
+    )
+    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent('Watch: cooking oil')
   })
 
   it('renders the pressed add pill and keeps multi-buy, member and footer rules in compact mode', async () => {
@@ -116,8 +193,21 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const pressed = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressed).toHaveAttribute('aria-pressed', 'true')
-    expect(pressed).toHaveClass('bg-berry', 'text-white', 'min-h-[44px]', 'min-w-[44px]')
-    expect(within(pressed).getByText('Di Belanja')).toBeInTheDocument()
+    expect(pressed).toHaveClass(
+      'a1-berry-cta',
+      'border-a1-wash-on-dark-strong',
+      'text-white',
+      'h-11',
+      'w-11',
+      'min-h-[44px]',
+      'min-w-[44px]'
+    )
+    expect(pressed).not.toHaveClass('bg-berry')
+    expect(pressed.querySelector('svg.lucide-check')).not.toBeNull()
+    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('h-5', 'w-5')
+    expect(pressed.querySelector('svg.lucide-check')).not.toHaveClass('text-a1-gold-hi')
+    expect(pressed.textContent).toBe('')
+    expect(within(pressed).queryByText('Di Belanja')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -144,7 +234,8 @@ describe('OfferTile compact card mode (#1105)', () => {
         />
       </Wrapper>
     )
-    // Illustrative packs show neither the image nor the illustrative photo badge.
+    // Compact rows stay image-less and never render the illustrative photo badge
+    // (the badge is retired from OfferTile in both card modes).
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
@@ -163,8 +254,10 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
-    expect(screen.getByText('Sisa 3 hari')).toHaveClass('text-xs')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
+    const compactExpiry = screen.getByTestId('expiry-badge')
+    expect(compactExpiry).toHaveTextContent('3 hari')
+    expect(compactExpiry).toHaveClass('text-xs', 'bg-surface-2', 'text-ink-2', 'font-semibold')
     assertNoSub12pxText(container)
 
     // Explicit prop override beats the stored preference.
@@ -175,11 +268,50 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const imageTile = screen.getByTestId('offer-tile')
     expect(imageTile).not.toHaveAttribute('data-card-mode')
-    expect(imageTile).toHaveClass('rounded-[22px]')
+    expect(imageTile).toHaveClass('a1-card', 'rounded-[20px]')
     // The image card keeps its media block (Package placeholder here: no packshot).
     expect(imageTile.querySelector('svg.lucide-package')).not.toBeNull()
-    expect(screen.getByText('Rp 35.500')).toHaveClass('text-[22px]')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    const imageExpiry = within(imageTile).getByTestId('expiry-badge')
+    expect(imageExpiry).toHaveTextContent('3 hari')
+    expect(within(imageTile).getAllByTestId('expiry-badge')).toHaveLength(1)
+    expect(imageExpiry.parentElement).toHaveClass(
+      'absolute',
+      'left-2',
+      'top-2',
+      'z-[2]',
+      'flex',
+      'flex-col',
+      'items-start',
+      'gap-1.5'
+    )
+  })
+
+  it('renders short English expiry copy without Sisa or days left', async () => {
+    const Wrapper = await createWrapper('en')
+    const { rerender } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('3 days')
+    expect(screen.queryByText(/Sisa|days left/)).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-03" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('Tomorrow')
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={OFFER_SANIA} asOf="2026-12-04" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('expiry-badge')).toHaveTextContent('Today')
+    expect(screen.queryByText(/Sisa|days left|Ends today/)).not.toBeInTheDocument()
   })
 
   it('keeps muted styling and optional action absence in compact mode', async () => {

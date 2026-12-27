@@ -97,7 +97,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
     enabled: isSignedIn,
   })
   const watchlistsQuery = useQuery({
-    ...accountWatchlistsQueryOptions(regionId),
+    ...accountWatchlistsQueryOptions({ regionId }),
     enabled: isSignedIn,
   })
 
@@ -282,7 +282,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         let resolvedWatchlist = defaultAccountWatchlist
         if (!resolvedWatchlist) {
           const watchlistsData = await queryClient.fetchQuery(
-            accountWatchlistsQueryOptions(regionId)
+            accountWatchlistsQueryOptions({ regionId })
           )
           resolvedWatchlist =
             watchlistsData.watchlists.find((w) => w.isDefault) ?? watchlistsData.watchlists[0]

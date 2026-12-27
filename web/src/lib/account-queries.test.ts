@@ -1,6 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { accountMeQueryOptions } from './account-queries'
+import {
+  accountMeQueryOptions,
+  accountWatchlistsQueryKey,
+  accountWatchlistsQueryOptions,
+} from './account-queries'
 import {
   SESSION_HINT_COOKIE_NAME,
   clearSignedInHint,
@@ -97,6 +101,81 @@ describe('accountMeQueryOptions session-hint gate (#1048)', () => {
     const data = await createTestQueryClient().fetchQuery(accountMeQueryOptions())
 
     expect(data).toBeNull()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('accountWatchlistsQueryOptions region/asOf scope (#1165 A1)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('includes regionId and asOf in the cache key and request query', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      expect(String(input)).toBe('/account/watchlists?regionId=region-1&asOf=2026-12-01')
+      return jsonResponse({ watchlists: [] })
+    })
+
+    const options = accountWatchlistsQueryOptions({
+      regionId: 'region-1',
+      asOf: ' 2026-12-01 ',
+    })
+
+    expect(options.queryKey).toEqual([
+      'account',
+      'watchlists',
+      { regionId: 'region-1', asOf: '2026-12-01' },
+    ])
+    expect(accountWatchlistsQueryKey({ regionId: 'region-1', asOf: '2026-12-01' })).toEqual(
+      options.queryKey
+    )
+    await createTestQueryClient().fetchQuery(options)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('normalizes absent and blank asOf to null and omits empty query params', async () => {
+    expect(accountWatchlistsQueryKey()).toEqual([
+      'account',
+      'watchlists',
+      { regionId: null, asOf: null },
+    ])
+    expect(accountWatchlistsQueryKey({ regionId: null, asOf: '   ' })).toEqual(
+      accountWatchlistsQueryKey()
+    )
+    expect(accountWatchlistsQueryKey({ regionId: 'region-1', asOf: '' })).toEqual([
+      'account',
+      'watchlists',
+      { regionId: 'region-1', asOf: null },
+    ])
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => jsonResponse({ watchlists: [] }))
+
+    await createTestQueryClient().fetchQuery(accountWatchlistsQueryOptions())
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('/account/watchlists')
+
+    await createTestQueryClient().fetchQuery(
+      accountWatchlistsQueryOptions({ regionId: 'region-1', asOf: '   ' })
+    )
+    expect(String(fetchSpy.mock.calls[1]?.[0])).toBe('/account/watchlists?regionId=region-1')
+  })
+
+  it('surfaces fixture offline and error modes without issuing a request', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    window.history.replaceState({}, '', '/?fixture=offline')
+    await expect(
+      createTestQueryClient().fetchQuery(accountWatchlistsQueryOptions({ regionId: 'region-1' }))
+    ).rejects.toMatchObject({ code: 'network_offline', isNetworkOffline: true })
+
+    window.history.replaceState({}, '', '/?fixture=error')
+    await expect(
+      createTestQueryClient().fetchQuery(accountWatchlistsQueryOptions({ regionId: 'region-1' }))
+    ).rejects.toMatchObject({ code: 'internal_error', status: 500 })
+
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

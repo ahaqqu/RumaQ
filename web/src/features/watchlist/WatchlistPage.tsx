@@ -3,11 +3,11 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link } from '@tanstack/react-router'
 import {
   CheckCircle2,
+  Heart,
   LoaderCircle,
   Package,
   Plus,
   Search,
-  Tag,
   Trash2,
   Undo2,
   WifiOff,
@@ -53,11 +53,9 @@ import {
 } from '../../lib/truth-formatters'
 import { resolveGuestKeywordMatchCount } from './keyword-match-count'
 import { STAPLE_KEYWORDS } from './staple-keywords'
+import { resolveWatchContentState, type WatchContentState } from './watch-offer-preview'
 
 type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
-
-/** Shared per-watch fetch state so both sections render identical status strips. */
-type WatchContentState = 'ok' | 'loading' | 'error' | 'offline'
 
 interface ProductWatchContent {
   title: string
@@ -78,11 +76,7 @@ interface KeywordWatchContent {
 }
 
 function WatchCardShell({ children }: { children: ReactNode }) {
-  return (
-    <article className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-[0_6px_18px_rgba(33,28,25,0.05)]">
-      {children}
-    </article>
-  )
+  return <article className="a1-panel overflow-hidden rounded-[22px] text-ink">{children}</article>
 }
 
 function WatchDeleteButton({
@@ -100,7 +94,7 @@ function WatchDeleteButton({
       onClick={onClick}
       aria-label={label}
       className={cn(
-        'grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-line-control bg-surface text-ink-2 transition-colors hover:bg-berry-soft hover:text-berry-deep',
+        'grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-line-control bg-surface text-ink-2 transition-colors hover:border-berry/40 hover:bg-berry-soft hover:text-berry-deep',
         className
       )}
     >
@@ -174,7 +168,10 @@ function OfferThumb({ offer, className }: { offer: PublicOfferDto; className?: s
 
   return (
     <span
-      className={cn('grid shrink-0 place-items-center overflow-hidden bg-surface-2', className)}
+      className={cn(
+        'a1-media-gold grid shrink-0 place-items-center overflow-hidden bg-surface-2',
+        className
+      )}
     >
       {showImage && imageUrl ? (
         <img
@@ -239,7 +236,7 @@ function ProductWatchCard({
         {best ? (
           <OfferThumb offer={best} className="h-14 w-14 rounded-[14px]" />
         ) : (
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[14px] bg-surface-2 text-ink-3">
+          <span className="a1-media-gold grid h-14 w-14 shrink-0 place-items-center rounded-[14px] text-ink-3">
             <Package className="h-5 w-5" aria-hidden="true" />
           </span>
         )}
@@ -264,7 +261,7 @@ function ProductWatchCard({
       {content.state !== 'ok' ? (
         <WatchStateStrip state={content.state} />
       ) : best ? (
-        <div className="flex items-start justify-between gap-3 border-t border-line bg-bg/60 px-3 py-2.5">
+        <div className="flex items-start justify-between gap-3 border-t border-a1-gold-line-mid bg-bg/60 px-3 py-2.5">
           <div className="min-w-0">
             <StoreBadge
               retailerSlug={best.retailerSlug}
@@ -353,7 +350,7 @@ function KeywordWatchCard({
       {content.state !== 'ok' ? (
         <WatchStateStrip state={content.state} />
       ) : content.offers.length > 0 ? (
-        <div className="space-y-1.5 border-t border-line px-3 py-2.5">
+        <div className="space-y-1.5 border-t border-a1-gold-line-mid px-3 py-2.5">
           {content.offers.slice(0, 3).map((offer) => (
             <WatchOfferRow key={offer.offerId} offer={offer} locale={locale} />
           ))}
@@ -372,7 +369,7 @@ function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLo
     <Link
       to="/products/$productId"
       params={{ productId: offer.product.id }}
-      className="flex items-center gap-2.5 rounded-[14px] border border-line bg-bg/60 p-1.5 transition-colors hover:border-line-control hover:bg-surface-2"
+      className="flex items-center gap-2.5 rounded-[14px] border border-a1-gold-line-soft bg-bg/60 p-1.5 transition-colors hover:border-a1-gold-line-hot hover:bg-surface"
     >
       <OfferThumb offer={offer} className="h-9 w-9 rounded-[10px]" />
       <span className="min-w-0 flex-1">
@@ -423,7 +420,7 @@ export function WatchlistPage() {
   const isSignedIn = me !== null
 
   const accountWatchlistsQuery = useQuery({
-    ...accountWatchlistsQueryOptions(regionId),
+    ...accountWatchlistsQueryOptions({ regionId }),
     enabled: isSignedIn,
   })
 
@@ -658,20 +655,17 @@ export function WatchlistPage() {
           is the route, so /watchlist always opens with Favorit selected. */}
       <PersonalSegment />
 
-      <header>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+      <header className="sr-only sm:not-sr-only">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
           {t('watchlist.title')}
         </h1>
-        <p className="mt-1 text-sm text-ink-2">{t('watchlist.subtitle')}</p>
+        <p className="mt-1 text-sm text-a1-muted">{t('watchlist.subtitle')}</p>
       </header>
-
-      {/* Static device line (#997): the component owns the saved-item rule. */}
-      <GuestDeviceLine isSignedIn={isSignedIn} />
 
       {/* The title scrolls away; the add field stays floating. The opaque
           background covers the label strip above the bar so page content
           cannot scroll visibly through it while pinned (#1065 B1). */}
-      <div className="sticky top-2 z-30 -mx-4 -mt-4 bg-bg px-4">
+      <div className="a1-sticky-bar sticky top-2 z-30 -mx-4 -mt-4 px-4 pb-2">
         <InputBar
           id="watchlist-keyword-input"
           type="text"
@@ -683,7 +677,7 @@ export function WatchlistPage() {
           label={t('watchlist.addKeyword')}
           showLabel
           placeholder={t('watchlist.keywordPlaceholder')}
-          icon={Tag}
+          icon={Heart}
           submitIcon={Plus}
           submitLabel={t('watchlist.addKeyword')}
           maxLength={120}
@@ -694,8 +688,8 @@ export function WatchlistPage() {
             role="status"
             className={
               formFeedback.kind === 'error'
-                ? 'mt-2 text-xs font-bold text-danger'
-                : 'mt-2 text-xs font-semibold text-ink-2'
+                ? 'mt-2 text-xs font-bold text-a1-danger'
+                : 'mt-2 text-xs font-semibold text-a1-muted'
             }
           >
             {formFeedback.message}
@@ -707,10 +701,10 @@ export function WatchlistPage() {
       {isSignedIn ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-ink/20 bg-emerald-soft px-4 py-3 text-sm font-semibold text-emerald-ink"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-4 py-3 text-sm font-semibold text-a1-cream"
         >
           <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
             <span>{t('watchlist.syncedBanner')}</span>
           </span>
         </div>
@@ -719,7 +713,7 @@ export function WatchlistPage() {
       {storageError ? (
         <div
           role="status"
-          className="rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+          className="a1-focus-light rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
           {locale === 'en'
             ? 'Device storage is full or restricted. Some changes could not be saved locally.'
@@ -730,7 +724,7 @@ export function WatchlistPage() {
       {guestQueryOffline ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
+          className="a1-focus-light flex items-start gap-2.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('watchlist.offlineMatchesNotice')}</span>
@@ -757,7 +751,7 @@ export function WatchlistPage() {
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-dark px-4 py-2.5 text-sm font-semibold text-ink-on-dark"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-a1-gold-line-strong bg-a1-espresso-2 px-4 py-2.5 text-sm font-semibold text-a1-cream shadow-[var(--a1-shadow-card)]"
         >
           <span>{t('watchlist.removedToast')}</span>
           <div className="flex items-center gap-1.5">
@@ -766,7 +760,7 @@ export function WatchlistPage() {
               onClick={() => {
                 void handleUndo()
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-dark-2 px-3 text-xs font-bold text-gold hover:bg-white/10"
+              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
             >
               <Undo2 className="h-4 w-4" aria-hidden="true" />
               <span>{t('common.undo')}</span>
@@ -775,7 +769,7 @@ export function WatchlistPage() {
               type="button"
               onClick={() => setUndoState(null)}
               aria-label={t('common.close')}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink-muted-dark hover:bg-white/10"
+              className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-a1-cream"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -798,7 +792,7 @@ export function WatchlistPage() {
           }}
         />
       ) : totalItemsCount === 0 ? (
-        <section className="flex flex-col items-center rounded-2xl border border-line-2 bg-surface px-6 py-8 text-center">
+        <section className="a1-panel flex flex-col items-center rounded-2xl px-6 py-8 text-center text-ink">
           <QilaDecoration />
           <h2 className="mt-3 font-display text-xl font-bold text-ink">
             {t('watchlist.emptyTitle')}
@@ -812,7 +806,7 @@ export function WatchlistPage() {
                 onClick={() => {
                   void addKeywordWatch(keyword)
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-line-2 bg-bg px-4 text-sm font-bold text-berry transition-colors hover:border-line-control hover:bg-berry-soft"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-line-control bg-surface px-4 text-sm font-bold text-berry-deep transition-colors hover:border-berry/40 hover:bg-berry-soft"
               >
                 {`+ ${keyword}`}
               </button>
@@ -828,11 +822,11 @@ export function WatchlistPage() {
               <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
                 <h2
                   id="watch-products-heading"
-                  className="font-display text-[19px] font-bold tracking-tight text-ink"
+                  className="font-display text-[19px] font-bold tracking-tight text-a1-cream"
                 >
                   {t('watchlist.exactProducts')}
                 </h2>
-                <span className="shrink-0 text-xs font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-a1-muted">
                   {t('watchlist.productsCount', {
                     count: isSignedIn ? accountProductItems.length : guestProductItems.length,
                   })}
@@ -879,13 +873,11 @@ export function WatchlistPage() {
                         null
                       const title = fullTitle
                       const subtitle = sizeLabel
-                      const state: WatchContentState = guestQueryOffline
-                        ? 'offline'
-                        : query?.isPending
-                          ? 'loading'
-                          : query?.isError
-                            ? 'error'
-                            : 'ok'
+                      const state: WatchContentState = resolveWatchContentState({
+                        offline: guestQueryOffline,
+                        pending: query?.isPending ?? false,
+                        failed: query?.isError ?? false,
+                      })
 
                       return (
                         <ProductWatchCard
@@ -913,11 +905,11 @@ export function WatchlistPage() {
               <div className="mb-2.5 flex items-baseline justify-between gap-2.5">
                 <h2
                   id="watch-keywords-heading"
-                  className="font-display text-[19px] font-bold tracking-tight text-ink"
+                  className="font-display text-[19px] font-bold tracking-tight text-a1-cream"
                 >
                   {t('watchlist.keywords')}
                 </h2>
-                <span className="shrink-0 text-xs font-bold text-ink-3">
+                <span className="shrink-0 text-xs font-bold text-a1-muted">
                   {t('watchlist.keywordsCount', {
                     count: isSignedIn ? accountKeywordItems.length : guestKeywordItems.length,
                   })}
@@ -952,13 +944,11 @@ export function WatchlistPage() {
                       const query = guestKeywordQueries[idx]
                       const data = query?.data
                       const offers = data?.items ?? []
-                      const state: WatchContentState = guestQueryOffline
-                        ? 'offline'
-                        : query?.isPending
-                          ? 'loading'
-                          : query?.isError
-                            ? 'error'
-                            : 'ok'
+                      const state: WatchContentState = resolveWatchContentState({
+                        offline: guestQueryOffline,
+                        pending: query?.isPending ?? false,
+                        failed: query?.isError ?? false,
+                      })
                       const matchCount = state === 'ok' ? resolveGuestKeywordMatchCount(data) : null
 
                       return (
@@ -981,6 +971,10 @@ export function WatchlistPage() {
           ) : null}
         </div>
       )}
+
+      {/* Static device line (#997): the component owns the saved-item rule.
+          It sits below the watch sections so the content leads on phones. */}
+      <GuestDeviceLine isSignedIn={isSignedIn} />
     </div>
   )
 }

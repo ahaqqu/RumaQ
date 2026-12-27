@@ -67,6 +67,84 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
+  it('keeps the title in the accessibility tree on phones and shows the create-list action for signed-in shoppers (#1161)', async () => {
+    await renderShopping('/shopping')
+
+    const guestHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    const guestHeader = guestHeading.closest('header')
+    expect(guestHeader).not.toBeNull()
+    expect(guestHeader).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(guestHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(
+      screen.getByText('Ringkasan belanja berbasis harga promo terverifikasi yang sedang berlaku.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Buat daftar baru' })).not.toBeInTheDocument()
+    cleanup()
+    window.localStorage.clear()
+
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'signed-in-hidden-guest-line',
+            kind: 'custom',
+            customLabel: 'Gula Pasir',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-shopping-header', email: null, roles: [] })
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({
+          lists: [
+            {
+              id: 'list-header',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderShopping('/shopping')
+    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    const signedHeader = createButton.closest('header')
+    const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    expect(signedHeader).not.toBeNull()
+    expect(signedHeader).toBe(signedHeading.closest('header'))
+    expect(signedHeader).toHaveClass('flex')
+    expect(signedHeader).not.toHaveClass('sr-only')
+    expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(createButton).toBeVisible()
+    expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
+    expect(createButton).not.toHaveClass('sr-only')
+    expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 
@@ -144,18 +222,18 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping')
 
-    const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const customInput = screen.getByPlaceholderText('mis. gula pasir')
     customInput.focus()
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
     // Hoisting the form keeps the same input mounted and focused across the
     // empty-to-list swap, so the mobile keyboard stays open (#1025).
-    const keptInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const keptInput = screen.getByPlaceholderText('mis. gula pasir')
     expect(keptInput).toBe(customInput)
     expect(customInput).toHaveFocus()
     fireEvent.change(keptInput, { target: { value: 'Gula Pasir' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah barang/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
@@ -212,7 +290,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(emptyQila).toHaveAttribute('width', '80')
     expect(emptyQila).toHaveAttribute('height', '80')
     expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
-    const customInput = screen.getByPlaceholderText('Tambah barang sendiri…')
+    const customInput = screen.getByPlaceholderText('mis. gula pasir')
     expect(
       emptyTitle.compareDocumentPosition(customInput) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
@@ -223,8 +301,50 @@ describe('ShoppingPage & WhatsAppExport', () => {
     // The empty state ends in the shared "Lihat semua promo" CTA (#1049).
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(promosCta).toHaveAttribute('href', '/promos')
-    expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
+    expect(promosCta).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('uses the shared A1 InputBar for adding an own item, matching the Favorit field', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderShopping('/shopping')
+
+    const input = screen.getByPlaceholderText('mis. gula pasir')
+    const label = screen.getByText('Tambah barang sendiri', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveAttribute('for', 'shopping-custom-input')
+    // Empty state renders the own-item field inside the porcelain panel (#1164).
+    expect(label).toHaveClass('text-ink-2')
+    expect(input).toHaveAccessibleName('Tambah barang sendiri')
+
+    const form = input.closest('form')
+    expect(form).not.toBeNull()
+    expect(form).not.toHaveClass('border')
+    expect(form).not.toHaveClass('bg-surface')
+    expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
+    expect(form?.querySelector('.lucide-shopping-basket')).not.toBeNull()
+    expect(form?.querySelector('.lucide-search')).toBeNull()
+    expect(input).toHaveClass('min-h-[44px]', 'focus-visible:outline-gold')
+
+    const submit = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+    expect(submit).toHaveClass('h-11', 'w-11')
+    expect(submit.querySelector('.lucide-plus')).not.toBeNull()
+  })
+
+  it('uses the English own-item field label and placeholder in en', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
+    })
+
+    await renderShopping('/shopping', 'en')
+
+    const input = screen.getByPlaceholderText('e.g. sugar')
+    expect(input).toHaveAccessibleName('Add your own item')
+    expect(screen.getByText('Add your own item', { selector: 'label' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add your own item' })).toHaveClass('h-11', 'w-11')
   })
 
   it('makes no GET /account/me request for a guest load (#1048)', async () => {
@@ -284,6 +404,22 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(
       screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
     ).not.toBeInTheDocument()
+
+    // The device line sits below the list and the copy/clear actions (#1161),
+    // with the 24px top rhythm explicitly applied over the display:contents
+    // non-empty wrapper (owner refinement 2026-12-27).
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    expect(deviceLine).toHaveClass('mt-6')
+    const list = screen.getByRole('list')
+    const copyButton = screen.getByRole('button', { name: 'Salin untuk WhatsApp' })
+    const clearButton = screen.getByRole('button', { name: 'Hapus semua' })
+    expect(list.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      copyButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      clearButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('shows the guest device line for a guest with only a watch, and in English (C4)', async () => {
@@ -321,7 +457,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
       shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
     }
 
-    // Only a watch is saved, no list items: /shopping still shows the line.
+    // Only a watch is saved, no list items: /shopping still shows the line,
+    // and the empty-state CTA comes first (#1161).
     writeGuestStore(watchOnly)
     await renderShopping('/shopping')
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
@@ -330,6 +467,14 @@ describe('ShoppingPage & WhatsAppExport', () => {
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const emptyDeviceLine = screen
+      .getByText('Tersimpan di perangkat ini.')
+      .closest('p') as HTMLElement
+    expect(emptyDeviceLine).toHaveClass('mt-6')
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(
+      promosCta.compareDocumentPosition(emptyDeviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     cleanup()
     window.localStorage.clear()
 
@@ -430,6 +575,84 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+  })
+
+  it('formatShoppingListForWhatsApp names quantity-limit and multi-buy reasons distinctly in id and en (#1167)', () => {
+    const bundleBase = {
+      id: 'bundle',
+      name: 'Indomie Mi Instan Goreng Special 5×85 g',
+      kind: 'offer' as const,
+      unitLabel: 'pcs',
+      checked: false,
+      status: 'current' as const,
+      shelfAmount: '30000',
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: null,
+      note: null,
+    }
+    const items = [
+      { ...bundleBase, id: 'shortfall', quantity: 1 },
+      { ...bundleBase, id: 'remainder', name: 'Indomie Remainder', quantity: 3 },
+      {
+        ...bundleBase,
+        id: 'cap',
+        name: 'Sania Cap',
+        quantity: 4,
+        shelfAmount: '34900',
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: 2,
+      },
+      {
+        ...bundleBase,
+        id: 'both',
+        name: 'Kopi Bundle',
+        quantity: 5,
+        multiBuyQuantity: 3,
+        quantityLimit: 4,
+      },
+    ]
+    const summary = computeShoppingSummary(items)
+    const format = (locale: AppLocale) =>
+      formatShoppingListForWhatsApp({
+        listTitle: 'Daftar Belanja',
+        groups: [{ storeLabel: 'Superindo', items }],
+        summary,
+        locale,
+      })
+
+    const id = format('id')
+    expect(id).toContain(
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 pcs) — (1 pcs di luar paket Beli 2 — harga satuan tidak diketahui)'
+    )
+    expect(id).toContain(
+      '- [ ] Indomie Remainder (3 pcs) — Rp 30.000 · + 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
+    )
+    expect(id).toContain(
+      '- [ ] Sania Cap (4 pcs) — Rp 69.800 · + 2 pcs melebihi batas promo — harga di luar promo tidak diketahui'
+    )
+    expect(id).toContain(
+      '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
+    )
+    expect(id).not.toMatch(/Rp\s*0\b/)
+
+    const en = format('en')
+    expect(en).toContain(
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 pcs) — (1 pcs outside the Buy 2 bundle — single-unit price unknown)'
+    )
+    expect(en).toContain(
+      '- [ ] Indomie Remainder (3 pcs) — Rp 30,000 · + 1 pcs outside the Buy 2 bundle — single-unit price unknown'
+    )
+    expect(en).toContain(
+      '- [ ] Sania Cap (4 pcs) — Rp 69,800 · + 2 pcs over promo limit — non-promo price unknown'
+    )
+    expect(en).toContain(
+      '- [ ] Kopi Bundle (5 pcs) — Rp 30,000 · + 1 pcs over promo limit — non-promo price unknown · + 1 pcs outside the Buy 3 bundle — single-unit price unknown'
+    )
+    expect(en).not.toMatch(/Rp\s*0\b/)
   })
 
   it('renders clean guest names, size labels, aria labels, and WhatsApp copy from raw snapshots (#1092)', async () => {

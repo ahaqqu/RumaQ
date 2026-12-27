@@ -281,19 +281,19 @@ const SSR_ROUTES = [
   {
     name: '/ (id)',
     path: '/',
-    heading: /promo terverifikasi/,
+    heading: /\b\d+ promo\b/,
     minMainTextLength: 200,
   },
   {
     name: '/?date=… (id)',
     path: '/?date=2026-12-26',
-    heading: /promo terverifikasi/,
+    heading: /\b\d+ promo\b/,
     minMainTextLength: 200,
   },
   {
     name: '/?lang=en',
     path: '/?lang=en',
-    heading: /verified promos/,
+    heading: /\b\d+ promos\b/,
     minMainTextLength: 200,
   },
   {

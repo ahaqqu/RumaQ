@@ -3,7 +3,7 @@ import { ArrowRight, Search, Tag } from 'lucide-react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { InputBar, type InputBarProps } from './InputBar'
 
-describe('InputBar shared 48px input bar (#1041)', () => {
+describe('InputBar shared A1 52px search pill (#1041, #1161)', () => {
   afterEach(() => {
     cleanup()
   })
@@ -28,10 +28,12 @@ describe('InputBar shared 48px input bar (#1041)', () => {
     return { onSubmit, onValueChange, view }
   }
 
-  it('renders a 48px bar, a 44px input and a 44px submit button', () => {
+  it('renders a 52px A1 search pill, a 44px input and a 44px gold submit button', () => {
     const { view } = renderBar()
     const form = view.container.querySelector('form')
-    expect(form?.querySelector('div.h-12')).not.toBeNull()
+    const bar = form?.querySelector('div.a1-search')
+    expect(bar).not.toBeNull()
+    expect(bar).toHaveClass('min-h-[52px]')
 
     const input = screen.getByPlaceholderText('Cari produk')
     expect(input).toHaveClass('min-h-[44px]', 'search-field')
@@ -40,7 +42,7 @@ describe('InputBar shared 48px input bar (#1041)', () => {
     expect(input).toHaveClass('focus-visible:outline-gold')
 
     const submit = screen.getByRole('button', { name: 'Cari' })
-    expect(submit).toHaveClass('h-11', 'w-11')
+    expect(submit).toHaveClass('h-11', 'w-11', 'a1-gold-cta', 'text-a1-espresso')
     expect(submit.querySelector('.lucide-arrow-right')).not.toBeNull()
   })
 
@@ -55,9 +57,27 @@ describe('InputBar shared 48px input bar (#1041)', () => {
 
     const input = screen.getByPlaceholderText('mis. minyak')
     expect(input).toHaveAccessibleName('Tambah pantauan')
-    expect(screen.getByText('Tambah pantauan', { selector: 'label' })).toBeVisible()
+    const label = screen.getByText('Tambah pantauan', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveClass('text-a1-cream-2')
     expect(input.closest('form')?.querySelector('.lucide-tag')).not.toBeNull()
     expect(input.closest('form')?.querySelector('.lucide-search')).toBeNull()
+  })
+
+  it('uses ink label text when the field sits on a porcelain panel (#1164)', () => {
+    renderBar({
+      label: 'Tambah barang sendiri',
+      showLabel: true,
+      tone: 'light',
+      placeholder: 'mis. gula pasir',
+      icon: Tag,
+      submitIcon: ArrowRight,
+    })
+
+    const label = screen.getByText('Tambah barang sendiri', { selector: 'label' })
+    expect(label).toBeVisible()
+    expect(label).toHaveClass('text-ink-2')
+    expect(label).not.toHaveClass('text-a1-cream-2')
   })
 
   it('hides the label for search bars', () => {
@@ -90,14 +110,14 @@ describe('InputBar shared 48px input bar (#1041)', () => {
     expect(screen.getByRole('button', { name: 'Cari' })).toBeDisabled()
   })
 
-  it('gives the clear control a 44x44 hit area while keeping the 32px visual chip (#1038)', () => {
+  it('gives the clear control a 44x44 hit area with an inline A1 clear chip (#1038, #1161)', () => {
     renderBar({
       clear: { label: 'Hapus pencarian', onClick: vi.fn() },
     })
 
     const clear = screen.getByRole('button', { name: 'Hapus pencarian' })
-    expect(clear).toHaveClass('h-11', 'w-11')
-    expect(clear.querySelector('span')).toHaveClass('h-8', 'w-8')
+    expect(clear).toHaveClass('h-11', 'w-11', 'rounded-xl', 'bg-a1-wash-on-dark')
+    expect(clear.querySelector('.lucide-x')).not.toBeNull()
   })
 
   it('omits the clear button without a clear handler', () => {

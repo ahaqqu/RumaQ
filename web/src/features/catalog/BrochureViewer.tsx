@@ -2,12 +2,12 @@ import { useState, type KeyboardEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   BookOpen,
-  Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Eye,
+  Heart,
   Maximize2,
   Package,
   Plus,
@@ -126,7 +126,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
 
   return (
-    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
+    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-a1-gold-line-mid bg-surface-2">
       {showImage && imageUrl ? (
         <>
           <img
@@ -140,7 +140,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
           {isIllustrative ? (
             <span
               data-testid="brochure-selected-illustrative-badge"
-              className="absolute bottom-0 left-0 right-0 bg-dark/80 px-1 py-0.5 text-center text-xs leading-tight font-bold text-ink-on-dark"
+              className="absolute bottom-0 left-0 right-0 bg-a1-espresso/90 px-1 py-0.5 text-center text-xs leading-tight font-bold text-a1-cream"
             >
               {t('product.illustrativePhotoShort')}
             </span>
@@ -300,7 +300,7 @@ export function BrochureViewer({
               >
                 <span
                   className={cn(
-                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-dark px-2 py-0.5 text-xs font-bold text-ink-on-dark shadow-sm transition-opacity',
+                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-a1-gold-line-strong bg-a1-espresso px-2 py-0.5 text-xs font-bold text-a1-cream shadow-[var(--a1-shadow-add)] transition-opacity',
                     group.bbox[1] < 0.06 ? 'top-1' : '-top-6',
                     isSelected
                       ? 'opacity-100'
@@ -322,10 +322,7 @@ export function BrochureViewer({
   const renderSelectedProductPanel = (testId: string) => {
     if (!selectedGroup) return null
     return (
-      <div
-        data-testid={testId}
-        className="space-y-3 rounded-xl border border-berry/30 bg-berry-softer/40 p-3.5 text-left"
-      >
+      <div data-testid={testId} className="a1-panel space-y-3 rounded-2xl p-3.5 text-left text-ink">
         <p className="text-xs font-extrabold uppercase tracking-wide text-berry-deep">
           {selectedGroup.offers.length > 1
             ? t('campaigns.selectedProductMultiTitle', { count: selectedGroup.offers.length })
@@ -343,7 +340,7 @@ export function BrochureViewer({
               <li
                 key={offer.offerId}
                 data-testid={`${testId}-offer-${offer.offerId}`}
-                className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:flex-row sm:items-start"
+                className="flex flex-col gap-3 rounded-xl border border-a1-gold-line-mid bg-surface p-3 text-ink sm:flex-row sm:items-start"
               >
                 <SelectedOfferThumbnail offer={offer} />
 
@@ -385,7 +382,7 @@ export function BrochureViewer({
                       to="/products/$productId"
                       params={{ productId: offer.product.id }}
                       onClick={() => setZoomOpen(false)}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-dark px-3.5 text-xs font-bold text-ink-on-dark hover:bg-dark-2"
+                      className="a1-secondary-cta inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 text-xs font-bold text-a1-cream"
                     >
                       {t('campaigns.viewProductDetail')}
                     </Link>
@@ -398,10 +395,10 @@ export function BrochureViewer({
                           aria-pressed={inShopping}
                           onClick={() => void personal.toggleOfferInShopping(offer)}
                           className={cn(
-                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors disabled:opacity-50',
+                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold',
                             inShopping
-                              ? 'bg-berry text-white'
-                              : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+                              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                              : 'a1-gold-cta border border-transparent text-a1-espresso'
                           )}
                         >
                           {inShopping ? (
@@ -421,11 +418,14 @@ export function BrochureViewer({
                           className={cn(
                             'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
                             isWatched
-                              ? 'border-berry bg-berry-soft text-berry-deep'
+                              ? 'border-berry/30 bg-berry-soft text-berry-deep'
                               : 'border-line-control bg-surface text-ink hover:bg-surface-2'
                           )}
                         >
-                          <Bookmark className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <Heart
+                            className={cn('h-4 w-4 shrink-0', isWatched && 'fill-current')}
+                            aria-hidden="true"
+                          />
                           <span>
                             {isWatched ? t('truth.watchingProduct') : t('truth.watchProduct')}
                           </span>
@@ -446,16 +446,18 @@ export function BrochureViewer({
     return (
       <section
         aria-label={t('campaigns.tabBrochure', { pages: 0 })}
-        className="rounded-2xl border border-line-2 bg-surface-2 p-6 text-center"
+        className="a1-panel-dark rounded-2xl p-6 text-center"
       >
-        <BookOpen className="mx-auto h-8 w-8 text-ink-3" aria-hidden="true" />
-        <p className="mt-2 text-sm font-semibold text-ink-2">{copy.campaignBrochureUnavailable}</p>
+        <BookOpen className="mx-auto h-8 w-8 text-gold" aria-hidden="true" />
+        <p className="mt-2 text-sm font-semibold text-a1-cream-2">
+          {copy.campaignBrochureUnavailable}
+        </p>
         {officialSourceUrl ? (
           <a
             href={officialSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-surface-2"
+            className="a1-secondary-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -477,7 +479,7 @@ export function BrochureViewer({
       aria-label={t('campaigns.tabBrochure', { pages: totalPages })}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="space-y-3 rounded-2xl border border-line-2 bg-surface p-4 focus-visible:outline-2"
+      className="a1-panel-dark space-y-3 rounded-2xl p-4 focus-visible:outline-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BrochurePager
@@ -501,10 +503,10 @@ export function BrochureViewer({
               }
               onClick={() => setShowHotspots((v) => !v)}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
+                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold',
                 showHotspots
-                  ? 'border-berry bg-berry text-white'
-                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                  ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                  : 'a1-secondary-cta text-a1-cream'
               )}
             >
               <Eye className="h-4 w-4" aria-hidden="true" />
@@ -516,7 +518,7 @@ export function BrochureViewer({
             type="button"
             disabled={!showImage}
             onClick={() => setZoomOpen(true)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
+            className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
           >
             <Maximize2 className="h-4 w-4" aria-hidden="true" />
             <span>{t('campaigns.expandBrochure')}</span>
@@ -524,7 +526,7 @@ export function BrochureViewer({
         </div>
       </div>
 
-      <div className="flex min-h-[320px] items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
+      <div className="flex min-h-[320px] items-center justify-center overflow-hidden rounded-xl border border-a1-gold-line-mid bg-a1-espresso">
         {showImage && pageUrl ? (
           <div className="relative inline-block max-w-full">
             <img
@@ -538,15 +540,15 @@ export function BrochureViewer({
             {renderHotspotOverlays('brochure')}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-ink-2">
-            <BookOpen className="h-8 w-8 text-ink-3" aria-hidden="true" />
-            <p className="text-sm font-bold text-ink">{t('common.imageUnavailable')}</p>
+          <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-a1-cream-2">
+            <BookOpen className="h-8 w-8 text-gold" aria-hidden="true" />
+            <p className="text-sm font-bold text-a1-cream">{t('common.imageUnavailable')}</p>
             {pageSourceUrl ? (
               <a
                 href={pageSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+                className="a1-secondary-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
               >
                 <span>{t('common.openOfficialSource')}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -558,16 +560,16 @@ export function BrochureViewer({
 
       {renderSelectedProductPanel('brochure-selected-product-panel')}
 
-      <p className="text-xs text-ink-3">{copy.campaignKeyboardHint}</p>
+      <p className="text-xs text-a1-muted">{copy.campaignKeyboardHint}</p>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-ink-2">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-a1-gold-line-mid pt-3 text-xs text-a1-cream-2">
         <span>{copy.campaignAttributionFooter(currentPage.attribution ?? retailerName)}</span>
         {pageSourceUrl ? (
           <a
             href={pageSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-berry-deep hover:underline"
+            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-a1-cream"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -581,6 +583,7 @@ export function BrochureViewer({
         title={copy.campaignZoomDialogTitle}
         description={t('common.pageOf', { page: displayPageNo, total: totalPages })}
         className="max-w-4xl"
+        tone="a1"
       >
         <div className="space-y-3" onKeyDown={handleKeyDown}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -607,8 +610,8 @@ export function BrochureViewer({
                   className={cn(
                     'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
                     showHotspots
-                      ? 'border-berry bg-berry text-white'
-                      : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                      ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+                      : 'border border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
                   )}
                 >
                   <Eye className="h-4 w-4" aria-hidden="true" />
@@ -628,7 +631,7 @@ export function BrochureViewer({
             </button>
           </div>
           {showImage && pageUrl ? (
-            <div className="overflow-auto rounded-xl border border-line bg-surface-2 p-2 text-center">
+            <div className="overflow-auto rounded-xl border border-a1-gold-line-mid bg-surface-2 p-2 text-center">
               <div className="relative inline-block max-w-full">
                 <img
                   src={pageUrl}

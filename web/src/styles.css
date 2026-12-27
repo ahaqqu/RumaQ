@@ -40,6 +40,27 @@
   --color-warn-ink: var(--warn-ink);
   --color-warn-soft: var(--warn-soft);
 
+  /* A1 “Roast & Ember” semantic color utilities (#1161). */
+  --color-a1-canvas: var(--a1-canvas);
+  --color-a1-wash-on-dark: var(--a1-wash-on-dark);
+  --color-a1-wash-on-dark-strong: var(--a1-wash-on-dark-strong);
+  --color-a1-cream: var(--a1-cream);
+  --color-a1-cream-2: var(--a1-cream-2);
+  --color-a1-muted: var(--a1-muted);
+  --color-a1-placeholder: var(--a1-placeholder);
+  --color-a1-gold-hi: var(--a1-gold-hi);
+  --color-a1-gold-wash-13: var(--a1-gold-wash-13);
+  --color-a1-gold-wash-14: var(--a1-gold-wash-14);
+  --color-a1-gold-wash-22: var(--a1-gold-wash-22);
+  --color-a1-gold-line-soft: var(--a1-gold-line-soft);
+  --color-a1-gold-line-mid: var(--a1-gold-line-mid);
+  --color-a1-gold-line-strong: var(--a1-gold-line-strong);
+  --color-a1-gold-line-hot: var(--a1-gold-line-hot);
+  --color-a1-espresso: var(--a1-espresso);
+  --color-a1-espresso-2: var(--a1-espresso-2);
+  --color-a1-danger: var(--a1-danger);
+  --color-a1-success: var(--a1-success);
+
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
 }
@@ -75,9 +96,373 @@ body {
   font-weight: 700;
 }
 
-:focus-visible {
-  outline: 2.5px solid var(--berry);
-  outline-offset: 2px;
+/* A1 “Roast & Ember” surfaces (#1161). Layout stays on Tailwind utilities;
+   these classes own only the signature gradients, hairline borders, shadows
+   and states that reference the A1 tokens. They live in @layer components so
+   per-instance Tailwind utilities can still override them. */
+@layer components {
+  .a1-page-outer {
+    background-color: var(--a1-page);
+    background-image: var(--a1-page-glow);
+  }
+
+  .a1-canvas {
+    background-color: var(--a1-canvas);
+    background-image: var(--a1-canvas-gradient);
+  }
+
+  .a1-searchwrap {
+    background-image: var(--a1-searchwrap-gradient);
+  }
+
+  .a1-brand-tile {
+    background-image: var(--a1-tile-gradient);
+    box-shadow: var(--a1-shadow-tile);
+  }
+
+  .a1-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid var(--a1-hero-line);
+    background-image: var(--a1-hero-gradient);
+    box-shadow: var(--a1-shadow-hero);
+    color: var(--a1-cream);
+  }
+
+  .a1-hero::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    right: -54px;
+    top: -62px;
+    width: 214px;
+    height: 214px;
+    border-radius: 50%;
+    background-image: var(--a1-hero-glow);
+    pointer-events: none;
+  }
+
+  .a1-card,
+  .a1-brochure {
+    background-color: var(--a1-card-bottom);
+    background-image: var(--a1-card-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-card);
+    transition:
+      transform 0.18s,
+      box-shadow 0.18s,
+      border-color 0.18s;
+  }
+
+  .a1-card:hover,
+  .a1-brochure:hover {
+    transform: translateY(-2px);
+    border-color: var(--a1-gold-line-hot);
+    box-shadow: var(--a1-shadow-card-hover);
+  }
+
+  .a1-card:focus-within,
+  .a1-brochure:focus-within {
+    border-color: var(--gold);
+  }
+
+  .a1-panel {
+    background-color: var(--a1-card-bottom);
+    background-image: var(--a1-card-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-panel);
+  }
+
+  /* Dark espresso chrome panel for brochure viewer / dark surfaces inside the
+     A1 canvas (#1163): mirrors the mockup brochure card gradient + gold hairline
+     while porcelain cards stay reserved for product/info content. */
+  .a1-panel-dark {
+    background-color: var(--a1-panel-dark);
+    background-image: var(--a1-panel-dark-gradient);
+    border: 1px solid var(--a1-gold-line-mid);
+    box-shadow: var(--a1-shadow-panel);
+    color: var(--a1-cream);
+  }
+
+  .a1-media-gold {
+    background-image: var(--a1-media-gold);
+  }
+
+  .a1-media-berry {
+    background-image: var(--a1-media-berry);
+  }
+
+  .a1-gold-pill {
+    background-image: var(--a1-gold-pill);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-gold-pill);
+  }
+
+  /* Shared A1 button color contract (owner decision 2026-12-27):
+     gold = action, berry = selected/active, secondary = outlined dark/neutral,
+     quiet card add = neutral porcelain secondary icon control.
+     Call sites carry layout/size utilities only. */
+  .a1-gold-cta {
+    background-color: var(--gold);
+    background-image: var(--a1-gold-button);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-button);
+    transition:
+      filter 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .a1-gold-cta:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+
+  .a1-gold-cta:active:not(:disabled) {
+    filter: brightness(0.94);
+    transform: translateY(1px);
+  }
+
+  .a1-gold-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-gold-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Shared dark secondary control: espresso surface + gold hairline + cream
+     content at rest, hover gold border + subtle espresso wash, focus and
+     disabled treatment. Light/porcelain secondary controls keep their
+     neutral light outline instead. */
+  .a1-secondary-cta {
+    min-height: 44px;
+    min-width: 44px;
+    background-color: var(--a1-espresso);
+    border: 1px solid var(--a1-gold-line-strong);
+    color: var(--a1-cream);
+    box-shadow: var(--a1-shadow-add);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .a1-secondary-cta:hover:not(:disabled) {
+    border-color: var(--gold);
+    background-color: var(--a1-espresso-2);
+    color: var(--a1-cream);
+  }
+
+  .a1-secondary-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-secondary-cta:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Quiet product-card add control (owner refinement 2026-12-27): the default
+     OfferTile add is a neutral porcelain secondary icon button so product
+     name, berry price and discount stay the focus. Gold stays for primary
+     CTAs; selected/in-shopping cards use `.a1-berry-cta` with white content. */
+  .a1-card-add {
+    background-color: rgba(255, 252, 247, 0.94);
+    border: 1px solid rgba(141, 127, 115, 0.55);
+    color: var(--a1-espresso);
+    box-shadow: 0 2px 8px rgba(33, 28, 25, 0.16);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .a1-card-add:hover:not(:disabled) {
+    border-color: var(--gold);
+    background-color: var(--a1-cream);
+    box-shadow: 0 3px 10px rgba(33, 28, 25, 0.2);
+  }
+
+  .a1-card-add:active:not(:disabled) {
+    background-color: var(--a1-cream-2);
+    transform: translateY(1px);
+  }
+
+  .a1-card-add:focus-visible {
+    outline: 2.5px solid var(--berry);
+    outline-offset: 2px;
+  }
+
+  .a1-card-add:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Shared berry selected/active CTA contract (#1165 B1): ONLY selected, toggled
+     or active states use berry — all content inside is white. Fill, visible
+     hover, pressed/selected states (`aria-pressed="true"`, `aria-current="page"`
+     or `.a1-berry-cta-active`), focus ring and disabled treatment live here. */
+  .a1-berry-cta {
+    background-color: var(--berry);
+    background-image: var(--a1-berry-cta);
+    color: #fff;
+    box-shadow: var(--a1-shadow-cta);
+    transition:
+      filter 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  .a1-berry-cta:hover:not(:disabled) {
+    filter: brightness(1.09);
+  }
+
+  .a1-berry-cta:active:not(:disabled),
+  .a1-berry-cta.a1-berry-cta-active,
+  .a1-berry-cta[aria-pressed='true']:not(:disabled),
+  .a1-berry-cta[aria-selected='true'],
+  .a1-berry-cta[aria-current='page'] {
+    background-image: var(--a1-berry-cta-pressed);
+    box-shadow: var(--a1-shadow-active-cell);
+    filter: none;
+  }
+
+  .a1-berry-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-berry-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .a1-search {
+    background-color: var(--a1-search);
+    border: 1.5px solid var(--a1-gold-line-soft);
+    box-shadow: var(--a1-shadow-search);
+    transition:
+      border-color 0.18s,
+      box-shadow 0.18s;
+  }
+
+  .a1-search:focus-within {
+    border-color: var(--gold);
+    box-shadow: var(--a1-shadow-search-focus);
+  }
+
+  .a1-slab {
+    background-color: var(--a1-slab);
+    background-image: var(--a1-slab-gradient);
+    border: 1px solid var(--a1-gold-line-soft);
+    box-shadow: var(--a1-shadow-slab);
+  }
+
+  .a1-badge {
+    background-image: var(--a1-gold-pill);
+    color: var(--a1-espresso);
+    box-shadow: var(--a1-shadow-badge);
+  }
+
+  .a1-tabbar {
+    border-top: 1px solid var(--a1-gold-line-nav);
+    background-color: var(--a1-nav);
+    box-shadow: var(--a1-shadow-nav);
+  }
+
+  .a1-tab {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .a1-tab::before {
+    content: '';
+    position: absolute;
+    inset: 5px 3px;
+    z-index: -1;
+    border-radius: 15px;
+    opacity: 0;
+    transition:
+      opacity 0.16s,
+      background-color 0.16s;
+  }
+
+  .a1-tab:hover::before {
+    opacity: 1;
+    background-color: var(--a1-wash-on-dark);
+  }
+
+  .a1-tab-active::before,
+  .a1-tab-active:hover::before {
+    opacity: 1;
+    background-color: transparent;
+    background-image: var(--a1-berry-active);
+    box-shadow: var(--a1-shadow-active-cell);
+  }
+
+  .a1-tab-active::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    z-index: 1;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: #fff;
+    transform: translateX(-50%);
+  }
+
+  /* Opaque dark sticky bar for personal tabs (Favorit keyword field): matches
+     the A1 nav glass with a blur/shadow and no bottom rule (owner refinement
+     2026-12-27; #1065, restyled in #1164), so page content never scrolls
+     visibly through the pinned label strip. */
+  .a1-sticky-bar {
+    background-color: var(--a1-nav);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+    backdrop-filter: blur(14px);
+  }
+}
+
+/* Focus ring scheme (#1161): one global ring whose color inherits --focus-ring —
+   gold on the dark A1 canvas/hero/search/tabbar/topbar, berry on light cards,
+   panels, dialogs, StatePanel warn/danger panels, and /admin* light pages. The
+   base-layer rule lets per-instance Tailwind outline utilities win where set. */
+.a1-page-outer,
+.a1-canvas,
+.a1-hero,
+.a1-panel-dark,
+.a1-search,
+.a1-slab,
+.a1-tabbar,
+.a1-topbar {
+  --focus-ring: var(--gold);
+}
+
+.a1-card,
+.a1-panel,
+.a1-brochure,
+[role='dialog'],
+.a1-focus-light {
+  --focus-ring: var(--berry);
+}
+
+@layer base {
+  /* Keep outline-color at its final ring color even at rest, so controls with
+     transition-colors never animate the ring from currentColor. */
+  * {
+    outline-color: var(--focus-ring, var(--berry));
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
 }
 
 /* The espresso search bar owns its own dark surface: gold ring instead of berry. */
@@ -104,8 +489,8 @@ body {
   min-height: 44px;
   min-width: 44px;
   padding: 0.625rem 1rem;
-  background-color: var(--dark);
-  color: var(--ink-on-dark);
+  background-color: var(--gold);
+  color: var(--a1-espresso);
   font-weight: 700;
   font-size: 0.875rem;
   border-radius: 0.5rem;
@@ -212,6 +597,23 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-pulse {
     animation: none;
+  }
+
+  .a1-card:hover,
+  .a1-brochure:hover {
+    transform: none;
+  }
+
+  .a1-gold-cta,
+  .a1-secondary-cta,
+  .a1-card-add,
+  .a1-berry-cta {
+    transition: none;
+  }
+
+  .a1-gold-cta:active:not(:disabled),
+  .a1-card-add:active:not(:disabled) {
+    transform: none;
   }
 
   *,

@@ -77,7 +77,7 @@ export function EspressoSelect({
             setOpen(true)
           }
         }}
-        className="flex min-h-[44px] w-full items-center justify-between gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 text-left text-xs font-bold text-ink-on-dark transition-colors hover:bg-white/[0.14]"
+        className="flex min-h-[44px] w-full items-center justify-between gap-1.5 rounded-full border border-a1-gold-line-soft bg-a1-wash-on-dark px-2.5 text-left text-xs font-bold text-a1-cream transition-colors hover:bg-a1-wash-on-dark-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
       >
         <span className="truncate">{selected?.label}</span>
         <ChevronDown
@@ -94,7 +94,7 @@ export function EspressoSelect({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-2xl border border-white/15 bg-[#211C19] p-1 shadow-[0_16px_32px_rgba(20,16,14,0.45)]"
+          className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-2xl border border-a1-gold-line-mid bg-a1-espresso p-1 shadow-[var(--a1-shadow-panel)]"
         >
           {options.map((option) => {
             const isSelected = option.value === selected?.value
@@ -107,10 +107,10 @@ export function EspressoSelect({
                   onClick={() => choose(option.value)}
                   className={cn(
                     // 44px touch row (#1038); label stays at the 12px floor.
-                    'flex min-h-[44px] w-full items-center rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors',
+                    'flex min-h-[44px] w-full items-center rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
                     isSelected
-                      ? 'bg-white/[0.14] text-gold'
-                      : 'text-ink-on-dark hover:bg-white/[0.08]'
+                      ? 'bg-a1-gold-wash-14 text-a1-gold-hi'
+                      : 'text-a1-cream hover:bg-a1-wash-on-dark'
                   )}
                 >
                   {option.label}

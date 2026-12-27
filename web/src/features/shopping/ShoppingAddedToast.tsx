@@ -46,9 +46,9 @@ export function ShoppingAddedToast() {
       role="status"
       aria-live="polite"
       data-testid="shopping-added-toast"
-      className="pointer-events-none fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-emerald/30 bg-emerald-soft px-4 py-3 text-sm font-semibold text-emerald-ink shadow-lg"
+      className="pointer-events-none fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-a1-gold-line-strong bg-a1-espresso px-4 py-3 text-sm font-semibold text-a1-cream shadow-[var(--a1-shadow-hero)]"
     >
-      <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <CheckCircle2 className="h-5 w-5 shrink-0 text-a1-gold-hi" aria-hidden="true" />
       <span className="min-w-0 flex-1">{t('shopping.addedToast')}</span>
     </div>
   )

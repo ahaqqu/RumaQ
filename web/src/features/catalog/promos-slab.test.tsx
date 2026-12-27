@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -61,19 +61,23 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     ).toBeInTheDocument()
   })
 
-  it('gives Home 12px between the search bar and the hero, other tabs keep 16px', async () => {
+  it('gives Home the A1 4px top pad under the search wrap, other tabs keep 16px', async () => {
     await renderRoute('/?fixture=one')
     const homeMain = document.querySelector('main#main-content') as HTMLElement
-    expect(homeMain).toHaveClass('pt-3')
+    expect(homeMain).toHaveClass('pt-1')
     expect(homeMain).not.toHaveClass('pt-4')
-    // The sticky search bar is the shell's sibling right before main.
-    expect(homeMain.previousElementSibling?.querySelector('#global-search-input')).toBeTruthy()
+    expect(homeMain).not.toHaveClass('pt-3')
+    // The sticky search bar is the shell's sibling right before main, with the
+    // A1 10px bottom pad (total 14px to the hero, matching the mockup).
+    const searchWrap = homeMain.previousElementSibling as HTMLElement
+    expect(searchWrap).toHaveClass('a1-searchwrap', 'pb-2.5')
+    expect(searchWrap.querySelector('#global-search-input')).toBeTruthy()
     cleanup()
 
     await renderRoute('/promos?fixture=one')
     const promosMain = document.querySelector('main#main-content') as HTMLElement
     expect(promosMain).toHaveClass('pt-4')
-    expect(promosMain).not.toHaveClass('pt-3')
+    expect(promosMain).not.toHaveClass('pt-1')
   })
 
   it('keeps the Promos h1 accessible while hiding the header on mobile and restoring it on sm+ (#1114)', async () => {
@@ -103,7 +107,15 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     // The hidden mobile header is out of flow and does not add a space-y-4 gap.
     expect(header.parentElement).toHaveClass('space-y-4')
     expect(header.parentElement?.firstElementChild).toBe(header)
-    expect(header.nextElementSibling).toHaveClass('sticky', '-mt-2', 'mb-3')
+    expect(header.nextElementSibling).toHaveClass(
+      'a1-searchwrap',
+      'sticky',
+      'top-0',
+      '-mt-4',
+      'mb-0.5',
+      'pb-2.5',
+      'sm:-mt-2'
+    )
     idRender.unmount()
 
     const enRender = await renderRoute('/promos?fixture=one', { locale: 'en' })
@@ -132,15 +144,155 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     // Both controls keep a 44px touch height inside the compact row.
     expect(dateTrigger).toHaveClass('min-h-[44px]')
     expect(sortTrigger).toHaveClass('min-h-[44px]')
+    // Idle date chip and sort select use the A1 gold-haired espresso pill
+    // palette on the dark slab (#1162).
+    expect(dateTrigger).toHaveClass(
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream',
+      'focus-visible:outline-gold'
+    )
+    expect(sortTrigger).toHaveClass(
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream'
+    )
 
-    // The slab sits 12px under the search bar (root rhythm stays space-y-4).
-    // The wrapper's mb-3 stops space-y-4's 16px margin-bottom collapsing over
-    // the slab's mt-3, so the rendered gap is 12px (#1090).
+    // The slab sits 12px under the search bar (root rhythm stays space-y-4):
+    // the sticky wrap's 10px fade pad plus the 2px collapsed margin between
+    // the wrap's mb-0.5 and the slab's mt-0.5 (#1090, #1162).
     const slab = screen.getByRole('region', { name: 'Cari & Filter Promo' })
-    expect(slab).toHaveClass('mt-3')
+    expect(slab).toHaveClass('a1-slab', 'mt-0.5', 'text-a1-cream')
     expect(slab).not.toHaveClass('mt-6')
-    expect(slab.previousElementSibling).toHaveClass('mb-3')
+    expect(slab.previousElementSibling).toHaveClass('a1-searchwrap', 'mb-0.5', 'pb-2.5')
     expect(slab.parentElement).toHaveClass('space-y-4')
+  })
+
+  it('renders /promos on the A1 dark canvas while /admin stays light (#1162, #1163, #1164)', async () => {
+    const promos = await renderRoute('/promos?fixture=one')
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+
+    const outer = document.querySelector('.a1-page-outer') as HTMLElement
+    expect(outer).not.toBeNull()
+    expect(outer).toHaveClass('text-a1-cream')
+    expect(outer).not.toHaveClass('bg-bg')
+    expect(document.querySelector('.a1-canvas')).not.toBeNull()
+    // Promos renders its own hidden/visible heading and sticky search; the
+    // Home top bar and shell search wrap stay Home-only.
+    expect(screen.getByRole('heading', { level: 1, name: 'Cari & Filter Promo' })).toHaveClass(
+      'text-a1-cream'
+    )
+    expect(screen.getByText('Menampilkan 1 dari 1')).toHaveClass('text-a1-cream-2')
+    expect(document.querySelector('.a1-topbar')).toBeNull()
+    promos.unmount()
+
+    for (const url of ['/admin']) {
+      const light = await renderRoute(url)
+      expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+      expect(document.querySelector('.a1-page-outer'), `${url} stays light`).toBeNull()
+      expect(document.querySelector('.a1-canvas'), `${url} stays light`).toBeNull()
+      expect(document.querySelector('.bg-bg'), `${url} keeps the light root`).not.toBeNull()
+      light.unmount()
+    }
+  })
+
+  it('styles the Promos slab controls on A1 with gold hairlines, category dropdown and A1 selects (#1162)', async () => {
+    const { unmount } = await renderRoute(
+      '/promos?fixture=partial-total&date=2026-12-01&category=sembako&q=sania'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+
+    // Active date chip mirrors the Home gold date chip; idle sort trigger is
+    // the gold-haired espresso pill.
+    const dateTrigger = screen.getByRole('button', { name: 'Selasa, 1 Des' })
+    expect(dateTrigger).toHaveClass(
+      'border-a1-gold-line-strong',
+      'bg-a1-gold-wash-13',
+      'text-gold-soft',
+      'min-h-[44px]',
+      'focus-visible:outline-gold'
+    )
+    const sortTrigger = screen.getByRole('button', { name: 'Urutkan' })
+    expect(sortTrigger).toHaveClass(
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream',
+      'min-h-[44px]',
+      'focus-visible:outline-gold'
+    )
+
+    fireEvent.click(sortTrigger)
+    const listbox = screen.getByRole('listbox', { name: 'Urutkan' })
+    expect(listbox).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso')
+    const selectedSort = screen.getByRole('option', { name: 'Paling relevan' })
+    expect(selectedSort).toHaveAttribute('aria-selected', 'true')
+    expect(selectedSort).toHaveClass('bg-a1-gold-wash-14', 'text-a1-gold-hi')
+    for (const option of screen.getAllByRole('option')) {
+      expect(option).toHaveClass('min-h-[44px]', 'text-xs', 'focus-visible:outline-gold')
+    }
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    // Category dropdown: full-width gold-haired espresso select below the
+    // date/sort row, showing the active group without a duplicate removable
+    // chip (owner refinement 2026-12-27).
+    const categoryTrigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(categoryTrigger).toHaveTextContent('Sembako')
+    expect(categoryTrigger).toHaveAttribute('aria-haspopup', 'listbox')
+    expect(categoryTrigger).not.toHaveAttribute('aria-expanded', 'true')
+    expect(categoryTrigger).toHaveClass(
+      'min-h-[44px]',
+      'w-full',
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream',
+      'focus-visible:outline-gold'
+    )
+    expect(categoryTrigger.parentElement).toHaveClass('relative', 'min-w-0', 'w-full')
+    expect((categoryTrigger.parentElement as HTMLElement).previousElementSibling).toHaveAttribute(
+      'data-testid',
+      'promos-filter-row'
+    )
+    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+    fireEvent.click(categoryTrigger)
+    const categoryListbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(categoryListbox).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso')
+    const categoryOptions = within(categoryListbox).getAllByRole('option')
+    // Under the active q + date filters only Sembako has matches, and the
+    // active group stays selectable in its curated position.
+    expect(categoryOptions.map((option) => option.textContent)).toEqual([
+      'Semua kategori',
+      'Sembako',
+    ])
+    expect(within(categoryListbox).getByRole('option', { name: 'Semua kategori' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    )
+    const selectedCategory = within(categoryListbox).getByRole('option', { name: 'Sembako' })
+    expect(selectedCategory).toHaveAttribute('aria-selected', 'true')
+    expect(selectedCategory).toHaveClass('bg-a1-gold-wash-14', 'text-a1-gold-hi')
+    expect(selectedCategory).not.toHaveClass('a1-berry-cta')
+    for (const option of categoryOptions) {
+      expect(option).toHaveClass('min-h-[44px]', 'text-xs', 'focus-visible:outline-gold')
+    }
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+    // Removable q/date chips and the clear-all reset.
+    const queryRemove = screen.getByRole('button', { name: 'Hapus filter sania' })
+    expect(queryRemove).toHaveClass('h-11', 'w-11', 'text-a1-muted', 'focus-visible:outline-gold')
+    expect(queryRemove.parentElement?.parentElement).toHaveTextContent('sania')
+    const chipPill = queryRemove.parentElement as HTMLElement
+    expect(chipPill).toHaveClass('border-a1-gold-line-mid', 'bg-a1-gold-wash-13', 'text-a1-cream')
+    const clearAll = screen.getByRole('button', { name: 'Hapus semua' })
+    expect(clearAll).toHaveClass(
+      'min-h-[44px]',
+      'border-a1-gold-line-strong',
+      'bg-a1-gold-wash-13',
+      'text-a1-gold-hi',
+      'focus-visible:outline-gold'
+    )
+    unmount()
   })
 
   it('shows the active date compactly in the slab and keeps the full-date removable chip', async () => {

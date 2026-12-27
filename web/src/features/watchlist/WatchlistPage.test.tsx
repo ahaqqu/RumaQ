@@ -74,6 +74,65 @@ describe('WatchlistPage', () => {
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
 
+  it('keeps the title in the accessibility tree on phones and puts the guest device line after the sections (#1161)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'watch-bottom-1',
+          kind: 'keyword',
+          keyword: 'Sania',
+          keywordNormalized: 'sania',
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+
+    await renderWatchlist()
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Favorit & Pantauan' })
+    const header = heading.closest('header') as HTMLElement
+    expect(header).toHaveClass('sr-only', 'sm:not-sr-only')
+    expect(
+      screen.getByText('Pantau produk dan kata kunci yang penting untuk keluarga.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
+    expect(segment.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    expect(await screen.findByText('Sania')).toBeInTheDocument()
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    // Watchlist lets the page's root rhythm provide the gap, so it never gets
+    // the extra Shopping top margin (owner refinement 2026-12-27).
+    expect(deviceLine).not.toHaveClass('mt-6')
+    expect(
+      keywordSection.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
   it('makes no GET /account/me request for a guest load (#1048)', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       throw new Error(`Unexpected fetch: ${String(input)}`)
@@ -85,7 +144,7 @@ describe('WatchlistPage', () => {
     // Favorit's empty state ends in the same PromosCta as Belanja (#1049).
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(promosCta).toHaveAttribute('href', '/promos')
-    expect(promosCta).toHaveClass('bg-berry', 'min-h-[44px]')
+    expect(promosCta).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
     expect(promosCta.querySelector('svg')).toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
@@ -133,19 +192,32 @@ describe('WatchlistPage', () => {
     expect(screen.getByRole('button', { name: 'Hapus Sania' })).toHaveClass('h-11', 'w-11')
     const keywordCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(keywordCta).toHaveClass('min-h-[44px]', 'min-w-[44px]')
-    // The keyword card keeps the inline variant: same Search icon, not a berry
-    // button, still forwarding the watched term (#1049).
+    // The keyword card keeps the inline variant: same Search icon, not a
+    // filled berry/gold button, still forwarding the watched term (#1049).
     expect(keywordCta.querySelector('svg')).toBeInTheDocument()
     expect(keywordCta).not.toHaveClass('bg-berry')
+    expect(keywordCta).not.toHaveClass('a1-berry-cta')
+    expect(keywordCta).not.toHaveClass('a1-gold-cta')
     expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
 
-    // Once something is saved, the static device line replaces the old popover.
+    // Once something is saved, the static device line replaces the old popover
+    // and sits below the watch sections and their CTA (#1161).
     expect(screen.getByText('Tersimpan di perangkat ini.')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+    expect(
+      keywordSection.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      keywordCta.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
 
     // Duplicate keyword does not add a second item
     fireEvent.change(input, { target: { value: 'sania' } })
@@ -213,6 +285,11 @@ describe('WatchlistPage', () => {
         'Data favoritmu dan daftar belanjamu hanya tersimpan di perangkat ini. Login untuk sinkronisasi.'
       )
     ).toBeInTheDocument()
+    const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
+    expect(
+      promosCta.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('empty state renders honest copy and staple chips that add a keyword once without duplicates', async () => {
@@ -476,7 +553,7 @@ describe('WatchlistPage', () => {
     vi.setSystemTime(new Date('2026-12-03T17:30:00Z'))
     await renderWatchlist()
     await waitFor(() => {
-      expect(screen.getByText('Berakhir hari ini')).toBeInTheDocument()
+      expect(screen.getByText('Hari ini')).toBeInTheDocument()
     })
     cleanup()
 
@@ -781,7 +858,7 @@ describe('WatchlistPage', () => {
     expect(screen.getAllByText(/^\d+ promo$/)).toHaveLength(1)
   })
 
-  it('labels the Favorit keyword field as a watch with a tag icon and a short placeholder (#1041)', async () => {
+  it('labels the Favorit keyword field as a watch with a heart icon and a short placeholder (#1041, #1161)', async () => {
     await renderWatchlist('/watchlist')
 
     const input = screen.getByPlaceholderText('mis. minyak')
@@ -792,17 +869,18 @@ describe('WatchlistPage', () => {
 
     const form = input.closest('form')
     expect(form).not.toBeNull()
-    // A keyword watch is not a search: tag icon, no magnifier.
-    expect(form?.querySelector('.lucide-tag')).not.toBeNull()
+    // Favorit uses one Heart icon everywhere, not a tag or magnifier (#1161).
+    expect(form?.querySelector('.lucide-heart')).not.toBeNull()
+    expect(form?.querySelector('.lucide-tag')).toBeNull()
     expect(form?.querySelector('.lucide-search')).toBeNull()
-    // Shared 48px input bar with a 44px submit button (review 2026-12-24 M5).
-    expect(form?.querySelector('div.h-12')).not.toBeNull()
+    // Shared A1 52px search pill with a 44px submit button (review 2026-12-24 M5; #1161).
+    expect(form?.querySelector('div.a1-search.min-h-\\[52px\\]')).not.toBeNull()
     expect(input).toHaveClass('min-h-[44px]')
     expect(input).toHaveClass('focus-visible:outline-gold')
     expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')
     // The sticky wrapper is opaque so page content never scrolls visibly
-    // through the label strip while the bar is pinned (#1065 B1).
-    expect(form?.parentElement).toHaveClass('sticky', 'top-2', 'bg-bg')
+    // through the label strip while the bar is pinned (#1065 B1, A1 in #1164).
+    expect(form?.parentElement).toHaveClass('sticky', 'top-2', 'a1-sticky-bar')
   })
 
   it('uses the English Favorit field label and placeholder in en (#1041)', async () => {

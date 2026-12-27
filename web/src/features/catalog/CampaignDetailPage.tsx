@@ -183,7 +183,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   if (campaignQuery.isPending) {
     return (
       <div className="space-y-4">
-        <p className="text-xs font-semibold text-ink-3">ID: {campaignId}</p>
+        <p className="text-xs font-semibold text-a1-muted">ID: {campaignId}</p>
         <StatePanel state="loading" skeletonCount={4} />
       </div>
     )
@@ -192,7 +192,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   if (campaignQuery.isError) {
     if (isNotFoundError(campaignQuery.error)) {
       return (
-        <section className="rounded-2xl border border-line-2 bg-surface p-6">
+        <section className="a1-panel rounded-2xl p-6 text-ink">
           <h1 className="font-display text-2xl font-bold text-ink">
             {t('campaigns.notFoundTitle')}
           </h1>
@@ -200,13 +200,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/campaigns"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
             >
               {copy.backToCampaigns}
             </Link>
             <Link
               to="/"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-surface"
             >
               {t('common.backHome')}
             </Link>
@@ -289,15 +289,16 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       <div>
         <Link
           to="/campaigns"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-ink-2 hover:text-berry-deep"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
           <span>{copy.backToCampaigns}</span>
         </Link>
       </div>
 
-      {/* Coverage Header */}
-      <header className="space-y-3 rounded-2xl border border-line-2 bg-surface p-5">
+      {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
+          gold accents (#1163). */}
+      <header className="a1-hero space-y-3 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -305,12 +306,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                 retailerSlug={campaign.retailerSlug}
                 retailerName={campaign.retailerName}
                 label={campaign.retailerName}
+                tone="a1"
               />
-              <span className="text-xs font-bold text-ink-2">
+              <span className="text-xs font-bold text-a1-cream-2">
                 {regionName ?? t('nav.allRegions')}
               </span>
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
               {campaign.title}
             </h1>
           </div>
@@ -320,7 +322,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               href={officialSourceUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-berry-deep hover:bg-surface-2"
+              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
             >
               <span>{t('common.openOfficialSource')}</span>
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -328,29 +330,29 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-ink-2">
+        <div className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-a1-cream-2">
           {campaign.validFrom && campaign.validUntilInclusive ? (
             <span className="inline-flex items-center gap-1.5">
-              <Calendar className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+              <Calendar className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
               <span>
                 {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
               </span>
             </span>
           ) : null}
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-ink" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
             <span>{t('truth.campaignCoverage', { count: campaign.verifiedOfferCount })}</span>
           </span>
-          <span className="text-ink-3">
+          <span className="text-a1-muted">
             {t('truth.lastChecked', {
               checkedAt: formatWibDateTime(campaign.createdAt, locale),
             })}
           </span>
           {hasPrintedReference ? (
-            <span className="text-ink-3">{t('truth.discountBasisPrinted')}</span>
+            <span className="text-a1-muted">{t('truth.discountBasisPrinted')}</span>
           ) : null}
           {hasPriorReference ? (
-            <span className="text-ink-3">{t('truth.discountBasisPriorUndated')}</span>
+            <span className="text-a1-muted">{t('truth.discountBasisPriorUndated')}</span>
           ) : null}
         </div>
       </header>
@@ -363,11 +365,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       {status === 'withdrawn' ? <StatusBanner status="withdrawn" /> : null}
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={campaign.createdAt} /> : null}
 
-      {/* Mobile/Tablet (<1024px) Tab Switcher */}
+      {/* Tab Switcher — A1 espresso track with a berry gradient active cell.
+          Shown at every width: the 520px app column cannot fit a side-by-side
+          reader with full-width 44px pager and brochure controls (#1163). */}
       <div
         role="tablist"
         aria-label={campaign.title}
-        className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface-2 p-1.5 lg:hidden"
+        className="a1-panel-dark grid grid-cols-2 gap-2 rounded-2xl p-1.5"
       >
         <button
           id={itemsTabId}
@@ -377,10 +381,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           aria-controls={itemsPanelId}
           onClick={() => updateViewSearch({ view: 'items', page: activePageNo })}
           className={cn(
-            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors',
+            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
             activeTab === 'items'
-              ? 'bg-dark text-ink-on-dark'
-              : 'text-ink-2 hover:bg-surface hover:text-ink'
+              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+              : 'text-a1-cream-2 transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
           )}
         >
           {tabItemsLabel}
@@ -393,26 +397,29 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           aria-controls={brochurePanelId}
           onClick={() => updateViewSearch({ view: 'brochure', page: activePageNo })}
           className={cn(
-            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors',
+            'inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-bold',
             activeTab === 'brochure'
-              ? 'bg-dark text-ink-on-dark'
-              : 'text-ink-2 hover:bg-surface hover:text-ink'
+              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
+              : 'text-a1-cream-2 transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
           )}
         >
           {t('campaigns.tabBrochure', { pages: brochureTabPageCount })}
         </button>
       </div>
 
-      {/* Responsive Split Workspace: tabbed on <1024px, side-by-side on >=1024px */}
-      <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+      {/* Workspace: the active tab panel gets the full column width at every
+          breakpoint so the brochure viewer and pager keep 44px controls (#1163). */}
+      <div className="space-y-6">
         <div
           id={itemsPanelId}
           role="region"
           aria-labelledby={itemsTabId}
-          className={cn('space-y-4 lg:col-span-7', activeTab !== 'items' && 'hidden lg:block')}
+          className={cn('space-y-4', activeTab !== 'items' && 'hidden')}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-xl font-bold text-ink">{tabItemsLabel}</h2>
+            <h2 className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream">
+              {tabItemsLabel}
+            </h2>
             {pageCount > 0 ? (
               <BrochurePager
                 activePageNo={displayPageNo}
@@ -435,7 +442,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           ) : pageOffersLoading && activePageOffers.length === 0 ? (
             <StatePanel state="loading" skeletonCount={4} />
           ) : activePageOffers.length === 0 ? (
-            <div className="rounded-2xl border border-line-2 bg-surface p-5 text-sm text-ink-2">
+            <div className="a1-panel rounded-2xl p-5 text-sm font-semibold text-ink-2">
               {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
             </div>
           ) : (
@@ -460,9 +467,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
         <div
           id={brochurePanelId}
           aria-labelledby={brochureTabId}
-          className={cn('space-y-3 lg:col-span-5', activeTab !== 'brochure' && 'hidden lg:block')}
+          className={cn('space-y-3', activeTab !== 'brochure' && 'hidden')}
         >
-          <h2 className="font-display text-xl font-bold text-ink">
+          <h2 className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream">
             {t('campaigns.tabBrochure', { pages: brochureTabPageCount })}
           </h2>
           <BrochureViewer

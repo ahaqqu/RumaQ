@@ -4,13 +4,14 @@ import { Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
   BookOpen,
-  Bookmark,
   Calendar,
   Check,
   ExternalLink,
   Flag,
+  Heart,
   Package,
   Plus,
+  Sparkle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
@@ -146,7 +147,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   // First IntersectionObserver use in web/src: dock the sticky bar only after the
   // price-block sentinel has scrolled out above the viewport (#1003 §4). On a
   // short viewport the page's whole scroll range cannot move the sentinel strictly
-  // above the top edge (390×640 snapshot: 75px scrollable, sentinel at 268px), so
+  // above the top edge (390×640 A1 snapshot: 92px scrollable, sentinel at 270px), so
   // dock as soon as the page is scrolled instead (#1085). The trigger is
   // re-evaluated when the viewport or content height changes so a resize,
   // orientation change or late layout never leaves the wrong trigger attached.
@@ -225,7 +226,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   if (productQuery.isPending) {
     return (
       <div className="space-y-4">
-        <p className="text-xs font-semibold text-ink-3">ID: {productId}</p>
+        <p className="text-xs font-semibold text-a1-muted">ID: {productId}</p>
         <StatePanel state="loading" skeletonCount={2} />
       </div>
     )
@@ -234,19 +235,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   if (productQuery.isError) {
     if (isNotFoundError(productQuery.error)) {
       return (
-        <section className="rounded-2xl border border-line-2 bg-surface p-6">
+        <section className="a1-panel rounded-2xl p-6 text-ink">
           <h1 className="font-display text-2xl font-bold text-ink">{t('product.notFoundTitle')}</h1>
           <p className="mt-2 text-sm text-ink-2">{t('product.notFoundBody')}</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/promos"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
             >
               {copy.productBrowseCurrentPromos}
             </Link>
             <Link
               to="/"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-surface"
             >
               {t('common.backHome')}
             </Link>
@@ -344,30 +345,40 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       <header className="pb-2">
         <Link
           to="/"
-          className="flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-xl pr-1"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
         >
-          <BrandLogo size={36} />
+          <span
+            aria-hidden="true"
+            className="a1-brand-tile grid h-10 w-10 shrink-0 place-items-center rounded-[13px]"
+          >
+            <BrandLogo size={32} />
+          </span>
           <span className="min-w-0">
-            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-tight text-ink">
+            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
               {t('common.appName')}
             </span>
           </span>
+          <Sparkle
+            className="h-[15px] w-[15px] shrink-0 text-gold"
+            fill="currentColor"
+            aria-hidden="true"
+          />
         </Link>
       </header>
 
       <div className="mt-2">
         <Link
           to="/promos"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-ink-2 hover:text-berry-deep"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-a1-cream-2 hover:text-a1-gold-hi"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
           <span>{t('nav.promos')}</span>
         </Link>
       </div>
 
       {/* Product Identity */}
-      <header className="flex items-start gap-3 rounded-[22px] border border-line-2 bg-surface p-3 shadow-[0_6px_18px_rgba(33,28,25,0.05)]">
-        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-surface-2 min-[361px]:h-28 min-[361px]:w-28">
+      <header className="a1-panel flex items-start gap-3 rounded-[22px] p-3 text-ink">
+        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-a1-gold-line-mid bg-surface-2 min-[361px]:h-28 min-[361px]:w-28">
           {showProductImage && productImageUrl ? (
             <>
               <img
@@ -381,7 +392,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               {isIllustrativeProductImage ? (
                 <span
                   data-testid="product-illustrative-badge"
-                  className="absolute bottom-1 left-1 rounded-md bg-dark/80 px-1.5 py-0.5 text-xs font-bold text-ink-on-dark"
+                  className="absolute bottom-1 left-1 rounded-md bg-a1-espresso/90 px-1.5 py-0.5 text-xs font-bold text-a1-cream"
                 >
                   {t('product.illustrativePhotoShort')}
                 </span>
@@ -413,11 +424,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               className={cn(
                 'grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition-colors',
                 watched
-                  ? 'border-gold-ink/30 bg-gold-soft text-gold-ink'
+                  ? 'border-berry/30 bg-berry-soft text-berry-deep'
                   : 'border-line-control bg-surface text-ink hover:bg-surface-2'
               )}
             >
-              <Bookmark className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
+              <Heart className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
             </button>
           </div>
 
@@ -430,7 +441,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           {hasCategory || descriptor ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {hasCategory && product.categorySlug ? (
-                <span className="inline-flex rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
+                <span className="inline-flex rounded-full border border-a1-gold-line-mid bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
                   {formatCategorySlugLabel(product.categorySlug, locale)}
                 </span>
               ) : null}
@@ -452,10 +463,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {/* Archived products keep the prior-offer summary; current products show one price block. */}
       {currentOffers.length === 0 ? (
         <section aria-labelledby="product-offers-heading" className="mt-4 space-y-4">
-          <h2 id="product-offers-heading" className="font-display text-xl font-bold text-ink">
+          <h2 id="product-offers-heading" className="font-display text-xl font-bold text-a1-cream">
             {t('product.historicalSectionTitle')}
           </h2>
-          <div className="space-y-4 rounded-2xl border border-line-2 bg-surface-2 p-5">
+          <div className="a1-panel space-y-4 rounded-2xl p-5 text-ink">
             <p className="text-sm font-semibold text-ink">{copy.productArchivedSummary}</p>
             {lastKnownValidUntilInclusive ? (
               <p className="text-xs font-semibold text-ink-2">
@@ -473,7 +484,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               </button>
               <Link
                 to="/promos"
-                className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+                className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
               >
                 {copy.productBrowseCurrentPromos}
               </Link>
@@ -491,7 +502,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 aria-label={t('product.chooseStore')}
                 className="mb-2.5 flex flex-wrap items-center gap-2"
               >
-                <span className="text-xs font-bold text-ink-3">{t('product.chooseStore')}</span>
+                <span className="text-xs font-bold text-a1-muted">{t('product.chooseStore')}</span>
                 {currentOffers.map((offer) => {
                   const active = offer.offerId === selectedOffer.offerId
                   return (
@@ -501,10 +512,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                       aria-pressed={active}
                       onClick={() => setSelectedOfferId(offer.offerId)}
                       className={cn(
-                        'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold transition-colors',
+                        'inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-bold',
                         active
-                          ? 'border-dark bg-dark text-ink-on-dark'
-                          : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+                          ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
+                          : 'a1-secondary-cta text-a1-cream'
                       )}
                     >
                       {offer.retailerName}
@@ -513,38 +524,40 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 })}
               </div>
             ) : null}
-            <ConditionBadges
-              prices={selectedOffer.prices}
-              memberRequired={selectedOffer.memberRequired}
-              multiBuyQuantity={selectedOffer.multiBuyQuantity}
-              multiBuyTotal={selectedOffer.multiBuyTotal}
-              quantityLimit={selectedOffer.quantityLimit}
-              pwpMinSpendIdr={selectedOffer.pwpMinSpendIdr}
-              referenceBasis={selectedOffer.referenceBasis}
-              referenceAmount={selectedOffer.referenceAmount}
-              muted={isNonCurrent}
-              locale={locale}
-            />
-            <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-2">
-              <span
-                className={cn(
-                  'inline-flex items-center whitespace-nowrap rounded-[11px] px-2 py-0.5 text-xs font-extrabold',
-                  showCheapestChip ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink'
-                )}
-              >
-                {selectedStoreChipLabel}
-              </span>
-              <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
-              <span>
-                {t('truth.validRange', {
-                  dateRange: formatWibDateRange(
-                    selectedOffer.validFrom,
-                    selectedOffer.validUntilInclusive,
-                    locale
-                  ),
-                })}
-              </span>
-            </p>
+            <div className="a1-panel rounded-2xl px-3 py-2.5 text-ink">
+              <ConditionBadges
+                prices={selectedOffer.prices}
+                memberRequired={selectedOffer.memberRequired}
+                multiBuyQuantity={selectedOffer.multiBuyQuantity}
+                multiBuyTotal={selectedOffer.multiBuyTotal}
+                quantityLimit={selectedOffer.quantityLimit}
+                pwpMinSpendIdr={selectedOffer.pwpMinSpendIdr}
+                referenceBasis={selectedOffer.referenceBasis}
+                referenceAmount={selectedOffer.referenceAmount}
+                muted={isNonCurrent}
+                locale={locale}
+              />
+              <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-2">
+                <span
+                  className={cn(
+                    'inline-flex items-center whitespace-nowrap rounded-[11px] px-2 py-0.5 text-xs font-extrabold',
+                    showCheapestChip ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink'
+                  )}
+                >
+                  {selectedStoreChipLabel}
+                </span>
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                <span>
+                  {t('truth.validRange', {
+                    dateRange: formatWibDateRange(
+                      selectedOffer.validFrom,
+                      selectedOffer.validUntilInclusive,
+                      locale
+                    ),
+                  })}
+                </span>
+              </p>
+            </div>
           </div>
 
           <button
@@ -553,8 +566,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
             aria-pressed={selectedInShopping}
             className={cn(
-              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-              selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold',
+              selectedInShopping
+                ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
+                : 'a1-gold-cta text-a1-espresso'
             )}
           >
             {selectedInShopping ? (
@@ -570,14 +585,14 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             )}
           </button>
           {isNonCurrent ? (
-            <p className="mt-1.5 text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
+            <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
 
           <div className="mt-1">
             <Link
               to="/campaigns/$campaignId"
               params={{ campaignId: selectedOffer.campaignId }}
-              className="inline-flex min-h-[44px] min-w-[44px] w-fit items-center text-sm font-bold text-berry-deep hover:underline"
+              className="inline-flex min-h-[44px] min-w-[44px] w-fit items-center text-sm font-bold text-gold transition-colors hover:text-a1-gold-hi hover:underline"
             >
               {selectedOffer.campaignTitle}
             </Link>
@@ -588,15 +603,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               type="button"
               data-testid={`report-offer-button-${selectedOffer.offerId}`}
               onClick={() => openReportDialog(selectedOffer)}
-              className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-3 hover:text-ink"
+              className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-a1-muted hover:text-a1-cream"
             >
               <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t('report.buttonLabel')}</span>
             </button>
           </div>
 
-          <section className="mt-3 rounded-2xl border border-line bg-surface px-3 py-2.5">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-3">
+          <section className="a1-panel mt-3 rounded-2xl px-3 py-2.5 text-ink">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-gold-ink">
               {t('product.brochureProofTitle')}
             </p>
             {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
@@ -605,7 +620,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 aria-label={t('product.brochureProofTitle')}
                 aria-haspopup="dialog"
                 onClick={() => setCropDialogOfferId(selectedOffer.offerId)}
-                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-line-2 bg-surface-2 p-1 transition-colors hover:border-line-control"
+                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-a1-gold-line-strong bg-surface-2 p-1 transition-colors hover:border-gold"
               >
                 <BrochureCropPreview
                   imageUrl={selectedEvidenceUrl}
@@ -625,7 +640,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   page: 1,
                   ...(selectedBbox ? { bbox: selectedBbox.join(',') } : {}),
                 }}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
@@ -635,7 +650,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   href={selectedEvidence.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry hover:underline"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
                 >
                   <span>{t('common.openOfficialSource')}</span>
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -648,6 +663,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               title={t('product.brochureCropZoomTitle')}
               description={t('product.brochureCropCaption')}
               className="max-w-xl"
+              tone="a1"
             >
               {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
                 <BrochureCropPreview
@@ -668,6 +684,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         title={t('report.dialogTitle')}
         description={t('report.dialogDescription')}
         closeDisabled={reportMutation.isPending}
+        tone="a1"
       >
         <div data-testid="report-offer-dialog" className="space-y-4">
           {reportSubmitted ? (
@@ -684,7 +701,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <button
                   type="button"
                   onClick={closeReportDialog}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep"
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
                 >
                   {t('common.close')}
                 </button>
@@ -749,7 +766,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                   type="submit"
                   data-testid="report-offer-submit"
                   disabled={reportMutation.isPending}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-xs font-bold text-white hover:bg-berry-deep disabled:opacity-50"
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
                 >
                   {reportMutation.isPending ? t('report.submitting') : t('report.submitButton')}
                 </button>
@@ -762,14 +779,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {stickyVisible && selectedOffer ? (
         <div
           data-testid="product-sticky-bar"
-          className="fixed inset-x-0 z-30 h-14 border-t border-line bg-surface/95 shadow-[0_-8px_20px_rgba(33,28,25,0.10)] backdrop-blur-md"
+          className="fixed inset-x-0 z-30 h-14 border-t border-a1-gold-line-mid bg-a1-espresso/95 shadow-[var(--a1-shadow-nav)] backdrop-blur-md"
           style={{ bottom: 'calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto flex h-full max-w-[520px] items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 items-baseline gap-2">
-              <PriceDisplay amount={stickyPrimaryAmount} locale={locale} size="md" />
+              <PriceDisplay
+                amount={stickyPrimaryAmount}
+                locale={locale}
+                size="md"
+                className="text-a1-gold-hi"
+              />
               {stickyDiscountPct !== null ? (
-                <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold text-ink">
+                <span className="a1-gold-pill inline-flex items-center rounded-full px-2 py-0.5 text-xs font-extrabold">
                   -{stickyDiscountPct}%
                 </span>
               ) : null}
@@ -779,8 +801,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               aria-pressed={selectedInShopping}
               onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
               className={cn(
-                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white transition-colors',
-                selectedInShopping ? 'bg-berry-deep' : 'bg-berry hover:bg-berry-deep'
+                'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold',
+                selectedInShopping
+                  ? 'a1-berry-cta a1-berry-cta-active text-white'
+                  : 'a1-gold-cta text-a1-espresso'
               )}
             >
               {selectedInShopping ? (

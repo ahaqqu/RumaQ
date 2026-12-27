@@ -93,6 +93,7 @@ export function ImportPreviewDialog({
 
   return (
     <ModalDialog
+      tone="a1"
       open={open}
       onClose={onDefer}
       title={t('import.title')}
@@ -122,13 +123,16 @@ export function ImportPreviewDialog({
       ) : preview ? (
         <div className="space-y-4">
           {hasSettingsDiff ? (
-            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-2 px-3.5 py-3 text-sm text-ink">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 rounded-xl border border-a1-gold-line-soft bg-bg px-3.5 py-3 text-sm text-ink">
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-ink"
+                aria-hidden="true"
+              />
               <span>{t('import.settingsDiff')}</span>
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-line bg-surface-2/70 p-3.5 text-sm">
+          <div className="rounded-xl border border-a1-gold-line-soft bg-bg/70 p-3.5 text-sm">
             <p className="font-bold text-ink">{t('nav.watchlist')}</p>
             <p className="mt-1 text-ink-2">
               {t('import.watchlistSummary', {
@@ -145,7 +149,7 @@ export function ImportPreviewDialog({
             ) : null}
           </div>
 
-          <div className="rounded-xl border border-line bg-surface-2/70 p-3.5 text-sm">
+          <div className="rounded-xl border border-a1-gold-line-soft bg-bg/70 p-3.5 text-sm">
             <p className="font-bold text-ink">{t('nav.shopping')}</p>
 
             {preview.shoppingList.hasMaterialConflict ? (
@@ -259,7 +263,7 @@ export function ImportPreviewDialog({
                   clearLocalAfterImport,
                 })
               }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-berry px-5 text-sm font-bold text-white hover:bg-berry-deep disabled:opacity-60"
+              className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {commitError ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
               <span>{commitError ? t('common.retry') : t('import.confirmCta')}</span>

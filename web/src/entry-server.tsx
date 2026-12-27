@@ -144,7 +144,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
             name="viewport"
             content="width=device-width, initial-scale=1.0, viewport-fit=cover"
           />
-          <meta name="theme-color" content="#FAF6F0" />
+          <meta name="theme-color" content="#1A1513" />
           <meta name="description" content={input.head.description} />
           <link rel="canonical" href={canonicalHref} />
           <link rel="alternate" hrefLang="id" href={defaultHref} />

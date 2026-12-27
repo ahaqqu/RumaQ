@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-const pagerButtonClass =
-  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45'
+const A1_PAGER_BUTTON_CLASS =
+  'a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold text-a1-cream'
 
 /** 0-based index of `activePageNo` clamped to a page list of `totalPages` entries. */
 export function clampPageIndex(activePageNo: number, totalPages: number): number {
@@ -70,14 +70,14 @@ export function BrochurePager({
           }
         }}
         aria-label={t('common.previous')}
-        className={pagerButtonClass}
+        className={A1_PAGER_BUTTON_CLASS}
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">{t('common.previous')}</span>
       </button>
 
       {showPageOf ? (
-        <span className="px-2 text-xs font-bold tabular-nums text-ink">
+        <span className="px-2 text-xs font-bold tabular-nums text-a1-cream">
           {t('common.pageOf', { page: safeIndex + 1, total: totalPages })}
         </span>
       ) : null}
@@ -92,7 +92,7 @@ export function BrochurePager({
           }
         }}
         aria-label={t('common.next')}
-        className={pagerButtonClass}
+        className={A1_PAGER_BUTTON_CLASS}
       >
         <span className="hidden sm:inline">{t('common.next')}</span>
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
