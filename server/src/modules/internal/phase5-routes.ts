@@ -96,6 +96,7 @@ import {
   type InternalEnv,
   type InternalRouteDeps,
 } from './helpers'
+import { mountPhase5TileRoutes } from './phase5-tile-routes'
 
 const STRICT_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/
 
@@ -1155,4 +1156,6 @@ export function mountPhase5Routes(
       }
     }
   )
+
+  mountPhase5TileRoutes(app, deps)
 }

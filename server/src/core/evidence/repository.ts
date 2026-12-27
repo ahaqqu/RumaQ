@@ -169,7 +169,12 @@ export async function verifyEvidenceAssetIntegrity(
          or (p.owner_type = 'raw_extraction' and not exists (
            select 1 from app.raw_extractions re where re.id = p.owner_id
          ))
-         or p.owner_type not in ('campaign_page', 'offer_version', 'product', 'raw_extraction'))
+         or (p.owner_type = 'source_tile' and not exists (
+           select 1 from app.source_tiles st where st.id = p.owner_id
+         ))
+         or p.owner_type not in (
+           'campaign_page', 'offer_version', 'product', 'raw_extraction', 'source_tile'
+         ))
         + (select count(*)
            from app.campaign_pages cp
            where not exists (
@@ -196,6 +201,12 @@ export async function verifyEvidenceAssetIntegrity(
            where not exists (
              select 1 from app.evidence_assets a where a.sha256 = pic.sha256
            ))
+        + (select count(*)
+           from app.source_tiles st
+           where st.tile_sha256 is not null
+             and not exists (
+               select 1 from app.evidence_assets a where a.sha256 = st.tile_sha256
+             ))
       )::int as broken_ref_count`
 
     return {

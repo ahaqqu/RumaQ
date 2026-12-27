@@ -4137,6 +4137,485 @@
           }
         ]
       }
+    },
+    "/internal/v1/campaigns/revisions/{revisionId}/pages/{pageNo}/tiles/{tileNo}": {
+      "put": {
+        "operationId": "putInternalV1CampaignsRevisionsByRevisionIdPagesByPageNoTilesByTileNo",
+        "description": "Store a durable pipeline-cropped evidence tile: raw bounded image bytes matching x-evidence-sha256, PNG/JPEG/WebP at 16px minimum, 400px max width and 768px max longest edge; verify-then-record a public evidence_tile asset copying the page asset source_url/attribution and bind source_tiles.tile_sha256 (201 stored, 200 replayed).",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replay of the already-bound tile sha (stored object ensured).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sourceTileId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "revisionId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "pageNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "tileNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sha256Hex": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "mimeType": {
+                      "enum": [
+                        "image/jpeg",
+                        "image/png",
+                        "image/webp"
+                      ],
+                      "type": "string"
+                    },
+                    "sizeBytes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65536
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 400
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 768
+                    },
+                    "outcome": {
+                      "enum": [
+                        "stored",
+                        "replayed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sourceTileId",
+                    "revisionId",
+                    "pageNo",
+                    "tileNo",
+                    "sha256Hex",
+                    "mimeType",
+                    "sizeBytes",
+                    "width",
+                    "height",
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Tile stored and bound to the source tile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sourceTileId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "revisionId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "pageNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "tileNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sha256Hex": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "mimeType": {
+                      "enum": [
+                        "image/jpeg",
+                        "image/png",
+                        "image/webp"
+                      ],
+                      "type": "string"
+                    },
+                    "sizeBytes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65536
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 400
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 768
+                    },
+                    "outcome": {
+                      "enum": [
+                        "stored",
+                        "replayed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sourceTileId",
+                    "revisionId",
+                    "pageNo",
+                    "tileNo",
+                    "sha256Hex",
+                    "mimeType",
+                    "sizeBytes",
+                    "width",
+                    "height",
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revisionId/pageNo/tileNo path parameter or headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campaign revision, page, or source tile does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page has no public evidence asset with a non-empty source_url.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload exceeds 64 KiB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Empty body, SHA-256 mismatch, invalid JPEG/PNG/WebP payload, out-of-range dimensions, or source tile has no evidence_bbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Evidence R2 storage is not configured on this unit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "revisionId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "pageNo",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "tileNo",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/internal/v1/evidence-tiles/backfill-targets": {
+      "get": {
+        "operationId": "getInternalV1EvidenceTilesBackfillTargets",
+        "description": "List distinct source tiles eligible for durable evidence tile backfill (published non-withdrawn accepted complete public offers with exposed public page evidence, non-null evidence_bbox, no bound tile_sha256, no visible public exact packshot), ordered by source tile id with an after cursor and totalRemaining.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible evidence tile backfill targets and total remaining count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "totalRemaining": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sourceTileId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "revisionId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "pageNo": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "tileNo": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "evidenceBbox": {
+                            "type": "array",
+                            "minItems": 4,
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "sourceTileId",
+                          "revisionId",
+                          "pageNo",
+                          "tileNo",
+                          "evidenceBbox"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "totalRemaining",
+                    "targets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revisionId, limit, or after query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

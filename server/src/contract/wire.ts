@@ -847,6 +847,87 @@ export const autoPublishRevisionResponseSchema = v.object({
 })
 export type AutoPublishRevisionResponse = v.InferOutput<typeof autoPublishRevisionResponseSchema>
 
+// ---------------------------------------------------------------------------
+// Durable evidence tiles (#1020)
+// ---------------------------------------------------------------------------
+
+// The card crop the pipeline stores next to the brochure page: a hard
+// defensive request cap (the pipeline encoder budgets to 40 KiB; 64 KiB
+// rejects accidental full-page or oversized uploads), and the shape guard
+// matching the card profile (#1006's max 400px display target and 768px
+// longest edge).
+export const MAX_EVIDENCE_TILE_BYTES = 64 * 1024
+export const EVIDENCE_TILE_MIN_DIMENSION_PX = 16
+export const EVIDENCE_TILE_MAX_WIDTH_PX = 400
+export const EVIDENCE_TILE_MAX_LONGEST_EDGE_PX = 768
+
+// Backfill targets query bounds (GET /internal/v1/evidence-tiles/backfill-targets).
+export const EVIDENCE_TILE_BACKFILL_LIMIT_MIN = 1
+export const EVIDENCE_TILE_BACKFILL_LIMIT_MAX = 2000
+export const EVIDENCE_TILE_BACKFILL_LIMIT_DEFAULT = 500
+
+// 13. PUT /internal/v1/campaigns/revisions/:revisionId/pages/:pageNo/tiles/:tileNo
+export const putEvidenceTileHeadersSchema = v.strictObject({
+  'x-evidence-sha256': sha256HexSchema,
+})
+export type PutEvidenceTileHeaders = v.InferOutput<typeof putEvidenceTileHeadersSchema>
+
+export const putEvidenceTileOutcomeSchema = v.picklist(['stored', 'replayed'])
+export type PutEvidenceTileOutcome = v.InferOutput<typeof putEvidenceTileOutcomeSchema>
+
+export const putEvidenceTileResponseSchema = v.strictObject({
+  sourceTileId: uuidSchema,
+  revisionId: uuidSchema,
+  pageNo: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  tileNo: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  sha256Hex: sha256HexSchema,
+  mimeType: evidenceMimeTypeSchema,
+  sizeBytes: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_EVIDENCE_TILE_BYTES)),
+  width: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(EVIDENCE_TILE_MIN_DIMENSION_PX),
+    v.maxValue(EVIDENCE_TILE_MAX_WIDTH_PX)
+  ),
+  height: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(EVIDENCE_TILE_MIN_DIMENSION_PX),
+    v.maxValue(EVIDENCE_TILE_MAX_LONGEST_EDGE_PX)
+  ),
+  outcome: putEvidenceTileOutcomeSchema,
+})
+export type PutEvidenceTileResponse = v.InferOutput<typeof putEvidenceTileResponseSchema>
+
+// 14. GET /internal/v1/evidence-tiles/backfill-targets
+export const evidenceTileBboxSchema = v.pipe(
+  v.tuple([
+    v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1)),
+    v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1)),
+    v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1)),
+    v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1)),
+  ]),
+  v.check((b) => b[0] < b[2] && b[1] < b[3], 'evidenceBbox must satisfy x1 < x2 and y1 < y2')
+)
+export type EvidenceTileBboxWire = v.InferOutput<typeof evidenceTileBboxSchema>
+
+export const evidenceTileBackfillTargetSchema = v.strictObject({
+  sourceTileId: uuidSchema,
+  revisionId: uuidSchema,
+  pageNo: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  tileNo: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  evidenceBbox: evidenceTileBboxSchema,
+})
+export type EvidenceTileBackfillTargetWire = v.InferOutput<typeof evidenceTileBackfillTargetSchema>
+
+export const evidenceTileBackfillTargetsResponseSchema = v.strictObject({
+  totalRemaining: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  targets: v.array(evidenceTileBackfillTargetSchema),
+})
+export type EvidenceTileBackfillTargetsResponse = v.InferOutput<
+  typeof evidenceTileBackfillTargetsResponseSchema
+>
+
 // Every non-2xx internal response body.
 export const errorBodySchema = v.object({ error: v.string() })
 export type ErrorBody = v.InferOutput<typeof errorBodySchema>

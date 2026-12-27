@@ -2,6 +2,7 @@
 // everything reaches the evidence tables and storage through this barrel.
 export { registerVerifiedAsset, getVerifiedAsset, verifyRegisteredAsset, pinAsset } from './service'
 export {
+  findAsset,
   listRetentionCandidates,
   isPinned,
   listPinnedAssets,

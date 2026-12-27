@@ -1,0 +1,12 @@
+{
+  "sourceTileId": "01930000-0000-7000-8000-000000000801",
+  "revisionId": "01930000-0000-7000-8000-000000000301",
+  "pageNo": 1,
+  "tileNo": 1,
+  "sha256Hex": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "mimeType": "image/jpeg",
+  "sizeBytes": 32768,
+  "width": 320,
+  "height": 400,
+  "outcome": "stored"
+}

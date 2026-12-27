@@ -2,7 +2,7 @@ import type { CampaignRevisionState } from '../../contract'
 import { newId } from '../../domain'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
-import { registerVerifiedAsset } from '../evidence'
+import { findAsset, registerVerifiedAsset } from '../evidence'
 import {
   appendRunEvent,
   hasQuarantine,
@@ -13,8 +13,11 @@ import {
 import { getStoreSource, isSourceRunnable } from '../sources'
 import {
   acquireCampaignRevisionLock,
+  bindSourceTileTileSha,
   countCampaignPages,
+  findCampaignPage,
   findOrCreateCampaign,
+  findSourceTileByPageAndTileNo,
   insertCampaign,
   insertCampaignPage,
   insertCampaignRevision,
@@ -116,6 +119,44 @@ export class PageOutOfRangeError extends Error {
     this.revisionId = revisionId
     this.pageNo = pageNo
     this.discoveredPages = discoveredPages
+  }
+}
+
+export class SourceTileNotFoundError extends Error {
+  readonly name = 'SourceTileNotFoundError'
+
+  constructor(revisionId: string, pageNo: number, tileNo: number) {
+    super(`source tile ${tileNo} on revision ${revisionId} page ${pageNo} does not exist`)
+  }
+}
+
+export class SourceTileEvidenceBboxMissingError extends Error {
+  readonly name = 'SourceTileEvidenceBboxMissingError'
+  readonly tileId: string
+
+  constructor(tileId: string) {
+    super(`source tile ${tileId} has no evidence_bbox to crop from`)
+    this.tileId = tileId
+  }
+}
+
+export class SourceTilePageEvidenceUnavailableError extends Error {
+  readonly name = 'SourceTilePageEvidenceUnavailableError'
+  readonly pageId: string
+
+  constructor(pageId: string) {
+    super(`campaign page ${pageId} has no public evidence asset with a source_url`)
+    this.pageId = pageId
+  }
+}
+
+export class EvidenceTileHashMismatchError extends Error {
+  readonly name = 'EvidenceTileHashMismatchError'
+
+  constructor(expectedSha256Hex: string, actualSha256Hex: string) {
+    super(
+      `registered evidence tile ${actualSha256Hex} does not match the declared sha256 ${expectedSha256Hex}`
+    )
   }
 }
 
@@ -678,4 +719,87 @@ export async function listStoreSourceRevisions(
   storeSourceId: string
 ): Promise<SourceRevisionSummary[]> {
   return listSourceRevisionSummaries(sql, storeSourceId)
+}
+
+// Durable evidence tile storage (#1020): resolve the tile's lineage, verify-
+// then-record the public tile asset copying the page's source_url/attribution,
+// then bind source_tiles.tile_sha256 (the trigger pins the asset). A replay of
+// the already-bound sha still ensures the stored object and returns 200; a
+// new or changed crop binds and returns 201. The historical pin of a replaced
+// crop stays, and an orphan public asset on a crash is harmless.
+export async function storeSourceTileEvidence(
+  sql: CampaignsSql,
+  storage: StoragePort,
+  input: {
+    revisionId: string
+    pageNo: number
+    tileNo: number
+    bytes: Uint8Array
+    sha256Hex: string
+    mimeType: string
+    width: number
+    height: number
+  }
+): Promise<{
+  sourceTileId: string
+  revisionId: string
+  pageNo: number
+  tileNo: number
+  sha256Hex: string
+  mimeType: string
+  sizeBytes: number
+  width: number
+  height: number
+  outcome: 'stored' | 'replayed'
+}> {
+  const page = await findCampaignPage(sql, { revisionId: input.revisionId, pageNo: input.pageNo })
+  if (page === null) {
+    throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
+  }
+  const tile = await findSourceTileByPageAndTileNo(sql, { pageId: page.id, tileNo: input.tileNo })
+  if (tile === null) {
+    throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
+  }
+  if (tile.evidenceBbox === null) {
+    throw new SourceTileEvidenceBboxMissingError(tile.id)
+  }
+  const pageAsset = await findAsset(sql, page.evidenceSha256Hex)
+  const pageSourceUrl = pageAsset?.sourceUrl?.trim() ?? ''
+  if (pageAsset === null || pageAsset.visibility !== 'public' || pageSourceUrl === '') {
+    throw new SourceTilePageEvidenceUnavailableError(page.id)
+  }
+  const asset = await registerVerifiedAsset(sql, storage, {
+    bytes: input.bytes,
+    mimeType: input.mimeType,
+    kind: 'evidence_tile',
+    visibility: 'public',
+    sourceUrl: pageSourceUrl,
+    attribution: pageAsset.attribution,
+  })
+  if (asset.sha256Hex !== input.sha256Hex) {
+    throw new EvidenceTileHashMismatchError(input.sha256Hex, asset.sha256Hex)
+  }
+  const outcome: 'stored' | 'replayed' =
+    tile.tileSha256Hex === input.sha256Hex ? 'replayed' : 'stored'
+  if (outcome === 'stored') {
+    const bound = await bindSourceTileTileSha(sql, {
+      tileId: tile.id,
+      sha256Hex: asset.sha256Hex,
+    })
+    if (!bound) {
+      throw new SourceTileNotFoundError(input.revisionId, input.pageNo, input.tileNo)
+    }
+  }
+  return {
+    sourceTileId: tile.id,
+    revisionId: tile.campaignRevisionId,
+    pageNo: page.pageNo,
+    tileNo: tile.tileNo,
+    sha256Hex: asset.sha256Hex,
+    mimeType: asset.mimeType,
+    sizeBytes: asset.sizeBytes,
+    width: input.width,
+    height: input.height,
+    outcome,
+  }
 }
