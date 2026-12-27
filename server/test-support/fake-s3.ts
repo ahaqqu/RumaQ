@@ -12,6 +12,7 @@
 export interface FakeS3Object {
   bytes: Uint8Array
   contentType: string
+  cacheControl?: string
 }
 
 export interface FakeS3 {
@@ -70,9 +71,11 @@ export async function startFakeS3(): Promise<FakeS3> {
             )
           )
         }
+        const cacheControl = request.headers.get('cache-control')
         store.set(storeKey, {
           bytes: new Uint8Array(await request.arrayBuffer()),
           contentType: request.headers.get('content-type') ?? 'application/octet-stream',
+          ...(cacheControl !== null ? { cacheControl } : {}),
         })
         return new Response(null, { status: 200 })
       }
@@ -114,6 +117,7 @@ export async function startFakeS3(): Promise<FakeS3> {
       store.set(`${bucket}/${key}`, {
         bytes,
         contentType: existing?.contentType ?? 'application/octet-stream',
+        ...(existing?.cacheControl !== undefined ? { cacheControl: existing.cacheControl } : {}),
       })
     },
     reset() {

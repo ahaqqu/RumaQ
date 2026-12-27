@@ -16,6 +16,7 @@ const PRIVATE_BYTES = new TextEncoder().encode('rumaq-r6-adapter-test-private-v1
 const PUBLIC_BYTES = new TextEncoder().encode('rumaq-r6-adapter-test-public-v1\n')
 const CORRUPT_BYTES = new TextEncoder().encode('rumaq-r6-adapter-test-corrupted-out-of-band\n')
 const MIME_TYPE = 'image/webp'
+const PUBLIC_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 
 // The buckets are test-only names; the credentials are throwaway strings the
 // fake only checks for presence (the SDK signs them, the fake never verifies
@@ -149,5 +150,23 @@ describe('the R2 storage adapter against the in-process fake', () => {
       'not a lowercase sha256 hex string'
     )
     expect(assertSha256Hex(hashOf(PRIVATE_BYTES))).toBe(hashOf(PRIVATE_BYTES))
+  })
+
+  test('public puts send the immutable cache-control header and corrupt preserves it', async () => {
+    fake.reset()
+    await storage.putIfAbsent({ visibility: 'public', bytes: PUBLIC_BYTES, mimeType: MIME_TYPE })
+    const key = `public/${hashOf(PUBLIC_BYTES)}`
+    const stored = fake.store.get(`evidence-public-test/${key}`)
+    expect(stored?.cacheControl).toBe(PUBLIC_CACHE_CONTROL)
+    fake.corrupt('evidence-public-test', key, CORRUPT_BYTES)
+    expect(fake.store.get(`evidence-public-test/${key}`)?.cacheControl).toBe(PUBLIC_CACHE_CONTROL)
+  })
+
+  test('private puts do not carry the public cache-control header', async () => {
+    fake.reset()
+    await storage.putIfAbsent({ visibility: 'private', bytes: PRIVATE_BYTES, mimeType: MIME_TYPE })
+    const stored = fake.store.get(`evidence-private-test/private/${hashOf(PRIVATE_BYTES)}`)
+    expect(stored?.cacheControl).toBeUndefined()
+    expect(stored?.cacheControl).not.toBe(PUBLIC_CACHE_CONTROL)
   })
 })
