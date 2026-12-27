@@ -9,6 +9,8 @@ export {
   CampaignPageNotFoundError,
   InvalidAdminInputError,
   InvalidTaskSubjectError,
+  NonPromoFlagAlreadyResolvedError,
+  NonPromoFlagNotFoundError,
   NothingToRestoreError,
   OfferNotFoundError,
   ProductNotFoundError,
@@ -23,6 +25,7 @@ export {
   bulkAcceptRevisionAdmin,
   commitPublicationBatchAdmin,
   completeCampaignRevisionAdmin,
+  createAdminNonPromoFlag,
   decideCategoryTask,
   decideExtractionTask,
   decideIdentityTask,
@@ -33,6 +36,7 @@ export {
   getCompactReviewQueue,
   getRevisionPageTilesAdmin,
   hideLiveOfferAdmin,
+  listAdminNonPromoFlags,
   listAdminReviewQueues,
   listHeldTilesAdmin,
   listLiveOffersAdmin,
@@ -42,6 +46,7 @@ export {
   reopenExtractionTask,
   rescuePublishTileAdmin,
   rescueSplitPublishTileAdmin,
+  resolveAdminNonPromoFlag,
   restoreLiveOfferAdmin,
 } from './service'
 export type {

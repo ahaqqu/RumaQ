@@ -20,12 +20,14 @@ import { useTranslation } from 'react-i18next'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import {
   adminCompactQueueQueryOptions,
+  adminNonPromoFlagsQueryOptions,
   adminQueuesQueryOptions,
   adminRevisionPagesQueryOptions,
   adminRevisionReportQueryKey,
   adminTaskDetailQueryOptions,
   useAutoPublishRevisionMutation,
   useCategoryDecisionMutation,
+  useCreateNonPromoFlagMutation,
   useExtractionDecisionMutation,
   useIdentityDecisionMutation,
   useLogReviewTimeMutation,
@@ -276,6 +278,14 @@ function AdminReviewWorkbenchLive() {
     enabled: Boolean(selectedRevisionId),
   })
 
+  const nonPromoFlagsQuery = useQuery(
+    adminNonPromoFlagsQueryOptions({
+      status: 'open',
+      limit: 50,
+    })
+  )
+  const nonPromoOpenCount = nonPromoFlagsQuery.data?.openCount ?? 0
+
   const heldBadgeCount = selectedRevisionId
     ? (revisionPagesQuery.data?.pages ?? []).reduce((sum, p) => sum + p.heldCount, 0)
     : 0
@@ -336,11 +346,13 @@ function AdminReviewWorkbenchLive() {
     activeSummary?.summary.campaignRevisionId ??
     null
 
+  const [nonPromoFlagNotice, setNonPromoFlagNotice] = useState<string | null>(null)
   const [mirroredTaskKey, setMirroredTaskKey] = useState(activeTaskId)
   if (activeTaskId !== mirroredTaskKey) {
     setMirroredTaskKey(activeTaskId)
     setClearBbox(false)
     setShowRawJson(false)
+    setNonPromoFlagNotice(null)
   }
 
   const extractionMutation = useExtractionDecisionMutation(activeTaskId, activeRevisionId)
@@ -348,6 +360,38 @@ function AdminReviewWorkbenchLive() {
   const categoryMutation = useCategoryDecisionMutation(activeTaskId, activeRevisionId)
   const reopenMutation = useReopenTaskMutation(activeTaskId, activeRevisionId)
   const reviewTimeMutation = useLogReviewTimeMutation()
+  const createNonPromoFlagMutation = useCreateNonPromoFlagMutation()
+  const resetNonPromoFlagMutation = createNonPromoFlagMutation.reset
+
+  useEffect(() => {
+    resetNonPromoFlagMutation()
+  }, [activeTaskId, resetNonPromoFlagMutation])
+
+  const handleOpenNonPromoPanel = () => {
+    setAdminMode('live')
+    window.setTimeout(() => {
+      document
+        .getElementById('admin-non-promo-flags-panel')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 50)
+  }
+
+  const handleFlagActiveNonPromo = async () => {
+    if (!activeRevisionId) return
+    setNonPromoFlagNotice(null)
+    try {
+      const res = await createNonPromoFlagMutation.mutateAsync({
+        campaignRevisionId: activeRevisionId,
+        pageId: detail?.brochurePage?.pageId ?? null,
+        sourceTileId: detail?.sourceTile?.id ?? null,
+      })
+      setNonPromoFlagNotice(
+        res.created ? t('admin.nonPromoFlaggedSuccess') : t('admin.nonPromoAlreadyFlagged')
+      )
+    } catch {
+      // Error surfaced via createNonPromoFlagMutation.error
+    }
+  }
 
   const activeMutationError =
     extractionMutation.error ??
@@ -360,6 +404,7 @@ function AdminReviewWorkbenchLive() {
     identityMutation.reset()
     categoryMutation.reset()
     reopenMutation.reset()
+    createNonPromoFlagMutation.reset()
   }
 
   const handleInspectCompactTask = (taskId: string) => {
@@ -678,6 +723,27 @@ function AdminReviewWorkbenchLive() {
         </div>
       </header>
 
+      {nonPromoOpenCount > 0 ? (
+        <div
+          role="status"
+          data-testid="non-promo-alert-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger"
+        >
+          <div className="flex items-center gap-2 font-bold">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.nonPromoAlertBanner', { count: nonPromoOpenCount })}</span>
+          </div>
+          <button
+            type="button"
+            data-testid="non-promo-alert-open-button"
+            onClick={handleOpenNonPromoPanel}
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-3 text-xs font-bold text-white hover:opacity-90"
+          >
+            {t('admin.nonPromoAlertViewButton')}
+          </button>
+        </div>
+      ) : null}
+
       {/* Top-level Admin Section Tabs: Tinjau Antrean / Ditahan / Peta Brosur / Tayang & Laporan */}
       <div
         role="tablist"
@@ -794,6 +860,17 @@ function AdminReviewWorkbenchLive() {
         >
           <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('admin.modeTabLive')}</span>
+          {nonPromoOpenCount > 0 ? (
+            <span
+              data-testid="live-tab-non-promo-count"
+              className={cn(
+                'tabular-nums rounded-full px-2 py-0.5 text-xs font-extrabold',
+                adminMode === 'live' ? 'bg-white/20 text-white' : 'bg-danger-soft text-danger'
+              )}
+            >
+              {nonPromoOpenCount}
+            </span>
+          ) : null}
         </button>
       </div>
 
@@ -1372,7 +1449,39 @@ function AdminReviewWorkbenchLive() {
                                 {detail.task.state}
                               </p>
                             </div>
+                            {activeRevisionId ? (
+                              <button
+                                type="button"
+                                data-testid="flag-non-promo-button"
+                                disabled={createNonPromoFlagMutation.isPending}
+                                onClick={() => void handleFlagActiveNonPromo()}
+                                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-warn-ink/30 bg-warn-soft px-3 text-xs font-bold text-warn-ink hover:opacity-90 disabled:opacity-50"
+                              >
+                                <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>{t('admin.nonPromoFlagButton')}</span>
+                              </button>
+                            ) : null}
                           </div>
+
+                          {nonPromoFlagNotice ? (
+                            <p
+                              role="status"
+                              data-testid="flag-non-promo-notice"
+                              className="rounded-xl bg-emerald-soft px-3 py-2 text-xs font-bold text-emerald-ink"
+                            >
+                              {nonPromoFlagNotice}
+                            </p>
+                          ) : null}
+
+                          {createNonPromoFlagMutation.isError ? (
+                            <p
+                              role="alert"
+                              data-testid="flag-non-promo-error"
+                              className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-bold text-danger"
+                            >
+                              {createNonPromoFlagMutation.error.message}
+                            </p>
+                          ) : null}
 
                           {/* Consolidated Plain-Language Status & Needs Attention Card (D6 A) */}
                           {detail.task.state === 'open' && statusAttentionItems.length > 0 ? (

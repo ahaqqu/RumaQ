@@ -1,8 +1,18 @@
-import type { RunState } from '../../contract'
+import * as v from 'valibot'
+import { uuidSchema, type RunState } from '../../contract'
 import { newId } from '../../domain'
 import { sha256Hex } from '../../platform/crypto'
 import { EvidenceCorruptionError, type StoragePort } from '../../platform/storage/port'
 import { registerVerifiedAsset } from '../evidence'
+import {
+  campaignPageBelongsToRevision,
+  extractNonPromoManifestFields,
+  findRevisionMetaForNonPromoFlag,
+  insertNonPromoOcrFlag,
+  sanitizeHttpsPermalink,
+  sanitizeMatchedSignals,
+  sanitizeNullableText,
+} from '../non-promo-flags'
 import {
   appendRunEvent,
   findRun,
@@ -51,6 +61,35 @@ export class RunQuarantinedError extends Error {
     super(`run ${runId} is quarantined by an artifact.corrupted event and cannot advance`)
   }
 }
+
+export class InvalidRunEventPayloadError extends Error {
+  readonly name = 'InvalidRunEventPayloadError'
+
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export class NonPromoRevisionNotFoundError extends Error {
+  readonly name = 'NonPromoRevisionNotFoundError'
+
+  constructor(campaignRevisionId: string) {
+    super(`campaign revision ${campaignRevisionId} does not exist`)
+  }
+}
+
+const nonPromoEventPayloadSchema = v.object({
+  campaignRevisionId: uuidSchema,
+  pageId: v.optional(v.nullable(uuidSchema)),
+  shortCode: v.optional(v.nullable(v.string())),
+  permalink: v.optional(v.nullable(v.string())),
+  caption: v.optional(v.nullable(v.string())),
+  matchedSignals: v.optional(v.nullable(v.array(v.string()))),
+  spendUsd: v.optional(
+    v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(9999.999999)))
+  ),
+  notes: v.optional(v.nullable(v.string())),
+})
 
 export class ArtifactCorruptionError extends Error {
   readonly name = 'ArtifactCorruptionError'
@@ -238,6 +277,69 @@ export async function recordRunEvent(
     if (await hasQuarantine(tx, runId)) {
       throw new RunQuarantinedError(runId)
     }
+
+    if (eventType === 'extraction.non_promo_detected') {
+      const parsed = v.safeParse(nonPromoEventPayloadSchema, payload)
+      if (!parsed.success) {
+        throw new InvalidRunEventPayloadError('invalid extraction.non_promo_detected payload')
+      }
+      const data = parsed.output
+      const meta = await findRevisionMetaForNonPromoFlag(tx, data.campaignRevisionId)
+      if (meta === null) {
+        throw new NonPromoRevisionNotFoundError(data.campaignRevisionId)
+      }
+      const pageId = data.pageId ?? null
+      if (pageId !== null) {
+        const belongs = await campaignPageBelongsToRevision(tx, {
+          campaignRevisionId: data.campaignRevisionId,
+          pageId,
+        })
+        if (!belongs) {
+          throw new InvalidRunEventPayloadError(
+            `pageId ${pageId} does not belong to campaignRevisionId ${data.campaignRevisionId}`
+          )
+        }
+      }
+      const manifestMeta = extractNonPromoManifestFields(meta.manifest, meta.sourceCampaignRef)
+      const shortCode = sanitizeNullableText(data.shortCode ?? manifestMeta.shortCode, 200)
+      const permalink = sanitizeHttpsPermalink(data.permalink ?? manifestMeta.permalink)
+      const caption = sanitizeNullableText(data.caption ?? manifestMeta.caption, 4000)
+      const matchedSignals =
+        data.matchedSignals !== undefined && data.matchedSignals !== null
+          ? sanitizeMatchedSignals(data.matchedSignals)
+          : manifestMeta.matchedSignals
+      const spendUsd = data.spendUsd ?? null
+      const notes = sanitizeNullableText(data.notes, 500)
+
+      const { seq, recordedAt } = await appendRunEvent(tx, { runId, eventType, payload })
+      await insertNonPromoOcrFlag(
+        tx,
+        {
+          id: newId(),
+          storeSourceId: meta.storeSourceId,
+          campaignRevisionId: data.campaignRevisionId,
+          pageId,
+          sourceTileId: null,
+          sourceCampaignRef: meta.sourceCampaignRef,
+          shortCode,
+          permalink,
+          caption,
+          matchedSignals,
+          detectionSource: 'auto_zero_tiles',
+          spendUsd,
+          notes,
+          flaggedBy: null,
+        },
+        { onConflictDoNothing: true }
+      )
+      return {
+        runId,
+        seq,
+        eventType,
+        recordedAt: recordedAt.toISOString(),
+      }
+    }
+
     const { seq, recordedAt } = await appendRunEvent(tx, { runId, eventType, payload })
     return {
       runId,

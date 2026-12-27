@@ -1115,6 +1115,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/non-promo-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists non-promo OCR flags (auto zero-tile detections and manual admin flags) joined with store source and campaign revision metadata, plus global openCount. */
+        get: operations["getApiAdminNonPromoFlags"];
+        put?: never;
+        /** @description Creates a manual admin non-promo OCR flag for a campaign revision (and optional page/tile), enriching metadata from manifest and summing cost_ledger spend (null when unavailable). */
+        post: operations["postApiAdminNonPromoFlags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/non-promo-flags/{flagId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Transitions an open non-promo OCR flag to acknowledged or filter_updated and records an audit event. */
+        post: operations["postApiAdminNonPromoFlagsByFlagIdResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10086,6 +10121,392 @@ export interface operations {
                 };
             };
             /** @description Revision is not complete or store source is hidden/disabled/suspended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminNonPromoFlags: {
+        parameters: {
+            query?: {
+                status?: "open" | "acknowledged" | "filter_updated" | "all";
+                storeCode?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Non-promo OCR flags and open count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            storeSourceId: string;
+                            storeCode: string;
+                            storeName: string;
+                            campaignRevisionId: string;
+                            campaignTitle: string;
+                            pageId: string | null;
+                            sourceTileId: string | null;
+                            sourceCampaignRef: string;
+                            shortCode: string | null;
+                            permalink: string | null;
+                            caption: string | null;
+                            matchedSignals: string[];
+                            /** @enum {string} */
+                            detectionSource: "auto_zero_tiles" | "admin_flag";
+                            spendUsd: number | null;
+                            notes: string | null;
+                            /** @enum {string} */
+                            status: "open" | "acknowledged" | "filter_updated";
+                            flaggedBy: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            createdAt: string;
+                        }[];
+                        openCount: number;
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminNonPromoFlags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    campaignRevisionId: string;
+                    pageId?: string | null;
+                    sourceTileId?: string | null;
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Existing manual flag returned idempotently (created = false). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        storeSourceId: string;
+                        storeCode: string;
+                        storeName: string;
+                        campaignRevisionId: string;
+                        campaignTitle: string;
+                        pageId: string | null;
+                        sourceTileId: string | null;
+                        sourceCampaignRef: string;
+                        shortCode: string | null;
+                        permalink: string | null;
+                        caption: string | null;
+                        matchedSignals: string[];
+                        /** @enum {string} */
+                        detectionSource: "auto_zero_tiles" | "admin_flag";
+                        spendUsd: number | null;
+                        notes: string | null;
+                        /** @enum {string} */
+                        status: "open" | "acknowledged" | "filter_updated";
+                        flaggedBy: string | null;
+                        resolvedBy: string | null;
+                        resolvedAt: string | null;
+                        createdAt: string;
+                        created: boolean;
+                    };
+                };
+            };
+            /** @description Non-promo OCR flag created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        storeSourceId: string;
+                        storeCode: string;
+                        storeName: string;
+                        campaignRevisionId: string;
+                        campaignTitle: string;
+                        pageId: string | null;
+                        sourceTileId: string | null;
+                        sourceCampaignRef: string;
+                        shortCode: string | null;
+                        permalink: string | null;
+                        caption: string | null;
+                        matchedSignals: string[];
+                        /** @enum {string} */
+                        detectionSource: "auto_zero_tiles" | "admin_flag";
+                        spendUsd: number | null;
+                        notes: string | null;
+                        /** @enum {string} */
+                        status: "open" | "acknowledged" | "filter_updated";
+                        flaggedBy: string | null;
+                        resolvedBy: string | null;
+                        resolvedAt: string | null;
+                        createdAt: string;
+                        created: boolean;
+                    };
+                };
+            };
+            /** @description Invalid body or pageId/sourceTileId mismatch. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Campaign revision not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminNonPromoFlagsByFlagIdResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flagId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "acknowledged" | "filter_updated";
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Non-promo OCR flag resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        storeSourceId: string;
+                        storeCode: string;
+                        storeName: string;
+                        campaignRevisionId: string;
+                        campaignTitle: string;
+                        pageId: string | null;
+                        sourceTileId: string | null;
+                        sourceCampaignRef: string;
+                        shortCode: string | null;
+                        permalink: string | null;
+                        caption: string | null;
+                        matchedSignals: string[];
+                        /** @enum {string} */
+                        detectionSource: "auto_zero_tiles" | "admin_flag";
+                        spendUsd: number | null;
+                        notes: string | null;
+                        /** @enum {string} */
+                        status: "open" | "acknowledged" | "filter_updated";
+                        flaggedBy: string | null;
+                        resolvedBy: string | null;
+                        resolvedAt: string | null;
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Invalid flagId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Non-promo OCR flag not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Non-promo OCR flag is already resolved. */
             409: {
                 headers: {
                     [name: string]: unknown;

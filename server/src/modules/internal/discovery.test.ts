@@ -961,4 +961,192 @@ describePg('internal discovery API routes', () => {
     expect(bRev1Summary.discoveredTiles).toBeNull()
     expect(bRev1Summary.extractedPageNos).toEqual([])
   })
+
+  test('extraction.non_promo_detected idempotently records auto_zero_tiles flags with authoritative store lookup and strict validation', async () => {
+    const db = pgDb()
+    const app = appWithStorage()
+    const { storeSourceId } = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+    })
+    const otherSource = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+    })
+    const runId = await createDiscoverRun(app)
+    const sourceCampaignRef = `ig:test:${newId()}`
+    const rev1Res = await registerRevision(app, {
+      runId,
+      storeSourceId,
+      sourceCampaignRef,
+      discoveredPages: 1,
+    })
+    expect(rev1Res.status).toBe(201)
+    const rev1 = (await rev1Res.json()) as { revisionId: string }
+    const rev2Res = await registerRevision(app, {
+      runId,
+      storeSourceId,
+      sourceCampaignRef: `ig:test:${newId()}`,
+      discoveredPages: 1,
+    })
+    expect(rev2Res.status).toBe(201)
+    const rev2 = (await rev2Res.json()) as { revisionId: string }
+    const page1Bytes = Buffer.from('non-promo-page-1')
+    const cap1 = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${rev1.revisionId}/pages/1`,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'image/jpeg',
+          'x-evidence-sha256': sha256Hex(page1Bytes),
+          'x-evidence-source-url': 'https://cdn.example.com/non-promo-1.jpg',
+          'x-evidence-attribution': 'Official Store IG',
+          'x-run-id': runId,
+        },
+        body: page1Bytes,
+      }
+    )
+    expect(cap1.status).toBe(201)
+    const page1Id = ((await cap1.json()) as { pageId: string }).pageId
+
+    const page2Bytes = Buffer.from('non-promo-page-2')
+    const cap2 = await dispatch(
+      app,
+      `/internal/v1/campaigns/revisions/${rev2.revisionId}/pages/1`,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'image/jpeg',
+          'x-evidence-sha256': sha256Hex(page2Bytes),
+          'x-evidence-source-url': 'https://cdn.example.com/non-promo-2.jpg',
+          'x-evidence-attribution': 'Official Store IG',
+          'x-run-id': runId,
+        },
+        body: page2Bytes,
+      }
+    )
+    expect(cap2.status).toBe(201)
+    const page2Id = ((await cap2.json()) as { pageId: string }).pageId
+
+    const beforeEvents = await db.app`
+      select count(*)::int as cnt from app.run_events where run_id = ${runId}::uuid`
+    const beforeAudit = await db.app`
+      select count(*)::int as cnt from private.audit_events`
+
+    // Malformed payloads (missing campaignRevisionId, negative/overflow spendUsd, foreign pageId) -> 400 and no run_event written
+    const badPayloads = [
+      { shortCode: 'ABC' },
+      { campaignRevisionId: rev1.revisionId, spendUsd: -0.01 },
+      { campaignRevisionId: rev1.revisionId, spendUsd: 10000 },
+      { campaignRevisionId: rev1.revisionId, pageId: page2Id },
+    ]
+    for (const payload of badPayloads) {
+      const badRes = await dispatch(app, `/internal/v1/runs/${runId}/events`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ eventType: 'extraction.non_promo_detected', payload }),
+      })
+      expect(badRes.status).toBe(400)
+    }
+    const afterBadEvents = await db.app`
+      select count(*)::int as cnt from app.run_events where run_id = ${runId}::uuid`
+    expect(Number((afterBadEvents[0] as { cnt: number }).cnt)).toBe(
+      Number((beforeEvents[0] as { cnt: number }).cnt)
+    )
+
+    // Unknown revision -> 404
+    const missingRevRes = await dispatch(app, `/internal/v1/runs/${runId}/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventType: 'extraction.non_promo_detected',
+        payload: { campaignRevisionId: newId() },
+      }),
+    })
+    expect(missingRevRes.status).toBe(404)
+
+    // Valid revision-level event (bogus storeSourceId ignored, unsafe permalink stripped, caption/notes capped)
+    const revPayload = {
+      campaignRevisionId: rev1.revisionId,
+      storeSourceId: otherSource.storeSourceId,
+      sourceCampaignRef: 'spoofed:ref',
+      shortCode: '  Cxyz123  ',
+      permalink: 'http://insecure.example.com/post',
+      caption: 'x'.repeat(4200),
+      matchedSignals: ['  resep  ', 'resep', '', 'ucapan selamat'],
+      spendUsd: 0.0042,
+      notes: 'n'.repeat(600),
+    }
+    const firstRevRes = await dispatch(app, `/internal/v1/runs/${runId}/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ eventType: 'extraction.non_promo_detected', payload: revPayload }),
+    })
+    expect(firstRevRes.status).toBe(201)
+
+    // Duplicate revision-level event -> 201 run event, still only 1 flag row
+    const secondRevRes = await dispatch(app, `/internal/v1/runs/${runId}/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ eventType: 'extraction.non_promo_detected', payload: revPayload }),
+    })
+    expect(secondRevRes.status).toBe(201)
+
+    const revFlags = await db.readonly`
+      select store_source_id, source_campaign_ref, short_code, permalink,
+             char_length(caption) as cap_len, char_length(notes) as notes_len,
+             matched_signals, detection_source, spend_usd::text as spend_usd, status
+      from app.non_promo_ocr_flags
+      where campaign_revision_id = ${rev1.revisionId}::uuid and page_id is null`
+    expect(revFlags).toHaveLength(1)
+    expect(revFlags[0]).toMatchObject({
+      store_source_id: storeSourceId,
+      source_campaign_ref: sourceCampaignRef,
+      short_code: 'Cxyz123',
+      permalink: null,
+      cap_len: 4000,
+      notes_len: 500,
+      matched_signals: ['resep', 'ucapan selamat'],
+      detection_source: 'auto_zero_tiles',
+      spend_usd: '0.004200',
+      status: 'open',
+    })
+
+    // Valid page-level event posted twice -> 1 row with https permalink preserved
+    for (let i = 0; i < 2; i++) {
+      const pageRes = await dispatch(app, `/internal/v1/runs/${runId}/events`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          eventType: 'extraction.non_promo_detected',
+          payload: {
+            campaignRevisionId: rev1.revisionId,
+            pageId: page1Id,
+            permalink: 'https://www.instagram.com/p/Cxyz123/',
+            matchedSignals: ['lowongan kerja'],
+          },
+        }),
+      })
+      expect(pageRes.status).toBe(201)
+    }
+
+    const pageFlags = await db.readonly`
+      select page_id, permalink, spend_usd
+      from app.non_promo_ocr_flags
+      where campaign_revision_id = ${rev1.revisionId}::uuid and page_id = ${page1Id}::uuid`
+    expect(pageFlags).toHaveLength(1)
+    expect(pageFlags[0]).toMatchObject({
+      page_id: page1Id,
+      permalink: 'https://www.instagram.com/p/Cxyz123/',
+      spend_usd: null,
+    })
+
+    // Internal ingest must NOT write private.audit_events
+    const afterAudit = await db.app`
+      select count(*)::int as cnt from private.audit_events`
+    expect(Number((afterAudit[0] as { cnt: number }).cnt)).toBe(
+      Number((beforeAudit[0] as { cnt: number }).cnt)
+    )
+  })
 })

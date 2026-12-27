@@ -22,6 +22,7 @@ import {
 } from '../../core/canonicalizations'
 import { withTenant } from '../../platform/db'
 import { recordCategorySuggestion } from '../../core/categorization'
+import { recordProviderCallWithCost } from '../../core/costs'
 import { ingestPageExtraction } from '../../core/extractions'
 import { registerVerifiedAsset } from '../../core/evidence'
 import { ingestProductImageCandidate } from '../../core/product-images'
@@ -5210,5 +5211,364 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       sha: sha3,
       evidenceBbox: [0.1, 0.5, 0.4, 0.9],
     })
+  })
+
+  test('non-promo OCR flags: list, create with manifest/cost enrichment, reject_tile hook, resolve 200/404/409, and audit events', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-nonpromo-${newId()}`, { admin: true })
+    const source = await makeSource(db, { runMode: 'manual_only', publicVisibility: 'hidden' })
+    const [sourceRow] = await db.readonly`
+      select store_code from app.store_sources where id = ${source.storeSourceId}::uuid`
+    const storeCode = String((sourceRow as { store_code: string }).store_code)
+    const { modelRelease, runId } = await seedReleaseRun(db, `nonpromo-${newId().slice(0, 8)}`)
+
+    // Revision 1: modern manifest with promoFilter.matchedSignals + cost_ledger row
+    const rev1 = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `ig:nonpromo:${newId()}`,
+      title: 'IG Post Non-Promo 1',
+      revisionManifest: {
+        shortCode: 'Dabc999',
+        permalink: 'https://www.instagram.com/p/Dabc999/',
+        caption: 'Selamat Hari Raya! Tidak ada promo minggu ini.',
+        promoFilter: { matchedSignals: ['ucapan hari raya', 'no promo'] },
+      },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const page1 = await capturePage(db.app, storage, {
+      revisionId: rev1.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9201),
+      mimeType: 'image/webp',
+      sourceUrl: `https://official.example.test/nonpromo-1-${newId()}.webp`,
+      attribution: 'Official IG',
+    })
+    const tile1Id = newId()
+    await insertSourceTile(db.app, {
+      id: tile1Id,
+      revisionId: rev1.revisionId,
+      pageId: page1.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+    })
+    const task1 = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: tile1Id,
+      createdBy: admin.userId,
+    })
+    await recordProviderCallWithCost(db.app, {
+      runId,
+      revisionId: rev1.revisionId,
+      capability: 'ocr_extract',
+      modelReleaseId: modelRelease.id,
+      status: 'succeeded',
+      inputTokens: 100,
+      outputTokens: 50,
+      estimatedCostUsd: 0.0125,
+      pricingVersion: '2026-12-v1',
+    })
+
+    // Revision 2: legacy manifest (no promoFilter, no cost_ledger -> spendUsd must be null)
+    const rev2 = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `ig:nonpromo-legacy:${newId()}`,
+      title: 'Legacy Manifest Post',
+      revisionManifest: { pages: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 0,
+    })
+    const page2 = await capturePage(db.app, storage, {
+      revisionId: rev2.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9202),
+      mimeType: 'image/webp',
+      sourceUrl: `https://official.example.test/nonpromo-2-${newId()}.webp`,
+      attribution: 'Official IG',
+    })
+
+    // Bad query params -> 400
+    const badList = await app.request(`${ORIGIN}/api/admin/non-promo-flags?status=bogus`, {
+      headers: adminHeaders(admin.token),
+    })
+    expect(badList.status).toBe(400)
+
+    // Foreign pageId -> 400
+    const mismatchRes = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: rev1.revisionId,
+        pageId: page2.pageId,
+      }),
+    })
+    expect(mismatchRes.status).toBe(400)
+
+    // Unknown revision -> 404
+    const missingRevRes = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ campaignRevisionId: newId() }),
+    })
+    expect(missingRevRes.status).toBe(404)
+
+    // Create flag on rev1 (with manifest enrichment & cost sum) -> 201
+    const create1Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: rev1.revisionId,
+        notes: 'Bukan katalog promo',
+      }),
+    })
+    expect(create1Res.status).toBe(201)
+    const create1Body = (await create1Res.json()) as {
+      id: string
+      created: boolean
+      storeCode: string
+      shortCode: string | null
+      permalink: string | null
+      caption: string | null
+      matchedSignals: string[]
+      detectionSource: string
+      spendUsd: number | null
+      status: string
+    }
+    expect(create1Body).toMatchObject({
+      created: true,
+      storeCode,
+      shortCode: 'Dabc999',
+      permalink: 'https://www.instagram.com/p/Dabc999/',
+      caption: 'Selamat Hari Raya! Tidak ada promo minggu ini.',
+      matchedSignals: ['ucapan hari raya', 'no promo'],
+      detectionSource: 'admin_flag',
+      spendUsd: 0.0125,
+      status: 'open',
+    })
+
+    // Idempotent double-submit on same revision (no tile) -> 200 created: false
+    const dupRes = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ campaignRevisionId: rev1.revisionId }),
+    })
+    expect(dupRes.status).toBe(200)
+    const dupBody = (await dupRes.json()) as { id: string; created: boolean }
+    expect(dupBody).toMatchObject({ id: create1Body.id, created: false })
+
+    // Create flag on legacy rev2 -> spendUsd is null (never 0)
+    const create2Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ campaignRevisionId: rev2.revisionId }),
+    })
+    expect(create2Res.status).toBe(201)
+    const create2Body = (await create2Res.json()) as {
+      id: string
+      spendUsd: number | null
+      matchedSignals: string[]
+      shortCode: string | null
+    }
+    expect(create2Body.spendUsd).toBeNull()
+    expect(create2Body.matchedSignals).toEqual([])
+    expect(create2Body.shortCode).toBeNull()
+
+    // reject_tile with reasonCode = 'non_promo_content' records a flag atomically
+    const rejectRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task1.taskId}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'reject_tile',
+          expectedVersion: 1,
+          reasonCode: 'non_promo_content',
+          notes: 'Gambar ucapan',
+        }),
+      }
+    )
+    expect(rejectRes.status).toBe(200)
+
+    const listOpenRes = await app.request(
+      `${ORIGIN}/api/admin/non-promo-flags?status=open&storeCode=${encodeURIComponent(storeCode)}&limit=10`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(listOpenRes.status).toBe(200)
+    const listOpenBody = (await listOpenRes.json()) as {
+      items: Array<{
+        id: string
+        sourceTileId: string | null
+        pageId: string | null
+        spendUsd: number | null
+      }>
+      openCount: number
+    }
+    expect(listOpenBody.items).toHaveLength(3)
+    expect(listOpenBody.openCount).toBeGreaterThanOrEqual(3)
+    expect(
+      listOpenBody.items.some(
+        (item) =>
+          item.sourceTileId === tile1Id && item.pageId === page1.pageId && item.spendUsd === 0.0125
+      )
+    ).toBe(true)
+
+    // Resolve: 404 unknown, 200 filter_updated, 409 double-resolve
+    const missingResolve = await app.request(
+      `${ORIGIN}/api/admin/non-promo-flags/${newId()}/resolve`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ status: 'acknowledged' }),
+      }
+    )
+    expect(missingResolve.status).toBe(404)
+
+    const resolveRes = await app.request(
+      `${ORIGIN}/api/admin/non-promo-flags/${create1Body.id}/resolve`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ status: 'filter_updated', notes: 'Added keyword' }),
+      }
+    )
+    expect(resolveRes.status).toBe(200)
+    const resolveBody = (await resolveRes.json()) as {
+      status: string
+      resolvedBy: string | null
+      resolvedAt: string | null
+      notes: string | null
+    }
+    expect(resolveBody.status).toBe('filter_updated')
+    expect(resolveBody.resolvedBy).toBe(admin.userId)
+    expect(resolveBody.resolvedAt).not.toBeNull()
+    expect(resolveBody.notes).toBe('Added keyword')
+
+    const conflictRes = await app.request(
+      `${ORIGIN}/api/admin/non-promo-flags/${create1Body.id}/resolve`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ status: 'acknowledged' }),
+      }
+    )
+    expect(conflictRes.status).toBe(409)
+
+    // Verify private.audit_events recorded both actions
+    const auditRows = await db.app`
+      select action from private.audit_events
+      where subject_id = ${create1Body.id}::uuid
+        and action in ('review.non_promo_flagged', 'review.non_promo_resolved')
+      order by recorded_at asc, id asc`
+    expect(auditRows.map((r) => String((r as { action: string }).action))).toEqual([
+      'review.non_promo_flagged',
+      'review.non_promo_resolved',
+    ])
+
+    // Round 1 review regression tests:
+    // (1) Real P9-4 Instagram HubManifest fallback keys (hubSlug/hubUrl/pages[0])
+    const igRev = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `hijrah-meatshop:ig:DqTest789-${newId().slice(0, 6)}`,
+      title: 'IG Operational Notice',
+      revisionManifest: {
+        hubSlug: 'ig-DqTest789',
+        hubUrl: 'https://www.instagram.com/p/DqTest789/',
+        pages: [
+          {
+            pageNo: 1,
+            sourceUrl: 'https://www.instagram.com/p/DqTest789/',
+            caption: 'Info libur operasional cabang',
+          },
+        ],
+      },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const igPage = await capturePage(db.app, storage, {
+      revisionId: igRev.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9203),
+      mimeType: 'image/webp',
+      sourceUrl: `https://official.example.test/nonpromo-ig-${newId()}.webp`,
+      attribution: 'Official IG',
+    })
+    const igTileId = newId()
+    await insertSourceTile(db.app, {
+      id: igTileId,
+      revisionId: igRev.revisionId,
+      pageId: igPage.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+    })
+    const igTask = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: igTileId,
+      createdBy: admin.userId,
+    })
+
+    // (2) Tile-level manual flag idempotency (double POST + reject_tile hook)
+    const igFlag1Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: igRev.revisionId,
+        sourceTileId: igTileId,
+      }),
+    })
+    expect(igFlag1Res.status).toBe(201)
+    const igFlag1Body = (await igFlag1Res.json()) as {
+      id: string
+      created: boolean
+      shortCode: string | null
+      permalink: string | null
+      caption: string | null
+      pageId: string | null
+      sourceTileId: string | null
+    }
+    expect(igFlag1Body).toMatchObject({
+      created: true,
+      shortCode: 'DqTest789',
+      permalink: 'https://www.instagram.com/p/DqTest789/',
+      caption: 'Info libur operasional cabang',
+      pageId: igPage.pageId,
+      sourceTileId: igTileId,
+    })
+
+    const igFlag2Res = await app.request(`${ORIGIN}/api/admin/non-promo-flags`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        campaignRevisionId: igRev.revisionId,
+        sourceTileId: igTileId,
+      }),
+    })
+    expect(igFlag2Res.status).toBe(200)
+    expect((await igFlag2Res.json()) as { id: string; created: boolean }).toMatchObject({
+      id: igFlag1Body.id,
+      created: false,
+    })
+
+    const igRejectRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${igTask.taskId}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'reject_tile',
+          expectedVersion: 1,
+          reasonCode: 'non_promo_content',
+          notes: 'Pengumuman libur',
+        }),
+      }
+    )
+    expect(igRejectRes.status).toBe(200)
+
+    const igTileRows = await db.readonly`
+      select id from app.non_promo_ocr_flags
+      where campaign_revision_id = ${igRev.revisionId}::uuid
+        and source_tile_id = ${igTileId}::uuid`
+    expect(igTileRows).toHaveLength(1)
   })
 })

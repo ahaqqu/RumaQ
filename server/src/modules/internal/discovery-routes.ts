@@ -35,6 +35,8 @@ import {
 } from '../../core/campaigns'
 import { IdempotencyConflictError, ingestCampaignRevisionRequest } from '../../core/ingest'
 import {
+  InvalidRunEventPayloadError,
+  NonPromoRevisionNotFoundError,
   RunNotFoundError,
   RunQuarantinedError,
   findRun,
@@ -219,7 +221,10 @@ export function mountDiscoveryRoutes(
         })
         return c.json(result, 201)
       } catch (error) {
-        if (error instanceof RunNotFoundError) {
+        if (error instanceof InvalidRunEventPayloadError) {
+          return c.json({ error: 'bad_request' }, 400)
+        }
+        if (error instanceof RunNotFoundError || error instanceof NonPromoRevisionNotFoundError) {
           return c.json({ error: 'not_found' }, 404)
         }
         if (error instanceof RunQuarantinedError) {
