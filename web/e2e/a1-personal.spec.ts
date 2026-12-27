@@ -591,101 +591,144 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  test('Guest Shopping copy and clear-all actions stay on one row at 390 and 393 (#1171)', async ({
-    page,
-  }) => {
-    await page.route('**/api/v1/offers*', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          items: [],
-          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
-          meta: {
-            asOf: '2026-12-01',
-            nextTransitionAt: '2026-12-01T17:00:00.000Z',
-            totalVerifiedInScope: 0,
-            lastCheckedAt: '2026-12-01T02:15:00.000Z',
-            enabledPublicStoreCount: 1,
-          },
-        }),
-      })
-    })
-    await page.addInitScript(
-      ({ key }) => {
-        window.localStorage.setItem(
-          key,
-          JSON.stringify({
-            schemaVersion: 1,
-            locale: 'id',
-            retailerRegionId: null,
-            watchlistItems: [],
-            shoppingList: {
-              updatedAt: '2026-12-01T00:00:00.000Z',
-              items: [
-                {
-                  localId: 'e2e-1171-item',
-                  kind: 'custom',
-                  customLabel: 'Gula Pasir',
-                  quantity: 1,
-                  unitLabel: null,
-                  checked: false,
-                  note: null,
-                  addedAt: '2026-12-01T00:00:00.000Z',
-                },
-              ],
+  for (const locale of ['id', 'en'] as const) {
+    test(`Guest Shopping copy and clear-all actions stay on one row at 390 and 393 (${locale}) (#1171)`, async ({
+      page,
+    }) => {
+      await page.route('**/api/v1/offers*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [],
+            pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+            meta: {
+              asOf: '2026-12-01',
+              nextTransitionAt: '2026-12-01T17:00:00.000Z',
+              totalVerifiedInScope: 0,
+              lastCheckedAt: '2026-12-01T02:15:00.000Z',
+              enabledPublicStoreCount: 1,
             },
-          })
-        )
-      },
-      { key: GUEST_STORE_KEY }
-    )
-
-    for (const width of [320, 360, 390, 393] as const) {
-      await page.setViewportSize({ width, height: 844 })
-      await gotoWithLocale(page, '/shopping', 'id')
-      await expect(page.getByText('Gula Pasir').first()).toBeVisible()
-      const copyButton = page.getByRole('button', { name: /Salin untuk WhatsApp/i })
-      const clearButton = page.getByRole('button', { name: 'Hapus semua' })
-      await expect(copyButton).toBeVisible()
-      await expect(clearButton).toBeVisible()
-      await expect(copyButton).toHaveClass(/a1-gold-cta/)
-      await expect(copyButton).not.toHaveClass(/a1-secondary-cta/)
-      await expect(clearButton).toHaveClass(/bg-berry-soft/)
-
-      const copyBox = await copyButton.boundingBox()
-      const clearBox = await clearButton.boundingBox()
-      expect(copyBox, `copy button missing at ${width}px`).not.toBeNull()
-      expect(clearBox, `clear-all button missing at ${width}px`).not.toBeNull()
-      if (!copyBox || !clearBox) {
-        continue
-      }
-      const scroll = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      }))
-      expect(scroll.scrollWidth, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(
-        scroll.innerWidth
+          }),
+        })
+      })
+      await page.addInitScript(
+        ({ key, locale }) => {
+          window.localStorage.setItem(
+            key,
+            JSON.stringify({
+              schemaVersion: 1,
+              locale,
+              retailerRegionId: null,
+              watchlistItems: [],
+              shoppingList: {
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [
+                  {
+                    localId: 'e2e-1171-item',
+                    kind: 'custom',
+                    customLabel: locale === 'id' ? 'Gula Pasir' : 'Sugar',
+                    quantity: 1,
+                    unitLabel: null,
+                    checked: false,
+                    note: null,
+                    addedAt: '2026-12-01T00:00:00.000Z',
+                  },
+                ],
+              },
+            })
+          )
+        },
+        { key: GUEST_STORE_KEY, locale }
       )
-      expect(copyBox.height, `copy touch height at ${width}px`).toBeGreaterThanOrEqual(43.5)
-      expect(clearBox.height, `clear-all touch height at ${width}px`).toBeGreaterThanOrEqual(43.5)
-      for (const [label, box] of [
-        ['copy', copyBox],
-        ['clear-all', clearBox],
-      ] as const) {
-        expect(box.x, `${label} clipped left at ${width}px`).toBeGreaterThanOrEqual(0)
-        expect(box.x + box.width, `${label} clipped right at ${width}px`).toBeLessThanOrEqual(
-          scroll.innerWidth
-        )
+      // Headless Chromium denies clipboard writes without a permission grant;
+      // stub the write so the copied-label state renders deterministically.
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async () => {} },
+          configurable: true,
+        })
+      })
+
+      const copy =
+        locale === 'id'
+          ? {
+              item: 'Gula Pasir',
+              labels: /Salin untuk WhatsApp|Daftar disalin untuk WhatsApp/,
+              copied: 'Daftar disalin untuk WhatsApp',
+              clear: 'Hapus semua',
+            }
+          : {
+              item: 'Sugar',
+              labels: /Copy for WhatsApp|Copied checklist for WhatsApp/,
+              copied: 'Copied checklist for WhatsApp',
+              clear: 'Clear all',
+            }
+
+      for (const width of [320, 360, 390, 393] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/shopping', locale)
+        await expect(page.getByText(copy.item).first()).toBeVisible()
+        const copyButton = page.getByRole('button', { name: copy.labels })
+        const clearButton = page.getByRole('button', { name: copy.clear })
+        await expect(copyButton).toBeVisible()
+        await expect(clearButton).toBeVisible()
+        await expect(copyButton).toHaveClass(/a1-gold-cta/)
+        await expect(copyButton).not.toHaveClass(/a1-secondary-cta/)
+        await expect(clearButton).toHaveClass(/bg-berry-soft/)
+
+        const assertRowGeometry = async (state: 'default' | 'copied') => {
+          const copyBox = await copyButton.boundingBox()
+          const clearBox = await clearButton.boundingBox()
+          expect(copyBox, `copy button missing at ${width}px (${state})`).not.toBeNull()
+          expect(clearBox, `clear-all button missing at ${width}px (${state})`).not.toBeNull()
+          if (!copyBox || !clearBox) {
+            return
+          }
+          const scroll = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }))
+          expect(
+            scroll.scrollWidth,
+            `horizontal overflow at ${width}px (${state})`
+          ).toBeLessThanOrEqual(scroll.innerWidth)
+          expect(
+            copyBox.height,
+            `copy touch height at ${width}px (${state})`
+          ).toBeGreaterThanOrEqual(43.5)
+          expect(
+            clearBox.height,
+            `clear-all touch height at ${width}px (${state})`
+          ).toBeGreaterThanOrEqual(43.5)
+          for (const [label, box] of [
+            ['copy', copyBox],
+            ['clear-all', clearBox],
+          ] as const) {
+            expect(box.x, `${label} clipped left at ${width}px (${state})`).toBeGreaterThanOrEqual(
+              0
+            )
+            expect(
+              box.x + box.width,
+              `${label} clipped right at ${width}px (${state})`
+            ).toBeLessThanOrEqual(scroll.innerWidth)
+          }
+          if (width >= 390) {
+            expect(
+              Math.max(copyBox.y, clearBox.y),
+              `copy and clear-all wrapped onto two rows at ${width}px (${state})`
+            ).toBeLessThan(Math.min(copyBox.y + copyBox.height, clearBox.y + clearBox.height))
+          }
+        }
+
+        await assertRowGeometry('default')
+
+        await copyButton.click()
+        await expect(copyButton).toHaveText(copy.copied)
+        await assertRowGeometry('copied')
       }
-      if (width >= 390) {
-        expect(
-          Math.abs(copyBox.y - clearBox.y),
-          `copy and clear-all wrapped onto two rows at ${width}px`
-        ).toBeLessThanOrEqual(1)
-      }
-    }
-  })
+    })
+  }
 
   for (const locale of ['id', 'en'] as const) {
     test(`Signed-in Shopping CTA classes and list switcher stay within viewport at 320/393 (${locale}) (#1171)`, async ({

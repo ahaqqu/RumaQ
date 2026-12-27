@@ -68,6 +68,7 @@ describe('ShoppingPage guest device line (#997, #1161)', () => {
     expect(copyButton).toHaveClass(
       'a1-gold-cta',
       'min-h-[44px]',
+      'min-w-0',
       'rounded-xl',
       'px-3.5',
       'text-sm',
@@ -76,7 +77,7 @@ describe('ShoppingPage guest device line (#997, #1161)', () => {
     )
     expect(copyButton).not.toHaveClass('a1-secondary-cta')
     expect(copyButton.querySelector('svg')).toBeInTheDocument()
-    expect(copyButton.querySelector('span')).toHaveClass('whitespace-nowrap')
+    expect(copyButton.querySelector('span')).not.toHaveClass('whitespace-nowrap')
     expect(clearButton).toHaveClass(
       'min-h-[44px]',
       'rounded-xl',
@@ -88,7 +89,7 @@ describe('ShoppingPage guest device line (#997, #1161)', () => {
       'text-berry-deep'
     )
     expect(clearButton.querySelector('span')).toHaveClass('whitespace-nowrap')
-    expect(copyButton.parentElement).toHaveClass('gap-2')
+    expect(copyButton.parentElement).toHaveClass('gap-2', 'min-[390px]:flex-nowrap')
     expect(list.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(
       copyButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING

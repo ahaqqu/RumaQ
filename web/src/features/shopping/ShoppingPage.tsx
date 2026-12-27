@@ -759,16 +759,16 @@ export function ShoppingPage() {
                 </section>
               ))}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-[390px]:flex-nowrap">
                 <button
                   type="button"
                   onClick={() => {
                     void handleCopyWhatsApp()
                   }}
-                  className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-a1-espresso"
+                  className="a1-gold-cta inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-a1-espresso"
                 >
                   <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">
+                  <span>
                     {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
                   </span>
                 </button>
