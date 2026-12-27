@@ -115,11 +115,6 @@ body {
     background-image: var(--a1-searchwrap-gradient);
   }
 
-  .a1-brand-tile {
-    background-image: var(--a1-tile-gradient);
-    box-shadow: var(--a1-shadow-tile);
-  }
-
   .a1-hero {
     position: relative;
     isolation: isolate;

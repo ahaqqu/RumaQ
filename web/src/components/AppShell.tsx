@@ -8,7 +8,7 @@ import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-
 import { cn } from '../lib/cn'
 import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
-import { BrandLogo, BrandSparkle } from './BrandLogo'
+import { BrandLogo } from './BrandLogo'
 import { GlobalSearchBar } from './GlobalSearchBar'
 import { NAV_TABS, resolveActiveTab } from './nav-tabs'
 
@@ -137,28 +137,23 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </header>
         ) : isHomeTab ? (
-          // A1 lockup (#1161): transparent BrandLogo inside an espresso tile
-          // with a gold ring, gold Fraunces wordmark and gold brand sparkle
-          // (owner review 2026-12-27 replaced the mockup's porcelain tile and
-          // cream wordmark). No divider under the top bar (owner review).
-          // Brand lockup only (#997): Profil and Favorit stay in the bottom bar.
+          // A1 lockup (#1161): bare transparent BrandLogo on the espresso
+          // canvas (no tile or ring, so the mark blends with the page) next
+          // to a gold Fraunces wordmark, with no trailing icon — owner review
+          // 2026-12-27, replacing the mockup's porcelain tile, cream wordmark
+          // and sparkle. No divider under the top bar (owner review). Brand
+          // lockup only (#997): Profil and Favorit stay in the bottom bar.
           <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
               className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
             >
-              <span
-                aria-hidden="true"
-                className="a1-brand-tile grid h-10 w-10 shrink-0 place-items-center rounded-[13px]"
-              >
-                <BrandLogo size={32} />
-              </span>
+              <BrandLogo size={40} />
               <span className="min-w-0">
                 <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-gold">
                   {t('common.appName')}
                 </span>
               </span>
-              <BrandSparkle className="h-[17px] w-[17px] text-gold" />
             </Link>
           </header>
         ) : null}

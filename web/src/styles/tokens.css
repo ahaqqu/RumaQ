@@ -42,8 +42,7 @@
    * Explicit semantic tokens layered over the light editorial palette above so
    * all public A1 routes share one palette without re-pointing the light root
    * tokens still used by /admin*.
-   * Values mirror docs/design/a1-roast-ember-home.html, except the brand
-     * tile (see --a1-tile-gradient).
+   * Values mirror docs/design/a1-roast-ember-home.html.
    */
   --a1-page: #100d0b;
   --a1-page-glow:
@@ -68,10 +67,6 @@
   --a1-card-bottom: #faf2e5;
   --a1-media-gold: radial-gradient(120% 100% at 78% 0%, #fef3d4 0%, #f7e3b9 56%, #efd097 100%);
   --a1-media-berry: radial-gradient(120% 100% at 78% 0%, #fff3f7 0%, #fce7f0 54%, #f4cfdf 100%);
-  /* Brand tile: espresso chrome like the slab, not the mockup's porcelain —
-     the white tile sat as a bright block on the canvas (owner review
-     2026-12-27). The gold ring (--a1-shadow-tile) stays. */
-  --a1-tile-gradient: linear-gradient(155deg, #2e2622 0%, #221c19 56%, #191412 100%);
   --a1-berry-cta: linear-gradient(180deg, #d81661 0%, #b90d52 100%);
   --a1-berry-cta-pressed: linear-gradient(180deg, #b90d52 0%, #8f083f 100%);
   --a1-berry-active: linear-gradient(180deg, #d81661 0%, #b10c4e 100%);
@@ -118,7 +113,6 @@
   --a1-shadow-medallion:
     0 0 0 2px rgba(245, 166, 23, 0.8), 0 0 0 6px rgba(194, 14, 86, 0.42),
     0 10px 22px rgba(0, 0, 0, 0.42);
-  --a1-shadow-tile: 0 0 0 1.5px rgba(245, 166, 23, 0.7), 0 8px 18px rgba(0, 0, 0, 0.4);
   --a1-shadow-add: 0 4px 10px rgba(33, 28, 25, 0.32);
   --a1-shadow-badge: 0 0 0 2px #171210;
 

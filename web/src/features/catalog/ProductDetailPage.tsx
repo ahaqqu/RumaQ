@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
-import { BrandLogo, BrandSparkle } from '../../components/BrandLogo'
+import { BrandLogo } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
@@ -340,24 +340,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
   return (
     <div className={cn(stickyVisible && 'pb-14')}>
-      {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1). */}
+      {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1).
+          Bare mark + gold wordmark, same lockup as the Home header. */}
       <header className="pb-2">
         <Link
           to="/"
           className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
         >
-          <span
-            aria-hidden="true"
-            className="a1-brand-tile grid h-10 w-10 shrink-0 place-items-center rounded-[13px]"
-          >
-            <BrandLogo size={32} />
-          </span>
+          <BrandLogo size={40} />
           <span className="min-w-0">
             <span className="block truncate font-display text-[23px] font-bold leading-none tracking-[-0.5px] text-gold">
               {t('common.appName')}
             </span>
           </span>
-          <BrandSparkle className="h-[17px] w-[17px] text-gold" />
         </Link>
       </header>
 

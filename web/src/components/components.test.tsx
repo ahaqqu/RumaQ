@@ -550,7 +550,7 @@ describe('shared UI primitives', () => {
     expect(document.querySelector('.a1-canvas')).not.toBeNull()
     const header = screen.getByRole('banner')
     expect(header).toHaveClass('a1-topbar')
-    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
+    expect(header.querySelector('img[src="/logo-rumaq-v3.svg"]')).not.toBeNull()
   })
 
   it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {
@@ -595,7 +595,7 @@ describe('shared UI primitives', () => {
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const header = screen.getByRole('banner')
     expect(header).toHaveClass('a1-topbar')
-    expect(header.querySelector('.a1-brand-tile')).not.toBeNull()
+    expect(header.querySelector('img[src="/logo-rumaq-v3.svg"]')).not.toBeNull()
     expect(header.querySelectorAll('a')).toHaveLength(1)
     expect(header.querySelector('a[href="/watchlist"]')).toBeNull()
     expect(header.querySelector('a[href="/profile"]')).toBeNull()
@@ -603,26 +603,24 @@ describe('shared UI primitives', () => {
     expect(header.textContent?.trim()).toBe('RumaQ')
   })
 
-  it('AppShell home lockup reads as one gold system on the espresso brand tile (owner review 2026-12-27)', async () => {
+  it('AppShell home lockup is a bare mark next to a gold wordmark — no tile, no trailing icon (owner review 2026-12-27)', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
-    const header = screen.getByRole('banner')
-    const wordmark = header.querySelector('a > span:nth-of-type(2) > span')
+    const link = within(screen.getByRole('banner')).getByRole('link', { name: 'RumaQ' })
+    // The 40px mark sits straight on the canvas so it blends with the page.
+    expect(link.querySelector('img[src="/logo-rumaq-v3.svg"]')).toHaveAttribute('width', '40')
+    expect(link.querySelector('.a1-brand-tile')).toBeNull()
+    expect(link.querySelector('svg')).toBeNull()
+    const wordmark = link.querySelector('span > span')
     expect(wordmark).toHaveTextContent('RumaQ')
     expect(wordmark).toHaveClass('text-gold')
-    // The brand's own 4-point sparkle, not lucide `Sparkle`, which read as a
-    // "+" right after the wordmark.
-    const sparkle = header.querySelector('a > svg')
-    expect(sparkle).toHaveClass('text-gold')
-    expect(sparkle).not.toHaveClass('lucide-sparkle')
-    expect(sparkle?.querySelector('path')).toHaveAttribute(
-      'd',
-      'M12 3.2c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8Z'
-    )
-    // The mark ships bold: the v3 prototype's stroke 10 all but vanished at 32px.
-    // `vp test` runs from web/, where the public asset lives.
-    const mark = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')
-    expect(mark).toContain('stroke-width="13"')
+    // The shipped mark is a solid berry house with a gold crescent moon: the
+    // body is filled as well as stroked (nothing shows through the centre)
+    // and the old sparkle path is gone.
+    const svg = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')
+    expect(svg).toMatch(/fill="url\(#rq-berry\)"\s+stroke="url\(#rq-berry\)"/)
+    expect(svg).toContain('A18 18 0 1 1')
+    expect(svg).not.toContain('M46.1 34.2')
   })
 
   it('AppShell marks Profil present and current on /profile', async () => {

@@ -760,10 +760,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Brand-only header: logo + wordmark, no tagline (#1090).
     const productHeader = document.querySelector('main#main-content header') as HTMLElement
     expect(productHeader.textContent?.trim()).toBe('RumaQ')
-    expect(productHeader.querySelector('.a1-brand-tile')).not.toBeNull()
-    // Same gold lockup as the Home header (owner review 2026-12-27).
-    expect(productHeader.querySelector('a > span:nth-of-type(2) > span')).toHaveClass('text-gold')
-    expect(productHeader.querySelector('a > svg')).not.toHaveClass('lucide-sparkle')
+    expect(productHeader.querySelector('img[src="/logo-rumaq-v3.svg"]')).toHaveAttribute(
+      'width',
+      '40'
+    )
+    // Same bare mark + gold wordmark as the Home header, no trailing icon
+    // (owner review 2026-12-27).
+    expect(productHeader.querySelector('span > span')).toHaveClass('text-gold')
+    expect(productHeader.querySelector('svg')).toBeNull()
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
