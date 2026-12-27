@@ -53,7 +53,7 @@ export function ShoppingListSwitcher({
         <button
           type="button"
           onClick={() => onRenameList(activeList)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream-2 hover:bg-a1-wash-on-dark hover:text-a1-cream"
+          className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
         >
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{t('shopping.renameList')}</span>
