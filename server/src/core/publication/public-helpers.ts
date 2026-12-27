@@ -125,24 +125,30 @@ export function buildEvidenceUrl(
 
 const EVIDENCE_TILE_PADDING_RATIO = 0.12
 const EVIDENCE_TILE_WIDTH = 400
+const TRIM_PERCENT_TENTHS = 1000
 
 function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value))
 }
 
-function formatTrimPercent(value: number, minPositive = false): string {
-  const rounded = Math.round(value * 10) / 10
-  if (rounded === 0) {
-    return minPositive && value > 0 ? '0.1p' : '0p'
-  }
-  return `${rounded}p`
+function clampInteger(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function formatTrimPercent(tenths: number): string {
+  const whole = Math.trunc(tenths / 10)
+  const fraction = tenths % 10
+  return fraction === 0 ? `${whole}p` : `${whole}.${fraction}p`
 }
 
 /**
  * Builds the Cloudflare Image Transformations URL for a brochure evidence tile.
- * Returns null unless the evidence has a valid absolute URL and a valid
- * normalized [x1, y1, x2, y2] bbox. The URL keeps one fixed option set so each
- * page/tile pair has a single deterministic transformation.
+ * Returns null unless the evidence has a valid absolute URL and a normalized
+ * [x1, y1, x2, y2] bbox (four finite numbers with 0 <= x1 < x2 <= 1 and
+ * 0 <= y1 < y2 <= 1). Padding and clamping are rounded in tenths-of-percent
+ * space so left + width and top + height never exceed 100p and width/height
+ * stay positive. The URL keeps one fixed option set so each page/tile pair has
+ * a single deterministic transformation.
  */
 export function buildEvidenceTileUrl(
   evidenceUrl: string | null | undefined,
@@ -159,6 +165,10 @@ export function buildEvidenceTileUrl(
     !Number.isFinite(y1) ||
     !Number.isFinite(x2) ||
     !Number.isFinite(y2) ||
+    x1 < 0 ||
+    x2 > 1 ||
+    y1 < 0 ||
+    y2 > 1 ||
     x2 <= x1 ||
     y2 <= y1
   ) {
@@ -183,12 +193,21 @@ export function buildEvidenceTileUrl(
   const height = bottom - top
   if (!(width > 0) || !(height > 0)) return null
 
+  const widthT = clampInteger(Math.round(width * TRIM_PERCENT_TENTHS), 1, TRIM_PERCENT_TENTHS)
+  const leftT = clampInteger(
+    Math.round(left * TRIM_PERCENT_TENTHS),
+    0,
+    TRIM_PERCENT_TENTHS - widthT
+  )
+  const heightT = clampInteger(Math.round(height * TRIM_PERCENT_TENTHS), 1, TRIM_PERCENT_TENTHS)
+  const topT = clampInteger(Math.round(top * TRIM_PERCENT_TENTHS), 0, TRIM_PERCENT_TENTHS - heightT)
+
   const options =
     `trim=(mode=area,` +
-    `left=${formatTrimPercent(left * 100)},` +
-    `top=${formatTrimPercent(top * 100)},` +
-    `width=${formatTrimPercent(width * 100, true)},` +
-    `height=${formatTrimPercent(height * 100, true)}),` +
+    `left=${formatTrimPercent(leftT)},` +
+    `top=${formatTrimPercent(topT)},` +
+    `width=${formatTrimPercent(widthT)},` +
+    `height=${formatTrimPercent(heightT)}),` +
     `fit=scale-down,width=${EVIDENCE_TILE_WIDTH},format=webp`
   return `${parsed.origin}/cdn-cgi/image/${options}${parsed.pathname}`
 }

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  BookOpen,
   CheckCircle2,
   Heart,
   LoaderCircle,
@@ -26,7 +27,7 @@ import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
-import { getDemoProductImage } from '../../lib/demo-product-images'
+import { resolveCardImage } from '../../lib/card-image'
 import {
   accountMeQueryOptions,
   accountWatchlistsQueryOptions,
@@ -159,17 +160,29 @@ function WatchStateStrip({ state }: { state: WatchContentState }) {
   return null
 }
 
-/** Product image thumb: canonical product image or demo pack photo in fixture builds; never brochure page. */
+/** Watchlist image thumb: shared card image order; never the full brochure page. */
 function OfferThumb({ offer, className }: { offer: PublicOfferDto; className?: string }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const demoImage = getDemoProductImage(offer.product.id)
-  const imageUrl = offer.product.image?.url ?? demoImage ?? null
-  const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
+  const { t } = useTranslation()
+  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set())
+  const cardImage = resolveCardImage(offer, failedImageUrls)
+  const imageUrl = cardImage.url
+  const showImage = cardImage.kind !== 'placeholder' && imageUrl !== null
+  const isEvidenceTile = showImage && cardImage.kind === 'evidence-tile'
+  const markImageFailed = () => {
+    if (!imageUrl) return
+    setFailedImageUrls((previous) => {
+      if (previous.has(imageUrl)) return previous
+      const next = new Set(previous)
+      next.add(imageUrl)
+      return next
+    })
+  }
 
   return (
     <span
       className={cn(
-        'a1-media-gold grid shrink-0 place-items-center overflow-hidden bg-surface-2',
+        'relative grid shrink-0 place-items-center overflow-hidden bg-surface-2',
+        !isEvidenceTile && 'a1-media-gold',
         className
       )}
     >
@@ -179,12 +192,26 @@ function OfferThumb({ offer, className }: { offer: PublicOfferDto; className?: s
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailedUrl(imageUrl)}
-          className="h-full w-full object-cover object-top"
+          onError={markImageFailed}
+          className={
+            isEvidenceTile
+              ? 'h-full w-full object-contain'
+              : 'h-full w-full object-cover object-top'
+          }
         />
       ) : (
         <Package className="h-5 w-5 text-ink-3" aria-hidden="true" />
       )}
+      {isEvidenceTile ? (
+        <span
+          data-testid="watch-evidence-badge"
+          title={t('home.evidenceBadge')}
+          className="absolute bottom-0.5 left-0.5 z-[2] inline-flex items-center justify-center rounded-[4px] bg-a1-espresso p-0.5 text-a1-cream"
+        >
+          <BookOpen className="h-2.5 w-2.5" aria-hidden="true" />
+          <span className="sr-only">{t('home.evidenceBadge')}</span>
+        </span>
+      ) : null}
     </span>
   )
 }
