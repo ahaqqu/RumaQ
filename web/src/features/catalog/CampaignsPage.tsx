@@ -10,6 +10,7 @@ import {
   resolveEffectiveRegionId,
   resolveLastCheckedAt,
   resolveRegionName,
+  resolveRetailerShortName,
 } from './catalog-utils'
 
 /**
@@ -34,10 +35,14 @@ export function CampaignsPage() {
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
   const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
   const lastCheckedAt = resolveLastCheckedAt(metaQuery.data, effectiveRegionId)
-  const scopeLabel = t('truth.scopeLine', {
-    store: 'Superindo',
-    region: regionName ?? t('nav.allRegions'),
-  })
+  const retailerShortName = resolveRetailerShortName(metaQuery.data)
+  const regionLabel = regionName ?? t('nav.allRegions')
+  const scopeLabel = retailerShortName
+    ? t('truth.scopeLine', {
+        store: retailerShortName,
+        region: regionLabel,
+      })
+    : regionLabel
 
   const allCampaigns = campaignsQuery.data
     ? filterCampaignsByRegion(campaignsQuery.data.items, metaQuery.data, effectiveRegionId)

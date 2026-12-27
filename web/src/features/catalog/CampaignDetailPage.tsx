@@ -30,8 +30,8 @@ import { getCatalogCopy } from './catalog-copy'
 import {
   getRetryAfterSeconds,
   isNotFoundError,
+  resolveCampaignRegionName,
   resolveEffectiveRegionId,
-  resolveRegionName,
 } from './catalog-utils'
 
 export interface CampaignDetailSearch {
@@ -94,7 +94,6 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   })
 
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
-  const regionName = resolveRegionName(metaQuery.data, effectiveRegionId)
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
 
@@ -230,6 +229,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   }
 
   const { campaign, pages, offers, status } = detail
+  const regionName = resolveCampaignRegionName(metaQuery.data, campaign, effectiveRegionId)
   const offerAsOf = detail.meta?.asOf ?? null
   const officialSourceUrl =
     campaign.coverEvidence?.sourceUrl ??

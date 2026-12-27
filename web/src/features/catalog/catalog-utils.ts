@@ -72,6 +72,53 @@ export function resolveRetailerShortName(meta: PublicMetaDto | undefined): strin
   return activeRetailers.length === 1 ? (activeRetailers[0]?.name ?? null) : null
 }
 
+/**
+ * Resolves the displayed region label for a campaign detail header.
+ * Prefers the campaign's own store source region from `meta` so multi-region
+ * catalogs never label a single-region campaign as "All regions"; falls back
+ * to the selected region name, then a parenthetical region suffix in
+ * `storeName` (e.g. "Hijrah Meatshop (Jabodetabek & Bandung)").
+ */
+export function resolveCampaignRegionName(
+  meta: PublicMetaDto | undefined,
+  campaign: Pick<PublicCampaignSummaryDto, 'storeSourceId' | 'storeName' | 'retailerName'>,
+  selectedRegionId: string | null
+): string | null {
+  if (meta) {
+    const regionsById = new Map<string, string>()
+    let matchedStoreRegionId: string | null | undefined
+    for (const retailer of meta.retailers) {
+      for (const region of retailer.regions) {
+        regionsById.set(region.id, region.name)
+      }
+      if (matchedStoreRegionId === undefined) {
+        const store = retailer.storeSources.find((s) => s.id === campaign.storeSourceId)
+        if (store) {
+          matchedStoreRegionId = store.regionId
+        }
+      }
+    }
+    if (matchedStoreRegionId !== undefined) {
+      return matchedStoreRegionId !== null ? (regionsById.get(matchedStoreRegionId) ?? null) : null
+    }
+  }
+
+  const fromSelection = resolveRegionName(meta, selectedRegionId)
+  if (fromSelection) {
+    return fromSelection
+  }
+
+  const storeName = campaign.storeName.trim()
+  const retailerName = campaign.retailerName.trim()
+  if (retailerName && storeName.startsWith(`${retailerName} (`) && storeName.endsWith(')')) {
+    const suffix = storeName.slice(retailerName.length + 2, -1).trim()
+    if (suffix.length > 0) {
+      return suffix
+    }
+  }
+  return null
+}
+
 export function resolveLastCheckedAt(
   meta: PublicMetaDto | undefined,
   regionId: string | null
