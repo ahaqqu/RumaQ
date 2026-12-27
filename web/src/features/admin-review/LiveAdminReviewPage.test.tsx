@@ -2600,6 +2600,33 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             { status: 200, headers: { 'content-type': 'application/json' } }
           )
         }
+        if (url === '/api/admin/sources') {
+          return new Response(
+            JSON.stringify({
+              sources: [
+                {
+                  id: '01930000-0000-7000-8000-000000000301',
+                  storeCode: 'superindo-jabodetabek-palembang',
+                  name: 'Superindo (Jabodetabek-Palembang)',
+                  pluginSlug: 'superindo',
+                  retailerId: '01930000-0000-7000-8000-000000000001',
+                  retailerSlug: 'superindo',
+                  retailerName: 'Superindo',
+                  regionId: '01930000-0000-7000-8000-000000000101',
+                  regionCode: 'jabodetabek-palembang',
+                  regionName: 'Jabodetabek-Palembang',
+                  runMode: 'manual_only',
+                  publicVisibility: 'hidden',
+                  certificationState: 'certified',
+                  runnable: true,
+                  version: 5,
+                  latestCertification: null,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
         if (url === '/api/admin/sources/01930000-0000-7000-8000-000000000301/visibility') {
           postedOps.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
           return new Response(
@@ -2619,11 +2646,9 @@ describe('LiveAdminReviewPage (P5-5)', () => {
 
     expect(await screen.findByText(/Tidak ada tugas di antrean ini/i)).toBeInTheDocument()
 
-    // Fallback revision version (4) & source version (5) are mirrored even when detail === null
+    // Fallback revision version (4) is mirrored even when detail === null
     const revVerInput = screen.getByLabelText(/Revision expectedVersion/i) as HTMLInputElement
-    const srcVerInput = screen.getByLabelText(/Source visibility version/i) as HTMLInputElement
     expect(revVerInput.value).toBe('4')
-    expect(srcVerInput.value).toBe('5')
 
     fireEvent.click(screen.getByRole('button', { name: /Selesaikan revisi kampanye/i }))
     await waitFor(() =>
@@ -2633,7 +2658,8 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       })
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Tampilkan sumber \(public\)/i }))
+    // Store source visibility toggle uses server-authoritative version (5)
+    fireEvent.click(await screen.findByRole('button', { name: /Tampilkan ke publik/i }))
     await waitFor(() =>
       expect(postedOps).toContainEqual({
         url: '/api/admin/sources/01930000-0000-7000-8000-000000000301/visibility',
@@ -2755,18 +2781,19 @@ describe('LiveAdminReviewPage (P5-5)', () => {
 
     await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
 
-    // Uncertified state disables scheduled button and shows hint
+    // Uncertified state shows gentle 1-step certification hint and opens guided modal on click
     expect(
-      await screen.findByText(/Sertifikasi diperlukan sebelum mengaktifkan mode terjadwal/i)
+      await screen.findByText(/Memerlukan 1 langkah konfirmasi sertifikasi/i)
     ).toBeInTheDocument()
-    const scheduledBtn = screen.getByRole('button', { name: /Aktifkan terjadwal/i })
-    expect(scheduledBtn).toBeDisabled()
+    const autoBtn = screen.getByRole('button', { name: 'Auto (Terjadwal)' })
+    expect(autoBtn).not.toBeDisabled()
+    fireEvent.click(autoBtn)
 
-    // Certify source with scope
-    fireEvent.change(screen.getByLabelText(/Cakupan sertifikasi/i), {
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/Label cakupan sertifikasi/i), {
       target: { value: 'superindo-gate-c4-weekly' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /Sertifikasi sumber/i }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sertifikasi & aktifkan Auto/i }))
 
     await waitFor(() =>
       expect(postedOps).toContainEqual({
@@ -2774,19 +2801,16 @@ describe('LiveAdminReviewPage (P5-5)', () => {
         body: { scope: 'superindo-gate-c4-weekly', expectedVersion: 3 },
       })
     )
-
-    // Scheduled button is now enabled and switches run mode with bumped expectedVersion (4)
-    await waitFor(() => expect(scheduledBtn).not.toBeDisabled())
-    fireEvent.click(scheduledBtn)
     await waitFor(() =>
       expect(postedOps).toContainEqual({
         url: `/api/admin/sources/${sourceState.id}/run-mode`,
         body: { runMode: 'scheduled', expectedVersion: 4 },
       })
     )
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     // Pause back to manual_only with bumped expectedVersion (5)
-    fireEvent.click(screen.getByRole('button', { name: /Jeda ke manual saja/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Jeda ke Manual' }))
     await waitFor(() =>
       expect(postedOps).toContainEqual({
         url: `/api/admin/sources/${sourceState.id}/run-mode`,
@@ -2880,13 +2904,13 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     )
 
     await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
-    const scheduledBtn = await screen.findByRole('button', { name: /Aktifkan terjadwal/i })
+    const scheduledBtn = await screen.findByRole('button', { name: 'Auto (Terjadwal)' })
     await waitFor(() => expect(scheduledBtn).not.toBeDisabled())
 
     fireEvent.click(scheduledBtn)
     expect(await screen.findByRole('alert')).toHaveTextContent('Stale source version')
 
-    fireEvent.click(screen.getByRole('button', { name: /Sembunyikan sumber \(hidden\)/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Sembunyikan dari publik/i }))
     expect(
       await screen.findByText(/Visibilitas sumber diubah ke hidden \(v3\)/i)
     ).toBeInTheDocument()
