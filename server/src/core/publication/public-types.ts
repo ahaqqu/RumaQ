@@ -314,6 +314,7 @@ export interface DecodedCursor<S extends string> {
 export interface VersionClock {
   pubVer: string
   visVer: string
+  tileVer: string
   jakartaDate: string
   effectiveAsOf: string
   nextTransitionAt: string
@@ -360,6 +361,7 @@ export type RawHydratedOfferRow = {
     sourceUrl: string | null
     attribution: string | null
     bbox: number[] | null
+    tileSha256Hex: string | null
   }>
   decided_at: Date | null
 }

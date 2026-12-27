@@ -1,121 +1,217 @@
 import { describe, expect, test } from 'bun:test'
-import { buildEvidenceTileUrl } from './public-helpers'
+import { canonicalJson, sha256Hex } from '../../platform/crypto'
+import {
+  buildEvidenceUrl,
+  computePublicationEtag,
+  mapCampaignSummary,
+  mapHydratedOffer,
+} from './public-helpers'
+import type { RawCampaignRow, RawHydratedOfferRow, VersionClock } from './public-types'
 
-const EVIDENCE_URL = `https://evidence.example.test/public/${'a'.repeat(64)}`
-const TILE_PREFIX = 'https://evidence.example.test/cdn-cgi/image/'
+const BASE = 'https://evidence.example.test'
+const PAGE_SHA = 'a'.repeat(64)
+const TILE_SHA = 'b'.repeat(64)
+const OTHER_TILE_SHA = 'c'.repeat(64)
 
-function trimTenthsOfPercent(
-  url: string | null,
-  option: 'left' | 'top' | 'width' | 'height'
-): number {
-  const match = new RegExp(`${option}=([0-9]+(?:\\.[0-9])?)p`).exec(url ?? '')
-  if (!match) throw new Error(`missing ${option} in ${String(url)}`)
-  return Math.round(Number(match[1]) * 10)
+function makeClock(overrides: Partial<VersionClock> = {}): VersionClock {
+  return {
+    pubVer: '2026-12-27 00:00:00+00:1',
+    visVer: '2026-12-27 00:00:00+00:1',
+    tileVer: '0',
+    jakartaDate: '2026-12-27',
+    effectiveAsOf: '2026-12-27',
+    nextTransitionAt: '2026-12-27T17:00:00.000Z',
+    ...overrides,
+  }
 }
 
-describe('buildEvidenceTileUrl', () => {
-  test('builds one deterministic Cloudflare transformation URL from the evidence URL and bbox', () => {
-    const bbox = [0.125, 0.25, 0.625, 0.75] as const
-    const first = buildEvidenceTileUrl(EVIDENCE_URL, bbox)
-    expect(first).toBe(
-      `${TILE_PREFIX}trim=(mode=area,left=6.5p,top=19p,width=62p,height=62p),` +
-        `fit=scale-down,width=400,format=webp/public/${'a'.repeat(64)}`
-    )
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, bbox)).toBe(first)
+function makeRawOffer(evidence: RawHydratedOfferRow['evidence']): RawHydratedOfferRow {
+  return {
+    offer_id: '00000000-0000-4000-8000-000000000001',
+    offer_version_id: '00000000-0000-4000-8000-000000000002',
+    published_by_batch_id: '00000000-0000-4000-8000-000000000003',
+    campaign_id: '00000000-0000-4000-8000-000000000004',
+    campaign_revision_id: '00000000-0000-4000-8000-000000000005',
+    campaign_title: 'Promo Mingguan',
+    store_source_id: '00000000-0000-4000-8000-000000000006',
+    store_name: 'Superindo',
+    retailer_id: '00000000-0000-4000-8000-000000000007',
+    retailer_slug: 'superindo',
+    retailer_name: 'Superindo',
+    product_id: '00000000-0000-4000-8000-000000000008',
+    product_name: 'Susu UHT',
+    product_brand: 'Ultra',
+    product_size_label: '1L',
+    product_pack_label: null,
+    product_variant: null,
+    product_category_slug: 'beverages',
+    product_image_sha256_hex: null,
+    product_image_mime_type: null,
+    product_image_attribution: null,
+    product_image_kind: null,
+    valid_from: '2026-12-01',
+    valid_until: '2026-12-15',
+    valid_until_inclusive: '2026-12-14',
+    member_required: false,
+    multi_buy_quantity: null,
+    multi_buy_total: null,
+    quantity_limit: null,
+    reference_basis: null,
+    reference_amount: null,
+    pwp_min_spend_idr: null,
+    prices: [{ basis: 'shelf', amount: '18500' }],
+    region_ids: [],
+    evidence,
+    decided_at: null,
+  }
+}
+
+function pageEvidence(
+  overrides: Partial<RawHydratedOfferRow['evidence'][number]> = {}
+): RawHydratedOfferRow['evidence'][number] {
+  return {
+    sha256Hex: PAGE_SHA,
+    mimeType: 'image/jpeg',
+    sourceUrl: 'https://example.test/page-1',
+    attribution: 'Retailer Flyer',
+    bbox: [0.125, 0.25, 0.625, 0.75],
+    tileSha256Hex: TILE_SHA,
+    ...overrides,
+  }
+}
+
+describe('evidence tile mapping', () => {
+  test('maps a bound tile to the stored public evidence URL, identical in format to the page URL', () => {
+    const offer = mapHydratedOffer(makeRawOffer([pageEvidence()]), BASE)
+    expect(offer.evidence).toHaveLength(1)
+    const ev = offer.evidence[0]!
+    expect(ev.url).toBe(`${BASE}/public/${PAGE_SHA}`)
+    expect(ev.tileUrl).toBe(buildEvidenceUrl(BASE, TILE_SHA))
+    expect(ev.tileUrl).toBe(`${BASE}/public/${TILE_SHA}`)
+    expect(ev.tileUrl).toStartWith(`${BASE}/public/`)
+    expect(ev.tileUrl).not.toContain('/cdn-cgi/image/')
+    expect(ev.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
   })
 
-  test('uses the evidence origin, pathname only, and keeps a single option set', () => {
-    const url = buildEvidenceTileUrl(
-      `https://media.rumaq.ahaqqu.com/public/${'b'.repeat(64)}?token=ignored#frag`,
-      [0.13, 0.17, 0.43, 0.57]
-    )
-    expect(url).toBe(
-      `https://media.rumaq.ahaqqu.com/cdn-cgi/image/` +
-        `trim=(mode=area,left=9.4p,top=12.2p,width=37.2p,height=49.6p),` +
-        `fit=scale-down,width=400,format=webp/public/${'b'.repeat(64)}`
-    )
-    expect(url).not.toContain('token=')
-    expect(url).not.toContain('#frag')
-    expect(url).not.toContain('dpr=')
+  test('normalizes a trailing slash on the public evidence base URL', () => {
+    const offer = mapHydratedOffer(makeRawOffer([pageEvidence()]), `${BASE}/`)
+    expect(offer.evidence[0]?.tileUrl).toBe(`${BASE}/public/${TILE_SHA}`)
   })
 
-  test('clamps the padded box at all four edges to 0p and 100p', () => {
-    const full = buildEvidenceTileUrl(EVIDENCE_URL, [0, 0, 1, 1])
-    expect(full).toContain('left=0p,top=0p,width=100p,height=100p')
-
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0, 0.2, 0.2, 0.5])).toContain(
-      'left=0p,top=16.4p,width=22.4p,height=37.2p'
-    )
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.2, 0, 0.5, 0.2])).toContain(
-      'left=16.4p,top=0p,width=37.2p,height=22.4p'
-    )
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.8, 0.5, 1, 0.8])).toContain(
-      'left=77.6p,top=46.4p,width=22.4p,height=37.2p'
-    )
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.2, 0.8, 0.5, 1])).toContain(
-      'left=16.4p,top=77.6p,width=37.2p,height=22.4p'
-    )
+  test('returns tileUrl null when the tile is unbound, even with a bbox', () => {
+    const offer = mapHydratedOffer(makeRawOffer([pageEvidence({ tileSha256Hex: null })]), BASE)
+    expect(offer.evidence[0]?.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
+    expect(offer.evidence[0]?.tileUrl).toBeNull()
   })
 
-  test('keeps narrow edge-touching bboxes within 100p with positive width and height', () => {
-    const rightEdge = buildEvidenceTileUrl(EVIDENCE_URL, [0.9997, 0.5, 1, 0.9])
-    expect(rightEdge).toContain('left=99.9p,top=45.2p,width=0.1p,height=49.6p')
-    expect(rightEdge).not.toContain('left=100p')
-    expect(trimTenthsOfPercent(rightEdge, 'width')).toBeGreaterThan(0)
-    expect(trimTenthsOfPercent(rightEdge, 'left')).toBeLessThan(1000)
+  test('returns tileUrl null when the public evidence base URL is absent or null', () => {
+    expect(mapHydratedOffer(makeRawOffer([pageEvidence()]), null).evidence[0]?.tileUrl).toBeNull()
     expect(
-      trimTenthsOfPercent(rightEdge, 'left') + trimTenthsOfPercent(rightEdge, 'width')
-    ).toBeLessThanOrEqual(1000)
-
-    const bottomEdge = buildEvidenceTileUrl(EVIDENCE_URL, [0.5, 0.9997, 0.9, 1])
-    expect(bottomEdge).toContain('left=45.2p,top=99.9p,width=49.6p,height=0.1p')
-    expect(bottomEdge).not.toContain('top=100p')
-    expect(trimTenthsOfPercent(bottomEdge, 'height')).toBeGreaterThan(0)
-    expect(trimTenthsOfPercent(bottomEdge, 'top')).toBeLessThan(1000)
-    expect(
-      trimTenthsOfPercent(bottomEdge, 'top') + trimTenthsOfPercent(bottomEdge, 'height')
-    ).toBeLessThanOrEqual(1000)
-  })
-
-  test('never formats a positive width or height as 0p', () => {
-    const tiny = buildEvidenceTileUrl(EVIDENCE_URL, [0.5, 0.5, 0.50001, 0.50001])
-    expect(tiny).not.toBeNull()
-    expect(tiny).toContain('width=0.1p,height=0.1p')
-    expect(tiny).not.toContain('width=0p')
-    expect(tiny).not.toContain('height=0p')
-  })
-
-  test('returns null when the URL is missing or invalid', () => {
-    expect(buildEvidenceTileUrl(null, [0.1, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(undefined, [0.1, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl('', [0.1, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl('not a url', [0.1, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl('/public/relative', [0.1, 0.1, 0.5, 0.5])).toBeNull()
-    expect(
-      buildEvidenceTileUrl('ftp://media.rumaq.ahaqqu.com/public/x', [0.1, 0.1, 0.5, 0.5])
+      mapHydratedOffer(makeRawOffer([pageEvidence()]), undefined).evidence[0]?.tileUrl
     ).toBeNull()
+    expect(mapHydratedOffer(makeRawOffer([pageEvidence()]), '').evidence[0]?.tileUrl).toBeNull()
   })
 
-  test('returns null when the bbox is missing or invalid', () => {
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, null)).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, undefined)).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.1, 0.1, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.1, 0.1, 0.5, 0.5, 0.6])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [Number.NaN, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.1, 0.1, Number.POSITIVE_INFINITY, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.5, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.6, 0.1, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.1, 0.5, 0.5, 0.5])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.1, 0.6, 0.5, 0.5])).toBeNull()
+  test('keeps per-entry tiles independent when evidence includes multiple pages', () => {
+    const offer = mapHydratedOffer(
+      makeRawOffer([
+        pageEvidence({ tileSha256Hex: TILE_SHA }),
+        pageEvidence({
+          sha256Hex: OTHER_TILE_SHA,
+          sourceUrl: 'https://example.test/page-2',
+          tileSha256Hex: null,
+        }),
+      ]),
+      BASE
+    )
+    expect(offer.evidence.map((ev) => ev.tileUrl)).toEqual([`${BASE}/public/${TILE_SHA}`, null])
   })
 
-  test('returns null for bboxes outside the normalized unit square', () => {
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [-0.1, 0.2, 0.5, 0.8])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.2, -0.1, 0.5, 0.8])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.8, 0.2, 1.5, 0.8])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.2, 0.8, 0.5, 1.2])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [1.2, 0.2, 1.5, 0.8])).toBeNull()
-    expect(buildEvidenceTileUrl(EVIDENCE_URL, [0.2, 1.2, 0.5, 1.5])).toBeNull()
+  test('cover evidence keeps bbox and tileUrl null', () => {
+    const row: RawCampaignRow = {
+      campaign_id: '00000000-0000-4000-8000-000000000004',
+      campaign_revision_id: '00000000-0000-4000-8000-000000000005',
+      store_source_id: '00000000-0000-4000-8000-000000000006',
+      store_name: 'Superindo',
+      retailer_id: '00000000-0000-4000-8000-000000000007',
+      retailer_slug: 'superindo',
+      retailer_name: 'Superindo',
+      source_campaign_ref: 'promo-2026-12',
+      title: 'Promo Mingguan',
+      valid_from: '2026-12-01',
+      valid_until: '2026-12-15',
+      valid_until_inclusive: '2026-12-14',
+      status: 'current',
+      page_count: 1,
+      verified_offer_count: 3,
+      cover_sha256_hex: PAGE_SHA,
+      cover_mime_type: 'image/jpeg',
+      cover_source_url: 'https://example.test/page-1',
+      cover_attribution: 'Retailer Flyer',
+      created_at: new Date('2026-12-01T00:00:00.000Z'),
+      created_at_key: '2026-12-01T00:00:00.000Z:00000000-0000-4000-8000-000000000004',
+    }
+    const summary = mapCampaignSummary(row, BASE)
+    expect(summary.coverEvidence).toEqual({
+      sha256Hex: PAGE_SHA,
+      url: `${BASE}/public/${PAGE_SHA}`,
+      mimeType: 'image/jpeg',
+      sourceUrl: 'https://example.test/page-1',
+      attribution: 'Retailer Flyer',
+      bbox: null,
+      tileUrl: null,
+    })
+  })
+})
+
+describe('computePublicationEtag', () => {
+  const route = 'GET:/api/v1/offers'
+  const params = { regionId: null, asOf: '2026-12-27', limit: 20 }
+
+  test('uses the v2| digest format and differs from the v1| digest', () => {
+    const clock = makeClock({ tileVer: 'f'.repeat(32) })
+    const canonicalKey = `${route}|ev=${BASE}|${canonicalJson(params)}`
+    const v2 = `W/"${sha256Hex(
+      `v2|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.jakartaDate}|${canonicalKey}`
+    ).slice(0, 24)}"`
+    const v1 = `W/"${sha256Hex(
+      `v1|${clock.pubVer}|${clock.visVer}|${clock.jakartaDate}|${canonicalKey}`
+    ).slice(0, 24)}"`
+    const etag = computePublicationEtag(clock, route, params, BASE)
+    expect(etag).toBe(v2)
+    expect(etag).not.toBe(v1)
+    expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+  })
+
+  test('is stable for the same clock and inputs, and changes with route, params, or base URL', () => {
+    const clock = makeClock({ tileVer: 'f'.repeat(32) })
+    const baseline = computePublicationEtag(clock, route, params, BASE)
+    expect(
+      computePublicationEtag(makeClock({ tileVer: 'f'.repeat(32) }), route, params, BASE)
+    ).toBe(baseline)
+    expect(computePublicationEtag(clock, 'GET:/api/v1/home', params, BASE)).not.toBe(baseline)
+    expect(computePublicationEtag(clock, route, { ...params, limit: 50 }, BASE)).not.toBe(baseline)
+    expect(computePublicationEtag(clock, route, params, null)).not.toBe(baseline)
+  })
+
+  test('changes on tile bind, replace, and clear', () => {
+    const unbound = computePublicationEtag(makeClock({ tileVer: '0' }), route, params, BASE)
+    const bound = computePublicationEtag(
+      makeClock({ tileVer: '1'.repeat(32) }),
+      route,
+      params,
+      BASE
+    )
+    const replaced = computePublicationEtag(
+      makeClock({ tileVer: '2'.repeat(32) }),
+      route,
+      params,
+      BASE
+    )
+    const cleared = computePublicationEtag(makeClock({ tileVer: '0' }), route, params, BASE)
+    expect(bound).not.toBe(unbound)
+    expect(replaced).not.toBe(bound)
+    expect(cleared).not.toBe(replaced)
+    expect(cleared).toBe(unbound)
   })
 })
