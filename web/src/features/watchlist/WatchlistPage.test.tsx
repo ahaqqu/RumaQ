@@ -125,6 +125,9 @@ describe('WatchlistPage', () => {
       .getByRole('heading', { name: 'Kata kunci dipantau' })
       .closest('section') as HTMLElement
     const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    // Watchlist lets the page's root rhythm provide the gap, so it never gets
+    // the extra Shopping top margin (owner refinement 2026-12-27).
+    expect(deviceLine).not.toHaveClass('mt-6')
     expect(
       keywordSection.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()

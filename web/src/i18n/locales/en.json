@@ -359,10 +359,12 @@
     "memberOn": "Member",
     "memberOff": "Non-member",
     "memberHint": "Choose which price is shown on product cards.",
+    "memberHelpAria": "Price type information",
     "cardModeLabel": "Card view",
     "cardModeImage": "With image",
     "cardModeCompact": "Compact",
-    "cardModeHint": "Applies on this device."
+    "cardModeHint": "Applies on this device.",
+    "cardModeHelpAria": "Card view information"
   },
   "auth": {
     "signInTitle": "Log in with AutQ",

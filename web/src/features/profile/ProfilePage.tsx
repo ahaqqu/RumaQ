@@ -1,11 +1,11 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   CheckCircle2,
+  CircleHelp,
   Download,
   ExternalLink,
-  HardDrive,
   LogOut,
   ShieldCheck,
   Trash2,
@@ -29,13 +29,7 @@ import { setCardMode, useCardMode } from '../../lib/card-mode'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
-import {
-  SignInEntryCard,
-  isProfileSignInDismissedForSession,
-  markProfileSignInDismissedForSession,
-  performClientSignOut,
-  subscribeProfileSignInDismissed,
-} from '../auth'
+import { SignInEntryCard, performClientSignOut } from '../auth'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
 
 export interface ProfilePageProps {
@@ -53,11 +47,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
   const [signOutClearOpen, setSignOutClearOpen] = useState(false)
-  const signInCardDismissed = useSyncExternalStore(
-    subscribeProfileSignInDismissed,
-    isProfileSignInDismissedForSession,
-    () => false
-  )
+  const [helpDialog, setHelpDialog] = useState<'member' | 'cardMode' | null>(null)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
     text: string
@@ -227,10 +217,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     }
   }
 
-  const handleDismissSignInCard = () => {
-    markProfileSignInDismissedForSession()
-  }
-
   const handleConfirmClearLocal = () => {
     clearGuestStore()
     setClearLocalOpen(false)
@@ -353,31 +339,17 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           ) : null}
         </>
       ) : (
-        <>
-          {/* Honest Guest Card */}
-          <section className="a1-panel rounded-2xl p-5 text-ink">
-            <div className="flex items-start gap-3">
-              <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-              <div className="space-y-1">
-                <h2 className="font-display text-lg font-bold text-ink">
-                  {t('profile.guestCardTitle')}
-                </h2>
-                <p className="text-sm text-ink-2">{t('profile.guestCardBody')}</p>
-              </div>
-            </div>
-          </section>
-
-          {/* RumaQ -> AutQ Sign-in Entry Card. The guest is already browsing, so the
-              only sign-in choice is the primary CTA; continuing without logging in
-              dismisses this card for the session instead of navigating away (#1045). */}
-          {signInCardDismissed ? null : (
-            <SignInEntryCard
-              tone="a1"
-              onContinueGuest={handleDismissSignInCard}
-              continueGuestVariant="text"
-            />
-          )}
-        </>
+        /* Merged Guest Mode + AutQ sign-in card (owner refinement 2026-12-27):
+           one porcelain .a1-panel combining the local-device summary and the
+           sign-in block, with no "continue without login" detour on Profile. */
+        <SignInEntryCard
+          tone="a1"
+          showContinueGuest={false}
+          guestModeSummary={{
+            title: t('profile.guestCardTitle'),
+            body: t('profile.guestCardBody'),
+          }}
+        />
       )}
 
       {/* Preferences (Region, Language, Price type & Card view) */}
@@ -450,7 +422,17 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-bold text-ink-2">{t('profile.memberLabel')}</span>
+            <div className="inline-flex items-center gap-1">
+              <span className="text-xs font-bold text-ink-2">{t('profile.memberLabel')}</span>
+              <button
+                type="button"
+                aria-label={t('profile.memberHelpAria')}
+                onClick={() => setHelpDialog('member')}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+              >
+                <CircleHelp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
             <div role="group" aria-label={t('profile.memberLabel')} className="flex gap-2">
               <button
                 type="button"
@@ -479,11 +461,20 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 {t('profile.memberOff')}
               </button>
             </div>
-            <p className="text-xs font-medium text-ink-3">{t('profile.memberHint')}</p>
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-bold text-ink-2">{t('profile.cardModeLabel')}</span>
+            <div className="inline-flex items-center gap-1">
+              <span className="text-xs font-bold text-ink-2">{t('profile.cardModeLabel')}</span>
+              <button
+                type="button"
+                aria-label={t('profile.cardModeHelpAria')}
+                onClick={() => setHelpDialog('cardMode')}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+              >
+                <CircleHelp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
             <div role="group" aria-label={t('profile.cardModeLabel')} className="flex gap-2">
               <button
                 type="button"
@@ -512,7 +503,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 {t('profile.cardModeCompact')}
               </button>
             </div>
-            <p className="text-xs font-medium text-ink-3">{t('profile.cardModeHint')}</p>
           </div>
         </div>
       </section>
@@ -572,19 +562,51 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         </div>
       </section>
 
-      {/* Shared-device local data hygiene (Guest mode) */}
+      {/* Shared-device local data hygiene (Guest mode): the soft-berry trigger
+          sits directly on the dark canvas like Belanja's "Hapus semua"
+          (owner refinement 2026-12-27), not alone in a porcelain panel. */}
       {!isSignedIn ? (
-        <section className="a1-panel rounded-2xl p-5 text-ink">
+        <button
+          type="button"
+          onClick={() => setClearLocalOpen(true)}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <span>{t('profile.clearLocalCta')}</span>
+        </button>
+      ) : null}
+
+      {/* Setting explanation popup (owner refinement 2026-12-27): replaces the
+          inline helper paragraphs with tappable question-mark labels. */}
+      <ModalDialog
+        tone="a1"
+        open={helpDialog !== null}
+        onClose={() => setHelpDialog(null)}
+        title={
+          helpDialog === 'member'
+            ? t('profile.memberLabel')
+            : helpDialog === 'cardMode'
+              ? t('profile.cardModeLabel')
+              : ''
+        }
+        description={
+          helpDialog === 'member'
+            ? t('profile.memberHint')
+            : helpDialog === 'cardMode'
+              ? t('profile.cardModeHint')
+              : undefined
+        }
+      >
+        <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => setClearLocalOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+            onClick={() => setHelpDialog(null)}
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
           >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            <span>{t('profile.clearLocalCta')}</span>
+            {t('common.close')}
           </button>
-        </section>
-      ) : null}
+        </div>
+      </ModalDialog>
 
       {/* Shared-device sign out & clear local data confirmation modal */}
       <ModalDialog

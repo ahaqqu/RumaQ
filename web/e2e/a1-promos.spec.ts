@@ -5,6 +5,7 @@ import { contrastRatio, gotoWithLocale } from './helpers'
 
 test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (#1162)', () => {
   const PROMO_VIEWPORTS = [
+    { label: '320', width: 320, height: 568 },
     { label: '390', width: 390, height: 844 },
     { label: '1440', width: 1440, height: 900 },
   ] as const
@@ -42,18 +43,26 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
           const countEl = Array.from(document.querySelectorAll<HTMLElement>('main p')).find((p) =>
             /Menampilkan|Showing/.test(p.textContent ?? '')
           )
-          const rail = document.querySelector('[data-testid="promos-category-row"]')
-          const chipStyle = (el: HTMLElement | null | undefined) => {
+          const filterRow = document.querySelector(
+            '[data-testid="promos-filter-row"]'
+          ) as HTMLElement | null
+          const categoryTrigger =
+            Array.from(
+              document.querySelectorAll<HTMLElement>('.a1-slab [aria-haspopup="listbox"]')
+            ).find((el) => el.closest('[data-testid="promos-filter-row"]') === null) ?? null
+          const toRect = (el: HTMLElement | null) => {
             if (!el) return null
-            const style = window.getComputedStyle(el)
+            const rect = el.getBoundingClientRect()
             return {
-              text: (el.textContent ?? '').trim(),
-              color: style.color,
-              backgroundColor: style.backgroundColor,
-              backgroundImage: style.backgroundImage,
-              borderColor: style.borderTopColor,
+              left: +rect.left.toFixed(2),
+              right: +rect.right.toFixed(2),
+              top: +rect.top.toFixed(2),
+              bottom: +rect.bottom.toFixed(2),
+              width: +rect.width.toFixed(2),
+              height: +rect.height.toFixed(2),
             }
           }
+          const categoryStyle = categoryTrigger ? window.getComputedStyle(categoryTrigger) : null
           const undersized: Array<{ text: string; width: number; height: number }> = []
           for (const el of Array.from(
             document.querySelectorAll<HTMLElement>(
@@ -97,8 +106,20 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
                   color: window.getComputedStyle(countEl).color,
                 }
               : null,
-            activeChip: chipStyle(rail?.querySelector<HTMLElement>('button[aria-pressed="true"]')),
-            idleChip: chipStyle(rail?.querySelector<HTMLElement>('button[aria-pressed="false"]')),
+            oldCategoryRail: document.querySelector('[data-testid="promos-category-row"]') !== null,
+            filterRow: toRect(filterRow),
+            categoryTrigger: categoryTrigger
+              ? {
+                  text: (categoryTrigger.textContent ?? '').trim(),
+                  ariaLabel: categoryTrigger.getAttribute('aria-label'),
+                  ariaExpanded: categoryTrigger.getAttribute('aria-expanded'),
+                  ariaHaspopup: categoryTrigger.getAttribute('aria-haspopup'),
+                  color: categoryStyle?.color ?? null,
+                  backgroundColor: categoryStyle?.backgroundColor ?? null,
+                  borderColor: categoryStyle?.borderTopColor ?? null,
+                  rect: toRect(categoryTrigger),
+                }
+              : null,
             undersized,
             minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
             scrollWidth: document.documentElement.scrollWidth,
@@ -132,15 +153,31 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         expect(metrics.dateTrigger?.borderColor).toBe('rgba(245, 166, 23, 0.34)')
         expect(metrics.sortTrigger?.color).toBe('rgb(255, 249, 242)')
         expect(metrics.sortTrigger?.borderColor).toBe('rgba(245, 166, 23, 0.34)')
-        expect(metrics.activeChip?.backgroundColor).toBe('rgb(194, 14, 86)')
-        expect(metrics.activeChip?.backgroundImage).toContain('linear-gradient')
-        expect(metrics.activeChip?.color).toBe('rgb(255, 255, 255)')
-        expect(metrics.activeChip).not.toBeNull()
-        expect(
-          contrastRatio(metrics.activeChip!.color, metrics.activeChip!.backgroundColor)
-        ).toBeGreaterThanOrEqual(4.5)
-        expect(metrics.idleChip?.color).toBe('rgb(255, 249, 242)')
-        expect(metrics.idleChip?.backgroundColor).toBe('rgba(255, 255, 255, 0.08)')
+        // The category rail is replaced by one full-width gold-haired espresso
+        // select below the date+sort row (owner refinement 2026-12-27).
+        expect(metrics.oldCategoryRail, `old category rail at ${label}`).toBe(false)
+        expect(metrics.categoryTrigger, `category select missing at ${label}`).not.toBeNull()
+        expect(metrics.filterRow, `filter row missing at ${label}`).not.toBeNull()
+        if (metrics.categoryTrigger && metrics.filterRow && metrics.categoryTrigger.rect) {
+          const categoryText = locale === 'id' ? 'Semua kategori' : 'All categories'
+          const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+          expect(metrics.categoryTrigger.text, `category label at ${label}`).toBe(categoryText)
+          expect(metrics.categoryTrigger.ariaLabel).toBe(categoryLabel)
+          expect(metrics.categoryTrigger.ariaHaspopup).toBe('listbox')
+          expect(metrics.categoryTrigger.ariaExpanded).toBe('false')
+          expect(metrics.categoryTrigger.color).toBe('rgb(255, 249, 242)')
+          expect(metrics.categoryTrigger.borderColor).toBe('rgba(245, 166, 23, 0.34)')
+          expect(metrics.categoryTrigger.backgroundColor).toBe('rgba(255, 255, 255, 0.08)')
+          expect(metrics.categoryTrigger.rect.top).toBeGreaterThanOrEqual(
+            metrics.filterRow.bottom + 7
+          )
+          expect(
+            Math.abs(metrics.categoryTrigger.rect.left - metrics.filterRow.left)
+          ).toBeLessThanOrEqual(1)
+          expect(
+            Math.abs(metrics.categoryTrigger.rect.width - metrics.filterRow.width)
+          ).toBeLessThanOrEqual(1)
+        }
         expect(metrics.tile?.className).toContain('a1-card')
         expect(metrics.tile?.backgroundColor).toBe('rgb(250, 242, 229)')
         // Search pill → filter slab keeps the 12px gap (#1090): 10px fade pad + 2px margin.
@@ -150,6 +187,64 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         expect(metrics.undersized, `undersized targets at ${label}`).toEqual([])
         expect(metrics.minFontSize, `sub-12px text at ${label}`).toBeGreaterThanOrEqual(12)
         expect(metrics.scrollWidth, `overflow at ${label}`).toBeLessThanOrEqual(metrics.innerWidth)
+
+        // Open the category select: all curated groups are reachable without a
+        // horizontal scroll rail; options are 44px rows with the gold selected
+        // wash (never berry), and Escape closes/restores focus.
+        const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+        const categoryText = locale === 'id' ? 'Semua kategori' : 'All categories'
+        const categoryButton = page.getByRole('button', { name: categoryLabel })
+        await expect(categoryButton).toBeVisible()
+        await categoryButton.click()
+        await expect(categoryButton).toHaveAttribute('aria-expanded', 'true')
+        const categoryList = page.getByRole('listbox', { name: categoryLabel })
+        await expect(categoryList).toBeVisible()
+        const categoryOptions = categoryList.getByRole('option')
+        await expect(categoryOptions).toHaveCount(3)
+        await expect(categoryOptions.first()).toContainText(categoryText)
+        await expect(categoryOptions.first()).toHaveAttribute('aria-selected', 'true')
+        const optionGeometry = await categoryList.evaluate((list) => {
+          const rect = list.getBoundingClientRect()
+          const options = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]'))
+          const selected = list.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+          const selectedStyle = selected ? window.getComputedStyle(selected) : null
+          return {
+            list: { left: rect.left, right: rect.right, width: rect.width },
+            minOptionHeight: Math.min(...options.map((o) => o.getBoundingClientRect().height)),
+            optionsInside:
+              options.length > 0 &&
+              options.every((o) => {
+                const r = o.getBoundingClientRect()
+                return r.left >= rect.left - 1 && r.right <= rect.right + 1
+              }),
+            selected: selected
+              ? {
+                  className: selected.className,
+                  backgroundColor: selectedStyle?.backgroundColor ?? null,
+                  color: selectedStyle?.color ?? null,
+                }
+              : null,
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }
+        })
+        expect(
+          optionGeometry.minOptionHeight,
+          `category option row at ${label}`
+        ).toBeGreaterThanOrEqual(43.5)
+        expect(optionGeometry.optionsInside, `category options overflow at ${label}`).toBe(true)
+        expect(optionGeometry.list.left).toBeGreaterThanOrEqual(-0.5)
+        expect(optionGeometry.list.right).toBeLessThanOrEqual(viewport.width + 0.5)
+        expect(optionGeometry.scrollWidth).toBeLessThanOrEqual(optionGeometry.innerWidth)
+        expect(optionGeometry.selected?.className).toContain('bg-a1-gold-wash-14')
+        expect(optionGeometry.selected?.className).toContain('text-a1-gold-hi')
+        expect(optionGeometry.selected?.backgroundColor).toBe('rgba(245, 166, 23, 0.14)')
+        expect(optionGeometry.selected?.color).toBe('rgb(255, 212, 100)')
+        expect(optionGeometry.selected?.className).not.toContain('a1-berry-cta')
+        await page.keyboard.press('Escape')
+        await expect(categoryList).toHaveCount(0)
+        await expect(categoryButton).toHaveAttribute('aria-expanded', 'false')
+        await expect(categoryButton).toBeFocused()
       }
     }
     expect(pageErrors).toEqual([])
@@ -260,8 +355,10 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
           const dateTrigger = document.querySelector(
             '[data-testid="promos-filter-row"] button'
           ) as HTMLElement
-          const rail = document.querySelector('[data-testid="promos-category-row"]') as HTMLElement
-          const activeCategory = rail.querySelector<HTMLElement>('button[aria-pressed="true"]')
+          const categoryTrigger =
+            Array.from(slab.querySelectorAll<HTMLElement>('[aria-haspopup="listbox"]')).find(
+              (el) => el.closest('[data-testid="promos-filter-row"]') === null
+            ) ?? null
           const removeButtons = Array.from(
             slab.querySelectorAll<HTMLElement>('button[aria-label]')
           ).filter((button) =>
@@ -271,7 +368,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
             /Hapus semua|Clear all/.test(button.textContent ?? '')
           )
           const dateStyle = window.getComputedStyle(dateTrigger)
-          const activeStyle = activeCategory ? window.getComputedStyle(activeCategory) : null
+          const categoryStyle = categoryTrigger ? window.getComputedStyle(categoryTrigger) : null
           const clearStyle = clearAll ? window.getComputedStyle(clearAll) : null
           const chipPill = removeButtons[0]?.parentElement as HTMLElement | null
           const chipStyle = chipPill ? window.getComputedStyle(chipPill) : null
@@ -279,9 +376,12 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
             dateColor: dateStyle.color,
             dateBg: dateStyle.backgroundColor,
             dateBorder: dateStyle.borderTopColor,
-            activeCategoryText: (activeCategory?.textContent ?? '').trim(),
-            activeCategoryBg: activeStyle?.backgroundColor ?? null,
-            activeCategoryBgImage: activeStyle?.backgroundImage ?? null,
+            categoryText: (categoryTrigger?.textContent ?? '').trim(),
+            categoryAriaLabel: categoryTrigger?.getAttribute('aria-label') ?? null,
+            categoryColor: categoryStyle?.color ?? null,
+            categoryBg: categoryStyle?.backgroundColor ?? null,
+            categoryBorder: categoryStyle?.borderTopColor ?? null,
+            oldCategoryRail: document.querySelector('[data-testid="promos-category-row"]') !== null,
             removeCount: removeButtons.length,
             chipPill: chipStyle
               ? {
@@ -303,12 +403,25 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         })
 
         const label = `${viewport.width} (${locale})`
+        const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+        const categoryText = locale === 'id' ? 'Sembako' : 'Pantry Staples'
         expect(controls.dateColor, `active date text at ${label}`).toBe('rgb(254, 243, 212)')
         expect(controls.dateBg).toBe('rgba(245, 166, 23, 0.13)')
         expect(controls.dateBorder).toBe('rgba(245, 166, 23, 0.58)')
-        expect(controls.activeCategoryBg).toBe('rgb(194, 14, 86)')
-        expect(controls.activeCategoryBgImage).toContain('linear-gradient')
-        expect(controls.removeCount, `active chips at ${label}`).toBe(3)
+        // Category is shown by the select (gold-haired espresso idle palette,
+        // active value in the trigger) with no duplicate category chip.
+        expect(controls.oldCategoryRail).toBe(false)
+        expect(controls.categoryText).toBe(categoryText)
+        expect(controls.categoryAriaLabel).toBe(categoryLabel)
+        expect(controls.categoryColor).toBe('rgb(255, 249, 242)')
+        expect(controls.categoryBg).toBe('rgba(255, 255, 255, 0.08)')
+        expect(controls.categoryBorder).toBe('rgba(245, 166, 23, 0.34)')
+        expect(controls.removeCount, `active chips at ${label}`).toBe(2)
+        await expect(
+          page.getByRole('button', {
+            name: locale === 'id' ? 'Hapus filter Sembako' : 'Remove filter Pantry Staples',
+          })
+        ).toHaveCount(0)
         expect(controls.chipPill?.color).toBe('rgb(255, 249, 242)')
         expect(controls.chipPill?.bg).toBe('rgba(245, 166, 23, 0.13)')
         expect(controls.chipPill?.border).toBe('rgba(245, 166, 23, 0.42)')
@@ -318,6 +431,32 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         expect(controls.scrollWidth, `overflow at ${label}`).toBeLessThanOrEqual(
           controls.innerWidth
         )
+
+        // The active group is the selected gold-wash option in the dark
+        // option list, not a berry chip.
+        const categoryButton = page.getByRole('button', { name: categoryLabel })
+        await expect(categoryButton).toContainText(categoryText)
+        await categoryButton.click()
+        const categoryList = page.getByRole('listbox', { name: categoryLabel })
+        await expect(categoryList).toBeVisible()
+        const selectedOption = categoryList.locator('[role="option"][aria-selected="true"]')
+        await expect(selectedOption).toHaveCount(1)
+        await expect(selectedOption).toContainText(categoryText)
+        const selectedOptionStyle = await selectedOption.evaluate((el) => {
+          const style = window.getComputedStyle(el)
+          return {
+            className: el.className,
+            backgroundColor: style.backgroundColor,
+            color: style.color,
+          }
+        })
+        expect(selectedOptionStyle.className).toContain('bg-a1-gold-wash-14')
+        expect(selectedOptionStyle.className).toContain('text-a1-gold-hi')
+        expect(selectedOptionStyle.backgroundColor).toBe('rgba(245, 166, 23, 0.14)')
+        expect(selectedOptionStyle.color).toBe('rgb(255, 212, 100)')
+        expect(selectedOptionStyle.className).not.toContain('a1-berry-cta')
+        await page.keyboard.press('Escape')
+        await expect(categoryList).toHaveCount(0)
 
         // The date picker opens as the still-light wave-4 modal with readable
         // ink on porcelain, then closes cleanly from the dark slab.

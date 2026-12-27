@@ -405,8 +405,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
       screen.queryByRole('button', { name: /Tersimpan di perangkat ini/ })
     ).not.toBeInTheDocument()
 
-    // The device line sits below the list and the copy/clear actions (#1161).
+    // The device line sits below the list and the copy/clear actions (#1161),
+    // with the 24px top rhythm explicitly applied over the display:contents
+    // non-empty wrapper (owner refinement 2026-12-27).
     const deviceLine = screen.getByText('Tersimpan di perangkat ini.').closest('p') as HTMLElement
+    expect(deviceLine).toHaveClass('mt-6')
     const list = screen.getByRole('list')
     const copyButton = screen.getByRole('button', { name: 'Salin untuk WhatsApp' })
     const clearButton = screen.getByRole('button', { name: 'Hapus semua' })
@@ -467,6 +470,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const emptyDeviceLine = screen
       .getByText('Tersimpan di perangkat ini.')
       .closest('p') as HTMLElement
+    expect(emptyDeviceLine).toHaveClass('mt-6')
     const promosCta = screen.getByRole('link', { name: 'Lihat semua promo' })
     expect(
       promosCta.compareDocumentPosition(emptyDeviceLine) & Node.DOCUMENT_POSITION_FOLLOWING

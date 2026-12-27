@@ -145,7 +145,17 @@ test.describe('SSR hydration (#1034)', () => {
               /Hapus filter|Remove filter/.test(button.getAttribute('aria-label') ?? '')
             ).length
         )
-      expect(removeChipCount).toBe(2)
+      // Category is shown by the dropdown, so only the q filter owns a
+      // removable chip (owner refinement 2026-12-27).
+      expect(removeChipCount).toBe(1)
+      const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+      const categoryTrigger = page.getByRole('button', { name: categoryLabel })
+      await expect(categoryTrigger).toContainText(locale === 'id' ? 'Lainnya' : 'Others')
+      await expect(
+        page.getByRole('button', {
+          name: locale === 'id' ? 'Hapus filter Lainnya' : 'Remove filter Others',
+        })
+      ).toHaveCount(0)
       expect(monitor.pageErrors).toEqual([])
       const hydrationErrors = monitor.consoleMessages.filter((message) =>
         HYDRATION_ERROR_PATTERN.test(message)

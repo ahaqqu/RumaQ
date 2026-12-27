@@ -290,7 +290,14 @@ test.describe('Compact product card mode (#1105)', () => {
     const compactButton = group.getByRole('button', { name: 'Ringkas' })
     await expect(imageButton).toHaveAttribute('aria-pressed', 'true')
     await expect(compactButton).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByText('Berlaku di perangkat ini.')).toBeVisible()
+    await expect(page.getByText('Berlaku di perangkat ini.')).toHaveCount(0)
+    const cardModeHelp = page.getByRole('button', { name: 'Informasi tampilan kartu' })
+    await cardModeHelp.click()
+    const helpDialog = page.getByRole('dialog', { name: 'Tampilan kartu' })
+    await expect(helpDialog).toBeVisible()
+    await expect(helpDialog.getByText('Berlaku di perangkat ini.')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(helpDialog).toHaveCount(0)
 
     await compactButton.click()
     await expect(compactButton).toHaveAttribute('aria-pressed', 'true')
@@ -332,7 +339,12 @@ test.describe('Compact product card mode (#1105)', () => {
       'aria-pressed',
       'false'
     )
-    await expect(page.getByText('Applies on this device.')).toBeVisible()
+    await expect(page.getByText('Applies on this device.')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Card view information' }).click()
+    const enHelpDialog = page.getByRole('dialog', { name: 'Card view' })
+    await expect(enHelpDialog.getByText('Applies on this device.')).toBeVisible()
+    await enHelpDialog.getByRole('button', { name: 'Close' }).last().click()
+    await expect(enHelpDialog).toHaveCount(0)
   })
 
   test('compact mode passes axe-core WCAG 2.2 AA on Home, Promos, campaign items and Profile', async ({

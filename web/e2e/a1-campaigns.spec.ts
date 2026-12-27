@@ -1,6 +1,127 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { intersects, readPersonalHeaderGeometry, readUndersizedTouchTargets } from './a1-helpers'
 import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+
+async function readBrochureCoverGeometry(page: Page) {
+  return page.evaluate(() => {
+    const round = (value: number) => +value.toFixed(2)
+    const toRect = (el: Element | null) => {
+      if (!el) {
+        return null
+      }
+      const rect = el.getBoundingClientRect()
+      return {
+        left: round(rect.left),
+        right: round(rect.right),
+        top: round(rect.top),
+        bottom: round(rect.bottom),
+        width: round(rect.width),
+        height: round(rect.height),
+      }
+    }
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('main a.a1-brochure'))
+    return cards.map((card) => {
+      const row = card.firstElementChild as HTMLElement | null
+      const cover = row?.firstElementChild as HTMLElement | null
+      const rightColumn = row?.lastElementChild as HTMLElement | null
+      const coverImg = cover?.querySelector('img') ?? null
+      const title = card.querySelector('h3') as HTMLElement | null
+      const coverStyle = cover ? window.getComputedStyle(cover) : null
+      const coverImgStyle = coverImg ? window.getComputedStyle(coverImg) : null
+      const titleStyle = title ? window.getComputedStyle(title) : null
+      const titleRect = title?.getBoundingClientRect()
+      const lineHeight = titleStyle ? parseFloat(titleStyle.lineHeight) : Number.NaN
+      return {
+        title: (title?.textContent ?? '').trim(),
+        rowClass: row?.getAttribute('class') ?? '',
+        card: toRect(card),
+        cover: toRect(cover),
+        coverImg: toRect(coverImg),
+        rightColumn: toRect(rightColumn),
+        coverPadding: coverStyle?.padding ?? null,
+        coverBorderWidth: coverStyle?.borderTopWidth ?? null,
+        coverImgFit: coverImgStyle?.objectFit ?? null,
+        coverImgRadius: coverImgStyle?.borderRadius ?? null,
+        titleLines:
+          titleRect && Number.isFinite(lineHeight) && lineHeight > 0
+            ? Math.round(titleRect.height / lineHeight)
+            : 0,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+    })
+  })
+}
+
+function assertBrochureCoverGeometries(
+  cards: Awaited<ReturnType<typeof readBrochureCoverGeometry>>,
+  label: string
+) {
+  expect(cards.length, `brochure cards missing at ${label}`).toBeGreaterThan(0)
+  for (const card of cards) {
+    expect(card.rowClass, `cover row classes for "${card.title}" at ${label}`).toContain('flex')
+    expect(card.rowClass).toContain('items-stretch')
+    expect(card.rowClass).not.toContain('items-start')
+    expect(card.cover, `cover missing for "${card.title}" at ${label}`).not.toBeNull()
+    expect(card.coverImg, `cover image missing for "${card.title}" at ${label}`).not.toBeNull()
+    expect(card.rightColumn, `right column missing for "${card.title}" at ${label}`).not.toBeNull()
+    if (!card.card || !card.cover || !card.coverImg || !card.rightColumn) {
+      continue
+    }
+    // The 80px cover stretches to the full inner height of the right text
+    // column, aligned top and bottom, instead of a fixed 96px box.
+    expect(card.cover.width, `cover width for "${card.title}" at ${label}`).toBeGreaterThanOrEqual(
+      79.5
+    )
+    expect(card.cover.width, `cover width for "${card.title}" at ${label}`).toBeLessThanOrEqual(
+      80.5
+    )
+    expect(
+      Math.abs(card.cover.top - card.rightColumn.top),
+      `cover top alignment for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(card.cover.bottom - card.rightColumn.bottom),
+      `cover bottom alignment for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(card.cover.height - card.rightColumn.height),
+      `cover full-height stretch for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(1)
+    expect(
+      card.cover.height,
+      `cover must be taller than the old 96px tile for "${card.title}" at ${label}`
+    ).toBeGreaterThan(96)
+    expect(card.cover.top).toBeGreaterThan(card.card.top)
+    expect(card.cover.bottom).toBeLessThan(card.card.bottom)
+
+    // The image fills the padded gold frame (2px border + 4px p-1 inset = 6px
+    // on each side) with 8px image radius and object-fit: cover.
+    expect(card.coverPadding).toBe('4px')
+    expect(card.coverBorderWidth).toBe('2px')
+    expect(card.coverImgFit, `image fit for "${card.title}" at ${label}`).toBe('cover')
+    expect(card.coverImgRadius, `image radius for "${card.title}" at ${label}`).toBe('8px')
+    expect(
+      Math.abs(card.coverImg.left - card.cover.left - 6),
+      `cover image left inset for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(card.coverImg.top - card.cover.top - 6),
+      `cover image top inset for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(card.coverImg.width - (card.cover.width - 12)),
+      `cover image width for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(card.coverImg.height - (card.cover.height - 12)),
+      `cover image height for "${card.title}" at ${label}`
+    ).toBeLessThanOrEqual(0.5)
+    expect(card.coverImg.right).toBeLessThanOrEqual(card.cover.right)
+    expect(card.coverImg.bottom).toBeLessThanOrEqual(card.cover.bottom)
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.innerWidth)
+  }
+}
 
 test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163)', () => {
   for (const width of [320, 390] as const) {
@@ -65,18 +186,22 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
               )
             }) ?? null
           const storeRow = store?.parentElement ?? null
-          const cover = rightColumn?.parentElement?.firstElementChild ?? null
+          const coverRow = rightColumn?.parentElement ?? null
+          const cover = coverRow?.firstElementChild ?? null
           const coverImg = cover?.querySelector('img') ?? null
           const coverStyle = cover ? getComputedStyle(cover) : null
           const coverImgStyle = coverImg ? getComputedStyle(coverImg) : null
           return {
             card: toRect(el),
             cardTag: el.tagName,
+            coverRowClass: coverRow?.getAttribute('class') ?? null,
             cover: toRect(cover),
             coverImg: toRect(coverImg),
             coverBg: coverStyle?.backgroundColor ?? null,
+            coverPadding: coverStyle?.padding ?? null,
             coverBorderColor: coverStyle?.borderTopColor ?? null,
             coverBorderWidth: coverStyle?.borderTopWidth ?? null,
+            coverImgFit: coverImgStyle?.objectFit ?? null,
             coverImgRadius: coverImgStyle?.borderRadius ?? null,
             title: toRect(title),
             meta: toRect(meta),
@@ -166,8 +291,36 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(intersects(geometry.item, geometry.page)).toBe(false)
         expect(intersects(geometry.page, geometry.expiry)).toBe(false)
         expect(intersects(geometry.item, geometry.expiry)).toBe(false)
-        // Cover sits in the top-left, to the left of the text column.
+        // Cover stretches to the full content height of the right text column
+        // in its own stretch row (owner refinement 2026-12-27), instead of the
+        // old fixed 96px h-24 tile.
+        expect(geometry.coverRowClass).toContain('flex')
+        expect(geometry.coverRowClass).toContain('items-stretch')
+        expect(geometry.coverRowClass).not.toContain('items-start')
         expect(geometry.cover.right).toBeLessThanOrEqual(geometry.rightColumn.left)
+        expect(geometry.cover.width).toBeGreaterThanOrEqual(79.5)
+        expect(geometry.cover.width).toBeLessThanOrEqual(80.5)
+        expect(Math.abs(geometry.cover.top - geometry.rightColumn.top)).toBeLessThanOrEqual(1)
+        expect(Math.abs(geometry.cover.bottom - geometry.rightColumn.bottom)).toBeLessThanOrEqual(1)
+        expect(Math.abs(geometry.cover.height - geometry.rightColumn.height)).toBeLessThanOrEqual(1)
+        expect(geometry.cover.height).toBeGreaterThan(96)
+        expect(geometry.cover.top).toBeGreaterThan(geometry.card.top)
+        expect(geometry.cover.bottom).toBeLessThan(geometry.card.bottom)
+
+        // The inset image fills the padded gold frame (2px border + 4px p-1
+        // inset = 6px on every side) and keeps the 8px image radius.
+        expect(geometry.coverPadding).toBe('4px')
+        expect(geometry.coverBorderWidth).toBe('2px')
+        expect(geometry.coverImgFit).toBe('cover')
+        expect(geometry.coverImgRadius).toBe('8px')
+        expect(Math.abs(geometry.coverImg.left - geometry.cover.left - 6)).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(geometry.coverImg.top - geometry.cover.top - 6)).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(geometry.coverImg.width - (geometry.cover.width - 12))).toBeLessThanOrEqual(
+          0.5
+        )
+        expect(
+          Math.abs(geometry.coverImg.height - (geometry.cover.height - 12))
+        ).toBeLessThanOrEqual(0.5)
         expect(geometry.coverImg.left).toBeGreaterThan(geometry.cover.left)
         expect(geometry.coverImg.top).toBeGreaterThan(geometry.cover.top)
         expect(geometry.coverImg.width).toBeLessThan(geometry.cover.width)
@@ -177,8 +330,6 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         // cover frame (owner decision 2026-12-27).
         expect(geometry.coverBg).toBe('rgb(33, 28, 25)')
         expect(geometry.coverBorderColor).toContain('245, 166, 23')
-        expect(geometry.coverBorderWidth).toBe('2px')
-        expect(geometry.coverImgRadius).toBe('8px')
 
         // Store badge moved to the top row of the right text/meta column above
         // the title, aligned with the cover top (owner refinement 2026-12-27).
@@ -203,6 +354,13 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         expect(intersects(geometry.store, geometry.meta)).toBe(false)
         expect(intersects(geometry.store, geometry.row)).toBe(false)
         expect(geometry.store.bottom).toBeLessThanOrEqual(geometry.card.bottom)
+
+        // Every Home card (short and long titles) keeps the cover stretched
+        // with padded inset image at this width.
+        assertBrochureCoverGeometries(
+          await readBrochureCoverGeometry(page),
+          `Home ${width}px (${locale})`
+        )
 
         // No redundant detail CTA/footer: the entire card is the single link.
         expect(geometry.hasDetailText).toBe(false)
@@ -267,6 +425,17 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         { width: 1440, height: 900 },
       ] as const) {
         await page.setViewportSize({ width: vp.width, height: vp.height })
+
+        // Both Home and the /campaigns archive keep the full-height padded
+        // brochure cover geometry, including the desktop 1440px layout.
+        for (const listRoute of ['/?fixture=partial-total', '/campaigns?fixture=partial-total']) {
+          await gotoWithLocale(page, listRoute, locale)
+          await expect(page.locator('main a.a1-brochure').first()).toBeVisible()
+          assertBrochureCoverGeometries(
+            await readBrochureCoverGeometry(page),
+            `${listRoute} ${vp.width}px (${locale})`
+          )
+        }
 
         // Campaign detail identity hero + dark brochure viewer chrome + zoom modal.
         await gotoWithLocale(

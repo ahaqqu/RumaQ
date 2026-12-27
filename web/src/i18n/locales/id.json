@@ -353,10 +353,12 @@
     "memberOn": "Member",
     "memberOff": "Non-member",
     "memberHint": "Pilih harga yang ditampilkan di kartu produk.",
+    "memberHelpAria": "Informasi tipe harga",
     "cardModeLabel": "Tampilan kartu",
     "cardModeImage": "Dengan gambar",
     "cardModeCompact": "Ringkas",
-    "cardModeHint": "Berlaku di perangkat ini."
+    "cardModeHint": "Berlaku di perangkat ini.",
+    "cardModeHelpAria": "Informasi tampilan kartu"
   },
   "auth": {
     "signInTitle": "Login dengan AutQ",

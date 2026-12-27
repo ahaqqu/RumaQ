@@ -50,39 +50,49 @@ function jsonResponse(body: unknown) {
   })
 }
 
-describe('Promo Explorer category filter chips (#1082)', () => {
+describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
     vi.unstubAllGlobals()
   })
 
-  it('builds the rail from /promos?fixture=partial-total counts and filters, toggles and clears through the chip bar', async () => {
+  it('builds the select from /promos?fixture=partial-total counts and filters/clears through the dropdown', async () => {
     const { router } = await renderRoute(
       `/promos?fixture=partial-total&region=${FIXTURE_REGION_JKT_ID}`
     )
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     await screen.findByText('Ultra Milk Susu UHT Full Cream')
 
-    let rail = screen.getByRole('group', { name: 'Kategori' })
-    expect(rail).toHaveAttribute('data-testid', 'promos-category-row')
-    expect(rail.previousElementSibling).toHaveAttribute('data-testid', 'promos-filter-row')
+    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(trigger).toHaveTextContent('Semua kategori')
+    expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
+    expect(trigger).not.toHaveAttribute('aria-expanded', 'true')
+    expect(trigger).not.toHaveAttribute('aria-pressed')
+    const filterRow = screen.getByTestId('promos-filter-row')
     expect(
-      within(rail)
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    ).toEqual(['Semua', 'Sembako', 'Susu & Olahan'])
-    expect(within(rail).getByRole('button', { name: 'Semua' })).toHaveAttribute(
-      'aria-pressed',
+      filterRow.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+
+    fireEvent.click(trigger)
+    const listbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['Semua kategori', 'Sembako', 'Susu & Olahan'])
+    expect(within(listbox).getByRole('option', { name: 'Semua kategori' })).toHaveAttribute(
+      'aria-selected',
       'true'
     )
-    expect(within(rail).getByRole('button', { name: 'Sembako' })).toHaveAttribute(
-      'aria-pressed',
+    expect(within(listbox).getByRole('option', { name: 'Sembako' })).toHaveAttribute(
+      'aria-selected',
       'false'
     )
 
     // Selecting Sembako filters to the 3 Sembako fixture offers and keeps region.
-    fireEvent.click(within(rail).getByRole('button', { name: 'Sembako' }))
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Sembako' }))
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({
         region: FIXTURE_REGION_JKT_ID,
@@ -94,19 +104,36 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     })
     expect(screen.queryByText('Ultra Milk Susu UHT Full Cream')).not.toBeInTheDocument()
     expect(screen.getByText('Menampilkan 3 dari 3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hapus filter Sembako' })).toBeInTheDocument()
-    rail = screen.getByRole('group', { name: 'Kategori' })
-    expect(within(rail).getByRole('button', { name: 'Sembako' })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+
+    const activeTrigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(activeTrigger).toHaveTextContent('Sembako')
+    expect(activeTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(activeTrigger)
+    const activeListbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(within(activeListbox).getByRole('option', { name: 'Sembako' })).toHaveAttribute(
+      'aria-selected',
       'true'
     )
-    expect(within(rail).getByRole('button', { name: 'Semua' })).toHaveAttribute(
-      'aria-pressed',
+    expect(within(activeListbox).getByRole('option', { name: 'Semua kategori' })).toHaveAttribute(
+      'aria-selected',
       'false'
     )
 
-    // Tapping the active group chip again clears to Semua.
-    fireEvent.click(within(rail).getByRole('button', { name: 'Sembako' }))
+    // Re-selecting the active group keeps the filter; Semua kategori clears it.
+    fireEvent.click(within(activeListbox).getByRole('option', { name: 'Sembako' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ category: 'sembako' })
+    })
+    expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    fireEvent.click(
+      within(screen.getByRole('listbox', { name: 'Kategori' })).getByRole('option', {
+        name: 'Semua kategori',
+      })
+    )
     await waitFor(() => {
       expect(router.state.location.search).not.toHaveProperty('category')
     })
@@ -114,45 +141,7 @@ describe('Promo Explorer category filter chips (#1082)', () => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
     })
     expect(screen.getByText('Menampilkan 4 dari 4')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
-
-    // Semua clears an active category.
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Kategori' })).getByRole('button', {
-        name: 'Sembako',
-      })
-    )
-    await waitFor(() => {
-      expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
-    })
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Kategori' })).getByRole('button', {
-        name: 'Semua',
-      })
-    )
-    await waitFor(() => {
-      expect(router.state.location.search).not.toHaveProperty('category')
-    })
-    await waitFor(() => {
-      expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
-    })
-
-    // The removable chip × clears the category.
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Kategori' })).getByRole('button', {
-        name: 'Sembako',
-      })
-    )
-    await waitFor(() => {
-      expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus filter Sembako' }))
-    await waitFor(() => {
-      expect(router.state.location.search).not.toHaveProperty('category')
-    })
-    await waitFor(() => {
-      expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
-    })
+    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Semua kategori')
   })
 
   it('preserves category on q submit and clears category + q through Hapus semua while keeping region', async () => {
@@ -172,7 +161,9 @@ describe('Promo Explorer category filter chips (#1082)', () => {
       })
     })
     expect(screen.getByRole('button', { name: 'Hapus filter sania' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hapus filter Sembako' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(screen.getByRole('button', { name: 'Hapus semua' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus semua' }))
     await waitFor(() => {
@@ -186,7 +177,7 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     })
   })
 
-  it('shows a null-category offer under Semua only, sends category slugs to the API, and keeps a category-only miss single-reset', async () => {
+  it('shows a null-category offer under Semua kategori only, sends category slugs to the API, and keeps a category-only miss single-reset', async () => {
     const base = getCatalogFixture('one')
     const meta = base.offersByRegion[FIXTURE_REGION_JKT_ID].meta
     const offers = [OFFER_NULL_CATEGORY, OFFER_SANIA, OFFER_MEMBER_DUAL]
@@ -229,13 +220,14 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     expect(initialOfferRequest).toBeDefined()
     expect(new URL(initialOfferRequest!, 'http://x').searchParams.get('category')).toBeNull()
 
-    const rail = screen.getByRole('group', { name: 'Kategori' })
+    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    const listbox = screen.getByRole('listbox', { name: 'Kategori' })
     expect(
-      within(rail)
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    ).toEqual(['Semua', 'Sembako', 'Susu & Olahan'])
-    fireEvent.click(within(rail).getByRole('button', { name: 'Sembako' }))
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['Semua kategori', 'Sembako', 'Susu & Olahan'])
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Sembako' }))
     await waitFor(() => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(1)
     })
@@ -252,21 +244,30 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     expect(router.state.location.search).toMatchObject({ category: 'sembako' })
     unmount()
 
-    // Category-only miss: the active chip × is the only reset control.
+    // Category-only miss: with no removable category chip, the no-result
+    // panel owns the single Reset filter action.
     callUrls.length = 0
     await renderRoute('/promos?category=lainnya')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Reset filter' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hapus semua' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Lainnya' })).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
     ).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Hapus filter Lainnya' })).toBeInTheDocument()
+    const categoryTrigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(categoryTrigger).toHaveTextContent('Lainnya')
+    fireEvent.click(categoryTrigger)
+    const missListbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(within(missListbox).getByRole('option', { name: 'Lainnya' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
     expect(
-      within(screen.getByRole('group', { name: 'Kategori' })).getByRole('button', {
-        name: 'Lainnya',
-      })
-    ).toHaveAttribute('aria-pressed', 'true')
+      within(missListbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['Semua kategori', 'Sembako', 'Susu & Olahan', 'Lainnya'])
   })
 
   it('suppresses the date-only note on a category + date miss', async () => {
@@ -292,7 +293,8 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     await renderRoute('/promos?category=sembako&date=2026-12-20')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
     expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hapus filter Sembako' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: `Hapus filter ${formatWibDate('2026-12-20', 'id')}`,
@@ -302,81 +304,118 @@ describe('Promo Explorer category filter chips (#1082)', () => {
     expect(screen.queryByRole('button', { name: 'Reset filter' })).not.toBeInTheDocument()
   })
 
-  it('hides the rail for one-group fixtures and keeps an active zero-count group visible and pressed', async () => {
+  it('hides the select for one-group fixtures and keeps an active zero-count group visible and selected', async () => {
     const one = await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
     one.unmount()
 
     const nullCategory = await renderRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
     nullCategory.unmount()
 
     const empty = await renderRoute('/promos?fixture=empty')
     expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
     empty.unmount()
 
-    // `one` has only Sembako counts; Lainnya has 0 matches but stays visible pressed.
+    // `one` has only Sembako counts; Lainnya has 0 matches but stays visible selected.
     await renderRoute('/promos?fixture=one&category=lainnya')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
-    const rail = screen.getByRole('group', { name: 'Kategori' })
-    const lainnya = within(rail).getByRole('button', { name: 'Lainnya' })
-    expect(lainnya).toHaveAttribute('aria-pressed', 'true')
-    expect(within(rail).getByRole('button', { name: 'Sembako' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hapus filter Lainnya' })).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(trigger).toHaveTextContent('Lainnya')
+    fireEvent.click(trigger)
+    const listbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(within(listbox).getByRole('option', { name: 'Lainnya' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(within(listbox).getByRole('option', { name: 'Sembako' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Lainnya' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
   })
 
-  it('meets the 44px target, 12px type floor, hidden-scroll rail classes and en labels', async () => {
+  it('meets the 44px target, 12px type floor, full-width select classes, keyboard controls and en labels', async () => {
     const idRender = await renderRoute('/promos?fixture=partial-total')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    const rail = screen.getByRole('group', { name: 'Kategori' })
-    expect(rail).toHaveClass('overflow-x-auto', '-mx-4', 'px-4', 'py-1')
-    expect(rail).toHaveClass('[scrollbar-width:none]', '[&::-webkit-scrollbar]:hidden')
-    for (const button of within(rail).getAllByRole('button')) {
-      expect(button).toHaveClass(
+    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(trigger).toHaveClass(
+      'min-h-[44px]',
+      'w-full',
+      'text-xs',
+      'font-bold',
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-gold'
+    )
+    expect(trigger.parentElement).toHaveClass('relative', 'min-w-0', 'w-full')
+    expect(trigger).not.toHaveClass('overflow-x-auto')
+    expect(assertNoSub12pxText(document.body)).toBeUndefined()
+
+    fireEvent.click(trigger)
+    const listbox = screen.getByRole('listbox', { name: 'Kategori' })
+    const options = within(listbox).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Semua kategori',
+      'Sembako',
+      'Susu & Olahan',
+    ])
+    for (const option of options) {
+      expect(option).toHaveClass(
         'min-h-[44px]',
-        'min-w-[44px]',
-        'shrink-0',
-        'whitespace-nowrap',
-        'rounded-full',
-        'border',
-        'px-3',
         'text-xs',
-        'font-bold',
         'focus-visible:outline-2',
         'focus-visible:outline-offset-2',
         'focus-visible:outline-gold'
       )
     }
-    expect(assertNoSub12pxText(document.body)).toBeUndefined()
-
-    fireEvent.click(within(rail).getByRole('button', { name: 'Sembako' }))
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Sembako' }))
     await waitFor(() => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     })
-    const chip = screen.getByRole('button', { name: 'Hapus filter Sembako' })
-    expect(rail.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+
+    // Keyboard: ArrowDown opens the listbox, Escape closes it and returns focus.
+    const activeTrigger = screen.getByRole('button', { name: 'Kategori' })
+    activeTrigger.focus()
+    fireEvent.keyDown(activeTrigger, { key: 'ArrowDown' })
+    expect(activeTrigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('listbox', { name: 'Kategori' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(activeTrigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(activeTrigger).toHaveFocus()
+    })
     idRender.unmount()
 
     await renderRoute('/promos?fixture=partial-total&lang=en', { locale: 'en' })
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    const enRail = screen.getByRole('group', { name: 'Category' })
+    const enTrigger = screen.getByRole('button', { name: 'Category' })
+    expect(enTrigger).toHaveTextContent('All categories')
+    fireEvent.click(enTrigger)
+    const enListbox = screen.getByRole('listbox', { name: 'Category' })
     expect(
-      within(enRail)
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    ).toEqual(['All', 'Pantry Staples', 'Milk & Dairy'])
-    expect(within(enRail).getByRole('button', { name: 'All' })).toHaveAttribute(
-      'aria-pressed',
+      within(enListbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['All categories', 'Pantry Staples', 'Milk & Dairy'])
+    expect(within(enListbox).getByRole('option', { name: 'All categories' })).toHaveAttribute(
+      'aria-selected',
       'true'
     )
-    fireEvent.click(within(enRail).getByRole('button', { name: 'Pantry Staples' }))
+    fireEvent.click(within(enListbox).getByRole('option', { name: 'Pantry Staples' }))
     await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: 'Remove filter Pantry Staples' })
-      ).toBeInTheDocument()
+      expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     })
+    expect(
+      screen.queryByRole('button', { name: 'Remove filter Pantry Staples' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Category' })).toHaveTextContent('Pantry Staples')
   })
 })

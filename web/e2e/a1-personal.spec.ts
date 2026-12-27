@@ -129,6 +129,133 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         },
       ]
 
+      const assertGuestProfile = async () => {
+        const guestTitle = locale === 'id' ? 'Mode Tamu (Lokal)' : 'Guest Mode (Local)'
+        const signInTitle = locale === 'id' ? 'Login dengan AutQ' : 'Log in with AutQ'
+        const continueText = locale === 'id' ? 'Lanjut tanpa login' : 'Continue without logging in'
+        const memberHint =
+          locale === 'id'
+            ? 'Pilih harga yang ditampilkan di kartu produk.'
+            : 'Choose which price is shown on product cards.'
+        const cardModeHint =
+          locale === 'id' ? 'Berlaku di perangkat ini.' : 'Applies on this device.'
+        const memberHelpName = locale === 'id' ? 'Informasi tipe harga' : 'Price type information'
+        const cardModeHelpName =
+          locale === 'id' ? 'Informasi tampilan kartu' : 'Card view information'
+        const memberDialogName = locale === 'id' ? 'Tipe harga' : 'Price type'
+        const cardDialogName = locale === 'id' ? 'Tampilan kartu' : 'Card view'
+        const closeName = locale === 'id' ? 'Tutup' : 'Close'
+
+        // Guest summary and AutQ sign-in are one merged porcelain panel, with
+        // the AutQ CTA as the only link and no continue-without-login detour.
+        const guestHeading = page.getByRole('heading', { level: 2, name: guestTitle })
+        await expect(guestHeading).toHaveCount(1)
+        const guestPanel = guestHeading.locator('xpath=ancestor::section[1]')
+        await expect(guestPanel).toHaveClass(/a1-panel/)
+        await expect(guestPanel.getByRole('heading', { level: 3, name: signInTitle })).toHaveCount(
+          1
+        )
+        await expect(
+          guestPanel.getByRole('link', { name: new RegExp(signInTitle, 'i') })
+        ).toHaveCount(1)
+        await expect(page.getByText(continueText)).toHaveCount(0)
+        await expect(page.getByRole('link', { name: new RegExp(continueText, 'i') })).toHaveCount(0)
+
+        // Preference hints are popup-only, opened by 44px question-mark buttons.
+        await expect(page.getByText(memberHint)).toHaveCount(0)
+        await expect(page.getByText(cardModeHint)).toHaveCount(0)
+        const memberHelp = page.getByRole('button', { name: memberHelpName })
+        const cardModeHelp = page.getByRole('button', { name: cardModeHelpName })
+        await expect(memberHelp).toBeVisible()
+        await expect(cardModeHelp).toBeVisible()
+        for (const help of [memberHelp, cardModeHelp]) {
+          await expect(help.locator('svg.lucide-circle-help')).toHaveCount(1)
+          const helpLabel = await help.getAttribute('aria-label')
+          const box = await help.boundingBox()
+          expect(box?.width ?? 0, `help hit width for ${helpLabel}`).toBeGreaterThanOrEqual(43.5)
+          expect(box?.height ?? 0, `help hit height for ${helpLabel}`).toBeGreaterThanOrEqual(43.5)
+        }
+        await memberHelp.click()
+        const memberDialog = page.getByRole('dialog', { name: memberDialogName })
+        await expect(memberDialog).toBeVisible()
+        await expect(memberDialog.getByText(memberHint)).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(memberDialog).toHaveCount(0)
+        await expect(memberHelp).toBeFocused()
+        await memberHelp.click()
+        await expect(memberDialog).toBeVisible()
+        await page.mouse.click(4, 4)
+        await expect(memberDialog).toHaveCount(0)
+        await expect(memberHelp).toBeFocused()
+        await cardModeHelp.click()
+        const cardDialog = page.getByRole('dialog', { name: cardDialogName })
+        await expect(cardDialog).toBeVisible()
+        await expect(cardDialog.getByText(cardModeHint)).toBeVisible()
+        await cardDialog.getByRole('button', { name: closeName }).first().click()
+        await expect(cardDialog).toHaveCount(0)
+        await expect(cardModeHelp).toBeFocused()
+        await cardModeHelp.click()
+        await expect(cardDialog).toBeVisible()
+        await cardDialog.getByRole('button', { name: closeName }).last().click()
+        await expect(cardDialog).toHaveCount(0)
+        await expect(cardModeHelp).toBeFocused()
+
+        // Guest clear-local is a soft-berry trigger directly on the dark
+        // canvas like Belanja's "Hapus semua", not inside a porcelain panel.
+        const clearButton = page.getByRole('button', {
+          name: locale === 'id' ? /Hapus data lokal perangkat ini/i : /Clear local device data/i,
+        })
+        await expect(clearButton).toBeVisible()
+        const clearContext = await clearButton.evaluate((el) => {
+          const style = window.getComputedStyle(el)
+          const rect = el.getBoundingClientRect()
+          let node = el.parentElement
+          let panelAncestor = false
+          while (node && node !== document.body) {
+            if (node.classList.contains('a1-panel')) {
+              panelAncestor = true
+            }
+            node = node.parentElement
+          }
+          return {
+            panelAncestor,
+            parentClass: el.parentElement?.getAttribute('class') ?? '',
+            width: rect.width,
+            height: rect.height,
+            backgroundColor: style.backgroundColor,
+            color: style.color,
+          }
+        })
+        expect(clearContext.panelAncestor).toBe(false)
+        expect(clearContext.parentClass).toContain('space-y-6')
+        expect(clearContext.width).toBeGreaterThanOrEqual(43.5)
+        expect(clearContext.height).toBeGreaterThanOrEqual(43.5)
+        expect(clearContext.backgroundColor).toBe('rgb(252, 231, 240)')
+        expect(clearContext.color).toBe('rgb(152, 9, 66)')
+      }
+      const assertWatchlistStickyBar = async () => {
+        const bar = page.locator('.a1-sticky-bar')
+        await expect(bar).toHaveCount(1)
+        const sticky = await bar.evaluate((el) => {
+          const style = window.getComputedStyle(el)
+          return {
+            position: style.position,
+            borderBottomWidth: style.borderBottomWidth,
+            backgroundColor: style.backgroundColor,
+            boxShadow: style.boxShadow,
+            backdropFilter:
+              style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || '',
+          }
+        })
+        expect(sticky.position).toBe('sticky')
+        // No gold hairline below the Watchlist input bar (owner refinement
+        // 2026-12-27); the opaque dark glass + shadow still cover scrolling content.
+        expect(sticky.borderBottomWidth).toBe('0px')
+        expect(sticky.backgroundColor).toBe('rgba(17, 13, 11, 0.97)')
+        expect(sticky.boxShadow).not.toBe('none')
+        expect(sticky.backdropFilter).toContain('blur(14px)')
+      }
+
       for (const width of [320, 390] as const) {
         await page.setViewportSize({ width, height: 844 })
         for (const route of routes) {
@@ -164,6 +291,12 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             expect(gap!).toBeGreaterThanOrEqual(23)
             expect(gap!).toBeLessThanOrEqual(25)
           }
+          if (route.path.startsWith('/profile')) {
+            await assertGuestProfile()
+          }
+          if (route.path.startsWith('/watchlist')) {
+            await assertWatchlistStickyBar()
+          }
         }
       }
 
@@ -179,7 +312,19 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         expect(geometry.titleBlockHeight).toBeGreaterThan(20)
         expect(geometry.h1Height).toBeGreaterThan(20)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+        if (route.path.startsWith('/profile')) {
+          await assertGuestProfile()
+        }
+        if (route.path.startsWith('/watchlist')) {
+          await assertWatchlistStickyBar()
+        }
       }
+
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await gotoWithLocale(page, '/profile?fixture=partial-total', locale)
+      await assertGuestProfile()
+      await gotoWithLocale(page, '/watchlist', locale)
+      await assertWatchlistStickyBar()
     })
   }
 
@@ -370,6 +515,11 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             shoppingNonEmpty.contentBottom - 0.5
           )
         }
+        expect(shoppingNonEmpty.gap, `Shopping non-empty device gap at ${width}px`).not.toBeNull()
+        expect(
+          shoppingNonEmpty.gap!,
+          `Shopping non-empty needs the 24px notice gap at ${width}px`
+        ).toBeGreaterThanOrEqual(16)
         expect(shoppingNonEmpty.scrollWidth).toBeLessThanOrEqual(shoppingNonEmpty.innerWidth)
 
         // Shopping empty state (watch only): PromosCta before the line.
@@ -385,6 +535,11 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         if (shoppingEmpty.device) {
           expect(shoppingEmpty.device.top).toBeGreaterThanOrEqual(shoppingEmpty.contentBottom - 0.5)
         }
+        expect(shoppingEmpty.gap, `Shopping empty device gap at ${width}px`).not.toBeNull()
+        expect(
+          shoppingEmpty.gap!,
+          `Shopping empty needs the 24px notice gap at ${width}px`
+        ).toBeGreaterThanOrEqual(16)
         expect(shoppingEmpty.scrollWidth).toBeLessThanOrEqual(shoppingEmpty.innerWidth)
 
         // Watchlist non-empty: keyword section before the line.
@@ -405,6 +560,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             watchlistNonEmpty.contentBottom - 0.5
           )
         }
+        expect(watchlistNonEmpty.gap, `Watchlist non-empty gap at ${width}px`).not.toBeNull()
+        expect(watchlistNonEmpty.gap!).toBeGreaterThanOrEqual(16)
+        expect(watchlistNonEmpty.gap!).toBeLessThanOrEqual(32)
         expect(watchlistNonEmpty.scrollWidth).toBeLessThanOrEqual(watchlistNonEmpty.innerWidth)
 
         // Watchlist empty state (shopping item only): PromosCta before the line.
@@ -425,6 +583,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             watchlistEmpty.contentBottom - 0.5
           )
         }
+        expect(watchlistEmpty.gap, `Watchlist empty gap at ${width}px`).not.toBeNull()
+        expect(watchlistEmpty.gap!).toBeGreaterThanOrEqual(16)
+        expect(watchlistEmpty.gap!).toBeLessThanOrEqual(32)
         expect(watchlistEmpty.scrollWidth).toBeLessThanOrEqual(watchlistEmpty.innerWidth)
       }
     })

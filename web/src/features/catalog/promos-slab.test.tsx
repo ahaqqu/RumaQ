@@ -196,7 +196,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     }
   })
 
-  it('styles the Promos slab controls on A1 with gold hairlines, berry active category and A1 selects (#1162)', async () => {
+  it('styles the Promos slab controls on A1 with gold hairlines, category dropdown and A1 selects (#1162)', async () => {
     const { unmount } = await renderRoute(
       '/promos?fixture=partial-total&date=2026-12-01&category=sembako&q=sania'
     )
@@ -232,23 +232,53 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     }
     fireEvent.keyDown(document, { key: 'Escape' })
 
-    // Category rail: idle chips are gold-haired espresso; the active group is
-    // a berry CTA pill, and aria-pressed carries the state.
-    const rail = screen.getByRole('group', { name: 'Kategori' })
-    const activeCategory = within(rail).getByRole('button', { name: 'Sembako' })
-    expect(activeCategory).toHaveAttribute('aria-pressed', 'true')
-    expect(activeCategory).toHaveClass(
-      'a1-berry-cta',
-      'text-white',
-      'border-a1-wash-on-dark-strong',
+    // Category dropdown: full-width gold-haired espresso select below the
+    // date/sort row, showing the active group without a duplicate removable
+    // chip (owner refinement 2026-12-27).
+    const categoryTrigger = screen.getByRole('button', { name: 'Kategori' })
+    expect(categoryTrigger).toHaveTextContent('Sembako')
+    expect(categoryTrigger).toHaveAttribute('aria-haspopup', 'listbox')
+    expect(categoryTrigger).not.toHaveAttribute('aria-expanded', 'true')
+    expect(categoryTrigger).toHaveClass(
+      'min-h-[44px]',
+      'w-full',
+      'border-a1-gold-line-soft',
+      'bg-a1-wash-on-dark',
+      'text-a1-cream',
       'focus-visible:outline-gold'
     )
-    const semua = within(rail).getByRole('button', { name: 'Semua' })
-    expect(semua).toHaveAttribute('aria-pressed', 'false')
-    expect(semua).toHaveClass('border-a1-gold-line-soft', 'bg-a1-wash-on-dark', 'text-a1-cream')
-    expect(semua).not.toHaveClass('a1-berry-cta')
+    expect(categoryTrigger.parentElement).toHaveClass('relative', 'min-w-0', 'w-full')
+    expect((categoryTrigger.parentElement as HTMLElement).previousElementSibling).toHaveAttribute(
+      'data-testid',
+      'promos-filter-row'
+    )
+    expect(screen.queryByRole('group', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
+    fireEvent.click(categoryTrigger)
+    const categoryListbox = screen.getByRole('listbox', { name: 'Kategori' })
+    expect(categoryListbox).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso')
+    const categoryOptions = within(categoryListbox).getAllByRole('option')
+    // Under the active q + date filters only Sembako has matches, and the
+    // active group stays selectable in its curated position.
+    expect(categoryOptions.map((option) => option.textContent)).toEqual([
+      'Semua kategori',
+      'Sembako',
+    ])
+    expect(within(categoryListbox).getByRole('option', { name: 'Semua kategori' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    )
+    const selectedCategory = within(categoryListbox).getByRole('option', { name: 'Sembako' })
+    expect(selectedCategory).toHaveAttribute('aria-selected', 'true')
+    expect(selectedCategory).toHaveClass('bg-a1-gold-wash-14', 'text-a1-gold-hi')
+    expect(selectedCategory).not.toHaveClass('a1-berry-cta')
+    for (const option of categoryOptions) {
+      expect(option).toHaveClass('min-h-[44px]', 'text-xs', 'focus-visible:outline-gold')
+    }
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 
-    // Removable active chips and the clear-all reset.
+    // Removable q/date chips and the clear-all reset.
     const queryRemove = screen.getByRole('button', { name: 'Hapus filter sania' })
     expect(queryRemove).toHaveClass('h-11', 'w-11', 'text-a1-muted', 'focus-visible:outline-gold')
     expect(queryRemove.parentElement?.parentElement).toHaveTextContent('sania')

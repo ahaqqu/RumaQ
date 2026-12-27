@@ -451,6 +451,7 @@ export async function readDeviceLineGeometry(page: Page) {
           text.startsWith('Tersimpan di perangkat ini.') || text.startsWith('Saved on this device.')
         )
       }) ?? null
+    const deviceRect = device ? device.getBoundingClientRect() : null
     let contentBottom = 0
     for (const el of Array.from(main?.querySelectorAll('*') ?? [])) {
       if (device && (el === device || device.contains(el) || el.contains(device))) {
@@ -470,6 +471,7 @@ export async function readDeviceLineGeometry(page: Page) {
     return {
       device: toRect(device),
       contentBottom: round(contentBottom),
+      gap: deviceRect && contentBottom > 0 ? round(deviceRect.top - contentBottom) : null,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }

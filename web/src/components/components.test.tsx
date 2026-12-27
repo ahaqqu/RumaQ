@@ -518,6 +518,14 @@ describe('shared UI primitives', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.activeElement).toBe(trigger)
+
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    const overlay = dialog.parentElement
+    expect(overlay).not.toBeNull()
+    fireEvent.mouseDown(overlay!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {

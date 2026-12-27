@@ -269,18 +269,30 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const storeBadge = within(card).getByText('Superindo').parentElement as HTMLElement
     const topRow = storeBadge.parentElement as HTMLElement
 
-    // Espresso-framed cover tile with a gold border/ring and inset cover image.
-    const cover = title.closest('div.flex.items-start.gap-4')?.firstElementChild as HTMLElement
+    // Espresso-framed cover tile stretches to the full content height with its
+    // padding and gold frame, while the inset cover image fills the frame
+    // (owner refinement 2026-12-27).
+    const coverRow = title.closest('div.flex.items-stretch.gap-4') as HTMLElement
+    expect(coverRow).not.toBeNull()
+    expect(coverRow).toHaveClass('flex', 'items-stretch', 'gap-4')
+    const cover = coverRow.firstElementChild as HTMLElement
     expect(cover).toHaveClass(
-      'h-24',
       'w-20',
+      'shrink-0',
+      'self-stretch',
       'border-2',
       'border-a1-gold-line-strong',
       'bg-a1-espresso',
       'p-1',
       'shadow-[var(--a1-shadow-add)]'
     )
-    expect(cover.querySelector('img')).toHaveClass('object-cover', 'rounded-[8px]')
+    expect(cover).not.toHaveClass('h-24')
+    expect(cover.querySelector('img')).toHaveClass(
+      'h-full',
+      'w-full',
+      'object-cover',
+      'rounded-[8px]'
+    )
 
     const itemCount = within(card).getByText('1 produk')
     expect(itemCount).toHaveClass(

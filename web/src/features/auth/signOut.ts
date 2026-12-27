@@ -2,10 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest } from '../../lib/api-client'
 import { clearGuestStoreSafe } from '../../lib/guest-contract'
 import { clearSignedInHint } from '../../lib/session-hint'
-import {
-  clearImportDismissedForSession,
-  clearProfileSignInDismissedForSession,
-} from './guestSnapshotAdapter'
+import { clearImportDismissedForSession } from './guestSnapshotAdapter'
 
 export interface SignOutShellTarget {
   resetSessionState: () => void
@@ -45,7 +42,6 @@ export async function performClientSignOut({
   // do not immediately re-fetch /account/me after cache eviction.
   clearSignedInHint()
   clearImportDismissedForSession()
-  clearProfileSignInDismissedForSession()
   shell.resetSessionState()
   if (clearGuestData) {
     clearGuestStoreSafe()

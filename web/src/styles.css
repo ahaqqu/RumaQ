@@ -419,11 +419,11 @@ body {
   }
 
   /* Opaque dark sticky bar for personal tabs (Favorit keyword field): matches
-     the A1 nav glass with a gold hairline rule so page content never scrolls
-     visibly through the pinned label strip (#1065, restyled in #1164). */
+     the A1 nav glass with a blur/shadow and no bottom rule (owner refinement
+     2026-12-27; #1065, restyled in #1164), so page content never scrolls
+     visibly through the pinned label strip. */
   .a1-sticky-bar {
     background-color: var(--a1-nav);
-    border-bottom: 1px solid var(--a1-gold-line-nav);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
     backdrop-filter: blur(14px);
   }

@@ -51,21 +51,10 @@ function readQuery(value: unknown): string {
 }
 
 // A1 “Roast & Ember” Promo explorer controls (#1162): gold-hairline espresso
-// chips on the dark slab, with a berry gradient active category and the Home
-// gold date chip while a date is selected. The active flag is also exposed
-// through aria-pressed so the state never relies on colour alone.
-const CATEGORY_CHIP_CLASS =
-  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
-
-function categoryChipClassName(active: boolean): string {
-  return cn(
-    CATEGORY_CHIP_CLASS,
-    active
-      ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
-      : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream transition-colors hover:bg-a1-wash-on-dark-strong'
-  )
-}
-
+// selects/chips on the dark slab, with the Home gold date chip while a date
+// is selected. Category uses an EspressoSelect (owner refinement 2026-12-27),
+// so the active category is shown by the select and never duplicated as a
+// removable chip.
 export interface PromosSearchState {
   q?: string
   region?: string
@@ -98,8 +87,8 @@ function sortOffersClientSide(offers: PublicOfferDto[], sort: OfferSort): Public
 
 /**
  * URL-backed Promo Explorer (/promos) with a compact date/sort filter slab, a
- * data-driven category chip rail, removable filter chips, an accessible WIB
- * date picker modal, and cursor pagination.
+ * data-driven category dropdown, removable q/date filter chips, an accessible
+ * WIB date picker modal, and cursor pagination.
  */
 export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const { i18n, t } = useTranslation()
@@ -220,9 +209,9 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
 
   const hasActiveFilters = Boolean(hasQuery || store || date || category)
 
-  // The category chip rail: sum per-slug first-page facets into curated
-  // groups, show groups with offers, and always keep an active deep-link
-  // group visible (pressed) even when it has 0 matches under other filters.
+  // The category dropdown: sum per-slug first-page facets into curated groups,
+  // show groups with offers, and always keep an active deep-link group
+  // selectable even when it has 0 matches under other filters.
   const categoryCounts = firstPage?.categoryCounts
   const groupCounts = useMemo(() => {
     const counts = new Map<CategoryGroupKey, number>()
@@ -237,16 +226,14 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     (group) => (groupCounts.get(group.key) ?? 0) > 0 || group.key === category
   )
   // While the offers query is pending there is no facet data yet: render the
-  // rail with the data, like the result grid. Fewer than two non-empty groups
-  // hide the rail so a thin or uncategorised scope never shows a one-chip rail.
-  const showCategoryRail =
+  // select with the data, like the result grid. Fewer than two non-empty
+  // groups hide the select so a thin or uncategorised scope never shows a
+  // one-option dropdown.
+  const showCategorySelect =
     firstPage !== undefined && (visibleGroups.length >= 2 || category !== undefined)
   const categoryLabel = (key: CategoryGroupKey) => t(`promos.categories.${key}`)
   const selectCategory = (next: CategoryGroupKey | undefined) => {
-    if (next === undefined || next === category) {
-      updateSearch({ category: undefined })
-      return
-    }
+    if (next === category) return
     updateSearch({ category: next })
   }
 
@@ -255,20 +242,15 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   if (date) filterSummaryParts.push(formatWibDate(date, locale))
   const activeFilterSummary = filterSummaryParts.join(' · ')
 
-  // One removable chip per user-facing filter; the store select and sort
-  // keep their own controls.
-  const activeChips: Array<{ key: 'q' | 'date' | 'category'; name: string }> = []
+  // One removable chip per text/date filter; the category select, store
+  // select and sort keep their own controls, so the category is never
+  // duplicated as a removable chip (owner refinement 2026-12-27).
+  const activeChips: Array<{ key: 'q' | 'date'; name: string }> = []
   if (q) activeChips.push({ key: 'q', name: q })
   if (date) activeChips.push({ key: 'date', name: formatWibDate(date, locale) })
-  if (category) activeChips.push({ key: 'category', name: categoryLabel(category) })
-  const removeChip = (key: 'q' | 'date' | 'category') => {
-    updateSearch(
-      key === 'q'
-        ? { q: undefined }
-        : key === 'date'
-          ? { date: undefined }
-          : { category: undefined }
-    )
+  const activeFilterCount = activeChips.length + (category ? 1 : 0)
+  const removeChip = (key: 'q' | 'date') => {
+    updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
   }
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
@@ -367,36 +349,20 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
           </span>
         ) : null}
 
-        {showCategoryRail ? (
-          <div
-            role="group"
-            aria-label={copy.promosCategoryLabel}
-            data-testid="promos-category-row"
-            className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            <button
-              type="button"
-              aria-pressed={category === undefined}
-              onClick={() => selectCategory(undefined)}
-              className={categoryChipClassName(category === undefined)}
-            >
-              {t('common.allCategories')}
-            </button>
-            {visibleGroups.map((group) => {
-              const active = category === group.key
-              return (
-                <button
-                  key={group.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => selectCategory(group.key)}
-                  className={categoryChipClassName(active)}
-                >
-                  {categoryLabel(group.key)}
-                </button>
-              )
-            })}
-          </div>
+        {showCategorySelect ? (
+          <EspressoSelect
+            className="w-full"
+            ariaLabel={copy.promosCategoryLabel}
+            value={category ?? ''}
+            onChange={(next) => selectCategory(resolveCategoryGroup(next))}
+            options={[
+              { value: '', label: copy.promosAllCategories },
+              ...visibleGroups.map((group) => ({
+                value: group.key,
+                label: categoryLabel(group.key),
+              })),
+            ]}
+          />
         ) : null}
 
         {activeChips.length > 0 ? (
@@ -418,7 +384,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
                 </span>
               </span>
             ))}
-            {activeChips.length >= 2 ? (
+            {activeFilterCount >= 2 ? (
               <button
                 type="button"
                 onClick={handleResetFilters}
@@ -451,9 +417,9 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
               suggestions={suggestions}
               onSelectSuggestion={(term) => updateSearch({ q: term, sort: undefined })}
               // No duplicate reset button on an empty search (#1049): the
-              // filter bar owns filter removal (chip ×, plus Hapus semua with
-              // two chips); the panel's button only covers chip-less misses
-              // (e.g. a store-only filter).
+              // filter bar owns filter removal (chip ×, plus Hapus semua when
+              // two filters are active); the panel's button only covers
+              // chip-less misses (e.g. a store- or category-only filter).
               onResetFilters={activeChips.length === 0 ? handleResetFilters : undefined}
             />
             {fallback && fallback.items.length > 0 ? (

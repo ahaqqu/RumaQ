@@ -123,6 +123,9 @@ export function ModalDialog({
       )}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !closeDisabled) {
+          // Prevent the browser's default mousedown focus change so the unmount
+          // cleanup can restore the trigger instead of the overlay/main taking focus.
+          event.preventDefault()
           onClose()
         }
       }}

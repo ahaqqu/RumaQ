@@ -788,8 +788,11 @@ export function ShoppingPage() {
       )}
 
       {/* Static device line (#997): the component owns the saved-item rule.
-          It sits below the list and actions so the content leads on phones. */}
-      <GuestDeviceLine isSignedIn={isSignedIn} />
+          It sits below the list and actions so the content leads on phones.
+          The non-empty list wrapper uses display:contents, which drops the
+          root space-y gap, so add the 24px top rhythm explicitly (owner
+          refinement 2026-12-27). */}
+      <GuestDeviceLine isSignedIn={isSignedIn} className="mt-6" />
 
       <ShoppingModals
         locale={locale}
