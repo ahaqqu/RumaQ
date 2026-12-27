@@ -187,7 +187,9 @@ describe('the frozen internal wire fixtures', () => {
     expect(v.safeParse(internalSourceResponseSchema, { ...base, runMode: 'always' }).success).toBe(
       false
     )
-    expect(discoverySentinelCodeSchema.options).toHaveLength(11)
+    expect(discoverySentinelCodeSchema.options).toHaveLength(13)
+    expect(v.safeParse(discoverySentinelCodeSchema, 'provider_quota_exhausted').success).toBe(true)
+    expect(v.safeParse(discoverySentinelCodeSchema, 'provider_unavailable').success).toBe(true)
     expect(v.safeParse(discoverySentinelCodeSchema, 'unknown_sentinel').success).toBe(false)
   })
 

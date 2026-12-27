@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describePg, pgDb } from '../../../test-support/pg'
 import { startFakeS3, type FakeS3 } from '../../../test-support/fake-s3'
 import {
@@ -2161,5 +2163,122 @@ describePg('public offers search contract (#999)', () => {
     expect(unknownBody.items).toEqual([])
     expect(unknownBody.meta.totalVerifiedInScope).toBe(0)
     expect(unknownBody.categoryCounts).toEqual(expectedCounts)
+  })
+
+  test('seeded hidden Hijrah Meatshop source is excluded from /meta, /home, /offers, and /campaigns', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+
+    const hijrahSeedSql = readFileSync(
+      resolve(
+        import.meta.dir,
+        '../../../migrations/20261227001601_phase9_hijrah_meatshop_source.sql'
+      ),
+      'utf8'
+    )
+    // Ensure the seeded row is present even after per-test truncation, and prove idempotency.
+    await db.migrator.unsafe(hijrahSeedSql)
+    await db.migrator.unsafe(hijrahSeedSql)
+
+    const hijrahSourceId = '01930000-0000-7000-8000-000000000202'
+    const hijrahRegionId = '01930000-0000-7000-8000-000000000102'
+    const source = await getStoreSource(db.app, hijrahSourceId)
+    expect(source).not.toBeNull()
+    expect(source?.publicVisibility).toBe('hidden')
+    expect(source?.runMode).toBe('manual_only')
+    expect(source?.certificationState).toBe('uncertified')
+
+    const beef = await makeProduct(db, {
+      name: 'Daging Sapi Slice',
+      brand: 'Hijrah',
+      sizeLabel: '500g',
+    })
+    // Confirm the freshly seeded hidden source cannot publish directly.
+    await expect(
+      makePublishedOffer(db, storage, {
+        storeSourceId: hijrahSourceId,
+        regionId: hijrahRegionId,
+        productId: beef.productId,
+        campaignTitle: 'Promo Hijrah Blocked',
+        campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+        validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+        prices: [{ basis: 'shelf', amount: 65000 }],
+        offerSeed: 900,
+      })
+    ).rejects.toThrow(/hidden/)
+
+    // Flip public to publish an offer, then flip back to hidden to verify all four read surfaces exclude it.
+    const actor = syntheticActor('000000000099')
+    const afterFlipPublic = await setSourceVisibility(db.app, {
+      storeSourceId: hijrahSourceId,
+      to: 'public',
+      expectedVersion: source?.version ?? 1,
+      actor,
+    })
+    const published = await makePublishedOffer(db, storage, {
+      storeSourceId: hijrahSourceId,
+      regionId: hijrahRegionId,
+      productId: beef.productId,
+      campaignTitle: 'Promo Hijrah Hidden',
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+      prices: [{ basis: 'shelf', amount: 65000 }],
+      offerSeed: 901,
+    })
+    await setSourceVisibility(db.app, {
+      storeSourceId: hijrahSourceId,
+      to: 'hidden',
+      expectedVersion: afterFlipPublic.version,
+      actor,
+    })
+
+    const metaRes = await app.request('http://rumaq.test/api/v1/meta?asOf=2026-12-03')
+    expect(metaRes.status).toBe(200)
+    const metaBody = (await metaRes.json()) as {
+      retailers: Array<{ slug: string; storeSources: Array<{ id: string }> }>
+    }
+    expect(metaBody.retailers.some((r) => r.slug === 'hijrah-meatshop')).toBe(false)
+    expect(
+      metaBody.retailers.some((r) => r.storeSources.some((s) => s.id === hijrahSourceId))
+    ).toBe(false)
+
+    const homeRes = await app.request(
+      `http://rumaq.test/api/v1/home?regionId=${hijrahRegionId}&asOf=2026-12-03`
+    )
+    expect(homeRes.status).toBe(200)
+    const homeBody = (await homeRes.json()) as {
+      scope: { verifiedOfferCount: number }
+      topDiscount: Array<{ offerId: string }>
+      endingSoon: Array<{ offerId: string }>
+      newlyApproved: Array<{ offerId: string }>
+      campaigns: Array<{ campaignId: string }>
+    }
+    expect(homeBody.scope.verifiedOfferCount).toBe(0)
+    expect(homeBody.topDiscount.some((o) => o.offerId === published.offerId)).toBe(false)
+    expect(homeBody.endingSoon.some((o) => o.offerId === published.offerId)).toBe(false)
+    expect(homeBody.newlyApproved.some((o) => o.offerId === published.offerId)).toBe(false)
+    expect(homeBody.campaigns.some((c) => c.campaignId === published.campaignId)).toBe(false)
+
+    const offersRes = await app.request('http://rumaq.test/api/v1/offers?asOf=2026-12-03')
+    expect(offersRes.status).toBe(200)
+    const offersBody = (await offersRes.json()) as {
+      items: Array<{ offerId: string; storeSourceId: string }>
+    }
+    expect(
+      offersBody.items.some(
+        (o) => o.offerId === published.offerId || o.storeSourceId === hijrahSourceId
+      )
+    ).toBe(false)
+
+    const campaignsRes = await app.request('http://rumaq.test/api/v1/campaigns?asOf=2026-12-03')
+    expect(campaignsRes.status).toBe(200)
+    const campaignsBody = (await campaignsRes.json()) as {
+      items: Array<{ campaignId: string; storeSourceId: string }>
+    }
+    expect(
+      campaignsBody.items.some(
+        (c) => c.campaignId === published.campaignId || c.storeSourceId === hijrahSourceId
+      )
+    ).toBe(false)
   })
 })

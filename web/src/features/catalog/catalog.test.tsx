@@ -38,7 +38,7 @@ import { assertNoSub12pxText } from '../../test-assertions'
 import { IntersectionObserverStub } from '../../test-intersection-observer'
 import { BrochureViewer } from './BrochureViewer'
 import { DatePickerModal } from './DatePickerModal'
-import { isCheapestComparableOffer } from './catalog-utils'
+import { isCheapestComparableOffer, resolveCampaignRegionName } from './catalog-utils'
 import { buildPagedCampaign, renderCatalogRoute } from './catalog-test-helpers'
 
 function jsonResponse(body: unknown, status = 200) {
@@ -4270,5 +4270,169 @@ describe('UUID region and store search params (#1098)', () => {
       region: FIXTURE_REGION_JKT_ID,
       store: FIXTURE_STORE_SBY_ID,
     })
+  })
+})
+
+describe('multi-store neutrality and region labels (P9-1)', () => {
+  afterEach(() => {
+    cleanup()
+    window.localStorage.clear()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.unstubAllGlobals()
+  })
+
+  it('CampaignsPage omits hardcoded Superindo when multiple retailers are active', async () => {
+    const twoRegion = getCatalogFixture('two-region')
+    await renderCatalogRoute('/campaigns', {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), twoRegion.meta)
+        qc.setQueryData(
+          publicCampaignsQueryKey({ regionId: null, status: 'all' }),
+          twoRegion.campaigns
+        )
+      },
+    })
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    const header = heading.closest('header') as HTMLElement
+    expect(within(header).getByText('Semua wilayah')).toBeInTheDocument()
+    expect(within(header).queryByText(/Superindo/)).not.toBeInTheDocument()
+    expect(within(header).queryByText(/^\s*·/)).not.toBeInTheDocument()
+  })
+
+  it('CampaignDetailPage shows the campaign store region instead of Semua wilayah in multi-region meta', async () => {
+    const twoRegion = getCatalogFixture('two-region')
+    const jktDetail = twoRegion.campaignDetail
+    const sbyCampaign = twoRegion.campaigns.items.find(
+      (c) => c.storeSourceId === FIXTURE_STORE_SBY_ID
+    )!
+    const sbyDetail: PublicCampaignDetailDto = {
+      ...jktDetail,
+      campaign: sbyCampaign,
+    }
+
+    const first = await renderCatalogRoute(`/campaigns/${jktDetail.campaign.campaignId}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), twoRegion.meta)
+        qc.setQueryData(publicCampaignQueryKey(jktDetail.campaign.campaignId, null), jktDetail)
+      },
+    })
+    const jktHeader = (
+      await screen.findByRole('heading', { level: 1, name: jktDetail.campaign.title })
+    ).closest('header') as HTMLElement
+    expect(within(jktHeader).getByText('Jabodetabek-Palembang')).toBeInTheDocument()
+    expect(within(jktHeader).queryByText('Semua wilayah')).not.toBeInTheDocument()
+    first.unmount()
+    cleanup()
+
+    const second = await renderCatalogRoute(`/campaigns/${sbyCampaign.campaignId}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), twoRegion.meta)
+        qc.setQueryData(publicCampaignQueryKey(sbyCampaign.campaignId, null), sbyDetail)
+      },
+    })
+    const sbyHeader = (
+      await screen.findByRole('heading', { level: 1, name: sbyCampaign.title })
+    ).closest('header') as HTMLElement
+    expect(within(sbyHeader).getByText('Surabaya-Jawa Timur')).toBeInTheDocument()
+    expect(within(sbyHeader).queryByText('Semua wilayah')).not.toBeInTheDocument()
+    second.unmount()
+    cleanup()
+
+    const hijrahCampaign = {
+      ...jktDetail.campaign,
+      campaignId: 'c-hijrah-1',
+      storeSourceId: '01930000-0000-7000-8000-000000000202',
+      storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)',
+      retailerId: '01930000-0000-7000-8000-000000000002',
+      retailerSlug: 'hijrah-meatshop',
+      retailerName: 'Hijrah Meatshop',
+      title: 'Promo Daging Akhir Pekan',
+    }
+    const hijrahDetail: PublicCampaignDetailDto = {
+      ...jktDetail,
+      campaign: hijrahCampaign,
+    }
+    await renderCatalogRoute(`/campaigns/${hijrahCampaign.campaignId}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), twoRegion.meta)
+        qc.setQueryData(publicCampaignQueryKey(hijrahCampaign.campaignId, null), hijrahDetail)
+      },
+    })
+    const hijrahHeader = (
+      await screen.findByRole('heading', { level: 1, name: hijrahCampaign.title })
+    ).closest('header') as HTMLElement
+    expect(within(hijrahHeader).getAllByText('Hijrah Meatshop')).toHaveLength(1)
+    expect(within(hijrahHeader).getByText('Jabodetabek & Bandung')).toBeInTheDocument()
+    expect(within(hijrahHeader).queryByText('Semua wilayah')).not.toBeInTheDocument()
+  })
+
+  it('resolveCampaignRegionName returns null for a national store source with regionId null', () => {
+    const base = getCatalogFixture('two-region')
+    const nationalStoreId = '01930000-0000-7000-8000-000000000299'
+    const meta = {
+      ...base.meta,
+      retailers: [
+        ...base.meta.retailers,
+        {
+          id: '01930000-0000-7000-8000-000000000099',
+          slug: 'national-grocer',
+          name: 'National Grocer',
+          regions: [],
+          storeSources: [
+            {
+              id: nationalStoreId,
+              regionId: null,
+              storeCode: 'national-grocer-all',
+              name: 'National Grocer',
+              lastCheckedAt: null,
+            },
+          ],
+        },
+      ],
+    }
+    expect(
+      resolveCampaignRegionName(
+        meta,
+        {
+          storeSourceId: nationalStoreId,
+          storeName: 'National Grocer',
+          retailerName: 'National Grocer',
+        },
+        null
+      )
+    ).toBeNull()
+  })
+
+  it('ProductDetailPage archived fallback carries no Superindo label and allows watching', async () => {
+    const expired = getCatalogFixture('expired')
+    const product = expired.productDetail.product
+    const archivedDetail = {
+      ...expired.productDetail,
+      status: 'expired' as const,
+      currentOffers: [],
+    }
+
+    await renderCatalogRoute(`/products/${product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), expired.meta)
+        qc.setQueryData(publicProductQueryKey(product.id, null), archivedDetail)
+      },
+    })
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: new RegExp(product.name) })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/superindo/i)).not.toBeInTheDocument()
+
+    const watchBtn = screen.getByRole('button', { name: 'Pantau produk ini' })
+    fireEvent.click(watchBtn)
+    await waitFor(() => {
+      expect(watchBtn).toHaveAttribute('aria-pressed', 'true')
+    })
+    const stored = window.localStorage.getItem(GUEST_STORE_KEY) ?? ''
+    expect(stored).not.toMatch(/superindo/i)
+    expect(stored).toContain(product.id)
   })
 })
