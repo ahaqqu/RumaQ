@@ -123,95 +123,6 @@ export function buildEvidenceUrl(
   return `${normalized}/public/${sha256Hex}`
 }
 
-const EVIDENCE_TILE_PADDING_RATIO = 0.12
-const EVIDENCE_TILE_WIDTH = 400
-const TRIM_PERCENT_TENTHS = 1000
-
-function clampUnit(value: number): number {
-  return Math.min(1, Math.max(0, value))
-}
-
-function clampInteger(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
-
-function formatTrimPercent(tenths: number): string {
-  const whole = Math.trunc(tenths / 10)
-  const fraction = tenths % 10
-  return fraction === 0 ? `${whole}p` : `${whole}.${fraction}p`
-}
-
-/**
- * Builds the Cloudflare Image Transformations URL for a brochure evidence tile.
- * Returns null unless the evidence has a valid absolute URL and a normalized
- * [x1, y1, x2, y2] bbox (four finite numbers with 0 <= x1 < x2 <= 1 and
- * 0 <= y1 < y2 <= 1). Padding and clamping are rounded in tenths-of-percent
- * space so left + width and top + height never exceed 100p and width/height
- * stay positive. The URL keeps one fixed option set so each page/tile pair has
- * a single deterministic transformation.
- */
-export function buildEvidenceTileUrl(
-  evidenceUrl: string | null | undefined,
-  bbox: readonly number[] | null | undefined
-): string | null {
-  if (!evidenceUrl || !Array.isArray(bbox) || bbox.length !== 4) return null
-  const [x1, y1, x2, y2] = bbox
-  if (
-    typeof x1 !== 'number' ||
-    typeof y1 !== 'number' ||
-    typeof x2 !== 'number' ||
-    typeof y2 !== 'number' ||
-    !Number.isFinite(x1) ||
-    !Number.isFinite(y1) ||
-    !Number.isFinite(x2) ||
-    !Number.isFinite(y2) ||
-    x1 < 0 ||
-    x2 > 1 ||
-    y1 < 0 ||
-    y2 > 1 ||
-    x2 <= x1 ||
-    y2 <= y1
-  ) {
-    return null
-  }
-
-  let parsed: URL
-  try {
-    parsed = new URL(evidenceUrl)
-  } catch {
-    return null
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-
-  const padX = (x2 - x1) * EVIDENCE_TILE_PADDING_RATIO
-  const padY = (y2 - y1) * EVIDENCE_TILE_PADDING_RATIO
-  const left = clampUnit(x1 - padX)
-  const top = clampUnit(y1 - padY)
-  const right = clampUnit(x2 + padX)
-  const bottom = clampUnit(y2 + padY)
-  const width = right - left
-  const height = bottom - top
-  if (!(width > 0) || !(height > 0)) return null
-
-  const widthT = clampInteger(Math.round(width * TRIM_PERCENT_TENTHS), 1, TRIM_PERCENT_TENTHS)
-  const leftT = clampInteger(
-    Math.round(left * TRIM_PERCENT_TENTHS),
-    0,
-    TRIM_PERCENT_TENTHS - widthT
-  )
-  const heightT = clampInteger(Math.round(height * TRIM_PERCENT_TENTHS), 1, TRIM_PERCENT_TENTHS)
-  const topT = clampInteger(Math.round(top * TRIM_PERCENT_TENTHS), 0, TRIM_PERCENT_TENTHS - heightT)
-
-  const options =
-    `trim=(mode=area,` +
-    `left=${formatTrimPercent(leftT)},` +
-    `top=${formatTrimPercent(topT)},` +
-    `width=${formatTrimPercent(widthT)},` +
-    `height=${formatTrimPercent(heightT)}),` +
-    `fit=scale-down,width=${EVIDENCE_TILE_WIDTH},format=webp`
-  return `${parsed.origin}/cdn-cgi/image/${options}${parsed.pathname}`
-}
-
 export function computePublicationEtag(
   clock: VersionClock,
   route: string,
@@ -220,7 +131,7 @@ export function computePublicationEtag(
 ): string {
   const canonicalKey = `${route}|ev=${publicEvidenceBaseUrl ?? ''}|${canonicalJson(params)}`
   const digest = sha256Hex(
-    `v1|${clock.pubVer}|${clock.visVer}|${clock.jakartaDate}|${canonicalKey}`
+    `v2|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.jakartaDate}|${canonicalKey}`
   )
   return `W/"${digest.slice(0, 24)}"`
 }
@@ -324,7 +235,10 @@ export function mapHydratedOffer(
         sourceUrl: ev.sourceUrl,
         attribution: ev.attribution,
         bbox,
-        tileUrl: buildEvidenceTileUrl(url, bbox),
+        tileUrl:
+          ev.tileSha256Hex === null
+            ? null
+            : buildEvidenceUrl(publicEvidenceBaseUrl, ev.tileSha256Hex),
       }
     }),
     decidedAt: raw.decided_at ? new Date(raw.decided_at).toISOString() : null,

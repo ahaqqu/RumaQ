@@ -942,6 +942,8 @@ async function readVersionClock(
                 from app.publication_batches where state = 'published'), '0') as pub_ver,
       coalesce((select max(recorded_at)::text || ':' || count(*)::text
                 from app.source_state_events where changed_column = 'public_visibility'), '0') as vis_ver,
+      coalesce((select md5(string_agg(encode(st.tile_sha256, 'hex'), ',' order by st.id))
+                from app.source_tiles st where st.tile_sha256 is not null), '0') as tile_ver,
       (coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta')::date::text as jakarta_date,
       coalesce(
         ${asOfDate}::date,
@@ -953,6 +955,7 @@ async function readVersionClock(
   const r = row as {
     pub_ver: string
     vis_ver: string
+    tile_ver: string
     jakarta_date: string
     effective_as_of: string
     next_transition: Date
@@ -960,6 +963,7 @@ async function readVersionClock(
   return {
     pubVer: r.pub_ver,
     visVer: r.vis_ver,
+    tileVer: r.tile_ver,
     jakartaDate: r.jakarta_date,
     effectiveAsOf: r.effective_as_of,
     nextTransitionAt: new Date(r.next_transition).toISOString(),
@@ -1176,7 +1180,8 @@ async function hydrateOffersByIds(
             'mimeType', ea.mime_type,
             'sourceUrl', ea.source_url,
             'attribution', ea.attribution,
-            'bbox', case when cp.evidence_sha256 = ea.sha256 then to_jsonb(st.evidence_bbox) else null end
+            'bbox', case when cp.evidence_sha256 = ea.sha256 then to_jsonb(st.evidence_bbox) else null end,
+            'tileSha256Hex', case when cp.evidence_sha256 = ea.sha256 then encode(st.tile_sha256, 'hex') else null end
           )
           order by encode(ea.sha256, 'hex') asc
         )

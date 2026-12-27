@@ -13,11 +13,13 @@ import {
 } from '../../../test-support/fixtures/registry'
 import { newId } from '../../domain'
 import {
+  bindSourceTileTileSha,
   capturePage,
   completeCampaignRevision,
   insertSourceTile,
   registerCampaign,
 } from '../../core/campaigns'
+import { registerVerifiedAsset } from '../../core/evidence'
 import {
   acceptOfferVersion,
   insertOffer,
@@ -684,7 +686,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(upcomingProdResolved.get(upcomingProd.productId)?.status).toBe('unknown')
   })
 
-  test('projects product.image and source_tiles.evidence_bbox on public offers, products & null on coverEvidence', async () => {
+  test('projects product.image, evidence_bbox, and stored evidence tileUrl on public offers, products & null on coverEvidence', async () => {
     const db = pgDb()
     const app = makeApp(db, 'https://evidence.example.test')
     const src = await makeSource(db, { publicVisibility: 'public' })
@@ -777,11 +779,30 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       expectedManifestHashHex: manifestHashHex,
     })
 
+    // Bind a stored evidence tile to the source tile; the public read exposes
+    // its content-addressed URL just like the page evidence URL.
+    const tileAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(703),
+      mimeType: 'image/jpeg',
+      kind: 'evidence_tile',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/page-1',
+      attribution: 'Retailer Flyer',
+    })
+    expect(
+      await bindSourceTileTileSha(db.app, {
+        tileId,
+        sha256Hex: tileAsset.sha256Hex,
+      })
+    ).toBe(true)
+
     const offersRes = await app.request(
       `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=2026-12-05`
     )
     expect(offersRes.status).toBe(200)
-    const offersBody = (await offersRes.json()) as {
+    const offersText = await offersRes.clone().text()
+    expect(offersText).not.toContain('/cdn-cgi/image/')
+    const offersBody = JSON.parse(offersText) as {
       items: Array<{
         offerId: string
         product: {
@@ -816,9 +837,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(item?.evidence[0]?.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
     expect(item?.evidence[0]?.url).toBe(`https://evidence.example.test/public/${pageSha}`)
     expect(item?.evidence[0]?.tileUrl).toBe(
-      `https://evidence.example.test/cdn-cgi/image/` +
-        `trim=(mode=area,left=6.5p,top=19p,width=62p,height=62p),` +
-        `fit=scale-down,width=400,format=webp/public/${pageSha}`
+      `https://evidence.example.test/public/${tileAsset.sha256Hex}`
     )
 
     const prodRes = await app.request(
@@ -831,6 +850,212 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(prodBody.product.image?.sha256Hex).toBe(imgResult.sha256Hex)
     expect(prodBody.product.image?.kind).toBe('exact_packshot')
 
+    const campRes = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaignId}?asOf=2026-12-05`
+    )
+    expect(campRes.status).toBe(200)
+    const campBody = (await campRes.json()) as {
+      campaign: { coverEvidence: { bbox: number[] | null; tileUrl: string | null } | null }
+    }
+    expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
+    expect(campBody.campaign.coverEvidence?.tileUrl).toBeNull()
+  })
+
+  test('stored tileUrl stays null when unbound or page-mismatched, and ETag rotates on tile bind, replace, and clear (#1020)', async () => {
+    const db = pgDb()
+    const app = makeApp(db, 'https://evidence.example.test')
+    const src = await makeSource(db, { publicVisibility: 'public' })
+    const actor = syntheticActor('000000000100')
+    const prod = await makeProduct(db, { name: 'Tile Guard Product' })
+    const { campaignId, revisionId } = await registerCampaign(db.app, {
+      storeSourceId: src.storeSourceId,
+      sourceCampaignRef: `tile-guard-${newId().slice(0, 8)}`,
+      revisionManifest: { source: 'test', pages: 1, tiles: 2 },
+      discoveredPages: 1,
+      discoveredTiles: 2,
+      title: 'Promo Tile Guard',
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const { pageId, sha256Hex: pageSha } = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(720),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/tile-guard-page',
+      attribution: 'Retailer Flyer',
+    })
+    const matchedTileId = newId()
+    const mismatchedTileId = newId()
+    await insertSourceTile(db.app, {
+      id: matchedTileId,
+      revisionId,
+      pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+      evidenceBbox: [0.125, 0.25, 0.625, 0.75],
+    })
+    await insertSourceTile(db.app, {
+      id: mismatchedTileId,
+      revisionId,
+      pageId,
+      tileNo: 2,
+      disposition: 'accepted',
+      evidenceBbox: [0.1, 0.1, 0.4, 0.4],
+    })
+    await completeCampaignRevision(db.app, { revisionId, expectedVersion: 1, actor })
+
+    // A public offer evidence asset that is NOT the source tile's page asset.
+    const otherEvidence = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(721),
+      mimeType: 'image/webp',
+      kind: 'offer_version',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/other-evidence',
+      attribution: 'Other Flyer',
+    })
+
+    const publishOffer = async (offerId: string, tileId: string, evidenceSha: string) => {
+      const offerVersionId = newId()
+      await insertOffer(db.app, { id: offerId, sourceTileId: tileId })
+      await insertOfferVersion(db.app, {
+        id: offerVersionId,
+        offerId,
+        offerSeq: 1,
+        campaignRevisionId: revisionId,
+        productId: prod.productId,
+        validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+      })
+      await insertOfferVersionPrice(db.app, { offerVersionId, basis: 'shelf', amount: 22900 })
+      await insertOfferVersionRegion(db.app, { offerVersionId, retailerRegionId: src.regionId })
+      await insertOfferVersionEvidence(db.app, { offerVersionId, sha256: evidenceSha })
+      await submitOfferVersionForReview(db.app, { offerVersionId, expectedVersion: 1 })
+      await db.app.begin(async (tx) =>
+        withTenant(tx, actor, (tx2) =>
+          acceptOfferVersion(tx2, { offerVersionId, decidedBy: actor.userId })
+        )
+      )
+      return { offerId, offerVersionId }
+    }
+
+    const matched = await publishOffer(newId(), matchedTileId, pageSha)
+    const mismatched = await publishOffer(newId(), mismatchedTileId, otherEvidence.sha256Hex)
+    const { batchId, manifestHashHex } = await makeApprovedBatch(db, {
+      items: [
+        { offerId: matched.offerId, offerVersionId: matched.offerVersionId, action: 'publish' },
+        {
+          offerId: mismatched.offerId,
+          offerVersionId: mismatched.offerVersionId,
+          action: 'publish',
+        },
+      ],
+    })
+    await commitPublicationBatch(db.app, { batchId, expectedManifestHashHex: manifestHashHex })
+
+    type OffersBody = {
+      items: Array<{
+        offerId: string
+        evidence: Array<{
+          sha256Hex: string
+          bbox: number[] | null
+          url: string | null
+          tileUrl: string | null
+        }>
+      }>
+    }
+    const getOffers = async () => {
+      const res = await app.request(
+        `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=2026-12-05`
+      )
+      expect(res.status).toBe(200)
+      const etag = res.headers.get('etag')
+      expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+      return { etag: etag as string, body: (await res.json()) as OffersBody }
+    }
+    const evidenceFor = (body: OffersBody, offerId: string, sha256Hex: string) =>
+      body.items.find((o) => o.offerId === offerId)?.evidence.find((e) => e.sha256Hex === sha256Hex)
+
+    // Unbound tiles: the matched offer exposes the bbox but no tileUrl; the
+    // other offer's evidence asset is not the tile page asset, so both are null.
+    const unbound = await getOffers()
+    expect(evidenceFor(unbound.body, matched.offerId, pageSha)).toMatchObject({
+      sha256Hex: pageSha,
+      bbox: [0.125, 0.25, 0.625, 0.75],
+      url: `https://evidence.example.test/public/${pageSha}`,
+      tileUrl: null,
+    })
+    expect(evidenceFor(unbound.body, mismatched.offerId, otherEvidence.sha256Hex)).toMatchObject({
+      bbox: null,
+      tileUrl: null,
+    })
+
+    // Bind both tiles: the matched offer's page evidence entry gets the stored
+    // URL, while the mismatched evidence asset keeps a null bbox and tileUrl.
+    const tileAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(722),
+      mimeType: 'image/jpeg',
+      kind: 'evidence_tile',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/tile-guard-page',
+      attribution: 'Retailer Flyer',
+    })
+    expect(
+      await bindSourceTileTileSha(db.app, {
+        tileId: matchedTileId,
+        sha256Hex: tileAsset.sha256Hex,
+      })
+    ).toBe(true)
+    expect(
+      await bindSourceTileTileSha(db.app, {
+        tileId: mismatchedTileId,
+        sha256Hex: tileAsset.sha256Hex,
+      })
+    ).toBe(true)
+    const bound = await getOffers()
+    expect(bound.etag).not.toBe(unbound.etag)
+    expect(evidenceFor(bound.body, matched.offerId, pageSha)).toMatchObject({
+      bbox: [0.125, 0.25, 0.625, 0.75],
+      tileUrl: `https://evidence.example.test/public/${tileAsset.sha256Hex}`,
+    })
+    expect(evidenceFor(bound.body, mismatched.offerId, otherEvidence.sha256Hex)).toMatchObject({
+      bbox: null,
+      tileUrl: null,
+    })
+
+    // Replace the bound crop: new stored URL and a rotated ETag.
+    const replacementAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(723),
+      mimeType: 'image/jpeg',
+      kind: 'evidence_tile',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/tile-guard-page',
+      attribution: 'Retailer Flyer',
+    })
+    expect(
+      await bindSourceTileTileSha(db.app, {
+        tileId: matchedTileId,
+        sha256Hex: replacementAsset.sha256Hex,
+      })
+    ).toBe(true)
+    const replaced = await getOffers()
+    expect(replaced.etag).not.toBe(bound.etag)
+    expect(evidenceFor(replaced.body, matched.offerId, pageSha)).toMatchObject({
+      tileUrl: `https://evidence.example.test/public/${replacementAsset.sha256Hex}`,
+    })
+
+    // Clearing the bound crop returns the evidence entry to null and rotates the ETag.
+    await db.app`
+      update app.source_tiles set tile_sha256 = null where id = ${matchedTileId}::uuid`
+    const cleared = await getOffers()
+    expect(cleared.etag).not.toBe(replaced.etag)
+    expect(evidenceFor(cleared.body, matched.offerId, pageSha)).toMatchObject({
+      bbox: [0.125, 0.25, 0.625, 0.75],
+      tileUrl: null,
+    })
+    expect(
+      evidenceFor(cleared.body, mismatched.offerId, otherEvidence.sha256Hex)?.tileUrl
+    ).toBeNull()
+
+    // Cover evidence on campaign detail remains tileUrl null.
     const campRes = await app.request(
       `http://rumaq.test/api/v1/campaigns/${campaignId}?asOf=2026-12-05`
     )
