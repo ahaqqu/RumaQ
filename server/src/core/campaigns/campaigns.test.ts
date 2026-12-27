@@ -10,8 +10,10 @@ import {
 import { newId } from '../../domain'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
-import { isPinned } from '../evidence'
+import { isPinned, registerVerifiedAsset } from '../evidence'
+import { insertReviewDecision, openReviewTask } from '../review'
 import {
+  bindSourceTileTileSha,
   CampaignRevisionNotFoundError,
   capturePage,
   completeCampaignRevision,
@@ -30,6 +32,7 @@ import {
   SourceNotFoundError,
   SourceNotRunnableError,
   startRevisionCapture,
+  updateSourceTileReview,
 } from './index'
 
 let fake: FakeS3
@@ -681,5 +684,125 @@ describePg('the campaign manifest and coverage', () => {
       revisionId: newId(),
     }).catch((e) => e)
     expect(notFoundErr).toBeInstanceOf(CampaignRevisionNotFoundError)
+  })
+
+  test('updateSourceTileReview clears tile_sha256 only when the evidence bbox changes or is cleared (#1020)', async () => {
+    const db = pgDb()
+    const actor = syntheticActor('000000000123')
+    const { storeSourceId } = await makeSource(db)
+    const { revisionId } = await registerCampaign(db.app, {
+      storeSourceId,
+      sourceCampaignRef: `fixture-tile-review-${newId()}`,
+      revisionManifest: { source: 'fixture', pages: 1, product: 'fixture-product' },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(51),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/tile-review',
+      attribution: 'fixture',
+    })
+    const tileId = newId()
+    await insertSourceTile(db.app, {
+      id: tileId,
+      revisionId,
+      pageId: page.pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+      evidenceBbox: [0.1, 0.2, 0.8, 0.9],
+    })
+    const tileAsset = await registerVerifiedAsset(db.app, storage, {
+      bytes: syntheticEvidenceBytes(52),
+      mimeType: 'image/webp',
+      kind: 'evidence_tile',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/tile-review-tile',
+      attribution: 'fixture',
+    })
+    const bindTile = async () => {
+      expect(
+        await bindSourceTileTileSha(db.app, {
+          tileId,
+          sha256Hex: tileAsset.sha256Hex,
+        })
+      ).toBe(true)
+    }
+    await bindTile()
+    const { taskId } = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: tileId,
+    })
+    const decisionId = newId()
+    await insertReviewDecision(db.app, {
+      id: decisionId,
+      taskId,
+      decision: 'accept_tile',
+      actorUserId: actor.userId,
+      expectedVersion: 1,
+    })
+    const readTile = async () => {
+      const [row] = await db.readonly`
+        select
+          encode(tile_sha256, 'hex') as tile_sha256_hex,
+          evidence_bbox
+        from app.source_tiles where id = ${tileId}::uuid`
+      const raw = row as {
+        tile_sha256_hex: string | null
+        evidence_bbox: Array<number | string> | null
+      }
+      return {
+        tile_sha256_hex: raw.tile_sha256_hex,
+        evidence_bbox: raw.evidence_bbox === null ? null : raw.evidence_bbox.map(Number),
+      }
+    }
+
+    // Disposition-only update leaves the bbox and tile binding untouched.
+    expect(
+      await updateSourceTileReview(db.app, {
+        tileId,
+        disposition: 'quarantined',
+        reasonCode: 'manual_review',
+        decisionId,
+        decidedBy: actor.userId,
+      })
+    ).toBe(true)
+    expect(await readTile()).toEqual({
+      tile_sha256_hex: tileAsset.sha256Hex,
+      evidence_bbox: [0.1, 0.2, 0.8, 0.9],
+    })
+
+    // Changing the bbox invalidates the bound crop.
+    expect(
+      await updateSourceTileReview(db.app, {
+        tileId,
+        disposition: 'accepted',
+        reasonCode: null,
+        decisionId,
+        decidedBy: actor.userId,
+        evidenceBbox: [0.2, 0.25, 0.7, 0.85],
+      })
+    ).toBe(true)
+    expect(await readTile()).toEqual({
+      tile_sha256_hex: null,
+      evidence_bbox: [0.2, 0.25, 0.7, 0.85],
+    })
+
+    // Clearing the bbox also clears the bound crop.
+    await bindTile()
+    expect(
+      await updateSourceTileReview(db.app, {
+        tileId,
+        disposition: 'accepted',
+        reasonCode: null,
+        decisionId,
+        decidedBy: actor.userId,
+        clearEvidenceBbox: true,
+      })
+    ).toBe(true)
+    expect(await readTile()).toEqual({ tile_sha256_hex: null, evidence_bbox: null })
   })
 })

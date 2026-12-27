@@ -15,7 +15,12 @@ export {
   captureDiscoveryPage,
   completeCampaignRevision,
   listStoreSourceRevisions,
+  storeSourceTileEvidence,
   CampaignRevisionNotFoundError,
+  EvidenceTileHashMismatchError,
+  SourceTileEvidenceBboxMissingError,
+  SourceTileNotFoundError,
+  SourceTilePageEvidenceUnavailableError,
   CoverageIncompleteError,
   DiscoveredTilesImmutableError,
   IllegalRevisionStateError,
@@ -32,10 +37,12 @@ export type {
 } from './service'
 export {
   acquireCampaignRevisionLock,
+  bindSourceTileTileSha,
   countCampaignPages,
   findCampaignPage,
   findOrCreateCampaign,
   findSourceTileById,
+  findSourceTileByPageAndTileNo,
   getCampaignRevision,
   getCampaignRevisionDetail,
   insertCampaign,
@@ -61,5 +68,6 @@ export type {
   CampaignsTx,
   CampaignValidDuring,
   SourceRevisionSummary,
+  SourceTileBindingDetail,
   SourceTileDetail,
 } from './repository'

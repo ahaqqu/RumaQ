@@ -172,6 +172,8 @@ describePg('Phase 5 internal API routes (P5-3)', () => {
       ['POST', `/internal/v1/campaigns/revisions/${id}/tiles-declared`],
       ['POST', '/internal/v1/products/category-suggestions'],
       ['PUT', '/internal/v1/products/image-candidates'],
+      ['PUT', `/internal/v1/campaigns/revisions/${id}/pages/1/tiles/1`],
+      ['GET', '/internal/v1/evidence-tiles/backfill-targets'],
       ['POST', `/internal/v1/runs/${id}/quarantine`],
       ['GET', `/internal/v1/publication-batches/${id}`],
       ['POST', `/internal/v1/publication-batches/${id}/commit`],

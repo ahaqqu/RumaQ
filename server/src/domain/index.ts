@@ -15,6 +15,7 @@ export {
   MIN_PRODUCT_IMAGE_BYTES,
   MIN_PRODUCT_IMAGE_DIM,
   inspectImageBytes,
+  validateEvidenceTileDimensions,
   validateManualProductImage,
   validateProductImageDimensions,
 } from './image'

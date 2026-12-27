@@ -1,5 +1,10 @@
 // Pure binary image header inspection (magic bytes + dimensions) with zero
 // external imports (architecture rule R2). Never trusts HTTP Content-Type.
+import {
+  EVIDENCE_TILE_MAX_LONGEST_EDGE_PX,
+  EVIDENCE_TILE_MAX_WIDTH_PX,
+  EVIDENCE_TILE_MIN_DIMENSION_PX,
+} from '../contract'
 
 export const MIN_PRODUCT_IMAGE_BYTES = 2 * 1024
 export const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
@@ -186,6 +191,19 @@ function inspectWebp(bytes: Uint8Array): InspectedImageInfo | null {
  */
 export function inspectImageBytes(bytes: Uint8Array): InspectedImageInfo | null {
   return inspectPng(bytes) ?? inspectJpeg(bytes) ?? inspectWebp(bytes)
+}
+
+/**
+ * Validates a durable evidence tile's dimensions: at least 16px on each edge,
+ * at most 400px wide, and a longest edge of at most 768px (#1020 card profile).
+ */
+export function validateEvidenceTileDimensions(width: number, height: number): boolean {
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return false
+  if (width < EVIDENCE_TILE_MIN_DIMENSION_PX || height < EVIDENCE_TILE_MIN_DIMENSION_PX) {
+    return false
+  }
+  if (width > EVIDENCE_TILE_MAX_WIDTH_PX) return false
+  return Math.max(width, height) <= EVIDENCE_TILE_MAX_LONGEST_EDGE_PX
 }
 
 /** Validates image dimensions (`200..4096`) and aspect ratio (`0.33..3.0`). */

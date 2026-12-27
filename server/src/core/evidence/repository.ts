@@ -1,11 +1,13 @@
-import type { Sql } from 'postgres'
+import type { Sql, TransactionSql } from 'postgres'
 import type { RetentionCandidate, RetentionOptions } from '../../platform/storage/port'
 
 // The evidence tables' only SQL home (architecture rule R3). Evidence
 // carries no tenant key, so no withTenant anywhere. `EvidenceSql` is a
 // re-exported `Sql` type so the service and entrypoints need no `postgres`
-// import (only SQL homes may name it).
+// import (only SQL homes may name it); `EvidenceSqlOrTx` lets asset
+// registration and lookup join a caller's transaction (e.g. the tile bind).
 export type EvidenceSql = Sql
+export type EvidenceSqlOrTx = Sql | TransactionSql
 
 export interface EvidenceAsset {
   sha256Hex: string
@@ -24,7 +26,7 @@ export interface EvidenceAsset {
 // read-back matched), so the same-content register is idempotent — null
 // means the row already exists and the caller reads it back.
 export async function insertAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   asset: EvidenceAsset
 ): Promise<EvidenceAsset | null> {
   const rows = await sql`
@@ -47,7 +49,7 @@ export async function insertAsset(
 }
 
 export async function findAsset(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   sha256Hex: string
 ): Promise<EvidenceAsset | null> {
   const rows = await sql`
@@ -58,7 +60,7 @@ export async function findAsset(
 }
 
 export async function insertPin(
-  sql: EvidenceSql,
+  sql: EvidenceSqlOrTx,
   { sha256Hex, ownerType, ownerId }: { sha256Hex: string; ownerType: string; ownerId: string }
 ): Promise<void> {
   await sql`
@@ -169,7 +171,12 @@ export async function verifyEvidenceAssetIntegrity(
          or (p.owner_type = 'raw_extraction' and not exists (
            select 1 from app.raw_extractions re where re.id = p.owner_id
          ))
-         or p.owner_type not in ('campaign_page', 'offer_version', 'product', 'raw_extraction'))
+         or (p.owner_type = 'source_tile' and not exists (
+           select 1 from app.source_tiles st where st.id = p.owner_id
+         ))
+         or p.owner_type not in (
+           'campaign_page', 'offer_version', 'product', 'raw_extraction', 'source_tile'
+         ))
         + (select count(*)
            from app.campaign_pages cp
            where not exists (
@@ -196,6 +203,12 @@ export async function verifyEvidenceAssetIntegrity(
            where not exists (
              select 1 from app.evidence_assets a where a.sha256 = pic.sha256
            ))
+        + (select count(*)
+           from app.source_tiles st
+           where st.tile_sha256 is not null
+             and not exists (
+               select 1 from app.evidence_assets a where a.sha256 = st.tile_sha256
+             ))
       )::int as broken_ref_count`
 
     return {

@@ -4148,3 +4148,104 @@ export async function purgePublicSearchTerms(sql: PublicationSql): Promise<numbe
     where day < current_date - ${PUBLIC_SEARCH_TERM_RETENTION_DAYS}::int`
   return result.count
 }
+
+// ---------------------------------------------------------------------------
+// Durable evidence tile backfill targets (#1020)
+// Every source tile whose published offer card can display a stored tile,
+// mirroring the public read path (hydrateOffersByIds + currentOfferWhereSql)
+// except the valid_during effective-as-of date filter — expired-but-published
+// offers stay in the target set. SQL lives here only (R15: published_current).
+// ---------------------------------------------------------------------------
+
+export interface EvidenceTileBackfillTarget {
+  sourceTileId: string
+  revisionId: string
+  pageNo: number
+  tileNo: number
+  evidenceBbox: [number, number, number, number]
+}
+
+export interface EvidenceTileBackfillTargets {
+  totalRemaining: number
+  targets: EvidenceTileBackfillTarget[]
+}
+
+function evidenceTileBackfillFromSql(tx: PublicationTx) {
+  return tx`
+    from app.published_current pc
+    join app.offer_versions ov on ov.id = pc.offer_version_id
+    join app.offers off on off.id = ov.offer_id
+    join app.source_tiles st on st.id = off.source_tile_id
+    join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+    join app.campaigns c on c.id = cr.campaign_id
+    join app.store_sources ss on ss.id = c.store_source_id
+    join app.campaign_pages cp
+      on cp.campaign_revision_id = st.campaign_revision_id and cp.id = st.page_id
+    join app.products prod on prod.id = ov.product_id
+    left join app.evidence_assets prod_img
+      on prod_img.sha256 = prod.image_sha256 and prod_img.visibility = 'public'`
+}
+
+function evidenceTileBackfillEligibleWhereSql(tx: PublicationTx, revisionId: string | null) {
+  return tx`
+    pc.withdrawn_at is null
+    and ov.state = 'accepted'
+    and cr.coverage_state = 'complete'
+    and ss.public_visibility = 'public'
+    and exists (
+      select 1
+      from app.offer_version_evidence e
+      join app.evidence_assets ea on ea.sha256 = e.sha256 and ea.visibility = 'public'
+      where e.offer_version_id = ov.id
+        and e.sha256 = cp.evidence_sha256
+    )
+    and st.evidence_bbox is not null
+    and st.tile_sha256 is null
+    and not (prod.image_kind = 'exact_packshot' and prod_img.sha256 is not null)
+    ${revisionId === null ? tx`` : tx`and st.campaign_revision_id = ${revisionId}::uuid`}`
+}
+
+export async function selectEvidenceTileBackfillTargets(
+  sql: PublicationSql,
+  input: { revisionId: string | null; limit: number; after: string | null }
+): Promise<EvidenceTileBackfillTargets> {
+  return sql.begin('read only', async (tx) => {
+    const [countRow] = await tx`
+      select count(distinct st.id)::int as total
+      ${evidenceTileBackfillFromSql(tx)}
+      where ${evidenceTileBackfillEligibleWhereSql(tx, input.revisionId)}`
+    const rows = await tx`
+      select distinct on (st.id)
+        st.id as source_tile_id,
+        st.campaign_revision_id as revision_id,
+        cp.page_no as page_no,
+        st.tile_no as tile_no,
+        st.evidence_bbox as evidence_bbox
+      ${evidenceTileBackfillFromSql(tx)}
+      where ${evidenceTileBackfillEligibleWhereSql(tx, input.revisionId)}
+        ${input.after === null ? tx`` : tx`and st.id > ${input.after}::uuid`}
+      order by st.id asc
+      limit ${input.limit}::int`
+    const targets: EvidenceTileBackfillTarget[] = rows.map((raw) => {
+      const r = raw as {
+        source_tile_id: string
+        revision_id: string
+        page_no: number
+        tile_no: number
+        evidence_bbox: Array<number | string>
+      }
+      const bbox = r.evidence_bbox.map(Number)
+      return {
+        sourceTileId: r.source_tile_id,
+        revisionId: r.revision_id,
+        pageNo: Number(r.page_no),
+        tileNo: Number(r.tile_no),
+        evidenceBbox: [bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!] as [number, number, number, number],
+      }
+    })
+    return {
+      totalRemaining: Number((countRow as { total: number } | undefined)?.total ?? 0),
+      targets,
+    }
+  })
+}

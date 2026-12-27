@@ -7,6 +7,7 @@ export {
   commitPublicationBatch,
   commitPublicationBatchTx,
   getInternalPublicationBatchPreflight,
+  listEvidenceTileBackfillTargets,
   BatchNotFoundError,
   BatchNotApprovedError,
   ManifestMismatchError,
@@ -77,6 +78,8 @@ export type {
   CurrentOfferRead,
   CurrentOfferSet,
   ListCurrentOffersInput,
+  EvidenceTileBackfillTarget,
+  EvidenceTileBackfillTargets,
 } from './repository'
 export {
   isStrictIsoDate,

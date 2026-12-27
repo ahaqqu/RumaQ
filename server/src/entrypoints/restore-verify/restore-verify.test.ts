@@ -218,6 +218,85 @@ describePg('restore-verify entrypoint', () => {
     }
   })
 
+  test('integrity report accepts valid source_tile pins and counts dangling source_tile pins and broken tile_sha256 refs', async () => {
+    const scratch = await createTestDatabase()
+    try {
+      const digest = createHash('sha256').update('restore-verify-tile-page').digest()
+      const pageSha = digest.toString('hex')
+      const campId = '01930000-0000-7000-8000-000000004001'
+      const revId = '01930000-0000-7000-8000-000000004002'
+      const pageId = '01930000-0000-7000-8000-000000004003'
+      const tileId = '01930000-0000-7000-8000-000000004004'
+      const ghostTileId = '01930000-0000-7000-8000-000000004005'
+
+      await scratch.migrator`
+        insert into app.evidence_assets
+          (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+        values
+          (${digest}::bytea, 256::bigint, 'image/webp', 'campaign_page', 'public', 'https://example.test/page.webp', 'fixture', now(), now())`
+      await scratch.migrator`
+        insert into app.campaigns (id, store_source_id, source_campaign_ref)
+        values (${campId}::uuid, '01930000-0000-7000-8000-000000000201'::uuid, 'restore-verify-tile-camp')`
+      await scratch.migrator`
+        insert into app.campaign_revisions (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages)
+        values (${revId}::uuid, ${campId}::uuid, 1, '{}'::jsonb, 'capturing'::app.campaign_revision_state, 1)`
+      await scratch.migrator`
+        insert into app.campaign_pages (id, campaign_revision_id, page_no, evidence_sha256)
+        values (${pageId}::uuid, ${revId}::uuid, 1, ${digest}::bytea)`
+      await scratch.migrator`
+        insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, disposition, evidence_bbox)
+        values (${tileId}::uuid, ${revId}::uuid, ${pageId}::uuid, 1, 'accepted'::app.disposition, array[0.1,0.2,0.8,0.9]::real[])`
+
+      // A valid source_tile pin (owner tile exists) is not a broken reference.
+      await scratch.migrator`
+        insert into app.evidence_pins (sha256, owner_type, owner_id)
+        values (${digest}::bytea, 'source_tile', ${tileId}::uuid)`
+      expect(await verifyEvidenceAssetIntegrity(scratch.readonly)).toEqual({
+        assetCount: 1,
+        invalidAssetCount: 0,
+        brokenRefCount: 0,
+      })
+
+      // A source_tile pin whose owner does not exist is a broken reference.
+      await scratch.migrator`
+        insert into app.evidence_pins (sha256, owner_type, owner_id)
+        values (${digest}::bytea, 'source_tile', ${ghostTileId}::uuid)`
+      expect(await verifyEvidenceAssetIntegrity(scratch.readonly)).toEqual({
+        assetCount: 1,
+        invalidAssetCount: 0,
+        brokenRefCount: 1,
+      })
+
+      // Drop the FK on tile_sha256 and disable the pin trigger so a corrupted
+      // restore can carry a source_tiles.tile_sha256 naming no asset row.
+      const constraints = await scratch.migrator`
+        select conname
+        from pg_constraint
+        where conrelid = 'app.source_tiles'::regclass
+          and contype = 'f'
+          and pg_get_constraintdef(oid) like '%tile_sha256%'`
+      for (const row of constraints) {
+        await scratch.migrator.unsafe(
+          `alter table app.source_tiles drop constraint "${String(row.conname).replaceAll('"', '""')}"`
+        )
+      }
+      await scratch.migrator`
+        alter table app.source_tiles disable trigger source_tiles_pin_tile_evidence`
+      const missingSha = createHash('sha256').update('missing-tile-asset').digest()
+      await scratch.migrator`
+        update app.source_tiles set tile_sha256 = ${missingSha}::bytea
+        where id = ${tileId}::uuid`
+      expect(pageSha).not.toBe(missingSha.toString('hex'))
+      expect(await verifyEvidenceAssetIntegrity(scratch.readonly)).toEqual({
+        assetCount: 1,
+        invalidAssetCount: 0,
+        brokenRefCount: 2,
+      })
+    } finally {
+      await scratch.drop()
+    }
+  })
+
   test('fails when a migration is pending or a migration checksum is tampered', async () => {
     const db = pgDb()
     const pendingDir = copyMigrations()

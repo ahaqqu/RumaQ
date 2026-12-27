@@ -1159,4 +1159,123 @@ describePg('the schema-shape catalog lint', () => {
     )
     expect((mutateModalityErr as { code?: string }).code).toBe('42501')
   })
+
+  test('Evidence tiles migration (#1020): tile_sha256 FK/check, source_tile pin trigger, and complete-freeze tile binding allowance', async () => {
+    const d = db()
+    const now = new Date()
+    const pageShaHex = 'a1'.repeat(32)
+    const tileSha1Hex = 'b2'.repeat(32)
+    const tileSha2Hex = 'c3'.repeat(32)
+    const campId = '01930000-0000-7000-8000-000000003001'
+    const revId = '01930000-0000-7000-8000-000000003002'
+    const pageId = '01930000-0000-7000-8000-000000003003'
+    const tileId = '01930000-0000-7000-8000-000000003004'
+    const completeCampId = '01930000-0000-7000-8000-000000003005'
+    const completeRevId = '01930000-0000-7000-8000-000000003006'
+    const completePageId = '01930000-0000-7000-8000-000000003007'
+    const completeTileId = '01930000-0000-7000-8000-000000003008'
+
+    await d.app`
+      insert into app.evidence_assets
+        (sha256, size_bytes, mime_type, kind, visibility, source_url, attribution, first_seen_at, verified_at)
+      values
+        (${Buffer.from(pageShaHex, 'hex')}::bytea, 1024::bigint, 'image/webp', 'brochure_page', 'public', 'https://example.test/page.webp', 'fixture', ${now}::timestamptz, ${now}::timestamptz),
+        (${Buffer.from(tileSha1Hex, 'hex')}::bytea, 512::bigint, 'image/webp', 'evidence_tile', 'public', 'https://example.test/page.webp', 'fixture', ${now}::timestamptz, ${now}::timestamptz),
+        (${Buffer.from(tileSha2Hex, 'hex')}::bytea, 513::bigint, 'image/webp', 'evidence_tile', 'public', 'https://example.test/page.webp', 'fixture', ${now}::timestamptz, ${now}::timestamptz)`
+
+    await d.app`
+      insert into app.campaigns (id, store_source_id, source_campaign_ref)
+      values (${campId}::uuid, '01930000-0000-7000-8000-000000000201'::uuid, 'p5-evidence-tiles-camp')`
+    await d.app`
+      insert into app.campaign_revisions (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages)
+      values (${revId}::uuid, ${campId}::uuid, 1, '{}'::jsonb, 'capturing', 1)`
+    await d.app`
+      insert into app.campaign_pages (id, campaign_revision_id, page_no, evidence_sha256)
+      values (${pageId}::uuid, ${revId}::uuid, 1, ${Buffer.from(pageShaHex, 'hex')}::bytea)`
+
+    // Inserting a bound tile pins its asset as owner_type='source_tile'.
+    await d.app`
+      insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, disposition, evidence_bbox, tile_sha256)
+      values (${tileId}::uuid, ${revId}::uuid, ${pageId}::uuid, 1, 'accepted', array[0.1, 0.2, 0.8, 0.9]::real[], ${Buffer.from(tileSha1Hex, 'hex')}::bytea)`
+    const firstPins = await d.app`
+      select encode(sha256, 'hex') as sha, owner_type, owner_id::text as owner_id
+      from app.evidence_pins
+      where owner_type = 'source_tile' and owner_id = ${tileId}::uuid`
+    expect(
+      firstPins.map((row) => ({
+        sha: (row as { sha: string }).sha,
+        owner_type: (row as { owner_type: string }).owner_type,
+        owner_id: (row as { owner_id: string }).owner_id,
+      }))
+    ).toEqual([{ sha: tileSha1Hex, owner_type: 'source_tile', owner_id: tileId }])
+
+    // 31-byte sha fails the length CHECK (23514); an unknown asset fails the FK (23503).
+    const badLenErr = await d.app`
+      update app.source_tiles set tile_sha256 = ${Buffer.alloc(31, 0xaa)}::bytea
+      where id = ${tileId}::uuid`.catch((e) => e)
+    expect((badLenErr as { code?: string }).code).toBe('23514')
+    const badFkErr = await d.app`
+      update app.source_tiles set tile_sha256 = ${Buffer.from('d4'.repeat(32), 'hex')}::bytea
+      where id = ${tileId}::uuid`.catch((e) => e)
+    expect((badFkErr as { code?: string }).code).toBe('23503')
+
+    // Replacing the binding inserts a second logical pin and keeps the historical one;
+    // clearing the binding leaves both pins in place.
+    await d.app`
+      update app.source_tiles set tile_sha256 = ${Buffer.from(tileSha2Hex, 'hex')}::bytea
+      where id = ${tileId}::uuid`
+    await d.app`
+      update app.source_tiles set tile_sha256 = null where id = ${tileId}::uuid`
+    const pinsAfter = await d.app`
+      select encode(sha256, 'hex') as sha from app.evidence_pins
+      where owner_type = 'source_tile' and owner_id = ${tileId}::uuid
+      order by sha asc`
+    expect(pinsAfter.map((row) => (row as { sha: string }).sha)).toEqual([tileSha1Hex, tileSha2Hex])
+
+    // Complete-revision freeze: reviewed fields stay frozen, while the derived
+    // tile_sha256 binding remains updatable for backfill on published revisions.
+    await d.app`
+      insert into app.campaigns (id, store_source_id, source_campaign_ref)
+      values (${completeCampId}::uuid, '01930000-0000-7000-8000-000000000201'::uuid, 'p5-evidence-tiles-complete-camp')`
+    await d.app`
+      insert into app.campaign_revisions
+        (id, campaign_id, revision_no, manifest, coverage_state, discovered_pages, discovered_tiles)
+      values (${completeRevId}::uuid, ${completeCampId}::uuid, 1, '{}'::jsonb, 'capturing', 1, 1)`
+    await d.app`
+      insert into app.campaign_pages (id, campaign_revision_id, page_no, evidence_sha256)
+      values (${completePageId}::uuid, ${completeRevId}::uuid, 1, ${Buffer.from(pageShaHex, 'hex')}::bytea)`
+    await d.app`
+      insert into app.source_tiles (id, campaign_revision_id, page_id, tile_no, disposition, evidence_bbox)
+      values (${completeTileId}::uuid, ${completeRevId}::uuid, ${completePageId}::uuid, 1, 'accepted', array[0.1, 0.2, 0.8, 0.9]::real[])`
+    await d.app`
+      update app.campaign_revisions set coverage_state = 'complete'
+      where id = ${completeRevId}::uuid`
+
+    const frozenDispositionErr = await d.app`
+      update app.source_tiles set disposition = 'quarantined'
+      where id = ${completeTileId}::uuid`.catch((e) => e)
+    expect((frozenDispositionErr as { code?: string }).code).toBe('42501')
+    const mixedUpdateErr = await d.app`
+      update app.source_tiles
+      set tile_sha256 = ${Buffer.from(tileSha1Hex, 'hex')}::bytea, disposition = 'quarantined'
+      where id = ${completeTileId}::uuid`.catch((e) => e)
+    expect((mixedUpdateErr as { code?: string }).code).toBe('42501')
+
+    await d.app`
+      update app.source_tiles set tile_sha256 = ${Buffer.from(tileSha1Hex, 'hex')}::bytea
+      where id = ${completeTileId}::uuid`
+    const bound = await d.readonly`
+      select encode(tile_sha256, 'hex') as sha, disposition::text as disposition
+      from app.source_tiles where id = ${completeTileId}::uuid`
+    expect(
+      bound.map((row) => ({
+        sha: (row as { sha: string }).sha,
+        disposition: (row as { disposition: string }).disposition,
+      }))
+    ).toEqual([{ sha: tileSha1Hex, disposition: 'accepted' }])
+    const completePins = await d.readonly`
+      select encode(sha256, 'hex') as sha from app.evidence_pins
+      where owner_type = 'source_tile' and owner_id = ${completeTileId}::uuid`
+    expect(completePins.map((row) => (row as { sha: string }).sha)).toEqual([tileSha1Hex])
+  })
 })

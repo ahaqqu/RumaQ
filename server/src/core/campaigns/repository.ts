@@ -431,29 +431,20 @@ export interface SourceTileDetail {
   decidedBy: string | null
 }
 
-export async function findSourceTileById(
-  sql: CampaignsSqlOrTx,
-  tileId: string
-): Promise<SourceTileDetail | null> {
-  const rows = await sql`
-    select id, campaign_revision_id, page_id, tile_no, disposition::text as disposition,
-           reason_code, evidence_bbox, decision_id, decided_by
-    from app.source_tiles
-    where id = ${tileId}::uuid`
-  const r = rows[0] as
-    | {
-        id: string
-        campaign_revision_id: string
-        page_id: string
-        tile_no: number
-        disposition: string | null
-        reason_code: string | null
-        evidence_bbox: number[] | null
-        decision_id: string | null
-        decided_by: string | null
-      }
-    | undefined
-  if (!r) return null
+interface SourceTileRow {
+  id: string
+  campaign_revision_id: string
+  page_id: string
+  tile_no: number
+  disposition: string | null
+  reason_code: string | null
+  evidence_bbox: number[] | null
+  decision_id: string | null
+  decided_by: string | null
+  tile_sha256_hex: string | null
+}
+
+function mapSourceTileDetail(r: SourceTileRow): SourceTileDetail {
   return {
     id: r.id,
     campaignRevisionId: r.campaign_revision_id,
@@ -465,6 +456,60 @@ export async function findSourceTileById(
     decisionId: r.decision_id,
     decidedBy: r.decided_by,
   }
+}
+
+export async function findSourceTileById(
+  sql: CampaignsSqlOrTx,
+  tileId: string
+): Promise<SourceTileDetail | null> {
+  const rows = await sql`
+    select id, campaign_revision_id, page_id, tile_no, disposition::text as disposition,
+           reason_code, evidence_bbox, decision_id, decided_by,
+           encode(tile_sha256, 'hex') as tile_sha256_hex
+    from app.source_tiles
+    where id = ${tileId}::uuid`
+  const r = rows[0] as SourceTileRow | undefined
+  return r ? mapSourceTileDetail(r) : null
+}
+
+export interface SourceTileBindingDetail extends SourceTileDetail {
+  tileSha256Hex: string | null
+}
+
+// The tile upload route's lineage lookup: a page + tileNo resolves the
+// source tile and its current evidence binding (null while unbound). With
+// `forUpdate` the row is locked inside the caller's transaction so a
+// concurrent admin bbox edit/clear serializes with the tile bind.
+export async function findSourceTileByPageAndTileNo(
+  sql: CampaignsSqlOrTx,
+  { pageId, tileNo, forUpdate = false }: { pageId: string; tileNo: number; forUpdate?: boolean }
+): Promise<SourceTileBindingDetail | null> {
+  const rows = await sql`
+    select id, campaign_revision_id, page_id, tile_no, disposition::text as disposition,
+           reason_code, evidence_bbox, decision_id, decided_by,
+           encode(tile_sha256, 'hex') as tile_sha256_hex
+    from app.source_tiles
+    where page_id = ${pageId}::uuid
+      and tile_no = ${tileNo}::int
+    ${forUpdate ? sql`for update` : sql``}`
+  const r = rows[0] as SourceTileRow | undefined
+  if (!r) return null
+  return { ...mapSourceTileDetail(r), tileSha256Hex: r.tile_sha256_hex }
+}
+
+// Binds a verified evidence tile to its source tile. The pin trigger
+// (source_tiles_pin_tile_evidence) claims the asset for retention in the
+// same statement; the historical pin of a replaced crop stays.
+export async function bindSourceTileTileSha(
+  sql: CampaignsSqlOrTx,
+  { tileId, sha256Hex }: { tileId: string; sha256Hex: string }
+): Promise<boolean> {
+  const rows = await sql`
+    update app.source_tiles
+    set tile_sha256 = ${Buffer.from(sha256Hex, 'hex')}::bytea
+    where id = ${tileId}::uuid
+    returning id`
+  return rows.length === 1
 }
 
 export async function updateSourceTileReview(
@@ -487,7 +532,8 @@ export async function updateSourceTileReview(
         reason_code = ${row.reasonCode},
         decision_id = ${row.decisionId}::uuid,
         decided_by = ${row.decidedBy}::uuid,
-        evidence_bbox = case when ${updateBbox} then ${nextBbox}::real[] else evidence_bbox end
+        evidence_bbox = case when ${updateBbox} then ${nextBbox}::real[] else evidence_bbox end,
+        tile_sha256 = case when ${updateBbox} then null else tile_sha256 end
     where id = ${row.tileId}::uuid
     returning id`
   return rows.length === 1

@@ -18,7 +18,15 @@ import {
   declareDiscoveredTilesRequestSchema,
   declareDiscoveredTilesResponseSchema,
   discoverySentinelCodeSchema,
+  EVIDENCE_TILE_BACKFILL_LIMIT_DEFAULT,
+  EVIDENCE_TILE_BACKFILL_LIMIT_MAX,
+  EVIDENCE_TILE_BACKFILL_LIMIT_MIN,
+  EVIDENCE_TILE_MAX_LONGEST_EDGE_PX,
+  EVIDENCE_TILE_MAX_WIDTH_PX,
+  EVIDENCE_TILE_MIN_DIMENSION_PX,
   errorBodySchema,
+  evidenceTileBackfillTargetsResponseSchema,
+  evidenceTileBboxSchema,
   ingestPageExtractionRequestSchema,
   ingestPageExtractionResponseSchema,
   ingestRunRequestSchema,
@@ -28,8 +36,11 @@ import {
   internalSourceResponseSchema,
   internalSourceRevisionsResponseSchema,
   MAX_EVIDENCE_PAGE_BYTES,
+  MAX_EVIDENCE_TILE_BYTES,
   MAX_PRODUCT_IMAGE_CANDIDATE_BYTES,
   MIN_PRODUCT_IMAGE_CANDIDATE_BYTES,
+  putEvidenceTileHeadersSchema,
+  putEvidenceTileResponseSchema,
   quarantineRunRequestSchema,
   quarantineRunResponseSchema,
   recordCanonicalizationsRequestSchema,
@@ -100,6 +111,9 @@ const FIXTURE_SCHEMAS = {
   'canonicalizations-response.json': recordCanonicalizationsResponseSchema,
   'upload-image-candidate-headers.json': uploadImageCandidateHeadersSchema,
   'upload-image-candidate-response.json': uploadImageCandidateResponseSchema,
+  'put-evidence-tile-headers.json': putEvidenceTileHeadersSchema,
+  'put-evidence-tile-response.json': putEvidenceTileResponseSchema,
+  'evidence-tile-backfill-targets-response.json': evidenceTileBackfillTargetsResponseSchema,
   'quarantine-run-request.json': quarantineRunRequestSchema,
   'quarantine-run-response.json': quarantineRunResponseSchema,
   'publication-batch-response.json': internalPublicationBatchResponseSchema,
@@ -507,5 +521,90 @@ describe('the frozen internal wire fixtures', () => {
         revisions: [{ ...sourceRevs.revisions[0], pageSha256Hexes: ['not-a-sha'] }],
       }).success
     ).toBe(false)
+  })
+
+  it('validates durable evidence tile contract constants, headers, response, and backfill targets', () => {
+    expect(MAX_EVIDENCE_TILE_BYTES).toBe(64 * 1024)
+    expect(EVIDENCE_TILE_MIN_DIMENSION_PX).toBe(16)
+    expect(EVIDENCE_TILE_MAX_WIDTH_PX).toBe(400)
+    expect(EVIDENCE_TILE_MAX_LONGEST_EDGE_PX).toBe(768)
+    expect(EVIDENCE_TILE_BACKFILL_LIMIT_MIN).toBe(1)
+    expect(EVIDENCE_TILE_BACKFILL_LIMIT_MAX).toBe(2000)
+    expect(EVIDENCE_TILE_BACKFILL_LIMIT_DEFAULT).toBe(500)
+
+    const headers = readFixture('put-evidence-tile-headers.json') as Record<string, unknown>
+    expect(v.safeParse(putEvidenceTileHeadersSchema, { ...headers, extra: 'x' }).success).toBe(
+      false
+    )
+    expect(v.safeParse(putEvidenceTileHeadersSchema, { 'x-evidence-sha256': 'nope' }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(putEvidenceTileHeadersSchema, {
+        'x-evidence-sha256': headers['x-evidence-sha256'],
+      }).success
+    ).toBe(true)
+
+    const tileRes = readFixture('put-evidence-tile-response.json') as Record<string, unknown>
+    expect(v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, extra: true }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, outcome: 'created' }).success
+    ).toBe(false)
+    expect(v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, width: 15 }).success).toBe(
+      false
+    )
+    expect(v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, width: 401 }).success).toBe(
+      false
+    )
+    expect(v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, height: 769 }).success).toBe(
+      false
+    )
+    expect(v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, sizeBytes: 0 }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(putEvidenceTileResponseSchema, { ...tileRes, sha256Hex: 'bad' }).success
+    ).toBe(false)
+    expect(v.safeParse(putEvidenceTileResponseSchema, tileRes).success).toBe(true)
+
+    const targets = readFixture('evidence-tile-backfill-targets-response.json') as {
+      totalRemaining: number
+      targets: Array<Record<string, unknown>>
+    }
+    expect(v.safeParse(evidenceTileBboxSchema, [0.1, 0.2, 0.8, 0.9]).success).toBe(true)
+    expect(v.safeParse(evidenceTileBboxSchema, [0.1, 0.2, 0.8]).success).toBe(false)
+    expect(
+      v.safeParse(evidenceTileBackfillTargetsResponseSchema, {
+        ...targets,
+        extra: true,
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(evidenceTileBackfillTargetsResponseSchema, {
+        ...targets,
+        totalRemaining: -1,
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(evidenceTileBackfillTargetsResponseSchema, {
+        ...targets,
+        targets: [{ ...targets.targets[0], evidenceBbox: [0.5, 0.1, 0.4, 0.9] }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(evidenceTileBackfillTargetsResponseSchema, {
+        ...targets,
+        targets: [{ ...targets.targets[0], evidenceBbox: [0.1, 0.2, 0.8, 1.1] }],
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(evidenceTileBackfillTargetsResponseSchema, {
+        ...targets,
+        targets: [{ ...targets.targets[0], extra: 1 }],
+      }).success
+    ).toBe(false)
+    expect(v.safeParse(evidenceTileBackfillTargetsResponseSchema, targets).success).toBe(true)
   })
 })

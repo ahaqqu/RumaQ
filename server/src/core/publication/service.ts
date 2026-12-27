@@ -19,10 +19,12 @@ import {
   lockPublicationBatch,
   lockPublicationTargets,
   markPublicationBatchPublished,
+  selectEvidenceTileBackfillTargets,
   setPublicationBatchState,
   supersedeAcceptedVersion,
   upsertPublishedPointer,
   withdrawPublishedPointer,
+  type EvidenceTileBackfillTargets,
   type PublicationAction,
   type PublicationSql,
   type PublicationTx,
@@ -349,6 +351,16 @@ export async function getInternalPublicationBatchPreflight(
       withdraw,
     },
   }
+}
+
+// Durable evidence tile backfill targets (#1020): the page of tiles eligible
+// for a stored crop, ordered by source tile id with an id cursor. totalRemaining
+// counts every eligible tile matching revisionId, ignoring cursor and limit.
+export async function listEvidenceTileBackfillTargets(
+  sql: PublicationSql,
+  input: { revisionId: string | null; limit: number; after: string | null }
+): Promise<EvidenceTileBackfillTargets> {
+  return selectEvidenceTileBackfillTargets(sql, input)
 }
 
 export async function commitApprovedPublicationBatchIdempotent(
