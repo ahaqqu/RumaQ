@@ -341,7 +341,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   return (
     <div className={cn(stickyVisible && 'pb-14')}>
       {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1).
-          Bare mark + gold wordmark, same lockup as the Home header. */}
+          Bare mark + cream wordmark, same lockup as the Home header. */}
       <header className="pb-2">
         <Link
           to="/"
@@ -349,7 +349,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         >
           <BrandLogo size={40} />
           <span className="min-w-0">
-            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-[-0.5px] text-gold">
+            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
               {t('common.appName')}
             </span>
           </span>

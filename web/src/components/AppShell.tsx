@@ -139,10 +139,10 @@ export function AppShell({ children }: AppShellProps) {
         ) : isHomeTab ? (
           // A1 lockup (#1161): bare transparent BrandLogo on the espresso
           // canvas (no tile or ring, so the mark blends with the page) next
-          // to a gold Fraunces wordmark, with no trailing icon — owner review
-          // 2026-12-27, replacing the mockup's porcelain tile, cream wordmark
-          // and sparkle. No divider under the top bar (owner review). Brand
-          // lockup only (#997): Profil and Favorit stay in the bottom bar.
+          // to a cream Fraunces wordmark, with no trailing icon — owner review
+          // 2026-12-27, replacing the mockup's porcelain tile and sparkle.
+          // No divider under the top bar (owner review). Brand lockup only
+          // (#997): Profil and Favorit stay in the bottom bar.
           <header className="a1-topbar px-4 pb-1.5 pt-3.5">
             <Link
               to="/"
@@ -150,7 +150,7 @@ export function AppShell({ children }: AppShellProps) {
             >
               <BrandLogo size={40} />
               <span className="min-w-0">
-                <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-gold">
+                <span className="block truncate font-display text-[24px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
                   {t('common.appName')}
                 </span>
               </span>

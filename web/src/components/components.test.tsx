@@ -603,7 +603,7 @@ describe('shared UI primitives', () => {
     expect(header.textContent?.trim()).toBe('RumaQ')
   })
 
-  it('AppShell home lockup is a bare mark next to a gold wordmark — no tile, no trailing icon (owner review 2026-12-27)', async () => {
+  it('AppShell home lockup is a bare mark next to a cream wordmark — no tile, no trailing icon (owner review 2026-12-27)', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const link = within(screen.getByRole('banner')).getByRole('link', { name: 'RumaQ' })
@@ -613,14 +613,15 @@ describe('shared UI primitives', () => {
     expect(link.querySelector('svg')).toBeNull()
     const wordmark = link.querySelector('span > span')
     expect(wordmark).toHaveTextContent('RumaQ')
-    expect(wordmark).toHaveClass('text-gold')
-    // The shipped mark is a solid berry house with a gold crescent moon: the
-    // body is filled as well as stroked (nothing shows through the centre)
-    // and the old sparkle path is gone.
+    expect(wordmark).toHaveClass('text-a1-cream')
+    // The shipped mark is a solid berry house with a porcelain five-point
+    // star: the body is filled as well as stroked (nothing shows through the
+    // centre) and the old sparkle and crescent paths are gone.
     const svg = readFileSync(resolve(process.cwd(), 'public/logo-rumaq-v3.svg'), 'utf8')
     expect(svg).toMatch(/fill="url\(#rq-berry\)"\s+stroke="url\(#rq-berry\)"/)
-    expect(svg).toContain('A18 18 0 1 1')
+    expect(svg).toContain('M48 29 L53.11 40.96')
     expect(svg).not.toContain('M46.1 34.2')
+    expect(svg).not.toContain('A18 18 0 1 1')
   })
 
   it('AppShell marks Profil present and current on /profile', async () => {

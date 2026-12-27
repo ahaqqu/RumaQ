@@ -6,9 +6,9 @@
       <stop offset="0%" stop-color="#F8407E"/>
       <stop offset="100%" stop-color="#D4145A"/>
     </linearGradient>
-    <linearGradient id="rq-gold" gradientUnits="userSpaceOnUse" x1="31" y1="29" x2="67" y2="65">
-      <stop offset="0%" stop-color="#FBB924"/>
-      <stop offset="100%" stop-color="#EE960B"/>
+    <linearGradient id="rq-cream" gradientUnits="userSpaceOnUse" x1="30" y1="28" x2="67" y2="67">
+      <stop offset="0%" stop-color="#FFFCF7"/>
+      <stop offset="100%" stop-color="#F2E6D5"/>
     </linearGradient>
   </defs>
   <!-- Solid House + Q / Magnifier body on a transparent canvas. The path is
@@ -32,10 +32,13 @@
     fill="url(#rq-berry)"
     transform="rotate(45 79.2 77.5)"
   />
-  <!-- Crescent moon: a disc of radius 18 minus a disc offset toward the upper
-       right, optically centred in the house. -->
+  <!-- Five-point porcelain star, optically centred in the house. The same
+       paint is stroked with round joins to soften the points. -->
   <path
-    d="M66.47 51.35 A18 18 0 1 1 44.65 29.53 A15.5 15.5 0 1 0 66.47 51.35 Z"
-    fill="url(#rq-gold)"
+    d="M48 29 L53.11 40.96 L66.07 42.13 L56.27 50.69 L59.17 63.37 L48 56.7 L36.83 63.37 L39.73 50.69 L29.93 42.13 L42.89 40.96 Z"
+    fill="url(#rq-cream)"
+    stroke="url(#rq-cream)"
+    stroke-width="3"
+    stroke-linejoin="round"
   />
 </svg>

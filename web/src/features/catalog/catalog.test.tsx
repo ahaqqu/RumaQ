@@ -764,9 +764,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'width',
       '40'
     )
-    // Same bare mark + gold wordmark as the Home header, no trailing icon
+    // Same bare mark + cream wordmark as the Home header, no trailing icon
     // (owner review 2026-12-27).
-    expect(productHeader.querySelector('span > span')).toHaveClass('text-gold')
+    expect(productHeader.querySelector('span > span')).toHaveClass('text-a1-cream')
     expect(productHeader.querySelector('svg')).toBeNull()
     nullCatRender.unmount()
 
