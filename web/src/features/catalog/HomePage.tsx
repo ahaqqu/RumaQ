@@ -11,6 +11,7 @@ import {
   Flame,
   Heart,
   Info,
+  Package,
   RefreshCw,
   ShieldCheck,
   ShoppingBasket,
@@ -32,6 +33,7 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { householdQueryOptions } from '../../lib/household-queries'
 import { useCardMode } from '../../lib/card-mode'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
@@ -248,6 +250,19 @@ export function HomePage({ search = {} }: HomePageProps) {
     enabled: false,
   })
   const isSignedIn = isClient && (meQuery.data ?? null) !== null
+
+  // Strictly gated on client + personal.isSignedIn (which itself requires hasSignedInHint()),
+  // preserving zero /account/me or /account/household requests for pure guests (#1073).
+  const householdQuery = useQuery({
+    ...householdQueryOptions(),
+    enabled: isClient && personal.isSignedIn,
+    retry: false,
+  })
+  const isPantryEnabled = Boolean(
+    isClient &&
+    personal.isSignedIn &&
+    householdQuery.data?.modules.some((mod) => mod.moduleKey === 'pantry' && mod.enabled)
+  )
 
   // Signed-in watchlists share the WatchlistPage cache when region/date match
   // (#1165 A1); Home's Favorit preview derives from this hydrated payload.
@@ -515,6 +530,19 @@ export function HomePage({ search = {} }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {isPantryEnabled ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/household/pantry"
+            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-full border border-a1-gold-line-soft bg-a1-wash-on-dark px-3.5 text-xs font-extrabold text-a1-cream hover:bg-a1-wash-on-dark-strong"
+          >
+            <Package className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+            <span>{t('pantry.shortcutHome')}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : null}
 
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 

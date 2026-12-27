@@ -21,6 +21,7 @@ import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as AdminReviewRouteImport } from './routes/admin.review'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsCampaignIdRouteImport } from './routes/campaigns.$campaignId'
+import { Route as HouseholdPantryRouteImport } from './routes/household.pantry'
 import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +84,11 @@ const CampaignsCampaignIdRoute = CampaignsCampaignIdRouteImport.update({
   path: '/campaigns/$campaignId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HouseholdPantryRoute = HouseholdPantryRouteImport.update({
+  id: '/pantry',
+  path: '/pantry',
+  getParentRoute: () => HouseholdRoute,
+} as any)
 const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
   id: '/products/$productId',
   path: '/products/$productId',
@@ -93,7 +99,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
-  '/household': typeof HouseholdRoute
+  '/household': typeof HouseholdRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof WatchlistRoute
   '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
+  '/household/pantry': typeof HouseholdPantryRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
 }
@@ -108,7 +115,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
-  '/household': typeof HouseholdRoute
+  '/household': typeof HouseholdRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/watchlist': typeof WatchlistRoute
   '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
+  '/household/pantry': typeof HouseholdPantryRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns': typeof CampaignsIndexRoute
 }
@@ -124,7 +132,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/credits': typeof CreditsRoute
-  '/household': typeof HouseholdRoute
+  '/household': typeof HouseholdRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/promos': typeof PromosRoute
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/watchlist': typeof WatchlistRoute
   '/admin/review': typeof AdminReviewRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
+  '/household/pantry': typeof HouseholdPantryRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
 }
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/admin/review'
     | '/campaigns/$campaignId'
+    | '/household/pantry'
     | '/products/$productId'
     | '/campaigns/'
   fileRoutesByTo: FileRoutesByTo
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/admin/review'
     | '/campaigns/$campaignId'
+    | '/household/pantry'
     | '/products/$productId'
     | '/campaigns'
   id:
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/admin/review'
     | '/campaigns/$campaignId'
+    | '/household/pantry'
     | '/products/$productId'
     | '/campaigns/'
   fileRoutesById: FileRoutesById
@@ -187,7 +199,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   CreditsRoute: typeof CreditsRoute
-  HouseholdRoute: typeof HouseholdRoute
+  HouseholdRoute: typeof HouseholdRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   PromosRoute: typeof PromosRoute
@@ -284,6 +296,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CampaignsCampaignIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/household/pantry': {
+      id: '/household/pantry'
+      path: '/pantry'
+      fullPath: '/household/pantry'
+      preLoaderRoute: typeof HouseholdPantryRouteImport
+      parentRoute: typeof HouseholdRoute
+    }
     '/products/$productId': {
       id: '/products/$productId'
       path: '/products/$productId'
@@ -304,11 +323,23 @@ const AdminRouteChildren: AdminRouteChildren = {
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface HouseholdRouteChildren {
+  HouseholdPantryRoute: typeof HouseholdPantryRoute
+}
+
+const HouseholdRouteChildren: HouseholdRouteChildren = {
+  HouseholdPantryRoute: HouseholdPantryRoute,
+}
+
+const HouseholdRouteWithChildren = HouseholdRoute._addFileChildren(
+  HouseholdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   CreditsRoute: CreditsRoute,
-  HouseholdRoute: HouseholdRoute,
+  HouseholdRoute: HouseholdRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   PromosRoute: PromosRoute,

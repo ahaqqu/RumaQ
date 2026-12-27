@@ -918,5 +918,136 @@
         "openCta": "Open Pantry"
       }
     }
+  },
+  "pantry": {
+    "title": "Pantry",
+    "subtitle": "Track household stock, WIB expiration dates, and send low items straight to your shopping list.",
+    "settingsLink": "Module settings",
+    "shortcutHome": "Household · Pantry",
+    "shortcutShopping": "Pantry",
+    "addCta": "Add Item",
+    "loading": "Loading pantry…",
+    "disabledTitle": "Pantry is turned off",
+    "disabledBody": "Enable the Pantry module in Profile settings to view or add household items. No pantry data is loaded while it is off.",
+    "disabledCta": "Open Module Settings",
+    "summary": {
+      "label": "Pantry summary",
+      "active": "Active",
+      "expired": "Expired",
+      "urgent": "Urgent (0–3d)",
+      "soon": "Soon (4–7d)",
+      "consumed": "Used up"
+    },
+    "filters": {
+      "statusLabel": "Stock status",
+      "locationLabel": "Storage location",
+      "searchLabel": "Search pantry",
+      "searchPlaceholder": "Search item name or note…"
+    },
+    "status": {
+      "active": "In stock",
+      "expiring": "Expiring soon",
+      "consumed": "Used up"
+    },
+    "locations": {
+      "all": "All",
+      "fridge": "Fridge",
+      "freezer": "Freezer",
+      "pantry": "Pantry",
+      "other": "Other"
+    },
+    "expiry": {
+      "expiredDaysAgo_one": "Expired {{count}} day ago",
+      "expiredDaysAgo_other": "Expired {{count}} days ago",
+      "urgentToday": "Urgent · Today",
+      "urgentDaysLeft_one": "Urgent · {{count}} day left",
+      "urgentDaysLeft_other": "Urgent · {{count}} days left",
+      "soonDaysLeft_one": "Soon · {{count}} day left",
+      "soonDaysLeft_other": "Soon · {{count}} days left",
+      "safeDaysLeft_one": "Safe · {{count}} day",
+      "safeDaysLeft_other": "Safe · {{count}} days",
+      "undated": "No date",
+      "dateLabel": "Best before {{date}}"
+    },
+    "empty": {
+      "activeTitle": "Your pantry is empty",
+      "activeBody": "Add household items manually or link verified products from the RumaQ catalog.",
+      "expiringTitle": "Nothing expiring soon",
+      "expiringBody": "All active items have plenty of time left or have no expiry date set.",
+      "consumedTitle": "No used-up items yet",
+      "consumedBody": "Items marked used up appear here so you can restock or add them to your shopping list.",
+      "filteredTitle": "No matching pantry items",
+      "filteredBody": "Try a different search keyword or storage location filter.",
+      "resetFilters": "Reset filters"
+    },
+    "card": {
+      "catalogBadge": "Catalog linked",
+      "decreaseQty": "Decrease quantity for {{name}}",
+      "increaseQty": "Increase quantity for {{name}}",
+      "markConsumed": "Mark Used Up",
+      "restock": "Restock",
+      "addToShopping": "Add to Shopping",
+      "edit": "Edit",
+      "delete": "Delete",
+      "editAria": "Edit {{name}}",
+      "deleteAria": "Delete {{name}}",
+      "consumedLabel": "Used up"
+    },
+    "modal": {
+      "createTitle": "Add Pantry Item",
+      "editTitle": "Edit Pantry Item",
+      "description": "Enter details manually or link an optional verified product from the RumaQ catalog.",
+      "nameLabel": "Item name",
+      "namePlaceholder": "e.g. UHT full cream milk",
+      "nameRequired": "Item name is required.",
+      "quantityLabel": "Quantity",
+      "quantityInvalid": "Quantity must be greater than 0 and at most 999,999.",
+      "consumedQuantityHint": "This item is used up. Use Restock to move it back to active stock.",
+      "unitLabel": "Unit (optional)",
+      "unitPlaceholder": "e.g. pack, carton, kg",
+      "unitQuickLabel": "Quick unit presets",
+      "locationLabel": "Storage location",
+      "categoryLabel": "Category (optional)",
+      "categoryNone": "No category",
+      "expiresLabel": "Expiry date (optional)",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "e.g. Opened, middle shelf",
+      "saveCreate": "Save Item",
+      "saveEdit": "Save Changes",
+      "saving": "Saving…"
+    },
+    "catalogPicker": {
+      "label": "Search RumaQ catalog (optional)",
+      "placeholder": "Type brand or product name…",
+      "searching": "Searching catalog…",
+      "empty": "No verified catalog products found. You can still save a manual entry.",
+      "error": "Catalog search is unavailable. Continue with a manual entry.",
+      "linkedPrefix": "Linked product:",
+      "clearLink": "Remove catalog link"
+    },
+    "deleteModal": {
+      "title": "Delete {{name}}?",
+      "body": "This permanently removes the item from your household pantry. This action cannot be undone.",
+      "confirm": "Delete Item"
+    },
+    "announce": {
+      "created": "Added {{name}} to Pantry.",
+      "updated": "Updated {{name}}.",
+      "consumed": "Marked {{name}} as used up.",
+      "restocked": "Restocked {{name}}.",
+      "deleted": "Deleted {{name}} from Pantry.",
+      "addedToShopping": "Added {{name}} to Shopping List.",
+      "viewShopping": "Open Shopping List"
+    },
+    "errors": {
+      "saveFailed": "Could not save item. Please check your input and try again.",
+      "deleteFailed": "Could not delete item. Please try again.",
+      "updateFailed": "Could not update stock. Please try again.",
+      "conflict": "This item changed in another session (409). Reloaded the latest list.",
+      "limitExceeded": "The 500-item pantry limit has been reached. Remove old items first.",
+      "moduleDisabled": "The Pantry module is turned off. Re-enable it in Profile.",
+      "shoppingListMissing": "Your shopping list is not ready yet. Open Shopping first and try again.",
+      "shoppingAddFailed": "Could not add item to Shopping List. Please try again."
+    }
   }
 }
