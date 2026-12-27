@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -140,9 +140,84 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
     expect(createButton).toBeVisible()
     expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
+    expect(createButton).toHaveClass(
+      'a1-gold-cta',
+      'min-h-[44px]',
+      'rounded-xl',
+      'px-3.5',
+      'text-xs',
+      'font-bold',
+      'text-a1-espresso'
+    )
+    expect(createButton).not.toHaveClass('a1-secondary-cta')
+    expect(createButton.querySelector('svg')).toBeInTheDocument()
     expect(createButton).not.toHaveClass('sr-only')
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('styles Shopping create/copy as gold action CTAs and the list-switcher rename as a secondary button (#1171)', async () => {
+    setSignedInHint()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-shopping-cta', email: null, roles: [] })
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse({
+          lists: [
+            {
+              id: 'list-1171-default',
+              name: 'Belanja',
+              isDefault: true,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+            {
+              id: 'list-1171-weekly',
+              name: 'Mingguan',
+              isDefault: false,
+              source: 'manual',
+              version: 1,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderShopping('/shopping')
+
+    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    expect(createButton).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
+    expect(createButton).not.toHaveClass('a1-secondary-cta')
+
+    const switcher = await screen.findByRole('region', { name: 'Pilih daftar belanja' })
+    const weeklyTab = within(switcher).getByRole('tab', { name: /Mingguan/ })
+    fireEvent.click(weeklyTab)
+    const renameButton = await within(switcher).findByRole('button', { name: 'Ubah nama daftar' })
+    expect(renameButton).toHaveClass(
+      'a1-secondary-cta',
+      'min-h-[44px]',
+      'rounded-xl',
+      'px-3',
+      'text-xs',
+      'font-bold',
+      'gap-1.5',
+      'text-a1-cream'
+    )
+    expect(renameButton).not.toHaveClass('a1-gold-cta')
+    expect(renameButton.querySelector('svg')).toBeInTheDocument()
+
+    const deleteButton = await within(switcher).findByRole('button', { name: 'Hapus daftar' })
+    expect(deleteButton).toHaveClass('border-berry/20', 'bg-berry-soft', 'text-berry-deep')
+    expect(deleteButton).not.toHaveClass('a1-secondary-cta')
   })
 
   it('renders partial-total fixture with verified subtotal, expired retention, and never Rp0', async () => {
@@ -413,6 +488,30 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const list = screen.getByRole('list')
     const copyButton = screen.getByRole('button', { name: 'Salin untuk WhatsApp' })
     const clearButton = screen.getByRole('button', { name: 'Hapus semua' })
+    expect(copyButton).toHaveClass(
+      'a1-gold-cta',
+      'min-h-[44px]',
+      'rounded-xl',
+      'px-3.5',
+      'text-sm',
+      'font-bold',
+      'text-a1-espresso'
+    )
+    expect(copyButton).not.toHaveClass('a1-secondary-cta')
+    expect(copyButton.querySelector('svg')).toBeInTheDocument()
+    expect(copyButton.querySelector('span')).toHaveClass('whitespace-nowrap')
+    expect(clearButton).toHaveClass(
+      'min-h-[44px]',
+      'rounded-xl',
+      'border-berry/20',
+      'bg-berry-soft',
+      'px-3.5',
+      'text-sm',
+      'font-bold',
+      'text-berry-deep'
+    )
+    expect(clearButton.querySelector('span')).toHaveClass('whitespace-nowrap')
+    expect(copyButton.parentElement).toHaveClass('gap-2')
     expect(list.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(
       copyButton.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
