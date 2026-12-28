@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lists the changed paths of the current change set, one per line. Scope gates
-# (worker-smoke-scope.sh, lighthouse-scope.sh) apply their own policy to the
+# (unit-test-scope.sh, reaches.sh, ci-scope.sh) apply their own policy to the
 # list; this script carries no policy.
 #
 # Resolution order:

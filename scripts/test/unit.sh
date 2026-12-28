@@ -13,22 +13,6 @@ for arg in "$@"; do
   case "$arg" in --watch | -w) interactive=true ;; esac
 done
 
-run() {
-  local label=$1
-  shift
-  local args=("$@")
-  local have_reporter=false
-  for arg in "${args[@]}"; do
-    case "$arg" in --reporter | --reporter=*) have_reporter=true ;; esac
-  done
-  $have_reporter || args+=(--reporter=dot)
-
-  if $interactive; then
-    (cd "$ROOT_DIR" && exec bunx vp test "${args[@]}")
-  fi
-  (cd "$ROOT_DIR" && q_run "$label" "test-results/unit-$label.log" bunx vp test "${args[@]}")
-}
-
 # run_server — the v2 suite (Phase 2, #763): `bun test` from server/ on a real
 # PostgreSQL 17 + pgvector + pg_trgm. It fails rather than skips: without
 # RUMAQ_TEST_PG_ADMIN_URL the database is started from server/compose.yaml
@@ -70,8 +54,6 @@ run_server() {
 }
 
 # run_web — the v2 web suite (Phase 3, #764): `vp test` inside web/.
-# In P3-1 (before P3-2 creates web/package.json), `all` guards this call on
-# web/package.json existing; explicit `unit web` fails cleanly if absent.
 run_web() {
   if [ ! -f "$ROOT_DIR/web/package.json" ]; then
     echo "  FAIL  unit web: web/package.json not found" >&2
@@ -90,32 +72,32 @@ run_web() {
   (cd "$ROOT_DIR/web" && q_run web "$ROOT_DIR/test-results/unit-web.log" bunx vp test "${args[@]}")
 }
 
+# run_scripts — offline tests for root CLI scripts (`scripts/*.test.ts`).
+run_scripts() {
+  if $interactive; then
+    (cd "$ROOT_DIR" && bun test --watch scripts/admin-review.test.ts "$@")
+    return $?
+  fi
+  (cd "$ROOT_DIR" && q_run scripts "$ROOT_DIR/test-results/unit-scripts.log" bun test scripts/admin-review.test.ts "$@")
+}
+
 case "$WORKSPACE" in
-  frontend)
-    # frontend-dom (api.test.js) runs on the default forks pool — see
-    # vite.config.ts (#351): under vmThreads the jsdom window is the VM
-    # global, so its unforgeable window.location cannot be redefined.
-    run frontend --project frontend --project frontend-dom "$@"
-    ;;
-  backend)
-    run backend --project backend "$@"
-    ;;
   server)
     run_server "$@"
     ;;
   web)
     run_web "$@"
     ;;
+  scripts)
+    run_scripts "$@"
+    ;;
   all)
-    run frontend --project frontend --project frontend-dom "$@"
-    run backend --project backend "$@"
+    run_scripts "$@"
     run_server "$@"
-    if [ -f "$ROOT_DIR/web/package.json" ]; then
-      run_web "$@"
-    fi
+    run_web "$@"
     ;;
   *)
-    echo "Usage: $0 [frontend|backend|server|web|all] [vitest args...]"
+    echo "Usage: $0 [server|web|scripts|all] [args...]"
     exit 1
     ;;
 esac

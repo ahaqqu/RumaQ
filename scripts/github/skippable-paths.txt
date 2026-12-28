@@ -1,55 +1,21 @@
 # The skippable-path table for the change-set scope gates (audit S5): one
-# place to add a path class so all five gates see it, instead of the set
-# living as a case in one gate, a case in another and two regexes in the rest.
+# place to add a path class so all gates see it.
 #
 #   <target>  <run|skip>  <ERE matched against each changed path>
 #
 # A gate consults only its target's rows, in file order: the first row whose
 # pattern matches a path decides that path — skip means the path cannot reach
-# the gate, run means it can (the parity and build-script edges). A path
-# matching no row reaches the gate: the failure mode must be a wasted minute,
-# never a regression that merges green, so a suite skips only when EVERY
-# changed path matches a skip row.
+# the gate, run means it can. A path matching no row reaches the gate: the
+# failure mode must be a wasted minute, never a regression that merges green,
+# so a suite skips only when EVERY changed path matches a skip row.
 #
-# Targets: unit/frontend, unit/backend, unit/server and unit/web (unit-test-scope.sh),
-# lighthouse (lighthouse-scope.sh), worker-smoke (worker-smoke-scope.sh),
-# e2e-smoke (e2e-smoke-scope.sh), ci (ci-scope.sh). The policy rationale lives
-# in each gate's header; the offline guard suites (./scripts/test.sh
-# unit-test-scope, lighthouse-scope, smoke-scope, e2e-smoke-scope, ci-scope)
-# pin this table through the gates. reaches.sh keeps its own policy: it
-# triggers on positive generator inputs, not on a skip set.
-# server/ and web/ are the v2 packages (Phase 2 #763, Phase 3 #764): no v1
-# suite, bundle, audit or generator reads them, so every v1 target below has
-# `skip ^server/` and `skip ^web/` rows. The v2 suites (unit/server, unit/web)
-# are fed by their own workspace, the shared test plumbing under scripts/, root
-# manifests and anything unknown; unit/web also runs on server/openapi/web-api.json
-# and the server CSP/SSR paths its e2e harness imports.
+# Targets: unit/server and unit/web (unit-test-scope.sh), ci (ci-scope.sh).
+# reaches.sh keeps its own policy: it triggers on positive generator inputs,
+# not on a skip set.
 
-# unit-test-scope — the frontend suite tests frontend/src (and
-# frontend-dom); the backend suite tests backend/src with contract/.
-unit/frontend run   ^backend/src/plugins/
-unit/frontend skip  ^docs/
-unit/frontend skip  ^\.agents/
-unit/frontend skip  ^automation/
-unit/frontend skip  \.md$
-unit/frontend skip  ^backend/
-unit/frontend skip  ^contract/
-unit/frontend skip  ^tools/
-unit/frontend skip  ^server/
-unit/frontend skip  ^web/
-
-unit/backend skip   ^docs/
-unit/backend skip   ^\.agents/
-unit/backend skip   ^automation/
-unit/backend skip   \.md$
-unit/backend skip   ^frontend/
-unit/backend skip   ^tools/
-unit/backend skip   ^server/
-unit/backend skip   ^web/
-
-# unit-test-scope — the v2 suite runs `bun test` from server/ (wired in R2);
-# it shares the test plumbing under scripts/ with v1, so scripts/, root
-# manifests and unknown paths run it.
+# unit-test-scope — the v2 server suite runs `bun test` from server/;
+# scripts/, root manifests and unknown paths run it.
+# Legacy dir skips below can be removed after Phase 10 Slice 3b deletes them.
 unit/server skip    ^docs/
 unit/server skip    ^\.agents/
 unit/server skip    ^automation/
@@ -60,7 +26,7 @@ unit/server skip    ^contract/
 unit/server skip    ^tools/
 unit/server skip    ^web/
 
-# unit-test-scope — the v2 web suite runs `vp test` from web/ (wired in P3-1/P3-2);
+# unit-test-scope — the v2 web suite runs `vp test` from web/ (and web-qa e2e);
 # server/openapi/web-api.json feeds web/ typegen, so changes to it run web tests.
 # web/e2e/ssr-csp-server.ts imports the production server CSP/SSR code, so the
 # server paths it reaches (HTTP/CSP, crypto, log, publication types/date checks,
@@ -82,47 +48,9 @@ unit/web skip  ^contract/
 unit/web skip  ^tools/
 unit/web skip  ^server/
 
-# lighthouse-scope — Lighthouse audits frontend/dist, built by
-# scripts/build.sh (the exception inside scripts/).
-lighthouse run      ^scripts/build\.sh$
-lighthouse skip     ^docs/
-lighthouse skip     ^\.agents/
-lighthouse skip     ^automation/
-lighthouse skip     \.md$
-lighthouse skip     ^backend/
-lighthouse skip     ^tools/
-lighthouse skip     ^contract/
-lighthouse skip     ^scripts/
-lighthouse skip     ^server/
-lighthouse skip     ^web/
-
-# worker-smoke-scope — the Worker bundle is built by `vp build backend`;
-# docs, a skill, an automation test or Markdown cannot change it.
-worker-smoke skip   ^docs/
-worker-smoke skip   ^\.agents/
-worker-smoke skip   ^automation/
-worker-smoke skip   \.md$
-worker-smoke skip   ^server/
-worker-smoke skip   ^web/
-
-# e2e-smoke-scope — narrower than worker-smoke: the automation harness IS
-# under test here, and repo meta beyond .md files runs (fail safe).
-e2e-smoke skip      ^docs/
-e2e-smoke skip      ^\.agents/
-e2e-smoke skip      \.md$
-e2e-smoke skip      ^LICENSE$
-e2e-smoke skip      ^\.gitignore$
-e2e-smoke skip      ^\.github/ISSUE_TEMPLATE/
-e2e-smoke skip      ^\.github/PULL_REQUEST_TEMPLATE
-e2e-smoke skip      ^server/
-e2e-smoke skip      ^web/
-
 # ci-scope — docs/non-code fast path in scripts/github/ci.sh: only docs,
 # skills, Markdown and license/ignore meta skip every code gate; the style
 # check still runs because vp check formats Markdown and skill files too.
-# docs/API.md is generated, so it stays on the code path (a hand edit must
-# fail the drift check, the same rule reaches.sh api applies).
-ci run   ^docs/API\.md$
 ci skip  ^docs/
 ci skip  ^\.agents/
 ci skip  \.md$

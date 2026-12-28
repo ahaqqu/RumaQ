@@ -2,22 +2,21 @@
 set -euo pipefail
 
 # ============================================================
-# Operator/developer-facing script to trigger production smoke
-# tests via GitHub Actions.
+# Operator/developer-facing script to trigger v2 production smoke
+# checks via GitHub Actions (.github/workflows/smoke.yml).
 #
-# The actual tests live in:
-#   automation/scripts/run-smoke-tests.sh
+# The actual checks live in:
+#   scripts/github/smoke-v2.sh
 #
 # Usage:
-#   ./scripts/github/trigger-smoke.sh              # run with saved session secret
+#   ./scripts/github/trigger-smoke.sh              # trigger and poll result
 #   ./scripts/github/trigger-smoke.sh --watch       # stream logs while waiting
 #
 # Prerequisites:
 #   - `gh` CLI installed and authenticated
-#   - `RUMAQ_PROD_SESSION` repository secret set (for auth checks)
 # ============================================================
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 WATCH="${1:-}"
 
 require_cmd() {

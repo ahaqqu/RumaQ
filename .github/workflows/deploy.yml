@@ -1,13 +1,11 @@
 name: Deploy production
 
-# Commit-based production deploy for pushes to main, plus manual redeploys
-# (Actions > Deploy production > Run). CI runs as the first job of this
-# workflow so the deploy is natively gated (`needs: ci`) and both checks show
-# on the commit. Pull requests never run this workflow — they use ci.yml —
-# so no deploy check appears there at all.
+# CI gate for pushes to main, plus manual v2 VPS deploy/rollback
+# (Actions > Deploy production > Run with confirm=rumaq-app). CI runs as the
+# first job of this workflow so deploy-vps is natively gated (`needs: ci`) and
+# both checks show on the commit. Pull requests never run this workflow — they
+# use ci.yml — so no deploy check appears there at all.
 #
-# Single target with its own path filter (needs-deploy.sh):
-#   deploy — the Cloudflare Worker (everything except docs/workflows/server).
 # The scraper box is deployed by the private RumaQ-pipeline repo.
 on:
   push:
@@ -15,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'v2 VPS deploy arming word: type rumaq-app to arm the deploy-vps job; leave empty for the v1 redeploy only'
+        description: 'v2 VPS deploy arming word: type rumaq-app to run deploy-vps'
         required: false
         default: ''
         type: string
@@ -30,10 +28,7 @@ on:
 
 concurrency:
   # Sequential, not cancel-in-progress: a deploy cancelled mid-flight could
-  # leave partial secret updates or a half-shipped tree. Queued runs are
-  # safe, and a run dropped beyond GitHub's one-pending limit self-heals
-  # because the docs-skip check diffs against the last successful deploy's
-  # commit.
+  # leave a half-shipped tree.
   group: deploy-main
   cancel-in-progress: false
 
@@ -67,75 +62,15 @@ jobs:
 
       - run: bash ./scripts/github/ci.sh
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_DATABASE_ID: ${{ secrets.CLOUDFLARE_DATABASE_ID }}
           # The v2 test database published by the `postgres` service above.
           RUMAQ_TEST_PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
 
-  deploy:
-    needs: ci
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        # Full history so git can diff against the last deployed commit.
-        with:
-          fetch-depth: 0
-
-      - id: changes
-        name: Check if deploy is needed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
-            base=""
-          else
-            # Diff against the last commit that actually shipped, not the
-            # previous push: docs-only pushes and dropped queued runs then
-            # never hide a pending code change.
-            base=$(gh api \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&branch=main&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // ""')
-          fi
-          needs=$(bash ./scripts/github/needs-deploy.sh \
-            "${base:-0000000000000000000000000000000000000000}" \
-            "$(git rev-parse HEAD)")
-          echo "needs=$needs" >> "$GITHUB_OUTPUT"
-          echo "Deploy needed: $needs"
-
-      - uses: oven-sh/setup-bun@v2
-        if: steps.changes.outputs.needs == 'true'
-        with:
-          bun-version: 1.4.0
-
-      - run: bun install --frozen-lockfile
-        if: steps.changes.outputs.needs == 'true'
-
-      - name: Deploy production
-        if: steps.changes.outputs.needs == 'true'
-        run: bash ./scripts/deploy.sh cloudflare
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_DATABASE_ID: ${{ secrets.CLOUDFLARE_DATABASE_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          WORKER_JWT_SECRET: ${{ secrets.WORKER_JWT_SECRET }}
-          WORKER_ENCRYPTION_KEY: ${{ secrets.WORKER_ENCRYPTION_KEY }}
-          # HAQITA_INGEST_SECRET is deliberately NOT passed here: it is set and
-          # rotated out-of-band on the Worker (operator-owned), and CI
-          # re-asserting a stale copy 401'd every internal endpoint
-          # (ahaqqu/RumaQ#456).
-
   deploy-vps:
-    # The v2 server deploy — manual-only in Phase 2 (#763: R10, ahaqqu/RumaQ#791).
-    # The `if:` is the whole gate: pushes and v1 manual dispatches (confirm
-    # empty) evaluate to false and the job skips; there is no other trigger and
-    # this file has no `schedule:`. The environment scopes the three v2 secrets
-    # to this job alone — the v1 deploy job cannot read them.
+    # The v2 server deploy — manual-only (#763: R10, ahaqqu/RumaQ#791).
+    # The `if:` is the whole gate: pushes and unarmed manual dispatches
+    # evaluate to false and the job skips; there is no other trigger and this
+    # file has no `schedule:`. The environment scopes the three v2 secrets to
+    # this job alone.
     needs: ci
     if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'rumaq-app'
     runs-on: ubuntu-latest
