@@ -542,3 +542,194 @@ export async function offerVersionBelongsToOffer(
       and offer_id = ${offerId}::uuid`
   return rows.length > 0
 }
+
+export interface ProductOfferVersionRef {
+  id: string
+  offerId: string
+  offerSeq: number
+  state: OfferVersionState
+  version: number
+}
+
+/**
+ * List distinct offer IDs currently referenced by any `offer_versions` row
+ * for `productId` (excluding terminal superseded/rejected rows), in ascending order.
+ */
+export async function listActiveOfferIdsForProduct(
+  sql: OffersSqlOrTx,
+  productId: string
+): Promise<string[]> {
+  const rows = await sql`
+    select distinct offer_id
+    from app.offer_versions
+    where product_id = ${productId}::uuid
+      and state in ('draft', 'pending_review', 'accepted')
+    order by offer_id asc`
+  return rows.map((r) => String((r as { offer_id: string }).offer_id))
+}
+
+/**
+ * Lock non-terminal `offer_versions` rows referencing `productId` in deterministic
+ * ascending `(offer_id, id)` order. Used by product merge after locking offers and pointers.
+ */
+export async function lockNonTerminalOfferVersionsForProduct(
+  tx: OffersTx,
+  productId: string
+): Promise<ProductOfferVersionRef[]> {
+  const rows = await tx`
+    select id, offer_id, offer_seq, state::text as state, version
+    from app.offer_versions
+    where product_id = ${productId}::uuid
+      and state in ('draft', 'pending_review', 'accepted')
+    order by offer_id asc, id asc
+    for update`
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      offer_id: string
+      offer_seq: number
+      state: OfferVersionState
+      version: number
+    }
+    return {
+      id: r.id,
+      offerId: r.offer_id,
+      offerSeq: Number(r.offer_seq),
+      state: r.state,
+      version: Number(r.version),
+    }
+  })
+}
+
+/** Repoint `draft`/`pending_review` offer versions from source product to target product. */
+export async function repointPendingOfferVersionsTx(
+  tx: OffersTx,
+  { offerVersionIds, targetProductId }: { offerVersionIds: string[]; targetProductId: string }
+): Promise<number> {
+  if (offerVersionIds.length === 0) return 0
+  const rows = await tx`
+    update app.offer_versions
+    set product_id = ${targetProductId}::uuid
+    where id = any(${offerVersionIds}::uuid[])
+      and state in ('draft', 'pending_review')
+    returning id`
+  return rows.length
+}
+
+export interface ProductOfferCountSummary {
+  unpublishedAcceptedOfferCount: number
+  pendingOfferCount: number
+  totalOfferCount: number
+}
+
+export async function countOfferVersionsByStateForProduct(
+  sql: OffersSqlOrTx,
+  productId: string
+): Promise<{ acceptedOfferIds: string[]; pendingOfferCount: number; totalOfferCount: number }> {
+  const [acceptedRows, countsRows] = await Promise.all([
+    sql`
+      select distinct offer_id
+      from app.offer_versions
+      where product_id = ${productId}::uuid
+        and state = 'accepted'`,
+    sql`
+      select
+        count(distinct offer_id) filter (where state in ('draft', 'pending_review'))::int as pending_count,
+        count(distinct offer_id)::int as total_count
+      from app.offer_versions
+      where product_id = ${productId}::uuid`,
+  ])
+  const c = countsRows[0] as { pending_count: number; total_count: number }
+  return {
+    acceptedOfferIds: acceptedRows.map((r) => String((r as { offer_id: string }).offer_id)),
+    pendingOfferCount: Number(c.pending_count),
+    totalOfferCount: Number(c.total_count),
+  }
+}
+
+export interface ProductRecentOfferRow {
+  offerId: string
+  offerVersionId: string
+  offerState: OfferVersionState
+  storeSourceId: string
+  storeName: string
+  campaignTitle: string
+  validFrom: string | null
+  validUntilInclusive: string | null
+  prices: Array<{ basis: PriceBasis; amount: number; perUnitBasis: string | null }>
+}
+
+/**
+ * List recent distinct offers referencing `productId` (latest version per offer),
+ * without touching the current-offer pointer (R15).
+ */
+export async function listRecentOffersForProduct(
+  sql: OffersSqlOrTx,
+  productId: string,
+  limit = 20
+): Promise<ProductRecentOfferRow[]> {
+  const rows = await sql`
+    select distinct on (ov.offer_id)
+      ov.offer_id,
+      ov.id as offer_version_id,
+      ov.state::text as offer_state,
+      ss.id as store_source_id,
+      ss.name as store_name,
+      coalesce(cr.title, c.source_campaign_ref) as campaign_title,
+      case when ov.valid_during is not null and not isempty(ov.valid_during)
+           then lower(ov.valid_during)::text else null end as valid_from,
+      case when ov.valid_during is not null and not isempty(ov.valid_during) and not upper_inf(ov.valid_during)
+           then (upper(ov.valid_during) - 1)::text else null end as valid_until_inclusive,
+      coalesce((
+        select jsonb_agg(
+          jsonb_build_object(
+            'basis', p.basis::text,
+            'amount', p.amount,
+            'perUnitBasis', p.per_unit_basis
+          )
+          order by p.basis asc
+        )
+        from app.offer_version_prices p
+        where p.offer_version_id = ov.id
+      ), '[]'::jsonb) as prices,
+      ov.created_at
+    from app.offer_versions ov
+    join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+    join app.campaigns c on c.id = cr.campaign_id
+    join app.store_sources ss on ss.id = c.store_source_id
+    where ov.product_id = ${productId}::uuid
+    order by ov.offer_id, ov.offer_seq desc`
+  const sorted = [...rows].sort((a, b) => {
+    const at = new Date((a as { created_at: Date }).created_at).getTime()
+    const bt = new Date((b as { created_at: Date }).created_at).getTime()
+    return bt - at
+  })
+  return sorted.slice(0, limit).map((raw) => {
+    const r = raw as {
+      offer_id: string
+      offer_version_id: string
+      offer_state: OfferVersionState
+      store_source_id: string
+      store_name: string
+      campaign_title: string
+      valid_from: string | null
+      valid_until_inclusive: string | null
+      prices: Array<{ basis: PriceBasis; amount: string | number; perUnitBasis: string | null }>
+    }
+    return {
+      offerId: r.offer_id,
+      offerVersionId: r.offer_version_id,
+      offerState: r.offer_state,
+      storeSourceId: r.store_source_id,
+      storeName: r.store_name,
+      campaignTitle: r.campaign_title,
+      validFrom: r.valid_from,
+      validUntilInclusive: r.valid_until_inclusive,
+      prices: (r.prices ?? []).map((p) => ({
+        basis: p.basis,
+        amount: Number(p.amount),
+        perUnitBasis: p.perUnitBasis ?? null,
+      })),
+    }
+  })
+}

@@ -651,6 +651,7 @@ export async function listHydratedIdentityCandidates(
     join preferred_stage ps on ps.stage = imc.match_stage
     join app.products p on p.id = imc.candidate_product_id
     where imc.extraction_item_id = ${extractionItemId}::uuid
+      and p.merged_into_product_id is null
     order by imc.rank asc`
   return rows.map((raw) => {
     const r = raw as {
@@ -1309,6 +1310,7 @@ export async function queryCompactIdentityTasks(
         on ist.extraction_item_id = imc.extraction_item_id and ist.stage = imc.match_stage
       join app.products p on p.id = imc.candidate_product_id
       where imc.extraction_item_id = any(${extractionItemIds}::uuid[])
+        and p.merged_into_product_id is null
       order by imc.extraction_item_id, imc.rank asc`,
     sql`
       select distinct on (extraction_item_id)

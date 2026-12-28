@@ -71,6 +71,12 @@ const MUTATIONS: Record<string, MutationDef> = {
     idLabel: 'productId',
     buildPath: (id) => `/api/admin/products/${encodeURIComponent(id!)}`,
   },
+  'merge-product': {
+    method: 'POST',
+    takesId: true,
+    idLabel: 'sourceProductId',
+    buildPath: (id) => `/api/admin/products/${encodeURIComponent(id!)}/merge`,
+  },
   'bulk-accept': {
     method: 'POST',
     takesId: true,
@@ -527,6 +533,8 @@ Read commands:
   report <revisionId>
   sources
   categories
+  products [--q=<search>] [--category-slug=<slug>] [--include-merged=<true|false>] [--page=<n>] [--limit=<n>]
+  product <productId>
   live-offers [--status=<s>] [--q=<search>] [--store-source-id=<id>] [--has-open-reports=<true|false>] [--page=<n>] [--limit=<n>]
   reports [--status=<s>] [--offer-id=<id>] [--page=<n>] [--limit=<n>]
   non-promo-flags [--status=<s>] [--store-code=<code>] [--limit=<n>]
@@ -538,6 +546,7 @@ Mutation commands (all accept --dry-run and --json=<str> | --file=<path> | --std
   decide-identity <taskId>
   decide-category <taskId>
   update-product <productId>
+  merge-product <sourceProductId>
   bulk-accept <revisionId>
   batch-approve <revisionId>
   auto-publish <revisionId>
@@ -826,6 +835,32 @@ export async function main(argv: string[]): Promise<void> {
 
     if (cmd === 'categories') {
       printJson(await apiRequest(baseUrl, token, 'GET', '/api/admin/categories'), token)
+      return
+    }
+
+    if (cmd === 'products') {
+      const qs = buildQuery([
+        ['q', args.flags.get('q')],
+        ['categorySlug', args.flags.get('category-slug')],
+        ['includeMerged', args.flags.get('include-merged')],
+        ['page', args.flags.get('page')],
+        ['limit', args.flags.get('limit')],
+      ])
+      printJson(await apiRequest(baseUrl, token, 'GET', `/api/admin/products${qs}`), token)
+      return
+    }
+
+    if (cmd === 'product') {
+      const productId = assertUuid(args.positionals[1], 'productId')
+      printJson(
+        await apiRequest(
+          baseUrl,
+          token,
+          'GET',
+          `/api/admin/products/${encodeURIComponent(productId)}`
+        ),
+        token
+      )
       return
     }
 

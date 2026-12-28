@@ -17,6 +17,7 @@ import {
   draftPublicationBatchAdmin,
   editLiveOfferAdmin,
   getAdminPipelineHealth,
+  getAdminProductDetail,
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
   getCompactReviewQueue,
@@ -24,11 +25,13 @@ import {
   hideLiveOfferAdmin,
   listAdminCategories,
   listAdminNonPromoFlags,
+  listAdminProducts,
   listAdminReviewQueues,
   listHeldTilesAdmin,
   listLiveOffersAdmin,
   listRevisionPagesAdmin,
   logAdminReviewTime,
+  mergeProductsAdmin,
   recanonicalizeProductAdmin,
   reopenExtractionTask,
   rescuePublishTileAdmin,
@@ -63,6 +66,9 @@ import {
   adminNonPromoFlagsResponseSchema,
   adminPipelineHealthQuerySchema,
   adminPipelineHealthResponseSchema,
+  adminProductDetailResponseSchema,
+  adminProductsQuerySchema,
+  adminProductsResponseSchema,
   adminReportsQuerySchema,
   adminReportsResponseSchema,
   adminRevisionPagesResponseSchema,
@@ -99,6 +105,8 @@ import {
   identityDecisionResponseSchema,
   manualProductImageMetaSchema,
   manualProductImageResponseSchema,
+  mergeAdminProductBodySchema,
+  mergeAdminProductResponseSchema,
   offerIdParamSchema,
   patchAdminProductBodySchema,
   patchAdminProductResponseSchema,
@@ -106,6 +114,7 @@ import {
   patchLiveOfferResponseSchema,
   productIdParamSchema,
   reopenTaskBodySchema,
+  sourceProductIdParamSchema,
   reopenTaskResponseSchema,
   reportIdParamSchema,
   rescuePublishBodySchema,
@@ -715,11 +724,80 @@ export function adminRoutes({
     }
   )
 
+  app.get(
+    '/api/admin/products',
+    describeRoute({
+      description:
+        'Paginated canonical product lookup by UUID, text tokens, active aliases, categorySlug (supports "uncategorized"), and includeMerged.',
+      responses: {
+        200: {
+          description: 'Paginated canonical products.',
+          content: {
+            'application/json': { schema: resolver(adminProductsResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid query parameters.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    validator('query', adminProductsQuerySchema, validationHook),
+    async (c) => {
+      const q = c.req.valid('query')
+      try {
+        const res = await listAdminProducts(sql, {
+          q: q.q,
+          categorySlug: q.categorySlug,
+          includeMerged: q.includeMerged === 'true',
+          page: q.page ? Number(q.page) : undefined,
+          limit: q.limit ? Number(q.limit) : undefined,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/products/:productId',
+    describeRoute({
+      description:
+        'Canonical product detail with offer/alias counts, aliases, recent offers, and merge lineage.',
+      responses: {
+        200: {
+          description: 'Canonical product detail.',
+          content: {
+            'application/json': { schema: resolver(adminProductDetailResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid productId.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Product not found.'),
+      },
+    }),
+    validator('param', productIdParamSchema, validationHook),
+    async (c) => {
+      const { productId } = c.req.valid('param')
+      try {
+        const res = await getAdminProductDetail(sql, {
+          productId,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
   app.patch(
     '/api/admin/products/:productId',
     describeRoute({
       description:
-        'Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) on app.products with optimistic expectedVersion.',
+        'Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) and optional categorySlug (string | null) on app.products with optimistic expectedVersion.',
       responses: {
         200: {
           description: 'Updated canonical product row.',
@@ -727,11 +805,11 @@ export function adminRoutes({
             'application/json': { schema: resolver(patchAdminProductResponseSchema) },
           },
         },
-        400: errorResponse('Invalid productId or body.'),
+        400: errorResponse('Invalid productId, body, or categorySlug.'),
         401: errorResponse('Unauthenticated.'),
         403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
         404: errorResponse('Product not found.'),
-        409: errorResponse('Optimistic product version conflict.'),
+        409: errorResponse('Optimistic product version conflict or product already merged.'),
       },
     }),
     validator('param', productIdParamSchema, validationHook),
@@ -742,6 +820,46 @@ export function adminRoutes({
       try {
         const res = await recanonicalizeProductAdmin(sql, {
           productId,
+          actor: actorFromAdminSession(c.get('session')),
+          body,
+          publicEvidenceBaseUrl,
+        })
+        return c.json(res)
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.post(
+    '/api/admin/products/:sourceProductId/merge',
+    describeRoute({
+      description:
+        'Atomically soft-retires sourceProductId into active targetProductId: re-points non-terminal offers (live published via one consolidated batch; withdrawn/non-public swapped in place preserving withdrawal state), migrates aliases, backfills null target category/image, repoints personal-state rows across tenants via SECURITY DEFINER function, and records audit + review decision lineage.',
+      responses: {
+        200: {
+          description: 'Product merge completed.',
+          content: {
+            'application/json': { schema: resolver(mergeAdminProductResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid sourceProductId, body, or self-merge.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Source or target product not found.'),
+        409: errorResponse(
+          'Version conflict, already merged, unapproved target, or alias conflict.'
+        ),
+      },
+    }),
+    validator('param', sourceProductIdParamSchema, validationHook),
+    validator('json', mergeAdminProductBodySchema, validationHook),
+    async (c) => {
+      const { sourceProductId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await mergeProductsAdmin(sql, {
+          sourceProductId,
           actor: actorFromAdminSession(c.get('session')),
           body,
           publicEvidenceBaseUrl,

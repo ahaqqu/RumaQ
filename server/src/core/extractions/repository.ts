@@ -573,6 +573,7 @@ export async function filterUncachedProductEnrichment(
     select p.id
     from app.products p
     where p.id = any(${uniqueIds}::uuid[])
+      and p.merged_into_product_id is null
       and p.category_slug is null
       and not exists (
         select 1 from app.category_suggestions cs
@@ -582,6 +583,7 @@ export async function filterUncachedProductEnrichment(
     select p.id
     from app.products p
     where p.id = any(${uniqueIds}::uuid[])
+      and p.merged_into_product_id is null
       and p.image_sha256 is null
       and not exists (
         select 1 from app.product_image_candidates pic

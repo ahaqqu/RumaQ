@@ -22771,10 +22771,1146 @@
         }
       }
     },
+    "/api/admin/products": {
+      "get": {
+        "operationId": "getApiAdminProducts",
+        "description": "Paginated canonical product lookup by UUID, text tokens, active aliases, categorySlug (supports \"uncategorized\"), and includeMerged.",
+        "responses": {
+          "200": {
+            "description": "Paginated canonical products.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "brand": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sizeLabel": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sizeValue": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sizeUnit": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "packCount": {
+                            "type": "number"
+                          },
+                          "packLabel": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "form": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "variant": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "categorySlug": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "taxonomyVersion": {
+                            "type": "string"
+                          },
+                          "imageSha256Hex": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "imageUrl": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "imageKind": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "approvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "approvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mergedIntoProductId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mergedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mergedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "version": {
+                            "type": "number"
+                          },
+                          "liveOfferCount": {
+                            "type": "number"
+                          },
+                          "hiddenOfferCount": {
+                            "type": "number"
+                          },
+                          "totalOfferCount": {
+                            "type": "number"
+                          },
+                          "activeAliasCount": {
+                            "type": "number"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "brand",
+                          "sizeLabel",
+                          "sizeValue",
+                          "sizeUnit",
+                          "packCount",
+                          "packLabel",
+                          "form",
+                          "variant",
+                          "categorySlug",
+                          "taxonomyVersion",
+                          "imageSha256Hex",
+                          "imageUrl",
+                          "imageKind",
+                          "approvedBy",
+                          "approvedAt",
+                          "mergedIntoProductId",
+                          "mergedAt",
+                          "mergedBy",
+                          "version",
+                          "liveOfferCount",
+                          "hiddenOfferCount",
+                          "totalOfferCount",
+                          "activeAliasCount",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "page": {
+                      "type": "number"
+                    },
+                    "limit": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "limit"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "categorySlug",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeMerged",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,5}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,3}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/admin/products/{productId}": {
+      "get": {
+        "operationId": "getApiAdminProductsByProductId",
+        "description": "Canonical product detail with offer/alias counts, aliases, recent offers, and merge lineage.",
+        "responses": {
+          "200": {
+            "description": "Canonical product detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "brand": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "normalizedName": {
+                          "type": "string"
+                        },
+                        "normalizedBrand": {
+                          "type": "string"
+                        },
+                        "sizeLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeValue": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeUnit": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "packCount": {
+                          "type": "number"
+                        },
+                        "packLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "form": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "variant": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "categorySlug": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "taxonomyVersion": {
+                          "type": "string"
+                        },
+                        "imageSha256Hex": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imageUrl": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imageKind": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "approvedBy": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "approvedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedIntoProductId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedBy": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "version": {
+                          "type": "number"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "brand",
+                        "normalizedName",
+                        "normalizedBrand",
+                        "sizeLabel",
+                        "sizeValue",
+                        "sizeUnit",
+                        "packCount",
+                        "packLabel",
+                        "form",
+                        "variant",
+                        "categorySlug",
+                        "taxonomyVersion",
+                        "imageSha256Hex",
+                        "imageUrl",
+                        "imageKind",
+                        "approvedBy",
+                        "approvedAt",
+                        "mergedIntoProductId",
+                        "mergedAt",
+                        "mergedBy",
+                        "version",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "liveOfferCount": {
+                          "type": "number"
+                        },
+                        "hiddenOfferCount": {
+                          "type": "number"
+                        },
+                        "unpublishedAcceptedOfferCount": {
+                          "type": "number"
+                        },
+                        "pendingOfferCount": {
+                          "type": "number"
+                        },
+                        "totalOfferCount": {
+                          "type": "number"
+                        },
+                        "activeAliasCount": {
+                          "type": "number"
+                        },
+                        "mergedFromCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "liveOfferCount",
+                        "hiddenOfferCount",
+                        "unpublishedAcceptedOfferCount",
+                        "pendingOfferCount",
+                        "totalOfferCount",
+                        "activeAliasCount",
+                        "mergedFromCount"
+                      ]
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "retailerName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "rawAlias": {
+                            "type": "string"
+                          },
+                          "normalizedAlias": {
+                            "type": "string"
+                          },
+                          "sizeValue": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sizeUnit": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "packCount": {
+                            "type": "number"
+                          },
+                          "form": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "variant": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "approvedBy": {
+                            "type": "string"
+                          },
+                          "approvedAt": {
+                            "type": "string"
+                          },
+                          "revokedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "retailerId",
+                          "retailerName",
+                          "rawAlias",
+                          "normalizedAlias",
+                          "sizeValue",
+                          "sizeUnit",
+                          "packCount",
+                          "form",
+                          "variant",
+                          "approvedBy",
+                          "approvedAt",
+                          "revokedAt",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "recentOffers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offerId": {
+                            "type": "string"
+                          },
+                          "offerVersionId": {
+                            "type": "string"
+                          },
+                          "offerState": {
+                            "type": "string"
+                          },
+                          "pointerStatus": {
+                            "enum": [
+                              "live",
+                              "hidden",
+                              "unpublished"
+                            ],
+                            "type": "string"
+                          },
+                          "storeSourceId": {
+                            "type": "string"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "campaignTitle": {
+                            "type": "string"
+                          },
+                          "validFrom": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "validUntilInclusive": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "prices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "basis": {
+                                  "enum": [
+                                    "shelf",
+                                    "member"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "number"
+                                },
+                                "perUnitBasis": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "basis",
+                                "amount",
+                                "perUnitBasis"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "offerId",
+                          "offerVersionId",
+                          "offerState",
+                          "pointerStatus",
+                          "storeSourceId",
+                          "storeName",
+                          "campaignTitle",
+                          "validFrom",
+                          "validUntilInclusive",
+                          "prices"
+                        ]
+                      }
+                    },
+                    "mergedFromProductIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "mergedIntoProduct": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "brand": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "categorySlug": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "brand",
+                            "categorySlug",
+                            "version"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "product",
+                    "counts",
+                    "aliases",
+                    "recentOffers",
+                    "mergedFromProductIds",
+                    "mergedIntoProduct"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid productId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ]
+      },
       "patch": {
         "operationId": "patchApiAdminProductsByProductId",
-        "description": "Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) on app.products with optimistic expectedVersion.",
+        "description": "Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) and optional categorySlug (string | null) on app.products with optimistic expectedVersion.",
         "responses": {
           "200": {
             "description": "Updated canonical product row.",
@@ -22875,6 +24011,9 @@
                             }
                           ]
                         },
+                        "taxonomyVersion": {
+                          "type": "string"
+                        },
                         "imageSha256Hex": {
                           "anyOf": [
                             {
@@ -22925,6 +24064,26 @@
                             }
                           ]
                         },
+                        "mergedIntoProductId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "version": {
                           "type": "number"
                         }
@@ -22941,11 +24100,14 @@
                         "form",
                         "variant",
                         "categorySlug",
+                        "taxonomyVersion",
                         "imageSha256Hex",
                         "imageUrl",
                         "imageKind",
                         "approvedBy",
                         "approvedAt",
+                        "mergedIntoProductId",
+                        "mergedAt",
                         "version"
                       ]
                     }
@@ -22958,7 +24120,7 @@
             }
           },
           "400": {
-            "description": "Invalid productId or body.",
+            "description": "Invalid productId, body, or categorySlug.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23110,7 +24272,7 @@
             }
           },
           "409": {
-            "description": "Optimistic product version conflict.",
+            "description": "Optimistic product version conflict or product already merged.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23273,10 +24435,611 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "categorySlug": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "expectedVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/{sourceProductId}/merge": {
+      "post": {
+        "operationId": "postApiAdminProductsBySourceProductIdMerge",
+        "description": "Atomically soft-retires sourceProductId into active targetProductId: re-points non-terminal offers (live published via one consolidated batch; withdrawn/non-public swapped in place preserving withdrawal state), migrates aliases, backfills null target category/image, repoints personal-state rows across tenants via SECURITY DEFINER function, and records audit + review decision lineage.",
+        "responses": {
+          "200": {
+            "description": "Product merge completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sourceProductId": {
+                      "type": "string"
+                    },
+                    "targetProductId": {
+                      "type": "string"
+                    },
+                    "sourceVersion": {
+                      "type": "number"
+                    },
+                    "targetVersion": {
+                      "type": "number"
+                    },
+                    "mergedAt": {
+                      "type": "string"
+                    },
+                    "decisionId": {
+                      "type": "string"
+                    },
+                    "publicationBatchId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "repointed": {
+                      "type": "object",
+                      "properties": {
+                        "liveOffersPublished": {
+                          "type": "number"
+                        },
+                        "hiddenOrNonPublicOffersRepointed": {
+                          "type": "number"
+                        },
+                        "unpublishedAcceptedOffersRepointed": {
+                          "type": "number"
+                        },
+                        "pendingOfferVersionsRepointed": {
+                          "type": "number"
+                        },
+                        "aliasesMigrated": {
+                          "type": "number"
+                        },
+                        "sourceAliasCreated": {
+                          "type": "boolean"
+                        },
+                        "imageCandidatesCloned": {
+                          "type": "number"
+                        },
+                        "imageCandidatesRejected": {
+                          "type": "number"
+                        },
+                        "categorySuggestionsRejected": {
+                          "type": "number"
+                        },
+                        "openProductTasksClosed": {
+                          "type": "number"
+                        },
+                        "watchlistItemsRepointed": {
+                          "type": "number"
+                        },
+                        "watchlistItemsDeduped": {
+                          "type": "number"
+                        },
+                        "listItemsRepointed": {
+                          "type": "number"
+                        },
+                        "pantryItemsRepointed": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "liveOffersPublished",
+                        "hiddenOrNonPublicOffersRepointed",
+                        "unpublishedAcceptedOffersRepointed",
+                        "pendingOfferVersionsRepointed",
+                        "aliasesMigrated",
+                        "sourceAliasCreated",
+                        "imageCandidatesCloned",
+                        "imageCandidatesRejected",
+                        "categorySuggestionsRejected",
+                        "openProductTasksClosed",
+                        "watchlistItemsRepointed",
+                        "watchlistItemsDeduped",
+                        "listItemsRepointed",
+                        "pantryItemsRepointed"
+                      ]
+                    },
+                    "backfilledOnTarget": {
+                      "type": "object",
+                      "properties": {
+                        "categorySlug": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imageSha256Hex": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "categorySlug",
+                        "imageSha256Hex"
+                      ]
+                    },
+                    "targetProduct": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "brand": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeValue": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sizeUnit": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "packCount": {
+                          "type": "number"
+                        },
+                        "packLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "form": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "variant": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "categorySlug": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "taxonomyVersion": {
+                          "type": "string"
+                        },
+                        "imageSha256Hex": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imageUrl": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imageKind": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "approvedBy": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "approvedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedIntoProductId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mergedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "version": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "brand",
+                        "sizeLabel",
+                        "sizeValue",
+                        "sizeUnit",
+                        "packCount",
+                        "packLabel",
+                        "form",
+                        "variant",
+                        "categorySlug",
+                        "taxonomyVersion",
+                        "imageSha256Hex",
+                        "imageUrl",
+                        "imageKind",
+                        "approvedBy",
+                        "approvedAt",
+                        "mergedIntoProductId",
+                        "mergedAt",
+                        "version"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sourceProductId",
+                    "targetProductId",
+                    "sourceVersion",
+                    "targetVersion",
+                    "mergedAt",
+                    "decisionId",
+                    "publicationBatchId",
+                    "repointed",
+                    "backfilledOnTarget",
+                    "targetProduct"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sourceProductId, body, or self-merge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required) or cross-origin mutation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source or target product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict, already merged, unapproved target, or alias conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sourceProductId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetProductId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedSourceVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expectedTargetVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "createAlias": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "targetProductId",
+                  "expectedSourceVersion",
+                  "expectedTargetVersion"
                 ],
                 "additionalProperties": false
               }

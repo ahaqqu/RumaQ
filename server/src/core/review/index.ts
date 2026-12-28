@@ -16,6 +16,7 @@ export {
   insertReviewTask,
   findOpenReviewTask,
   findReviewTaskById,
+  listOpenReviewTasksForSubject,
   closeReviewTask,
   reopenReviewTask,
   insertReviewDecision,

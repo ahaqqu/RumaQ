@@ -50,6 +50,14 @@ export class ProductNotFoundForCategoryError extends Error {
   }
 }
 
+export class ProductMergedForCategoryError extends Error {
+  readonly name = 'ProductMergedForCategoryError'
+
+  constructor(productId: string, mergedIntoProductId: string) {
+    super(`product ${productId} is already merged into ${mergedIntoProductId}`)
+  }
+}
+
 export class InvalidTaxonomyError extends Error {
   readonly name = 'InvalidTaxonomyError'
 
@@ -255,6 +263,9 @@ export async function setCategoryDecisionTx(
   if (state === null) {
     throw new ProductNotFoundForCategoryError(input.productId)
   }
+  if (state.mergedIntoProductId !== null) {
+    throw new ProductMergedForCategoryError(input.productId, state.mergedIntoProductId)
+  }
   const itemSuggestion =
     state.suggestion === null && input.extractionItemId
       ? await findSuggestionByExtractionItem(tx, {
@@ -417,6 +428,9 @@ export async function leaveUncategorizedDecisionTx(
   })
   if (state === null) {
     throw new ProductNotFoundForCategoryError(input.productId)
+  }
+  if (state.mergedIntoProductId !== null) {
+    throw new ProductMergedForCategoryError(input.productId, state.mergedIntoProductId)
   }
   const itemSuggestion =
     state.suggestion === null && input.extractionItemId

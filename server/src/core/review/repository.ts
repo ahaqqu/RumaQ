@@ -47,6 +47,37 @@ export async function findOpenReviewTask(
   return { id: row.id, version: Number(row.version) }
 }
 
+export async function listOpenReviewTasksForSubject(
+  sql: ReviewSqlOrTx,
+  { subjectType, subjectId }: { subjectType: string; subjectId: string }
+): Promise<ReviewTaskRow[]> {
+  const rows = await sql`
+    select id, queue, subject_type, subject_id, state, version
+    from app.review_tasks
+    where subject_type = ${subjectType}
+      and subject_id = ${subjectId}::uuid
+      and state = 'open'
+    order by id asc`
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      queue: string
+      subject_type: string
+      subject_id: string
+      state: string
+      version: number
+    }
+    return {
+      id: r.id,
+      queue: r.queue,
+      subjectType: r.subject_type,
+      subjectId: r.subject_id,
+      state: r.state,
+      version: Number(r.version),
+    }
+  })
+}
+
 export interface ReviewTaskRow {
   id: string
   queue: string

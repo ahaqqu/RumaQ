@@ -15,7 +15,9 @@ export {
   hasIdentityMatchCandidatesForStage,
   insertIdentityMatchCandidate,
   insertProductAlias,
+  listActiveProductAliasesForUpdate,
   listIdentityMatchCandidates,
+  listProductAliasesWithRetailer,
   markProductAliasRevoked,
   searchTrigramCandidates,
 } from './repository'

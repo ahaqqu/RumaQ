@@ -6120,4 +6120,682 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       totalAnomalies: 3,
     })
   })
+
+  test('admin products lookup, detail, post-publish categorySlug PATCH (ETag bust), and atomic duplicate merge (#1194)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, 'merge-admin', { admin: true })
+    const userA = await signInUser(db, 'merge-user-a')
+    const userB = await signInUser(db, 'merge-user-b')
+    const agentToken = `merge-agent-${newId()}-${newId()}`
+    const agentTokenHash = sha256Hex(agentToken)
+    const app = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'admin-merge-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://media.rumaq.test',
+      adminAgentTokenHash: agentTokenHash,
+      storage,
+    })
+    const bearer = (json = false): Record<string, string> => ({
+      authorization: `Bearer ${agentToken}`,
+      ...(json ? { 'content-type': 'application/json' } : {}),
+    })
+
+    // Seed two store sources: one public, one hidden (later)
+    const pubSource = await makeSource(db, {
+      publicVisibility: 'public',
+      runMode: 'manual_only',
+    })
+    const hiddenSource = await makeSource(db, {
+      publicVisibility: 'public',
+      runMode: 'manual_only',
+    })
+
+    const imgSha = await registerVerifiedAsset(db.app, storage, {
+      bytes: makeSyntheticPng(16, 12),
+      mimeType: 'image/png',
+      kind: 'product_image',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/merge-img',
+      attribution: 'Test',
+    })
+
+    const srcId = newId()
+    const dstId = newId()
+    const thirdId = newId()
+    const unapprovedId = newId()
+    const catSlug = 'sapi-beef'
+    const otherCatSlug = 'ayam-unggas'
+
+    await insertProduct(db.app, {
+      id: srcId,
+      name: 'Daging Rendang Segar Duplikat',
+      brand: 'TokoDaging',
+      sizeLabel: '500 g',
+      sizeValue: 500,
+      sizeUnit: 'g',
+      packCount: 1,
+      categorySlug: catSlug,
+      imageSha256Hex: imgSha.sha256Hex,
+      imageKind: 'exact_packshot',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    await insertProduct(db.app, {
+      id: dstId,
+      name: 'Daging Rendang Segar Utama',
+      brand: 'TokoDaging',
+      sizeLabel: '500 g',
+      sizeValue: 500,
+      sizeUnit: 'g',
+      packCount: 1,
+      categorySlug: null,
+      imageSha256Hex: null,
+      imageKind: null,
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    await insertProduct(db.app, {
+      id: thirdId,
+      name: 'Produk Ketiga Konflik',
+      brand: 'TokoLain',
+      sizeLabel: '500 g',
+      sizeValue: 500,
+      sizeUnit: 'g',
+      packCount: 1,
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    await insertProduct(db.app, {
+      id: unapprovedId,
+      name: 'Belum Disetujui',
+      brand: 'TokoLain',
+    })
+
+    // Seed category suggestion + open category review task on srcId
+    await recordCategorySuggestion(db.app, {
+      productId: srcId,
+      suggestedSlug: catSlug,
+      confidence: 0.65,
+    })
+
+    // Seed an active alias on srcId
+    const srcAliasTask = await openReviewTask(db.app, {
+      queue: 'identity',
+      subjectType: 'product',
+      subjectId: srcId,
+    })
+    const srcAliasDecId = newId()
+    await db.app`update app.review_tasks set state = 'decided' where id = ${srcAliasTask.taskId}::uuid`
+    await db.app`
+      insert into app.review_decisions (id, task_id, decision, actor_user_id, expected_version)
+      values (${srcAliasDecId}::uuid, ${srcAliasTask.taskId}::uuid, 'approve_alias', ${admin.userId}::uuid, 1)`
+    await db.app`
+      insert into app.product_aliases
+        (id, product_id, retailer_id, raw_alias, normalized_alias, size_value, size_unit, pack_count, approved_by, decision_id)
+      values
+        (${newId()}::uuid, ${srcId}::uuid, ${pubSource.retailerId}::uuid, 'Rendang Promo Typo', 'rendang promo typo', 500, 'g', 1, ${admin.userId}::uuid, ${srcAliasDecId}::uuid)`
+
+    // Seed campaigns, revisions, pages, tiles, and 4 offers on srcId:
+    //   1. liveOffer (public source, live pointer)
+    //   2. withdrawnOffer (public source, withdrawn pointer — must stay withdrawn!)
+    //   3. hiddenStoreOffer (source later set hidden — must stay hidden, no 409!)
+    //   4. pendingOffer (pending_review offer_version — repointed directly)
+    const pubCamp = await registerCampaign(db.app, {
+      storeSourceId: pubSource.storeSourceId,
+      sourceCampaignRef: `merge-pub-camp-${newId().slice(0, 6)}`,
+      title: 'Merge Pub Camp',
+      discoveredPages: 1,
+      discoveredTiles: 3,
+      revisionManifest: {},
+    })
+    const pubPage = await capturePage(db.app, storage, {
+      revisionId: pubCamp.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(11941),
+      mimeType: 'image/jpeg',
+      sourceUrl: 'https://example.test/merge-page-1',
+      attribution: 'Test',
+    })
+    const tLive = newId()
+    const tWithdrawn = newId()
+    const tPending = newId()
+    await insertSourceTile(db.app, {
+      id: tLive,
+      revisionId: pubCamp.revisionId,
+      pageId: pubPage.pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    await insertSourceTile(db.app, {
+      id: tWithdrawn,
+      revisionId: pubCamp.revisionId,
+      pageId: pubPage.pageId,
+      tileNo: 2,
+      disposition: 'accepted',
+    })
+    await insertSourceTile(db.app, {
+      id: tPending,
+      revisionId: pubCamp.revisionId,
+      pageId: pubPage.pageId,
+      tileNo: 3,
+      disposition: 'accepted',
+    })
+    await db.app`update app.campaign_revisions set coverage_state = 'capturing' where id = ${pubCamp.revisionId}::uuid`
+    await db.app`update app.campaign_revisions set coverage_state = 'complete' where id = ${pubCamp.revisionId}::uuid`
+
+    const today = new Date().toISOString().slice(0, 10)
+    const nextMonth = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+
+    const liveOfferId = newId()
+    const liveOvId = newId()
+    await db.app`insert into app.offers (id, source_tile_id, source_line) values (${liveOfferId}::uuid, ${tLive}::uuid, 1)`
+    await db.app`
+      insert into app.offer_versions (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during)
+      values (${liveOvId}::uuid, ${liveOfferId}::uuid, 1, ${pubCamp.revisionId}::uuid, ${srcId}::uuid, 'draft', daterange(${today}::date, ${nextMonth}::date, '[)'))`
+    await db.app`insert into app.offer_version_prices (offer_version_id, basis, amount) values (${liveOvId}::uuid, 'shelf', 65000)`
+    await db.app`insert into app.offer_version_regions (offer_version_id, retailer_region_id) values (${liveOvId}::uuid, ${pubSource.regionId}::uuid)`
+    await db.app`insert into app.offer_version_evidence (offer_version_id, sha256) values (${liveOvId}::uuid, ${Buffer.from(pubPage.sha256Hex, 'hex')}::bytea)`
+    await db.app`update app.offer_versions set state = 'pending_review' where id = ${liveOvId}::uuid`
+    await db.app`update app.offer_versions set state = 'accepted', decided_by = ${admin.userId}::uuid, decided_at = now() where id = ${liveOvId}::uuid`
+
+    const withdrawnOfferId = newId()
+    const withdrawnOvId = newId()
+    await db.app`insert into app.offers (id, source_tile_id, source_line) values (${withdrawnOfferId}::uuid, ${tWithdrawn}::uuid, 1)`
+    await db.app`
+      insert into app.offer_versions (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during)
+      values (${withdrawnOvId}::uuid, ${withdrawnOfferId}::uuid, 1, ${pubCamp.revisionId}::uuid, ${srcId}::uuid, 'draft', daterange(${today}::date, ${nextMonth}::date, '[)'))`
+    await db.app`insert into app.offer_version_prices (offer_version_id, basis, amount) values (${withdrawnOvId}::uuid, 'shelf', 60000)`
+    await db.app`insert into app.offer_version_regions (offer_version_id, retailer_region_id) values (${withdrawnOvId}::uuid, ${pubSource.regionId}::uuid)`
+    await db.app`insert into app.offer_version_evidence (offer_version_id, sha256) values (${withdrawnOvId}::uuid, ${Buffer.from(pubPage.sha256Hex, 'hex')}::bytea)`
+    await db.app`update app.offer_versions set state = 'pending_review' where id = ${withdrawnOvId}::uuid`
+    await db.app`update app.offer_versions set state = 'accepted', decided_by = ${admin.userId}::uuid, decided_at = now() where id = ${withdrawnOvId}::uuid`
+
+    const pendingOfferId = newId()
+    const pendingOvId = newId()
+    await db.app`insert into app.offers (id, source_tile_id, source_line) values (${pendingOfferId}::uuid, ${tPending}::uuid, 1)`
+    await db.app`
+      insert into app.offer_versions (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during)
+      values (${pendingOvId}::uuid, ${pendingOfferId}::uuid, 1, ${pubCamp.revisionId}::uuid, ${srcId}::uuid, 'draft', daterange(${today}::date, ${nextMonth}::date, '[)'))`
+    await db.app`insert into app.offer_version_prices (offer_version_id, basis, amount) values (${pendingOvId}::uuid, 'shelf', 62000)`
+    await db.app`update app.offer_versions set state = 'pending_review' where id = ${pendingOvId}::uuid`
+
+    // Hidden store offer
+    const hidCamp = await registerCampaign(db.app, {
+      storeSourceId: hiddenSource.storeSourceId,
+      sourceCampaignRef: `merge-hid-camp-${newId().slice(0, 6)}`,
+      title: 'Merge Hid Camp',
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      revisionManifest: {},
+    })
+    const hidPage = await capturePage(db.app, storage, {
+      revisionId: hidCamp.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(11942),
+      mimeType: 'image/jpeg',
+      sourceUrl: 'https://example.test/merge-page-2',
+      attribution: 'Test',
+    })
+    const tHid = newId()
+    await insertSourceTile(db.app, {
+      id: tHid,
+      revisionId: hidCamp.revisionId,
+      pageId: hidPage.pageId,
+      tileNo: 1,
+      disposition: 'accepted',
+    })
+    await db.app`update app.campaign_revisions set coverage_state = 'capturing' where id = ${hidCamp.revisionId}::uuid`
+    await db.app`update app.campaign_revisions set coverage_state = 'complete' where id = ${hidCamp.revisionId}::uuid`
+    const hidOfferId = newId()
+    const hidOvId = newId()
+    await db.app`insert into app.offers (id, source_tile_id, source_line) values (${hidOfferId}::uuid, ${tHid}::uuid, 1)`
+    await db.app`
+      insert into app.offer_versions (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during)
+      values (${hidOvId}::uuid, ${hidOfferId}::uuid, 1, ${hidCamp.revisionId}::uuid, ${srcId}::uuid, 'draft', daterange(${today}::date, ${nextMonth}::date, '[)'))`
+    await db.app`insert into app.offer_version_prices (offer_version_id, basis, amount) values (${hidOvId}::uuid, 'shelf', 64000)`
+    await db.app`insert into app.offer_version_regions (offer_version_id, retailer_region_id) values (${hidOvId}::uuid, ${hiddenSource.regionId}::uuid)`
+    await db.app`insert into app.offer_version_evidence (offer_version_id, sha256) values (${hidOvId}::uuid, ${Buffer.from(hidPage.sha256Hex, 'hex')}::bytea)`
+    await db.app`update app.offer_versions set state = 'pending_review' where id = ${hidOvId}::uuid`
+    await db.app`update app.offer_versions set state = 'accepted', decided_by = ${admin.userId}::uuid, decided_at = now() where id = ${hidOvId}::uuid`
+
+    // Publish all three accepted offers via admin batch API, then withdraw withdrawnOffer and hide hiddenSource
+    const draftRes = await app.request(`${ORIGIN}/api/admin/publication-batches`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({
+        items: [
+          { offerId: liveOfferId, offerVersionId: liveOvId, action: 'publish' },
+          { offerId: withdrawnOfferId, offerVersionId: withdrawnOvId, action: 'publish' },
+          { offerId: hidOfferId, offerVersionId: hidOvId, action: 'publish' },
+        ],
+      }),
+    })
+    expect(draftRes.status).toBe(201)
+    const draftBody = (await draftRes.json()) as {
+      batch: { id: string; version: number; manifestHashHex: string }
+    }
+    const appRes = await app.request(
+      `${ORIGIN}/api/admin/publication-batches/${draftBody.batch.id}/approve`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: draftBody.batch.version }),
+      }
+    )
+    expect(appRes.status).toBe(200)
+    const appBody = (await appRes.json()) as { version: number; manifestHashHex: string }
+    const comRes = await app.request(
+      `${ORIGIN}/api/admin/publication-batches/${draftBody.batch.id}/commit`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          expectedVersion: appBody.version,
+          expectedManifestHashHex: appBody.manifestHashHex,
+        }),
+      }
+    )
+    expect(comRes.status).toBe(200)
+
+    // Hide withdrawnOffer
+    const hideOfferRes = await app.request(`${ORIGIN}/api/admin/offers/${withdrawnOfferId}/hide`, {
+      method: 'POST',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ notes: 'test-withdrawn' }),
+    })
+    expect(hideOfferRes.status).toBe(200)
+    const withdrawnBefore = (
+      await db.app`select withdrawn_at, withdrawn_by_batch_id from app.published_current where offer_id = ${withdrawnOfferId}::uuid`
+    )[0] as { withdrawn_at: Date; withdrawn_by_batch_id: string }
+
+    // Set hiddenSource public_visibility = hidden
+    const curHidSrc = await getStoreSource(db.app, hiddenSource.storeSourceId)
+    const hideSrcRes = await app.request(
+      `${ORIGIN}/api/admin/sources/${hiddenSource.storeSourceId}/visibility`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ publicVisibility: 'hidden', expectedVersion: curHidSrc!.version }),
+      }
+    )
+    expect(hideSrcRes.status).toBe(200)
+
+    // Seed personal-state rows across User A, User B, and Household B
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.user_id', ${userA.userId}, true)`
+      const wlA = newId()
+      const listA = newId()
+      await tx`insert into private.watchlists (id, user_id, name, is_default) values (${wlA}::uuid, ${userA.userId}::uuid, 'Default', true)`
+      await tx`insert into private.watchlist_items (id, user_id, watchlist_id, kind, product_id) values (${newId()}::uuid, ${userA.userId}::uuid, ${wlA}::uuid, 'product', ${srcId}::uuid)`
+      await tx`insert into private.lists (id, user_id, name) values (${listA}::uuid, ${userA.userId}::uuid, 'List A')`
+      await tx`insert into private.list_items (id, user_id, list_id, kind, product_id, note) values (${newId()}::uuid, ${userA.userId}::uuid, ${listA}::uuid, 'product', ${srcId}::uuid, 'keep-note')`
+      await tx`insert into private.list_items (id, user_id, list_id, kind, offer_id, product_id) values (${newId()}::uuid, ${userA.userId}::uuid, ${listA}::uuid, 'offer', ${liveOfferId}::uuid, ${srcId}::uuid)`
+    })
+    const householdB = newId()
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.user_id', ${userB.userId}, true)`
+      const wlB = newId()
+      await tx`insert into private.watchlists (id, user_id, name, is_default) values (${wlB}::uuid, ${userB.userId}::uuid, 'Default', true)`
+      await tx`insert into private.watchlist_items (id, user_id, watchlist_id, kind, product_id) values
+        (${newId()}::uuid, ${userB.userId}::uuid, ${wlB}::uuid, 'product', ${srcId}::uuid),
+        (${newId()}::uuid, ${userB.userId}::uuid, ${wlB}::uuid, 'product', ${dstId}::uuid)`
+      await tx`insert into private.households (id) values (${householdB}::uuid)`
+      await tx`insert into private.pantry_items (id, household_id, name, quantity, status, storage_location, product_id, created_by_user_id, updated_by_user_id)
+        values (${newId()}::uuid, ${householdB}::uuid, 'Rendang', 1, 'active', 'freezer', ${srcId}::uuid, ${userB.userId}::uuid, ${userB.userId}::uuid)`
+    })
+
+    // 1. Auth checks + GET /api/admin/products filters (alias, UUID, uncategorized)
+    expect((await app.request(`${ORIGIN}/api/admin/products`)).status).toBe(401)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/products`, {
+          headers: adminHeaders(userA.token),
+        })
+      ).status
+    ).toBe(403)
+
+    const byAliasRes = await app.request(
+      `${ORIGIN}/api/admin/products?q=${encodeURIComponent('Rendang Promo Typo')}`,
+      { headers: bearer() }
+    )
+    expect(byAliasRes.status).toBe(200)
+    const byAliasBody = (await byAliasRes.json()) as {
+      items: Array<{
+        id: string
+        liveOfferCount: number
+        hiddenOfferCount: number
+        activeAliasCount: number
+      }>
+      total: number
+    }
+    expect(byAliasBody.items.map((i) => i.id)).toEqual([srcId])
+    expect(byAliasBody.items[0]!.liveOfferCount).toBe(2) // liveOffer + hidOffer (non-withdrawn pointer)
+    expect(byAliasBody.items[0]!.hiddenOfferCount).toBe(1)
+    expect(byAliasBody.items[0]!.activeAliasCount).toBe(1)
+
+    const byUuidRes = await app.request(`${ORIGIN}/api/admin/products?q=${dstId}`, {
+      headers: adminHeaders(admin.token),
+    })
+    expect(byUuidRes.status).toBe(200)
+    expect(
+      ((await byUuidRes.json()) as { items: Array<{ id: string }> }).items.map((i) => i.id)
+    ).toEqual([dstId])
+
+    const uncatRes = await app.request(`${ORIGIN}/api/admin/products?categorySlug=uncategorized`, {
+      headers: bearer(),
+    })
+    expect(uncatRes.status).toBe(200)
+    const uncatIds = ((await uncatRes.json()) as { items: Array<{ id: string }> }).items.map(
+      (i) => i.id
+    )
+    expect(uncatIds).toContain(dstId)
+    expect(uncatIds).not.toContain(srcId)
+
+    // 2. GET /api/admin/products/:productId
+    expect(
+      (await app.request(`${ORIGIN}/api/admin/products/${newId()}`, { headers: bearer() })).status
+    ).toBe(404)
+    const detailRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}`, {
+      headers: bearer(),
+    })
+    expect(detailRes.status).toBe(200)
+    const detailBody = (await detailRes.json()) as {
+      product: { id: string; version: number; taxonomyVersion: string }
+      counts: {
+        liveOfferCount: number
+        hiddenOfferCount: number
+        pendingOfferCount: number
+        activeAliasCount: number
+      }
+      aliases: Array<{ rawAlias: string }>
+      recentOffers: Array<{ offerId: string; pointerStatus: string }>
+    }
+    expect(detailBody.product.id).toBe(srcId)
+    expect(detailBody.counts.liveOfferCount).toBe(2)
+    expect(detailBody.counts.hiddenOfferCount).toBe(1)
+    expect(detailBody.counts.pendingOfferCount).toBe(1)
+    expect(detailBody.aliases[0]?.rawAlias).toBe('Rendang Promo Typo')
+
+    // 3. PATCH /api/admin/products/:productId invalid category -> 400, valid category -> 200 + ETag bust
+    const badCatRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}`, {
+      method: 'PATCH',
+      headers: bearer(true),
+      body: JSON.stringify({ expectedVersion: 1, categorySlug: 'not-a-real-slug' }),
+    })
+    expect(badCatRes.status).toBe(400)
+
+    const etagBeforeRes = await app.request(`${ORIGIN}/api/v1/offers`)
+    const etagBefore = etagBeforeRes.headers.get('etag')
+
+    const patchCatRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}`, {
+      method: 'PATCH',
+      headers: bearer(true),
+      body: JSON.stringify({ expectedVersion: 1, categorySlug: otherCatSlug }),
+    })
+    expect(patchCatRes.status).toBe(200)
+    const patchCatBody = (await patchCatRes.json()) as {
+      product: {
+        categorySlug: string | null
+        version: number
+        taxonomyVersion: string
+        mergedIntoProductId: string | null
+      }
+    }
+    expect(patchCatBody.product.categorySlug).toBe(otherCatSlug)
+    expect(patchCatBody.product.version).toBe(2)
+    expect(patchCatBody.product.taxonomyVersion).toBe('v0.4')
+    expect(patchCatBody.product.mergedIntoProductId).toBeNull()
+
+    const etagAfterRes = await app.request(`${ORIGIN}/api/v1/offers`)
+    expect(etagAfterRes.headers.get('etag')).not.toBe(etagBefore)
+
+    // Verify pending category suggestion & open task on srcId were decided/closed
+    const sugRow = (
+      await db.app`select status from app.category_suggestions where product_id = ${srcId}::uuid`
+    )[0] as { status: string }
+    expect(sugRow.status).toBe('overridden')
+
+    // Patch back to catSlug so backfill check verifies catSlug
+    const patchBackRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}`, {
+      method: 'PATCH',
+      headers: bearer(true),
+      body: JSON.stringify({ expectedVersion: 2, categorySlug: catSlug }),
+    })
+    expect(patchBackRes.status).toBe(200)
+
+    // 4. Merge validation errors: self-merge (400), missing (404), version conflict (409), unapproved target (409)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/products/${srcId}/merge`, {
+          method: 'POST',
+          headers: bearer(true),
+          body: JSON.stringify({
+            targetProductId: srcId,
+            expectedSourceVersion: 3,
+            expectedTargetVersion: 3,
+          }),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await app.request(`${ORIGIN}/api/admin/products/${newId()}/merge`, {
+          method: 'POST',
+          headers: bearer(true),
+          body: JSON.stringify({
+            targetProductId: dstId,
+            expectedSourceVersion: 1,
+            expectedTargetVersion: 1,
+          }),
+        })
+      ).status
+    ).toBe(404)
+    const verConflictRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}/merge`, {
+      method: 'POST',
+      headers: bearer(true),
+      body: JSON.stringify({
+        targetProductId: dstId,
+        expectedSourceVersion: 99,
+        expectedTargetVersion: 1,
+      }),
+    })
+    expect(verConflictRes.status).toBe(409)
+    expect(((await verConflictRes.json()) as { error: string }).error).toBe('version_conflict')
+
+    const unappRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}/merge`, {
+      method: 'POST',
+      headers: bearer(true),
+      body: JSON.stringify({
+        targetProductId: unapprovedId,
+        expectedSourceVersion: 3,
+        expectedTargetVersion: 1,
+      }),
+    })
+    expect(unappRes.status).toBe(409)
+    expect(((await unappRes.json()) as { error: string }).error).toBe('conflict')
+
+    // 5. Execute atomic merge via admin-agent Bearer token (no Origin header)
+    const mergeRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}/merge`, {
+      method: 'POST',
+      headers: bearer(true),
+      body: JSON.stringify({
+        targetProductId: dstId,
+        expectedSourceVersion: 3,
+        expectedTargetVersion: 1,
+        notes: 'Duplicate SKU cleanup',
+      }),
+    })
+    expect(mergeRes.status).toBe(200)
+    const mergeBody = (await mergeRes.json()) as {
+      sourceProductId: string
+      targetProductId: string
+      sourceVersion: number
+      targetVersion: number
+      publicationBatchId: string | null
+      repointed: {
+        liveOffersPublished: number
+        hiddenOrNonPublicOffersRepointed: number
+        pendingOfferVersionsRepointed: number
+        aliasesMigrated: number
+        sourceAliasCreated: boolean
+        watchlistItemsRepointed: number
+        watchlistItemsDeduped: number
+        listItemsRepointed: number
+        pantryItemsRepointed: number
+      }
+      backfilledOnTarget: {
+        categorySlug: string | null
+        imageSha256Hex: string | null
+      }
+      targetProduct: { categorySlug: string | null; imageSha256Hex: string | null; version: number }
+    }
+    expect(mergeBody.publicationBatchId).not.toBeNull()
+    expect(mergeBody.repointed.liveOffersPublished).toBe(1)
+    expect(mergeBody.repointed.hiddenOrNonPublicOffersRepointed).toBe(2) // withdrawnOffer + hidOffer
+    expect(mergeBody.repointed.pendingOfferVersionsRepointed).toBe(1)
+    expect(mergeBody.repointed.aliasesMigrated).toBe(1)
+    expect(mergeBody.repointed.sourceAliasCreated).toBe(true)
+    expect(mergeBody.repointed.watchlistItemsRepointed).toBe(1)
+    expect(mergeBody.repointed.watchlistItemsDeduped).toBe(1)
+    expect(mergeBody.repointed.listItemsRepointed).toBe(2)
+    expect(mergeBody.repointed.pantryItemsRepointed).toBe(1)
+    expect(mergeBody.backfilledOnTarget).toEqual({
+      categorySlug: catSlug,
+      imageSha256Hex: imgSha.sha256Hex,
+    })
+    expect(mergeBody.targetProduct.categorySlug).toBe(catSlug)
+    expect(mergeBody.targetProduct.imageSha256Hex).toBe(imgSha.sha256Hex)
+
+    // Verify withdrawn pointer stayed withdrawn!
+    const withdrawnAfter = (
+      await db.app`select withdrawn_at, withdrawn_by_batch_id, offer_version_id from app.published_current where offer_id = ${withdrawnOfferId}::uuid`
+    )[0] as { withdrawn_at: Date; withdrawn_by_batch_id: string; offer_version_id: string }
+    expect(new Date(withdrawnAfter.withdrawn_at).getTime()).toBe(
+      new Date(withdrawnBefore.withdrawn_at).getTime()
+    )
+    expect(withdrawnAfter.withdrawn_by_batch_id).toBe(withdrawnBefore.withdrawn_by_batch_id)
+    expect(withdrawnAfter.offer_version_id).not.toBe(withdrawnOvId)
+
+    // Verify old accepted version was superseded (immutable) and new version points to dstId
+    const oldLiveOv = (
+      await db.app`select state, product_id from app.offer_versions where id = ${liveOvId}::uuid`
+    )[0] as { state: string; product_id: string }
+    expect(oldLiveOv).toEqual({ state: 'superseded', product_id: srcId })
+
+    // Verify pantry updated_by_user_id stayed userB (not ADMIN_AGENT_ACTOR_ID)
+    const pantryRow = (
+      await db.migrator`select product_id, updated_by_user_id from private.pantry_items where household_id = ${householdB}::uuid`
+    )[0] as { product_id: string; updated_by_user_id: string }
+    expect(pantryRow).toEqual({ product_id: dstId, updated_by_user_id: userB.userId })
+
+    // Verify public GET /api/v1/products/:srcId returns 404, :dstId returns consolidated live offer
+    expect((await app.request(`${ORIGIN}/api/v1/products/${srcId}`)).status).toBe(404)
+    const pubDstRes = await app.request(`${ORIGIN}/api/v1/products/${dstId}`)
+    expect(pubDstRes.status).toBe(200)
+    const pubDstBody = (await pubDstRes.json()) as {
+      currentOffers: Array<{ offerId: string }>
+      product: { categorySlug: string | null }
+    }
+    expect(pubDstBody.currentOffers.map((o) => o.offerId)).toEqual([liveOfferId])
+    expect(pubDstBody.product.categorySlug).toBe(catSlug)
+
+    // Verify default GET /api/admin/products hides srcId, includeMerged=true shows it
+    const activeList = (await (
+      await app.request(`${ORIGIN}/api/admin/products?q=${srcId}`, { headers: bearer() })
+    ).json()) as { items: unknown[] }
+    expect(activeList.items).toHaveLength(0)
+    const withMergedList = (await (
+      await app.request(`${ORIGIN}/api/admin/products?q=${srcId}&includeMerged=true`, {
+        headers: bearer(),
+      })
+    ).json()) as { items: Array<{ id: string; mergedIntoProductId: string | null }> }
+    expect(withMergedList.items[0]?.mergedIntoProductId).toBe(dstId)
+
+    // Verify double-merge, merge into merged target, and PATCH on merged product return 409 conflict
+    const dblMergeRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}/merge`, {
+      method: 'POST',
+      headers: bearer(true),
+      body: JSON.stringify({
+        targetProductId: dstId,
+        expectedSourceVersion: mergeBody.sourceVersion,
+        expectedTargetVersion: mergeBody.targetVersion,
+      }),
+    })
+    expect(dblMergeRes.status).toBe(409)
+    expect(((await dblMergeRes.json()) as { error: string }).error).toBe('conflict')
+
+    const intoMergedRes = await app.request(`${ORIGIN}/api/admin/products/${thirdId}/merge`, {
+      method: 'POST',
+      headers: bearer(true),
+      body: JSON.stringify({
+        targetProductId: srcId,
+        expectedSourceVersion: 1,
+        expectedTargetVersion: mergeBody.sourceVersion,
+      }),
+    })
+    expect(intoMergedRes.status).toBe(409)
+    expect(((await intoMergedRes.json()) as { error: string }).error).toBe('conflict')
+
+    const patchMergedRes = await app.request(`${ORIGIN}/api/admin/products/${srcId}`, {
+      method: 'PATCH',
+      headers: bearer(true),
+      body: JSON.stringify({ expectedVersion: mergeBody.sourceVersion, name: 'Should Fail' }),
+    })
+    expect(patchMergedRes.status).toBe(409)
+    expect(((await patchMergedRes.json()) as { error: string }).error).toBe('conflict')
+
+    // Verify audit event recorded with ADMIN_AGENT_ACTOR_ID
+    const auditRows = await db.app`
+      select action, actor_user_id, request_id
+      from private.audit_events
+      where action = 'product.merged' and subject_id = ${srcId}::uuid`
+    expect(auditRows).toHaveLength(1)
+    expect(auditRows[0]?.actor_user_id).toBe(ADMIN_AGENT_ACTOR_ID)
+
+    // Verify concurrent A -> B and B -> A: exactly one commits, one fails 409, zero deadlocks/cycles
+    const c1 = newId()
+    const c2 = newId()
+    await insertProduct(db.app, {
+      id: c1,
+      name: 'Concurrent One',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    await insertProduct(db.app, {
+      id: c2,
+      name: 'Concurrent Two',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+    const [r1, r2] = await Promise.all([
+      app.request(`${ORIGIN}/api/admin/products/${c1}/merge`, {
+        method: 'POST',
+        headers: bearer(true),
+        body: JSON.stringify({
+          targetProductId: c2,
+          expectedSourceVersion: 1,
+          expectedTargetVersion: 1,
+          createAlias: false,
+        }),
+      }),
+      app.request(`${ORIGIN}/api/admin/products/${c2}/merge`, {
+        method: 'POST',
+        headers: bearer(true),
+        body: JSON.stringify({
+          targetProductId: c1,
+          expectedSourceVersion: 1,
+          expectedTargetVersion: 1,
+          createAlias: false,
+        }),
+      }),
+    ])
+    const statuses = [r1.status, r2.status].sort()
+    expect(statuses).toEqual([200, 409])
+    const p1 = await findProductById(db.app, c1)
+    const p2 = await findProductById(db.app, c2)
+    expect([p1?.mergedIntoProductId, p2?.mergedIntoProductId].filter(Boolean)).toHaveLength(1)
+  })
 })

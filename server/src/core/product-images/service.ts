@@ -58,6 +58,14 @@ export class ProductNotFoundForImageError extends Error {
   }
 }
 
+export class ProductMergedForImageError extends Error {
+  readonly name = 'ProductMergedForImageError'
+
+  constructor(productId: string, mergedIntoProductId: string) {
+    super(`product ${productId} is already merged into ${mergedIntoProductId}`)
+  }
+}
+
 export class ProductImageCandidateMismatchError extends Error {
   readonly name = 'ProductImageCandidateMismatchError'
 
@@ -330,6 +338,9 @@ export async function selectProductImageCandidateTx(
   if (priorProduct === null) {
     throw new ProductNotFoundForImageError(targetProductId)
   }
+  if (priorProduct.mergedIntoProductId !== null) {
+    throw new ProductMergedForImageError(targetProductId, priorProduct.mergedIntoProductId)
+  }
 
   const prodUpdated = await updateProductImage(tx, {
     productId: targetProductId,
@@ -449,6 +460,9 @@ export async function setManualProductImage(
   if (precheckProduct === null) {
     throw new ProductNotFoundForImageError(input.productId)
   }
+  if (precheckProduct.mergedIntoProductId !== null) {
+    throw new ProductMergedForImageError(input.productId, precheckProduct.mergedIntoProductId)
+  }
   if (
     input.expectedProductVersion !== undefined &&
     precheckProduct.version !== input.expectedProductVersion
@@ -473,6 +487,9 @@ export async function setManualProductImage(
     const priorProduct = await lockProductForUpdate(tx, input.productId)
     if (priorProduct === null) {
       throw new ProductNotFoundForImageError(input.productId)
+    }
+    if (priorProduct.mergedIntoProductId !== null) {
+      throw new ProductMergedForImageError(input.productId, priorProduct.mergedIntoProductId)
     }
     if (
       input.expectedProductVersion !== undefined &&

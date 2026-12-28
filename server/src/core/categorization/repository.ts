@@ -148,12 +148,18 @@ export async function listCategories(
 export async function findProductCategoryState(
   sql: CategorizationSqlOrTx,
   { productId, taxonomyVersion = 'v0.4' }: { productId: string; taxonomyVersion?: string }
-): Promise<{ categorySlug: string | null; suggestion: CategorySuggestionRow | null } | null> {
+): Promise<{
+  categorySlug: string | null
+  mergedIntoProductId: string | null
+  suggestion: CategorySuggestionRow | null
+} | null> {
   const prodRows = await sql`
-    select category_slug
+    select category_slug, merged_into_product_id
     from app.products
     where id = ${productId}::uuid`
-  const prod = prodRows[0] as { category_slug: string | null } | undefined
+  const prod = prodRows[0] as
+    | { category_slug: string | null; merged_into_product_id: string | null }
+    | undefined
   if (!prod) return null
 
   const sugRows = await sql`
@@ -165,6 +171,7 @@ export async function findProductCategoryState(
       and taxonomy_version = ${taxonomyVersion}`
   return {
     categorySlug: prod.category_slug,
+    mergedIntoProductId: prod.merged_into_product_id,
     suggestion: sugRows[0] ? mapSuggestionRow(sugRows[0]) : null,
   }
 }
@@ -299,6 +306,22 @@ export async function attachSuggestionToProduct(
       and product_id is null`
 }
 
+export async function rejectPendingSuggestionsForProductTx(
+  tx: CategorizationTx,
+  input: { productId: string; decidedBy: string; decisionId: string }
+): Promise<number> {
+  const rows = await tx`
+    update app.category_suggestions
+    set status = 'rejected',
+        decided_by = ${input.decidedBy}::uuid,
+        decided_at = now(),
+        decision_id = ${input.decisionId}::uuid
+    where product_id = ${input.productId}::uuid
+      and status = 'pending'
+    returning id`
+  return rows.length
+}
+
 export async function updateProductCategorySlug(
   tx: CategorizationTx,
   { productId, categorySlug }: { productId: string; categorySlug: string | null }
@@ -307,6 +330,7 @@ export async function updateProductCategorySlug(
     update app.products
     set category_slug = ${categorySlug}
     where id = ${productId}::uuid
+      and merged_into_product_id is null
     returning id`
   return rows.length === 1
 }

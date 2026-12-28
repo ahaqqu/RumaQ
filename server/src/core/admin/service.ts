@@ -39,10 +39,13 @@ import {
 import {
   InvalidCategorySlugError,
   attachSuggestionToProduct,
+  decideSuggestionRow,
+  findCategoryBySlug,
   findSuggestionByExtractionItem,
   findSuggestionByProduct,
   leaveUncategorizedDecisionTx,
   listCategories,
+  rejectPendingSuggestionsForProductTx,
   setCategoryDecisionTx,
 } from '../categorization'
 import {
@@ -77,7 +80,14 @@ import {
   findIngestRequest,
   insertIngestRequest,
 } from '../ingest'
-import { createProductAlias, evaluateItemMatch } from '../matching'
+import {
+  createProductAlias,
+  evaluateItemMatch,
+  insertProductAlias,
+  listActiveProductAliasesForUpdate,
+  listProductAliasesWithRetailer,
+  markProductAliasRevoked,
+} from '../matching'
 import {
   AcceptanceIncompleteError,
   IllegalOfferTransitionError,
@@ -85,6 +95,7 @@ import {
   acceptOfferVersion,
   attachProductToOfferVersion,
   countNonRejectedOffersForTile,
+  countOfferVersionsByStateForProduct,
   findAcceptedVersion,
   findLatestOfferVersionForTile,
   findLatestPendingOfferVersionForTile,
@@ -95,13 +106,17 @@ import {
   insertOfferVersionEvidence,
   insertOfferVersionPrice,
   insertOfferVersionRegion,
+  listActiveOfferIdsForProduct,
   listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
+  listRecentOffersForProduct,
+  lockNonTerminalOfferVersionsForProduct,
   lockOfferVersion,
   lockTileForRescue,
   nextOfferSeq,
   nextSourceLine,
   rejectOfferVersion,
+  repointPendingOfferVersionsTx,
   submitOfferVersionForReview,
   supersedeOfferVersionTx,
   updatePendingOfferVersionFields,
@@ -114,13 +129,22 @@ import {
   ImageCandidateNotFoundError,
   ProductImageCandidateMismatchError,
   ProductVersionConflictError,
+  findImageCandidateByTargetSha,
+  insertImageCandidate,
   listImageCandidates,
+  rejectPendingCandidatesForProductTx,
   selectProductImageCandidateTx,
 } from '../product-images'
 import {
+  backfillMergedTargetProductTx,
   findProductById,
   insertProduct,
+  listAdminProductsPage,
+  listMergedFromProductIds,
   lockProductForUpdate,
+  lockProductsForUpdate,
+  markProductMergedTx,
+  repointMergedProductPersonalStateTx,
   updateProductDisplayFieldsTx,
 } from '../products'
 import {
@@ -129,19 +153,23 @@ import {
   approvePublicationBatchTx,
   commitPublicationBatchTx,
   computePublicationManifestDiff,
+  countOfferPointersByProductIds,
   findAcceptedOfferItemsForRevision,
   findAcceptedOfferItemsNotLiveForRevision,
   getLiveOfferPointer,
   lockOfferPublicationPointerForUpdate,
+  lockPublicationTargets,
   getPublicationBatchById,
   getRevisionPageTiles,
   hasLiveOfferForTile,
   insertPublicationBatch,
   listHeldTilesForRevision,
   listLiveOffersForAdmin,
+  listOfferPointerStates,
   listRevisionPagesWithCounts,
   lockPublicationBatch,
   summarizeStorePublicationHealth,
+  updatePublishedPointerPreservingWithdrawalTx,
   type AdminHeldTilesResult,
   type AdminLiveOfferRow,
   type AdminRevisionPageTilesResult,
@@ -161,6 +189,7 @@ import {
   insertReviewDecision,
   insertReviewTask,
   listOpenReviewQueueCounts,
+  listOpenReviewTasksForSubject,
   listReviewDecisionsForTask,
   reopenReviewTaskTx,
   type ReviewActor,
@@ -235,6 +264,25 @@ export class ProductNotFoundError extends Error {
 
   constructor(productId: string) {
     super(`product ${productId} does not exist`)
+  }
+}
+
+export class ProductAlreadyMergedError extends Error {
+  readonly name = 'ProductAlreadyMergedError'
+
+  constructor(productId: string, mergedIntoProductId: string, context?: string) {
+    super(
+      context ??
+        `product ${productId} is already merged into ${mergedIntoProductId} and cannot be mutated`
+    )
+  }
+}
+
+export class ProductNotApprovedError extends Error {
+  readonly name = 'ProductNotApprovedError'
+
+  constructor(productId: string) {
+    super(`target product ${productId} is not approved and cannot receive approved or live offers`)
   }
 }
 
@@ -2084,6 +2132,9 @@ async function decideIdentityTaskTx(
         const targetProd = await lockProductForUpdate(etx, targetProductId)
         if (targetProd === null) {
           throw new ProductNotFoundError(targetProductId)
+        }
+        if (targetProd.mergedIntoProductId !== null) {
+          throw new ProductAlreadyMergedError(targetProductId, targetProd.mergedIntoProductId)
         }
         if (createAlias && rawAliasName.trim() !== '') {
           const retailerIdForAlias = retailerScoped ? revCtx.retailerId : null
@@ -4158,13 +4209,44 @@ export interface RecanonicalizeProductInput {
   sizeLabel?: string | null
   packLabel?: string | null
   form?: string | null
+  categorySlug?: string | null
+}
+
+function formatAdminPatchProduct(
+  product: NonNullable<Awaited<ReturnType<typeof findProductById>>>,
+  publicEvidenceBaseUrl?: string | null
+) {
+  return {
+    id: product.id,
+    name: product.name,
+    brand: product.brand,
+    sizeLabel: product.sizeLabel,
+    sizeValue: product.sizeValue,
+    sizeUnit: product.sizeUnit,
+    packCount: product.packCount,
+    packLabel: product.packLabel,
+    form: product.form,
+    variant: product.variant,
+    categorySlug: product.categorySlug,
+    taxonomyVersion: product.taxonomyVersion,
+    imageSha256Hex: product.imageSha256Hex,
+    imageUrl: product.imageSha256Hex
+      ? buildEvidenceUrl(publicEvidenceBaseUrl, product.imageSha256Hex)
+      : null,
+    imageKind: product.imageKind,
+    approvedBy: product.approvedBy,
+    approvedAt: product.approvedAt ? product.approvedAt.toISOString() : null,
+    mergedIntoProductId: product.mergedIntoProductId,
+    mergedAt: product.mergedAt ? product.mergedAt.toISOString() : null,
+    version: product.version,
+  }
 }
 
 /**
- * Audited admin repair of mutable canonical display fields on `app.products`
- * (`PATCH /api/admin/products/:productId`, OD1=A). Preserves `product_aliases`,
- * `approved_by`, and photos while updating `normalized_name` / `normalized_brand`
- * and bumping `version` via `products_guard()`.
+ * Audited admin repair of mutable canonical display fields and optional
+ * post-publish `categorySlug` on `app.products` (`PATCH /api/admin/products/:productId`).
+ * Preserves `product_aliases`, `approved_by`, and photos while updating
+ * `normalized_name` / `normalized_brand` and bumping `version` via `products_guard()`.
  */
 export async function recanonicalizeProductAdmin(
   sql: AdminSql,
@@ -4185,7 +4267,8 @@ export async function recanonicalizeProductAdmin(
     body.packCount !== undefined ||
     body.sizeLabel !== undefined ||
     body.packLabel !== undefined ||
-    body.form !== undefined
+    body.form !== undefined ||
+    body.categorySlug !== undefined
   if (!hasAnyEdit) {
     throw new InvalidAdminInputError('at least one mutable product field must be provided')
   }
@@ -4198,8 +4281,18 @@ export async function recanonicalizeProductAdmin(
       if (existing === null) {
         throw new ProductNotFoundError(input.productId)
       }
+      if (existing.mergedIntoProductId !== null) {
+        throw new ProductAlreadyMergedError(input.productId, existing.mergedIntoProductId)
+      }
       if (existing.version !== body.expectedVersion) {
         throw new ProductVersionConflictError(input.productId, body.expectedVersion)
+      }
+
+      if (body.categorySlug !== undefined && body.categorySlug !== null) {
+        const category = await findCategoryBySlug(tx2, body.categorySlug, existing.taxonomyVersion)
+        if (category === null) {
+          throw new InvalidCategorySlugError(body.categorySlug, existing.taxonomyVersion)
+        }
       }
 
       const nextName = body.name !== undefined ? body.name.trim() : existing.name
@@ -4257,11 +4350,92 @@ export async function recanonicalizeProductAdmin(
         sizeLabel: nextSizeLabel,
         packLabel: nextPackLabel,
         form: nextForm,
+        ...(body.categorySlug !== undefined ? { categorySlug: body.categorySlug } : {}),
       })
       if (updated === null) {
         throw new ProductVersionConflictError(input.productId, body.expectedVersion)
       }
       updatedProduct = updated
+
+      if (body.categorySlug !== undefined) {
+        const existingSuggestion = await findSuggestionByProduct(tx2, {
+          productId: input.productId,
+          taxonomyVersion: existing.taxonomyVersion,
+        })
+        const pendingSuggestion =
+          existingSuggestion?.status === 'pending' ? existingSuggestion : null
+        const openCategoryTask = await findOpenReviewTask(tx2, {
+          queue: 'category',
+          subjectType: 'product',
+          subjectId: input.productId,
+        })
+        if (pendingSuggestion !== null || openCategoryTask !== null) {
+          const decisionLabel =
+            body.categorySlug === null
+              ? 'leave_uncategorized'
+              : pendingSuggestion && pendingSuggestion.suggestedSlug === body.categorySlug
+                ? 'accept_category'
+                : 'set_category'
+          const decisionId = newId()
+          if (openCategoryTask !== null) {
+            const closed = await closeReviewTask(tx2, {
+              taskId: openCategoryTask.id,
+              expectedVersion: openCategoryTask.version,
+            })
+            if (!closed) {
+              throw new TaskVersionConflictError(openCategoryTask.id, openCategoryTask.version)
+            }
+            await insertReviewDecision(tx2, {
+              id: decisionId,
+              taskId: openCategoryTask.id,
+              decision: decisionLabel,
+              actorUserId: input.actor.userId,
+              expectedVersion: openCategoryTask.version,
+              before: {
+                categorySlug: existing.categorySlug,
+                suggestedSlug: pendingSuggestion?.suggestedSlug ?? null,
+              },
+              after: { categorySlug: body.categorySlug },
+            })
+          } else {
+            const taskId = newId()
+            await insertReviewTask(tx2, {
+              id: taskId,
+              queue: 'category',
+              subjectType: 'product',
+              subjectId: input.productId,
+              createdBy: input.actor.userId,
+            })
+            await closeReviewTask(tx2, { taskId, expectedVersion: 1 })
+            await insertReviewDecision(tx2, {
+              id: decisionId,
+              taskId,
+              decision: decisionLabel,
+              actorUserId: input.actor.userId,
+              expectedVersion: 1,
+              before: {
+                categorySlug: existing.categorySlug,
+                suggestedSlug: pendingSuggestion?.suggestedSlug ?? null,
+              },
+              after: { categorySlug: body.categorySlug },
+            })
+          }
+          if (pendingSuggestion !== null) {
+            const nextStatus =
+              body.categorySlug === null
+                ? 'rejected'
+                : pendingSuggestion.suggestedSlug === body.categorySlug
+                  ? 'accepted'
+                  : 'overridden'
+            await decideSuggestionRow(tx2, {
+              suggestionId: pendingSuggestion.id,
+              status: nextStatus,
+              decidedBy: input.actor.userId,
+              decisionId,
+            })
+          }
+        }
+      }
 
       await insertAuditEvent(tx2, {
         action: 'product.recanonicalized',
@@ -4279,6 +4453,8 @@ export async function recanonicalizeProductAdmin(
           sizeLabel: existing.sizeLabel,
           packLabel: existing.packLabel,
           form: existing.form,
+          categorySlug: existing.categorySlug,
+          taxonomyVersion: existing.taxonomyVersion,
         },
         after: {
           version: updated.version,
@@ -4291,34 +4467,766 @@ export async function recanonicalizeProductAdmin(
           sizeLabel: updated.sizeLabel,
           packLabel: updated.packLabel,
           form: updated.form,
+          categorySlug: updated.categorySlug,
+          taxonomyVersion: updated.taxonomyVersion,
         },
       })
     })
   )
 
   return {
-    product: {
-      id: updatedProduct.id,
-      name: updatedProduct.name,
-      brand: updatedProduct.brand,
-      sizeLabel: updatedProduct.sizeLabel,
-      sizeValue: updatedProduct.sizeValue,
-      sizeUnit: updatedProduct.sizeUnit,
-      packCount: updatedProduct.packCount,
-      packLabel: updatedProduct.packLabel,
-      form: updatedProduct.form,
-      variant: updatedProduct.variant,
-      categorySlug: updatedProduct.categorySlug,
-      imageSha256Hex: updatedProduct.imageSha256Hex,
-      imageUrl: updatedProduct.imageSha256Hex
-        ? buildEvidenceUrl(input.publicEvidenceBaseUrl, updatedProduct.imageSha256Hex)
-        : null,
-      imageKind: updatedProduct.imageKind,
-      approvedBy: updatedProduct.approvedBy,
-      approvedAt: updatedProduct.approvedAt ? updatedProduct.approvedAt.toISOString() : null,
-      version: updatedProduct.version,
-    },
+    product: formatAdminPatchProduct(updatedProduct, input.publicEvidenceBaseUrl),
   }
+}
+
+// --- 9b. Admin Product Lookup, Detail & Atomic Merge (#1194) ---
+
+export async function listAdminProducts(
+  sql: AdminSql,
+  input: {
+    q?: string
+    categorySlug?: string
+    includeMerged?: boolean
+    page?: number
+    limit?: number
+    publicEvidenceBaseUrl?: string | null
+  }
+) {
+  const pageResult = await listAdminProductsPage(sql, {
+    q: input.q,
+    categorySlug: input.categorySlug,
+    includeMerged: input.includeMerged,
+    page: input.page,
+    limit: input.limit,
+  })
+  const pointerCounts = await countOfferPointersByProductIds(
+    sql,
+    pageResult.items.map((p) => p.id)
+  )
+  return {
+    items: pageResult.items.map((p) => {
+      const counts = pointerCounts.get(p.id) ?? { liveOfferCount: 0, hiddenOfferCount: 0 }
+      return {
+        id: p.id,
+        name: p.name,
+        brand: p.brand,
+        sizeLabel: p.sizeLabel,
+        sizeValue: p.sizeValue,
+        sizeUnit: p.sizeUnit,
+        packCount: p.packCount,
+        packLabel: p.packLabel,
+        form: p.form,
+        variant: p.variant,
+        categorySlug: p.categorySlug,
+        taxonomyVersion: p.taxonomyVersion,
+        imageSha256Hex: p.imageSha256Hex,
+        imageUrl: p.imageSha256Hex
+          ? buildEvidenceUrl(input.publicEvidenceBaseUrl, p.imageSha256Hex)
+          : null,
+        imageKind: p.imageKind,
+        approvedBy: p.approvedBy,
+        approvedAt: p.approvedAt ? p.approvedAt.toISOString() : null,
+        mergedIntoProductId: p.mergedIntoProductId,
+        mergedAt: p.mergedAt ? p.mergedAt.toISOString() : null,
+        mergedBy: p.mergedBy,
+        version: p.version,
+        liveOfferCount: counts.liveOfferCount,
+        hiddenOfferCount: counts.hiddenOfferCount,
+        totalOfferCount: p.totalOfferCount,
+        activeAliasCount: p.activeAliasCount,
+        createdAt: p.createdAt.toISOString(),
+        updatedAt: p.updatedAt.toISOString(),
+      }
+    }),
+    total: pageResult.total,
+    page: pageResult.page,
+    limit: pageResult.limit,
+  }
+}
+
+export async function getAdminProductDetail(
+  sql: AdminSql,
+  input: {
+    productId: string
+    publicEvidenceBaseUrl?: string | null
+  }
+) {
+  const product = await findProductById(sql, input.productId)
+  if (product === null) {
+    throw new ProductNotFoundError(input.productId)
+  }
+  const [aliases, recentOfferRows, offerStateCounts, pointerCounts, mergedFromProductIds, target] =
+    await Promise.all([
+      listProductAliasesWithRetailer(sql, input.productId),
+      listRecentOffersForProduct(sql, input.productId, 20),
+      countOfferVersionsByStateForProduct(sql, input.productId),
+      countOfferPointersByProductIds(sql, [input.productId]),
+      listMergedFromProductIds(sql, input.productId),
+      product.mergedIntoProductId ? findProductById(sql, product.mergedIntoProductId) : null,
+    ])
+  const recentPointerStates = await listOfferPointerStates(
+    sql,
+    recentOfferRows.map((o) => o.offerId)
+  )
+  const acceptedPointerStates = await listOfferPointerStates(sql, offerStateCounts.acceptedOfferIds)
+  let unpublishedAcceptedOfferCount = 0
+  for (const offerId of offerStateCounts.acceptedOfferIds) {
+    if (!acceptedPointerStates.has(offerId)) {
+      unpublishedAcceptedOfferCount += 1
+    }
+  }
+  const counts = pointerCounts.get(input.productId) ?? { liveOfferCount: 0, hiddenOfferCount: 0 }
+  const activeAliasCount = aliases.filter((a) => a.revokedAt === null).length
+
+  return {
+    product: {
+      id: product.id,
+      name: product.name,
+      brand: product.brand,
+      normalizedName: product.normalizedName,
+      normalizedBrand: product.normalizedBrand,
+      sizeLabel: product.sizeLabel,
+      sizeValue: product.sizeValue,
+      sizeUnit: product.sizeUnit,
+      packCount: product.packCount,
+      packLabel: product.packLabel,
+      form: product.form,
+      variant: product.variant,
+      categorySlug: product.categorySlug,
+      taxonomyVersion: product.taxonomyVersion,
+      imageSha256Hex: product.imageSha256Hex,
+      imageUrl: product.imageSha256Hex
+        ? buildEvidenceUrl(input.publicEvidenceBaseUrl, product.imageSha256Hex)
+        : null,
+      imageKind: product.imageKind,
+      approvedBy: product.approvedBy,
+      approvedAt: product.approvedAt ? product.approvedAt.toISOString() : null,
+      mergedIntoProductId: product.mergedIntoProductId,
+      mergedAt: product.mergedAt ? product.mergedAt.toISOString() : null,
+      mergedBy: product.mergedBy,
+      version: product.version,
+      createdAt: product.createdAt.toISOString(),
+      updatedAt: product.updatedAt.toISOString(),
+    },
+    counts: {
+      liveOfferCount: counts.liveOfferCount,
+      hiddenOfferCount: counts.hiddenOfferCount,
+      unpublishedAcceptedOfferCount,
+      pendingOfferCount: offerStateCounts.pendingOfferCount,
+      totalOfferCount: offerStateCounts.totalOfferCount,
+      activeAliasCount,
+      mergedFromCount: mergedFromProductIds.length,
+    },
+    aliases: aliases.map((a) => ({
+      id: a.id,
+      retailerId: a.retailerId,
+      retailerName: a.retailerName,
+      rawAlias: a.rawAlias,
+      normalizedAlias: a.normalizedAlias,
+      sizeValue: a.sizeValue,
+      sizeUnit: a.sizeUnit,
+      packCount: a.packCount,
+      form: a.form,
+      variant: a.variant,
+      approvedBy: a.approvedBy,
+      approvedAt: a.approvedAt.toISOString(),
+      revokedAt: a.revokedAt ? a.revokedAt.toISOString() : null,
+      createdAt: a.createdAt.toISOString(),
+    })),
+    recentOffers: recentOfferRows.map((o) => {
+      const ptr = recentPointerStates.get(o.offerId)
+      const pointerStatus: 'live' | 'hidden' | 'unpublished' = ptr
+        ? ptr.withdrawnAt === null
+          ? 'live'
+          : 'hidden'
+        : 'unpublished'
+      return {
+        offerId: o.offerId,
+        offerVersionId: o.offerVersionId,
+        offerState: o.offerState,
+        pointerStatus,
+        storeSourceId: o.storeSourceId,
+        storeName: o.storeName,
+        campaignTitle: o.campaignTitle,
+        validFrom: o.validFrom,
+        validUntilInclusive: o.validUntilInclusive,
+        prices: o.prices,
+      }
+    }),
+    mergedFromProductIds,
+    mergedIntoProduct: target
+      ? {
+          id: target.id,
+          name: target.name,
+          brand: target.brand,
+          categorySlug: target.categorySlug,
+          version: target.version,
+        }
+      : null,
+  }
+}
+
+export interface MergeProductsAdminInput {
+  targetProductId: string
+  expectedSourceVersion: number
+  expectedTargetVersion: number
+  createAlias?: boolean
+  notes?: string | null
+}
+
+function buildSourceAliasText(name: string, brand: string | null): string {
+  const normName = normalizeName(name)
+  const normBrand = normalizeBrand(brand)
+  if (!normBrand || !brand) return name
+  const nameTokens = new Set(normName.split(' ').filter(Boolean))
+  const brandTokens = normBrand.split(' ').filter(Boolean)
+  const hasBrand = brandTokens.length > 0 && brandTokens.every((t) => nameTokens.has(t))
+  return hasBrand ? name : `${brand} ${name}`.trim()
+}
+
+/**
+ * Atomically merges a duplicate product (`sourceProductId`) into an active
+ * survivor (`targetProductId`) in a single transaction (ahaqqu/RumaQ#1194).
+ */
+export async function mergeProductsAdmin(
+  sql: AdminSql,
+  input: {
+    sourceProductId: string
+    actor: ReviewActor
+    body: MergeProductsAdminInput
+    publicEvidenceBaseUrl?: string | null
+  }
+) {
+  const { sourceProductId, body } = input
+  const targetProductId = body.targetProductId
+  if (sourceProductId === targetProductId) {
+    throw new InvalidAdminInputError('sourceProductId and targetProductId must be distinct')
+  }
+  const createAlias = body.createAlias ?? true
+  const notes = body.notes ?? null
+
+  let resultPayload!: {
+    sourceProductId: string
+    targetProductId: string
+    sourceVersion: number
+    targetVersion: number
+    mergedAt: string
+    decisionId: string
+    publicationBatchId: string | null
+    repointed: {
+      liveOffersPublished: number
+      hiddenOrNonPublicOffersRepointed: number
+      unpublishedAcceptedOffersRepointed: number
+      pendingOfferVersionsRepointed: number
+      aliasesMigrated: number
+      sourceAliasCreated: boolean
+      imageCandidatesCloned: number
+      imageCandidatesRejected: number
+      categorySuggestionsRejected: number
+      openProductTasksClosed: number
+      watchlistItemsRepointed: number
+      watchlistItemsDeduped: number
+      listItemsRepointed: number
+      pantryItemsRepointed: number
+    }
+    backfilledOnTarget: {
+      categorySlug: string | null
+      imageSha256Hex: string | null
+    }
+    targetProduct: ReturnType<typeof formatAdminPatchProduct>
+  }
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      // 1. Deterministic ascending-UUID locks on app.products
+      const lockedProducts = await lockProductsForUpdate(tx2, [sourceProductId, targetProductId])
+      const source = lockedProducts.find((p) => p.id === sourceProductId) ?? null
+      const target = lockedProducts.find((p) => p.id === targetProductId) ?? null
+      if (source === null) {
+        throw new ProductNotFoundError(sourceProductId)
+      }
+      if (target === null) {
+        throw new ProductNotFoundError(targetProductId)
+      }
+
+      // 2. Explicit already-merged / cycle checks BEFORE version checks
+      if (source.mergedIntoProductId !== null) {
+        throw new ProductAlreadyMergedError(sourceProductId, source.mergedIntoProductId)
+      }
+      if (target.mergedIntoProductId !== null) {
+        throw new ProductAlreadyMergedError(
+          targetProductId,
+          target.mergedIntoProductId,
+          `target product ${targetProductId} is already merged into ${target.mergedIntoProductId}; merge into its active survivor instead`
+        )
+      }
+
+      // 3. Optimistic version checks
+      if (source.version !== body.expectedSourceVersion) {
+        throw new ProductVersionConflictError(sourceProductId, body.expectedSourceVersion)
+      }
+      if (target.version !== body.expectedTargetVersion) {
+        throw new ProductVersionConflictError(targetProductId, body.expectedTargetVersion)
+      }
+
+      // 4. Deterministic ascending-offer locks for all non-terminal offers referencing source
+      const activeOfferIds = await listActiveOfferIdsForProduct(tx2, sourceProductId)
+      await lockPublicationTargets(tx2, activeOfferIds)
+      const lockedVersions = await lockNonTerminalOfferVersionsForProduct(tx2, sourceProductId)
+
+      const pendingVersionIds = lockedVersions
+        .filter((v) => v.state === 'draft' || v.state === 'pending_review')
+        .map((v) => v.id)
+      const acceptedVersions = lockedVersions.filter((v) => v.state === 'accepted')
+
+      // 5. Target approval check (never move approved/live offers onto an unapproved product)
+      if (
+        target.approvedAt === null &&
+        (source.approvedAt !== null || acceptedVersions.length > 0)
+      ) {
+        throw new ProductNotApprovedError(targetProductId)
+      }
+
+      // 6. Close open review_tasks on source across all queues & record merge decision
+      const openTasks = await listOpenReviewTasksForSubject(tx2, {
+        subjectType: 'product',
+        subjectId: sourceProductId,
+      })
+      const existingIdentityTask = openTasks.find((t) => t.queue === 'identity') ?? null
+      const mergeDecisionId = newId()
+      const decisionBefore = {
+        sourceProductId,
+        sourceVersion: source.version,
+        targetProductId,
+        targetVersion: target.version,
+      }
+      const decisionAfter = {
+        mergedIntoProductId: targetProductId,
+        notes,
+      }
+
+      if (existingIdentityTask !== null) {
+        const closed = await closeReviewTask(tx2, {
+          taskId: existingIdentityTask.id,
+          expectedVersion: existingIdentityTask.version,
+        })
+        if (!closed) {
+          throw new TaskVersionConflictError(existingIdentityTask.id, existingIdentityTask.version)
+        }
+        await insertReviewDecision(tx2, {
+          id: mergeDecisionId,
+          taskId: existingIdentityTask.id,
+          decision: 'merge_product',
+          actorUserId: input.actor.userId,
+          expectedVersion: existingIdentityTask.version,
+          before: decisionBefore,
+          after: decisionAfter,
+        })
+      } else {
+        const mergeTaskId = newId()
+        await insertReviewTask(tx2, {
+          id: mergeTaskId,
+          queue: 'identity',
+          subjectType: 'product',
+          subjectId: sourceProductId,
+          createdBy: input.actor.userId,
+        })
+        await closeReviewTask(tx2, { taskId: mergeTaskId, expectedVersion: 1 })
+        await insertReviewDecision(tx2, {
+          id: mergeDecisionId,
+          taskId: mergeTaskId,
+          decision: 'merge_product',
+          actorUserId: input.actor.userId,
+          expectedVersion: 1,
+          before: decisionBefore,
+          after: decisionAfter,
+        })
+      }
+
+      let openProductTasksClosed = existingIdentityTask !== null ? 1 : 0
+      for (const t of openTasks) {
+        if (existingIdentityTask && t.id === existingIdentityTask.id) continue
+        const closed = await closeReviewTask(tx2, {
+          taskId: t.id,
+          expectedVersion: t.version,
+        })
+        if (!closed) {
+          throw new TaskVersionConflictError(t.id, t.version)
+        }
+        await insertReviewDecision(tx2, {
+          id: newId(),
+          taskId: t.id,
+          decision: 'closed_by_product_merge',
+          actorUserId: input.actor.userId,
+          expectedVersion: t.version,
+          before: decisionBefore,
+          after: decisionAfter,
+        })
+        openProductTasksClosed += 1
+      }
+
+      // 7. Re-point offer versions (preserving immutability and withdrawal / non-public state)
+      const pendingOfferVersionsRepointed = await repointPendingOfferVersionsTx(tx2, {
+        offerVersionIds: pendingVersionIds,
+        targetProductId,
+      })
+
+      const pointerStates = await listOfferPointerStates(
+        tx2,
+        acceptedVersions.map((v) => v.offerId)
+      )
+      const livePublishItems: PublicationItem[] = []
+      let hiddenOrNonPublicOffersRepointed = 0
+      let unpublishedAcceptedOffersRepointed = 0
+
+      for (const ver of acceptedVersions) {
+        const current = await findOfferVersionDetail(tx2, ver.id)
+        if (current === null) {
+          throw new OfferVersionConflictError(ver.id, ver.version)
+        }
+        const newSeq = await nextOfferSeq(tx2, ver.offerId)
+        const newOfferVersionId = newId()
+        const validDuring =
+          current.validFrom !== null && current.validUntilInclusive !== null
+            ? { lower: current.validFrom, upper: addOneDayIso(current.validUntilInclusive) }
+            : null
+        await insertOfferVersion(tx2, {
+          id: newOfferVersionId,
+          offerId: ver.offerId,
+          offerSeq: newSeq,
+          campaignRevisionId: current.campaignRevisionId,
+          productId: targetProductId,
+          validDuring,
+          memberRequired: current.memberRequired,
+          multiBuyQuantity: current.multiBuyQuantity,
+          multiBuyTotal: current.multiBuyTotal,
+          quantityLimit: current.quantityLimit,
+          referenceBasis: current.referenceBasis,
+          referenceAmount: current.referenceAmount,
+          promoLabels: current.promoLabels,
+          multiBuy: current.multiBuy,
+          paymentOrChannelCondition: current.paymentOrChannelCondition,
+          regionalNote: current.regionalNote,
+          quantityLimitDetail: current.quantityLimitDetail,
+          pwpMinSpendIdr: current.pwpMinSpendIdr,
+        })
+        for (const p of current.prices) {
+          await insertOfferVersionPrice(tx2, {
+            offerVersionId: newOfferVersionId,
+            basis: p.basis,
+            amount: p.amount,
+            perUnitBasis: p.perUnitBasis,
+          })
+        }
+        for (const rId of current.regionIds) {
+          await insertOfferVersionRegion(tx2, {
+            offerVersionId: newOfferVersionId,
+            retailerRegionId: rId,
+          })
+        }
+        for (const sha of current.evidenceSha256s) {
+          await insertOfferVersionEvidence(tx2, {
+            offerVersionId: newOfferVersionId,
+            sha256: sha,
+          })
+        }
+        await submitOfferVersionForReview(tx2, {
+          offerVersionId: newOfferVersionId,
+          expectedVersion: 1,
+        })
+        const superseded = await supersedeOfferVersionTx(tx2, {
+          offerVersionId: ver.id,
+          decidedAt: new Date(),
+        })
+        if (!superseded) {
+          throw new OfferVersionConflictError(ver.id, ver.version)
+        }
+        await acceptOfferVersion(tx2, {
+          offerVersionId: newOfferVersionId,
+          decidedBy: input.actor.userId,
+        })
+
+        const ptr = pointerStates.get(ver.offerId)
+        if (!ptr) {
+          unpublishedAcceptedOffersRepointed += 1
+        } else if (
+          ptr.withdrawnAt === null &&
+          ptr.coverageState === 'complete' &&
+          ptr.publicVisibility === 'public' &&
+          ptr.runMode !== 'disabled' &&
+          ptr.runMode !== 'suspended'
+        ) {
+          livePublishItems.push({
+            offerId: ver.offerId,
+            offerVersionId: newOfferVersionId,
+            action: 'publish',
+          })
+        } else {
+          await updatePublishedPointerPreservingWithdrawalTx(tx2, {
+            offerId: ver.offerId,
+            offerVersionId: newOfferVersionId,
+          })
+          hiddenOrNonPublicOffersRepointed += 1
+        }
+      }
+
+      let publicationBatchId: string | null = null
+      let liveOffersPublished = 0
+      if (livePublishItems.length > 0) {
+        livePublishItems.sort((a, b) => a.offerId.localeCompare(b.offerId))
+        const newBatchId = newId()
+        const { manifestHashHex } = await insertPublicationBatch(tx2, {
+          id: newBatchId,
+          manifest: livePublishItems,
+        })
+        const approved = await approvePublicationBatchTx(tx2, {
+          batchId: newBatchId,
+          approvedBy: input.actor.userId,
+          expectedVersion: 1,
+        })
+        if (!approved) {
+          throw new BatchVersionConflictError(newBatchId, 1)
+        }
+        const committed = await commitPublicationBatchTx(tx2, {
+          batchId: newBatchId,
+          expectedManifestHashHex: manifestHashHex,
+        })
+        publicationBatchId = committed.batchId
+        liveOffersPublished = livePublishItems.length
+      }
+
+      // 8. Migrate active aliases from source to target + optional source canonical alias
+      const sourceAliases = await listActiveProductAliasesForUpdate(tx2, sourceProductId)
+      let aliasesMigrated = 0
+      for (const a of sourceAliases) {
+        await markProductAliasRevoked(tx2, {
+          aliasId: a.id,
+          revokedBy: input.actor.userId,
+        })
+        const conflict = await checkActiveAliasConflict(tx2, {
+          retailerId: a.retailerId,
+          normalizedAlias: a.normalizedAlias,
+          sizeValue: a.sizeValue,
+          sizeUnit: a.sizeUnit,
+          packCount: a.packCount,
+          form: a.form,
+          variant: a.variant,
+        })
+        if (conflict === null) {
+          await insertProductAlias(tx2, {
+            id: newId(),
+            productId: targetProductId,
+            retailerId: a.retailerId,
+            rawAlias: a.rawAlias,
+            normalizedAlias: a.normalizedAlias,
+            sizeValue: a.sizeValue,
+            sizeUnit: a.sizeUnit,
+            packCount: a.packCount,
+            form: a.form,
+            variant: a.variant,
+            approvedBy: input.actor.userId,
+            decisionId: mergeDecisionId,
+          })
+          aliasesMigrated += 1
+        }
+      }
+
+      let sourceAliasCreated = false
+      if (createAlias) {
+        const rawAlias = buildSourceAliasText(source.name, source.brand)
+        const normalizedAlias = normalizeName(rawAlias)
+        const aliasForm = normalizeForm(source.form)
+        const aliasVariant = normalizeVariant(source.variant)
+        if (normalizedAlias !== '') {
+          const existingAlias = await checkActiveAliasConflict(tx2, {
+            retailerId: null,
+            normalizedAlias,
+            sizeValue: source.sizeValue,
+            sizeUnit: source.sizeUnit as CanonicalSizeUnit | null,
+            packCount: source.packCount,
+            form: aliasForm,
+            variant: aliasVariant,
+          })
+          if (existingAlias !== null && existingAlias.productId !== targetProductId) {
+            throw new AliasConflictError(
+              `alias '${normalizedAlias}' is already active for product ${existingAlias.productId}`
+            )
+          }
+          if (existingAlias === null) {
+            await insertProductAlias(tx2, {
+              id: newId(),
+              productId: targetProductId,
+              retailerId: null,
+              rawAlias,
+              normalizedAlias,
+              sizeValue: source.sizeValue,
+              sizeUnit: source.sizeUnit as CanonicalSizeUnit | null,
+              packCount: source.packCount,
+              form: aliasForm,
+              variant: aliasVariant,
+              approvedBy: input.actor.userId,
+              decisionId: mergeDecisionId,
+            })
+            sourceAliasCreated = true
+          }
+        }
+      }
+
+      // 9. Image candidates & category suggestions
+      const backfillImage = target.imageSha256Hex === null && source.imageSha256Hex !== null
+      const backfilledImageSha256Hex = backfillImage ? source.imageSha256Hex : null
+      const backfilledImageKind = backfillImage ? source.imageKind : null
+
+      let imageCandidatesCloned = 0
+      if (target.imageSha256Hex === null && !backfillImage) {
+        const pendingCands = await listImageCandidates(
+          tx2,
+          { productId: sourceProductId },
+          'pending'
+        )
+        for (const cand of pendingCands) {
+          const dup = await findImageCandidateByTargetSha(tx2, {
+            targetType: 'product',
+            targetId: targetProductId,
+            sha256Hex: cand.sha256Hex,
+            source: cand.source,
+          })
+          if (dup === null) {
+            await insertImageCandidate(tx2, {
+              id: newId(),
+              targetType: 'product',
+              productId: targetProductId,
+              extractionItemId: null,
+              sha256Hex: cand.sha256Hex,
+              source: cand.source,
+              sourceUrl: cand.sourceUrl,
+              attribution: cand.attribution,
+              sourceBrand: cand.sourceBrand,
+              brandMatchStatus: cand.brandMatchStatus,
+              imageKind: cand.imageKind,
+              width: cand.width,
+              height: cand.height,
+              status: 'pending',
+              providerCallId: cand.providerCallId,
+            })
+            imageCandidatesCloned += 1
+          }
+        }
+      }
+      const imageCandidatesRejected = await rejectPendingCandidatesForProductTx(tx2, {
+        productId: sourceProductId,
+        decidedBy: input.actor.userId,
+        decisionId: mergeDecisionId,
+      })
+
+      const backfillCategory =
+        target.categorySlug === null &&
+        source.categorySlug !== null &&
+        target.taxonomyVersion === source.taxonomyVersion
+      const backfilledCategorySlug = backfillCategory ? source.categorySlug : null
+
+      const categorySuggestionsRejected = await rejectPendingSuggestionsForProductTx(tx2, {
+        productId: sourceProductId,
+        decidedBy: input.actor.userId,
+        decisionId: mergeDecisionId,
+      })
+
+      // 10. Single atomic update on target (always bumps version) & soft-retire on source
+      const updatedTarget = await backfillMergedTargetProductTx(tx2, {
+        targetProductId,
+        expectedTargetVersion: body.expectedTargetVersion,
+        backfilledCategorySlug,
+        backfilledImageSha256Hex,
+        backfilledImageKind,
+      })
+      if (updatedTarget === null) {
+        throw new ProductVersionConflictError(targetProductId, body.expectedTargetVersion)
+      }
+
+      const retiredSource = await markProductMergedTx(tx2, {
+        sourceProductId,
+        expectedSourceVersion: body.expectedSourceVersion,
+        targetProductId,
+        mergedBy: input.actor.userId,
+      })
+      if (retiredSource === null) {
+        throw new ProductVersionConflictError(sourceProductId, body.expectedSourceVersion)
+      }
+
+      // 11. Repoint personal-state tables across all tenants via SECURITY DEFINER function
+      const personalCounts = await repointMergedProductPersonalStateTx(tx2, {
+        sourceProductId,
+        targetProductId,
+      })
+
+      const repointed = {
+        liveOffersPublished,
+        hiddenOrNonPublicOffersRepointed,
+        unpublishedAcceptedOffersRepointed,
+        pendingOfferVersionsRepointed,
+        aliasesMigrated,
+        sourceAliasCreated,
+        imageCandidatesCloned,
+        imageCandidatesRejected,
+        categorySuggestionsRejected,
+        openProductTasksClosed,
+        watchlistItemsRepointed: personalCounts.watchlistItemsRepointed,
+        watchlistItemsDeduped: personalCounts.watchlistItemsDeduped,
+        listItemsRepointed: personalCounts.listItemsRepointed,
+        pantryItemsRepointed: personalCounts.pantryItemsRepointed,
+      }
+      const backfilledOnTarget = {
+        categorySlug: backfilledCategorySlug,
+        imageSha256Hex: backfilledImageSha256Hex,
+      }
+
+      // 12. Audit event
+      await insertAuditEvent(tx2, {
+        action: 'product.merged',
+        subjectType: 'product',
+        subjectId: sourceProductId,
+        requestId: input.actor.requestId,
+        before: {
+          sourceProductId,
+          sourceVersion: source.version,
+          sourceName: source.name,
+          sourceBrand: source.brand,
+          sourceCategorySlug: source.categorySlug,
+          targetProductId,
+          targetVersion: target.version,
+          targetCategorySlug: target.categorySlug,
+        },
+        after: {
+          sourceProductId,
+          sourceVersion: retiredSource.version,
+          mergedIntoProductId: targetProductId,
+          targetProductId,
+          targetVersion: updatedTarget.version,
+          decisionId: mergeDecisionId,
+          publicationBatchId,
+          createAlias,
+          notes,
+          repointed,
+          backfilledOnTarget,
+        },
+      })
+
+      resultPayload = {
+        sourceProductId,
+        targetProductId,
+        sourceVersion: retiredSource.version,
+        targetVersion: updatedTarget.version,
+        mergedAt: retiredSource.mergedAt!.toISOString(),
+        decisionId: mergeDecisionId,
+        publicationBatchId,
+        repointed,
+        backfilledOnTarget,
+        targetProduct: formatAdminPatchProduct(updatedTarget, input.publicEvidenceBaseUrl),
+      }
+    })
+  )
+
+  return resultPayload
 }
 
 // --- 10. Optimistic Auto-Publish & Live Post-Publish Management (#961) ---
@@ -5835,6 +6743,9 @@ async function resolveOrCreateApprovedProductTx(
     const lockedProd = await lockProductForUpdate(tx2, input.productId)
     if (lockedProd === null) {
       throw new ProductNotFoundError(input.productId)
+    }
+    if (lockedProd.mergedIntoProductId !== null) {
+      throw new ProductAlreadyMergedError(input.productId, lockedProd.mergedIntoProductId)
     }
     if (lockedProd.approvedAt === null) {
       throw new InvalidAdminInputError(

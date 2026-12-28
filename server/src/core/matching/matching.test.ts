@@ -133,4 +133,79 @@ describePg('matching service: pg_trgm, hard blocking, and human-only aliases', (
     expect(afterRevoke.identityDisposition).toBe('new_product_requires_approval')
     expect(afterRevoke.matchedProductId).toBeNull()
   })
+
+  test('findExactActiveAlias and searchTrigramCandidates exclude merged products', async () => {
+    const db = pgDb()
+    const source = await makeSource(db)
+    const actor = syntheticActor('000000000059')
+
+    const mergedProd = newId()
+    const activeProd = newId()
+    await insertProduct(db.app, {
+      id: mergedProd,
+      name: 'Kecap Manis Unik MergeTest',
+      brand: 'BangoTest',
+      sizeLabel: '550ml',
+      sizeValue: 550,
+      sizeUnit: 'ml',
+      packCount: 1,
+      form: 'liquid',
+      approvedBy: actor.userId,
+      approvedAt: new Date(),
+    })
+    await insertProduct(db.app, {
+      id: activeProd,
+      name: 'Kecap Manis Survivor MergeTest',
+      brand: 'BangoTest',
+      sizeLabel: '550ml',
+      sizeValue: 550,
+      sizeUnit: 'ml',
+      packCount: 1,
+      form: 'liquid',
+      approvedBy: actor.userId,
+      approvedAt: new Date(),
+    })
+
+    const { taskId } = await openReviewTask(db.app, {
+      queue: 'identity',
+      subjectType: 'product',
+      subjectId: mergedProd,
+    })
+    const { decisionId } = await decideReviewTask(db.app, {
+      taskId,
+      decision: 'approve_alias',
+      expectedVersion: 1,
+      actor,
+    })
+    await createProductAlias(db.app, {
+      productId: mergedProd,
+      retailerId: source.retailerId,
+      rawAlias: 'Kecap Manis Unik Alias MergeTest',
+      sizeValue: 550,
+      sizeUnit: 'ml',
+      packCount: 1,
+      form: 'liquid',
+      approvedBy: actor.userId,
+      decisionId,
+    })
+
+    // Soft-retire mergedProd -> activeProd
+    await db.app`
+      update app.products
+      set merged_into_product_id = ${activeProd}::uuid,
+          merged_at = now(),
+          merged_by = ${actor.userId}::uuid
+      where id = ${mergedProd}::uuid`
+
+    const matchByAlias = await evaluateItemMatch(db.app, {
+      rawName: 'Kecap Manis Unik Alias MergeTest',
+      rawBrand: 'BangoTest',
+      sizeRaw: '550ml',
+      form: 'liquid',
+      retailerId: source.retailerId,
+    })
+    expect(matchByAlias.exactAliasMatched).toBe(false)
+    expect(matchByAlias.evaluatedCandidates.some((c) => c.productId === mergedProd)).toBe(false)
+    expect(matchByAlias.evaluatedCandidates.some((c) => c.productId === activeProd)).toBe(true)
+  })
 })

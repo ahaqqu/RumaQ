@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describePg, pgDb, type TestDatabase } from '../test-support/pg'
 import { vocabularies } from './contract'
+import { newId } from './domain'
 
 // The catalog lint (design §5.4 item 9): every structural tenancy rule the
 // migrations must keep is proven over the catalogs, not a hand-written
@@ -1306,5 +1307,105 @@ describePg('the schema-shape catalog lint', () => {
       select encode(sha256, 'hex') as sha from app.evidence_pins
       where owner_type = 'source_tile' and owner_id = ${completeTileId}::uuid`
     expect(completePins.map((row) => (row as { sha: string }).sha)).toEqual([tileSha1Hex])
+  })
+
+  test('private.repoint_merged_product_personal_state enforces privileges, admin actor, merge precondition, and cross-tenant isolation', async () => {
+    const d = pgDb()
+    const srcProd = newId()
+    const dstProd = newId()
+    const userA = newId()
+    const userB = newId()
+    const householdB = newId()
+    const wlA = newId()
+    const wlB = newId()
+    const listA = newId()
+    const agentActor = '00000000-0000-0000-0000-000000000002'
+
+    await d.app`insert into app.products (id, name, normalized_name, normalized_brand) values
+      (${srcProd}::uuid, 'Merge Probe Src', 'merge probe src', ''),
+      (${dstProd}::uuid, 'Merge Probe Dst', 'merge probe dst', '')`
+
+    // Seed two separate users and a household via owner/migrator
+    await d.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.user_id', ${userA}, true)`
+      await tx`insert into private.users (id, email) values (${userA}::uuid, 'a@example.test')`
+      await tx`insert into private.watchlists (id, user_id, name, is_default) values (${wlA}::uuid, ${userA}::uuid, 'Default', true)`
+      await tx`insert into private.watchlist_items (id, user_id, watchlist_id, kind, product_id) values (${newId()}::uuid, ${userA}::uuid, ${wlA}::uuid, 'product', ${srcProd}::uuid)`
+      await tx`insert into private.lists (id, user_id, name) values (${listA}::uuid, ${userA}::uuid, 'Shop A')`
+      await tx`insert into private.list_items (id, user_id, list_id, kind, product_id) values (${newId()}::uuid, ${userA}::uuid, ${listA}::uuid, 'product', ${srcProd}::uuid)`
+    })
+    await d.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.user_id', ${userB}, true)`
+      await tx`insert into private.users (id, email) values (${userB}::uuid, 'b@example.test')`
+      await tx`insert into private.watchlists (id, user_id, name, is_default) values (${wlB}::uuid, ${userB}::uuid, 'Default', true)`
+      await tx`insert into private.watchlist_items (id, user_id, watchlist_id, kind, product_id) values
+        (${newId()}::uuid, ${userB}::uuid, ${wlB}::uuid, 'product', ${srcProd}::uuid),
+        (${newId()}::uuid, ${userB}::uuid, ${wlB}::uuid, 'product', ${dstProd}::uuid)`
+      await tx`insert into private.households (id) values (${householdB}::uuid)`
+      await tx`insert into private.pantry_items (id, household_id, name, quantity, unit_label, status, storage_location, product_id, created_by_user_id, updated_by_user_id)
+        values (${newId()}::uuid, ${householdB}::uuid, 'Milk', 1, 'pcs', 'active', 'fridge', ${srcProd}::uuid, ${userB}::uuid, ${userB}::uuid)`
+    })
+
+    // 1. rumaq_readonly has no EXECUTE privilege (42501)
+    const roErr = await d.readonly`
+      select * from private.repoint_merged_product_personal_state(${srcProd}::uuid, ${dstProd}::uuid)`.catch(
+      (e) => e
+    )
+    expect((roErr as { code?: string }).code).toBe('42501')
+
+    // 2. rumaq_app with unset actor fails closed (42501)
+    const noActorErr = await d.app
+      .begin(async (tx) => {
+        await tx`select * from private.repoint_merged_product_personal_state(${srcProd}::uuid, ${dstProd}::uuid)`
+      })
+      .catch((e) => e)
+    expect((noActorErr as { code?: string }).code).toBe('42501')
+
+    // 3. rumaq_app with non-admin role fails closed (42501)
+    const userRoleErr = await d.app
+      .begin(async (tx) => {
+        await tx`select set_config('rumaq.user_id', ${userA}, true)`
+        await tx`select set_config('rumaq.actor_role', 'user', true)`
+        await tx`select * from private.repoint_merged_product_personal_state(${srcProd}::uuid, ${dstProd}::uuid)`
+      })
+      .catch((e) => e)
+    expect((userRoleErr as { code?: string }).code).toBe('42501')
+
+    // 4. rumaq_app as admin fails closed if source is NOT merged into target yet (42501)
+    const unmergedErr = await d.app
+      .begin(async (tx) => {
+        await tx`select set_config('rumaq.user_id', ${agentActor}, true)`
+        await tx`select set_config('rumaq.actor_role', 'admin', true)`
+        await tx`select * from private.repoint_merged_product_personal_state(${srcProd}::uuid, ${dstProd}::uuid)`
+      })
+      .catch((e) => e)
+    expect((unmergedErr as { code?: string }).code).toBe('42501')
+
+    // 5. After soft-retiring src -> dst, admin agent succeeds and sees zero cross-tenant rows directly
+    const counts = await d.app.begin(async (tx) => {
+      await tx`select set_config('rumaq.user_id', ${agentActor}, true)`
+      await tx`select set_config('rumaq.actor_role', 'admin', true)`
+      const visibleBefore = await tx`select id from private.watchlist_items`
+      expect(visibleBefore.length).toBe(0)
+      await tx`
+        update app.products
+        set merged_into_product_id = ${dstProd}::uuid, merged_at = now(), merged_by = ${agentActor}::uuid
+        where id = ${srcProd}::uuid`
+      const rows = await tx`
+        select watchlist_items_repointed, watchlist_items_deduped,
+               list_items_repointed, pantry_items_repointed
+        from private.repoint_merged_product_personal_state(${srcProd}::uuid, ${dstProd}::uuid)`
+      return rows[0] as Record<string, number>
+    })
+    expect(Number(counts.watchlist_items_repointed)).toBe(1)
+    expect(Number(counts.watchlist_items_deduped)).toBe(1)
+    expect(Number(counts.list_items_repointed)).toBe(1)
+    expect(Number(counts.pantry_items_repointed)).toBe(1)
+
+    // Verify pantry updated_by_user_id stayed userB (not agentActor)
+    const pantryCheck = await d.migrator`
+      select product_id, updated_by_user_id from private.pantry_items where household_id = ${householdB}::uuid`
+    expect((pantryCheck[0] as { product_id: string }).product_id).toBe(dstProd)
+    expect((pantryCheck[0] as { updated_by_user_id: string }).updated_by_user_id).toBe(userB)
   })
 })

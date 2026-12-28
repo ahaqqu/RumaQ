@@ -49,6 +49,27 @@ export const productIdParamSchema = v.object({
   productId: uuidSchema,
 })
 
+export const sourceProductIdParamSchema = v.object({
+  sourceProductId: uuidSchema,
+})
+
+export const adminProductsQuerySchema = v.object({
+  q: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  categorySlug: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
+  includeMerged: v.optional(v.picklist(['true', 'false'])),
+  page: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,5}$/))),
+  limit: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,3}$/, 'limit must be an integer between 1 and 100'),
+      v.check((val) => {
+        const n = Number(val)
+        return n >= 1 && n <= 100
+      }, 'limit must be between 1 and 100')
+    )
+  ),
+})
+
 export const revisionIdParamSchema = v.object({
   revisionId: uuidSchema,
 })
@@ -295,6 +316,17 @@ export const patchAdminProductBodySchema = v.strictObject({
   sizeLabel: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100)))),
   packLabel: v.optional(v.nullable(canonicalPackLabelSchema)),
   form: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100)))),
+  categorySlug: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)))
+  ),
+})
+
+export const mergeAdminProductBodySchema = v.strictObject({
+  targetProductId: uuidSchema,
+  expectedSourceVersion: positiveIntVersionSchema,
+  expectedTargetVersion: positiveIntVersionSchema,
+  createAlias: v.optional(v.boolean()),
+  notes: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(500)))),
 })
 
 const manifestItemBodySchema = v.strictObject({
@@ -1095,13 +1127,171 @@ export const patchAdminProductResponseSchema = v.object({
     form: v.nullable(v.string()),
     variant: v.nullable(v.string()),
     categorySlug: v.nullable(v.string()),
+    taxonomyVersion: v.string(),
     imageSha256Hex: v.nullable(v.string()),
     imageUrl: v.nullable(v.string()),
     imageKind: v.nullable(v.string()),
     approvedBy: v.nullable(v.string()),
     approvedAt: v.nullable(v.string()),
+    mergedIntoProductId: v.nullable(v.string()),
+    mergedAt: v.nullable(v.string()),
     version: v.number(),
   }),
+})
+
+export const adminProductListItemSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  brand: v.nullable(v.string()),
+  sizeLabel: v.nullable(v.string()),
+  sizeValue: v.nullable(v.number()),
+  sizeUnit: v.nullable(v.string()),
+  packCount: v.number(),
+  packLabel: v.nullable(v.string()),
+  form: v.nullable(v.string()),
+  variant: v.nullable(v.string()),
+  categorySlug: v.nullable(v.string()),
+  taxonomyVersion: v.string(),
+  imageSha256Hex: v.nullable(v.string()),
+  imageUrl: v.nullable(v.string()),
+  imageKind: v.nullable(v.string()),
+  approvedBy: v.nullable(v.string()),
+  approvedAt: v.nullable(v.string()),
+  mergedIntoProductId: v.nullable(v.string()),
+  mergedAt: v.nullable(v.string()),
+  mergedBy: v.nullable(v.string()),
+  version: v.number(),
+  liveOfferCount: v.number(),
+  hiddenOfferCount: v.number(),
+  totalOfferCount: v.number(),
+  activeAliasCount: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+})
+
+export const adminProductsResponseSchema = v.object({
+  items: v.array(adminProductListItemSchema),
+  total: v.number(),
+  page: v.number(),
+  limit: v.number(),
+})
+
+export const adminProductAliasSchema = v.object({
+  id: v.string(),
+  retailerId: v.nullable(v.string()),
+  retailerName: v.nullable(v.string()),
+  rawAlias: v.string(),
+  normalizedAlias: v.string(),
+  sizeValue: v.nullable(v.number()),
+  sizeUnit: v.nullable(v.string()),
+  packCount: v.number(),
+  form: v.nullable(v.string()),
+  variant: v.nullable(v.string()),
+  approvedBy: v.string(),
+  approvedAt: v.string(),
+  revokedAt: v.nullable(v.string()),
+  createdAt: v.string(),
+})
+
+export const adminProductOfferSummarySchema = v.object({
+  offerId: v.string(),
+  offerVersionId: v.string(),
+  offerState: v.string(),
+  pointerStatus: v.picklist(['live', 'hidden', 'unpublished']),
+  storeSourceId: v.string(),
+  storeName: v.string(),
+  campaignTitle: v.string(),
+  validFrom: v.nullable(v.string()),
+  validUntilInclusive: v.nullable(v.string()),
+  prices: v.array(
+    v.object({
+      basis: priceBasisSchema,
+      amount: v.number(),
+      perUnitBasis: v.nullable(v.string()),
+    })
+  ),
+})
+
+export const adminProductDetailResponseSchema = v.object({
+  product: v.object({
+    id: v.string(),
+    name: v.string(),
+    brand: v.nullable(v.string()),
+    normalizedName: v.string(),
+    normalizedBrand: v.string(),
+    sizeLabel: v.nullable(v.string()),
+    sizeValue: v.nullable(v.number()),
+    sizeUnit: v.nullable(v.string()),
+    packCount: v.number(),
+    packLabel: v.nullable(v.string()),
+    form: v.nullable(v.string()),
+    variant: v.nullable(v.string()),
+    categorySlug: v.nullable(v.string()),
+    taxonomyVersion: v.string(),
+    imageSha256Hex: v.nullable(v.string()),
+    imageUrl: v.nullable(v.string()),
+    imageKind: v.nullable(v.string()),
+    approvedBy: v.nullable(v.string()),
+    approvedAt: v.nullable(v.string()),
+    mergedIntoProductId: v.nullable(v.string()),
+    mergedAt: v.nullable(v.string()),
+    mergedBy: v.nullable(v.string()),
+    version: v.number(),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  }),
+  counts: v.object({
+    liveOfferCount: v.number(),
+    hiddenOfferCount: v.number(),
+    unpublishedAcceptedOfferCount: v.number(),
+    pendingOfferCount: v.number(),
+    totalOfferCount: v.number(),
+    activeAliasCount: v.number(),
+    mergedFromCount: v.number(),
+  }),
+  aliases: v.array(adminProductAliasSchema),
+  recentOffers: v.array(adminProductOfferSummarySchema),
+  mergedFromProductIds: v.array(v.string()),
+  mergedIntoProduct: v.nullable(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      brand: v.nullable(v.string()),
+      categorySlug: v.nullable(v.string()),
+      version: v.number(),
+    })
+  ),
+})
+
+export const mergeAdminProductResponseSchema = v.object({
+  sourceProductId: v.string(),
+  targetProductId: v.string(),
+  sourceVersion: v.number(),
+  targetVersion: v.number(),
+  mergedAt: v.string(),
+  decisionId: v.string(),
+  publicationBatchId: v.nullable(v.string()),
+  repointed: v.object({
+    liveOffersPublished: v.number(),
+    hiddenOrNonPublicOffersRepointed: v.number(),
+    unpublishedAcceptedOffersRepointed: v.number(),
+    pendingOfferVersionsRepointed: v.number(),
+    aliasesMigrated: v.number(),
+    sourceAliasCreated: v.boolean(),
+    imageCandidatesCloned: v.number(),
+    imageCandidatesRejected: v.number(),
+    categorySuggestionsRejected: v.number(),
+    openProductTasksClosed: v.number(),
+    watchlistItemsRepointed: v.number(),
+    watchlistItemsDeduped: v.number(),
+    listItemsRepointed: v.number(),
+    pantryItemsRepointed: v.number(),
+  }),
+  backfilledOnTarget: v.object({
+    categorySlug: v.nullable(v.string()),
+    imageSha256Hex: v.nullable(v.string()),
+  }),
+  targetProduct: patchAdminProductResponseSchema.entries.product,
 })
 
 // --- Auto-Publish, Live Offers, and Issue Reports (#961) ---
