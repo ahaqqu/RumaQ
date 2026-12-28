@@ -81,6 +81,12 @@ case "$SUITE" in
     # paths run, and an unavailable change set runs (fail safe).
     exec "$ROOT_DIR/scripts/test/e2e-smoke-scope.sh" "$@"
     ;;
+  ci-scope)
+    # Offline guard for ci.sh's docs/non-code fast path: docs, skills,
+    # Markdown and repo meta skip every code gate; code, config, scripts and
+    # unknown paths run them, and generated docs/API.md runs the drift checks.
+    exec "$ROOT_DIR/scripts/test/ci-scope.sh" "$@"
+    ;;
   changed-paths)
     # Offline guard for the change-set resolver: a PR behind its base must
     # report only its own paths, and an unavailable base must stay unknown so
@@ -109,12 +115,13 @@ case "$SUITE" in
     "$ROOT_DIR/scripts/test/automation-stack.sh" "$@"
     "$ROOT_DIR/scripts/test/e2e-smoke.sh" "$@"
     "$ROOT_DIR/scripts/test/e2e-smoke-scope.sh" "$@"
+    "$ROOT_DIR/scripts/test/ci-scope.sh" "$@"
     "$ROOT_DIR/scripts/test/unit.sh" "$@"
     "$ROOT_DIR/scripts/test/automation-local.sh" "$@"
     "$ROOT_DIR/scripts/test/automation-live.sh" "$@"
     ;;
   *)
-    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-vps|deploy-scope|migrations|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|changed-paths|reaches|all]"
+    echo "Usage: $0 [unit|automation-local|automation-live|deploy|deploy-vps|deploy-scope|migrations|freshness|smoke-scope|lighthouse-scope|unit-test-scope|automation-stack|e2e-smoke|e2e-smoke-scope|ci-scope|changed-paths|reaches|all]"
     exit 1
     ;;
 esac

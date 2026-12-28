@@ -1,5 +1,5 @@
 # The skippable-path table for the change-set scope gates (audit S5): one
-# place to add a path class so all four gates see it, instead of the set
+# place to add a path class so all five gates see it, instead of the set
 # living as a case in one gate, a case in another and two regexes in the rest.
 #
 #   <target>  <run|skip>  <ERE matched against each changed path>
@@ -13,11 +13,11 @@
 #
 # Targets: unit/frontend, unit/backend, unit/server and unit/web (unit-test-scope.sh),
 # lighthouse (lighthouse-scope.sh), worker-smoke (worker-smoke-scope.sh),
-# e2e-smoke (e2e-smoke-scope.sh). The policy rationale lives in each gate's header; the
-# offline guard suites (./scripts/test.sh unit-test-scope, lighthouse-scope,
-# smoke-scope, e2e-smoke-scope) pin this table through the gates. reaches.sh
-# keeps its own policy: it triggers on positive generator inputs, not on a
-# skip set.
+# e2e-smoke (e2e-smoke-scope.sh), ci (ci-scope.sh). The policy rationale lives
+# in each gate's header; the offline guard suites (./scripts/test.sh
+# unit-test-scope, lighthouse-scope, smoke-scope, e2e-smoke-scope, ci-scope)
+# pin this table through the gates. reaches.sh keeps its own policy: it
+# triggers on positive generator inputs, not on a skip set.
 # server/ and web/ are the v2 packages (Phase 2 #763, Phase 3 #764): no v1
 # suite, bundle, audit or generator reads them, so every v1 target below has
 # `skip ^server/` and `skip ^web/` rows. The v2 suites (unit/server, unit/web)
@@ -116,3 +116,15 @@ e2e-smoke skip      ^\.github/ISSUE_TEMPLATE/
 e2e-smoke skip      ^\.github/PULL_REQUEST_TEMPLATE
 e2e-smoke skip      ^server/
 e2e-smoke skip      ^web/
+
+# ci-scope — docs/non-code fast path in scripts/github/ci.sh: only docs,
+# skills, Markdown and license/ignore meta skip every code gate; the style
+# check still runs because vp check formats Markdown and skill files too.
+# docs/API.md is generated, so it stays on the code path (a hand edit must
+# fail the drift check, the same rule reaches.sh api applies).
+ci run   ^docs/API\.md$
+ci skip  ^docs/
+ci skip  ^\.agents/
+ci skip  \.md$
+ci skip  ^LICENSE$
+ci skip  ^\.gitignore$

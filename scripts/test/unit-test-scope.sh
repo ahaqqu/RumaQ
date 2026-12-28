@@ -186,7 +186,7 @@ expect_error 'bad flag errors'  frontend --bogus
 
 # expect_error against an unreadable skippable table — the machine table's
 # error row ("bad list"): the gate must fail, never fall back to a silent
-# run. Pins scope_gate_main for all four gates, which share this table.
+# run. Pins scope_gate_main for all five gates, which share this table.
 skippable_table="$ROOT_DIR/scripts/github/skippable-paths.txt"
 mv "$skippable_table" "$skippable_table.offline-guard"
 out=''

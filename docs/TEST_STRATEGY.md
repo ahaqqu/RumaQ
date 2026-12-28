@@ -54,6 +54,19 @@ and export `CHANGED_PATHS`, so every gate reads one answer, and
 `./scripts/check.sh --all` forces the full local regeneration.
 `./scripts/test.sh reaches` covers the rules offline.
 
+`ci.sh` also has a docs/non-code fast path: when every changed path is
+`docs/**` (except generated `docs/API.md`), `.agents/**`, Markdown, `LICENSE`
+or `.gitignore`, `scripts/github/ci-scope.sh` ends the job after the style
+check — no offline guard suite, server/web install or code gate runs. The
+per-suite gates already skip such change sets on their own, so what the fast
+path removes is the guard suites (about 6 s of a ~40 s docs-only job);
+checkout, `bun install` and the whole-tree style check still run, because
+`vp check` formats Markdown and skill files too. Generated `docs/API.md`
+stays on the code path so a hand edit fails the drift check.
+`./scripts/test.sh ci-scope` covers the rule and the `ci.sh` wiring offline
+(the fast path must end after the style check; a code change set must reach
+the code gates), and `ci.sh` runs that guard for every non-skipped change set.
+
 ## Worker boot smoke (CI gate)
 
 `scripts/github/worker-boot-smoke.sh` builds the backend with the Cloudflare
@@ -114,8 +127,9 @@ automation matrix stays nightly in `test-automation.yml`.
 (ahaqqu/RumaQ#456): `scripts/deploy.sh` and the Deploy production workflow
 manage **exactly** the four gateway secrets and never the operator-owned
 `HAQITA_INGEST_SECRET`, which is set and rotated out-of-band. It reads the
-files only — no network, no Cloudflare credentials — so it runs in every CI
-pass via `scripts/github/ci.sh`.
+files only — no network, no Cloudflare credentials — so it runs in every
+code-path CI pass via `scripts/github/ci.sh` (docs/non-code change sets take
+the fast path above).
 
 ```
 ./scripts/test.sh deploy
