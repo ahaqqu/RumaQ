@@ -37,6 +37,19 @@ scope_gate() {
   esac
 }
 
+# Docs/non-code fast path: docs, skills, Markdown and repository meta cannot
+# reach any code gate, so skip the guard suites, workspace installs and every
+# downstream check. The style check still runs because vp check formats
+# Markdown and skill files too (and catches accidental code-like edits).
+ci_verdict=$(scope_gate ci-scope.sh) || exit 1
+if [ "$ci_verdict" = skip ]; then
+  echo "=== CI: docs/non-code change set — code gates skipped ==="
+  echo "=== CI: style check ==="
+  bash "$ROOT_DIR/scripts/style.sh" --check
+  echo "=== CI: passed ==="
+  exit 0
+fi
+
 echo "=== CI: deploy secret guard (#456) ==="
 # Offline: asserts the CI deploy never writes the operator-owned
 # HAQITA_INGEST_SECRET and still manages exactly the four gateway secrets.
@@ -104,6 +117,11 @@ echo "=== CI: artifact reach guard ==="
 # the typed client (api), the v2 OpenAPI documents (api-server), the v2 web
 # types (api-web), and all dependency trees (deps, deps-server, deps-web).
 "$ROOT_DIR/scripts/test.sh" reaches
+
+echo "=== CI: docs/non-code scope guard ==="
+# Offline: pins the ci-scope rule this script uses above to skip code gates on
+# docs/non-code change sets while keeping generated docs/API.md on the code path.
+"$ROOT_DIR/scripts/test.sh" ci-scope
 
 echo "=== CI: install server/ ==="
 # server/ is a standalone package with its own lockfile, not a root
