@@ -118,9 +118,14 @@ describe('OfferTile compact card mode (#1105)', () => {
       'min-h-[44px]',
       'flex-1',
       'flex-col',
-      'bg-berry-soft',
-      'text-berry-deep'
+      'bg-gold-soft',
+      'text-gold-ink',
+      'hover:bg-gold-soft-hover'
     )
+    // Add-to-Shopping is not destructive: no berry/red paint and no
+    // semi-transparent hover wash over the row behind it.
+    expect(addButton).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
+    expect(addButton.className).not.toMatch(/hover:bg-\S+\/\d+/)
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
     expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-4', 'w-4')
     expect(addButton).toHaveTextContent('Belanja')
@@ -222,8 +227,10 @@ describe('OfferTile compact card mode (#1105)', () => {
       'flex-1',
       'flex-col',
       'bg-emerald-soft',
-      'text-emerald-ink'
+      'text-emerald-ink',
+      'hover:bg-emerald-soft-hover'
     )
+    expect(pressed.className).not.toMatch(/hover:bg-\S+\/\d+/)
     expect(pressed.querySelector('svg.lucide-check')).not.toBeNull()
     expect(pressed.querySelector('svg.lucide-check')).toHaveClass('h-4', 'w-4')
     expect(pressed).toHaveTextContent('Di Belanja')

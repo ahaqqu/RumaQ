@@ -320,8 +320,8 @@ export function OfferTile({
             onFocusOpen={() => compactSwipe.setSwipeOpen(true)}
             actionClassName={
               inShopping
-                ? 'bg-emerald-soft text-emerald-ink hover:bg-emerald-soft/80'
-                : 'bg-berry-soft text-berry-deep hover:bg-berry-soft/80'
+                ? 'bg-emerald-soft text-emerald-ink hover:bg-emerald-soft-hover'
+                : 'bg-gold-soft text-gold-ink hover:bg-gold-soft-hover'
             }
           />
         ) : null}

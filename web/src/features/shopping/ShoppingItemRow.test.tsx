@@ -122,7 +122,14 @@ describe('ShoppingItemRow (#1137)', () => {
 
     const decrease = screen.getByRole('button', { name: 'Kurangi jumlah Gas LPG 3kg' })
     const increase = screen.getByRole('button', { name: 'Tambah jumlah Gas LPG 3kg' })
-    expect(screen.getByRole('button', { name: 'Hapus Gas LPG 3kg' })).toBeInTheDocument()
+    const deleteButton = screen.getByRole('button', { name: 'Hapus Gas LPG 3kg' })
+    expect(deleteButton).toHaveClass(
+      'min-h-[44px]',
+      'bg-berry-soft',
+      'text-berry-deep',
+      'hover:bg-berry-soft-hover'
+    )
+    expect(deleteButton.className).not.toMatch(/hover:bg-\S+\/\d+/)
     expect(screen.getByRole('button', { name: 'Tandai selesai Gas LPG 3kg' })).toBeInTheDocument()
 
     fireEvent.click(decrease)

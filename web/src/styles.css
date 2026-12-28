@@ -25,14 +25,17 @@
   --color-berry-hi: var(--berry-hi);
   --color-berry-deep: var(--berry-deep);
   --color-berry-soft: var(--berry-soft);
+  --color-berry-soft-hover: var(--berry-soft-hover);
   --color-berry-softer: var(--berry-softer);
 
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
+  --color-gold-soft-hover: var(--gold-soft-hover);
   --color-gold-ink: var(--gold-ink);
 
   --color-emerald: var(--emerald);
   --color-emerald-soft: var(--emerald-soft);
+  --color-emerald-soft-hover: var(--emerald-soft-hover);
   --color-emerald-ink: var(--emerald-ink);
 
   --color-danger: var(--danger);
