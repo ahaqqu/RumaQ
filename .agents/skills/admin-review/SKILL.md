@@ -307,6 +307,7 @@ Run `./scripts/admin-review.sh pipeline-health [--store=<code>]` (optional `--st
    - **Non-promo / long-term pre-order _arisan_:** announcements, store-hours notices, and long-term pre-order _arisan_ posts (e.g., _Arisan Daging Lebaran_) should be rejected with `reasonCode: "non_promo_content"` (and optionally flagged via `flag-non-promo`) and called out in the final summary unless the owner explicitly requested listing them.
    - **`identity` & `category`:** attach to an exact matching existing product or create a clean canonical product (`Brand + Product Name + Variant + Size/Pack`), using only exact slugs from `categories`.
    - **Unresolvable prices (`member_only_no_shelf_price`, `harga_mulai_unresolved_variant`, `illegible_price`):** never fabricate a shelf price or guess illegible digits — keep held/rejected and report the reason.
+   - **Images:** do not add missing product images or trigger/plan image enrichment/backfill. Only correct a wrong or mismatched image using an existing verified candidate for that product; never invent, fetch, or generate images. Leave missing images empty until image enrichment is reworked and explicitly re-enabled.
 5. **Publish:**
    - Run `auto-publish <revisionId> --json='{"maxTasks":50}'` in chunks until `remainingCount === 0` or only intentional holds remain (or use `complete-revision` + `create-batch` / `approve-batch` / `commit-batch` for explicit batch control).
    - For held tiles on already-`complete` revisions that you have visually verified and grounded, use `rescue-publish` or `rescue-split-publish`.
@@ -324,4 +325,5 @@ Run `./scripts/admin-review.sh pipeline-health [--store=<code>]` (optional `--st
 - Never invent prices, dates, brands, sizes, or categories.
 - Never attempt `certify` or `run-mode` changes (human-only, server-blocked `403`).
 - Never flip a `hidden` store to `public` unless explicitly requested by the owner.
+- Never add missing product images or trigger/plan image enrichment; leave missing images empty until image enrichment is reworked and explicitly re-enabled. Only fix wrong/mismatched images with existing verified candidates.
 - Keep public repo records (issues, PRs, docs, comments) free of secrets, VPS IPs, and personal host paths.
