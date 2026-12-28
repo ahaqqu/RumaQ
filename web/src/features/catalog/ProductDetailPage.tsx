@@ -360,6 +360,24 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       decidedAt: null,
     } satisfies PublicOfferDto)
 
+  const watchButton = (
+    <button
+      type="button"
+      onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
+      aria-pressed={watched}
+      aria-label={watched ? t('product.watchingFull') : t('product.watchFull')}
+      title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
+      className={cn(
+        'grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition-colors',
+        watched
+          ? 'border-berry/30 bg-berry-soft text-berry-deep'
+          : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+      )}
+    >
+      <Heart className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
+    </button>
+  )
+
   return (
     <div className={cn(stickyVisible && 'pb-14')}>
       {/* No brand header on a product: the back control is the top row, and main's
@@ -432,46 +450,32 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-start gap-2">
-            {hasBrand && displayName ? (
-              <strong className="min-w-0 flex-1 truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
-                {brandLabel}
-              </strong>
-            ) : (
-              <span className="min-w-0 flex-1" />
-            )}
-            <button
-              type="button"
-              onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
-              aria-pressed={watched}
-              aria-label={watched ? t('product.watchingFull') : t('product.watchFull')}
-              title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
-              className={cn(
-                'grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition-colors',
-                watched
-                  ? 'border-berry/30 bg-berry-soft text-berry-deep'
-                  : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-              )}
-            >
-              <Heart className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
-            </button>
-          </div>
+          {hasBrand && displayName ? (
+            <strong className="block truncate pt-0.5 text-base font-extrabold leading-[1.2] tracking-tight text-ink-2">
+              {brandLabel}
+            </strong>
+          ) : null}
 
           {displayName || hasBrand ? (
-            <h1 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink">
+            <h1
+              className={cn(
+                'line-clamp-2 font-display text-xl font-bold leading-6 tracking-tight text-ink',
+                hasBrand && displayName ? 'mt-1' : 'pt-0.5'
+              )}
+            >
               {displayName || brandLabel}
             </h1>
           ) : null}
 
-          {hasCategory || descriptor ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {descriptor || (hasCategory && product.categorySlug) ? (
+            <div className="mt-1.5 flex flex-col items-start gap-1.5">
+              {descriptor ? (
+                <span className="text-[13px] font-semibold text-ink-2">{descriptor}</span>
+              ) : null}
               {hasCategory && product.categorySlug ? (
                 <span className="inline-flex rounded-full border border-a1-gold-line-mid bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-ink-2">
                   {formatCategorySlugLabel(product.categorySlug, locale)}
                 </span>
-              ) : null}
-              {descriptor ? (
-                <span className="text-[13px] font-semibold text-ink-2">{descriptor}</span>
               ) : null}
             </div>
           ) : null}
@@ -498,7 +502,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 {copy.productLastKnownEnd(formatWibDate(lastKnownValidUntilInclusive, locale))}
               </p>
             ) : null}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled
@@ -507,6 +511,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>{t('truth.addToShopping')}</span>
               </button>
+              {watchButton}
               <Link
                 to="/promos"
                 className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
@@ -592,30 +597,33 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isNonCurrent}
-            onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
-            aria-pressed={selectedInShopping}
-            className={cn(
-              'mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold',
-              selectedInShopping
-                ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
-                : 'a1-gold-cta text-a1-espresso'
-            )}
-          >
-            {selectedInShopping ? (
-              <>
-                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t('truth.inShopping')}</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t('truth.addToShopping')}</span>
-              </>
-            )}
-          </button>
+          <div className="mt-3 flex items-stretch gap-2">
+            <button
+              type="button"
+              disabled={isNonCurrent}
+              onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
+              aria-pressed={selectedInShopping}
+              className={cn(
+                'inline-flex min-h-[48px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold',
+                selectedInShopping
+                  ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
+                  : 'a1-gold-cta text-a1-espresso'
+              )}
+            >
+              {selectedInShopping ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('truth.inShopping')}</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('truth.addToShopping')}</span>
+                </>
+              )}
+            </button>
+            {watchButton}
+          </div>
           {isNonCurrent ? (
             <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
@@ -638,23 +646,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </div>
           ) : null}
 
-          {/* The campaign-title link was removed: "Lihat brosur (Halaman n)" in
-              the proof panel is the single link into the brochure (owner
-              refinement 2026-12-27). */}
-          <div className="mt-1">
-            <button
-              type="button"
-              data-testid={`report-offer-button-${selectedOffer.offerId}`}
-              onClick={() => openReportDialog(selectedOffer)}
-              className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-a1-muted hover:text-a1-cream"
-            >
-              <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t('report.buttonLabel')}</span>
-            </button>
-          </div>
-
           <section className="a1-panel mt-3 rounded-2xl px-3 py-2.5 text-ink">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-gold-ink">
+            <p className="font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em] text-berry-deep">
               {t('product.brochureProofTitle')}
             </p>
             {showProofTile || showPageCrop ? (
@@ -689,8 +682,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               </button>
             ) : null}
             {/* One brochure link: the official source page changes with each active
-                brochure, so "Buka sumber resmi" was retired here. */}
-            <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+                brochure, so "Buka sumber resmi" was retired here. The report
+                action sits under it so shoppers inspect the proof first. */}
+            <div className="mt-1.5 flex flex-col items-start gap-0.5">
               <Link
                 to="/campaigns/$campaignId"
                 params={{ campaignId: selectedOffer.campaignId }}
@@ -704,6 +698,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
               </Link>
+              <button
+                type="button"
+                data-testid={`report-offer-button-${selectedOffer.offerId}`}
+                onClick={() => openReportDialog(selectedOffer)}
+                className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-2 hover:text-berry-deep hover:underline"
+              >
+                <Flag className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                <span>{t('report.buttonLabel')}</span>
+              </button>
             </div>
             <ModalDialog
               open={cropDialogOfferId === selectedOffer.offerId}
@@ -841,18 +844,18 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       {stickyVisible && selectedOffer ? (
         <div
           data-testid="product-sticky-bar"
-          className="fixed inset-x-0 z-30 h-14 border-t border-a1-gold-line-mid bg-a1-espresso/95 shadow-[var(--a1-shadow-nav)] backdrop-blur-md"
+          className="a1-panel fixed inset-x-0 z-30 h-14 border-x-0 border-b-0 shadow-[var(--a1-shadow-nav)]"
           style={{ bottom: 'calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto flex h-full max-w-[520px] items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 items-baseline gap-2">
-              {/* Berry price like the product card; `berry-hi` is the one berry token
-                  that keeps large-text contrast on the espresso bar. */}
+              {/* Porcelain sticky bar (owner refinement 2026-12-29): berry-deep
+                  matches the product card and keeps the price clearly legible. */}
               <PriceDisplay
                 amount={stickyPrimaryAmount}
                 locale={locale}
                 size="md"
-                className="text-berry-hi"
+                className="text-berry-deep"
               />
               {stickyDiscountPct !== null ? (
                 <span className="a1-gold-pill inline-flex items-center rounded-full px-2 py-0.5 text-xs font-extrabold">

@@ -121,6 +121,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Harga umum')).toBeInTheDocument()
     expect(screen.getByText('Harga member')).toBeInTheDocument()
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
 
     rerender(
       <ConditionBadges
@@ -1713,6 +1714,15 @@ describe('shared UI primitives', () => {
     expect(url.searchParams.get('category')).toBe('sembako')
     expect(url.searchParams.get('q')).toBe('sania')
     expect(url.searchParams.get('sort')).toBe('price_asc')
+  })
+
+  it('AppShell points the inactive Promo tab at a remembered product detail', async () => {
+    window.localStorage.setItem('rumaq:last-promo-route', '/products/prod-detail-1')
+    renderWithRouter('/')
+    const nav = await screen.findByRole('navigation', { name: 'Navigasi bawah' })
+    const promoLink = within(nav).getByRole('link', { name: 'Promo' })
+    expect(promoLink).toHaveAttribute('href', '/products/prod-detail-1')
+    expect(promoLink).not.toHaveAttribute('aria-current', 'page')
   })
 
   it('AppShell makes zero /account/* requests for pure guests without hint cookie (G1/G5)', async () => {

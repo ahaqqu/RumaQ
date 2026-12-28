@@ -122,6 +122,40 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(tiles.last()).toBeInViewport()
   })
 
+  test('retains the open product detail when leaving and returning to the Promo tab', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 852 })
+    await stubFixtureApi(page)
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+
+    const tiles = page.getByTestId('offer-tile')
+    await expect(tiles.first()).toBeVisible()
+    await tiles.first().locator('a').first().click()
+    await expect(page).toHaveURL(/\/products\/[0-9a-f-]+/)
+    const productPath = new URL(page.url()).pathname
+    const main = page.locator('main')
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
+
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    // While on the detail the Promo tab stays active and links back to the list.
+    await expect(promoLink).toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', /^\/promos/)
+
+    await nav.getByRole('link', { name: 'Beranda' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(promoLink).toHaveAttribute('href', productPath)
+
+    await promoLink.click()
+    await expect(page).toHaveURL(new RegExp(`${productPath}$`))
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
+
+    // Tapping the already-active Promo tab returns to the Promo list.
+    await nav.getByRole('link', { name: 'Promo' }).click()
+    await expect(page).toHaveURL(/\/promos/)
+  })
+
   test('uses a generic Kembali back after a reload and links to Promo on a direct load', async ({
     page,
   }) => {

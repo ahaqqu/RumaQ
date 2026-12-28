@@ -113,15 +113,13 @@ export function ConditionBadges({
         ) : null}
       </div>
 
-      {referenceBasis && discountPct !== null ? (
+      {referenceBasis === 'dated_prior_approved' && discountPct !== null ? (
         <p className="text-xs font-medium text-ink-3">
-          {referenceBasis === 'printed_original'
-            ? t('truth.discountBasisPrinted')
-            : referenceDate && referenceDate.trim().length > 0
-              ? t('truth.discountBasisPrior', {
-                  refDate: formatWibDate(referenceDate, resolvedLocale),
-                })
-              : t('truth.discountBasisPriorUndated')}
+          {referenceDate && referenceDate.trim().length > 0
+            ? t('truth.discountBasisPrior', {
+                refDate: formatWibDate(referenceDate, resolvedLocale),
+              })
+            : t('truth.discountBasisPriorUndated')}
         </p>
       ) : null}
 

@@ -17,7 +17,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     await expect(stickyBar).toHaveCount(0)
 
     // This viewport's scroll range cannot move the price-block sentinel above
-    // the top edge (two-region fixture: 76px scrollable, sentinel 218px down), so
+    // the top edge (two-region fixture: 55px scrollable, sentinel 221px down), so
     // the bar docks on scroll instead of through the observer.
     const geometry = await page.evaluate(() => {
       const price = document.querySelector('[data-testid="product-price-section"]')
@@ -66,18 +66,20 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(layout?.buttonHeight ?? 0).toBeGreaterThanOrEqual(44)
     expect(layout?.buttonWidth ?? 0).toBeGreaterThanOrEqual(44)
 
-    // A1 dark sticky bar on the dark product detail stage (#1163): espresso
-    // glass with a gold hairline, berry price consistent with the product card
-    // (owner refinement 2026-12-27: `berry-hi` on the dark bar) and a gold
-    // action CTA by default (berry selected state with white content after adding).
+    // A1 porcelain sticky bar on the dark product detail stage (owner refinement
+    // 2026-12-29): panel surface with a gold hairline, berry-deep price consistent
+    // with the product card, and a gold action CTA by default (berry selected
+    // state with white content after adding).
     const theme = await page.evaluate(() => {
       const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
       const price = bar?.querySelector('span.sr-only')?.parentElement ?? null
       const button = bar?.querySelector('button') ?? null
       const stage = document.querySelector<HTMLElement>('.a1-page-outer')
-      const watch = document.querySelector<HTMLElement>('main h1')?.closest('header')
-      const watchButton = watch?.querySelector('button[aria-pressed]')
+      const watchButton = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('main button')
+      ).find((button) => button.querySelector('svg.lucide-heart'))
       return {
+        barBackground: bar ? getComputedStyle(bar).backgroundColor : '',
         barBorderTop: bar ? getComputedStyle(bar).borderTopColor : '',
         barClass: bar?.className ?? '',
         buttonClass: button?.className ?? '',
@@ -87,12 +89,14 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
       }
     })
     expect(theme.stageClass).toContain('a1-page-outer')
-    expect(theme.barClass).toContain('bg-a1-espresso/95')
+    expect(theme.barClass).toContain('a1-panel')
+    expect(theme.barClass).not.toContain('bg-a1-espresso/95')
+    expect(theme.barBackground).toBe('rgb(250, 242, 229)')
     expect(theme.buttonClass).toContain('a1-gold-cta')
     expect(theme.buttonClass).not.toContain('a1-berry-cta')
     expect(theme.barBorderTop).toMatch(/^rgba\(245, 166, 23, /)
-    // --berry-hi (#d81661): the one berry token with >=3:1 large-text contrast on espresso.
-    expect(theme.priceColor).toBe('rgb(216, 22, 97)')
+    // --berry-deep (#980942): high-contrast berry ink on porcelain.
+    expect(theme.priceColor).toBe('rgb(152, 9, 66)')
     expect(theme.watchHeartClass).toContain('lucide-heart')
 
     const stickyAdd = stickyBar.getByRole('button', { name: 'Tambah ke Belanja' })
@@ -164,7 +168,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
   test('keeps the observer trigger on a page whose scroll range reaches the sentinel', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 480 })
+    await page.setViewportSize({ width: 390, height: 460 })
     await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=two-region`, 'id')
     await expect(page.getByTestId('product-price-section')).toBeVisible()
     const stickyBar = page.getByTestId('product-sticky-bar')
