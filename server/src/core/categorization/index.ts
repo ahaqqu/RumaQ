@@ -7,6 +7,7 @@ export {
   InvalidCategorySlugError,
   InvalidTaxonomyError,
   LOW_CATEGORY_CONFIDENCE_THRESHOLD,
+  ProductMergedForCategoryError,
   ProductNotFoundForCategoryError,
   findCachedProductCategory,
   leaveUncategorizedDecision,
@@ -24,12 +25,14 @@ export type {
 } from './service'
 export {
   attachSuggestionToProduct,
+  decideSuggestionRow,
   findCategoryBySlug,
   findProductCategoryState,
   findSuggestionByExtractionItem,
   findSuggestionByProduct,
   findTaxonomyVersion,
   listCategories,
+  rejectPendingSuggestionsForProductTx,
 } from './repository'
 export type {
   CategorizationSql,

@@ -171,6 +171,7 @@ export async function findExactActiveAlias(
     from app.product_aliases pa
     join app.products p on p.id = pa.product_id
     where pa.revoked_at is null
+      and p.merged_into_product_id is null
       and pa.normalized_alias = ${query.normalizedAlias}
       and pa.size_value is not distinct from ${query.sizeValue}::numeric
       and pa.size_unit is not distinct from ${query.sizeUnit}
@@ -215,6 +216,7 @@ export async function searchTrigramCandidates(
           )
         )::real as trgm_similarity
       from app.products p
+      where p.merged_into_product_id is null
     ),
     alias_scores as (
       select
@@ -253,7 +255,8 @@ export async function searchTrigramCandidates(
     from app.products p
     join product_scores ps on ps.product_id = p.id
     left join alias_scores als on als.product_id = p.id
-    where greatest(ps.trgm_similarity, coalesce(als.alias_similarity, 0::real)) >= ${minSimilarity}::real
+    where p.merged_into_product_id is null
+      and greatest(ps.trgm_similarity, coalesce(als.alias_similarity, 0::real)) >= ${minSimilarity}::real
     order by greatest(ps.trgm_similarity, coalesce(als.alias_similarity, 0::real)) desc, p.id asc
     limit ${limit}::int`
 
@@ -421,6 +424,44 @@ export async function insertProductAlias(
               size_value, size_unit, pack_count, form, variant,
               approved_by, approved_at, decision_id, revoked_at, revoked_by, created_at`
   return mapAliasRow(rows[0])
+}
+
+export async function listActiveProductAliasesForUpdate(
+  tx: MatchingTx,
+  productId: string
+): Promise<ProductAliasRow[]> {
+  const rows = await tx`
+    select id, product_id, retailer_id, raw_alias, normalized_alias,
+           size_value, size_unit, pack_count, form, variant,
+           approved_by, approved_at, decision_id, revoked_at, revoked_by, created_at
+    from app.product_aliases
+    where product_id = ${productId}::uuid
+      and revoked_at is null
+    order by id asc
+    for update`
+  return rows.map(mapAliasRow)
+}
+
+export async function listProductAliasesWithRetailer(
+  sql: MatchingSqlOrTx,
+  productId: string
+): Promise<Array<ProductAliasRow & { retailerName: string | null }>> {
+  const rows = await sql`
+    select pa.id, pa.product_id, pa.retailer_id, r.name as retailer_name,
+           pa.raw_alias, pa.normalized_alias,
+           pa.size_value, pa.size_unit, pa.pack_count, pa.form, pa.variant,
+           pa.approved_by, pa.approved_at, pa.decision_id, pa.revoked_at, pa.revoked_by, pa.created_at
+    from app.product_aliases pa
+    left join app.retailers r on r.id = pa.retailer_id
+    where pa.product_id = ${productId}::uuid
+    order by (pa.revoked_at is not null) asc, pa.created_at desc, pa.id asc`
+  return rows.map((raw) => {
+    const r = raw as { retailer_name: string | null }
+    return {
+      ...mapAliasRow(raw),
+      retailerName: r.retailer_name,
+    }
+  })
 }
 
 export async function markProductAliasRevoked(

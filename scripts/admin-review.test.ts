@@ -462,4 +462,132 @@ describe('scripts/admin-review.sh', () => {
     assert.ok(invalidRes.stderr.includes('Invalid --store'))
     assert.equal(seenUrls.length, 2)
   })
+
+  test('products, product, update-product, and merge-product forward queries, validate UUIDs, support --dry-run, and redact secrets', async () => {
+    const token = randomBytes(32).toString('hex')
+    const prodA = '01930000-0000-7000-8000-000000000444'
+    const prodB = '01930000-0000-7000-8000-000000000555'
+    const seen: Array<{ method: string; path: string; search: string; auth: string }> = []
+
+    const { port } = await startServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+      seen.push({
+        method: req.method ?? '',
+        path: url.pathname,
+        search: url.search,
+        auth: req.headers.authorization ?? '',
+      })
+      res.setHeader('content-type', 'application/json')
+      if (url.pathname === '/api/admin/products' && req.method === 'GET') {
+        res.end(JSON.stringify({ items: [], total: 0, page: 2, limit: 10 }))
+        return
+      }
+      if (url.pathname === `/api/admin/products/${prodA}` && req.method === 'GET') {
+        res.end(JSON.stringify({ product: { id: prodA }, counts: {} }))
+        return
+      }
+      if (url.pathname === `/api/admin/products/${prodA}/merge` && req.method === 'POST') {
+        res.statusCode = 409
+        res.end(JSON.stringify({ error: 'conflict', message: `secret ${token}` }))
+        return
+      }
+      res.statusCode = 404
+      res.end(JSON.stringify({ error: 'not_found' }))
+    })
+
+    const env = {
+      RUMAQ_ADMIN_AGENT_TOKEN: token,
+      RUMAQ_ADMIN_BASE_URL: `http://127.0.0.1:${port}`,
+    }
+
+    const listRes = await runWrapper(
+      [
+        'products',
+        '--q=daging sapi',
+        '--category-slug=uncategorized',
+        '--include-merged=true',
+        '--page=2',
+        '--limit=10',
+      ],
+      { env }
+    )
+    assert.equal(listRes.exitCode, 0)
+    assert.deepEqual(JSON.parse(listRes.stdout), { items: [], total: 0, page: 2, limit: 10 })
+    assert.equal(seen[0]?.path, '/api/admin/products')
+    const sp = new URLSearchParams(seen[0]?.search)
+    assert.equal(sp.get('q'), 'daging sapi')
+    assert.equal(sp.get('categorySlug'), 'uncategorized')
+    assert.equal(sp.get('includeMerged'), 'true')
+    assert.equal(sp.get('page'), '2')
+    assert.equal(sp.get('limit'), '10')
+    assert.equal(seen[0]?.auth, `Bearer ${token}`)
+
+    const detailRes = await runWrapper(['product', prodA], { env })
+    assert.equal(detailRes.exitCode, 0)
+    assert.equal(JSON.parse(detailRes.stdout).product.id, prodA)
+
+    const badUuidRes = await runWrapper(['product', 'not-a-uuid'], { env })
+    assert.notEqual(badUuidRes.exitCode, 0)
+    assert.ok(badUuidRes.stderr.includes('productId'))
+
+    const badMergeUuidRes = await runWrapper(
+      ['merge-product', 'bad-id', '--dry-run', '--json={}'],
+      {
+        env,
+      }
+    )
+    assert.notEqual(badMergeUuidRes.exitCode, 0)
+    assert.ok(badMergeUuidRes.stderr.includes('sourceProductId'))
+
+    const patchDry = await runWrapper(
+      [
+        'update-product',
+        prodA,
+        '--dry-run',
+        '--json={"expectedVersion":2,"categorySlug":"sapi-beef"}',
+      ],
+      { env }
+    )
+    assert.equal(patchDry.exitCode, 0)
+    assert.deepEqual(JSON.parse(patchDry.stdout), {
+      dryRun: true,
+      method: 'PATCH',
+      path: `/api/admin/products/${prodA}`,
+      body: { expectedVersion: 2, categorySlug: 'sapi-beef' },
+    })
+
+    const mergeDry = await runWrapper(
+      [
+        'merge-product',
+        prodA,
+        '--dry-run',
+        `--json={"targetProductId":"${prodB}","expectedSourceVersion":2,"expectedTargetVersion":3,"createAlias":true}`,
+      ],
+      { env }
+    )
+    assert.equal(mergeDry.exitCode, 0)
+    assert.deepEqual(JSON.parse(mergeDry.stdout), {
+      dryRun: true,
+      method: 'POST',
+      path: `/api/admin/products/${prodA}/merge`,
+      body: {
+        targetProductId: prodB,
+        expectedSourceVersion: 2,
+        expectedTargetVersion: 3,
+        createAlias: true,
+      },
+    })
+
+    const mergeErr = await runWrapper(
+      [
+        'merge-product',
+        prodA,
+        `--json={"targetProductId":"${prodB}","expectedSourceVersion":2,"expectedTargetVersion":3}`,
+      ],
+      { env }
+    )
+    assert.notEqual(mergeErr.exitCode, 0)
+    assert.ok(mergeErr.stderr.includes('[REDACTED]'))
+    assert.ok(!mergeErr.stderr.includes(token))
+  })
 })

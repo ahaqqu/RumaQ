@@ -18,6 +18,7 @@ function makeClock(overrides: Partial<VersionClock> = {}): VersionClock {
     pubVer: '2026-12-27 00:00:00+00:1',
     visVer: '2026-12-27 00:00:00+00:1',
     tileVer: '0',
+    prodVer: '2026-12-27 00:00:00+00:1',
     jakartaDate: '2026-12-27',
     effectiveAsOf: '2026-12-27',
     nextTransitionAt: '2026-12-27T17:00:00.000Z',
@@ -168,19 +169,35 @@ describe('computePublicationEtag', () => {
   const route = 'GET:/api/v1/offers'
   const params = { regionId: null, asOf: '2026-12-27', limit: 20 }
 
-  test('uses the v2| digest format and differs from the v1| digest', () => {
+  test('uses the v3| digest format with prodVer and differs from the v2| digest', () => {
     const clock = makeClock({ tileVer: 'f'.repeat(32) })
     const canonicalKey = `${route}|ev=${BASE}|${canonicalJson(params)}`
+    const v3 = `W/"${sha256Hex(
+      `v3|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.prodVer}|${clock.jakartaDate}|${canonicalKey}`
+    ).slice(0, 24)}"`
     const v2 = `W/"${sha256Hex(
       `v2|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.jakartaDate}|${canonicalKey}`
     ).slice(0, 24)}"`
-    const v1 = `W/"${sha256Hex(
-      `v1|${clock.pubVer}|${clock.visVer}|${clock.jakartaDate}|${canonicalKey}`
-    ).slice(0, 24)}"`
     const etag = computePublicationEtag(clock, route, params, BASE)
-    expect(etag).toBe(v2)
-    expect(etag).not.toBe(v1)
+    expect(etag).toBe(v3)
+    expect(etag).not.toBe(v2)
     expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+  })
+
+  test('changes when prodVer changes (product category/name edit or merge)', () => {
+    const before = computePublicationEtag(
+      makeClock({ prodVer: '2026-12-27 00:00:00+00:1' }),
+      route,
+      params,
+      BASE
+    )
+    const after = computePublicationEtag(
+      makeClock({ prodVer: '2026-12-27 00:01:00+00:2' }),
+      route,
+      params,
+      BASE
+    )
+    expect(after).not.toBe(before)
   })
 
   test('is stable for the same clock and inputs, and changes with route, params, or base URL', () => {

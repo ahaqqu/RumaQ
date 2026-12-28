@@ -724,7 +724,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paginated canonical product lookup by UUID, text tokens, active aliases, categorySlug (supports "uncategorized"), and includeMerged. */
+        get: operations["getApiAdminProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Canonical product detail with offer/alias counts, aliases, recent offers, and merge lineage. */
+        get: operations["getApiAdminProductsByProductId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) and optional categorySlug (string | null) on app.products with optimistic expectedVersion. */
+        patch: operations["patchApiAdminProductsByProductId"];
+        trace?: never;
+    };
+    "/api/admin/products/{sourceProductId}/merge": {
         parameters: {
             query?: never;
             header?: never;
@@ -733,12 +768,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /** @description Atomically soft-retires sourceProductId into active targetProductId: re-points non-terminal offers (live published via one consolidated batch; withdrawn/non-public swapped in place preserving withdrawal state), migrates aliases, backfills null target category/image, repoints personal-state rows across tenants via SECURITY DEFINER function, and records audit + review decision lineage. */
+        post: operations["postApiAdminProductsBySourceProductIdMerge"];
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Audited repair of mutable canonical display fields (brand, name, variant, sizeValue, sizeUnit, packCount, sizeLabel, packLabel, form) on app.products with optimistic expectedVersion. */
-        patch: operations["patchApiAdminProductsByProductId"];
+        patch?: never;
         trace?: never;
     };
     "/api/admin/campaigns/revisions/{revisionId}/complete": {
@@ -7276,6 +7311,278 @@ export interface operations {
             };
         };
     };
+    getApiAdminProducts: {
+        parameters: {
+            query?: {
+                q?: string;
+                categorySlug?: string;
+                includeMerged?: "true" | "false";
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated canonical products. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            sizeLabel: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number;
+                            packLabel: string | null;
+                            form: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                            taxonomyVersion: string;
+                            imageSha256Hex: string | null;
+                            imageUrl: string | null;
+                            imageKind: string | null;
+                            approvedBy: string | null;
+                            approvedAt: string | null;
+                            mergedIntoProductId: string | null;
+                            mergedAt: string | null;
+                            mergedBy: string | null;
+                            version: number;
+                            liveOfferCount: number;
+                            hiddenOfferCount: number;
+                            totalOfferCount: number;
+                            activeAliasCount: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        }[];
+                        total: number;
+                        page: number;
+                        limit: number;
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminProductsByProductId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical product detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        product: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            normalizedName: string;
+                            normalizedBrand: string;
+                            sizeLabel: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number;
+                            packLabel: string | null;
+                            form: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                            taxonomyVersion: string;
+                            imageSha256Hex: string | null;
+                            imageUrl: string | null;
+                            imageKind: string | null;
+                            approvedBy: string | null;
+                            approvedAt: string | null;
+                            mergedIntoProductId: string | null;
+                            mergedAt: string | null;
+                            mergedBy: string | null;
+                            version: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        counts: {
+                            liveOfferCount: number;
+                            hiddenOfferCount: number;
+                            unpublishedAcceptedOfferCount: number;
+                            pendingOfferCount: number;
+                            totalOfferCount: number;
+                            activeAliasCount: number;
+                            mergedFromCount: number;
+                        };
+                        aliases: {
+                            id: string;
+                            retailerId: string | null;
+                            retailerName: string | null;
+                            rawAlias: string;
+                            normalizedAlias: string;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number;
+                            form: string | null;
+                            variant: string | null;
+                            approvedBy: string;
+                            approvedAt: string;
+                            revokedAt: string | null;
+                            createdAt: string;
+                        }[];
+                        recentOffers: {
+                            offerId: string;
+                            offerVersionId: string;
+                            offerState: string;
+                            /** @enum {string} */
+                            pointerStatus: "live" | "hidden" | "unpublished";
+                            storeSourceId: string;
+                            storeName: string;
+                            campaignTitle: string;
+                            validFrom: string | null;
+                            validUntilInclusive: string | null;
+                            prices: {
+                                /** @enum {string} */
+                                basis: "shelf" | "member";
+                                amount: number;
+                                perUnitBasis: string | null;
+                            }[];
+                        }[];
+                        mergedFromProductIds: string[];
+                        mergedIntoProduct: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            categorySlug: string | null;
+                            version: number;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid productId. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
     patchApiAdminProductsByProductId: {
         parameters: {
             query?: never;
@@ -7298,6 +7605,7 @@ export interface operations {
                     sizeLabel?: string | null;
                     packLabel?: ("Bag" | "Pouch" | "Botol" | "Box" | "Kaleng" | "Pack" | "Sachet" | "Cup" | "Tub" | "Toples" | "Karton" | "Tepak") | null;
                     form?: string | null;
+                    categorySlug?: string | null;
                 };
             };
         };
@@ -7321,17 +7629,20 @@ export interface operations {
                             form: string | null;
                             variant: string | null;
                             categorySlug: string | null;
+                            taxonomyVersion: string;
                             imageSha256Hex: string | null;
                             imageUrl: string | null;
                             imageKind: string | null;
                             approvedBy: string | null;
                             approvedAt: string | null;
+                            mergedIntoProductId: string | null;
+                            mergedAt: string | null;
                             version: number;
                         };
                     };
                 };
             };
-            /** @description Invalid productId or body. */
+            /** @description Invalid productId, body, or categorySlug. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7395,7 +7706,170 @@ export interface operations {
                     };
                 };
             };
-            /** @description Optimistic product version conflict. */
+            /** @description Optimistic product version conflict or product already merged. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    postApiAdminProductsBySourceProductIdMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    targetProductId: string;
+                    expectedSourceVersion: number;
+                    expectedTargetVersion: number;
+                    createAlias?: boolean;
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Product merge completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sourceProductId: string;
+                        targetProductId: string;
+                        sourceVersion: number;
+                        targetVersion: number;
+                        mergedAt: string;
+                        decisionId: string;
+                        publicationBatchId: string | null;
+                        repointed: {
+                            liveOffersPublished: number;
+                            hiddenOrNonPublicOffersRepointed: number;
+                            unpublishedAcceptedOffersRepointed: number;
+                            pendingOfferVersionsRepointed: number;
+                            aliasesMigrated: number;
+                            sourceAliasCreated: boolean;
+                            imageCandidatesCloned: number;
+                            imageCandidatesRejected: number;
+                            categorySuggestionsRejected: number;
+                            openProductTasksClosed: number;
+                            watchlistItemsRepointed: number;
+                            watchlistItemsDeduped: number;
+                            listItemsRepointed: number;
+                            pantryItemsRepointed: number;
+                        };
+                        backfilledOnTarget: {
+                            categorySlug: string | null;
+                            imageSha256Hex: string | null;
+                        };
+                        targetProduct: {
+                            id: string;
+                            name: string;
+                            brand: string | null;
+                            sizeLabel: string | null;
+                            sizeValue: number | null;
+                            sizeUnit: string | null;
+                            packCount: number;
+                            packLabel: string | null;
+                            form: string | null;
+                            variant: string | null;
+                            categorySlug: string | null;
+                            taxonomyVersion: string;
+                            imageSha256Hex: string | null;
+                            imageUrl: string | null;
+                            imageKind: string | null;
+                            approvedBy: string | null;
+                            approvedAt: string | null;
+                            mergedIntoProductId: string | null;
+                            mergedAt: string | null;
+                            version: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid sourceProductId, body, or self-merge. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Source or target product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Version conflict, already merged, unapproved target, or alias conflict. */
             409: {
                 headers: {
                     [name: string]: unknown;

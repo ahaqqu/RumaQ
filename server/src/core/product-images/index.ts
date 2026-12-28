@@ -8,6 +8,7 @@ export {
   ImageTargetNotFoundError,
   InvalidImageCandidateRuleError,
   ProductImageCandidateMismatchError,
+  ProductMergedForImageError,
   ProductNotFoundForImageError,
   ProductVersionConflictError,
   ingestProductImageCandidate,
@@ -22,7 +23,9 @@ export {
   findImageCandidateById,
   findImageCandidateByTargetSha,
   findSelectedImageCandidate,
+  insertImageCandidate,
   listImageCandidates,
+  rejectPendingCandidatesForProductTx,
 } from './repository'
 export type {
   BrandMatchStatus,

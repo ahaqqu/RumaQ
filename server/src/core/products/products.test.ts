@@ -55,4 +55,58 @@ describePg('the canonical products catalog table', () => {
       update app.products set name = 'Nope' where id = ${id}::uuid`.catch((e) => e)
     expect((readonlyWriteError as { code?: string }).code).toBe('42501')
   })
+
+  test('merge constraints and products_guard enforce pair check, no self-merge, immutability, and acyclicity', async () => {
+    const db = pgDb()
+    const a = newId()
+    const b = newId()
+    const c = newId()
+    const actorId = '00000000-0000-0000-0000-000000000002'
+    await insertProduct(db.app, { id: a, name: 'Produk A' })
+    await insertProduct(db.app, { id: b, name: 'Produk B' })
+    await insertProduct(db.app, { id: c, name: 'Produk C' })
+
+    // products_merge_pair rejects partial tuple
+    const partialErr = await db.app`
+      update app.products set merged_into_product_id = ${b}::uuid where id = ${a}::uuid`.catch(
+      (e) => e
+    )
+    expect((partialErr as { code?: string }).code).toBe('23514')
+
+    // products_no_self_merge rejects self-merge
+    const selfErr = await db.app`
+      update app.products
+      set merged_into_product_id = ${a}::uuid, merged_at = now(), merged_by = ${actorId}::uuid
+      where id = ${a}::uuid`.catch((e) => e)
+    expect((selfErr as { code?: string }).code).toBe('23514')
+
+    // Valid merge A -> B succeeds
+    await db.app`
+      update app.products
+      set merged_into_product_id = ${b}::uuid, merged_at = now(), merged_by = ${actorId}::uuid
+      where id = ${a}::uuid`
+    const retiredA = await findProductById(db.app, a)
+    expect(retiredA?.mergedIntoProductId).toBe(b)
+    expect(retiredA?.mergedBy).toBe(actorId)
+    expect(retiredA?.mergedAt).not.toBeNull()
+    expect(retiredA?.version).toBe(2)
+
+    // Any post-merge update on A is rejected (42501)
+    const editMergedErr = await db.app`
+      update app.products set name = 'Renamed' where id = ${a}::uuid`.catch((e) => e)
+    expect((editMergedErr as { code?: string }).code).toBe('42501')
+
+    const unmergeErr = await db.app`
+      update app.products
+      set merged_into_product_id = null, merged_at = null, merged_by = null
+      where id = ${a}::uuid`.catch((e) => e)
+    expect((unmergeErr as { code?: string }).code).toBe('42501')
+
+    // Merging C into already-merged A is rejected (23514) — prevents cycles and fan-out chains
+    const intoMergedErr = await db.app`
+      update app.products
+      set merged_into_product_id = ${a}::uuid, merged_at = now(), merged_by = ${actorId}::uuid
+      where id = ${c}::uuid`.catch((e) => e)
+    expect((intoMergedErr as { code?: string }).code).toBe('23514')
+  })
 })

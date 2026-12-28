@@ -11,6 +11,8 @@ import {
   NonPromoFlagNotFoundError,
   NothingToRestoreError,
   OfferNotFoundError,
+  ProductAlreadyMergedError,
+  ProductNotApprovedError,
   ProductNotFoundError,
   ProductNotResolvedError,
   RevisionAlreadyCompleteError,
@@ -28,6 +30,7 @@ import {
 } from '../../core/campaigns'
 import {
   InvalidCategorySlugError,
+  ProductMergedForCategoryError,
   ProductNotFoundForCategoryError,
 } from '../../core/categorization'
 import { AliasDecisionRequiredError } from '../../core/matching'
@@ -40,6 +43,7 @@ import {
   ImageCandidateAlreadyDecidedError,
   ImageCandidateNotFoundError,
   ProductImageCandidateMismatchError,
+  ProductMergedForImageError,
   ProductNotFoundForImageError,
   ProductVersionConflictError,
 } from '../../core/product-images'
@@ -186,6 +190,10 @@ export function mapAdminError(c: Context, error: unknown): Response {
     error instanceof NothingToWithdrawError ||
     error instanceof NothingToRestoreError ||
     error instanceof ProductNotResolvedError ||
+    error instanceof ProductAlreadyMergedError ||
+    error instanceof ProductNotApprovedError ||
+    error instanceof ProductMergedForCategoryError ||
+    error instanceof ProductMergedForImageError ||
     error instanceof AliasConflictError ||
     error instanceof ImageCandidateAlreadyDecidedError ||
     error instanceof IllegalOfferTransitionError ||

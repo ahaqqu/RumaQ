@@ -173,7 +173,9 @@ export async function findExistingProductIds(
 ): Promise<Set<string>> {
   if (productIds.length === 0) return new Set()
   const rows = await tx`
-    select id from app.products where id = any(${productIds}::uuid[])`
+    select id from app.products
+    where id = any(${productIds}::uuid[])
+      and merged_into_product_id is null`
   return new Set(rows.map((r) => String((r as { id: string }).id)))
 }
 

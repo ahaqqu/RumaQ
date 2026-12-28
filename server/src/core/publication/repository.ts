@@ -658,6 +658,107 @@ export async function withdrawPublishedPointer(
   return rows.length === 1
 }
 
+/**
+ * Swap `published_current.offer_version_id` in place during product merge
+ * without clearing `withdrawn_at` / `withdrawn_by_batch_id` / `published_by_batch_id`.
+ * Keeps withdrawn and non-public/disabled-store offers hidden while ensuring
+ * no pointer references a merged product (ahaqqu/RumaQ#1194, D4=A, R15).
+ */
+export async function updatePublishedPointerPreservingWithdrawalTx(
+  tx: PublicationTx,
+  { offerId, offerVersionId }: { offerId: string; offerVersionId: string }
+): Promise<boolean> {
+  const rows = await tx`
+    update app.published_current
+    set offer_version_id = ${offerVersionId}::uuid
+    where offer_id = ${offerId}::uuid
+    returning offer_id`
+  return rows.length === 1
+}
+
+export interface ProductOfferPointerCounts {
+  liveOfferCount: number
+  hiddenOfferCount: number
+}
+
+/** Count live (non-withdrawn) and hidden (withdrawn) current pointers per product (R15). */
+export async function countOfferPointersByProductIds(
+  sql: PublicationSqlOrTx,
+  productIds: string[]
+): Promise<Map<string, ProductOfferPointerCounts>> {
+  const result = new Map<string, ProductOfferPointerCounts>()
+  if (productIds.length === 0) return result
+  const rows = await sql`
+    select
+      ov.product_id,
+      count(distinct pc.offer_id) filter (where pc.withdrawn_at is null)::int as live_count,
+      count(distinct pc.offer_id) filter (where pc.withdrawn_at is not null)::int as hidden_count
+    from app.published_current pc
+    join app.offer_versions ov on ov.id = pc.offer_version_id
+    where ov.product_id = any(${productIds}::uuid[])
+      and ov.state = 'accepted'
+    group by ov.product_id`
+  for (const raw of rows) {
+    const r = raw as { product_id: string; live_count: number; hidden_count: number }
+    result.set(r.product_id, {
+      liveOfferCount: Number(r.live_count),
+      hiddenOfferCount: Number(r.hidden_count),
+    })
+  }
+  return result
+}
+
+export interface OfferPointerStateRow {
+  offerId: string
+  offerVersionId: string
+  withdrawnAt: Date | null
+  coverageState: string
+  publicVisibility: string
+  runMode: string
+}
+
+/** Read current pointer and store publishability states for offers (R15). */
+export async function listOfferPointerStates(
+  sql: PublicationSqlOrTx,
+  offerIds: string[]
+): Promise<Map<string, OfferPointerStateRow>> {
+  const result = new Map<string, OfferPointerStateRow>()
+  if (offerIds.length === 0) return result
+  const rows = await sql`
+    select
+      pc.offer_id,
+      pc.offer_version_id,
+      pc.withdrawn_at,
+      cr.coverage_state::text as coverage_state,
+      ss.public_visibility,
+      ss.run_mode::text as run_mode
+    from app.published_current pc
+    join app.offer_versions ov on ov.id = pc.offer_version_id
+    join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+    join app.campaigns c on c.id = cr.campaign_id
+    join app.store_sources ss on ss.id = c.store_source_id
+    where pc.offer_id = any(${offerIds}::uuid[])`
+  for (const raw of rows) {
+    const r = raw as {
+      offer_id: string
+      offer_version_id: string
+      withdrawn_at: Date | null
+      coverage_state: string
+      public_visibility: string
+      run_mode: string
+    }
+    result.set(r.offer_id, {
+      offerId: r.offer_id,
+      offerVersionId: r.offer_version_id,
+      withdrawnAt: r.withdrawn_at ? new Date(r.withdrawn_at) : null,
+      coverageState: r.coverage_state,
+      publicVisibility: r.public_visibility,
+      runMode: r.run_mode,
+    })
+  }
+  return result
+}
+
 export interface PublishedPointer {
   offerVersionId: string
   withdrawnAt: Date | null
@@ -945,6 +1046,8 @@ async function readVersionClock(
                 from app.source_state_events where changed_column = 'public_visibility'), '0') as vis_ver,
       coalesce((select md5(string_agg(encode(st.tile_sha256, 'hex'), ',' order by st.id))
                 from app.source_tiles st where st.tile_sha256 is not null), '0') as tile_ver,
+      coalesce((select max(updated_at)::text || ':' || sum(version)::text
+                from app.products), '0') as prod_ver,
       (coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta')::date::text as jakarta_date,
       coalesce(
         ${asOfDate}::date,
@@ -957,6 +1060,7 @@ async function readVersionClock(
     pub_ver: string
     vis_ver: string
     tile_ver: string
+    prod_ver: string
     jakarta_date: string
     effective_as_of: string
     next_transition: Date
@@ -965,6 +1069,7 @@ async function readVersionClock(
     pubVer: r.pub_ver,
     visVer: r.vis_ver,
     tileVer: r.tile_ver,
+    prodVer: r.prod_ver,
     jakartaDate: r.jakarta_date,
     effectiveAsOf: r.effective_as_of,
     nextTransitionAt: new Date(r.next_transition).toISOString(),
@@ -992,7 +1097,7 @@ function currentOfferFromSql(tx: PublicationTx, includeProducts: boolean) {
     ? tx`
       from app.published_current pc
       join app.offer_versions ov on ov.id = pc.offer_version_id
-      join app.products prod on prod.id = ov.product_id
+      join app.products prod on prod.id = ov.product_id and prod.merged_into_product_id is null
       join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
       join app.campaigns c on c.id = cr.campaign_id
       join app.store_sources ss on ss.id = c.store_source_id`
@@ -2302,7 +2407,8 @@ export async function getPublicProductById(
         p.image_kind::text as image_kind
       from app.products p
       left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
-      where p.id = ${input.productId}::uuid`
+      where p.id = ${input.productId}::uuid
+        and p.merged_into_product_id is null`
     const prodRow = prodRows[0] as
       | {
           id: string
@@ -2588,7 +2694,8 @@ export async function findApprovedProductSummariesByIds(
     from app.products p
     left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
     where p.id = any(${uniqueIds}::uuid[])
-      and p.approved_at is not null`
+      and p.approved_at is not null
+      and p.merged_into_product_id is null`
 
   for (const raw of prodRows) {
     const r = raw as {
@@ -2660,6 +2767,7 @@ export async function searchApprovedProducts(
     from app.products p
     left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
     where p.approved_at is not null
+      and p.merged_into_product_id is null
       and ${patternClause}
     order by p.name asc, p.id asc
     limit ${clampedLimit}`
@@ -2731,7 +2839,8 @@ export async function resolvePublicProductsByIds(
         p.image_kind::text as image_kind
       from app.products p
       left join app.evidence_assets prod_img on prod_img.sha256 = p.image_sha256 and prod_img.visibility = 'public'
-      where p.id = any(${uniqueIds}::uuid[])`
+      where p.id = any(${uniqueIds}::uuid[])
+        and p.merged_into_product_id is null`
 
     const prodMap = new Map<string, PublicProductSummary>()
     for (const raw of prodRows) {

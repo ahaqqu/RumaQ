@@ -303,6 +303,22 @@ export async function rejectOtherPendingCandidates(
   }
 }
 
+export async function rejectPendingCandidatesForProductTx(
+  tx: ProductImagesTx,
+  input: { productId: string; decidedBy: string; decisionId: string }
+): Promise<number> {
+  const rows = await tx`
+    update app.product_image_candidates
+    set status = 'rejected',
+        decided_by = ${input.decidedBy}::uuid,
+        decided_at = now(),
+        decision_id = ${input.decisionId}::uuid
+    where product_id = ${input.productId}::uuid
+      and status = 'pending'
+    returning id`
+  return rows.length
+}
+
 export async function updateProductImage(
   tx: ProductImagesTx,
   input: {
@@ -316,6 +332,7 @@ export async function updateProductImage(
     set image_sha256 = ${Buffer.from(input.sha256Hex, 'hex')}::bytea,
         image_kind = ${input.imageKind}
     where id = ${input.productId}::uuid
+      and merged_into_product_id is null
     returning id`
   return rows.length === 1
 }
