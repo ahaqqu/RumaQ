@@ -47,6 +47,8 @@ import {
   recordCanonicalizationsResponseSchema,
   recordCategorySuggestionsRequestSchema,
   recordCategorySuggestionsResponseSchema,
+  recordScheduledStatusRequestSchema,
+  recordScheduledStatusResponseSchema,
   registerCampaignRevisionRequestSchema,
   registerCampaignRevisionResponseSchema,
   registerReleasesRequestSchema,
@@ -54,6 +56,8 @@ import {
   revisionCoverageRequestSchema,
   revisionCoverageResponseSchema,
   runEventTypeSchema,
+  scheduledTickStatusSchema,
+  strictUtcTimestampSchema,
   uploadImageCandidateHeadersSchema,
   uploadImageCandidateResponseSchema,
   type AppendRunEventRequest,
@@ -121,6 +125,8 @@ const FIXTURE_SCHEMAS = {
   'commit-publication-batch-response.json': commitPublicationBatchResponseSchema,
   'auto-publish-revision-request.json': autoPublishRevisionRequestSchema,
   'auto-publish-revision-response.json': autoPublishRevisionResponseSchema,
+  'scheduled-status-request.json': recordScheduledStatusRequestSchema,
+  'scheduled-status-response.json': recordScheduledStatusResponseSchema,
   'error-body.json': errorBodySchema,
 } as const
 
@@ -282,7 +288,9 @@ describe('the frozen internal wire fixtures', () => {
       'extraction.page_succeeded',
       'extraction.page_failed',
       'extraction.non_promo_detected',
+      'extraction.failed',
       'reprocess.started',
+      'reprocess.failed',
       'enrichment.canonicalized',
       'enrichment.completed',
       'publish.committed',
@@ -609,5 +617,87 @@ describe('the frozen internal wire fixtures', () => {
       }).success
     ).toBe(false)
     expect(v.safeParse(evidenceTileBackfillTargetsResponseSchema, targets).success).toBe(true)
+  })
+
+  it('validates scheduled-status request/response fixtures and rejects tampered payloads', () => {
+    const req = readFixture('scheduled-status-request.json') as Record<string, unknown>
+    const res = readFixture('scheduled-status-response.json') as Record<string, unknown>
+
+    expect(scheduledTickStatusSchema.options).toEqual([
+      'ok',
+      'noop',
+      'skipped',
+      'paused_mid_run',
+      'error',
+      'sentinel',
+      'auto_publish_incomplete',
+      'budget_aborted',
+    ])
+    expect(v.safeParse(strictUtcTimestampSchema, '2026-12-28T05:30:00Z').success).toBe(true)
+    expect(v.safeParse(strictUtcTimestampSchema, '2026-12-28T05:30:00.123456Z').success).toBe(true)
+    expect(v.safeParse(strictUtcTimestampSchema, '2026-02-30T00:00:00Z').success).toBe(false)
+    expect(v.safeParse(strictUtcTimestampSchema, '2026-12-28T05:30:00+07:00').success).toBe(false)
+    expect(v.safeParse(strictUtcTimestampSchema, '2026-12-28T25:00:00Z').success).toBe(false)
+
+    // Minimal payload applies defaults cleanly
+    const minimal = v.safeParse(recordScheduledStatusRequestSchema, {
+      status: 'noop',
+      exitCode: 0,
+      reason: 'noop_unchanged',
+      durationMs: 1200,
+      spendUsd: 0,
+      pipelineReleaseRef: 'groceries-scraper@abc1234',
+      recordedAt: '2026-12-28T05:30:00Z',
+    })
+    expect(minimal.success).toBe(true)
+    if (minimal.success) {
+      expect(minimal.output.revisionsFound).toBe(0)
+      expect(minimal.output.callsUsed).toBe(0)
+      expect(minimal.output.errorMessage).toBeNull()
+      expect(minimal.output.maxSpendUsd).toBeNull()
+    }
+
+    // Tampered requests
+    expect(v.safeParse(recordScheduledStatusRequestSchema, { ...req, extra: 1 }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(recordScheduledStatusRequestSchema, { ...req, status: 'unknown' }).success
+    ).toBe(false)
+    expect(v.safeParse(recordScheduledStatusRequestSchema, { ...req, exitCode: 4 }).success).toBe(
+      false
+    )
+    expect(v.safeParse(recordScheduledStatusRequestSchema, { ...req, reason: '   ' }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(recordScheduledStatusRequestSchema, { ...req, durationMs: -1 }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordScheduledStatusRequestSchema, { ...req, spendUsd: 10000 }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordScheduledStatusRequestSchema, {
+        ...req,
+        errorMessage: 'x'.repeat(1001),
+      }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordScheduledStatusRequestSchema, {
+        ...req,
+        recordedAt: '2026-02-29T00:00:00Z',
+      }).success
+    ).toBe(false)
+
+    // Tampered responses
+    expect(v.safeParse(recordScheduledStatusResponseSchema, { ...res, id: 'bad' }).success).toBe(
+      false
+    )
+    expect(
+      v.safeParse(recordScheduledStatusResponseSchema, { ...res, storeCode: 'Bad_Code' }).success
+    ).toBe(false)
+    expect(
+      v.safeParse(recordScheduledStatusResponseSchema, { ...res, status: 'bad' }).success
+    ).toBe(false)
   })
 })

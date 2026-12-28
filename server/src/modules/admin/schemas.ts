@@ -4,6 +4,7 @@ import {
   canonicalPackLabelSchema,
   categoryInputModalitySchema,
   runStateSchema,
+  scheduledTickStatusSchema,
   sourceCertificationStateSchema,
   sourceModeSchema,
   sourceVisibilitySchema,
@@ -1866,16 +1867,7 @@ export const pipelineHealthAnomalyFlagSchema = v.picklist([
   'run_quarantined',
 ])
 
-export const scheduledTickStatusSchema = v.picklist([
-  'ok',
-  'noop',
-  'skipped',
-  'paused_mid_run',
-  'error',
-  'sentinel',
-  'auto_publish_incomplete',
-  'budget_aborted',
-])
+export { scheduledTickStatusSchema }
 
 export const revisionHealthSummarySchema = v.object({
   revisionId: v.string(),

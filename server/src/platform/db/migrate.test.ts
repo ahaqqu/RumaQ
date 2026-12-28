@@ -289,7 +289,7 @@ describePg('the migration runner against a real PostgreSQL', () => {
       const [rows] = await sql`select count(*)::int as n from app.migrations`
       expect(rows.n).toBe(files.length)
       const [states] = await sql`select count(*)::int as n from app.state_transitions`
-      expect(states.n).toBe(37)
+      expect(states.n).toBe(43)
     } finally {
       await sql.end({ timeout: 5 })
     }

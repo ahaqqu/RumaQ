@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "exitCode": 0,
+  "reason": "ok",
+  "sentinelOrErrorCode": null,
+  "errorMessage": null,
+  "runModeObserved": "scheduled",
+  "durationMs": 42150,
+  "revisionsFound": 2,
+  "revisionsSkipped": 1,
+  "revisionsExtracted": 1,
+  "offersPublished": 24,
+  "tilesHeld": 0,
+  "nonPromoDetected": 0,
+  "spendUsd": 0.123456,
+  "maxSpendUsd": 1.5,
+  "callsUsed": 5,
+  "pipelineReleaseRef": "groceries-scraper@e605ae3",
+  "recordedAt": "2026-12-28T05:30:00.123Z"
+}

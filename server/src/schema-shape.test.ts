@@ -354,6 +354,7 @@ const LEDGER_TABLES = [
   'app.taxonomy_versions',
   'app.categories',
   'app.extraction_item_canonicalizations',
+  'app.scheduled_tick_events',
 ]
 
 function findLedgerViolations(catalog: Catalog, tables: string[] = LEDGER_TABLES): string[] {
@@ -446,6 +447,7 @@ describePg('the schema-shape catalog lint', () => {
       'update app.taxonomy_versions set bucket_count = bucket_count',
       'update app.categories set display_order = display_order',
       'update app.extraction_item_canonicalizations set canonical_name = canonical_name',
+      'update app.scheduled_tick_events set status = status',
       'delete from app.ingest_requests',
       'delete from app.run_events',
       'delete from app.outbox_deliveries',
@@ -468,6 +470,7 @@ describePg('the schema-shape catalog lint', () => {
       'delete from app.taxonomy_versions',
       'delete from app.categories',
       'delete from app.extraction_item_canonicalizations',
+      'delete from app.scheduled_tick_events',
     ] as const
     for (const probe of probes) {
       const error = await d.app.unsafe(probe).catch((e) => e)

@@ -40,7 +40,7 @@ import {
 } from '../../core/releases'
 import { openReviewTask } from '../../core/review'
 import { insertNonPromoOcrFlag } from '../../core/non-promo-flags'
-import { appendRunEvent, insertRun } from '../../core/runs'
+import { appendRunEvent, insertRun, recordScheduledTickStatus } from '../../core/runs'
 import { getStoreSource } from '../../core/sources'
 import { currentWibDate, newId, validateManualProductImage } from '../../domain'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
@@ -6119,6 +6119,172 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       storesWithAnomalies: 1,
       totalAnomalies: 3,
     })
+  })
+
+  test('GET /api/admin/pipeline-health surfaces latestScheduledStatus and toggles last_scheduled_failed (#1193 Slice 2a)', async () => {
+    const db = pgDb()
+    const agentToken = `health-tick-${newId()}-${newId()}`
+    const agentApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'admin-health-tick-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.invalid',
+      adminAgentTokenHash: sha256Hex(agentToken),
+      storage,
+    })
+
+    const storeCode = `tick-health-${newId().slice(0, 8)}`
+    const source = await makeSource(db, {
+      storeCode,
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+      certificationState: 'uncertified',
+    })
+
+    // Older failure + newer ok -> latestScheduledStatus is ok, no last_scheduled_failed.
+    await recordScheduledTickStatus(db.app, {
+      storeSourceId: source.storeSourceId,
+      storeCode,
+      status: 'sentinel',
+      exitCode: 1,
+      reason: 'empty_hub',
+      sentinelOrErrorCode: 'empty_hub',
+      errorMessage: 'old sentinel',
+      runModeObserved: 'manual_only',
+      durationMs: 1200,
+      revisionsFound: 0,
+      revisionsSkipped: 0,
+      revisionsExtracted: 0,
+      offersPublished: 0,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0,
+      maxSpendUsd: 1,
+      callsUsed: 0,
+      pipelineReleaseRef: 'pipe@1',
+      recordedAt: '2026-12-28T01:00:00Z',
+    })
+    const okTick = await recordScheduledTickStatus(db.app, {
+      storeSourceId: source.storeSourceId,
+      storeCode,
+      status: 'ok',
+      exitCode: 0,
+      reason: 'ok',
+      sentinelOrErrorCode: null,
+      errorMessage: null,
+      runModeObserved: 'manual_only',
+      durationMs: 4200,
+      revisionsFound: 1,
+      revisionsSkipped: 0,
+      revisionsExtracted: 1,
+      offersPublished: 12,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0.08,
+      maxSpendUsd: 1.5,
+      callsUsed: 2,
+      pipelineReleaseRef: 'pipe@2',
+      recordedAt: '2026-12-28T02:00:00Z',
+    })
+
+    const okRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=${storeCode}`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(okRes.status).toBe(200)
+    const okBody = (await okRes.json()) as {
+      stores: Array<{
+        latestScheduledStatus: {
+          id: string
+          status: string
+          spendUsd: number
+          maxSpendUsd: number | null
+          offersPublished: number
+        } | null
+        anomalyFlags: string[]
+      }>
+    }
+    expect(okBody.stores[0]!.latestScheduledStatus?.id).toBe(okTick.id)
+    expect(okBody.stores[0]!.latestScheduledStatus?.status).toBe('ok')
+    expect(okBody.stores[0]!.latestScheduledStatus?.spendUsd).toBe(0.08)
+    expect(okBody.stores[0]!.latestScheduledStatus?.maxSpendUsd).toBe(1.5)
+    expect(okBody.stores[0]!.latestScheduledStatus?.offersPublished).toBe(12)
+    expect(okBody.stores[0]!.anomalyFlags).toEqual([])
+
+    // Newer failure -> last_scheduled_failed fires.
+    const failTick = await recordScheduledTickStatus(db.app, {
+      storeSourceId: source.storeSourceId,
+      storeCode,
+      status: 'budget_aborted',
+      exitCode: 3,
+      reason: 'budget_aborted',
+      sentinelOrErrorCode: 'budget_aborted',
+      errorMessage: 'cap\u0000hit\n',
+      runModeObserved: 'manual_only',
+      durationMs: 9000,
+      revisionsFound: 1,
+      revisionsSkipped: 0,
+      revisionsExtracted: 0,
+      offersPublished: 0,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 1.5,
+      maxSpendUsd: 1.5,
+      callsUsed: 5,
+      pipelineReleaseRef: 'pipe@3',
+      recordedAt: '2026-12-28T03:00:00Z',
+    })
+    const failRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=${storeCode}`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(failRes.status).toBe(200)
+    const failBody = (await failRes.json()) as {
+      stores: Array<{
+        latestScheduledStatus: { id: string; status: string; errorMessage: string | null } | null
+        anomalyFlags: string[]
+      }>
+    }
+    expect(failBody.stores[0]!.latestScheduledStatus?.id).toBe(failTick.id)
+    expect(failBody.stores[0]!.latestScheduledStatus?.status).toBe('budget_aborted')
+    expect(failBody.stores[0]!.latestScheduledStatus?.errorMessage).toBe('caphit')
+    expect(failBody.stores[0]!.anomalyFlags).toEqual(['last_scheduled_failed'])
+
+    // Newer noop -> clears last_scheduled_failed.
+    await recordScheduledTickStatus(db.app, {
+      storeSourceId: source.storeSourceId,
+      storeCode,
+      status: 'noop',
+      exitCode: 0,
+      reason: 'noop_unchanged',
+      sentinelOrErrorCode: null,
+      errorMessage: null,
+      runModeObserved: 'manual_only',
+      durationMs: 800,
+      revisionsFound: 0,
+      revisionsSkipped: 0,
+      revisionsExtracted: 0,
+      offersPublished: 0,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0,
+      maxSpendUsd: null,
+      callsUsed: 0,
+      pipelineReleaseRef: 'pipe@3',
+      recordedAt: '2026-12-28T04:00:00Z',
+    })
+    const noopRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=${storeCode}`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(noopRes.status).toBe(200)
+    const noopBody = (await noopRes.json()) as {
+      stores: Array<{ latestScheduledStatus: { status: string } | null; anomalyFlags: string[] }>
+    }
+    expect(noopBody.stores[0]!.latestScheduledStatus?.status).toBe('noop')
+    expect(noopBody.stores[0]!.anomalyFlags).toEqual([])
   })
 
   test('admin products lookup, detail, post-publish categorySlug PATCH (ETag bust), and atomic duplicate merge (#1194)', async () => {

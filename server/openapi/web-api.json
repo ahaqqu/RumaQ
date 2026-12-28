@@ -35703,6 +35703,7 @@
                                           "release_review",
                                           "publishing",
                                           "published",
+                                          "succeeded",
                                           "failed",
                                           "cancelled"
                                         ],
@@ -35805,6 +35806,7 @@
                                           "release_review",
                                           "publishing",
                                           "published",
+                                          "succeeded",
                                           "failed",
                                           "cancelled"
                                         ],
@@ -35907,6 +35909,7 @@
                                           "release_review",
                                           "publishing",
                                           "published",
+                                          "succeeded",
                                           "failed",
                                           "cancelled"
                                         ],

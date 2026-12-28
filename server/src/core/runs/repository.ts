@@ -1,5 +1,5 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
-import type { CommandKind, RunState } from '../../contract'
+import type { CommandKind, RunState, ScheduledTickStatusWire, SourceMode } from '../../contract'
 
 // The runs tables' only SQL home (architecture rule R3). No R7 table carries
 // a tenant key, so no withTenant anywhere (the evidence precedent).
@@ -243,6 +243,209 @@ export async function listLatestRunsByStoreCodes(
               payload: normalizeEventPayload(r.latest_event_payload),
             }
           : null,
+    }
+  })
+}
+
+export interface InsertScheduledTickEventInput {
+  id: string
+  storeSourceId: string
+  storeCode: string
+  status: ScheduledTickStatusWire
+  exitCode: 0 | 1 | 2 | 3
+  reason: string
+  sentinelOrErrorCode: string | null
+  errorMessage: string | null
+  runModeObserved: SourceMode | null
+  durationMs: number
+  revisionsFound: number
+  revisionsSkipped: number
+  revisionsExtracted: number
+  offersPublished: number
+  tilesHeld: number
+  nonPromoDetected: number
+  spendUsd: number
+  maxSpendUsd: number | null
+  callsUsed: number
+  pipelineReleaseRef: string
+  recordedAt: string
+}
+
+export interface LatestScheduledTickRow {
+  id: string
+  storeSourceId: string
+  storeCode: string
+  status: ScheduledTickStatusWire
+  exitCode: number
+  reason: string
+  sentinelOrErrorCode: string | null
+  errorMessage: string | null
+  runModeObserved: SourceMode | null
+  durationMs: number
+  revisionsFound: number
+  revisionsSkipped: number
+  revisionsExtracted: number
+  offersPublished: number
+  tilesHeld: number
+  nonPromoDetected: number
+  spendUsd: number
+  maxSpendUsd: number | null
+  callsUsed: number
+  pipelineReleaseRef: string
+  recordedAt: Date
+}
+
+export async function insertScheduledTickEvent(
+  sql: RunsSqlOrTx,
+  input: InsertScheduledTickEventInput
+): Promise<{
+  id: string
+  storeSourceId: string
+  storeCode: string
+  status: ScheduledTickStatusWire
+  recordedAt: Date
+}> {
+  const rows = await sql`
+    insert into app.scheduled_tick_events (
+      id,
+      store_source_id,
+      store_code,
+      status,
+      exit_code,
+      reason,
+      sentinel_or_error_code,
+      error_message,
+      run_mode_observed,
+      duration_ms,
+      revisions_found,
+      revisions_skipped,
+      revisions_extracted,
+      offers_published,
+      tiles_held,
+      non_promo_detected,
+      spend_usd,
+      max_spend_usd,
+      calls_used,
+      pipeline_release_ref,
+      recorded_at
+    ) values (
+      ${input.id}::uuid,
+      ${input.storeSourceId}::uuid,
+      ${input.storeCode},
+      ${input.status},
+      ${input.exitCode},
+      ${input.reason},
+      ${input.sentinelOrErrorCode},
+      ${input.errorMessage},
+      ${input.runModeObserved},
+      ${input.durationMs},
+      ${input.revisionsFound},
+      ${input.revisionsSkipped},
+      ${input.revisionsExtracted},
+      ${input.offersPublished},
+      ${input.tilesHeld},
+      ${input.nonPromoDetected},
+      ${input.spendUsd},
+      ${input.maxSpendUsd},
+      ${input.callsUsed},
+      ${input.pipelineReleaseRef},
+      ${input.recordedAt}::timestamptz
+    )
+    returning id, store_source_id, store_code, status, recorded_at`
+  const r = rows[0] as {
+    id: string
+    store_source_id: string
+    store_code: string
+    status: ScheduledTickStatusWire
+    recorded_at: Date
+  }
+  return {
+    id: r.id,
+    storeSourceId: r.store_source_id,
+    storeCode: r.store_code,
+    status: r.status,
+    recordedAt: new Date(r.recorded_at),
+  }
+}
+
+export async function listLatestScheduledTicksByStoreIds(
+  sql: RunsSqlOrTx,
+  storeSourceIds: string[]
+): Promise<LatestScheduledTickRow[]> {
+  if (storeSourceIds.length === 0) return []
+  const rows = await sql`
+    select distinct on (store_source_id)
+      id,
+      store_source_id,
+      store_code,
+      status,
+      exit_code,
+      reason,
+      sentinel_or_error_code,
+      error_message,
+      run_mode_observed,
+      duration_ms,
+      revisions_found,
+      revisions_skipped,
+      revisions_extracted,
+      offers_published,
+      tiles_held,
+      non_promo_detected,
+      spend_usd::text as spend_usd,
+      max_spend_usd::text as max_spend_usd,
+      calls_used,
+      pipeline_release_ref,
+      recorded_at
+    from app.scheduled_tick_events
+    where store_source_id = any(${storeSourceIds}::uuid[])
+    order by store_source_id, recorded_at desc, id desc`
+
+  return rows.map((raw) => {
+    const r = raw as {
+      id: string
+      store_source_id: string
+      store_code: string
+      status: ScheduledTickStatusWire
+      exit_code: number
+      reason: string
+      sentinel_or_error_code: string | null
+      error_message: string | null
+      run_mode_observed: SourceMode | null
+      duration_ms: number
+      revisions_found: number
+      revisions_skipped: number
+      revisions_extracted: number
+      offers_published: number
+      tiles_held: number
+      non_promo_detected: number
+      spend_usd: string
+      max_spend_usd: string | null
+      calls_used: number
+      pipeline_release_ref: string
+      recorded_at: Date
+    }
+    return {
+      id: r.id,
+      storeSourceId: r.store_source_id,
+      storeCode: r.store_code,
+      status: r.status,
+      exitCode: Number(r.exit_code),
+      reason: r.reason,
+      sentinelOrErrorCode: r.sentinel_or_error_code,
+      errorMessage: r.error_message,
+      runModeObserved: r.run_mode_observed,
+      durationMs: Number(r.duration_ms),
+      revisionsFound: Number(r.revisions_found),
+      revisionsSkipped: Number(r.revisions_skipped),
+      revisionsExtracted: Number(r.revisions_extracted),
+      offersPublished: Number(r.offers_published),
+      tilesHeld: Number(r.tiles_held),
+      nonPromoDetected: Number(r.non_promo_detected),
+      spendUsd: Number(r.spend_usd),
+      maxSpendUsd: r.max_spend_usd === null ? null : Number(r.max_spend_usd),
+      callsUsed: Number(r.calls_used),
+      pipelineReleaseRef: r.pipeline_release_ref,
+      recordedAt: new Date(r.recorded_at),
     }
   })
 }

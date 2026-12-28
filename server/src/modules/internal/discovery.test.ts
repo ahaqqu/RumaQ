@@ -1149,4 +1149,122 @@ describePg('internal discovery API routes', () => {
       Number((beforeAudit[0] as { cnt: number }).cnt)
     )
   })
+
+  test('POST /internal/v1/sources/:storeCode/scheduled-status enforces auth/loopback/validation and appends heartbeat rows (#1193 Slice 2a)', async () => {
+    const db = pgDb()
+    const app = appWithStorage(true)
+    const fixturesDir = join(import.meta.dir, '..', '..', 'contract', 'fixtures', 'internal')
+    const fixtureReq = JSON.parse(
+      readFileSync(join(fixturesDir, 'scheduled-status-request.json'), 'utf8')
+    ) as Record<string, unknown>
+    const storeCode = `tick-route-${randomBytes(3).toString('hex')}`
+    const { storeSourceId } = await makeSource(db, { storeCode, runMode: 'scheduled' })
+
+    // 403 non-loopback
+    const nonLoopback = await app.fetch(
+      new Request(`http://127.0.0.1/internal/v1/sources/${storeCode}/scheduled-status`, {
+        method: 'POST',
+        headers: { ...AUTH_HEADER, 'content-type': 'application/json' },
+        body: JSON.stringify(fixtureReq),
+      }),
+      { peerIp: '203.0.113.10' }
+    )
+    expect(nonLoopback.status).toBe(403)
+
+    // 401 bad token
+    const badToken = await app.fetch(
+      new Request(`http://127.0.0.1/internal/v1/sources/${storeCode}/scheduled-status`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer wrong', 'content-type': 'application/json' },
+        body: JSON.stringify(fixtureReq),
+      }),
+      { peerIp: '127.0.0.1' }
+    )
+    expect(badToken.status).toBe(401)
+
+    // 400 invalid storeCode, extra field, invalid calendar date, malformed JSON
+    expect(
+      (
+        await dispatch(app, '/internal/v1/sources/Bad_Code/scheduled-status', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(fixtureReq),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await dispatch(app, `/internal/v1/sources/${storeCode}/scheduled-status`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...fixtureReq, extraField: true }),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await dispatch(app, `/internal/v1/sources/${storeCode}/scheduled-status`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...fixtureReq, recordedAt: '2026-02-30T00:00:00Z' }),
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await dispatch(app, `/internal/v1/sources/${storeCode}/scheduled-status`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{not-json',
+        })
+      ).status
+    ).toBe(400)
+
+    // 404 unknown storeCode
+    const missing = await dispatch(app, '/internal/v1/sources/no-such-store-xyz/scheduled-status', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(fixtureReq),
+    })
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'source_not_found' })
+
+    // 201 valid heartbeat with ASCII control chars in errorMessage stripped
+    const okRes = await dispatch(app, `/internal/v1/sources/${storeCode}/scheduled-status`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...fixtureReq,
+        status: 'error',
+        exitCode: 1,
+        reason: 'ocr_failed',
+        sentinelOrErrorCode: 'ocr_failed',
+        errorMessage: 'boom\u0000\n\tmsg\x7f',
+      }),
+    })
+    expect(okRes.status).toBe(201)
+    const okBody = (await okRes.json()) as {
+      id: string
+      storeSourceId: string
+      storeCode: string
+      status: string
+      recordedAt: string
+    }
+    expect(okBody.storeSourceId).toBe(storeSourceId)
+    expect(okBody.storeCode).toBe(storeCode)
+    expect(okBody.status).toBe('error')
+    expect(okBody.recordedAt).toBe('2026-12-28T05:30:00.123Z')
+
+    const rows = await db.readonly`
+      select error_message, spend_usd::text as spend_usd, max_spend_usd::text as max_spend_usd
+      from app.scheduled_tick_events
+      where id = ${okBody.id}::uuid`
+    expect([...rows]).toEqual([
+      {
+        error_message: 'boommsg',
+        spend_usd: '0.123456',
+        max_spend_usd: '1.500000',
+      },
+    ])
+  })
 })

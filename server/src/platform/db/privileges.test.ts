@@ -77,7 +77,20 @@ describePg('the privilege shape on the R4a tables', () => {
   test('the readonly role reads but cannot write', async () => {
     const db = pgDb()
     const [count] = await db.readonly`select count(*)::int as n from app.state_transitions`
-    expect(count.n).toBe(37)
+    expect(count.n).toBe(43)
+    const tickRows = await db.readonly`select count(*)::int as n from app.scheduled_tick_events`
+    expect(tickRows[0].n).toBe(0)
+    const tickInsertErr = await db.readonly`
+      insert into app.scheduled_tick_events (
+        id, store_source_id, store_code, status, exit_code, reason,
+        duration_ms, pipeline_release_ref, recorded_at
+      ) values (
+        '01930000-0000-7000-8000-000000000991'::uuid,
+        '01930000-0000-7000-8000-000000000201'::uuid,
+        'superindo-jabodetabek-palembang',
+        'ok', 0, 'ok', 100, 'test@1', now()
+      )`.catch((e) => e)
+    expect(tickInsertErr.code).toBe('42501')
     const error = await db.readonly`
       insert into app.state_transitions (machine, from_state, to_state) values ('run', 'x', 'y')
     `.catch((e) => e)

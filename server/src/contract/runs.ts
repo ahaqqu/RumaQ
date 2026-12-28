@@ -2,11 +2,12 @@ import { picklist } from 'valibot'
 import type { InferOutput } from 'valibot'
 import type { TransitionTable } from './machine'
 
-// Design §5.2: queued → discovering → capturing → extracting → normalizing
-// → identity_review → release_review → publishing → published, with
-// ↘ failed / cancelled at a checkpoint. Checkpoints begin after discovery;
-// `queued` has reached none yet, so it has only one move. `published`,
-// `failed` and `cancelled` are terminal.
+// Design §5.2 (+ #1193 Slice 2a terminal run states): queued → discovering → capturing
+// → extracting → normalizing → identity_review → release_review → publishing →
+// published, with direct extract entry (queued → extracting), terminal
+// `succeeded` for standalone discover/capture/extract runs, and ↘ failed /
+// cancelled checkpoints. `published`, `succeeded`, `failed` and `cancelled`
+// are terminal.
 export const runStateSchema = picklist([
   'queued',
   'discovering',
@@ -17,21 +18,23 @@ export const runStateSchema = picklist([
   'release_review',
   'publishing',
   'published',
+  'succeeded',
   'failed',
   'cancelled',
 ])
 export type RunState = InferOutput<typeof runStateSchema>
 
 export const runTransitions = {
-  queued: ['discovering'],
-  discovering: ['capturing', 'failed', 'cancelled'],
-  capturing: ['extracting', 'failed', 'cancelled'],
-  extracting: ['normalizing', 'failed', 'cancelled'],
+  queued: ['discovering', 'extracting', 'failed', 'cancelled'],
+  discovering: ['capturing', 'succeeded', 'failed', 'cancelled'],
+  capturing: ['extracting', 'succeeded', 'failed', 'cancelled'],
+  extracting: ['normalizing', 'succeeded', 'failed', 'cancelled'],
   normalizing: ['identity_review', 'failed', 'cancelled'],
   identity_review: ['release_review', 'failed', 'cancelled'],
   release_review: ['publishing', 'failed', 'cancelled'],
   publishing: ['published', 'failed', 'cancelled'],
   published: [],
+  succeeded: [],
   failed: [],
   cancelled: [],
 } as const satisfies TransitionTable<RunState>

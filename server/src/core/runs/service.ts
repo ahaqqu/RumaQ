@@ -1,5 +1,11 @@
 import * as v from 'valibot'
-import { uuidSchema, type RunState } from '../../contract'
+import {
+  isValidUtcTimestamp,
+  uuidSchema,
+  type RecordScheduledStatusRequest,
+  type RecordScheduledStatusResponse,
+  type RunState,
+} from '../../contract'
 import { newId } from '../../domain'
 import { sha256Hex } from '../../platform/crypto'
 import { EvidenceCorruptionError, type StoragePort } from '../../platform/storage/port'
@@ -18,6 +24,7 @@ import {
   findRun,
   hasQuarantine,
   insertRun,
+  insertScheduledTickEvent,
   lockRun,
   updateRunStatus,
   type CommandKind,
@@ -383,6 +390,70 @@ export async function recordArtifactCorruption(
     },
   })
   return { seq }
+}
+
+export class InvalidScheduledTickTimestampError extends Error {
+  readonly name = 'InvalidScheduledTickTimestampError'
+
+  constructor(value: string) {
+    super(`invalid scheduled tick UTC timestamp: ${value}`)
+  }
+}
+
+export function sanitizeScheduledTickErrorMessage(raw: string | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null
+  let cleaned = ''
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) continue
+    cleaned += raw[i]
+  }
+  if (cleaned.length > 1000) {
+    cleaned = cleaned.slice(0, 1000)
+  }
+  return cleaned.length === 0 ? null : cleaned
+}
+
+export async function recordScheduledTickStatus(
+  sql: RunsSql,
+  input: RecordScheduledStatusRequest & { storeSourceId: string; storeCode: string }
+): Promise<RecordScheduledStatusResponse> {
+  if (!isValidUtcTimestamp(input.recordedAt)) {
+    throw new InvalidScheduledTickTimestampError(input.recordedAt)
+  }
+  const inserted = await insertScheduledTickEvent(sql, {
+    id: newId(),
+    storeSourceId: input.storeSourceId,
+    storeCode: input.storeCode,
+    status: input.status,
+    exitCode: input.exitCode,
+    reason: input.reason.trim(),
+    sentinelOrErrorCode:
+      input.sentinelOrErrorCode === undefined || input.sentinelOrErrorCode === null
+        ? null
+        : input.sentinelOrErrorCode.trim(),
+    errorMessage: sanitizeScheduledTickErrorMessage(input.errorMessage),
+    runModeObserved: input.runModeObserved ?? null,
+    durationMs: input.durationMs,
+    revisionsFound: input.revisionsFound ?? 0,
+    revisionsSkipped: input.revisionsSkipped ?? 0,
+    revisionsExtracted: input.revisionsExtracted ?? 0,
+    offersPublished: input.offersPublished ?? 0,
+    tilesHeld: input.tilesHeld ?? 0,
+    nonPromoDetected: input.nonPromoDetected ?? 0,
+    spendUsd: input.spendUsd,
+    maxSpendUsd: input.maxSpendUsd ?? null,
+    callsUsed: input.callsUsed ?? 0,
+    pipelineReleaseRef: input.pipelineReleaseRef.trim(),
+    recordedAt: input.recordedAt,
+  })
+  return {
+    id: inserted.id,
+    storeSourceId: inserted.storeSourceId,
+    storeCode: inserted.storeCode,
+    status: inserted.status,
+    recordedAt: inserted.recordedAt.toISOString(),
+  }
 }
 
 // Re-exported so one barrel serves the feature's importers; the repository
