@@ -12,7 +12,9 @@ set -euo pipefail
 # gates, and an empty or unavailable change set runs them too (fail safe).
 # Generated docs/API.md is an input to the drift check, so it runs too.
 #
-# Offline only: the rule is exercised through --from-stdin, no git, no network.
+# Offline only: the rule is exercised through --from-stdin, and the ci.sh
+# wiring through a copy of ci.sh with stub style.sh/test.sh — no bun, no git,
+# no network.
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SCOPE="$ROOT_DIR/scripts/github/ci-scope.sh"
@@ -91,6 +93,46 @@ expect 'empty set runs'         run  ''
 
 # --- the verdict protocol itself (audit M1) ---
 expect_error 'bad flag errors' --bogus
+
+# --- the ci.sh wiring ---
+# A verdict is only as safe as its consumer: an inverted comparison in ci.sh
+# would skip every code gate on code change sets, and the guard above runs
+# after that early exit, so it could not catch it. A copy of the real ci.sh
+# runs with the gate against stub style.sh/test.sh.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/repo/scripts/github/lib"
+cp "$ROOT_DIR/scripts/github/ci.sh" "$ROOT_DIR/scripts/github/ci-scope.sh" \
+  "$ROOT_DIR/scripts/github/changed-paths.sh" "$ROOT_DIR/scripts/github/skippable-paths.txt" \
+  "$tmp/repo/scripts/github/"
+cp "$ROOT_DIR/scripts/github/lib/scope-verdict.sh" "$tmp/repo/scripts/github/lib/"
+printf '#!/usr/bin/env bash\necho "style check: $*"\n' >"$tmp/repo/scripts/style.sh"
+# The stub records the first guard suite and stops the copied script there,
+# before any install.
+printf '#!/usr/bin/env bash\necho "guard suite: $*"\nexit 1\n' >"$tmp/repo/scripts/test.sh"
+chmod +x "$tmp/repo/scripts/test.sh"
+
+# ci_run <changed paths> — the copied ci.sh's stdout for that change set.
+ci_run() {
+  (cd "$tmp/repo" && CHANGED_PATHS=$1 bash scripts/github/ci.sh 2>/dev/null)
+}
+
+out="$(ci_run $'docs/QA.md\nREADME.md')" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'style check: --check' &&
+  printf '%s' "$out" | grep -q '=== CI: passed ===' &&
+  ! printf '%s' "$out" | grep -q 'guard suite:'; then
+  pass 'ci.sh ends after the style check on skip'
+else
+  fail "ci.sh ends after the style check on skip (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run backend/src/apps/api.ts)" && code=0 || code=$?
+if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q 'guard suite: deploy' &&
+  ! printf '%s' "$out" | grep -q 'style check:'; then
+  pass 'ci.sh runs the code gates on run'
+else
+  fail "ci.sh runs the code gates on run (exit $code, stdout: ${out:-<empty>})"
+fi
 
 if [ "$failures" -eq 0 ]; then
   echo 'ci scope: ok'
