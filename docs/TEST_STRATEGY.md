@@ -56,10 +56,13 @@ and export `CHANGED_PATHS`, so every gate reads one answer, and
 
 `ci.sh` also has a docs/non-code fast path: when every changed path is
 `docs/**` (except generated `docs/API.md`), `.agents/**`, Markdown, `LICENSE`
-or `.gitignore`, `scripts/github/ci-scope.sh` skips the offline guard suites,
-workspace installs and every code gate; only the style check still runs,
-because `vp check` formats Markdown and skill files too. Generated
-`docs/API.md` stays on the code path so a hand edit fails the drift check.
+or `.gitignore`, `scripts/github/ci-scope.sh` ends the job after the style
+check — no offline guard suite, server/web install or code gate runs. The
+per-suite gates already skip such change sets on their own, so what the fast
+path removes is the guard suites (about 6 s of a ~40 s docs-only job);
+checkout, `bun install` and the whole-tree style check still run, because
+`vp check` formats Markdown and skill files too. Generated `docs/API.md`
+stays on the code path so a hand edit fails the drift check.
 `./scripts/test.sh ci-scope` covers the rule and the `ci.sh` wiring offline
 (the fast path must end after the style check; a code change set must reach
 the code gates), and `ci.sh` runs that guard for every non-skipped change set.

@@ -38,9 +38,12 @@ scope_gate() {
 }
 
 # Docs/non-code fast path: docs, skills, Markdown and repository meta cannot
-# reach any code gate, so skip the guard suites, workspace installs and every
-# downstream check. The style check still runs because vp check formats
-# Markdown and skill files too (and catches accidental code-like edits).
+# reach any code gate, so end the job after the style check. The per-suite
+# gates below already skip such change sets on their own; what this exit
+# removes is the guard suites and the redundant server/web installs (about
+# 6 s of a ~40 s docs-only job — checkout, bun install and the whole-tree
+# style check still run). The style check stays because vp check formats
+# Markdown and skill files too.
 ci_verdict=$(scope_gate ci-scope.sh) || exit 1
 if [ "$ci_verdict" = skip ]; then
   echo "=== CI: docs/non-code change set — code gates skipped ==="
