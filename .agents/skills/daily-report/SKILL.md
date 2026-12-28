@@ -184,13 +184,24 @@ gh run list -R "$REPO" --workflow smoke.yml --event schedule --limit 1 \
 SMOKE=$(gh run list -R "$REPO" --workflow smoke.yml --event schedule --limit 1 --json databaseId --jq '.[0].databaseId')
 [ -n "$SMOKE" ] && gh run view "$SMOKE" -R "$REPO" --json jobs \
   --jq '.jobs[].steps[] | select(.name|test("freshness|price";"i")) | [.name,.conclusion]|@tsv'
+
+# Read-only pipeline health check via scoped admin Bearer CLI (never read admin-agent.env directly)
+if ./scripts/admin-review.sh pipeline-health > "$BRIEF/pipeline-health.json" 2> "$BRIEF/pipeline-health.err"; then
+  jq -r '.stores[] | [.source.storeCode, .source.runMode, .source.publicVisibility, (.latestRevision.createdAt // "none"), (.latestScheduledStatus.status // "none"), (.openNonPromoFlagsCount|tostring), ((.anomalyFlags // [])|join(","))] | @tsv' "$BRIEF/pipeline-health.json"
+elif grep -qE 'Missing RUMAQ_ADMIN_AGENT_TOKEN|HTTP 401' "$BRIEF/pipeline-health.err"; then
+  echo "not checked — admin-agent token not configured (AT1)"
+else
+  echo "unknown — pipeline-health failed"
+fi
 ```
 
 - Report the latest pipeline deploy (SHA + result + age) and any deploy run queued beyond 30 minutes (stall).
 - **Freshness proxy**: the 6-hourly Production Smoke workflow runs `scripts/github/check-price-freshness.sh` with the ingest secret. Its `Check price-data freshness` step result is the pipeline freshness signal; a skipped step (secret unset) is `not checked`, never green.
-- **Store failures, rejected/OCR items, run report**: `not checked — admin-gated` (published run reports are behind `GET /api/admin/price-runs`, cookie auth; #656/Y is still the credential decision). Do not run `scripts/vps-state.sh` (needs a sudo TTY) or read box env files.
+- **Pipeline health, per-store anomalies, latest revision age, latest scheduled status & open non-promo flags**: run the read-only `./scripts/admin-review.sh pipeline-health` check above when configured (it loads `~/.config/rumaq/admin-agent.env` internally — **never** read that file directly).
+  - If the command fails with a missing token or `401`, report `not checked — admin-agent token not configured (AT1)`.
+  - Otherwise, summarize `summary` counts plus per-store `anomalyFlags`, latest revision age (`latestRevision.createdAt` vs now), `latestScheduledStatus.status` (or `null` when scheduled-tick telemetry is not yet populated), and `openNonPromoFlagsCount` (replacing the old `not checked — admin-gated` placeholder for non-promo flags). Stay read-only — never run mutation commands or create/resolve flags, and never read session cookies, tokens, or env files.
+- **Legacy run reports / host state**: do not run `scripts/vps-state.sh` (needs a sudo TTY) or read box env files.
 - **Review-queue pending by reason**: `test -f scripts/review-queue-report.sh` and the credential already exported → run that read-only script; otherwise write `not checked — script absent / admin credential Y pending`. Never derive counts by guessing.
-- **Non-promo OCR flags**: check open `GET /api/admin/non-promo-flags?status=open` (cookie auth) or pipeline `v2-scheduled.status` (`non_promo_detected=<n>`); if the admin credential is absent, write `not checked — admin-gated`. Stay read-only — never create or resolve flags, and never read session cookies, tokens, or env files.
 - **#116 sized-key/anchor**: `gh issue view 116 -R "$PIPE" --json state,title,closedAt,url`; cross-check the inbox V. If the issue is closed while V remains open, report V as a stale-inbox candidate (verify, do not run `repair-catalog.sh`).
 
 ### 6. Owner inbox — `docs/MANUAL_ACTIONS.md`
