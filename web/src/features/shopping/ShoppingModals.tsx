@@ -29,7 +29,6 @@ export interface ShoppingModalsProps {
   onCreateList: (name: string) => void
   addItemOpen: boolean
   regionId?: string | null
-  addItemTargetListName?: string | null
   existingOfferIds?: ReadonlySet<string>
   onCloseAddItem: () => void
   onAddCatalogOffer: (offer: PublicOfferDto) => Promise<boolean>
@@ -56,7 +55,6 @@ export function ShoppingModals({
   onCreateList,
   addItemOpen,
   regionId = null,
-  addItemTargetListName = null,
   existingOfferIds = new Set<string>(),
   onCloseAddItem,
   onAddCatalogOffer,
@@ -287,7 +285,6 @@ export function ShoppingModals({
         open={addItemOpen}
         locale={locale}
         regionId={regionId}
-        targetListName={addItemTargetListName}
         existingOfferIds={existingOfferIds}
         error={addItemError}
         onClose={onCloseAddItem}

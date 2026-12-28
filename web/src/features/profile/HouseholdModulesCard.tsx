@@ -38,6 +38,8 @@ interface ModulePresentation {
   titleKey: string
   descriptionKey: string
   openCtaKey: string
+  /** Optional lifecycle notice shown beside the module title (e.g. Experimental). */
+  badgeKey?: string
   href: string
 }
 
@@ -46,6 +48,7 @@ const MODULE_PRESENTATION: Readonly<Partial<Record<string, ModulePresentation>>>
     titleKey: 'household.modules.pantry.title',
     descriptionKey: 'household.modules.pantry.description',
     openCtaKey: 'household.modules.pantry.openCta',
+    badgeKey: 'household.modules.pantry.experimental',
     href: '/household/pantry',
   },
 }
@@ -332,6 +335,14 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                           <h3 className="font-display text-base font-bold text-ink">
                             {moduleTitle}
                           </h3>
+                          {presentation.badgeKey ? (
+                            <span
+                              data-testid="module-experimental-badge"
+                              className="inline-flex items-center rounded-full border border-warn-ink/20 bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink"
+                            >
+                              {t(presentation.badgeKey)}
+                            </span>
+                          ) : null}
                           <span
                             className={cn(
                               'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold',

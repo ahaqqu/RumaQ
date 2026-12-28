@@ -67,7 +67,7 @@ describe('compact product card mode (#1105)', () => {
     window.localStorage.clear()
   })
 
-  it('switches Home rail and grids to single-column compact rows while preserving order and content', async () => {
+  it('switches Home grids to single-column compact rows while preserving order and content', async () => {
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     await renderCatalogRoute('/?fixture=partial-total')
 
@@ -87,10 +87,11 @@ describe('compact product card mode (#1105)', () => {
     for (const tile of railTiles) {
       expect(tile).not.toHaveClass('w-[192px]')
       const addButton = within(tile).getByRole('button', { name: 'Tambah ke Belanja' })
-      expect(addButton).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+      expect(addButton).toHaveClass('min-h-[44px]', 'flex-1')
+      expect(addButton.closest('[data-swipe-actions]')).not.toBeNull()
     }
 
-    const newlyHeading = screen.getByRole('heading', { name: 'Baru Diverifikasi' })
+    const newlyHeading = screen.getByRole('heading', { name: 'Terbaru' })
     const newlySection = newlyHeading.closest('section') as HTMLElement
     const newlyGrid = newlySection.querySelector('div.grid') as HTMLElement
     expect(newlyGrid).toHaveClass('grid-cols-1', 'gap-2')
@@ -105,50 +106,52 @@ describe('compact product card mode (#1105)', () => {
     assertNoSub12pxText(document.body)
   })
 
-  it('keeps the Home horizontal rail and two-column grids in the default image mode', async () => {
+  it('keeps the same two-column Home grids for Diskon terbesar and Terbaru in the default image mode', async () => {
     await renderCatalogRoute('/?fixture=partial-total')
 
-    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
-    const railSection = railHeading.closest('section') as HTMLElement
-    const rail = railHeading.parentElement?.nextElementSibling as HTMLElement
-    expect(rail).toHaveClass('overflow-x-auto', '-mx-4')
-    expect(rail).not.toHaveClass('grid-cols-1')
-    const railTiles = within(railSection).getAllByTestId('offer-tile')
-    expect(railTiles).toHaveLength(2)
-    for (const tile of railTiles) {
-      expect(tile).toHaveClass('w-[192px]', 'shrink-0')
+    const discountHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const discountSection = discountHeading.closest('section') as HTMLElement
+    const discountGrid = discountSection.querySelector('div.grid') as HTMLElement
+    expect(discountGrid).toHaveClass('grid-cols-2', 'gap-3', 'max-[359px]:gap-2')
+    expect(discountGrid).not.toHaveClass('grid-cols-1', 'overflow-x-auto', '-mx-4')
+    const discountTiles = within(discountSection).getAllByTestId('offer-tile')
+    expect(discountTiles).toHaveLength(2)
+    for (const tile of discountTiles) {
+      expect(tile).not.toHaveClass('w-[192px]', 'shrink-0', 'snap-start')
       expect(tile).not.toHaveAttribute('data-card-mode')
       expect(tile.querySelector('img, svg.lucide-package')).not.toBeNull()
     }
 
-    const newlyHeading = screen.getByRole('heading', { name: 'Baru Diverifikasi' })
+    const newlyHeading = screen.getByRole('heading', { name: 'Terbaru' })
     const newlyGrid = newlyHeading.closest('section')?.querySelector('div.grid') as HTMLElement
     expect(newlyGrid).toHaveClass('grid-cols-2')
     expect(newlyGrid).not.toHaveClass('grid-cols-1')
+    expect(newlyGrid.className).toBe(discountGrid.className)
   })
 
   it('re-renders mounted Home cards live when the device preference changes', async () => {
     await renderCatalogRoute('/?fixture=one')
 
-    const railHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
-    const railSection = railHeading.closest('section') as HTMLElement
-    expect(railHeading.parentElement?.nextElementSibling).toHaveClass('overflow-x-auto')
+    const discountHeading = await screen.findByRole('heading', { name: 'Diskon terbesar' })
+    const discountSection = discountHeading.closest('section') as HTMLElement
+    expect(discountHeading.parentElement?.nextElementSibling).toHaveClass('grid-cols-2')
     expect(
-      within(railSection).getByTestId('offer-tile').querySelector('img, svg.lucide-package')
+      within(discountSection).getByTestId('offer-tile').querySelector('img, svg.lucide-package')
     ).not.toBeNull()
 
     act(() => setCardMode('compact'))
 
-    const compactList = railHeading.parentElement?.nextElementSibling as HTMLElement
+    const compactList = discountHeading.parentElement?.nextElementSibling as HTMLElement
     expect(compactList).toHaveClass('grid-cols-1')
-    const compactTile = within(railSection).getByTestId('offer-tile')
+    const compactTile = within(discountSection).getByTestId('offer-tile')
     expect(compactTile).toHaveAttribute('data-card-mode', 'compact')
     expect(compactTile).not.toHaveClass('w-[192px]')
     expect(compactTile.querySelector('img, svg.lucide-package')).toBeNull()
 
     act(() => setCardMode('image'))
-    expect(railHeading.parentElement?.nextElementSibling).toHaveClass('overflow-x-auto')
-    expect(within(railSection).getByTestId('offer-tile')).not.toHaveAttribute('data-card-mode')
+    expect(discountHeading.parentElement?.nextElementSibling).toHaveClass('grid-cols-2')
+    expect(discountHeading.parentElement?.nextElementSibling).not.toHaveClass('overflow-x-auto')
+    expect(within(discountSection).getByTestId('offer-tile')).not.toHaveAttribute('data-card-mode')
   })
 
   it('uses single-column compact grids on /promos and keeps count, tiles and chips', async () => {

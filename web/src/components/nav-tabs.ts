@@ -1,6 +1,21 @@
 import { BookOpen, Home, ShoppingBasket, Tag, User, type LucideIcon } from 'lucide-react'
 
 export type NavTabRoute = '/' | '/promos' | '/campaigns' | '/shopping' | '/profile'
+export type PersonalTabRoute = '/shopping' | '/watchlist' | '/household/pantry'
+
+/** Maps a personal-tab pathname to its Belanja segment, or null outside Belanja. */
+export function resolvePersonalTabRoute(pathname: string): PersonalTabRoute | null {
+  if (pathname === '/shopping' || pathname.startsWith('/shopping/')) {
+    return '/shopping'
+  }
+  if (pathname === '/watchlist' || pathname.startsWith('/watchlist/')) {
+    return '/watchlist'
+  }
+  if (pathname === '/household/pantry' || pathname.startsWith('/household/pantry/')) {
+    return '/household/pantry'
+  }
+  return null
+}
 
 export interface NavTab {
   to: NavTabRoute

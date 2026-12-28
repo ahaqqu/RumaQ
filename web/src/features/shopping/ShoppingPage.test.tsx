@@ -284,13 +284,28 @@ describe('ShoppingPage & WhatsAppExport', () => {
       'Cari merek, nama produk, atau ketik barang sendiri…'
     )
     fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
-    fireEvent.click(
-      within(addDialog).getByRole('button', { name: 'Tambah "Gula Pasir" sebagai barang sendiri' })
-    )
+    const customFallback = within(addDialog).getByRole('button', {
+      name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+    })
+    expect(customFallback.querySelector('svg')).toHaveClass('text-berry-deep')
+    fireEvent.click(customFallback)
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
       expect(screen.getByText('Gula Pasir')).toBeInTheDocument()
+      // The dialog stays open for another item and clears the search input.
+      expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
+      expect(gulaInput).toHaveValue('')
+    })
+    expect(
+      within(addDialog).queryByRole('button', {
+        name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+      })
+    ).not.toBeInTheDocument()
+    const closeAddDialog = within(addDialog).getByTestId('shopping-add-item-close')
+    expect(closeAddDialog).toHaveTextContent('Tutup')
+    fireEvent.click(closeAddDialog)
+    await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
@@ -559,9 +574,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.mouseDown(option)
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    await waitFor(() => {
       const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
       expect(
         parsed.shoppingList.items.some(
@@ -569,21 +581,22 @@ describe('ShoppingPage & WhatsAppExport', () => {
         )
       ).toBe(true)
     })
-    await waitFor(() => {
-      expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
-    })
-
-    // Reopening marks the catalog offer that is already on this list.
-    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
-    const reopened = await screen.findByRole('dialog', { name: 'Tambah barang' })
-    fireEvent.change(within(reopened).getByRole('combobox', { name: 'Cari produk promo' }), {
-      target: { value: 'Sania' },
-    })
-    const existingOption = await within(reopened).findByRole('option', {
+    // The dialog stays open for multiple adds and marks the added offer in place.
+    expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
+    const existingOption = await within(dialog).findByRole('option', {
       name: /Sania Minyak Goreng Pouch/,
     })
     expect(existingOption).toHaveAttribute('aria-disabled', 'true')
     expect(within(existingOption).getByText('Sudah ada')).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+    ).toBeInTheDocument()
+    expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
+
+    fireEvent.click(within(dialog).getByTestId('shopping-add-item-close'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
   })
 
   it('adds a catalog offer to the currently selected account list for signed-in shoppers', async () => {
@@ -687,15 +700,30 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
     const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
-    expect(
-      within(dialog).getByText('Cari produk promo untuk Mingguan atau tambahkan barang sendiri.')
-    ).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('Cari produk promo untuk Mingguan')
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Cari produk promo' }), {
       target: { value: 'Sania' },
     })
     const option = await within(dialog).findByRole('option', {
       name: /Sania Minyak Goreng Pouch/,
     })
+    const productRow = within(option).getByTestId('catalog-option-product')
+    expect(productRow).toHaveClass('line-clamp-2')
+    expect(productRow).toContainElement(within(option).getByText(/2 L/))
+    const mergedRow = within(option).getByTestId('catalog-option-merged')
+    expect(mergedRow).toHaveClass('items-center')
+    const metaRow = within(option).getByTestId('catalog-option-meta')
+    const optionStoreChip = within(metaRow).getByText('Superindo').parentElement
+    expect(optionStoreChip).toHaveClass('rounded-full', 'border-a1-gold-line-mid', 'bg-surface-2')
+    expect(mergedRow).toContainElement(metaRow)
+    expect(within(option).queryByTestId('expiry-badge')).not.toBeInTheDocument()
+    const priceRow = within(option).getByTestId('catalog-option-price')
+    expect(mergedRow).toContainElement(priceRow)
+    expect(priceRow).toHaveTextContent('34.900')
+    expect(within(priceRow).getByText('-29%')).toBeInTheDocument()
+    const action = within(option).getByTestId('catalog-option-action')
+    expect(mergedRow).toContainElement(action)
+    expect(action.querySelector('svg')).toBeInTheDocument()
     fireEvent.mouseDown(option)
 
     await waitFor(() => {
@@ -708,12 +736,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
       productId: OFFER_SANIA.product.id,
       quantity: 1,
     })
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
+    const addedOption = await within(dialog).findByRole('option', {
+      name: /Sania Minyak Goreng Pouch/,
     })
-    await waitFor(() => {
-      expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
-    })
+    expect(addedOption).toHaveAttribute('aria-disabled', 'true')
+    expect(within(addedOption).getByText('Sudah ada')).toBeInTheDocument()
+    expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {

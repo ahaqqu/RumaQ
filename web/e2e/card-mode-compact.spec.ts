@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, gotoWithLocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -263,6 +263,89 @@ test.describe('Compact product card mode (#1105)', () => {
       )
     )
     expect(hydrationErrors).toEqual([])
+  })
+
+  test('compact Home row follows Favorit layout and swipes left to add to Belanja', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedCardMode(page, 'compact')
+    await gotoWithLocale(page, '/?fixture=two-region', 'id')
+
+    const tile = page.getByTestId('offer-tile').first()
+    await expect(tile).toHaveAttribute('data-card-mode', 'compact')
+    await expect(tile.getByText('Superindo')).toBeVisible()
+    await expect(tile.getByText(/2 L/)).toBeVisible()
+
+    const layout = await tile.evaluate((el) => {
+      const price = el.querySelector<HTMLElement>('.text-berry-deep')
+      const aside = price?.parentElement?.parentElement ?? null
+      const discount = el.querySelector<HTMLElement>('.a1-gold-pill')
+      const title = el.querySelector('strong')
+      const titleRow = title?.parentElement ?? null
+      const descriptor = titleRow?.querySelector('span') ?? null
+      return {
+        priceFontSize: price ? parseFloat(window.getComputedStyle(price).fontSize) : 0,
+        asideWidth: aside?.getBoundingClientRect().width ?? 0,
+        discountInAside: Boolean(aside && discount && aside.contains(discount)),
+        titleRowDisplay: titleRow ? window.getComputedStyle(titleRow).display : '',
+        titleRowWrap: titleRow ? window.getComputedStyle(titleRow).flexWrap : '',
+        descriptorInTitleRow: Boolean(titleRow && descriptor?.parentElement === titleRow),
+      }
+    })
+    expect(layout.priceFontSize).toBe(18)
+    expect(layout.asideWidth).toBe(88)
+    expect(layout.discountInAside).toBe(true)
+    expect(layout.titleRowDisplay).toBe('flex')
+    expect(layout.titleRowWrap).toBe('wrap')
+    expect(layout.descriptorInTitleRow).toBe(true)
+
+    const tray = tile.locator('[data-swipe-actions]')
+    const addButton = tile.getByRole('button', { name: 'Tambah ke Belanja' })
+    const tileBox = await tile.boundingBox()
+    expect(tileBox).not.toBeNull()
+    if (!tileBox) {
+      return
+    }
+
+    await page.mouse.move(tileBox.x + tileBox.width - 24, tileBox.y + tileBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(tileBox.x + tileBox.width - 150, tileBox.y + tileBox.height / 2, {
+      steps: 8,
+    })
+    await page.mouse.up()
+
+    await expect
+      .poll(async () => {
+        const box = await tray.boundingBox()
+        return box ? Math.round(tileBox.x + tileBox.width - box.x) : 0
+      })
+      .toBeGreaterThanOrEqual(88)
+    await expect(addButton).toHaveText('Belanja')
+
+    await addButton.click()
+    await expect(tile.getByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await expect
+      .poll(async () =>
+        page.evaluate((key) => {
+          const raw = window.localStorage.getItem(key)
+          if (!raw) {
+            return false
+          }
+          const parsed = JSON.parse(raw) as {
+            shoppingList?: { items?: Array<{ offerId?: string }> }
+          }
+          return Boolean(
+            parsed.shoppingList?.items?.some(
+              (item) => item.offerId === '01930000-0000-7000-8000-000000001001'
+            )
+          )
+        }, GUEST_STORE_KEY)
+      )
+      .toBe(true)
   })
 
   test('default image mode keeps the two-column image cards on /promos', async ({ page }) => {

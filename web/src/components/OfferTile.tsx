@@ -5,19 +5,17 @@ import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
+import { CompactOfferContent, resolveCompactOfferPricing } from './CompactOfferParts'
 import { ExpiryBadge } from './ExpiryBadge'
 import { FACT_CHIP_CLASS } from './fact-chip'
 import { PriceDisplay } from './PriceDisplay'
 import { StoreBadge } from './StoreBadge'
+import { SwipeAction } from './SwipeAction'
 import { useIsMember } from '../lib/member-preference'
 import { useCardMode, type CardMode } from '../lib/card-mode'
+import { useSwipeReveal } from '../lib/use-swipe-reveal'
 import { resolveCardImage } from '../lib/card-image'
-import {
-  computeOfferDiscountPercent,
-  daysLeftUntil,
-  formatProductDescriptor,
-  formatProductTitle,
-} from '../lib/truth-formatters'
+import { daysLeftUntil, formatProductDescriptor, formatProductTitle } from '../lib/truth-formatters'
 
 export interface OfferTileProps {
   offer: PublicOfferDto
@@ -33,18 +31,6 @@ export interface OfferTileProps {
   /** Override the device card view (defaults to the useCardMode() preference, #1105). */
   cardMode?: CardMode
   className?: string
-}
-
-function resolveDisplayedPrice(
-  offer: PublicOfferDto,
-  isMember: boolean
-): { amount: string | null; showMemberTag: boolean } {
-  const shelf = offer.prices.find((price) => price.basis === 'shelf')
-  const member = offer.prices.find((price) => price.basis === 'member')
-  if (isMember && member) {
-    return { amount: member.amount, showMemberTag: true }
-  }
-  return { amount: shelf?.amount ?? member?.amount ?? null, showMemberTag: false }
 }
 
 /**
@@ -67,6 +53,7 @@ const CARD_TITLE_CLASS =
   'line-clamp-2 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink'
 
 const ADD_BUTTON_CLASS = 'inline-flex shrink-0 items-center justify-center border p-0'
+const COMPACT_SWIPE_REVEAL_WIDTH = 90
 
 /** Layout per placement. The in-flow compact-row control is a visible 44×44
  * square. The control floating over the media is a 32×32 slab so the image
@@ -199,10 +186,11 @@ function ConditionBadges({
  * dark ink on porcelain keeps it readable on the dark canvas.
  *
  * In the compact device view (#1105) the card becomes a dense full-width list
- * row: no image block and no overlay pill, keeping the combined title,
- * descriptor, price, condition badges (including discount, Termurah and
- * expiry under the price), an in-flow icon-only 44px add button and the store
- * badge under it on the right side of the row.
+ * row following the Favorit compact row: no image block, combined title with
+ * inline size/descriptor, a left fact row with the supermarket chip, expiry
+ * and secondary conditions (Termurah last), and a fixed 88px right column with
+ * the 18px price, struck reference and gold discount pill under the price.
+ * The add-to-Shopping action is a left-swipe tray, mirroring Belanja delete.
  */
 export function OfferTile({
   offer,
@@ -240,11 +228,11 @@ export function OfferTile({
   const isMember = useIsMember()
   const preferenceCardMode = useCardMode()
   const isCompact = (cardMode ?? preferenceCardMode) === 'compact'
-  const { amount, showMemberTag } = resolveDisplayedPrice(offer, isMember)
-  const referenceAmount =
-    offer.referenceBasis && offer.referenceAmount ? offer.referenceAmount : null
-  const discount =
-    amount && referenceAmount ? computeOfferDiscountPercent(amount, referenceAmount) : null
+  const compactSwipe = useSwipeReveal<HTMLElement>(COMPACT_SWIPE_REVEAL_WIDTH)
+  const { amount, referenceAmount, discount, showMemberTag } = resolveCompactOfferPricing(
+    offer,
+    isMember
+  )
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
   const productTitle = formatProductTitle(offer.product)
   const descriptor = formatProductDescriptor({
@@ -266,71 +254,76 @@ export function OfferTile({
   const addButtonLabel = inShopping ? t('truth.inShopping') : t('truth.addToShopping')
 
   if (isCompact) {
+    const addActionLabel = inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')
+    const addActionAriaLabel = inShopping ? t('truth.inShopping') : t('truth.addToShopping')
     return (
       <article
+        ref={compactSwipe.rowRef}
         data-testid="offer-tile"
         data-card-mode="compact"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && compactSwipe.swipeOpen) {
+            compactSwipe.closeSwipe()
+          }
+        }}
         className={cn(
-          'relative flex items-start gap-2 overflow-hidden rounded-[16px] px-3 py-1',
+          'relative overflow-clip rounded-[16px]',
           muted ? 'border border-line bg-surface-2' : 'a1-panel',
           className
         )}
       >
-        <Link
-          to="/products/$productId"
-          params={{ productId: offer.product.id }}
-          className="flex min-w-0 flex-1 flex-col rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+        <div
+          className="flex touch-pan-y items-stretch gap-2.5 px-3 py-1.5"
+          {...(onToggleShopping ? compactSwipe.handlers : {})}
         >
-          {productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
-          {descriptor ? (
-            <span className="block break-words text-xs font-medium leading-none text-ink-3">
-              {descriptor}
-            </span>
-          ) : null}
-
-          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            {amount ? (
-              <PriceDisplay amount={amount} locale={locale} size="lg" />
-            ) : (
-              <span className="text-sm font-semibold text-ink-2">{priceUnavailable}</span>
-            )}
-            {amount && referenceAmount ? (
-              <PriceDisplay amount={referenceAmount} locale={locale} strikethrough />
-            ) : null}
-          </div>
-
-          <ConditionBadges
-            showMemberTag={showMemberTag}
-            discount={discount}
-            showCheapest={showStore && isCheapestAcrossStores}
-            daysLeft={daysLeft}
-            conditionLabel={conditionLabel}
-            className="mt-0.5"
-          />
-        </Link>
-
-        {onToggleShopping || showStore ? (
-          <div
-            data-testid="offer-tile-aside"
-            className="flex shrink-0 flex-col items-end gap-1 self-stretch"
+          <Link
+            to="/products/$productId"
+            params={{ productId: offer.product.id }}
+            draggable={false}
+            className="flex min-w-0 flex-1 items-stretch gap-2.5 rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
           >
-            {onToggleShopping ? (
-              <AddToShoppingButton
-                inShopping={inShopping}
-                label={addButtonLabel}
-                onClick={() => onToggleShopping(offer)}
-                layout="row"
-              />
-            ) : null}
-            {showStore ? (
-              <StoreBadge
-                retailerSlug={offer.retailerSlug}
-                retailerName={offer.retailerName}
-                label={offer.retailerName}
-                className="mt-auto flex max-w-[96px]"
-              />
-            ) : null}
-          </div>
+            <CompactOfferContent
+              offer={offer}
+              title={
+                productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null
+              }
+              descriptor={descriptor}
+              locale={locale}
+              asOf={asOf}
+              showStore={showStore}
+              cheapestLabel={showStore && isCheapestAcrossStores ? t('home.cheapest') : null}
+            />
+          </Link>
+        </div>
+
+        {onToggleShopping ? (
+          <SwipeAction
+            revealWidth={COMPACT_SWIPE_REVEAL_WIDTH}
+            reveal={compactSwipe.reveal}
+            swipeOpen={compactSwipe.swipeOpen}
+            dragging={compactSwipe.dragReveal !== null}
+            groupLabel={t('home.cardSwipeActionsLabel')}
+            label={addActionLabel}
+            ariaLabel={addActionAriaLabel}
+            pressed={inShopping}
+            icon={
+              inShopping ? (
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <ShoppingBasket className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )
+            }
+            onAction={() => {
+              compactSwipe.closeSwipe()
+              onToggleShopping(offer)
+            }}
+            onFocusOpen={() => compactSwipe.setSwipeOpen(true)}
+            actionClassName={
+              inShopping
+                ? 'bg-emerald-soft text-emerald-ink hover:bg-emerald-soft/80'
+                : 'bg-berry-soft text-berry-deep hover:bg-berry-soft/80'
+            }
+          />
         ) : null}
       </article>
     )

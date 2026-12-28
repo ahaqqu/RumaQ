@@ -158,6 +158,7 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     // The Profile card carries the short "Modul" title (owner review
     // 2026-12-27); "Modul Rumah Tangga (Opsional)" stays the /household h1.
     await expect(page.getByRole('heading', { level: 2, name: 'Modul', exact: true })).toBeVisible()
+    await expect(page.getByTestId('module-experimental-badge')).toHaveText('Eksperimental')
     await expectZeroSevereAxe(page, 'profile-household-modules [id]')
   })
 

@@ -1510,13 +1510,13 @@ export async function getPublicHome(
       order by upper(ov.valid_during) asc, pc.offer_id asc
       limit 6`
 
-    // The "Diskon terbesar" rail: the largest reference-backed discounts in
+    // The "Diskon terbesar" section: the top 6 reference-backed discounts in
     // the whole scope (same FROM and predicate as every other section), not
     // the top of the other Home sections. Eligibility and rounding mirror
     // the card's own rule (computeOfferDiscountPercent): shelf price, else
     // member; round((ref - price) / ref * 100) >= 1 with price > 0 and
     // ref > price. bigint columns cast to numeric so the division is not
-    // integer division. Never padded below 8.
+    // integer division. Never padded below 6.
     const topDiscountRows = await tx`
       with candidates as (
         select
@@ -1536,7 +1536,7 @@ export async function getPublicHome(
       where price > 0 and ref > price
         and round((ref - price)::numeric / ref * 100) >= 1
       order by round((ref - price)::numeric / ref * 100) desc, (ref - price) desc, offer_id asc
-      limit 8`
+      limit 6`
 
     const topDiscountIds = topDiscountRows.map((r) => (r as { offer_id: string }).offer_id)
 

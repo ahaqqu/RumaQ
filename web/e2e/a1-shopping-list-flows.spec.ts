@@ -227,14 +227,37 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
     await page.getByRole('button', { name: 'Tambah barang' }).click()
     const dialog = page.getByRole('dialog', { name: 'Tambah barang' })
-    await expect(dialog).toContainText('untuk Mingguan')
+    await expect(dialog).not.toContainText('untuk Mingguan')
     const search = dialog.getByRole('combobox', { name: 'Cari produk promo' })
     await search.fill('Sania')
     const option = dialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
     await expect(option).toBeVisible()
+    const productRow = option.getByTestId('catalog-option-product')
+    await expect(productRow).toHaveClass(/line-clamp-2/)
+    await expect(productRow).toContainText(/2 L/)
+    const mergedRow = option.getByTestId('catalog-option-merged')
+    await expect(mergedRow).toHaveCSS('align-items', 'center')
+    const metaRow = option.getByTestId('catalog-option-meta')
+    await expect(metaRow.getByText('Superindo')).toBeVisible()
+    await expect(option.getByTestId('expiry-badge')).toHaveCount(0)
+    const priceRow = option.getByTestId('catalog-option-price')
+    await expect(priceRow).toContainText(/34\.900/)
+    await expect(priceRow.getByText('-29%')).toBeVisible()
+    const action = option.getByTestId('catalog-option-action')
+    await expect(action.locator('svg')).toBeVisible()
+    const [mergedBox, actionBox] = await Promise.all([
+      mergedRow.boundingBox(),
+      action.boundingBox(),
+    ])
+    expect(mergedBox).not.toBeNull()
+    expect(actionBox).not.toBeNull()
+    expect(
+      Math.abs(actionBox!.y + actionBox!.height / 2 - (mergedBox!.y + mergedBox!.height / 2))
+    ).toBeLessThan(2)
     await option.click()
 
-    await expect(dialog).toHaveCount(0)
+    // The dialog stays open so multiple items can be added without closing it.
+    await expect(dialog).toBeVisible()
     await expect.poll(() => posted.length).toBe(1)
     expect(posted[0]).toEqual({
       listId: weeklyId,
@@ -247,32 +270,35 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     })
     await expect(page.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
 
-    // Reopening marks the already-added offer as disabled.
-    await page.getByRole('button', { name: 'Tambah barang' }).click()
-    const reopenDialog = page.getByRole('dialog', { name: 'Tambah barang' })
-    const reopenSearch = reopenDialog.getByRole('combobox', { name: 'Cari produk promo' })
-    await reopenSearch.fill('Sania')
-    const duplicateOption = reopenDialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
+    // The already-added offer turns into the disabled state in place.
+    const duplicateOption = dialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
     await expect(duplicateOption).toHaveAttribute('aria-disabled', 'true')
     await expect(duplicateOption).toContainText('Sudah ada')
     await duplicateOption.click({ force: true })
     await page.waitForTimeout(300)
     expect(posted.length).toBe(1)
 
-    // The free-text fallback still adds an own item to the active list.
-    await reopenSearch.fill('Garam Dapur')
-    const customFallback = reopenDialog.getByRole('button', {
+    // The free-text fallback still adds an own item to the active list in the same dialog.
+    await search.fill('Garam Dapur')
+    const customFallback = dialog.getByRole('button', {
       name: 'Tambah "Garam Dapur" sebagai barang sendiri',
     })
     await expect(customFallback).toBeVisible()
     await customFallback.click()
-    await expect(reopenDialog).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    await expect(search).toHaveValue('')
     await expect.poll(() => posted.length).toBe(2)
     expect(posted[1]).toEqual({
       listId: weeklyId,
       body: { kind: 'custom', customLabel: 'Garam Dapur', quantity: 1 },
     })
     await expect(page.getByText('Garam Dapur').first()).toBeVisible()
+
+    // Footer action is "Tutup" and closes the dialog.
+    const closeButton = dialog.getByTestId('shopping-add-item-close')
+    await expect(closeButton).toHaveText('Tutup')
+    await closeButton.click()
+    await expect(dialog).toHaveCount(0)
   })
 
   test('signed-in offer toast moves the offer to another list and Product Detail offers the same picker', async ({
@@ -356,5 +382,43 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(secondPicker.getByRole('button', { name: /Belanja/ })).toContainText('0 barang')
     await secondPicker.getByRole('button', { name: 'Batal' }).click()
     await expect(secondPicker).toHaveCount(0)
+  })
+
+  test('Khusus member chip sits on its own line below the price in Belanja', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/shopping?fixture=member', 'id')
+
+    const row = page.locator('main li').filter({ hasText: 'Khusus member' }).first()
+    const chip = row.getByText('Khusus member')
+    const price = row.locator('.text-berry-deep').first()
+    await expect(chip).toBeVisible()
+    await expect(price).toBeVisible()
+
+    const geometry = await row.evaluate((el) => {
+      const chipEl = Array.from(el.querySelectorAll('span')).find(
+        (node) => node.textContent?.trim() === 'Khusus member'
+      )
+      const priceEl = el.querySelector('.text-berry-deep')
+      if (!chipEl || !priceEl) {
+        return null
+      }
+      const rect = (node: Element) => {
+        const box = node.getBoundingClientRect()
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+      }
+      return {
+        chip: rect(chipEl),
+        price: rect(priceEl),
+        chipInlineWithPrice:
+          chipEl.parentElement?.parentElement === priceEl.parentElement ||
+          priceEl.parentElement?.contains(chipEl) === true,
+      }
+    })
+    expect(geometry, 'member chip geometry missing').not.toBeNull()
+    if (!geometry) {
+      return
+    }
+    expect(geometry.chipInlineWithPrice).toBe(false)
+    expect(geometry.chip.top).toBeGreaterThanOrEqual(geometry.price.bottom - 1)
   })
 })

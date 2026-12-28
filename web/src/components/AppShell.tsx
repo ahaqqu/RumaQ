@@ -6,6 +6,9 @@ import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
+import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
+import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
+import { hasPromoSearch, type PromosSearchState } from '../lib/promo-search'
 import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
 import { BrandLogo } from './BrandLogo'
@@ -78,6 +81,10 @@ export function AppShell({ children }: AppShellProps) {
   preload('/logo-rumaq-v3.svg', { as: 'image' })
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const promoRouteSearch = useRouterState({
+    select: (s) =>
+      s.location.pathname === '/promos' ? (s.location.search as Record<string, unknown>) : null,
+  })
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   // Chrome budget: the brand lockup and search field belong to the home tab.
   // Every other tab starts at content, and the five labelled tabs (with Profil
@@ -85,10 +92,29 @@ export function AppShell({ children }: AppShellProps) {
   const isHomeTab = pathname === '/'
   const isA1Route = isA1DarkRoute(pathname)
   const activeTab = resolveActiveTab(pathname)
+  const lastPersonalTabRoute = useLastPersonalTabRoute()
+  const lastPromoSearch = useLastPromoSearch()
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
+  useEffect(() => {
+    rememberPersonalTabRoute(pathname)
+  }, [pathname])
+
+  useEffect(() => {
+    if (promoRouteSearch) {
+      rememberPromoSearch(promoRouteSearch)
+    }
+  }, [promoRouteSearch])
+
+  const restoredPromoSearch: PromosSearchState | undefined = hasPromoSearch(lastPromoSearch)
+    ? lastPromoSearch
+    : undefined
   const navDestinations = NAV_TABS.map(({ to, labelKey, Icon }) => ({
-    to,
+    key: to,
+    // Returning to Belanja resumes the last segment (Favorit/Stok) instead of
+    // resetting to the default list; Promo resumes its last filters/search.
+    to: to === '/shopping' ? lastPersonalTabRoute : to,
+    search: to === '/promos' ? restoredPromoSearch : undefined,
     label: t(labelKey),
     Icon,
   }))
@@ -198,13 +224,14 @@ export function AppShell({ children }: AppShellProps) {
           className="a1-tabbar fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[520px] backdrop-blur-[14px]"
         >
           <div className="grid grid-cols-5 px-1.5 pb-[env(safe-area-inset-bottom)]">
-            {navDestinations.map(({ to, label, Icon }) => {
-              const active = activeTab === to
-              const showBadge = to === '/shopping' && uncheckedShoppingCount > 0
+            {navDestinations.map(({ key, to, search, label, Icon }) => {
+              const active = activeTab === key
+              const showBadge = key === '/shopping' && uncheckedShoppingCount > 0
               return (
                 <Link
-                  key={to}
+                  key={key}
                   to={to}
+                  search={search}
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(

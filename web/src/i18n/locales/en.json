@@ -150,7 +150,7 @@
     "verifiedOffersCount": "{{count}} verified offers",
     "seeAllPromos": "See all promos",
     "endingSoon": "Ending Soon",
-    "newlyApproved": "Newly Verified",
+    "newlyApproved": "Latest",
     "fromYourWatchlist": "Watchlist",
     "noWatchlistMatch": "No active promos match your watchlist right now.",
     "watchlistPreviewCapped": "Some watch items aren't checked here — open Watchlist to see them all.",
@@ -166,7 +166,8 @@
     "memberTag": "Member",
     "evidenceBadge": "From brochure",
     "lastCheckedShort": "Last checked {{checkedAt}}",
-    "heroWatchlistCta": "Favorites ({{count}})"
+    "heroWatchlistCta": "Favorites ({{count}})",
+    "cardSwipeActionsLabel": "Promo card actions"
   },
   "promos": {
     "title": "Search & Filter Promos",
@@ -339,8 +340,6 @@
     "addCustomItem": "Add your own item",
     "addCustomSubmit": "Add",
     "addItem": "Add item",
-    "addItemDescription": "Search promo products or add your own item.",
-    "addItemDescriptionList": "Search promo products for {{list}}, or add your own item.",
     "catalogSearchLabel": "Search promo products",
     "catalogSearchPlaceholder": "Search brands, product names, or type your own item…",
     "catalogSearchHint": "Type a product name to search the catalog, or type your own item.",
@@ -1024,7 +1023,8 @@
       "pantry": {
         "title": "Pantry",
         "description": "Track ingredients at home, expiration dates, and move low stock to your shopping list.",
-        "openCta": "Open Pantry"
+        "openCta": "Open Pantry",
+        "experimental": "Experimental"
       }
     }
   },

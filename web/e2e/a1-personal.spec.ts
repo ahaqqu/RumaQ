@@ -1000,4 +1000,151 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       }
     })
   }
+
+  test('Favorit product and keyword rows show Home member, condition and multi-buy chips without overflow', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/offers*', async (route) => {
+      const url = new URL(route.request().url())
+      const productId = url.searchParams.get('productId')
+      const items =
+        productId === OFFER_MEMBER_DUAL.product.id
+          ? [OFFER_MEMBER_DUAL]
+          : [OFFER_MEMBER_DUAL, OFFER_MULTI_BUY]
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit: productId ? 5 : 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await page.addInitScript(
+      ({ key, productId }) => {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 1,
+            locale: 'id',
+            retailerRegionId: null,
+            watchlistItems: [
+              {
+                localId: 'watch-member-chip',
+                kind: 'product',
+                productId,
+                displaySnapshot: {
+                  brand: 'Ultra Milk',
+                  name: 'Susu UHT Full Cream',
+                  sizeLabel: '1 L',
+                },
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+              {
+                localId: 'watch-promo-chip',
+                kind: 'keyword',
+                keyword: 'promo',
+                keywordNormalized: 'promo',
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+            shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+          })
+        )
+      },
+      { key: GUEST_STORE_KEY, productId: OFFER_MEMBER_DUAL.product.id }
+    )
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await gotoWithLocale(page, '/watchlist', 'id')
+      await expect(page.getByText('Member').first()).toBeVisible()
+      await expect(page.getByText('Beli 2')).toBeVisible()
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }))
+      expect(overflow.scrollWidth, `overflow at ${width}px`).toBeLessThanOrEqual(
+        overflow.innerWidth
+      )
+    }
+  })
+
+  test('Belanja tab returns to the last Favorit segment and restores its scroll position', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 500 })
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [OFFER_SANIA, OFFER_MEMBER_DUAL, OFFER_MULTI_BUY],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 3,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await page.addInitScript(
+      ({ key }) => {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 1,
+            locale: 'id',
+            retailerRegionId: null,
+            watchlistItems: Array.from({ length: 4 }, (_, index) => ({
+              localId: `watch-scroll-${index}`,
+              kind: 'keyword',
+              keyword: `promo ${index + 1}`,
+              keywordNormalized: `promo ${index + 1}`,
+              addedAt: '2026-12-01T00:00:00.000Z',
+            })),
+            shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+          })
+        )
+      },
+      { key: GUEST_STORE_KEY }
+    )
+
+    await gotoWithLocale(page, '/watchlist', 'id')
+    await expect(page.getByRole('heading', { name: 'Kata kunci dipantau' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Favorit' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+
+    await page.evaluate(() => window.scrollTo(0, 600))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(400)
+    const favoritScroll = await page.evaluate(() => window.scrollY)
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+
+    await nav.getByRole('link', { name: 'Beranda' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50)
+
+    await nav.getByRole('link', { name: 'Belanja' }).click()
+    await expect(page).toHaveURL(/\/watchlist$/)
+    await expect(page.getByRole('link', { name: 'Favorit' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThanOrEqual(favoritScroll - 2)
+  })
 })

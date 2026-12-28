@@ -21,6 +21,7 @@ import {
   usePromoWindow,
   type OfferSort,
 } from '../../lib/public-queries'
+import type { PromosSearchState } from '../../lib/promo-search'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import {
@@ -55,14 +56,6 @@ function readQuery(value: unknown): string {
 // is selected. Category uses an EspressoSelect (owner refinement 2026-12-27),
 // so the active category is shown by the select and never duplicated as a
 // removable chip.
-export interface PromosSearchState {
-  q?: string
-  region?: string
-  store?: string
-  date?: string
-  sort?: OfferSort
-  category?: CategoryGroupKey
-}
 
 export interface PromosPageProps {
   search: PromosSearchState

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import {
   OFFER_MEMBER_DUAL,
+  OFFER_MEMBER_ONLY,
   OFFER_MULTI_BUY,
   OFFER_SANIA,
   OFFER_TILE_ONLY,
@@ -774,6 +775,111 @@ describe('WatchlistPage', () => {
     )
     expect(keywordMatchLink.querySelector('svg.lucide-chevron-right')).not.toBeNull()
     expect(keywordMatchLink.getAttribute('href')).toContain('q=minyak')
+  })
+
+  it('shows the same compact member and condition chips as Home on Favorit product and matched keyword rows', async () => {
+    addGuestProductWatch({
+      productId: OFFER_MEMBER_DUAL.product.id,
+      displaySnapshot: {
+        brand: OFFER_MEMBER_DUAL.product.brand,
+        name: OFFER_MEMBER_DUAL.product.name,
+        sizeLabel: OFFER_MEMBER_DUAL.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('promo')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const productId = url.searchParams.get('productId')
+        const items =
+          productId === OFFER_MEMBER_DUAL.product.id
+            ? [OFFER_MEMBER_DUAL]
+            : [OFFER_MEMBER_DUAL, OFFER_MULTI_BUY]
+        return jsonResponse({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit: productId ? 5 : 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    const productSection = (
+      await screen.findByRole('heading', { name: 'Produk dipantau' })
+    ).closest('section') as HTMLElement
+    await waitFor(() => {
+      expect(within(productSection).getByText('Member')).toBeInTheDocument()
+    })
+    // Member price is the primary price, matching the compact Home card.
+    expect(within(productSection).getByText('18.900')).toBeInTheDocument()
+    expect(within(productSection).getByText('Member')).toHaveClass(
+      'inline-flex',
+      'rounded-md',
+      'bg-gold-soft',
+      'text-gold-ink'
+    )
+
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+    await waitFor(() => {
+      expect(within(keywordSection).getByText('Beli 2')).toBeInTheDocument()
+    })
+    expect(within(keywordSection).getByText('Member')).toBeInTheDocument()
+    expect(within(keywordSection).getByText('Beli 2')).toHaveClass(
+      'inline-flex',
+      'rounded-md',
+      'bg-gold-soft',
+      'text-gold-ink'
+    )
+  })
+
+  it('shows Khusus member on Favorit when the shopper is not a member', async () => {
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    addGuestProductWatch({
+      productId: OFFER_MEMBER_ONLY.product.id,
+      displaySnapshot: {
+        brand: OFFER_MEMBER_ONLY.product.brand,
+        name: OFFER_MEMBER_ONLY.product.name,
+        sizeLabel: OFFER_MEMBER_ONLY.product.sizeLabel,
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        return jsonResponse({
+          items: [OFFER_MEMBER_ONLY],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 5 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    const productSection = (
+      await screen.findByRole('heading', { name: 'Produk dipantau' })
+    ).closest('section') as HTMLElement
+    await waitFor(() => {
+      expect(within(productSection).getByText('Khusus member')).toBeInTheDocument()
+    })
+    expect(within(productSection).queryByText('Member')).not.toBeInTheDocument()
+    expect(within(productSection).getByText('29.900')).toBeInTheDocument()
   })
 
   it('truncates long supermarket chips to 10 characters and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-28)', async () => {

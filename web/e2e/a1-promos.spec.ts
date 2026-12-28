@@ -524,6 +524,111 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
     }
   })
 
+  test('Promo filter, search and scroll position survive leaving for Home and returning via the Promo tab', async ({
+    page,
+  }) => {
+    const fixture = getCatalogFixture('partial-total')
+    const baseOffers = fixture.offersByRegion[FIXTURE_REGION_JKT_ID]
+    const home =
+      fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
+    expect(home).toBeDefined()
+    const categoryCounts = (() => {
+      const counts = new Map<string, number>()
+      for (const offer of baseOffers.items) {
+        const slug = offer.product.categorySlug
+        if (slug) counts.set(slug, (counts.get(slug) ?? 0) + 1)
+      }
+      return [...counts.entries()].map(([slug, count]) => ({ slug, count }))
+    })()
+
+    await page.route('**/api/v1/meta*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fixture.meta),
+      })
+    )
+    await page.route('**/api/v1/home*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(home),
+      })
+    )
+    await page.route('**/api/v1/offers*', (route) => {
+      const url = new URL(route.request().url())
+      const category = url.searchParams.get('category')
+      const q = url.searchParams.get('q')?.trim().toLowerCase()
+      const allowedSlugs = category ? new Set(category.split(',')) : null
+      let items = baseOffers.items.filter(
+        (offer) =>
+          !allowedSlugs ||
+          (offer.product.categorySlug !== null && allowedSlugs.has(offer.product.categorySlug))
+      )
+      if (q) {
+        items = items.filter((offer) =>
+          `${offer.product.brand ?? ''} ${offer.product.name} ${offer.product.variant ?? ''} ${offer.product.sizeLabel ?? ''}`
+            .toLowerCase()
+            .includes(q)
+        )
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...baseOffers,
+          items,
+          meta: { ...baseOffers.meta, totalVerifiedInScope: items.length },
+          categoryCounts,
+        }),
+      })
+    })
+
+    await page.setViewportSize({ width: 390, height: 420 })
+    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await expect(page.getByTestId('offer-tile')).toHaveCount(4)
+
+    const categoryButton = page.getByRole('button', { name: 'Kategori' })
+    await categoryButton.click()
+    await page
+      .getByRole('listbox', { name: 'Kategori' })
+      .getByRole('option', { name: 'Sembako' })
+      .click()
+    await expect(page).toHaveURL(/category=sembako/)
+    await expect(categoryButton).toContainText('Sembako')
+    await expect(page.getByTestId('offer-tile')).toHaveCount(3)
+
+    const searchInput = page.locator('#global-search-input')
+    await searchInput.fill('goreng')
+    await page.getByRole('button', { name: 'Cari', exact: true }).click()
+    await expect(page).toHaveURL(/[?&]q=goreng(&|$)/)
+    await expect(page.getByRole('button', { name: 'Hapus filter goreng' })).toBeVisible()
+    await expect(page.getByTestId('offer-tile')).toHaveCount(2)
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(100)
+    const promosScroll = await page.evaluate(() => window.scrollY)
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+
+    await nav.getByRole('link', { name: 'Beranda' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByTestId('home-hero-count')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50)
+
+    await nav.getByRole('link', { name: 'Promo' }).click()
+    await expect(page).toHaveURL(/\/promos\?/)
+    const restoredUrl = new URL(page.url())
+    expect(restoredUrl.searchParams.get('category')).toBe('sembako')
+    expect(restoredUrl.searchParams.get('q')).toBe('goreng')
+    await expect(page.getByRole('button', { name: 'Kategori' })).toContainText('Sembako')
+    await expect(page.locator('#global-search-input')).toHaveValue('goreng')
+    await expect(page.getByRole('button', { name: 'Hapus filter goreng' })).toBeVisible()
+    await expect(page.getByTestId('offer-tile')).toHaveCount(2)
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThanOrEqual(promosScroll - 2)
+  })
+
   test('Load more pagination renders the A1 gold action CTA and loads the next page on the dark canvas (#1162)', async ({
     page,
   }) => {
