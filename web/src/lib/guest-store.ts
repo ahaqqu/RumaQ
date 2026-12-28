@@ -621,6 +621,61 @@ export function addGuestCustomShoppingItem(input: {
   return { status: 'added', store: next, addedItem }
 }
 
+/** Adds a catalog offer to the single guest shopping list; duplicate offers are skipped. */
+export function addGuestOfferShoppingItem(input: {
+  offerId: string
+  productId?: string | null
+  displaySnapshot?: GuestShoppingItem['displaySnapshot']
+  quantity?: number
+  unitLabel?: string | null
+}): {
+  status: GuestMutationStatus
+  store: GuestStoreV1
+  addedItem?: GuestShoppingItem
+} {
+  const offerId = input.offerId.trim()
+  const current = readGuestStore()
+  if (!offerId) {
+    return { status: 'invalid', store: current }
+  }
+  if (current.shoppingList.items.some((item) => item.offerId === offerId)) {
+    return { status: 'duplicate', store: current }
+  }
+  if (current.shoppingList.items.length >= MAX_GUEST_SHOPPING_ITEMS) {
+    return { status: 'limit', store: current }
+  }
+
+  const nowIso = new Date().toISOString()
+  const qty =
+    typeof input.quantity === 'number' && Number.isFinite(input.quantity) && input.quantity >= 1
+      ? Math.min(999, Math.floor(input.quantity))
+      : 1
+  const addedItem: GuestShoppingItem = {
+    localId: makeLocalId('shop'),
+    kind: 'offer',
+    offerId,
+    productId: input.productId ?? null,
+    displaySnapshot: input.displaySnapshot,
+    quantity: qty,
+    unitLabel: input.unitLabel ?? null,
+    checked: false,
+    note: null,
+    addedAt: nowIso,
+  }
+  const next: GuestStoreV1 = {
+    ...current,
+    shoppingList: {
+      updatedAt: nowIso,
+      items: [addedItem, ...current.shoppingList.items],
+    },
+  }
+  const writeRes = writeGuestStore(next)
+  if (!writeRes.ok) {
+    return { status: 'storage_error', store: current }
+  }
+  return { status: 'added', store: next, addedItem }
+}
+
 export function updateGuestShoppingItem(
   localId: string,
   patch: {

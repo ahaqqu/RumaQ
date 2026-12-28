@@ -86,7 +86,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByText('Promo maksimal 2 pcs', { exact: true })).toBeVisible()
     await expect(
       page.getByRole('button', {
-        name: 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.',
+        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeVisible()
     await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
@@ -109,34 +109,38 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
         name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
       })
       const bundleLabel = locale === 'id' ? 'Promo untuk beli 2' : 'Promo for buying 2'
-      const bundleDetail =
+      const bundleDetailShortfall =
         locale === 'id'
-          ? 'Harga satuan di luar paket tidak diketahui.'
-          : 'Single-unit price outside the bundle is unknown.'
+          ? 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
+          : "You're buying 1 pcs for the buy-2 promo. The estimated total does not include these 1 pcs because the price outside the bundle or the bundle total is unknown."
+      const bundleDetailRemainder =
+        locale === 'id'
+          ? 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
+          : "You're buying 3 pcs for the buy-2 promo. The estimated total only includes the promo price for 2 pcs. The price of the other 1 pcs outside the bundle is unknown and not included in the total."
       const limitLabel = locale === 'id' ? 'Promo maksimal 2 pcs' : 'Promo max 2 pcs'
       const limitDetail =
         locale === 'id'
-          ? 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.'
-          : 'Exceeds the promo limit by 2 pcs. Non-promo price is unknown.'
+          ? 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
+          : "You're buying 4 pcs, which exceeds the promo max of 2 pcs. The estimated total only includes the promo price for 2 pcs. The price of the other 2 pcs is unknown and not included in the total."
 
       // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.
       await decrease.click()
       await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(2)
+      await expect(page.getByRole('button', { name: bundleDetailShortfall })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
       // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle label.
       await increase.click()
       await increase.click()
       await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(2)
+      await expect(page.getByRole('button', { name: bundleDetailRemainder })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
       // Quantity-limit overflow keeps the limit label only.
       await gotoWithLocale(page, '/shopping?fixture=quantity-cap', locale)
       await expect(page.getByText(limitLabel, { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: limitDetail })).toBeVisible()
-      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: bundleDetailRemainder })).toHaveCount(0)
     }
   })
 

@@ -18,6 +18,32 @@ export interface QilaDecorationProps {
  * in styles.css, frozen under prefers-reduced-motion) with no interactive
  * triggers and strictly aria-hidden.
  */
+export interface QilaMedallionProps {
+  className?: string
+  testId?: string
+}
+
+/**
+ * Decorative Qila inside the Home-hero medallion ring (gold outer ring + berry
+ * halo + shadow, porcelain disc/head overrides). Shared by every decorative
+ * mascot placement so the character reads consistently across empty states,
+ * sign-in entry and the Home hero.
+ */
+export function QilaMedallion({ className, testId }: QilaMedallionProps) {
+  return (
+    <div
+      data-testid={testId}
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none relative z-[1] h-20 w-20 shrink-0 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]',
+        className
+      )}
+    >
+      <QilaDecoration />
+    </div>
+  )
+}
+
 export function QilaDecoration({ size = QILA_DECORATION_SIZE, className }: QilaDecorationProps) {
   // url(#id) rejects useId()'s raw punctuation, so keep [A-Za-z0-9_-] only.
   const gradientBase = useId().replace(/[^a-zA-Z0-9_-]/g, '')

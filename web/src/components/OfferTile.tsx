@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Check, Heart, Package, ShoppingBasket } from 'lucide-react'
+import { Check, Package, ShoppingBasket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
@@ -32,8 +32,6 @@ export interface OfferTileProps {
   showStoreFooter?: boolean
   /** Override the device card view (defaults to the useCardMode() preference, #1105). */
   cardMode?: CardMode
-  /** Keyword watch that surfaced this offer on Home; rendered as a compact badge. */
-  watchKeyword?: string | null
   className?: string
 }
 
@@ -138,7 +136,6 @@ function CheapestBadge({ className }: { className?: string }) {
 
 function ConditionBadges({
   showMemberTag,
-  watchKeyword,
   discount,
   showCheapest,
   daysLeft,
@@ -146,7 +143,6 @@ function ConditionBadges({
   className,
 }: {
   showMemberTag: boolean
-  watchKeyword: string | null
   discount: number | null
   showCheapest: boolean
   daysLeft: number | null
@@ -154,20 +150,13 @@ function ConditionBadges({
   className?: string
 }) {
   const { t } = useTranslation()
-  if (
-    !showMemberTag &&
-    !watchKeyword &&
-    !discount &&
-    !showCheapest &&
-    daysLeft === null &&
-    !conditionLabel
-  ) {
+  if (!showMemberTag && !discount && !showCheapest && daysLeft === null && !conditionLabel) {
     return null
   }
   // Secondary facts share the brochure card's quiet fact chip and expiry
   // badge: berry is reserved for the price (owner refinement 2026-12-27).
   // Discount leads the row (closest to the price), followed by Termurah;
-  // member/favorite/condition/expiry follow after them.
+  // member/condition/expiry follow after them.
   return (
     <div className={cn('flex flex-wrap items-center gap-1', className)}>
       {discount ? (
@@ -177,18 +166,6 @@ function ConditionBadges({
       ) : null}
       {showCheapest ? <CheapestBadge /> : null}
       {showMemberTag ? <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span> : null}
-      {watchKeyword ? (
-        <span
-          data-testid="offer-watch-keyword"
-          title={t('home.watchKeywordTag', { keyword: watchKeyword })}
-          className={cn(FACT_CHIP_CLASS, 'min-w-0 max-w-full gap-1')}
-        >
-          <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 truncate">
-            {t('home.watchKeywordTag', { keyword: watchKeyword })}
-          </span>
-        </span>
-      ) : null}
       {conditionLabel ? <span className={FACT_CHIP_CLASS}>{conditionLabel}</span> : null}
       {daysLeft !== null ? (
         <ExpiryBadge
@@ -214,8 +191,8 @@ function ConditionBadges({
  * Under the price, one badge row carries the secondary facts in priority
  * order: discount pill first (closest chip after the price), then the
  * Termurah pill (when the offer is cheapest across multiple enabled stores),
- * then the member tag, keyword watch, `Beli N`/member condition and short
- * expiry badge, all in the brochure card's quiet style so berry stays
+ * then the member tag, `Beli N`/member condition and short expiry badge,
+ * all in the brochure card's quiet style so berry stays
  * reserved for the price (owner refinement 2026-12-27). Combined Brand +
  * Product title (clamped to two lines, size/format on its own line) and
  * approved reference struck through. Shared across all public A1 surfaces;
@@ -237,7 +214,6 @@ export function OfferTile({
   onToggleShopping,
   showStoreFooter = true,
   cardMode,
-  watchKeyword = null,
   className,
 }: OfferTileProps) {
   const { t, i18n } = useTranslation()
@@ -285,7 +261,6 @@ export function OfferTile({
       ? t('truth.memberOnly')
       : null
   const mediaTone = mediaToneFor(offer.offerId)
-  const matchedKeyword = watchKeyword?.trim() ? watchKeyword.trim() : null
   const showStore = showStoreFooter && enabledPublicStoreCount >= 2
   const priceUnavailable = t('common.priceUnavailable')
   const addButtonLabel = inShopping ? t('truth.inShopping') : t('truth.addToShopping')
@@ -326,7 +301,6 @@ export function OfferTile({
 
           <ConditionBadges
             showMemberTag={showMemberTag}
-            watchKeyword={matchedKeyword}
             discount={discount}
             showCheapest={showStore && isCheapestAcrossStores}
             daysLeft={daysLeft}
@@ -445,7 +419,6 @@ export function OfferTile({
               2026-12-27); the media carries only the store badge overlay. */}
           <ConditionBadges
             showMemberTag={showMemberTag}
-            watchKeyword={matchedKeyword}
             discount={discount}
             showCheapest={showStore && isCheapestAcrossStores}
             daysLeft={daysLeft}

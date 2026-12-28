@@ -57,6 +57,11 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(
       screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -68,6 +73,11 @@ describe('ShoppingSummaryCard (#1167)', () => {
       screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo untuk beli 2/)
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
+      })
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -95,6 +105,21 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.getByText(/Kopi Bundle: Promo maksimal 4 pcs/)).toBeInTheDocument()
     expect(screen.getByText(/Kopi Bundle: Promo untuk beli 3/)).toBeInTheDocument()
     expect(screen.queryByText(/Sania Cap: Promo untuk beli/)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang memenuhi aturan promo. Harga 1 pcs yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 5 pcs untuk promo beli 3 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
   })
 
   it('collapses the full breakdown behind a compact row when collapsible', () => {

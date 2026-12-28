@@ -677,6 +677,8 @@ export interface ShoppingSummaryInput {
 export interface ShoppingOverflowWarning {
   itemId: string
   name: string
+  quantity: number
+  pricedQuantity: number
   overflowQuantity: number
   quantityLimit: number
   unitLabel: string | null
@@ -685,6 +687,8 @@ export interface ShoppingOverflowWarning {
 export interface ShoppingMultiBuyWarning {
   itemId: string
   name: string
+  quantity: number
+  pricedQuantity: number
   unpricedQuantity: number
   unitLabel: string | null
   bundleQuantity: number
@@ -773,16 +777,6 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     const eligibleQty = cap !== null ? Math.min(qty, cap) : qty
     const overflowQty = qty - eligibleQty
 
-    if (overflowQty > 0 && cap !== null) {
-      overflowWarnings.push({
-        itemId: item.id,
-        name: item.name,
-        overflowQuantity: overflowQty,
-        quantityLimit: cap,
-        unitLabel: item.unitLabel ?? null,
-      })
-    }
-
     let linePricedSubtotal = 0
     let pricedQuantity = 0
     const limitOverflowQuantity = overflowQty
@@ -812,10 +806,24 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
       pricedQuantity = eligibleQty
     }
 
+    if (overflowQty > 0 && cap !== null) {
+      overflowWarnings.push({
+        itemId: item.id,
+        name: item.name,
+        quantity: qty,
+        pricedQuantity,
+        overflowQuantity: overflowQty,
+        quantityLimit: cap,
+        unitLabel: item.unitLabel ?? null,
+      })
+    }
+
     if (multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity !== null) {
       multiBuyWarnings.push({
         itemId: item.id,
         name: item.name,
+        quantity: qty,
+        pricedQuantity,
         unpricedQuantity: multiBuyUnpricedQuantity,
         unitLabel: item.unitLabel ?? null,
         bundleQuantity: item.multiBuyQuantity,

@@ -527,6 +527,8 @@ describe('truth-formatters', () => {
       {
         itemId: '1',
         name: 'Sania 2L',
+        quantity: 4,
+        pricedQuantity: 2,
         overflowQuantity: 2,
         quantityLimit: 2,
         unitLabel: 'pcs',
@@ -536,6 +538,8 @@ describe('truth-formatters', () => {
       {
         itemId: '2',
         name: 'Indomie Bundle',
+        quantity: 3,
+        pricedQuantity: 2,
         unpricedQuantity: 1,
         unitLabel: 'pcs',
         bundleQuantity: 2,
@@ -585,6 +589,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'shortfall',
         name: bundleBase.name,
+        quantity: 1,
+        pricedQuantity: 0,
         unpricedQuantity: 1,
         unitLabel: 'pcs',
         bundleQuantity: 2,
@@ -610,6 +616,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'remainder',
         name: bundleBase.name,
+        quantity: 3,
+        pricedQuantity: 2,
         unpricedQuantity: 1,
         unitLabel: 'pcs',
         bundleQuantity: 2,
@@ -639,6 +647,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'cap-only',
         name: bundleBase.name,
+        quantity: 4,
+        pricedQuantity: 2,
         overflowQuantity: 2,
         quantityLimit: 2,
         unitLabel: 'pcs',
@@ -663,6 +673,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'both',
         name: bundleBase.name,
+        quantity: 5,
+        pricedQuantity: 3,
         overflowQuantity: 1,
         quantityLimit: 4,
         unitLabel: 'pcs',
@@ -672,6 +684,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'both',
         name: bundleBase.name,
+        quantity: 5,
+        pricedQuantity: 3,
         unpricedQuantity: 1,
         unitLabel: 'pcs',
         bundleQuantity: 3,
@@ -694,6 +708,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'cap-shortfall',
         name: bundleBase.name,
+        quantity: 2,
+        pricedQuantity: 0,
         overflowQuantity: 1,
         quantityLimit: 1,
         unitLabel: 'pcs',
@@ -703,6 +719,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'cap-shortfall',
         name: bundleBase.name,
+        quantity: 2,
+        pricedQuantity: 0,
         unpricedQuantity: 1,
         unitLabel: 'pcs',
         bundleQuantity: 2,
@@ -742,6 +760,8 @@ describe('truth-formatters', () => {
       {
         itemId: 'unknown-total',
         name: bundleBase.name,
+        quantity: 2,
+        pricedQuantity: 0,
         unpricedQuantity: 2,
         unitLabel: 'pcs',
         bundleQuantity: 2,

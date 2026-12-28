@@ -16,10 +16,10 @@ describe('counted copy plurals', () => {
     expect(i18n.t('watchlist.matchesCount', { count: 0 })).toBe('0 promos')
     expect(i18n.t('watchlist.matchesCount', { count: 1 })).toBe('1 promo')
     expect(i18n.t('watchlist.matchesCount', { count: 2 })).toBe('2 promos')
-    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 active promos')
+    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promos')
 
-    expect(i18n.t('watchlist.availableAt', { count: 1 })).toBe('Available at 1 store')
-    expect(i18n.t('watchlist.availableAt', { count: 2 })).toBe('Available at 2 stores')
+    expect(i18n.t('watchlist.cheapestFromStores', { count: 1 })).toBe('Lowest of 1 store')
+    expect(i18n.t('watchlist.cheapestFromStores', { count: 2 })).toBe('Lowest of 2 stores')
 
     expect(i18n.t('shopping.partialTotalNote', { count: 0 })).toBe(
       '+ 0 items without a verified price (not included yet)'
@@ -49,7 +49,7 @@ describe('counted copy plurals', () => {
       expect(i18n.t('watchlist.productsCount', { count })).toBe(`${count} produk`)
       expect(i18n.t('watchlist.keywordsCount', { count })).toBe(`${count} kata kunci`)
       expect(i18n.t('watchlist.matchesCount', { count })).toBe(`${count} promo`)
-      expect(i18n.t('watchlist.availableAt', { count })).toBe(`Tersedia di ${count} toko`)
+      expect(i18n.t('watchlist.cheapestFromStores', { count })).toBe(`Termurah dari ${count} toko`)
       expect(i18n.t('shopping.partialTotalNote', { count })).toBe(
         `+ ${count} barang tanpa harga terverifikasi (belum termasuk)`
       )
@@ -57,6 +57,6 @@ describe('counted copy plurals', () => {
         `Termasuk ${count} barang harga khusus member`
       )
     }
-    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo aktif')
+    expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo')
   })
 })

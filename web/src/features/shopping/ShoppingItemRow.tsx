@@ -1,15 +1,10 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Check, Edit3, Minus, Plus, Trash2 } from 'lucide-react'
+import { Check, Edit3, Minus, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { InfoHint } from '../../components/InfoHint'
 import { PriceDisplay } from '../../components/PriceDisplay'
+import { SwipeDeleteAction } from '../../components/SwipeDeleteAction'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import {
@@ -17,6 +12,7 @@ import {
   formatIdr,
   type ShoppingSummaryLineResult,
 } from '../../lib/truth-formatters'
+import { useSwipeReveal } from '../../lib/use-swipe-reveal'
 import type { ShoppingItemView } from './shopping-view'
 
 export interface ShoppingItemRowProps {
@@ -29,19 +25,10 @@ export interface ShoppingItemRowProps {
   onToggleChecked: (item: ShoppingItemView) => void
 }
 
-const SWIPE_REVEAL_WIDTH = 84
-
-interface SwipeGesture {
-  pointerId: number
-  startX: number
-  startY: number
-  startOpen: boolean
-  horizontal: boolean
-}
-
-function clampReveal(value: number) {
-  return Math.max(0, Math.min(SWIPE_REVEAL_WIDTH, value))
-}
+// Matches the default quantity stepper width (2 × 32px buttons + 24px value
+// + 2px border). The row measures the real stepper so longer custom units stay
+// fully covered when the delete action is revealed.
+const DEFAULT_SWIPE_REVEAL_WIDTH = 90
 
 export function ShoppingItemRow({
   item,
@@ -53,121 +40,30 @@ export function ShoppingItemRow({
   onToggleChecked,
 }: ShoppingItemRowProps) {
   const { t } = useTranslation()
-  const [swipeOpen, setSwipeOpen] = useState(false)
-  const [dragReveal, setDragReveal] = useState<number | null>(null)
-  const rowRef = useRef<HTMLLIElement>(null)
-  const gestureRef = useRef<SwipeGesture | null>(null)
-  const suppressClickRef = useRef(false)
+  const quantityGroupRef = useRef<HTMLDivElement>(null)
+  const [swipeRevealWidth, setSwipeRevealWidth] = useState(DEFAULT_SWIPE_REVEAL_WIDTH)
 
   useEffect(() => {
-    if (!swipeOpen) {
+    const group = quantityGroupRef.current
+    if (!group) {
       return
     }
-    const handleOutsidePointer = (event: PointerEvent) => {
-      if (rowRef.current && !rowRef.current.contains(event.target as Node)) {
-        setSwipeOpen(false)
+    const measure = () => {
+      const width = Math.ceil(group.getBoundingClientRect().width)
+      if (width > 0) {
+        setSwipeRevealWidth((previous) => (previous === width ? previous : width))
       }
     }
-    document.addEventListener('pointerdown', handleOutsidePointer)
-    return () => document.removeEventListener('pointerdown', handleOutsidePointer)
-  }, [swipeOpen])
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) {
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
       return
     }
-    gestureRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startOpen: swipeOpen,
-      horizontal: false,
-    }
-  }
+    const observer = new ResizeObserver(measure)
+    observer.observe(group)
+    return () => observer.disconnect()
+  }, [])
 
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current
-    if (!gesture || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    const dx = event.clientX - gesture.startX
-    const dy = event.clientY - gesture.startY
-
-    if (!gesture.horizontal) {
-      if (Math.abs(dx) < 10 || Math.abs(dy) > Math.abs(dx) * 1.2) {
-        if (Math.abs(dy) > 10) {
-          gestureRef.current = null
-          setDragReveal(null)
-        }
-        return
-      }
-      gesture.horizontal = true
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId)
-      } catch {
-        // Pointer capture is best-effort; the swipe still resolves on pointerup.
-      }
-    }
-
-    const base = gesture.startOpen ? SWIPE_REVEAL_WIDTH : 0
-    setDragReveal(clampReveal(base - dx))
-  }
-
-  const finishPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current
-    if (!gesture || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    const dx = event.clientX - gesture.startX
-    const dy = event.clientY - gesture.startY
-    const isHorizontalSwipe =
-      gesture.horizontal || (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2)
-
-    gestureRef.current = null
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId)
-      }
-    } catch {
-      // Ignore browsers that drop capture automatically.
-    }
-
-    if (!isHorizontalSwipe) {
-      setDragReveal(null)
-      return
-    }
-
-    const base = gesture.startOpen ? SWIPE_REVEAL_WIDTH : 0
-    const endReveal = clampReveal(base - dx)
-    setSwipeOpen(endReveal >= SWIPE_REVEAL_WIDTH * 0.4)
-    setDragReveal(null)
-    suppressClickRef.current = true
-    window.setTimeout(() => {
-      suppressClickRef.current = false
-    }, 50)
-  }
-
-  const handlePointerCancel = () => {
-    gestureRef.current = null
-    setDragReveal(null)
-  }
-
-  const handleClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (suppressClickRef.current) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    if (swipeOpen) {
-      // A tap on the row closes the revealed actions instead of activating the
-      // item link/stepper underneath.
-      event.preventDefault()
-      event.stopPropagation()
-      setSwipeOpen(false)
-    }
-  }
-
-  const reveal = dragReveal ?? (swipeOpen ? SWIPE_REVEAL_WIDTH : 0)
+  const swipe = useSwipeReveal(swipeRevealWidth)
 
   const isNonCurrent =
     item.kind !== 'custom' &&
@@ -194,10 +90,10 @@ export function ShoppingItemRow({
 
   return (
     <li
-      ref={rowRef}
+      ref={swipe.rowRef}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && swipeOpen) {
-          setSwipeOpen(false)
+        if (event.key === 'Escape' && swipe.swipeOpen) {
+          swipe.closeSwipe()
         }
       }}
       className={cn(
@@ -210,11 +106,7 @@ export function ShoppingItemRow({
           'relative grid touch-pan-y grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1 py-1.5 transition-colors sm:flex sm:items-center sm:justify-between sm:gap-3',
           item.checked && 'opacity-80'
         )}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishPointer}
-        onPointerCancel={handlePointerCancel}
-        onClickCapture={handleClickCapture}
+        {...swipe.handlers}
       >
         <button
           type="button"
@@ -336,10 +228,29 @@ export function ShoppingItemRow({
                           })}
                         </span>
                         <InfoHint
-                          detail={t('truth.quantityOverflow', {
-                            over: lineResult.limitOverflowQuantity,
-                            unit: item.unitLabel ?? 'pcs',
-                          })}
+                          detail={
+                            lineResult.pricedQuantity >= item.quantityLimit
+                              ? t('truth.quantityOverflow', {
+                                  quantity: item.quantity,
+                                  limit: item.quantityLimit,
+                                  over: lineResult.limitOverflowQuantity,
+                                  unit: item.unitLabel ?? 'pcs',
+                                })
+                              : lineResult.pricedQuantity > 0
+                                ? t('truth.quantityOverflowPartial', {
+                                    quantity: item.quantity,
+                                    limit: item.quantityLimit,
+                                    pricedQuantity: lineResult.pricedQuantity,
+                                    over: lineResult.limitOverflowQuantity,
+                                    unit: item.unitLabel ?? 'pcs',
+                                  })
+                                : t('truth.quantityOverflowUnpriced', {
+                                    quantity: item.quantity,
+                                    limit: item.quantityLimit,
+                                    over: lineResult.limitOverflowQuantity,
+                                    unit: item.unitLabel ?? 'pcs',
+                                  })
+                          }
                         />
                       </span>
                     ) : null}
@@ -354,7 +265,24 @@ export function ShoppingItemRow({
                             qty: item.multiBuyQuantity,
                           })}
                         </span>
-                        <InfoHint detail={t('truth.multiBuyShortfallDetail')} />
+                        <InfoHint
+                          detail={
+                            lineResult.pricedQuantity > 0
+                              ? t('truth.multiBuyShortfallDetailPartial', {
+                                  quantity: item.quantity,
+                                  qty: item.multiBuyQuantity,
+                                  pricedQuantity: lineResult.pricedQuantity,
+                                  over: lineResult.multiBuyUnpricedQuantity,
+                                  unit: item.unitLabel ?? 'pcs',
+                                })
+                              : t('truth.multiBuyShortfallDetailNone', {
+                                  quantity: item.quantity,
+                                  qty: item.multiBuyQuantity,
+                                  over: lineResult.multiBuyUnpricedQuantity,
+                                  unit: item.unitLabel ?? 'pcs',
+                                })
+                          }
+                        />
                       </span>
                     ) : null}
                   </>
@@ -372,6 +300,7 @@ export function ShoppingItemRow({
 
         <div className="flex max-w-full items-center justify-end self-center">
           <div
+            ref={quantityGroupRef}
             role="group"
             aria-label={`${t('shopping.quantityLabel')} ${quantityWithUnit}`}
             className="inline-flex max-w-full items-center rounded-xl border border-line-control bg-surface"
@@ -403,31 +332,19 @@ export function ShoppingItemRow({
         </div>
       </div>
 
-      <div
-        role="group"
-        aria-label={t('shopping.swipeActionsLabel')}
-        data-swipe-actions
-        className={cn(
-          'absolute inset-y-0 right-0 z-10 flex w-[84px] overflow-hidden',
-          dragReveal === null && 'transition-transform duration-200 ease-out',
-          !swipeOpen && dragReveal === null && 'pointer-events-none'
-        )}
-        style={{ transform: `translateX(${SWIPE_REVEAL_WIDTH - reveal}px)` }}
-        onFocus={() => setSwipeOpen(true)}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            setSwipeOpen(false)
-            onDeleteItem(item)
-          }}
-          aria-label={`${t('common.delete')} ${item.name}`}
-          className="flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 bg-berry-soft px-1 text-xs font-bold leading-none text-berry-deep transition-colors hover:bg-berry-soft/80"
-        >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t('common.delete')}</span>
-        </button>
-      </div>
+      <SwipeDeleteAction
+        revealWidth={swipeRevealWidth}
+        reveal={swipe.reveal}
+        swipeOpen={swipe.swipeOpen}
+        dragging={swipe.dragReveal !== null}
+        groupLabel={t('shopping.swipeActionsLabel')}
+        deleteLabel={`${t('common.delete')} ${item.name}`}
+        onDelete={() => {
+          swipe.closeSwipe()
+          onDeleteItem(item)
+        }}
+        onFocusOpen={() => swipe.setSwipeOpen(true)}
+      />
     </li>
   )
 }

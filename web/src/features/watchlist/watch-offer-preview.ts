@@ -2,7 +2,7 @@ import type { AccountWatchlistsDto } from '../../lib/account-queries'
 import type { GuestWatchItem } from '../../lib/guest-contract'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
 import type { PublicOfferDto, PublicOffersDto } from '../../fixtures/catalog-fixtures'
-import { findMatchingWatchKeyword, matchWatchedOffers } from '../catalog/catalog-utils'
+import { matchWatchedOffers } from '../catalog/catalog-utils'
 
 /**
  * Explicit watch-offer preview state shared by Home Favorit and the /watchlist
@@ -25,15 +25,8 @@ export const GUEST_WATCH_PREVIEW_QUERY_CAP = 6
 
 export type AccountWatchlistItem = AccountWatchlistsDto['watchlists'][number]['items'][number]
 
-export interface WatchPreviewEntry {
-  offer: PublicOfferDto
-  keyword: string | null
-}
-
 export interface WatchPreviewResult {
-  entries: WatchPreviewEntry[]
   offers: PublicOfferDto[]
-  keywordByOffer: Map<string, string>
   /** Watch items that were not queried because of the guest fan-out cap. */
   skippedCount: number
 }
@@ -82,49 +75,26 @@ export function resolveWatchContentState(source: {
 }
 
 interface PreviewCollector {
-  add: (offer: PublicOfferDto, keyword: string | null) => void
-  entries: () => WatchPreviewEntry[]
+  add: (offer: PublicOfferDto) => void
+  offers: () => PublicOfferDto[]
 }
 
-/**
- * Dedupe/keyword-tag merge matching the former Favorit fan-out: first
- * occurrence wins the position, and a product-watch entry (null keyword) is
- * refined by the first keyword watch that also returns the same offer.
- */
+/** Dedupes preview offers, keeping first-occurrence order. */
 function createPreviewCollector(): PreviewCollector {
-  const byOfferId = new Map<string, WatchPreviewEntry>()
+  const byOfferId = new Map<string, PublicOfferDto>()
   return {
-    add(offer, keyword) {
-      const existing = byOfferId.get(offer.offerId)
-      if (existing) {
-        if (existing.keyword === null && keyword !== null) {
-          existing.keyword = keyword
-        }
-        return
+    add(offer) {
+      if (!byOfferId.has(offer.offerId)) {
+        byOfferId.set(offer.offerId, offer)
       }
-      byOfferId.set(offer.offerId, { offer, keyword })
     },
-    entries: () => [...byOfferId.values()],
+    offers: () => [...byOfferId.values()],
   }
 }
 
-function finalizePreview(
-  collector: PreviewCollector,
-  watchItems: readonly GuestWatchItem[],
-  skippedCount: number
-): WatchPreviewResult {
-  const entries = collector.entries()
-  const keywordByOffer = new Map<string, string>()
-  for (const entry of entries) {
-    const keyword = entry.keyword ?? findMatchingWatchKeyword(entry.offer, watchItems)
-    if (keyword) {
-      keywordByOffer.set(entry.offer.offerId, keyword)
-    }
-  }
+function finalizePreview(collector: PreviewCollector, skippedCount: number): WatchPreviewResult {
   return {
-    entries,
-    offers: entries.map((entry) => entry.offer),
-    keywordByOffer,
+    offers: collector.offers(),
     skippedCount,
   }
 }
@@ -151,7 +121,7 @@ export function deriveAccountWatchPreview(params: {
         }
         const offers = item.productState?.currentOffers ?? []
         for (const offer of offers.slice(0, WATCH_PRODUCT_PREVIEW_LIMIT)) {
-          collector.add(offer, null)
+          collector.add(offer)
         }
         continue
       }
@@ -161,14 +131,14 @@ export function deriveAccountWatchPreview(params: {
       }
       const examples = item.keywordMatch?.examples ?? []
       for (const offer of examples.slice(0, WATCH_KEYWORD_PREVIEW_LIMIT)) {
-        collector.add(offer, keyword)
+        collector.add(offer)
       }
     }
   }
   for (const offer of matchWatchedOffers(params.homeOffers, params.watchItems)) {
-    collector.add(offer, null)
+    collector.add(offer)
   }
-  return finalizePreview(collector, params.watchItems, 0)
+  return finalizePreview(collector, 0)
 }
 
 export interface GuestWatchPreviewQuerySpec {
@@ -260,13 +230,13 @@ export function deriveGuestWatchPreview(params: {
   skippedCount: number
 }): WatchPreviewResult {
   const collector = createPreviewCollector()
-  params.specs.forEach((spec, index) => {
+  params.specs.forEach((_, index) => {
     for (const offer of params.results[index]?.items ?? []) {
-      collector.add(offer, spec.keyword)
+      collector.add(offer)
     }
   })
   for (const offer of matchWatchedOffers(params.homeOffers, params.watchItems)) {
-    collector.add(offer, null)
+    collector.add(offer)
   }
-  return finalizePreview(collector, params.watchItems, params.skippedCount)
+  return finalizePreview(collector, params.skippedCount)
 }

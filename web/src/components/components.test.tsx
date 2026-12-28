@@ -2274,14 +2274,10 @@ describe('shared UI primitives', () => {
     const factChipClasses = FACT_CHIP_CLASS.split(' ')
     const { container } = render(
       <Wrapper>
-        <OfferTile offer={OFFER_MULTI_BUY} watchKeyword="susu" />
+        <OfferTile offer={OFFER_MULTI_BUY} />
       </Wrapper>
     )
     const tile = screen.getByTestId('offer-tile')
-    const watchTag = within(tile).getByTestId('offer-watch-keyword')
-    expect(watchTag).toHaveTextContent('Favorit: susu')
-    expect(watchTag).toHaveClass(...factChipClasses)
-    expect(watchTag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
     const multiBuy = within(tile).getByText('Beli 2')
     expect(multiBuy).toHaveClass(...factChipClasses)
     expect(multiBuy).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
