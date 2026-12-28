@@ -5,9 +5,9 @@ set -euo pipefail
 # No network, no ssh, no credentials: it executes only the argument parser
 # and the refusal/dry-run paths of scripts/deploy.sh, and pins the rest.
 #
-#   1. scripts/deploy.sh: the `server vps` grammar and the untouched v1
-#      refusals (server alone, server <bogus>, server vps <v1-mode>, a v1
-#      unknown argument, cloudflare --rollback).
+#   1. scripts/deploy.sh: the `server vps` grammar and refusals for removed v1
+#      modes and bad combinations (server alone, server <bogus>, server vps
+#      <bad>, unknown argument, cloudflare, local, frontend, dry-run).
 #   2. scripts/deploy/server-vps.sh refuses to run without the deploy key,
 #      before it builds anything; the rollback path refuses too.
 #   3. The dry run prints the deploy plan (build, pack, upload, the contract
@@ -57,21 +57,23 @@ expect_refusal() {
 
 echo "==> scripts/deploy.sh: the server vps grammar"
 
-# The specific `Unknown target:` text, not the generic `Usage:` line the v1
-# path prints too: a refusal must be attributed to the v2 grammar check.
 expect_refusal "'server' alone refuses" "Unknown target: server" \
   bash "$DEPLOY_SH" server
 expect_refusal "'server <bogus>' refuses" "Unknown target: server bogus" \
   bash "$DEPLOY_SH" server bogus
 expect_refusal "'server vps cloudflare' refuses" "Unknown combination" \
   bash "$DEPLOY_SH" server vps cloudflare
-expect_refusal "a v1 unknown argument still refuses" "Unknown argument" \
+expect_refusal "a bare unknown argument refuses" "Unknown argument" \
   bash "$DEPLOY_SH" totally-bogus
-expect_refusal "'cloudflare --rollback' refuses" "--rollback is only valid" \
-  bash "$DEPLOY_SH" cloudflare --rollback
+expect_refusal "legacy 'cloudflare' mode refuses" "Unknown argument: cloudflare" \
+  bash "$DEPLOY_SH" cloudflare
+expect_refusal "legacy 'local' mode refuses" "Unknown argument: local" \
+  bash "$DEPLOY_SH" local
+expect_refusal "no arguments refuses" "Usage:" \
+  bash "$DEPLOY_SH"
 
 mapfile -t usage_lines < <(grep -F 'Usage: $0' "$DEPLOY_SH")
-if ((${#usage_lines[@]} >= 2)); then
+if ((${#usage_lines[@]} >= 1)); then
   bad_usage=0
   for line in "${usage_lines[@]}"; do
     grep -qF 'server vps' <<< "$line" || bad_usage=1
@@ -79,7 +81,7 @@ if ((${#usage_lines[@]} >= 2)); then
   if ((bad_usage)); then fail "a usage string does not mention the server vps target"
   else pass "every usage string mentions 'server vps'"; fi
 else
-  fail "expected at least two usage strings in scripts/deploy.sh, found ${#usage_lines[@]}"
+  fail "expected at least one usage string in scripts/deploy.sh, found ${#usage_lines[@]}"
 fi
 
 echo "==> scripts/deploy/server-vps.sh: refusal and dry run"

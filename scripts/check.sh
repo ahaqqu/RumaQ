@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Pre-push gate for agents and humans: regenerate the v1 API docs and the typed
-# API client, and the v2 OpenAPI documents, then fail on drift.
+# Pre-push gate for agents and humans: regenerate the v2 OpenAPI documents
+# and the v2 web API types, then fail on drift.
 #
-# The v1 artifacts are generated from the backend routes, the contract and the
-# codegen tool (reaches.sh api); the v2 documents from server/ and
-# scripts/docs.sh (reaches.sh api-server). A change set that reaches none of
-# them skips the regeneration — a docs, frontend or test-only push finishes in
-# under a second. `--all` forces every gate.
+# A change set that reaches neither skips the regeneration — a docs or
+# unrelated push finishes in under a second. `--all` forces every gate.
 #
 # Styling is owned by the commit hook, and the full CI gate stays on GitHub —
 # do not run scripts/github/ci.sh by hand (see the pr-creation skill).
@@ -43,12 +40,12 @@ reach() {
   esac
 }
 
-api_verdict=skip
 server_verdict=skip
+web_verdict=skip
 if ! $force; then
-  api_verdict=$(reach api)
   server_verdict=$(reach api-server)
-  if [ "$api_verdict" = skip ] && [ "$server_verdict" = skip ]; then
+  web_verdict=$(reach api-web)
+  if [ "$server_verdict" = skip ] && [ "$web_verdict" = skip ]; then
     echo "check: change set cannot reach any generated document — skipped (use --all to force)"
     exit 0
   fi
@@ -56,19 +53,15 @@ fi
 
 failures=0
 
-if $force || [ "$api_verdict" = run ]; then
-  q_run "docs drift" "test-results/check-docs.log" \
-    bash -c 'bash scripts/docs.sh && git diff --exit-code docs/API.md' \
-    || failures=$((failures + 1))
-
-  q_run "codegen drift" "test-results/check-codegen.log" \
-    bash -c 'bunx vp run api:codegen && git diff --exit-code frontend/openapi.json frontend/src/lib/api-client' \
-    || failures=$((failures + 1))
-fi
-
 if $force || [ "$server_verdict" = run ]; then
   q_run "server OpenAPI drift" "test-results/check-server-openapi.log" \
     bash -c 'bun run --cwd server openapi && git diff --exit-code server/openapi' \
+    || failures=$((failures + 1))
+fi
+
+if $force || [ "$web_verdict" = run ]; then
+  q_run "web API types drift" "test-results/check-web-api-types.log" \
+    bash -c 'bun run --cwd web api:types && git diff --exit-code web/src/lib/api-types.gen.ts' \
     || failures=$((failures + 1))
 fi
 
