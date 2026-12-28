@@ -1296,7 +1296,7 @@ export function adminRoutes({
     '/api/admin/review/revisions/:revisionId/auto-publish',
     describeRoute({
       description:
-        'Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete revision & atomic publication batch commit).',
+        'Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, accept blocker-free pending offers already attached to approved products, complete revision & atomic publication batch commit).',
       responses: {
         200: {
           description: 'Auto-publish pass summary.',

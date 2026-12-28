@@ -4114,7 +4114,7 @@
     "/internal/v1/campaigns/revisions/{revisionId}/auto-publish": {
       "post": {
         "operationId": "postInternalV1CampaignsRevisionsByRevisionIdAutoPublish",
-        "description": "Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete & atomic publish batch).",
+        "description": "Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, accept blocker-free pending offers already attached to approved products, complete & atomic publish batch).",
         "security": [
           {
             "bearer": []

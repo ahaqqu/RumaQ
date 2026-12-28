@@ -31,6 +31,7 @@ export {
   attachProductToOfferVersion,
   updatePendingOfferVersionFields,
   supersedeOfferVersionTx,
+  listPendingAttachedOfferVersionsForRevision,
   listPendingMissingValidityOffersForRevision,
   listActiveOfferIdsForProduct,
   lockNonTerminalOfferVersionsForProduct,

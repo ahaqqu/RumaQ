@@ -972,7 +972,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete revision & atomic publication batch commit). */
+        /** @description Runs optimistic auto-publish on a campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, accept blocker-free pending offers already attached to approved products, complete revision & atomic publication batch commit). */
         post: operations["postApiAdminReviewRevisionsByRevisionIdAutoPublish"];
         delete?: never;
         options?: never;

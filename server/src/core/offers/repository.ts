@@ -503,6 +503,50 @@ export async function supersedeOfferVersionTx(
   return rows.length === 1
 }
 
+export async function listPendingAttachedOfferVersionsForRevision(
+  sql: OffersSqlOrTx,
+  revisionId: string
+): Promise<Array<{ offerVersionId: string; offerId: string; sourceTileId: string }>> {
+  const rows = await sql`
+    select ov.id as offer_version_id, ov.offer_id, o.source_tile_id
+    from app.offer_versions ov
+    join app.offers o on o.id = ov.offer_id
+    join app.products p on p.id = ov.product_id
+    where ov.campaign_revision_id = ${revisionId}::uuid
+      and ov.state = 'pending_review'
+      and ov.product_id is not null
+      and p.approved_at is not null
+      and p.merged_into_product_id is null
+      and ov.valid_during is not null
+      and not isempty(ov.valid_during)
+      and not lower_inf(ov.valid_during)
+      and not upper_inf(ov.valid_during)
+      and exists (
+        select 1 from app.offer_version_prices p2 where p2.offer_version_id = ov.id
+      )
+      and exists (
+        select 1 from app.offer_version_regions r where r.offer_version_id = ov.id
+      )
+      and exists (
+        select 1 from app.offer_version_evidence e where e.offer_version_id = ov.id
+      )
+      and not exists (
+        select 1
+        from app.offer_versions accepted
+        where accepted.offer_id = ov.offer_id
+          and accepted.state = 'accepted'
+      )
+    order by o.source_tile_id asc, o.source_line asc, ov.offer_seq asc, ov.id asc`
+  return rows.map((raw) => {
+    const r = raw as { offer_version_id: string; offer_id: string; source_tile_id: string }
+    return {
+      offerVersionId: r.offer_version_id,
+      offerId: r.offer_id,
+      sourceTileId: r.source_tile_id,
+    }
+  })
+}
+
 export async function listPendingMissingValidityOffersForRevision(
   sql: OffersSqlOrTx,
   revisionId: string
