@@ -16,7 +16,7 @@ description: |
 3. Triage the change set once with `git diff --name-only origin/main...HEAD` plus `git status --porcelain`:
    - **Docs/non-code set** — every changed path is `docs/**` (except generated `docs/API.md`), `.agents/**`, Markdown (`*.md`), `LICENSE` or `.gitignore`. Take the **Docs / non-code fast path** below.
    - **Code set** — anything else; continue with steps 4–6.
-4. Analyze the security implications of the actual changes.
+4. Analyze the security and performance implications of the actual changes.
 5. Read only the docs that describe the changed behaviour (and docs the changed code references); update whichever side is out of sync. Do not sweep every file under `docs/`.
 6. Ensure all acceptance criteria in `docs/TEST_STRATEGY.md` that the change can reach are met and pass.
 7. Run `./scripts/check.sh` before pushing: it regenerates the API docs and the typed client and fails on drift, printing the failing lines only. The commit hook owns formatting, and `./scripts/github/ci.sh` stays on GitHub — never run it by hand. `check.sh` skips in under a second when the change set cannot reach either generated document.
