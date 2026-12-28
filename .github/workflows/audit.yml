@@ -107,7 +107,7 @@ jobs:
           # Within-range updates only: --latest crosses majors, and majors
           # belong in Dependabot PRs where CI and the owner look at them.
           for dir in . server web; do
-            bun update --cwd "$dir" 2>&1 || true
+            (cd "$dir" && bun update) 2>&1 || true
           done
           all_clean=true
           for dir in . server web; do
