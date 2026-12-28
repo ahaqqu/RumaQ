@@ -178,7 +178,12 @@ export async function lockProductForUpdate(tx: ProductsTx, id: string): Promise<
   return mapProductRow(rows[0])
 }
 
-/** Lock multiple product rows in deterministic ascending UUID order to avoid deadlocks. */
+/**
+ * Lock multiple product rows in deterministic ascending UUID order to avoid deadlocks.
+ * Uses `FOR NO KEY UPDATE` (not `FOR UPDATE`) so concurrent FK checks (`FOR KEY SHARE`)
+ * from `addWatchlistItem` / `list_items` / `pantry_items` are not blocked before
+ * `private.repoint_merged_product_personal_state` locks `private.watchlists`.
+ */
 export async function lockProductsForUpdate(tx: ProductsTx, ids: string[]): Promise<Product[]> {
   const sorted = [...new Set(ids)].sort()
   if (sorted.length === 0) return []
@@ -191,7 +196,7 @@ export async function lockProductsForUpdate(tx: ProductsTx, ids: string[]): Prom
     from app.products
     where id = any(${sorted}::uuid[])
     order by id asc
-    for update`
+    for no key update`
   return rows.map((r) => mapProductRow(r)!).filter(Boolean)
 }
 

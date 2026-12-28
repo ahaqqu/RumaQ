@@ -6221,6 +6221,28 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       confidence: 0.65,
     })
 
+    // Seed pending category suggestion + open category task and pending image candidate on dstId
+    // (must be resolved/rejected automatically when srcId backfills dstId's null category & image)
+    await recordCategorySuggestion(db.app, {
+      productId: dstId,
+      suggestedSlug: otherCatSlug,
+      confidence: 0.62,
+    })
+    const dstPendingImgSha = await registerVerifiedAsset(db.app, storage, {
+      bytes: makeSyntheticPng(20, 14),
+      mimeType: 'image/png',
+      kind: 'product_image',
+      visibility: 'public',
+      sourceUrl: 'https://example.test/merge-dst-pending-img',
+      attribution: 'Test',
+    })
+    const dstPendingImgCandId = newId()
+    await db.app`
+      insert into app.product_image_candidates
+        (id, target_type, product_id, sha256, source, source_url, attribution, brand_match_status, image_kind, width, height, status)
+      values
+        (${dstPendingImgCandId}::uuid, 'product', ${dstId}::uuid, ${Buffer.from(dstPendingImgSha.sha256Hex, 'hex')}::bytea, 'open_food_facts', 'https://example.test/merge-dst-pending-img', 'Test', 'matched', 'exact_packshot', 20, 14, 'pending')`
+
     // Seed an active alias on srcId
     const srcAliasTask = await openReviewTask(db.app, {
       queue: 'identity',
@@ -6634,6 +6656,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       targetProductId: string
       sourceVersion: number
       targetVersion: number
+      decisionId: string
       publicationBatchId: string | null
       repointed: {
         liveOffersPublished: number
@@ -6641,6 +6664,8 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
         pendingOfferVersionsRepointed: number
         aliasesMigrated: number
         sourceAliasCreated: boolean
+        imageCandidatesRejected: number
+        openProductTasksClosed: number
         watchlistItemsRepointed: number
         watchlistItemsDeduped: number
         listItemsRepointed: number
@@ -6658,6 +6683,8 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(mergeBody.repointed.pendingOfferVersionsRepointed).toBe(1)
     expect(mergeBody.repointed.aliasesMigrated).toBe(1)
     expect(mergeBody.repointed.sourceAliasCreated).toBe(true)
+    expect(mergeBody.repointed.imageCandidatesRejected).toBe(1) // target pending image candidate rejected on backfill
+    expect(mergeBody.repointed.openProductTasksClosed).toBe(1) // target open category task closed on backfill
     expect(mergeBody.repointed.watchlistItemsRepointed).toBe(1)
     expect(mergeBody.repointed.watchlistItemsDeduped).toBe(1)
     expect(mergeBody.repointed.listItemsRepointed).toBe(2)
@@ -6668,6 +6695,20 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     })
     expect(mergeBody.targetProduct.categorySlug).toBe(catSlug)
     expect(mergeBody.targetProduct.imageSha256Hex).toBe(imgSha.sha256Hex)
+
+    // Verify target's orphaned category task, pending suggestion, and pending image candidate were resolved/rejected on backfill
+    const dstSugRow = (
+      await db.app`select status from app.category_suggestions where product_id = ${dstId}::uuid`
+    )[0] as { status: string }
+    expect(dstSugRow.status).toBe('overridden')
+    const dstOpenCatTasks = await db.app`
+      select id from app.review_tasks
+      where queue = 'category' and subject_type = 'product' and subject_id = ${dstId}::uuid and state = 'open'`
+    expect(dstOpenCatTasks).toHaveLength(0)
+    const dstImgCandRow = (
+      await db.app`select status, decision_id from app.product_image_candidates where id = ${dstPendingImgCandId}::uuid`
+    )[0] as { status: string; decision_id: string | null }
+    expect(dstImgCandRow).toEqual({ status: 'rejected', decision_id: mergeBody.decisionId })
 
     // Verify withdrawn pointer stayed withdrawn!
     const withdrawnAfter = (

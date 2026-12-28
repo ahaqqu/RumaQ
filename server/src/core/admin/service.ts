@@ -5113,11 +5113,18 @@ export async function mergeProductsAdmin(
           }
         }
       }
-      const imageCandidatesRejected = await rejectPendingCandidatesForProductTx(tx2, {
+      let imageCandidatesRejected = await rejectPendingCandidatesForProductTx(tx2, {
         productId: sourceProductId,
         decidedBy: input.actor.userId,
         decisionId: mergeDecisionId,
       })
+      if (backfillImage) {
+        imageCandidatesRejected += await rejectPendingCandidatesForProductTx(tx2, {
+          productId: targetProductId,
+          decidedBy: input.actor.userId,
+          decisionId: mergeDecisionId,
+        })
+      }
 
       const backfillCategory =
         target.categorySlug === null &&
@@ -5130,6 +5137,94 @@ export async function mergeProductsAdmin(
         decidedBy: input.actor.userId,
         decisionId: mergeDecisionId,
       })
+      if (backfillCategory && backfilledCategorySlug !== null) {
+        const targetSuggestion = await findSuggestionByProduct(tx2, {
+          productId: targetProductId,
+          taxonomyVersion: target.taxonomyVersion,
+        })
+        const targetPendingSuggestion =
+          targetSuggestion?.status === 'pending' ? targetSuggestion : null
+        const targetOpenCategoryTask = await findOpenReviewTask(tx2, {
+          queue: 'category',
+          subjectType: 'product',
+          subjectId: targetProductId,
+        })
+        if (targetPendingSuggestion !== null || targetOpenCategoryTask !== null) {
+          const decisionLabel =
+            targetPendingSuggestion &&
+            targetPendingSuggestion.suggestedSlug === backfilledCategorySlug
+              ? 'accept_category'
+              : 'set_category'
+          const targetCategoryDecisionId = newId()
+          if (targetOpenCategoryTask !== null) {
+            const closed = await closeReviewTask(tx2, {
+              taskId: targetOpenCategoryTask.id,
+              expectedVersion: targetOpenCategoryTask.version,
+            })
+            if (!closed) {
+              throw new TaskVersionConflictError(
+                targetOpenCategoryTask.id,
+                targetOpenCategoryTask.version
+              )
+            }
+            await insertReviewDecision(tx2, {
+              id: targetCategoryDecisionId,
+              taskId: targetOpenCategoryTask.id,
+              decision: decisionLabel,
+              actorUserId: input.actor.userId,
+              expectedVersion: targetOpenCategoryTask.version,
+              before: {
+                categorySlug: target.categorySlug,
+                suggestedSlug: targetPendingSuggestion?.suggestedSlug ?? null,
+              },
+              after: {
+                categorySlug: backfilledCategorySlug,
+                backfilledFromProductId: sourceProductId,
+                mergeDecisionId,
+              },
+            })
+            openProductTasksClosed += 1
+          } else {
+            const taskId = newId()
+            await insertReviewTask(tx2, {
+              id: taskId,
+              queue: 'category',
+              subjectType: 'product',
+              subjectId: targetProductId,
+              createdBy: input.actor.userId,
+            })
+            await closeReviewTask(tx2, { taskId, expectedVersion: 1 })
+            await insertReviewDecision(tx2, {
+              id: targetCategoryDecisionId,
+              taskId,
+              decision: decisionLabel,
+              actorUserId: input.actor.userId,
+              expectedVersion: 1,
+              before: {
+                categorySlug: target.categorySlug,
+                suggestedSlug: targetPendingSuggestion?.suggestedSlug ?? null,
+              },
+              after: {
+                categorySlug: backfilledCategorySlug,
+                backfilledFromProductId: sourceProductId,
+                mergeDecisionId,
+              },
+            })
+          }
+          if (targetPendingSuggestion !== null) {
+            const nextStatus =
+              targetPendingSuggestion.suggestedSlug === backfilledCategorySlug
+                ? 'accepted'
+                : 'overridden'
+            await decideSuggestionRow(tx2, {
+              suggestionId: targetPendingSuggestion.id,
+              status: nextStatus,
+              decidedBy: input.actor.userId,
+              decisionId: targetCategoryDecisionId,
+            })
+          }
+        }
+      }
 
       // 10. Single atomic update on target (always bumps version) & soft-retire on source
       const updatedTarget = await backfillMergedTargetProductTx(tx2, {
