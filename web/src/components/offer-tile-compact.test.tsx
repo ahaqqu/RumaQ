@@ -150,7 +150,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(compactTitle).toHaveClass('text-[15.5px]', 'font-extrabold')
   })
 
-  it('orders badge row chips: discount first, then Termurah, member tag and favorite', async () => {
+  it('orders badge row chips: discount first, then Termurah and member tag', async () => {
     const Wrapper = await createWrapper()
     render(
       <Wrapper>
@@ -159,74 +159,19 @@ describe('OfferTile compact card mode (#1105)', () => {
           cardMode="compact"
           enabledPublicStoreCount={2}
           isCheapestAcrossStores
-          watchKeyword="susu uht"
         />
       </Wrapper>
     )
     const discount = screen.getByText(/^-\d+%$/)
     const termurah = screen.getByText('Termurah')
     const member = screen.getByText('Member')
-    const favorite = screen.getByTestId('offer-watch-keyword')
     const row = discount.parentElement as HTMLElement
     expect(termurah.parentElement).toBe(row)
     expect(member.parentElement).toBe(row)
-    expect(favorite.parentElement).toBe(row)
     expect(
       discount.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
     expect(termurah.compareDocumentPosition(member) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(member.compareDocumentPosition(favorite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('renders the keyword watch tag in image and compact variants with i18n copy and truncation', async () => {
-    const Wrapper = await createWrapper()
-    const { container, rerender } = render(
-      <Wrapper>
-        <OfferTile offer={OFFER_SANIA} watchKeyword="minyak goreng" />
-      </Wrapper>
-    )
-    const imageTag = screen.getByTestId('offer-watch-keyword')
-    expect(imageTag).toHaveTextContent('Favorit: minyak goreng')
-    // The watch chip reuses the brochure card's fact chip verbatim (owner
-    // refinement 2026-12-27): no berry — red is reserved for the price.
-    expect(imageTag).toHaveClass(...FACT_CHIP_CLASS.split(' '), 'min-w-0', 'max-w-full')
-    expect(imageTag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
-    expect(imageTag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
-    expect(within(imageTag).getByText('Favorit: minyak goreng')).toHaveClass('min-w-0', 'truncate')
-    assertNoSub12pxText(container)
-
-    rerender(
-      <Wrapper>
-        <OfferTile
-          offer={OFFER_SANIA}
-          cardMode="compact"
-          watchKeyword="minyak goreng kemasan pouch 2 liter"
-        />
-      </Wrapper>
-    )
-    expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
-    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent(
-      'Favorit: minyak goreng kemasan pouch 2 liter'
-    )
-    expect(
-      within(screen.getByTestId('offer-watch-keyword')).getByText(/minyak goreng/)
-    ).toHaveClass('min-w-0', 'truncate')
-    assertNoSub12pxText(container)
-
-    rerender(
-      <Wrapper>
-        <OfferTile offer={OFFER_SANIA} cardMode="compact" />
-      </Wrapper>
-    )
-    expect(screen.queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
-
-    const EnWrapper = await createWrapper('en')
-    rerender(
-      <EnWrapper>
-        <OfferTile offer={OFFER_SANIA} cardMode="compact" watchKeyword="cooking oil" />
-      </EnWrapper>
-    )
-    expect(screen.getByTestId('offer-watch-keyword')).toHaveTextContent('Watch: cooking oil')
   })
 
   it('renders the pressed add pill and keeps multi-buy, member and footer rules in compact mode', async () => {

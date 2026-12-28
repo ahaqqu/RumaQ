@@ -63,7 +63,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const badge = Array.from(document.querySelectorAll('article span')).find(
           (el) => el.textContent?.trim() === '12345 promo'
         )
-        const deleteButton = article?.querySelector('button[aria-label^="Hapus"]')
+        const deleteButton = article?.parentElement?.querySelector('button[aria-label^="Hapus"]')
         if (!article || !badge || !deleteButton) {
           return null
         }
@@ -102,6 +102,107 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           Math.max(geometry.badge.top, geometry.deleteButton.top) >
           0.5
       expect(overlapsDelete, `count badge overlaps delete button at ${width}px`).toBe(false)
+    }
+  })
+
+  test('long supermarket chip and Besok expiry stay on one line at 320', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
+    const longStoreOffer = {
+      ...OFFER_SANIA,
+      offerId: '01930000-0000-7000-8000-000000009001',
+      storeSourceId: '01930000-0000-7000-8000-000000000101',
+      storeName: 'Superindo (Jabodetabek-Palembang)',
+      retailerName: 'Superindo',
+      retailerSlug: 'superindo',
+      prices: [{ basis: 'shelf', amount: '32900' }],
+      referenceAmount: '48900',
+      validUntilInclusive: '2026-12-04',
+    }
+    const secondStoreOffer = {
+      ...OFFER_SANIA,
+      offerId: '01930000-0000-7000-8000-000000009002',
+      storeSourceId: '01930000-0000-7000-8000-000000000102',
+      storeName: 'Indomaret',
+      retailerName: 'Indomaret',
+      retailerSlug: 'indomaret',
+      prices: [{ basis: 'shelf', amount: '33900' }],
+      referenceAmount: '45900',
+      validUntilInclusive: '2026-12-04',
+    }
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [longStoreOffer, secondStoreOffer],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-03',
+            nextTransitionAt: '2026-12-03T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-03T02:15:00.000Z',
+            enabledPublicStoreCount: 2,
+          },
+        }),
+      })
+    })
+    const seededStore = {
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'watch-long-store-line',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          displaySnapshot: {
+            brand: OFFER_SANIA.product.brand,
+            name: OFFER_SANIA.product.name,
+            sizeLabel: OFFER_SANIA.product.sizeLabel,
+          },
+          addedAt: '2026-12-03T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-03T00:00:00.000Z', items: [] },
+    }
+    await page.addInitScript(
+      ({ key, store }) => {
+        window.localStorage.setItem(key, JSON.stringify(store))
+      },
+      { key: GUEST_STORE_KEY, store: seededStore }
+    )
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await gotoWithLocale(page, '/watchlist', 'id')
+      await expect(page.getByText('Superindo…')).toBeVisible()
+      await expect(page.getByTestId('expiry-badge')).toHaveText('Besok')
+      await expect(page.getByText('Termurah dari 2 toko')).toBeVisible()
+
+      const geometry = await page.evaluate(() => {
+        const article = document.querySelector('main#main-content article')
+        const storeLabel = Array.from(article?.querySelectorAll('span.truncate') ?? []).find(
+          (el) => el.textContent?.trim() === 'Superindo…'
+        )
+        const storeChip = storeLabel?.parentElement
+        const expiry = article?.querySelector('[data-testid="expiry-badge"]')
+        if (!article || !storeChip || !expiry) return null
+        const rect = (el: Element) => {
+          const box = el.getBoundingClientRect()
+          return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
+        }
+        return {
+          storeChip: rect(storeChip),
+          expiry: rect(expiry),
+        }
+      })
+      expect(geometry, `missing chip geometry at ${width}px`).not.toBeNull()
+      if (!geometry) continue
+      expect(
+        Math.abs(geometry.storeChip.top - geometry.expiry.top),
+        `store chip and Besok expiry wrapped onto separate lines at ${width}px`
+      ).toBeLessThanOrEqual(0.5)
+      expect(geometry.expiry.left).toBeGreaterThanOrEqual(geometry.storeChip.right)
     }
   })
 
@@ -241,26 +342,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         expect(clearContext.color).toBe('rgb(152, 9, 66)')
       }
       const assertWatchlistStickyBar = async () => {
-        const bar = page.locator('.a1-sticky-bar')
-        await expect(bar).toHaveCount(1)
-        const sticky = await bar.evaluate((el) => {
-          const style = window.getComputedStyle(el)
-          return {
-            position: style.position,
-            borderBottomWidth: style.borderBottomWidth,
-            backgroundColor: style.backgroundColor,
-            boxShadow: style.boxShadow,
-            backdropFilter:
-              style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || '',
-          }
-        })
-        expect(sticky.position).toBe('sticky')
-        // No gold hairline below the Watchlist input bar (owner refinement
-        // 2026-12-27); the opaque dark glass + shadow still cover scrolling content.
-        expect(sticky.borderBottomWidth).toBe('0px')
-        expect(sticky.backgroundColor).toBe('rgba(17, 13, 11, 0.97)')
-        expect(sticky.boxShadow).not.toBe('none')
-        expect(sticky.backdropFilter).toContain('blur(14px)')
+        // List-first Favorit (owner refinement 2026-12-28): the old sticky keyword
+        // input bar is retired; non-empty lists lead straight into the panels.
+        await expect(page.locator('.a1-sticky-bar')).toHaveCount(0)
       }
 
       for (const width of [320, 390] as const) {
@@ -786,16 +870,22 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         locale === 'id'
           ? {
               create: 'Buat daftar baru',
-              rename: 'Ubah nama daftar',
-              remove: 'Hapus daftar',
+              createShort: 'Buat baru',
+              rename: 'Ubah nama',
+              remove: 'Hapus',
               switcher: 'Pilih daftar belanja',
+              toggle: 'Tampilkan semua daftar',
+              defaultTab: /Belanja/,
               weekly: /Mingguan/,
             }
           : {
               create: 'Create new list',
-              rename: 'Rename list',
-              remove: 'Delete list',
+              createShort: 'New list',
+              rename: 'Rename',
+              remove: 'Delete',
               switcher: 'Select shopping list',
+              toggle: 'Show all lists',
+              defaultTab: /Groceries/,
               weekly: /Weekly/,
             }
 
@@ -803,29 +893,64 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await page.setViewportSize({ width, height: 844 })
         await gotoWithLocale(page, '/shopping', locale)
         const createButton = page.getByRole('button', { name: copy.create })
-        await expect(createButton).toBeVisible()
-        await expect(createButton.getByText(copy.create)).toBeVisible()
-        await expect(createButton).toHaveClass(/a1-gold-cta/)
-        await expect(createButton).not.toHaveClass(/a1-secondary-cta/)
+        await expect(createButton).toHaveCount(0)
 
         const switcher = page.getByRole('region', { name: copy.switcher })
         await expect(switcher).toBeVisible()
-        const selector = switcher.locator('button[aria-controls]')
+        const selector = switcher.getByRole('button', { name: copy.toggle })
         await expect(selector).toHaveAttribute('aria-expanded', 'false')
+        await expect(selector).toHaveClass(/min-h-\[44px\].*min-w-\[44px\]/)
+        const defaultTab = switcher.getByRole('tab', { name: copy.defaultTab })
+        const weeklyTab = switcher.getByRole('tab', { name: copy.weekly })
+        await expect(defaultTab).toHaveAttribute('aria-selected', 'true')
+        await expect(weeklyTab).toBeVisible()
+        const collapsedSwitcherBox = await switcher.boundingBox()
+        const collapsedSelectorBox = await selector.boundingBox()
+        const collapsedTabBox = await weeklyTab.boundingBox()
+        expect(collapsedSwitcherBox).not.toBeNull()
+        expect(collapsedSelectorBox).not.toBeNull()
+        expect(collapsedTabBox).not.toBeNull()
+        if (collapsedSwitcherBox && collapsedSelectorBox && collapsedTabBox) {
+          expect(collapsedSelectorBox.width).toBeGreaterThanOrEqual(43.5)
+          expect(collapsedSelectorBox.height).toBeGreaterThanOrEqual(43.5)
+          expect(
+            collapsedSelectorBox.x + collapsedSelectorBox.width,
+            `collapsed toggle clipped right at ${width}px`
+          ).toBeLessThanOrEqual(collapsedSwitcherBox.x + collapsedSwitcherBox.width + 0.5)
+          expect(
+            Math.abs(
+              collapsedTabBox.y +
+                collapsedTabBox.height / 2 -
+                (collapsedSelectorBox.y + collapsedSelectorBox.height / 2)
+            ),
+            `collapsed tabs and toggle should share one row at ${width}px`
+          ).toBeLessThanOrEqual(1.5)
+        }
         await selector.click()
         await expect(selector).toHaveAttribute('aria-expanded', 'true')
-        await switcher.getByRole('tab', { name: copy.weekly }).click()
-        await expect(selector).toHaveAttribute('aria-expanded', 'false')
-        await selector.click()
+        const expandedCreate = switcher.getByRole('button', { name: copy.createShort })
+        await expect(expandedCreate).toBeVisible()
+        await expect(expandedCreate.getByText(copy.createShort)).toBeVisible()
+        await expect(expandedCreate).toHaveClass(/a1-secondary-cta.*w-full/)
+        await expect(expandedCreate).not.toHaveClass(/a1-gold-cta/)
         const renameButton = switcher.getByRole('button', { name: copy.rename })
         const deleteButton = switcher.getByRole('button', { name: copy.remove })
         await expect(renameButton).toBeVisible()
         await expect(deleteButton).toBeVisible()
-        await expect(renameButton).toHaveClass(/a1-secondary-cta/)
-        await expect(renameButton).not.toHaveClass(/a1-gold-cta/)
-        await expect(deleteButton).toHaveClass(/bg-berry-soft/)
+        await expect(switcher.getByRole('group').getByRole('button')).toHaveText([
+          copy.createShort,
+          copy.rename,
+          copy.remove,
+        ])
+        await expect(deleteButton).toBeDisabled()
+        await weeklyTab.click()
+        // Switching lists keeps the disclosure open so its state is preserved.
+        await expect(selector).toHaveAttribute('aria-expanded', 'true')
+        await expect(renameButton).toHaveClass(/text-a1-cream/)
+        await expect(deleteButton).toBeEnabled()
+        await expect(deleteButton).toHaveClass(/bg-berry-soft.*text-berry-deep/)
 
-        const createBox = await createButton.boundingBox()
+        const createBox = await expandedCreate.boundingBox()
         const switcherBox = await switcher.boundingBox()
         const renameBox = await renameButton.boundingBox()
         const deleteBox = await deleteButton.boundingBox()
@@ -865,13 +990,12 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             box.x + box.width,
             `${label} right outside switcher at ${width}px`
           ).toBeLessThanOrEqual(switcherBox.x + switcherBox.width + 0.5)
-          expect(box.y, `${label} top outside switcher at ${width}px`).toBeGreaterThanOrEqual(
+          expect(box.y, `${label} above switcher at ${width}px`).toBeGreaterThanOrEqual(
             switcherBox.y - 0.5
           )
-          expect(
-            box.y + box.height,
-            `${label} bottom outside switcher at ${width}px`
-          ).toBeLessThanOrEqual(switcherBox.y + switcherBox.height + 0.5)
+          expect(box.y + box.height, `${label} clipped bottom at ${width}px`).toBeLessThanOrEqual(
+            844
+          )
         }
       }
     })

@@ -5,7 +5,7 @@ import type { AppLocale } from '../i18n'
 import { ApiError } from '../lib/api-client'
 import { cn } from '../lib/cn'
 import { formatWibDate, formatWibDateTime } from '../lib/truth-formatters'
-import { QilaDecoration } from './QilaDecoration'
+import { QilaMedallion } from './QilaDecoration'
 
 export type RequestStateKind =
   | 'loading'
@@ -104,7 +104,7 @@ export function StatePanel({
           className
         )}
       >
-        <QilaDecoration />
+        <QilaMedallion testId="state-empty-mascot" />
         <h2 className="mt-3 font-display text-xl font-bold text-ink">{t('states.empty.title')}</h2>
         <p className="mt-2 max-w-md text-sm text-ink-2">{t('states.empty.body')}</p>
         {scopeLabel ? <p className="mt-2 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}

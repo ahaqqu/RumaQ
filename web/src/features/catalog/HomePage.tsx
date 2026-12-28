@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OfferTile } from '../../components/OfferTile'
-import { QilaDecoration } from '../../components/QilaDecoration'
+import { QilaMedallion } from '../../components/QilaDecoration'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import { useAppShell } from '../../components/AppShellContext'
 import type { AppLocale } from '../../i18n'
@@ -371,7 +371,6 @@ export function HomePage({ search = {} }: HomePageProps) {
   const enabledStoreCount =
     homeQuery.data?.scope.enabledPublicStoreCount ?? metaQuery.data?.enabledPublicStoreCount ?? 1
   const watchedOffers = watchPreview?.offers ?? []
-  const watchKeywordByOffer = watchPreview?.keywordByOffer ?? new Map<string, string>()
   const watchedComparisonOffers = dedupeOffers([...allHomeOffers, ...watchedOffers])
   const isStaleFixture = activeFixture === 'stale'
 
@@ -407,13 +406,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 always clears the full mascot band. The h1/scope/proof line
                 boxes narrow beside its 88px margin box while they share that
                 band. */}
-            <div
-              data-testid="home-hero-mascot"
-              aria-hidden="true"
-              className="pointer-events-none relative z-[1] float-right ml-2 h-20 w-20 select-none rounded-full shadow-[var(--a1-shadow-medallion)] [--bg:var(--a1-qila-head)] [--surface-2:var(--a1-qila-disc)]"
-            >
-              <QilaDecoration />
-            </div>
+            <QilaMedallion testId="home-hero-mascot" className="float-right ml-2" />
             {/* Lines 1-3 describe a loaded response only (A1): while the home
                 query is pending or failed, the hero claims no count, no scope
                 and no check state — the panel below carries loading or the
@@ -621,7 +614,6 @@ export function HomePage({ search = {} }: HomePageProps) {
                           muted={isStaleFixture}
                           inShopping={personal.isOfferInShopping(offer.offerId)}
                           onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                          watchKeyword={watchKeywordByOffer.get(offer.offerId) ?? null}
                         />
                       ))}
                     </div>

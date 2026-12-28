@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, BookOpen, Calendar, Check, Flag, Heart, Package, Plus } from 'lucide-react'
+import {
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  Check,
+  Flag,
+  Heart,
+  ListChecks,
+  Package,
+  Plus,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
 import { PriceDisplay } from '../../components/PriceDisplay'
+import { ShoppingListPickerModal } from '../../components/ShoppingListPickerModal'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import { StoreBadge } from '../../components/StoreBadge'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
@@ -16,6 +27,7 @@ import { resolveProductHeroImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
 import { useNavBack } from '../../lib/nav-origin'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { showShoppingAssignmentToast } from '../../lib/shopping-toast'
 import {
   publicMetaQueryOptions,
   publicProductQueryOptions,
@@ -68,6 +80,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [failedProofTileUrl, setFailedProofTileUrl] = useState<string | null>(null)
   const navBack = useNavBack()
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
+  const [listPickerOffer, setListPickerOffer] = useState<PublicOfferDto | null>(null)
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
   const [stickyState, setStickyState] = useState<{ key: string; visible: boolean } | null>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -296,6 +309,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const selectedInShopping = selectedOffer
     ? personal.isOfferInShopping(selectedOffer.offerId)
     : false
+  const canChooseShoppingList = personal.isSignedIn && personal.shoppingLists.length > 1
+  const selectedOfferListNames =
+    selectedOffer && canChooseShoppingList
+      ? personal.shoppingLists
+          .filter((list) => list.items.some((item) => item.offerId === selectedOffer.offerId))
+          .map((list) => list.name)
+      : []
   const showCheapestChip =
     selectedOffer !== null &&
     meta.enabledPublicStoreCount >= 2 &&
@@ -599,6 +619,24 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           {isNonCurrent ? (
             <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
+          {canChooseShoppingList && !isNonCurrent ? (
+            <div className="mt-2 space-y-1.5">
+              <button
+                type="button"
+                data-testid={`choose-list-button-${selectedOffer.offerId}`}
+                onClick={() => setListPickerOffer(selectedOffer)}
+                className="a1-secondary-cta inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold"
+              >
+                <ListChecks className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('shopping.chooseList')}</span>
+              </button>
+              {!selectedInShopping && selectedOfferListNames.length > 0 ? (
+                <p className="text-xs font-medium text-a1-muted">
+                  {t('shopping.offerInLists', { lists: selectedOfferListNames.join(', ') })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* The campaign-title link was removed: "Lihat brosur (Halaman n)" in
               the proof panel is the single link into the brochure (owner
@@ -791,6 +829,14 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           )}
         </div>
       </ModalDialog>
+
+      <ShoppingListPickerModal
+        open={listPickerOffer !== null}
+        offer={listPickerOffer}
+        regionId={effectiveRegionId}
+        onClose={() => setListPickerOffer(null)}
+        onCompleted={showShoppingAssignmentToast}
+      />
 
       {stickyVisible && selectedOffer ? (
         <div

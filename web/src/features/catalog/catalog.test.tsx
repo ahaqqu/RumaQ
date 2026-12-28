@@ -21,7 +21,12 @@ import {
 } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../../i18n'
-import { accountMeQueryKey, accountWatchlistsQueryKey } from '../../lib/account-queries'
+import {
+  accountListsQueryKey,
+  accountMeQueryKey,
+  accountWatchlistsQueryKey,
+  type AccountListsDto,
+} from '../../lib/account-queries'
 import { setCardMode } from '../../lib/card-mode'
 import { GUEST_STORE_KEY, writeGuestStoreSafe } from '../../lib/guest-contract'
 import {
@@ -1069,6 +1074,85 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     assertNoSub12pxText(document.querySelector<HTMLElement>('main#main-content'))
   })
 
+  it('adds a secondary Choose list control on Product Detail when the account has multiple lists', async () => {
+    const base = getCatalogFixture('one')
+    const defaultListId = 'pd-list-default'
+    const weeklyListId = 'pd-list-weekly'
+    const lists: AccountListsDto['lists'] = [
+      {
+        id: defaultListId,
+        name: 'Belanja',
+        isDefault: true,
+        source: 'manual',
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            id: 'pd-item-1',
+            listId: defaultListId,
+            kind: 'offer',
+            offerId: OFFER_SANIA.offerId,
+            productId: OFFER_SANIA.product.id,
+            customLabel: null,
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            version: 1,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            offerStatus: 'current',
+            offer: OFFER_SANIA,
+            currentPrices: OFFER_SANIA.prices,
+            productState: null,
+          },
+        ],
+      },
+      {
+        id: weeklyListId,
+        name: 'Mingguan',
+        isDefault: false,
+        source: 'manual',
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [],
+      },
+    ]
+
+    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+      regionId: FIXTURE_REGION_JKT_ID,
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(
+          publicProductQueryKey(OFFER_SANIA.product.id, FIXTURE_REGION_JKT_ID),
+          base.productDetail
+        )
+        qc.setQueryData(accountMeQueryKey, {
+          user_id: '01930000-0000-7000-8000-000000000098',
+          email: 'product-lists@example.com',
+          roles: ['member'],
+        })
+        qc.setQueryData(accountListsQueryKey(FIXTURE_REGION_JKT_ID), { lists })
+      },
+    })
+
+    await screen.findByTestId('product-price-section')
+    expect(screen.getByRole('button', { name: 'Di Belanja' })).toBeInTheDocument()
+    const chooseList = screen.getByRole('button', { name: 'Pilih daftar' })
+    expect(chooseList).toHaveClass('a1-secondary-cta', 'min-h-[44px]')
+
+    fireEvent.click(chooseList)
+    const dialog = await screen.findByRole('dialog', { name: 'Pilih daftar' })
+    expect(within(dialog).getByRole('button', { name: /Belanja/ })).toHaveTextContent('Sekarang')
+    expect(within(dialog).getByRole('button', { name: /Mingguan/ })).toHaveTextContent('0 barang')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
   it('docks the sticky bar only after the price sentinel scrolls out of view', async () => {
     const base = getCatalogFixture('one')
     await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
@@ -1603,11 +1687,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(within(watchSection).getByText('Produk Kata Kunci A')).toBeInTheDocument()
     expect(within(watchSection).getByText('Produk Kata Kunci B')).toBeInTheDocument()
     expect(within(watchSection).queryByText('Produk Kata Kunci C')).not.toBeInTheDocument()
-    const tags = within(watchSection).getAllByTestId('offer-watch-keyword')
-    expect(tags).toHaveLength(3)
-    for (const tag of tags) {
-      expect(tag).toHaveTextContent('Favorit: goreng')
-    }
+    expect(within(watchSection).queryAllByTestId('offer-watch-keyword')).toHaveLength(0)
 
     // No public offers query is issued for signed-in Favorit; the account
     // watchlists request carries the active region and date.
@@ -2106,12 +2186,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(within(watchSection).getAllByTestId('offer-tile')).toHaveLength(1)
     expect(watchSection).not.toHaveTextContent('Belum ada promo cocok untuk favoritmu saat ini.')
 
-    const tag = within(watchSection).getByTestId('offer-watch-keyword')
-    expect(tag).toHaveTextContent('Favorit: goreng')
-    expect(tag).toHaveClass('bg-gold-soft', 'text-gold-ink', 'text-xs', 'min-w-0', 'max-w-full')
-    expect(tag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
-    expect(tag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
-    expect(within(tag).getByText('Favorit: goreng')).toHaveClass('min-w-0', 'truncate')
+    expect(within(watchSection).queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
 
     expect(fetchedOffersUrls).toHaveLength(2)
     const fetchedParams = fetchedOffersUrls.map((url) => new URL(url, 'http://localhost'))

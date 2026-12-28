@@ -235,7 +235,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
 
   for (const width of [320, 390, 1440] as const) {
     for (const locale of ['id', 'en'] as const) {
-      test(`Home Favorit is first, matches a keyword via offers and tags the card at ${width}px (${locale}) (#1161)`, async ({
+      test(`Home Favorit is first and matches a keyword via offers at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 })
@@ -276,11 +276,10 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         await expect(watchHeading).toBeVisible()
         const watchSection = page.locator('section[aria-labelledby="home-watchlist-heading"]')
         await expect(watchSection.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
-        const tag = watchSection.getByTestId('offer-watch-keyword')
-        await expect(tag).toHaveText(
-          locale === 'id' ? 'Favorit: minyak goreng' : 'Watch: minyak goreng'
+        await expect(watchSection.getByTestId('offer-watch-keyword')).toHaveCount(0)
+        await expect(watchSection.locator('[data-testid="offer-tile"] .lucide-heart')).toHaveCount(
+          0
         )
-        await expect(tag.locator('svg')).toHaveClass(/lucide-heart/)
         await expect(
           watchSection.getByText(
             locale === 'id'
@@ -317,8 +316,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           const watchGrid = watch?.querySelector('div.grid')
           const newlyGrid = newly?.querySelector('div.grid')
           const tile = watch?.querySelector('[data-testid="offer-tile"]')
-          const tag = watch?.querySelector('[data-testid="offer-watch-keyword"]')
-          if (!hero || !watch || !discount || !newly || !watchGrid || !newlyGrid || !tile || !tag) {
+          if (!hero || !watch || !discount || !newly || !watchGrid || !newlyGrid || !tile) {
             return null
           }
           return {
@@ -329,8 +327,6 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
             watchGridColumns: window.getComputedStyle(watchGrid).gridTemplateColumns,
             newlyGridColumns: window.getComputedStyle(newlyGrid).gridTemplateColumns,
             tile: toRect(tile.getBoundingClientRect()),
-            tag: toRect(tag.getBoundingClientRect()),
-            tagFontSize: parseFloat(window.getComputedStyle(tag).fontSize),
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           }
@@ -343,9 +339,6 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.discount.top).toBeGreaterThanOrEqual(geometry.watch.bottom)
         expect(geometry.newly.top).toBeGreaterThanOrEqual(geometry.discount.bottom)
         expect(geometry.watchGridColumns).toBe(geometry.newlyGridColumns)
-        expect(geometry.tag.left).toBeGreaterThanOrEqual(geometry.tile.left)
-        expect(geometry.tag.right).toBeLessThanOrEqual(geometry.tile.right + 1)
-        expect(geometry.tagFontSize).toBeGreaterThanOrEqual(12)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

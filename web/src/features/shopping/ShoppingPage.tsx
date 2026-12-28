@@ -7,16 +7,21 @@ import { GuestDeviceLine } from '../../components/GuestDeviceLine'
 import { InputBar } from '../../components/InputBar'
 import { PersonalSegment } from '../../components/PersonalSegment'
 import { PromosCta } from '../../components/PromosCta'
-import { QilaDecoration } from '../../components/QilaDecoration'
+import { QilaMedallion } from '../../components/QilaDecoration'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
-import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
+import { getCatalogFixture, type PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { FixtureKey } from '../../fixtures/types'
 import type { AppLocale } from '../../i18n'
-import { accountListsQueryOptions, accountMeQueryOptions } from '../../lib/account-queries'
+import {
+  accountListsQueryOptions,
+  accountMeQueryOptions,
+  type AddListItemBodyDto,
+} from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
 import {
   addGuestCustomShoppingItem,
+  addGuestOfferShoppingItem,
   clearGuestShoppingList,
   removeGuestShoppingItem,
   updateGuestShoppingItem,
@@ -34,6 +39,7 @@ import {
   groupShoppingItems,
   mapAccountItemToView,
   mapFixtureShoppingItems,
+  shoppingItemViewFromOffer,
   shoppingStoreGroupKey,
   toSummaryInput,
   type AccountList,
@@ -205,6 +211,16 @@ export function ShoppingPage() {
     return guestMappedItems
   }, [activeAccountList?.items, guestMappedItems, isSignedIn, locale])
 
+  const existingOfferIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of viewItems) {
+      if (item.offerId) {
+        ids.add(item.offerId)
+      }
+    }
+    return ids
+  }, [viewItems])
+
   const summary = useMemo(() => computeShoppingSummary(viewItems.map(toSummaryInput)), [viewItems])
   const lineSummaryById = useMemo(
     () => new Map(summary.lines.map((line) => [line.itemId, line])),
@@ -266,13 +282,31 @@ export function ShoppingPage() {
   })
 
   const addAccountItemMutation = useMutation({
-    mutationFn: async (input: { listId: string; customLabel: string; quantity?: number }) =>
-      apiRequest({
+    mutationFn: async (input: {
+      listId: string
+      customLabel?: string
+      offer?: PublicOfferDto
+      quantity?: number
+    }) => {
+      const body: AddListItemBodyDto = input.offer
+        ? {
+            kind: 'offer',
+            offerId: input.offer.offerId,
+            productId: input.offer.product.id,
+            quantity: input.quantity ?? 1,
+          }
+        : {
+            kind: 'custom',
+            customLabel: input.customLabel ?? '',
+            quantity: input.quantity ?? 1,
+          }
+      return apiRequest({
         method: 'post',
         path: '/account/lists/{listId}/items',
         pathParams: { listId: input.listId },
-        body: { kind: 'custom', customLabel: input.customLabel, quantity: input.quantity ?? 1 },
-      }),
+        body,
+      })
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
     },
@@ -403,6 +437,65 @@ export function ShoppingPage() {
           : 'Batas maksimal 200 item belanja sudah tercapai.'
       )
     }
+    return false
+  }
+
+  const addCatalogOffer = async (offer: PublicOfferDto): Promise<boolean> => {
+    setActionError(null)
+    if (isSignedIn && activeAccountList) {
+      if (activeAccountList.items.some((item) => item.offerId === offer.offerId)) {
+        return true
+      }
+      try {
+        await addAccountItemMutation.mutateAsync({
+          listId: activeAccountList.id,
+          offer,
+        })
+        return true
+      } catch (error) {
+        await handleMutationError(error)
+        return false
+      }
+    }
+
+    if (isFixtureMode) {
+      if (existingOfferIds.has(offer.offerId)) {
+        return true
+      }
+      updateFixtureItems((prev) => [
+        shoppingItemViewFromOffer(offer, `fixture-offer-${offer.offerId}-${Date.now()}`),
+        ...prev,
+      ])
+      return true
+    }
+
+    const res = addGuestOfferShoppingItem({
+      offerId: offer.offerId,
+      productId: offer.product.id,
+      displaySnapshot: {
+        brand: offer.product.brand,
+        name: offer.product.name,
+        storeName: offer.storeName,
+        sizeLabel: offer.product.sizeLabel,
+        lastSeenPrice: offer.prices[0]?.amount ?? null,
+      },
+    })
+    if (res.status === 'added' || res.status === 'duplicate') {
+      return true
+    }
+    if (res.status === 'limit') {
+      setActionError(
+        locale === 'en'
+          ? 'Shopping list limit (200 items) reached.'
+          : 'Batas maksimal 200 item belanja sudah tercapai.'
+      )
+      return false
+    }
+    setActionError(
+      locale === 'en'
+        ? 'Could not save changes. Please try again.'
+        : 'Belum dapat menyimpan perubahan. Coba lagi.'
+    )
     return false
   }
 
@@ -703,7 +796,7 @@ export function ShoppingPage() {
         >
           {totalItems === 0 ? (
             <>
-              <QilaDecoration />
+              <QilaMedallion testId="shopping-empty-mascot" />
               <h2 className="mt-3 font-display text-xl font-bold text-ink">
                 {t('shopping.emptyTitle')}
               </h2>
@@ -867,8 +960,8 @@ export function ShoppingPage() {
               setActionError(null)
               setAddItemOpen(true)
             }}
-            aria-label={t('shopping.addCustomItem')}
-            title={t('shopping.addCustomItem')}
+            aria-label={t('shopping.addItem')}
+            title={t('shopping.addItem')}
             className="a1-gold-cta pointer-events-auto inline-flex h-14 w-14 items-center justify-center rounded-full text-a1-espresso shadow-[var(--a1-shadow-hero)]"
           >
             <Plus className="h-6 w-6" aria-hidden="true" />
@@ -899,7 +992,11 @@ export function ShoppingPage() {
             .catch(handleMutationError)
         }}
         addItemOpen={addItemOpen}
+        regionId={regionId}
+        addItemTargetListName={isSignedIn ? (activeAccountList?.name ?? null) : null}
+        existingOfferIds={existingOfferIds}
         onCloseAddItem={() => setAddItemOpen(false)}
+        onAddCatalogOffer={addCatalogOffer}
         onAddCustomItem={addCustomItem}
         addItemError={addItemOpen ? actionError : null}
         renamingList={renamingList}

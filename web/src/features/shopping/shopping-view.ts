@@ -13,6 +13,13 @@ import {
 export type AccountList = AccountListsDto['lists'][number]
 export type AccountListItem = AccountList['items'][number]
 
+/** UI cap for shopping-list names so tabs stay legible (the API allows longer legacy names). */
+export const SHOPPING_LIST_NAME_MAX_LENGTH = 24
+
+export function normalizeShoppingListName(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').slice(0, SHOPPING_LIST_NAME_MAX_LENGTH).trim()
+}
+
 export interface ShoppingItemView {
   id: string
   kind: 'offer' | 'product' | 'custom'
@@ -56,6 +63,33 @@ export function splitPrices(prices: ReadonlyArray<{ basis: 'shelf' | 'member'; a
   return {
     shelfAmount: prices.find((p) => p.basis === 'shelf')?.amount ?? null,
     memberAmount: prices.find((p) => p.basis === 'member')?.amount ?? null,
+  }
+}
+
+/** Builds the list row for a catalog offer added directly from the shopping add-item modal. */
+export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): ShoppingItemView {
+  const { shelfAmount, memberAmount } = splitPrices(offer.prices)
+  return {
+    id,
+    kind: 'offer',
+    offerId: offer.offerId,
+    productId: offer.product.id,
+    name: formatProductTitle(offer.product),
+    brand: offer.product.brand,
+    sizeLabel: formatProductDescriptor(offer.product) || null,
+    storeName: offer.storeName,
+    quantity: 1,
+    unitLabel: null,
+    checked: false,
+    note: null,
+    status: 'current',
+    shelfAmount,
+    memberAmount,
+    memberRequired: offer.memberRequired,
+    multiBuyQuantity: offer.multiBuyQuantity,
+    multiBuyTotal: offer.multiBuyTotal,
+    quantityLimit: offer.quantityLimit,
+    lastSeenPrice: shelfAmount ?? memberAmount ?? null,
   }
 }
 

@@ -97,10 +97,29 @@ export function ShoppingSummaryCard({
           </span>
           <InfoHint
             className="mt-px"
-            detail={t('truth.quantityOverflow', {
-              over: warning.overflowQuantity,
-              unit: warning.unitLabel ?? 'pcs',
-            })}
+            detail={
+              warning.pricedQuantity >= warning.quantityLimit
+                ? t('truth.quantityOverflow', {
+                    quantity: warning.quantity,
+                    limit: warning.quantityLimit,
+                    over: warning.overflowQuantity,
+                    unit: warning.unitLabel ?? 'pcs',
+                  })
+                : warning.pricedQuantity > 0
+                  ? t('truth.quantityOverflowPartial', {
+                      quantity: warning.quantity,
+                      limit: warning.quantityLimit,
+                      pricedQuantity: warning.pricedQuantity,
+                      over: warning.overflowQuantity,
+                      unit: warning.unitLabel ?? 'pcs',
+                    })
+                  : t('truth.quantityOverflowUnpriced', {
+                      quantity: warning.quantity,
+                      limit: warning.quantityLimit,
+                      over: warning.overflowQuantity,
+                      unit: warning.unitLabel ?? 'pcs',
+                    })
+            }
           />
         </p>
       ))}
@@ -118,7 +137,25 @@ export function ShoppingSummaryCard({
               qty: warning.bundleQuantity,
             })}
           </span>
-          <InfoHint className="mt-px" detail={t('truth.multiBuyShortfallDetail')} />
+          <InfoHint
+            className="mt-px"
+            detail={
+              warning.pricedQuantity > 0
+                ? t('truth.multiBuyShortfallDetailPartial', {
+                    quantity: warning.quantity,
+                    qty: warning.bundleQuantity,
+                    pricedQuantity: warning.pricedQuantity,
+                    over: warning.unpricedQuantity,
+                    unit: warning.unitLabel ?? 'pcs',
+                  })
+                : t('truth.multiBuyShortfallDetailNone', {
+                    quantity: warning.quantity,
+                    qty: warning.bundleQuantity,
+                    over: warning.unpricedQuantity,
+                    unit: warning.unitLabel ?? 'pcs',
+                  })
+            }
+          />
         </p>
       ))}
     </div>

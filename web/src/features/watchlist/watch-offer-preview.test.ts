@@ -162,7 +162,7 @@ describe('accountWatchItems', () => {
 })
 
 describe('deriveAccountWatchPreview (#1165 A1)', () => {
-  it('slices product currentOffers to 4 and keyword examples to 3, tagging keyword matches', () => {
+  it('slices product currentOffers to 4 and keyword examples to 3', () => {
     const productOffers = [
       offerFor(1, 'Sania Minyak Goreng Pouch'),
       offerFor(2),
@@ -194,14 +194,10 @@ describe('deriveAccountWatchPreview (#1165 A1)', () => {
     ])
     expect(preview.offers).not.toContainEqual(productOffers[4])
     expect(preview.offers).not.toContainEqual(keywordExamples[3])
-    expect(preview.keywordByOffer.get(productOffers[0].offerId)).toBe('goreng')
-    expect(preview.keywordByOffer.get(keywordExamples[1].offerId)).toBe('goreng')
-    expect(preview.keywordByOffer.get(keywordExamples[2].offerId)).toBe('goreng')
-    expect(preview.keywordByOffer.has(productOffers[1].offerId)).toBe(false)
     expect(preview.skippedCount).toBe(0)
   })
 
-  it('keeps first-occurrence order and upgrades a product entry when a keyword watch also matches', () => {
+  it('keeps first-occurrence order and dedupes an offer matched by both product and keyword watches', () => {
     const shared = offerFor(1, 'Minyak Goreng')
     const productFirst = deriveAccountWatchPreview({
       watchlists: watchlistsOf(
@@ -212,7 +208,6 @@ describe('deriveAccountWatchPreview (#1165 A1)', () => {
       homeOffers: [],
     })
     expect(productFirst.offers.map((offer) => offer.offerId)).toEqual([shared.offerId])
-    expect(productFirst.keywordByOffer.get(shared.offerId)).toBe('goreng')
 
     const keywordFirst = deriveAccountWatchPreview({
       watchlists: watchlistsOf(
@@ -223,7 +218,6 @@ describe('deriveAccountWatchPreview (#1165 A1)', () => {
       homeOffers: [],
     })
     expect(keywordFirst.offers.map((offer) => offer.offerId)).toEqual([shared.offerId])
-    expect(keywordFirst.keywordByOffer.get(shared.offerId)).toBe('goreng')
   })
 
   it('skips watch items without a product id or keyword and still adds local matches', () => {
@@ -240,7 +234,6 @@ describe('deriveAccountWatchPreview (#1165 A1)', () => {
     })
 
     expect(preview.offers.map((offer) => offer.offerId)).toEqual([localOffer.offerId])
-    expect(preview.keywordByOffer.get(localOffer.offerId)).toBe('goreng')
     expect(preview.skippedCount).toBe(0)
   })
 })
@@ -354,12 +347,10 @@ describe('deriveGuestWatchPreview (#1165 A1)', () => {
       productOffer.offerId,
       localOffer.offerId,
     ])
-    expect(preview.keywordByOffer.get(keywordOffer.offerId)).toBe('goreng')
-    expect(preview.keywordByOffer.has(productOffer.offerId)).toBe(false)
     expect(preview.skippedCount).toBe(2)
   })
 
-  it('upgrades a product-first entry with the keyword from a later query', () => {
+  it('dedupes the same offer returned by product and keyword queries', () => {
     const shared = offerFor(1, 'Minyak Goreng')
     const watchItems = [guestProduct('prod-watch', 1), guestKeyword('goreng', 2)]
     const plan = planGuestWatchPreviewQueries({ items: watchItems, offline: false })
@@ -375,7 +366,6 @@ describe('deriveGuestWatchPreview (#1165 A1)', () => {
     })
 
     expect(preview.offers.map((offer) => offer.offerId)).toEqual([shared.offerId])
-    expect(preview.keywordByOffer.get(shared.offerId)).toBe('goreng')
   })
 
   it('ignores missing query results instead of throwing', () => {

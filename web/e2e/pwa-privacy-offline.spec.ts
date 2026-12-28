@@ -249,16 +249,18 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Local watchlist & shopping remain readable and editable offline
     await page.goto('/watchlist', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Minyak Sania')).toBeVisible()
-    await page.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
     await page.getByRole('button', { name: 'Tambah pantauan' }).click()
+    const watchDialog = page.getByRole('dialog')
+    await watchDialog.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
+    await watchDialog.getByRole('button', { name: 'Tambah', exact: true }).click()
     await expect(page.getByText('Gula Pasir')).toBeVisible()
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
-    await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
-    const addDialog = page.getByRole('dialog')
-    await addDialog.getByPlaceholder(/mis\. gula pasir/i).fill('Garam Dapur')
-    await addDialog.getByRole('button', { name: 'Tambah', exact: true }).click()
+    await page.getByRole('button', { name: 'Tambah barang' }).click()
+    const addDialog = page.getByRole('dialog', { name: 'Tambah barang' })
+    await addDialog.getByPlaceholder(/Cari merek, nama produk/i).fill('Garam Dapur')
+    await addDialog.getByRole('button', { name: /sebagai barang sendiri/ }).click()
     await expect(page.getByText('Garam Dapur')).toBeVisible()
 
     // Static prerendered /privacy and /credits load offline via SW

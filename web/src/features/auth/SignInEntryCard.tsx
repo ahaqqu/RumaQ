@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Check, HardDrive, LogIn } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { QilaDecoration } from '../../components/QilaDecoration'
+import { QilaMedallion } from '../../components/QilaDecoration'
 import { cn } from '../../lib/cn'
 import { setSignedInHint } from './guestSnapshotAdapter'
 import { buildAutqSignInUrl } from './returnTo'
@@ -110,7 +110,7 @@ export function SignInEntryCard({
         </div>
 
         <div className="hidden shrink-0 sm:block">
-          <QilaDecoration />
+          <QilaMedallion testId="signin-mascot" />
         </div>
       </div>
 

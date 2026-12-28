@@ -154,12 +154,23 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
       '/watchlist'
     )
 
-    // The sign-in entry card keeps the shared 80px decorative Qila (#1104).
+    // The sign-in entry card keeps the shared 80px decorative Qila (#1104)
+    // inside the Home-hero medallion ring (owner refinement 2026-12-28).
     const qila = screen.getByTestId('qila-decoration')
     expect(qila).toHaveAttribute('width', '80')
     expect(qila).toHaveAttribute('height', '80')
     expect(qila).toHaveAttribute('aria-hidden', 'true')
-    expect(qila.parentElement).toHaveClass('hidden', 'shrink-0', 'sm:block')
+    const medallion = screen.getByTestId('signin-mascot')
+    expect(qila.parentElement).toBe(medallion)
+    expect(medallion).toHaveClass(
+      'h-20',
+      'w-20',
+      'rounded-full',
+      'shadow-[var(--a1-shadow-medallion)]',
+      '[--bg:var(--a1-qila-head)]',
+      '[--surface-2:var(--a1-qila-disc)]'
+    )
+    expect(medallion.parentElement).toHaveClass('hidden', 'shrink-0', 'sm:block')
     const link = screen.getByRole('link', { name: 'Login' })
     expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
     expect(hasSignedInHint()).toBe(false)

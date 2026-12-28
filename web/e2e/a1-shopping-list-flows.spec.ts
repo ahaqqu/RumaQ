@@ -1,0 +1,360 @@
+import { expect, test, type Page } from '@playwright/test'
+import { getCatalogFixture } from '../src/fixtures'
+import { OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
+import { gotoWithLocale, seedSignedInHint } from './helpers'
+
+interface MockAccountItem {
+  id: string
+  listId: string
+  kind: 'offer' | 'product' | 'custom'
+  offerId: string | null
+  productId: string | null
+  customLabel: string | null
+  quantity: number
+  unitLabel: string | null
+  checked: boolean
+  note: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
+  offerStatus?: 'current'
+  offer?: typeof OFFER_SANIA | null
+  currentPrices?: typeof OFFER_SANIA.prices
+  productState?: null
+}
+
+interface MockAccountList {
+  id: string
+  name: string
+  isDefault: boolean
+  source: 'manual'
+  version: number
+  createdAt: string
+  updatedAt: string
+  items: MockAccountItem[]
+}
+
+function makeList(
+  id: string,
+  name: string,
+  isDefault: boolean,
+  items: MockAccountItem[] = []
+): MockAccountList {
+  return {
+    id,
+    name,
+    isDefault,
+    source: 'manual',
+    version: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    items,
+  }
+}
+
+function makeCustomItem(listId: string, id: string, label: string): MockAccountItem {
+  return {
+    id,
+    listId,
+    kind: 'custom',
+    offerId: null,
+    productId: null,
+    customLabel: label,
+    quantity: 1,
+    unitLabel: null,
+    checked: false,
+    note: null,
+    version: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  }
+}
+
+function makeOfferItem(listId: string, id: string): MockAccountItem {
+  return {
+    id,
+    listId,
+    kind: 'offer',
+    offerId: OFFER_SANIA.offerId,
+    productId: OFFER_SANIA.product.id,
+    customLabel: null,
+    quantity: 1,
+    unitLabel: null,
+    checked: false,
+    note: null,
+    version: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    offerStatus: 'current',
+    offer: OFFER_SANIA,
+    currentPrices: OFFER_SANIA.prices,
+    productState: null,
+  }
+}
+
+async function mockAccount(
+  page: Page,
+  lists: MockAccountList[]
+): Promise<{
+  posted: Array<{ listId: string; body: Record<string, unknown> }>
+  deleted: string[]
+}> {
+  const posted: Array<{ listId: string; body: Record<string, unknown> }> = []
+  const deleted: string[] = []
+  let itemCounter = 0
+
+  await page.route('**/account/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        user_id: '01930000-0000-7000-8000-000000009991',
+        email: 'flow@rumaq.test',
+        roles: ['user'],
+      }),
+    })
+  })
+  await page.route('**/account/settings', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        locale: 'id',
+        retailerRegionId: null,
+        version: 1,
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      }),
+    })
+  })
+  await page.route('**/account/lists**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const method = request.method()
+    const itemMatch = /^\/account\/lists\/([^/]+)\/items(?:\/([^/]+))?$/.exec(url.pathname)
+    if (!itemMatch) {
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ lists }),
+        })
+        return
+      }
+      throw new Error(`Unexpected account list request: ${method} ${url.pathname}`)
+    }
+    const listId = itemMatch[1]
+    const itemId = itemMatch[2]
+    if (method === 'POST' && !itemId) {
+      const body = request.postDataJSON() as Record<string, unknown>
+      posted.push({ listId, body })
+      itemCounter += 1
+      const created: MockAccountItem =
+        body.kind === 'offer'
+          ? makeOfferItem(listId, `created-offer-${itemCounter}`)
+          : {
+              ...makeCustomItem(listId, `created-custom-${itemCounter}`, String(body.customLabel)),
+              quantity: Number(body.quantity ?? 1),
+            }
+      const target = lists.find((list) => list.id === listId)
+      target?.items.push(created)
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ item: created }),
+      })
+      return
+    }
+    if (method === 'DELETE' && itemId) {
+      deleted.push(`${listId}/${itemId}`)
+      const target = lists.find((list) => list.id === listId)
+      if (target) {
+        target.items = target.items.filter((item) => item.id !== itemId)
+      }
+      await route.fulfill({ status: 204 })
+      return
+    }
+    throw new Error(`Unexpected account list item request: ${method} ${url.pathname}`)
+  })
+
+  return { posted, deleted }
+}
+
+test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
+  test('signed-in add modal searches the catalog for the active list and marks duplicates', async ({
+    page,
+  }) => {
+    const defaultId = 'list-default-flows'
+    const weeklyId = 'list-weekly-flows'
+    const lists = [
+      makeList(defaultId, 'Belanja', true, [
+        makeCustomItem(defaultId, 'item-default-custom', 'Gula Pasir'),
+      ]),
+      makeList(weeklyId, 'Mingguan', false, [
+        makeCustomItem(weeklyId, 'item-weekly-custom', 'Kopi Bubuk'),
+      ]),
+    ]
+    const { posted } = await mockAccount(page, lists)
+    await page.route('**/api/v1/offers*', async (route) => {
+      const url = new URL(route.request().url())
+      const query = (url.searchParams.get('q') ?? '').toLowerCase()
+      const items = query.includes('sania') ? [OFFER_SANIA] : []
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items,
+          pageInfo: { hasMore: false, nextCursor: null, limit: 10 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: items.length,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await seedSignedInHint(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, '/shopping', 'id')
+
+    const switcher = page.getByRole('region', { name: 'Pilih daftar belanja' })
+    const toggle = switcher.locator('button[aria-controls]')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await switcher.getByRole('tab', { name: /Mingguan/ }).click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByText('Kopi Bubuk')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Tambah barang' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Tambah barang' })
+    await expect(dialog).toContainText('untuk Mingguan')
+    const search = dialog.getByRole('combobox', { name: 'Cari produk promo' })
+    await search.fill('Sania')
+    const option = dialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
+    await expect(option).toBeVisible()
+    await option.click()
+
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(() => posted.length).toBe(1)
+    expect(posted[0]).toEqual({
+      listId: weeklyId,
+      body: {
+        kind: 'offer',
+        offerId: OFFER_SANIA.offerId,
+        productId: OFFER_SANIA.product.id,
+        quantity: 1,
+      },
+    })
+    await expect(page.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
+
+    // Reopening marks the already-added offer as disabled.
+    await page.getByRole('button', { name: 'Tambah barang' }).click()
+    const reopenDialog = page.getByRole('dialog', { name: 'Tambah barang' })
+    const reopenSearch = reopenDialog.getByRole('combobox', { name: 'Cari produk promo' })
+    await reopenSearch.fill('Sania')
+    const duplicateOption = reopenDialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
+    await expect(duplicateOption).toHaveAttribute('aria-disabled', 'true')
+    await expect(duplicateOption).toContainText('Sudah ada')
+    await duplicateOption.click({ force: true })
+    await page.waitForTimeout(300)
+    expect(posted.length).toBe(1)
+
+    // The free-text fallback still adds an own item to the active list.
+    await reopenSearch.fill('Garam Dapur')
+    const customFallback = reopenDialog.getByRole('button', {
+      name: 'Tambah "Garam Dapur" sebagai barang sendiri',
+    })
+    await expect(customFallback).toBeVisible()
+    await customFallback.click()
+    await expect(reopenDialog).toHaveCount(0)
+    await expect.poll(() => posted.length).toBe(2)
+    expect(posted[1]).toEqual({
+      listId: weeklyId,
+      body: { kind: 'custom', customLabel: 'Garam Dapur', quantity: 1 },
+    })
+    await expect(page.getByText('Garam Dapur').first()).toBeVisible()
+  })
+
+  test('signed-in offer toast moves the offer to another list and Product Detail offers the same picker', async ({
+    page,
+  }) => {
+    const fixture = getCatalogFixture('partial-total')
+    const productId = fixture.productDetail.product.id
+    const defaultId = 'list-default-move'
+    const weeklyId = 'list-weekly-move'
+    const lists = [makeList(defaultId, 'Belanja', true), makeList(weeklyId, 'Mingguan', false)]
+    const { posted, deleted } = await mockAccount(page, lists)
+    await page.route('**/api/v1/meta*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fixture.meta),
+      })
+    })
+    await page.route('**/api/v1/products/*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fixture.productDetail),
+      })
+    })
+    await seedSignedInHint(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, `/products/${productId}`, 'id')
+
+    const chooseListButton = page.getByRole('button', { name: 'Pilih daftar' })
+    await expect(chooseListButton).toBeVisible()
+    await expect(chooseListButton).toHaveClass(/a1-secondary-cta/)
+
+    await page.getByRole('button', { name: 'Tambah ke Belanja' }).first().click()
+    const toast = page.getByTestId('shopping-added-toast')
+    await expect(toast).toContainText('Ditambahkan ke Belanja')
+    const moveAction = toast.getByRole('button', { name: 'Pindah ke daftar lain' })
+    await expect(moveAction).toBeVisible()
+    await expect(moveAction).toHaveText('Pindah daftar')
+    await moveAction.click()
+
+    const picker = page.getByRole('dialog', { name: 'Pilih daftar' })
+    await expect(picker).toBeVisible()
+    const defaultRow = picker.getByRole('button', { name: /Belanja/ })
+    await expect(defaultRow).toContainText('Sekarang')
+    const weeklyRow = picker.getByRole('button', { name: /Mingguan/ })
+    await expect(weeklyRow).toContainText('0 barang')
+    await weeklyRow.click()
+
+    await expect(picker).toHaveCount(0)
+    await expect.poll(() => posted.length).toBe(2)
+    expect(posted[0]).toEqual({
+      listId: defaultId,
+      body: {
+        kind: 'offer',
+        offerId: fixture.productDetail.currentOffers[0]?.offerId,
+        productId: fixture.productDetail.product.id,
+        quantity: 1,
+      },
+    })
+    expect(posted[1]?.listId).toBe(weeklyId)
+    expect(posted[1]?.body).toMatchObject({
+      kind: 'offer',
+      offerId: fixture.productDetail.currentOffers[0]?.offerId,
+    })
+    await expect.poll(() => deleted.length).toBe(1)
+    expect(deleted[0]).toMatch(/^list-default-move\//)
+    expect(lists.find((list) => list.id === weeklyId)?.items).toHaveLength(1)
+    expect(lists.find((list) => list.id === defaultId)?.items).toHaveLength(0)
+
+    const movedToast = page.getByTestId('shopping-added-toast')
+    await expect(movedToast).toContainText('Dipindahkan ke Mingguan')
+    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' }).first()).toBeVisible()
+    await expect(page.getByText('Ada di daftar: Mingguan')).toBeVisible()
+
+    // Product Detail's secondary control opens the same picker with the new state.
+    await chooseListButton.click()
+    const secondPicker = page.getByRole('dialog', { name: 'Pilih daftar' })
+    await expect(secondPicker).toBeVisible()
+    await expect(secondPicker.getByRole('button', { name: /Mingguan/ })).toContainText('Sekarang')
+    await expect(secondPicker.getByRole('button', { name: /Belanja/ })).toContainText('0 barang')
+    await secondPicker.getByRole('button', { name: 'Batal' }).click()
+    await expect(secondPicker).toHaveCount(0)
+  })
+})

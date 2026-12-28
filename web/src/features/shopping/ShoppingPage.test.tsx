@@ -60,6 +60,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     ).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Buat daftar baru' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Buat baru' })).not.toBeInTheDocument()
     cleanup()
     window.localStorage.clear()
 
@@ -116,32 +117,36 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
 
     await renderShopping('/shopping')
-    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    const defaultTab = await screen.findByRole('tab', { name: /Belanja/ })
+    expect(defaultTab).toHaveAttribute('aria-selected', 'true')
+    expect(defaultTab).toHaveClass('min-h-[44px]')
+    expect(defaultTab.querySelector('span')).toHaveClass('truncate')
+    expect(screen.queryByRole('button', { name: 'Buat daftar baru' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Buat baru' })).not.toBeInTheDocument()
     const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
     const signedHeader = signedHeading.closest('header')
     expect(signedHeader).not.toBeNull()
     expect(signedHeader).toHaveClass('sr-only', 'sm:not-sr-only')
     expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    const toggle = screen.getByRole('button', { name: 'Tampilkan semua daftar' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
     const switcher = screen.getByRole('region', { name: 'Pilih daftar belanja' })
-    expect(within(switcher).getByRole('button', { name: 'Buat daftar baru' })).toBe(createButton)
+    const createButton = within(switcher).getByRole('button', { name: 'Buat baru' })
     expect(createButton).toBeVisible()
     expect(createButton).toHaveClass(
-      'a1-gold-cta',
+      'a1-secondary-cta',
       'min-h-[44px]',
-      'min-w-[44px]',
+      'w-full',
       'rounded-xl',
-      'px-2.5',
+      'px-2',
       'text-xs',
       'font-bold',
-      'text-a1-espresso'
+      'text-a1-cream'
     )
-    expect(createButton).not.toHaveClass('a1-secondary-cta')
+    expect(createButton).not.toHaveClass('a1-gold-cta')
     expect(createButton.querySelector('svg')).toBeInTheDocument()
-    expect(createButton).toHaveTextContent('Buat daftar baru')
-    expect(within(createButton).getByText('Buat daftar baru')).not.toHaveClass(
-      'hidden',
-      'sm:inline'
-    )
+    expect(createButton).toHaveTextContent('Buat baru')
     expect(createButton).not.toHaveClass('sr-only')
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -158,7 +163,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Harga terakhir ditampilkan. Cek ulang harga di toko sebelum membeli.',
+        name: 'Harga yang ditampilkan adalah harga terakhir sebelum promo berakhir (jika tersedia). Harga ini tidak termasuk dalam perkiraan total karena harga terkini di toko tidak diketahui.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
@@ -188,7 +193,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getAllByText('Promo maksimal 2 pcs').length).toBeGreaterThanOrEqual(1)
     expect(
       screen.getAllByRole('button', {
-        name: 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.',
+        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
       }).length
     ).toBeGreaterThanOrEqual(1)
     unmount()
@@ -248,6 +253,9 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('supports adding & editing custom items, moving checked items to Done, and WhatsApp export', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse(buildOffersDto([]))
+      }
       throw new Error(`Unexpected fetch: ${url}`)
     })
     const writeText = vi.fn().mockResolvedValue(undefined)
@@ -268,13 +276,17 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
 
-    // Non-empty lists add more own items through the FAB modal (owner
-    // refinement 2026-12-28): the inline composer stays on the empty state.
-    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
-    const addDialog = await screen.findByRole('dialog')
-    const gulaInput = within(addDialog).getByPlaceholderText('mis. gula pasir')
+    // Non-empty lists add through the FAB add-item modal (owner refinement
+    // 2026-12-28): catalog search first, with own-item free text as fallback.
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const addDialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    const gulaInput = within(addDialog).getByPlaceholderText(
+      'Cari merek, nama produk, atau ketik barang sendiri…'
+    )
     fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
-    fireEvent.click(within(addDialog).getByRole('button', { name: 'Tambah' }))
+    fireEvent.click(
+      within(addDialog).getByRole('button', { name: 'Tambah "Gula Pasir" sebagai barang sendiri' })
+    )
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
@@ -433,7 +445,9 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
 
     await renderShopping('/shopping')
-    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    await screen.findByRole('tab', { name: /Belanja/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Tampilkan semua daftar' }))
+    const createButton = screen.getByRole('button', { name: 'Buat baru' })
     expect(createButton).toBeVisible()
     expect(screen.queryByRole('link', { name: /Stok Dapur|Pantry/i })).not.toBeInTheDocument()
     expect(requested.some((url) => url.includes('/account/household'))).toBe(false)
@@ -475,13 +489,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText('Daftar belanjamu masih kosong')).not.toBeInTheDocument()
   })
 
-  it('leads with store items, keeps the summary collapsed, and opens the own-item composer from the FAB', async () => {
+  it('leads with store items, keeps the summary collapsed, and opens the catalog add composer from the FAB', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 
     const firstList = screen.getAllByRole('list')[0]
     const summary = screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
     const summaryToggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
-    const addFab = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+    const addFab = screen.getByRole('button', { name: 'Tambah barang' })
 
     expect(
       firstList.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -497,10 +511,209 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
 
     fireEvent.click(addFab)
-    expect(await screen.findByPlaceholderText('mis. gula pasir')).toHaveAttribute(
-      'id',
-      'add-custom-item'
+    const searchInput = await screen.findByRole('combobox', { name: 'Cari produk promo' })
+    expect(searchInput).toHaveAttribute('id', 'shopping-add-item-search')
+    expect(searchInput).toHaveAttribute(
+      'placeholder',
+      'Cari merek, nama produk, atau ketik barang sendiri…'
     )
+  })
+
+  it('searches the promo catalog in the add modal and adds the offer to the guest shopping list', async () => {
+    writeGuestStore({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [],
+      shoppingList: {
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [
+          {
+            localId: 'guest-existing-custom',
+            kind: 'custom',
+            customLabel: 'Garam Lokal',
+            quantity: 1,
+            unitLabel: null,
+            checked: false,
+            note: null,
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      },
+    })
+
+    await renderShopping('/shopping?fixture=one')
+    expect(screen.getByText('Garam Lokal')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    const search = within(dialog).getByRole('combobox', { name: 'Cari produk promo' })
+    fireEvent.change(search, { target: { value: 'Sania' } })
+
+    const option = await within(dialog).findByRole('option', {
+      name: /Sania Minyak Goreng Pouch/,
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+    ).toBeInTheDocument()
+    fireEvent.mouseDown(option)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
+      expect(
+        parsed.shoppingList.items.some(
+          (item: { offerId?: string }) => item.offerId === OFFER_SANIA.offerId
+        )
+      ).toBe(true)
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
+    })
+
+    // Reopening marks the catalog offer that is already on this list.
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const reopened = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    fireEvent.change(within(reopened).getByRole('combobox', { name: 'Cari produk promo' }), {
+      target: { value: 'Sania' },
+    })
+    const existingOption = await within(reopened).findByRole('option', {
+      name: /Sania Minyak Goreng Pouch/,
+    })
+    expect(existingOption).toHaveAttribute('aria-disabled', 'true')
+    expect(within(existingOption).getByText('Sudah ada')).toBeInTheDocument()
+  })
+
+  it('adds a catalog offer to the currently selected account list for signed-in shoppers', async () => {
+    setSignedInHint()
+    const defaultId = 'list-default-catalog'
+    const weeklyId = 'list-weekly-catalog'
+    const posted: Array<{ url: string; body: unknown }> = []
+    const customItem = (listId: string) => ({
+      id: `custom-${listId}`,
+      listId,
+      kind: 'custom',
+      offerId: null,
+      productId: null,
+      customLabel: 'Garam',
+      quantity: 1,
+      unitLabel: null,
+      checked: false,
+      note: null,
+      version: 1,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    })
+    let lists: Array<{
+      id: string
+      name: string
+      isDefault: boolean
+      source: string
+      version: number
+      createdAt: string
+      updatedAt: string
+      items: Array<Record<string, unknown>>
+    }> = [
+      {
+        id: defaultId,
+        name: 'Belanja',
+        isDefault: true,
+        source: 'manual',
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [customItem(defaultId)],
+      },
+      {
+        id: weeklyId,
+        name: 'Mingguan',
+        isDefault: false,
+        source: 'manual',
+        version: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        items: [customItem(weeklyId)],
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/account/me') {
+        return jsonResponse({ user_id: 'u-catalog-list', email: 'u@example.com', roles: [] })
+      }
+      if (url.startsWith('/account/lists') && method === 'GET') {
+        return jsonResponse({ lists })
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse(buildOffersDto([OFFER_SANIA]))
+      }
+      if (url === `/account/lists/${weeklyId}/items` && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        posted.push({ url, body })
+        const added = {
+          id: 'item-weekly-sania',
+          listId: weeklyId,
+          kind: 'offer',
+          offerId: OFFER_SANIA.offerId,
+          productId: OFFER_SANIA.product.id,
+          customLabel: null,
+          quantity: 1,
+          unitLabel: null,
+          checked: false,
+          note: null,
+          version: 1,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          offerStatus: 'current',
+          offer: OFFER_SANIA,
+          currentPrices: OFFER_SANIA.prices,
+          productState: null,
+        }
+        lists = lists.map((list) =>
+          list.id === weeklyId ? { ...list, items: [added, ...list.items] } : list
+        )
+        return jsonResponse({ item: added }, 201)
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    await renderShopping('/shopping')
+
+    const switcher = await screen.findByRole('region', { name: 'Pilih daftar belanja' })
+    fireEvent.click(within(switcher).getByRole('tab', { name: /Mingguan/ }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    expect(
+      within(dialog).getByText('Cari produk promo untuk Mingguan atau tambahkan barang sendiri.')
+    ).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Cari produk promo' }), {
+      target: { value: 'Sania' },
+    })
+    const option = await within(dialog).findByRole('option', {
+      name: /Sania Minyak Goreng Pouch/,
+    })
+    fireEvent.mouseDown(option)
+
+    await waitFor(() => {
+      expect(posted).toHaveLength(1)
+    })
+    expect(posted[0]?.url).toBe(`/account/lists/${weeklyId}/items`)
+    expect(posted[0]?.body).toEqual({
+      kind: 'offer',
+      offerId: OFFER_SANIA.offerId,
+      productId: OFFER_SANIA.product.id,
+      quantity: 1,
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/Sania Minyak Goreng Pouch/)).toBeInTheDocument()
+    })
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {

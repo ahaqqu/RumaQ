@@ -9,7 +9,6 @@ import {
   OFFER_MULTI_BUY,
   OFFER_SANIA,
   OFFER_TILE_ONLY,
-  OFFER_TILE_WITH_ILLUSTRATIVE,
 } from '../../fixtures/catalog-fixtures'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
@@ -247,18 +246,29 @@ describe('WatchlistPage', () => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })
 
-    // Watchlist controls keep 44x44 hit areas (#1038): the keyword delete
-    // button and the "Lihat semua promo" link under a matched keyword card.
-    expect(screen.getByRole('button', { name: 'Hapus Sania' })).toHaveClass('h-11', 'w-11')
-    const keywordCta = screen.getByRole('link', { name: 'Lihat semua promo' })
-    expect(keywordCta).toHaveClass('min-h-[44px]', 'min-w-[44px]')
-    // The keyword card keeps the inline variant: same Search icon, not a
-    // filled berry/gold button, still forwarding the watched term (#1049).
-    expect(keywordCta.querySelector('svg')).toBeInTheDocument()
+    // Watchlist controls keep 44x44 hit areas (#1038): the swipe-revealed
+    // delete action and the clickable match-count pill for a matched keyword.
+    const deleteButton = screen.getByRole('button', { name: 'Hapus Sania' })
+    expect(deleteButton).toHaveClass('min-h-[44px]')
+    expect(deleteButton.parentElement).toHaveAttribute('data-swipe-actions')
+    expect(deleteButton.parentElement).toHaveStyle({ width: '90px' })
+    const keywordCta = screen.getByRole('link', { name: '1 promo' })
+    expect(keywordCta).toHaveClass(
+      'relative',
+      'after:absolute',
+      'after:inset-x-0',
+      'after:-inset-y-3',
+      'bg-emerald-soft',
+      'text-emerald-ink'
+    )
+    expect(keywordCta.querySelector('svg.lucide-chevron-right')).not.toBeNull()
     expect(keywordCta).not.toHaveClass('bg-berry')
     expect(keywordCta).not.toHaveClass('a1-berry-cta')
     expect(keywordCta).not.toHaveClass('a1-gold-cta')
     expect(keywordCta).toHaveAttribute('href', '/promos?q=Sania')
+    // The inline "Lihat semua promo" CTA was removed from keyword rows; the
+    // match-count pill itself is the promo link (owner refinement 2026-12-28).
+    expect(screen.queryByText('Lihat semua promo')).not.toBeInTheDocument()
 
     // Once something is saved, the static device line replaces the old popover
     // and sits below the watch sections and their CTA (#1161).
@@ -279,12 +289,20 @@ describe('WatchlistPage', () => {
       keywordCta.compareDocumentPosition(deviceLine) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
 
-    // Duplicate keyword does not add a second item
-    fireEvent.change(input, { target: { value: 'sania' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah pantauan/i }))
-    await waitFor(() => {
-      expect(screen.getByText(/sudah ada di daftar pantauanmu/i)).toBeInTheDocument()
+    // Duplicate keyword does not add a second item. Once the list is
+    // non-empty, adding happens through the floating button's modal.
+    expect(screen.queryByPlaceholderText('mis. minyak')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('Tambah pantauan'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByPlaceholderText('mis. minyak'), {
+      target: { value: 'sania' },
     })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tambah' }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(/sudah ada di daftar pantauanmu/i)).toBeInTheDocument()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     // Delete shows undo toast and Undo restores the keyword
     fireEvent.click(screen.getByRole('button', { name: /Hapus Sania/i }))
@@ -374,8 +392,19 @@ describe('WatchlistPage', () => {
     await renderWatchlist()
 
     expect(screen.getByText('Belum ada pantauan')).toBeInTheDocument()
-    // The empty state uses the shared 80px decorative Qila size (#1104).
-    const emptyQila = screen.getByTestId('qila-decoration')
+    // The empty state uses the shared 80px decorative Qila size (#1104) inside
+    // the Home-hero medallion ring (owner refinement 2026-12-28).
+    const emptyMascot = screen.getByTestId('watchlist-empty-mascot')
+    expect(emptyMascot).toHaveClass(
+      'h-20',
+      'w-20',
+      'rounded-full',
+      'shadow-[var(--a1-shadow-medallion)]',
+      '[--bg:var(--a1-qila-head)]',
+      '[--surface-2:var(--a1-qila-disc)]'
+    )
+    expect(emptyMascot).toHaveAttribute('aria-hidden', 'true')
+    const emptyQila = within(emptyMascot).getByTestId('qila-decoration')
     expect(emptyQila).toHaveAttribute('width', '80')
     expect(emptyQila).toHaveAttribute('height', '80')
     expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
@@ -576,12 +605,12 @@ describe('WatchlistPage', () => {
     expect(screen.getByText('2 L')).toBeInTheDocument()
     expect(screen.queryByText(/Minyak Goreng Pouch\s*·/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Sania Minyak Goreng Pouch/ })).toHaveClass(
-      'min-h-[44px]'
+      'after:-inset-y-[13px]'
     )
     expect(
       screen.getAllByText('Sedang offline — kecocokan promo terbaru belum dapat diperiksa.').length
     ).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo')).not.toBeInTheDocument()
   })
 
   it('renders WIB expiry copy for the final day and the day before', async () => {
@@ -628,7 +657,180 @@ describe('WatchlistPage', () => {
     })
   })
 
-  it('renders English singular counts and one-store availability (#1128)', async () => {
+  it('styles product and keyword watch rows like Home/Belanja cards with gold discount, clock expiry and struck reference price', async () => {
+    const halfPrice = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001111',
+      productId: OFFER_SANIA.product.id,
+      product: OFFER_SANIA.product,
+      prices: [{ basis: 'shelf', amount: '25000' }],
+      referenceAmount: '50000',
+      validUntilInclusive: '2026-12-04',
+    })
+    addGuestProductWatch({
+      productId: halfPrice.product.id,
+      displaySnapshot: {
+        brand: halfPrice.product.brand,
+        name: halfPrice.product.name,
+        sizeLabel: halfPrice.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('minyak goreng')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [halfPrice],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    vi.setSystemTime(new Date('2026-12-03T03:00:00Z'))
+    await renderWatchlist()
+
+    const productHeading = await screen.findByRole('heading', { name: 'Produk dipantau' })
+    const productSection = productHeading.closest('section') as HTMLElement
+    await waitFor(() => {
+      expect(within(productSection).getByText('Besok')).toBeInTheDocument()
+    })
+
+    const productDiscount = within(productSection).getByText('-50%')
+    expect(productDiscount).toHaveClass('a1-gold-pill', 'bg-gold-soft', 'text-xs', 'font-extrabold')
+    const productExpiry = within(productSection).getByTestId('expiry-badge')
+    expect(productExpiry).toHaveTextContent('Besok')
+    expect(productExpiry).toHaveClass(
+      'border-a1-gold-line-mid',
+      'bg-a1-gold-wash-13',
+      'text-gold-ink',
+      'shadow-[var(--a1-shadow-gold-pill)]'
+    )
+    expect(productExpiry.querySelector('.lucide-clock')).not.toBeNull()
+    const productPrice = within(productSection).getByText('25.000')
+    expect(productPrice.parentElement).toHaveClass(
+      'text-lg',
+      'font-extrabold',
+      'leading-none',
+      'text-berry-deep'
+    )
+    const productStruck = productSection.querySelector('s')
+    expect(productStruck).not.toBeNull()
+    expect(productStruck).toHaveTextContent('Rp 50.000')
+    // Gold discount pill sits directly under the price in the fixed-width right
+    // aside rather than floating to the bottom (owner refinement 2026-12-29).
+    expect(productDiscount).not.toHaveClass('mt-auto')
+    expect(productDiscount.parentElement).toHaveClass(
+      'w-[88px]',
+      'shrink-0',
+      'flex-col',
+      'items-end',
+      'self-stretch'
+    )
+    const productStoreChip = within(productSection).getByText('Superindo').parentElement
+    expect(productStoreChip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
+    expect(productStoreChip?.parentElement).toHaveClass('flex', 'flex-wrap')
+    // Left meta chips still float to the bottom border of the row.
+    expect(productStoreChip?.parentElement?.parentElement).toHaveClass('mt-auto')
+
+    const keywordHeading = screen.getByRole('heading', { name: 'Kata kunci dipantau' })
+    const keywordSection = keywordHeading.closest('section') as HTMLElement
+    expect(within(keywordSection).getByText('-50%')).toHaveClass('a1-gold-pill', 'bg-gold-soft')
+    const keywordExpiry = within(keywordSection).getByTestId('expiry-badge')
+    expect(keywordExpiry).toHaveTextContent('Besok')
+    expect(keywordExpiry.querySelector('.lucide-clock')).not.toBeNull()
+    const keywordStruck = keywordSection.querySelector('s')
+    expect(keywordStruck).not.toBeNull()
+    expect(keywordStruck).toHaveTextContent('Rp 50.000')
+    const keywordDiscount = within(keywordSection).getByText('-50%')
+    expect(keywordDiscount).not.toHaveClass('mt-auto')
+    expect(keywordDiscount.parentElement).toHaveClass(
+      'w-[88px]',
+      'shrink-0',
+      'flex-col',
+      'items-end',
+      'self-stretch'
+    )
+    const keywordStoreChip = within(keywordSection).getByText('Superindo').parentElement
+    expect(keywordStoreChip?.parentElement).toHaveClass('flex', 'flex-wrap')
+    expect(keywordStoreChip?.parentElement?.parentElement).toHaveClass('mt-auto')
+    // Keyword titles use the same berry color as the "Kata kunci dipantau" heading,
+    // and the match count is a clickable link with the promos search query.
+    const keywordTitle = within(keywordSection).getByRole('heading', { name: 'minyak goreng' })
+    expect(keywordTitle).toHaveClass('text-berry-deep')
+    const keywordMatchLink = within(keywordSection).getByRole('link', { name: '1 promo' })
+    expect(keywordMatchLink).toHaveClass(
+      'relative',
+      'after:absolute',
+      'after:-inset-y-3',
+      'bg-emerald-soft',
+      'text-emerald-ink'
+    )
+    expect(keywordMatchLink.querySelector('svg.lucide-chevron-right')).not.toBeNull()
+    expect(keywordMatchLink.getAttribute('href')).toContain('q=minyak')
+  })
+
+  it('truncates long supermarket chips to 10 characters and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-28)', async () => {
+    const bigOffer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001212',
+      productId: OFFER_SANIA.product.id,
+      product: OFFER_SANIA.product,
+      storeName: 'Superindo (Jabodetabek-Palembang)',
+      retailerName: 'Superindo',
+      retailerSlug: 'superindo',
+      prices: [{ basis: 'shelf', amount: '250000' }],
+      referenceAmount: '300000',
+      validUntilInclusive: '2026-12-29',
+    })
+    addGuestProductWatch({
+      productId: bigOffer.product.id,
+      displaySnapshot: {
+        brand: bigOffer.product.brand,
+        name: bigOffer.product.name,
+        sizeLabel: bigOffer.product.sizeLabel,
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [bigOffer],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    const price = await screen.findByText('250.000')
+    expect(price.parentElement).toHaveClass(
+      'text-lg',
+      'font-extrabold',
+      'leading-none',
+      'text-berry-deep'
+    )
+    expect(price.parentElement?.parentElement?.parentElement).toHaveClass('w-[88px]', 'shrink-0')
+    expect(screen.getByText('Superindo…')).toBeInTheDocument()
+    expect(screen.queryByText('Superindo (Jabodetabek-Palembang)')).not.toBeInTheDocument()
+    const chip = screen.getByText('Superindo…').parentElement
+    expect(chip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
+  })
+
+  it('renders English singular counts and hides availability when offers share one store (#1128)', async () => {
     const sameStoreTwin = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001013',
       productId: OFFER_SANIA.product.id,
@@ -675,11 +877,60 @@ describe('WatchlistPage', () => {
       expect(screen.getByText('1 product')).toBeInTheDocument()
       expect(screen.getByText('1 keyword')).toBeInTheDocument()
       expect(screen.getByText('1 promo')).toBeInTheDocument()
-      expect(screen.getByText('Available at 1 store')).toBeInTheDocument()
     })
+    expect(screen.queryByText('Available at 1 store')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tersedia di 1 toko')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Termurah dari/)).not.toBeInTheDocument()
     expect(screen.queryByText('1 products')).not.toBeInTheDocument()
     expect(screen.queryByText('1 keywords')).not.toBeInTheDocument()
     expect(screen.queryByText('1 promos')).not.toBeInTheDocument()
+  })
+
+  it('shows Termurah dari N toko only across distinct stores (#1128)', async () => {
+    const otherStoreTwin = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001014',
+      productId: OFFER_SANIA.product.id,
+      product: OFFER_SANIA.product,
+      storeSourceId: '01930000-0000-7000-8000-000000000102',
+      storeName: 'Indomaret',
+      retailerName: 'Indomaret',
+      retailerSlug: 'indomaret',
+      prices: [{ basis: 'shelf', amount: '35900' }],
+    })
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({
+          items: [OFFER_SANIA, otherStoreTwin],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 2,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 2,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    expect(await screen.findByText('Termurah dari 2 toko')).toBeInTheDocument()
+    expect(screen.queryByText('Tersedia di 1 toko')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tersedia di 2 toko')).not.toBeInTheDocument()
+    const termurahChip = screen.getByText('Termurah dari 2 toko')
+    expect(termurahChip).toHaveClass('rounded-full', 'bg-emerald-soft', 'text-emerald-ink')
+    expect(termurahChip.parentElement?.lastElementChild).toBe(termurahChip)
   })
 
   it('renders English plural counts and keeps the zero-match copy (#1128)', async () => {
@@ -730,7 +981,7 @@ describe('WatchlistPage', () => {
       expect(screen.getByText('2 products')).toBeInTheDocument()
       expect(screen.getByText('2 keywords')).toBeInTheDocument()
       expect(screen.getByText('2 promos')).toBeInTheDocument()
-      expect(screen.getByText('0 active promos')).toBeInTheDocument()
+      expect(screen.getByText('0 promos')).toBeInTheDocument()
     })
   })
 
@@ -771,10 +1022,7 @@ describe('WatchlistPage', () => {
       `/products/${OFFER_MEMBER_DUAL.product.id}`,
       `/products/${OFFER_MULTI_BUY.product.id}`,
     ])
-    expect(screen.getByRole('link', { name: 'Lihat semua promo' })).toHaveAttribute(
-      'href',
-      '/promos?q=tisue'
-    )
+    expect(screen.getByRole('link', { name: '7 promo' })).toHaveAttribute('href', '/promos?q=tisue')
     const offerCall = offerCalls.find((url) => url.pathname === '/api/v1/offers')
     expect(offerCall?.searchParams.get('q')).toBe('tisue')
     expect(offerCall?.searchParams.get('limit')).toBe('3')
@@ -845,7 +1093,7 @@ describe('WatchlistPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('1 promo')).toBeInTheDocument()
-      expect(screen.getByText('0 promo aktif')).toBeInTheDocument()
+      expect(screen.getByText('0 promo')).toBeInTheDocument()
     })
     expect(screen.queryByText('3 promo')).not.toBeInTheDocument()
   })
@@ -858,7 +1106,7 @@ describe('WatchlistPage', () => {
 
     expect(await screen.findByText('Memuat data promo…')).toBeInTheDocument()
     expect(screen.queryByText(/^\d+ promo$/)).not.toBeInTheDocument()
-    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo')).not.toBeInTheDocument()
   })
 
   it('hides the count when a guest keyword query fails (#1125)', async () => {
@@ -880,7 +1128,7 @@ describe('WatchlistPage', () => {
       (await screen.findAllByText('Server sedang mengalami gangguan')).length
     ).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/^\d+ promo$/)).not.toBeInTheDocument()
-    expect(screen.queryByText('0 promo aktif')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 promo')).not.toBeInTheDocument()
   })
 
   it('never claims the preview cap when the API total is missing (#1125)', async () => {
@@ -942,9 +1190,52 @@ describe('WatchlistPage', () => {
     // No border while typing (owner review 2026-12-27): the field takes no ring.
     expect(input).not.toHaveClass('focus-visible:outline-gold')
     expect(screen.getByRole('button', { name: 'Tambah pantauan' })).toHaveClass('h-11', 'w-11')
-    // The sticky wrapper is opaque so page content never scrolls visibly
-    // through the label strip while the bar is pinned (#1065 B1, A1 in #1164).
-    expect(form?.parentElement).toHaveClass('sticky', 'top-2', 'a1-sticky-bar')
+    // Favorit is list-first: the empty state owns the only inline form, so the
+    // old sticky top bar is gone and the floating add button is hidden until
+    // the first watch exists.
+    expect(form?.parentElement).not.toHaveClass('sticky')
+    expect(input.closest('section')).toHaveTextContent('Belum ada pantauan')
+    expect(document.querySelector('button[title="Tambah pantauan"]')).toBeNull()
+  })
+
+  it('opens the add-watch modal from the floating button on a non-empty list', async () => {
+    addGuestKeywordWatch('Sania')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        return jsonResponse({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+    await screen.findByText('Sania')
+    expect(screen.queryByPlaceholderText('mis. minyak')).not.toBeInTheDocument()
+
+    const fab = document.querySelector<HTMLButtonElement>('button[title="Tambah pantauan"]')
+    expect(fab).not.toBeNull()
+    fireEvent.click(fab!)
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Tambah pantauan')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByPlaceholderText('mis. minyak'), {
+      target: { value: 'Gula pasir' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tambah' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Gula pasir')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('uses the English Favorit field label and placeholder in en (#1041)', async () => {
@@ -955,7 +1246,7 @@ describe('WatchlistPage', () => {
     expect(screen.getByText('Add watch', { selector: 'label' })).toBeVisible()
   })
 
-  it('uses evidence tiles with a compact brochure badge on product-watch and keyword-watch thumbs (#1006 A2)', async () => {
+  it('omits product thumbnails from product-watch and keyword-watch rows (owner refinement 2026-12-28)', async () => {
     setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -974,87 +1265,13 @@ describe('WatchlistPage', () => {
 
     const { container } = await renderWatchlist()
     await waitFor(() => {
-      expect(container.querySelectorAll('img')).toHaveLength(2)
+      expect(screen.getAllByText('Segitiga Biru Tepung Terigu Serbaguna').length).toBeGreaterThan(0)
+      expect(screen.getByRole('heading', { name: 'Kata kunci dipantau' })).toBeInTheDocument()
     })
-
-    const tileUrl = OFFER_TILE_ONLY.evidence.find((entry) => entry.tileUrl)?.tileUrl
-    expect(tileUrl).toBeTruthy()
-    const images = Array.from(container.querySelectorAll('img'))
-    for (const image of images) {
-      expect(image).toHaveAttribute('src', tileUrl)
-      expect(image).toHaveAttribute('alt', '')
-      expect(image).toHaveClass('h-full', 'w-full', 'object-contain')
-      expect(image).not.toHaveClass('object-cover')
-      expect(image.parentElement).toHaveClass('relative', 'bg-surface-2')
-      expect(image.parentElement).not.toHaveClass('a1-media-gold')
-    }
-    expect(images[0]?.parentElement).toHaveClass('h-14', 'w-14', 'rounded-[14px]')
-    expect(images[1]?.parentElement).toHaveClass('h-9', 'w-9', 'rounded-[10px]')
-
-    const badges = screen.getAllByTestId('watch-evidence-badge')
-    expect(badges).toHaveLength(2)
-    for (const badge of badges) {
-      expect(badge).toHaveAttribute('title', 'Dari brosur')
-      expect(badge).toHaveTextContent('Dari brosur')
-      expect(badge).toHaveClass('bg-a1-espresso', 'text-a1-cream')
-      expect(badge.querySelector('.lucide-book-open')).not.toBeNull()
-      expect(badge.querySelector('svg')).toHaveClass('h-2.5', 'w-2.5')
-    }
-  })
-
-  it('falls through a failed watchlist tile to the next candidate and then the placeholder (#1006 A2)', async () => {
-    setSignedInHint()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({
-          user_id: '01930000-0000-7000-8000-000000000099',
-          email: null,
-          roles: [],
-        })
-      }
-      if (url.includes('/account/watchlists')) {
-        return jsonResponse(
-          accountWatchlistPayload(OFFER_TILE_WITH_ILLUSTRATIVE, OFFER_TILE_WITH_ILLUSTRATIVE)
-        )
-      }
-      throw new Error(`Unexpected fetch call: ${url}`)
-    })
-
-    const { container } = await renderWatchlist()
-    await waitFor(() => {
-      expect(container.querySelectorAll('img')).toHaveLength(2)
-    })
-    const tileUrl = OFFER_TILE_WITH_ILLUSTRATIVE.evidence[0]?.tileUrl
-    const illustrativeUrl = OFFER_TILE_WITH_ILLUSTRATIVE.product.image?.url
-    expect(tileUrl).toBeTruthy()
-    expect(illustrativeUrl).toBeTruthy()
-    expect(container.querySelectorAll('img')[0]).toHaveAttribute('src', tileUrl)
-    expect(screen.getAllByTestId('watch-evidence-badge')).toHaveLength(2)
-
-    const productTile = container.querySelectorAll('img')[0]!
-    fireEvent.error(productTile)
-    const afterTileError = container.querySelectorAll('img')
-    expect(afterTileError).toHaveLength(2)
-    const productIllustrative = afterTileError[0]!
-    expect(productIllustrative).toHaveAttribute('src', illustrativeUrl)
-    expect(productIllustrative).toHaveClass('h-full', 'w-full', 'object-cover', 'object-top')
-    expect(productIllustrative.parentElement).toHaveClass('a1-media-gold')
-    expect(
-      productIllustrative.parentElement?.querySelector('[data-testid="watch-evidence-badge"]')
-    ).toBeNull()
-    expect(screen.getAllByTestId('watch-evidence-badge')).toHaveLength(1)
-
-    fireEvent.error(productIllustrative)
-    expect(container.querySelectorAll('img')).toHaveLength(1)
-    const productCard = screen
-      .getByRole('button', { name: /Hapus Mie Telur Kering/i })
-      .closest('article') as HTMLElement
-    expect(productCard.querySelector('svg.lucide-package')).not.toBeNull()
-    expect(productCard.querySelector('[data-testid="watch-evidence-badge"]')).toBeNull()
-    const remainingKeywordTile = container.querySelector('img')
-    expect(remainingKeywordTile).toHaveAttribute('src', tileUrl)
-    expect(remainingKeywordTile).toHaveClass('h-full', 'w-full', 'object-contain')
-    expect(screen.getByTestId('watch-evidence-badge')).toHaveAttribute('title', 'Dari brosur')
+    // 44px thumbs made brochure evidence tiles unreadable; Favorit rows now
+    // lead with text and never render product images or evidence badges.
+    expect(container.querySelectorAll('img')).toHaveLength(0)
+    expect(screen.queryByTestId('watch-evidence-badge')).not.toBeInTheDocument()
+    expect(container.querySelector('svg.lucide-package')).toBeNull()
   })
 })

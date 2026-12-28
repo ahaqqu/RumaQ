@@ -7,7 +7,11 @@ import { accountMeQueryKey } from './account-queries'
 import { GUEST_STORE_KEY, readGuestStoreSafe } from './guest-contract'
 import { usePersonalActions } from './personal-actions'
 import { createWebQueryClient } from './public-queries'
-import { dismissShoppingAddedToast, getShoppingAddedToastToken } from './shopping-toast'
+import {
+  dismissShoppingAddedToast,
+  getShoppingAddedToastState,
+  getShoppingAddedToastToken,
+} from './shopping-toast'
 import {
   SESSION_HINT_COOKIE_NAME,
   clearSignedInHint,
@@ -408,6 +412,76 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
 
     await result.current.toggleOfferInShopping(OFFER_SANIA)
     expect(getShoppingAddedToastToken()).toBeNull()
+  })
+
+  it('offers the move-list action in the add toast when the account has multiple lists', async () => {
+    const defaultId = '01930000-0000-7000-8000-00000000ef01'
+    const weeklyId = '01930000-0000-7000-8000-00000000ef02'
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url.startsWith('/account/lists') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            lists: [
+              {
+                id: defaultId,
+                name: 'Belanja',
+                isDefault: true,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+              {
+                id: weeklyId,
+                name: 'Mingguan',
+                isDefault: false,
+                source: 'manual',
+                version: 1,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url === `/account/lists/${defaultId}/items` && method === 'POST') {
+        return new Response(JSON.stringify({ item: { id: 'item-multi-1' } }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    }) as unknown as typeof fetch
+
+    const qc = createWebQueryClient()
+    qc.setQueryData(accountMeQueryKey, {
+      user_id: '01930000-0000-7000-8000-000000009995',
+      email: 'multi@rumaq.test',
+      roles: ['member'],
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePersonalActions(null), { wrapper })
+
+    await waitFor(() => {
+      expect(result.current.shoppingLists).toHaveLength(2)
+    })
+    await result.current.toggleOfferInShopping(OFFER_SANIA)
+
+    const toast = getShoppingAddedToastState()
+    expect(toast).toMatchObject({
+      kind: 'added',
+      listName: 'Belanja',
+      regionId: null,
+      canMove: true,
+    })
+    expect(toast?.offer?.offerId).toBe(OFFER_SANIA.offerId)
   })
 
   it('does not raise the add toast when the add-item POST rejects (B2)', async () => {

@@ -1,8 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
+import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
-import type { AccountList, ShoppingItemView } from './shopping-view'
+import { ShoppingAddItemModal } from './ShoppingAddItemModal'
+import {
+  normalizeShoppingListName,
+  SHOPPING_LIST_NAME_MAX_LENGTH,
+  type AccountList,
+  type ShoppingItemView,
+} from './shopping-view'
 
 export interface ShoppingModalsProps {
   locale: AppLocale
@@ -21,7 +28,11 @@ export interface ShoppingModalsProps {
   onCloseCreateList: () => void
   onCreateList: (name: string) => void
   addItemOpen: boolean
+  regionId?: string | null
+  addItemTargetListName?: string | null
+  existingOfferIds?: ReadonlySet<string>
   onCloseAddItem: () => void
+  onAddCatalogOffer: (offer: PublicOfferDto) => Promise<boolean>
   onAddCustomItem: (name: string) => Promise<boolean>
   addItemError?: string | null
   renamingList: AccountList | null
@@ -44,7 +55,11 @@ export function ShoppingModals({
   onCloseCreateList,
   onCreateList,
   addItemOpen,
+  regionId = null,
+  addItemTargetListName = null,
+  existingOfferIds = new Set<string>(),
   onCloseAddItem,
+  onAddCatalogOffer,
   onAddCustomItem,
   addItemError = null,
   renamingList,
@@ -57,15 +72,6 @@ export function ShoppingModals({
   const { t } = useTranslation()
 
   const [createListName, setCreateListName] = useState('')
-  const [addItemDraft, setAddItemDraft] = useState('')
-  const [addSubmitting, setAddSubmitting] = useState(false)
-  const [mirroredAddOpen, setMirroredAddOpen] = useState(false)
-
-  if (addItemOpen !== mirroredAddOpen) {
-    setMirroredAddOpen(addItemOpen)
-    setAddItemDraft('')
-    setAddSubmitting(false)
-  }
 
   // Render-phase mirror for custom item edit modal (zero setState-in-effect)
   const [mirroredEditId, setMirroredEditId] = useState<string | null>(null)
@@ -109,7 +115,7 @@ export function ShoppingModals({
 
   const handleCreateSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const cleaned = createListName.trim()
+    const cleaned = normalizeShoppingListName(createListName)
     if (!cleaned) {
       return
     }
@@ -119,29 +125,11 @@ export function ShoppingModals({
 
   const handleRenameSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const cleaned = renameDraft.trim()
+    const cleaned = normalizeShoppingListName(renameDraft)
     if (!cleaned) {
       return
     }
     onRenameList(cleaned)
-  }
-
-  const handleAddItemSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const cleaned = addItemDraft.trim().replace(/\s+/g, ' ')
-    if (!cleaned || addSubmitting) {
-      return
-    }
-    setAddSubmitting(true)
-    try {
-      const added = await onAddCustomItem(cleaned)
-      if (added) {
-        setAddItemDraft('')
-        onCloseAddItem()
-      }
-    } finally {
-      setAddSubmitting(false)
-    }
   }
 
   return (
@@ -261,15 +249,22 @@ export function ShoppingModals({
         title={t('shopping.createList')}
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <input
-            type="text"
-            required
-            value={createListName}
-            onChange={(e) => setCreateListName(e.target.value)}
-            placeholder={locale === 'en' ? 'List name…' : 'Nama daftar…'}
-            aria-label={t('shopping.createList')}
-            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
-          />
+          <div className="space-y-1">
+            <input
+              type="text"
+              required
+              maxLength={SHOPPING_LIST_NAME_MAX_LENGTH}
+              value={createListName}
+              onChange={(e) => setCreateListName(e.target.value)}
+              placeholder={locale === 'en' ? 'List name…' : 'Nama daftar…'}
+              aria-label={t('shopping.createList')}
+              aria-describedby="create-list-name-hint"
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
+            />
+            <p id="create-list-name-hint" className="text-xs text-ink-2">
+              {t('shopping.listNameMaxLength', { count: SHOPPING_LIST_NAME_MAX_LENGTH })}
+            </p>
+          </div>
           <div className="flex flex-wrap justify-end gap-2.5">
             <button
               type="button"
@@ -288,47 +283,17 @@ export function ShoppingModals({
         </form>
       </ModalDialog>
 
-      <ModalDialog
-        tone="a1"
+      <ShoppingAddItemModal
         open={addItemOpen}
+        locale={locale}
+        regionId={regionId}
+        targetListName={addItemTargetListName}
+        existingOfferIds={existingOfferIds}
+        error={addItemError}
         onClose={onCloseAddItem}
-        title={t('shopping.addCustomItem')}
-      >
-        <form onSubmit={handleAddItemSubmit} className="space-y-4">
-          <input
-            id="add-custom-item"
-            type="text"
-            required
-            maxLength={120}
-            value={addItemDraft}
-            onChange={(e) => setAddItemDraft(e.target.value)}
-            aria-label={t('shopping.addCustomItem')}
-            placeholder={t('shopping.customPlaceholder')}
-            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
-          />
-          {addItemError ? (
-            <p role="alert" className="text-sm font-semibold text-danger">
-              {addItemError}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onCloseAddItem}
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={addSubmitting}
-              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso disabled:opacity-50"
-            >
-              {t('shopping.addCustomSubmit')}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+        onAddOffer={onAddCatalogOffer}
+        onAddCustomItem={onAddCustomItem}
+      />
 
       <ModalDialog
         tone="a1"
@@ -337,14 +302,21 @@ export function ShoppingModals({
         title={t('shopping.renameList')}
       >
         <form onSubmit={handleRenameSubmit} className="space-y-4">
-          <input
-            type="text"
-            required
-            value={renameDraft}
-            onChange={(e) => setRenameDraft(e.target.value)}
-            aria-label={t('shopping.renameList')}
-            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
-          />
+          <div className="space-y-1">
+            <input
+              type="text"
+              required
+              maxLength={SHOPPING_LIST_NAME_MAX_LENGTH}
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              aria-label={t('shopping.renameList')}
+              aria-describedby="rename-list-name-hint"
+              className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
+            />
+            <p id="rename-list-name-hint" className="text-xs text-ink-2">
+              {t('shopping.listNameMaxLength', { count: SHOPPING_LIST_NAME_MAX_LENGTH })}
+            </p>
+          </div>
           <div className="flex flex-wrap justify-end gap-2.5">
             <button
               type="button"

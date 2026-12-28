@@ -192,7 +192,9 @@ describe('ShoppingItemRow (#1137)', () => {
     })
     expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Harga satuan di luar paket tidak diketahui.' })
+      screen.getByRole('button', {
+        name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
+      })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
@@ -203,6 +205,11 @@ describe('ShoppingItemRow (#1137)', () => {
       lineResult: computeShoppingSummary([toSummaryInput(remainderItem)]).lines[0],
     })
     expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*30\.000/).length).toBeGreaterThanOrEqual(1)
     remainder.unmount()
@@ -220,7 +227,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Promo maksimal 2 pcs')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Melebihi batas promo sebanyak 1 pcs. Harga di luar promo tidak diketahui.',
+        name: 'Anda beli 3 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
@@ -238,12 +245,14 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Promo maksimal 4 pcs')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Melebihi batas promo sebanyak 1 pcs. Harga di luar promo tidak diketahui.',
+        name: 'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang memenuhi aturan promo. Harga 1 pcs yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.getByText('Promo untuk beli 3')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Harga satuan di luar paket tidak diketahui.' })
+      screen.getByRole('button', {
+        name: 'Anda beli 5 pcs untuk promo beli 3 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+      })
     ).toBeInTheDocument()
     both.unmount()
 
@@ -252,7 +261,9 @@ describe('ShoppingItemRow (#1137)', () => {
     })
     expect(screen.getByText('Promo for buying 2')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Single-unit price outside the bundle is unknown.' })
+      screen.getByRole('button', {
+        name: "You're buying 1 pcs for the buy-2 promo. The estimated total does not include these 1 pcs because the price outside the bundle or the bundle total is unknown.",
+      })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
     english.unmount()

@@ -5,6 +5,7 @@ import {
   accountListsQueryOptions,
   accountMeQueryOptions,
   accountWatchlistsQueryOptions,
+  type AccountListsDto,
 } from './account-queries'
 import { apiRequest } from './api-client'
 import {
@@ -20,6 +21,7 @@ import { hasSignedInHint, subscribeSignedInHint } from './session-hint'
 import { showShoppingAddedToast } from './shopping-toast'
 
 const SERVER_EMPTY_GUEST_STORE: GuestStoreV1 = createEmptyGuestStore('id')
+const EMPTY_ACCOUNT_LISTS: AccountListsDto['lists'] = []
 let cachedRawGuestJson: string | null | undefined
 let cachedGuestSnapshot: GuestStoreV1 = SERVER_EMPTY_GUEST_STORE
 
@@ -65,6 +67,7 @@ function makeLocalId(prefix: string): string {
 
 export interface PersonalActionsResult {
   isSignedIn: boolean
+  shoppingLists: AccountListsDto['lists']
   isOfferInShopping: (offerId: string) => boolean
   isProductWatched: (productId: string) => boolean
   toggleOfferInShopping: (offer: PublicOfferDto) => Promise<void>
@@ -101,9 +104,13 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
     enabled: isSignedIn,
   })
 
-  const defaultAccountList = useMemo(
-    () => listsQuery.data?.lists.find((l) => l.isDefault) ?? listsQuery.data?.lists[0],
+  const shoppingLists = useMemo(
+    () => listsQuery.data?.lists ?? EMPTY_ACCOUNT_LISTS,
     [listsQuery.data]
+  )
+  const defaultAccountList = useMemo(
+    () => shoppingLists.find((l) => l.isDefault) ?? shoppingLists[0],
+    [shoppingLists]
   )
   const defaultAccountWatchlist = useMemo(
     () =>
@@ -203,9 +210,11 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
         resolvedAccount = await queryClient.fetchQuery(accountMeQueryOptions())
       }
       if (resolvedAccount) {
+        let lists = shoppingLists
         let resolvedList = defaultAccountList
         if (!resolvedList) {
           const listsData = await queryClient.fetchQuery(accountListsQueryOptions(regionId))
+          lists = listsData.lists
           resolvedList = listsData.lists.find((l) => l.isDefault) ?? listsData.lists[0]
         }
         if (!resolvedList) {
@@ -220,7 +229,12 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
           return
         }
         await addAccountListItem.mutateAsync({ listId: resolvedList.id, offer })
-        showShoppingAddedToast()
+        showShoppingAddedToast({
+          offer,
+          listName: resolvedList.name,
+          regionId: regionId ?? null,
+          canMove: lists.length > 1,
+        })
         return
       }
 
@@ -269,6 +283,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
       queryClient,
       regionId,
       removeAccountListItem,
+      shoppingLists,
     ]
   )
 
@@ -344,6 +359,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
 
   return {
     isSignedIn,
+    shoppingLists,
     isOfferInShopping,
     isProductWatched,
     toggleOfferInShopping,
