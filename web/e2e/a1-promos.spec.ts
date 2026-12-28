@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { contrastRatio, gotoWithLocale } from './helpers'
+import { readUndersizedTouchTargets } from './a1-helpers'
 
 test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (#1162)', () => {
   const PROMO_VIEWPORTS = [
@@ -63,25 +64,6 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
             }
           }
           const categoryStyle = categoryTrigger ? window.getComputedStyle(categoryTrigger) : null
-          const undersized: Array<{ text: string; width: number; height: number }> = []
-          for (const el of Array.from(
-            document.querySelectorAll<HTMLElement>(
-              'header button, header a, nav a, main button, main a, main input, main select'
-            )
-          )) {
-            if (el.classList.contains('skip-link')) continue
-            const style = window.getComputedStyle(el)
-            if (style.display === 'none' || style.visibility === 'hidden') continue
-            const rect = el.getBoundingClientRect()
-            if (rect.width === 0 || rect.height === 0) continue
-            if (rect.width < 43.5 || rect.height < 43.5) {
-              undersized.push({
-                text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 40),
-                width: Math.round(rect.width),
-                height: Math.round(rect.height),
-              })
-            }
-          }
           const fontSizes: number[] = []
           for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) {
             const hasText = Array.from(el.childNodes).some(
@@ -120,13 +102,15 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
                   rect: toRect(categoryTrigger),
                 }
               : null,
-            undersized,
             minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           }
         })
 
+        // Shared target-size check: counts an icon button's transparent ::after
+        // hit box (the 32px add slab over the card image keeps 44×44).
+        const undersized = await readUndersizedTouchTargets(page)
         const label = `${viewport.width} (${locale})`
         expect(metrics.outer?.className, `outer dark at ${label}`).toContain('a1-page-outer')
         expect(metrics.outer?.backgroundColor).toBe('rgb(16, 13, 11)')
@@ -184,7 +168,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         const pillToSlabGap = (metrics.slab?.rect.top ?? 0) - (metrics.search?.rect.bottom ?? 0)
         expect(pillToSlabGap, `search→slab gap at ${label}`).toBeGreaterThanOrEqual(11.5)
         expect(pillToSlabGap, `search→slab gap at ${label}`).toBeLessThanOrEqual(12.5)
-        expect(metrics.undersized, `undersized targets at ${label}`).toEqual([])
+        expect(undersized, `undersized targets at ${label}`).toEqual([])
         expect(metrics.minFontSize, `sub-12px text at ${label}`).toBeGreaterThanOrEqual(12)
         expect(metrics.scrollWidth, `overflow at ${label}`).toBeLessThanOrEqual(metrics.innerWidth)
 

@@ -19,7 +19,9 @@ describe('resolveActiveTab (design §2 mapping table)', () => {
       ['/profile', '/profile'],
       ['/profile/details', '/profile'],
       ['/household', '/profile'],
-      ['/household/pantry', '/profile'],
+      // Stok is the third Belanja segment (owner refinement 2026-12-27).
+      ['/household/pantry', '/shopping'],
+      ['/household/pantry/deep', '/shopping'],
       ['/privacy', null],
       ['/credits', null],
       ['/admin', null],
@@ -33,6 +35,7 @@ describe('resolveActiveTab (design §2 mapping table)', () => {
       ['/watchlistX', null],
       ['/profileX', null],
       ['/householdX', null],
+      ['/household/pantryX', '/profile'],
       ['/homepage', null],
     ]
 

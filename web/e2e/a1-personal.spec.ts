@@ -106,7 +106,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
   })
 
   for (const locale of ['id', 'en'] as const) {
-    test(`Personal tab titles stay accessible while hidden below sm and restore from sm up (${locale}) (#1161)`, async ({
+    test(`Personal tab titles stay accessible: Belanja and Favorit restore from sm up, Profil stays visually hidden at every width (${locale}) (#1161)`, async ({
       page,
     }) => {
       const routes = [
@@ -116,22 +116,30 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           summaryLabel:
             locale === 'id' ? 'Perkiraan total terverifikasi' : 'Verified estimated subtotal',
           hasSegment: true,
+          restoresHeader: true,
         },
         {
           path: '/watchlist',
           title: locale === 'id' ? 'Favorit & Pantauan' : 'Watchlist',
           hasSegment: true,
+          restoresHeader: true,
         },
         {
+          // Owner refinement 2026-12-27: the Profil title + subtitle stay out of
+          // the layout at every width — the bottom tab already names the page.
           path: '/profile?fixture=partial-total',
           title: locale === 'id' ? 'Profil & Pengaturan' : 'Profile & Settings',
           hasSegment: false,
+          restoresHeader: false,
         },
       ]
 
       const assertGuestProfile = async () => {
         const guestTitle = locale === 'id' ? 'Mode Tamu (Lokal)' : 'Guest Mode (Local)'
-        const signInTitle = locale === 'id' ? 'Login dengan AutQ' : 'Log in with AutQ'
+        // The sign-in provider name is internal: user-facing copy says "Login"
+        // (owner refinement 2026-12-27).
+        const signInTitle = locale === 'id' ? 'Login untuk sinkronisasi' : 'Log in to sync'
+        const signInCta = locale === 'id' ? 'Login' : 'Log in'
         const continueText = locale === 'id' ? 'Lanjut tanpa login' : 'Continue without logging in'
         const memberHint =
           locale === 'id'
@@ -146,8 +154,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const cardDialogName = locale === 'id' ? 'Tampilan kartu' : 'Card view'
         const closeName = locale === 'id' ? 'Tutup' : 'Close'
 
-        // Guest summary and AutQ sign-in are one merged porcelain panel, with
-        // the AutQ CTA as the only link and no continue-without-login detour.
+        // Guest summary and sign-in are one merged porcelain panel, with the
+        // sign-in CTA as the only link and no continue-without-login detour.
         const guestHeading = page.getByRole('heading', { level: 2, name: guestTitle })
         await expect(guestHeading).toHaveCount(1)
         const guestPanel = guestHeading.locator('xpath=ancestor::section[1]')
@@ -155,9 +163,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await expect(guestPanel.getByRole('heading', { level: 3, name: signInTitle })).toHaveCount(
           1
         )
-        await expect(
-          guestPanel.getByRole('link', { name: new RegExp(signInTitle, 'i') })
-        ).toHaveCount(1)
+        await expect(guestPanel.getByRole('link', { name: signInCta, exact: true })).toHaveCount(1)
+        await expect(page.getByText(/AutQ/i)).toHaveCount(0)
         await expect(page.getByText(continueText)).toHaveCount(0)
         await expect(page.getByRole('link', { name: new RegExp(continueText, 'i') })).toHaveCount(0)
 
@@ -263,9 +270,14 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           await expect(page.getByRole('heading', { level: 1, name: route.title })).toHaveCount(1)
           const geometry = await readPersonalHeaderGeometry(page)
           expect(geometry.headerClass).toContain('sr-only')
-          expect(geometry.headerClass).toContain('sm:not-sr-only')
           expect(geometry.titleBlockClass).toContain('sr-only')
-          expect(geometry.titleBlockClass).toContain('sm:not-sr-only')
+          if (route.restoresHeader) {
+            expect(geometry.headerClass).toContain('sm:not-sr-only')
+            expect(geometry.titleBlockClass).toContain('sm:not-sr-only')
+          } else {
+            expect(geometry.headerClass).not.toContain('sm:not-sr-only')
+            expect(geometry.titleBlockClass).not.toContain('sm:not-sr-only')
+          }
           expect(
             geometry.headerHeight,
             `header must take no visible height on ${route.path} at ${width}px`
@@ -305,12 +317,19 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await gotoWithLocale(page, route.path, locale)
         await expect(page.getByRole('heading', { level: 1, name: route.title })).toHaveCount(1)
         const geometry = await readPersonalHeaderGeometry(page)
-        expect(
-          geometry.headerHeight,
-          `header must restore from sm up on ${route.path}`
-        ).toBeGreaterThan(20)
-        expect(geometry.titleBlockHeight).toBeGreaterThan(20)
-        expect(geometry.h1Height).toBeGreaterThan(20)
+        if (route.restoresHeader) {
+          expect(
+            geometry.headerHeight,
+            `header must restore from sm up on ${route.path}`
+          ).toBeGreaterThan(20)
+          expect(geometry.titleBlockHeight).toBeGreaterThan(20)
+          expect(geometry.h1Height).toBeGreaterThan(20)
+        } else {
+          // h1 stays for assistive tech but never takes visual space (768px and up):
+          // the sr-only header clips it to 1px, so the header rect is the visible box.
+          expect(geometry.headerClass).not.toContain('sm:not-sr-only')
+          expect(geometry.headerHeight).toBeLessThanOrEqual(1)
+        }
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
         if (route.path.startsWith('/profile')) {
           await assertGuestProfile()

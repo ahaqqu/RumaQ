@@ -1,28 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowLeft,
-  BookOpen,
-  Calendar,
-  Check,
-  ExternalLink,
-  Flag,
-  Heart,
-  Package,
-  Plus,
-} from 'lucide-react'
+import { ArrowLeft, BookOpen, Calendar, Check, Flag, Heart, Package, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
-import { BrandLogo } from '../../components/BrandLogo'
 import { BrochureCropPreview, parseEvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
+import { StoreBadge } from '../../components/StoreBadge'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
+import { resolveProductHeroImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
+import { useNavBack } from '../../lib/nav-origin'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
   publicMetaQueryOptions,
@@ -72,7 +64,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture } = useAppShell()
-  const [failedProductImageUrl, setFailedProductImageUrl] = useState<string | null>(null)
+  const [failedHeroImageUrls, setFailedHeroImageUrls] = useState<ReadonlySet<string>>(new Set())
+  const [failedProofTileUrl, setFailedProofTileUrl] = useState<string | null>(null)
+  const navBack = useNavBack()
   const [cropDialogOfferId, setCropDialogOfferId] = useState<string | null>(null)
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null)
   const [stickyState, setStickyState] = useState<{ key: string; visible: boolean } | null>(null)
@@ -272,9 +266,17 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const { product, currentOffers, status, lastKnownValidUntilInclusive, meta } = detail
   const { brand: brandLabel, name: displayName } = formatProductBrandName(product)
   const hasBrand = brandLabel.length > 0
-  const productImageUrl = product.image?.url ?? null
-  const showProductImage = Boolean(productImageUrl) && failedProductImageUrl !== productImageUrl
-  const isIllustrativeProductImage = product.image?.kind === 'illustrative_placeholder'
+  // Same image order as the product card (packshot → brochure tile → illustrative →
+  // demo → placeholder), so a product without a packshot shows its brochure tile
+  // instead of "Gambar tidak tersedia" (owner refinement 2026-12-27).
+  const heroImage = resolveProductHeroImage(
+    product,
+    selectedOffer ? [selectedOffer, ...currentOffers] : currentOffers,
+    failedHeroImageUrls
+  )
+  const heroImageUrl = heroImage.url
+  const isHeroEvidenceTile = heroImage.kind === 'evidence-tile'
+  const isHeroIllustrative = heroImage.kind === 'illustrative'
   const productFullTitle = formatProductTitle(product)
   const descriptor = formatProductDescriptor(product)
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
@@ -286,6 +288,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const selectedEvidenceUrl = selectedEvidence?.url ?? null
   const selectedBbox = parseEvidenceBbox(selectedEvidence?.bbox)
   const showSelectedEvidenceImg = selectedEvidenceUrl !== null
+  const showPageCrop = selectedBbox !== null && showSelectedEvidenceImg
+  // The brochure tile is the proof image itself (the card shows the same one);
+  // the full-page CSS crop stays as the fallback and as the zoom dialog content.
+  const proofTileUrl = selectedOffer?.evidence.find((entry) => entry.tileUrl)?.tileUrl ?? null
+  const showProofTile = proofTileUrl !== null && failedProofTileUrl !== proofTileUrl
   const selectedInShopping = selectedOffer
     ? personal.isOfferInShopping(selectedOffer.offerId)
     : false
@@ -293,11 +300,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     selectedOffer !== null &&
     meta.enabledPublicStoreCount >= 2 &&
     isCheapestComparableOffer(currentOffers, selectedOffer)
-  const selectedStoreChipLabel = selectedOffer
-    ? showCheapestChip
-      ? `${selectedOffer.retailerName} · ${t('home.cheapest')}`
-      : selectedOffer.retailerName
-    : ''
   const stickyPrimaryAmount = selectedOffer
     ? (selectedOffer.prices.find((p) => p.basis === 'shelf')?.amount ??
       selectedOffer.prices.find((p) => p.basis === 'member')?.amount ??
@@ -340,51 +342,64 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
   return (
     <div className={cn(stickyVisible && 'pb-14')}>
-      {/* Brand-only app header: main's pt-4 supplies the top padding (#1003 §1).
-          Bare mark + cream wordmark, same lockup as the Home header. */}
-      <header className="pb-2">
-        <Link
-          to="/"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
-        >
-          <BrandLogo size={40} />
-          <span className="min-w-0">
-            <span className="block truncate font-display text-[23px] font-bold leading-none tracking-[-0.5px] text-a1-cream">
-              {t('common.appName')}
-            </span>
-          </span>
-        </Link>
-      </header>
-
-      <div className="mt-2">
-        <Link
-          to="/promos"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-a1-cream-2 hover:text-a1-gold-hi"
-        >
-          <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-          <span>{t('nav.promos')}</span>
-        </Link>
-      </div>
+      {/* No brand header on a product: the back control is the top row, and main's
+          pt-4 supplies the top padding. Back returns to the page the product was
+          opened from (history back, scroll restored) and is labelled with that
+          tab; a direct load links to Promo (owner refinement 2026-12-27). */}
+      {navBack.kind === 'history' ? (
+        <div>
+          <button
+            type="button"
+            onClick={navBack.go}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+          >
+            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+            <span>{t(navBack.labelKey)}</span>
+          </button>
+        </div>
+      ) : (
+        <div>
+          <Link
+            to="/promos"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 hover:text-a1-gold-hi"
+          >
+            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+            <span>{t(navBack.labelKey)}</span>
+          </Link>
+        </div>
+      )}
 
       {/* Product Identity */}
-      <header className="a1-panel flex items-start gap-3 rounded-[22px] p-3 text-ink">
+      <header className="a1-panel mt-2 flex items-start gap-3 rounded-[22px] p-3 text-ink">
         <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-a1-gold-line-mid bg-surface-2 min-[361px]:h-28 min-[361px]:w-28">
-          {showProductImage && productImageUrl ? (
+          {heroImageUrl ? (
             <>
               <img
-                src={productImageUrl}
+                src={heroImageUrl}
                 alt={productFullTitle}
                 loading="lazy"
                 decoding="async"
-                onError={() => setFailedProductImageUrl(productImageUrl)}
+                onError={() =>
+                  setFailedHeroImageUrls((previous) => new Set(previous).add(heroImageUrl))
+                }
                 className="h-full w-full object-contain"
               />
-              {isIllustrativeProductImage ? (
+              {isHeroIllustrative ? (
                 <span
                   data-testid="product-illustrative-badge"
                   className="absolute bottom-1 left-1 rounded-md bg-a1-espresso/90 px-1.5 py-0.5 text-xs font-bold text-a1-cream"
                 >
                   {t('product.illustrativePhotoShort')}
+                </span>
+              ) : null}
+              {isHeroEvidenceTile ? (
+                <span
+                  data-testid="product-evidence-badge"
+                  title={t('home.evidenceBadge')}
+                  className="absolute bottom-1 left-1 inline-flex items-center justify-center rounded-[4px] bg-a1-espresso p-0.5 text-a1-cream"
+                >
+                  <BookOpen className="h-3 w-3" aria-hidden="true" />
+                  <span className="sr-only">{t('home.evidenceBadge')}</span>
                 </span>
               ) : null}
             </>
@@ -528,14 +543,21 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 locale={locale}
               />
               <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-2">
-                <span
-                  className={cn(
-                    'inline-flex items-center whitespace-nowrap rounded-[11px] px-2 py-0.5 text-xs font-extrabold',
-                    showCheapestChip ? 'bg-emerald-soft text-emerald-ink' : 'bg-surface-2 text-ink'
-                  )}
-                >
-                  {selectedStoreChipLabel}
-                </span>
+                {/* Same store badge as the Home "Brosur Aktif" cards (owner
+                    refinement 2026-12-27); "Termurah" is its own pill. */}
+                {selectedOffer ? (
+                  <StoreBadge
+                    retailerSlug={selectedOffer.retailerSlug}
+                    retailerName={selectedOffer.retailerName}
+                    label={selectedOffer.retailerName}
+                    tone="a1"
+                  />
+                ) : null}
+                {showCheapestChip ? (
+                  <span className="rounded-full bg-emerald-soft px-1.5 py-0.5 text-xs font-bold text-emerald-ink">
+                    {t('home.cheapest')}
+                  </span>
+                ) : null}
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
                 <span>
                   {t('truth.validRange', {
@@ -578,17 +600,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
 
+          {/* The campaign-title link was removed: "Lihat brosur (Hal. n)" in
+              the proof panel is the single link into the brochure (owner
+              refinement 2026-12-27). */}
           <div className="mt-1">
-            <Link
-              to="/campaigns/$campaignId"
-              params={{ campaignId: selectedOffer.campaignId }}
-              className="inline-flex min-h-[44px] min-w-[44px] w-fit items-center text-sm font-bold text-gold transition-colors hover:text-a1-gold-hi hover:underline"
-            >
-              {selectedOffer.campaignTitle}
-            </Link>
-          </div>
-
-          <div className="mt-0.5">
             <button
               type="button"
               data-testid={`report-offer-button-${selectedOffer.offerId}`}
@@ -604,23 +619,39 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <p className="text-xs font-extrabold uppercase tracking-wide text-gold-ink">
               {t('product.brochureProofTitle')}
             </p>
-            {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+            {showProofTile || showPageCrop ? (
               <button
                 type="button"
                 aria-label={t('product.brochureProofTitle')}
                 aria-haspopup="dialog"
                 onClick={() => setCropDialogOfferId(selectedOffer.offerId)}
-                className="mt-2 grid min-h-20 w-full place-items-center rounded-xl border border-dashed border-a1-gold-line-strong bg-surface-2 p-1 transition-colors hover:border-gold"
+                className="mt-2 block w-full rounded-xl border border-dashed border-a1-gold-line-strong bg-surface-2 p-1 transition-colors hover:border-gold"
               >
-                <BrochureCropPreview
-                  imageUrl={selectedEvidenceUrl}
-                  bbox={selectedBbox}
-                  alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
-                  className="h-[72px] w-auto max-w-full"
-                  testId={`offer-crop-preview-${selectedOffer.offerId}`}
-                />
+                {showProofTile && proofTileUrl ? (
+                  // Full-width tile: the same brochure image the product card shows
+                  // (owner refinement 2026-12-27: the 72px crop was too small).
+                  <img
+                    src={proofTileUrl}
+                    alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setFailedProofTileUrl(proofTileUrl)}
+                    className="aspect-[4/3] w-full rounded-lg object-contain"
+                  />
+                ) : (
+                  <BrochureCropPreview
+                    imageUrl={selectedEvidenceUrl}
+                    bbox={selectedBbox}
+                    alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                    className="w-full"
+                    maxHeightPx={220}
+                    testId={`offer-crop-preview-${selectedOffer.offerId}`}
+                  />
+                )}
               </button>
             ) : null}
+            {/* One brochure link: the official source page changes with each active
+                brochure, so "Buka sumber resmi" was retired here. */}
             <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
               <Link
                 to="/campaigns/$campaignId"
@@ -635,17 +666,6 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
               </Link>
-              {selectedEvidence?.sourceUrl ? (
-                <a
-                  href={selectedEvidence.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
-                >
-                  <span>{t('common.openOfficialSource')}</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              ) : null}
             </div>
             <ModalDialog
               open={cropDialogOfferId === selectedOffer.offerId}
@@ -655,12 +675,18 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               className="max-w-xl"
               tone="a1"
             >
-              {selectedBbox && showSelectedEvidenceImg && selectedEvidenceUrl ? (
+              {showPageCrop && selectedEvidenceUrl && selectedBbox ? (
                 <BrochureCropPreview
                   imageUrl={selectedEvidenceUrl}
                   bbox={selectedBbox}
                   alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
                   className="max-h-[65dvh]"
+                />
+              ) : showProofTile && proofTileUrl ? (
+                <img
+                  src={proofTileUrl}
+                  alt={`${productFullTitle} — ${t('product.brochureProofTitle')}`}
+                  className="mx-auto h-auto max-h-[65dvh] w-auto max-w-full rounded-lg"
                 />
               ) : null}
             </ModalDialog>
@@ -774,11 +800,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         >
           <div className="mx-auto flex h-full max-w-[520px] items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 items-baseline gap-2">
+              {/* Berry price like the product card; `berry-hi` is the one berry token
+                  that keeps large-text contrast on the espresso bar. */}
               <PriceDisplay
                 amount={stickyPrimaryAmount}
                 locale={locale}
                 size="md"
-                className="text-a1-gold-hi"
+                className="text-berry-hi"
               />
               {stickyDiscountPct !== null ? (
                 <span className="a1-gold-pill inline-flex items-center rounded-full px-2 py-0.5 text-xs font-extrabold">

@@ -48,6 +48,7 @@
     "previous": "Sebelumnya",
     "next": "Berikutnya",
     "backHome": "Kembali ke Beranda",
+    "back": "Kembali",
     "notFoundTitle": "Halaman tidak ditemukan",
     "notFoundBody": "Tautan yang kamu buka tidak tersedia atau sudah tidak dipublikasikan.",
     "currencyPrefix": "Rp",
@@ -298,6 +299,7 @@
     "segmentGroupLabel": "Bagian Belanja",
     "segmentShopping": "Belanja",
     "segmentFavorites": "Favorit",
+    "segmentPantry": "Stok",
     "listSwitcherLabel": "Pilih daftar belanja",
     "createList": "Buat daftar baru",
     "renameList": "Ubah nama daftar",
@@ -331,7 +333,7 @@
     "subtitle": "Kelola preferensi wilayah, bahasa, dan data belanjamu.",
     "guestCardTitle": "Mode Tamu (Lokal)",
     "guestCardBody": "Favorit dan Daftar Belanjamu tersimpan hanya di perangkat ini.",
-    "syncedCardTitle": "Tersinkron lewat AutQ",
+    "syncedCardTitle": "Tersinkron di akun",
     "signOut": "Logout",
     "signOutClearLocal": "Keluar & hapus data perangkat ini",
     "signOutClearLocalTitle": "Keluar dan hapus data lokal perangkat ini?",
@@ -361,11 +363,11 @@
     "cardModeHelpAria": "Informasi tampilan kartu"
   },
   "auth": {
-    "signInTitle": "Login dengan AutQ",
+    "signInTitle": "Login untuk sinkronisasi",
     "signInSubtitle": "Sinkronkan Favorit, Daftar Belanja, pilihan wilayah, dan bahasa di semua perangkatmu.",
     "signInBenefit1": "Simpan Favorit dan Daftar Belanja agar tidak hilang saat ganti perangkat.",
     "signInBenefit2": "Pilihan wilayah dan bahasa otomatis mengikuti akunmu.",
-    "signInCta": "Login dengan AutQ",
+    "signInCta": "Login",
     "continueGuest": "Lanjut tanpa login"
   },
   "import": {
@@ -905,12 +907,12 @@
     "subtitle": "Penjelasan jujur tentang data yang tetap di perangkatmu dan data akun saat kamu login.",
     "guestHeading": "Mode Tamu (Lokal di Perangkat)",
     "guestBody": "Saat kamu menggunakan RumaQ tanpa login, Favorit dan Daftar Belanja disimpan di penyimpanan lokal browser (rumaq:v2:guest:v1) dan tidak pernah dikirim ke server.",
-    "accountHeading": "Data Akun Saat Login via AutQ",
-    "accountBody": "Jika kamu memilih login melalui AutQ, RumaQ hanya menyimpan identitas akun, email tampilan, preferensi wilayah/bahasa, Favorit, dan Daftar Belanja dengan isolasi tingkat baris.",
+    "accountHeading": "Data Akun Saat Login",
+    "accountBody": "Jika kamu login, RumaQ hanya menyimpan identitas akun, email tampilan, preferensi wilayah/bahasa, Favorit, dan Daftar Belanja dengan isolasi tingkat baris.",
     "noTrackersHeading": "Tanpa Pelacak Iklan Pihak Ketiga",
     "noTrackersBody": "RumaQ tidak memakai pelacak iklan, rekaman sesi, sidik jari perangkat, ataupun lokasi presisi GPS.",
-    "signInTitle": "Login dengan AutQ",
-    "signInCta": "Login dengan AutQ"
+    "signInTitle": "Login untuk sinkronisasi",
+    "signInCta": "Login"
   },
   "credits": {
     "title": "Kredit & Atribusi",
@@ -972,6 +974,7 @@
     "title": "Stok Dapur",
     "subtitle": "Pantau stok bahan di rumah, tanggal kedaluwarsa WIB, dan tambahkan cepat ke daftar belanja keluargamu.",
     "settingsLink": "Pengaturan modul",
+    "guestGuardBody": "Login untuk mencatat dan memantau stok dapur keluargamu. Mode Tamu tidak menyimpan data rumah tangga.",
     "shortcutHome": "Stok",
     "shortcutShopping": "Stok Dapur",
     "addCta": "Tambah Barang",

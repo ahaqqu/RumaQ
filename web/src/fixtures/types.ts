@@ -3,6 +3,7 @@ export const FIXTURE_KEYS = [
   'one',
   'long',
   'missing-image',
+  'tile-proof',
   'null-category',
   'no-reference',
   'member',

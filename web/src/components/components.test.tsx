@@ -30,6 +30,7 @@ import { AppShell, isA1DarkRoute } from './AppShell'
 import { AppShellProvider, readExplicitUrlLocale, useAppShell } from './AppShellContext'
 import { BrochureCropPreview, computePaddedCropBox } from './BrochureCropPreview'
 import { ConditionBadges } from './ConditionBadges'
+import { FACT_CHIP_CLASS } from './fact-chip'
 import { ModalDialog } from './ModalDialog'
 import { OfferTile } from './OfferTile'
 import { PriceDisplay } from './PriceDisplay'
@@ -187,22 +188,24 @@ describe('shared UI primitives', () => {
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
 
-    // The add-to-Belanja control is a quiet icon-only 44×44 porcelain secondary
+    // The add-to-Belanja control is a quiet icon-only porcelain secondary
     // button: espresso ShoppingBasket on `.a1-card-add` (owner refinement
     // 2026-12-27), accessible name matching the product page (#1003), and no
-    // visible label text.
+    // visible label text. Over the media it is drawn as a 32px slab so the
+    // image stays readable, inside an unchanged 44×44 hit box provided by a
+    // transparent `::after` (30px padding box + 2×7px inset = 44px).
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
     expect(addButton).toHaveClass(
-      'h-11',
-      'w-11',
-      'min-h-[44px]',
-      'min-w-[44px]',
+      'h-8',
+      'w-8',
+      'after:absolute',
+      'after:-inset-[7px]',
       'shrink-0',
       'a1-card-add',
       'text-a1-espresso'
     )
-    expect(addButton).not.toHaveClass('a1-gold-cta')
+    expect(addButton).not.toHaveClass('h-11', 'min-h-[44px]', 'a1-gold-cta', 'after:-inset-1.5')
     expect(addButton).not.toHaveClass('border-transparent')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
     expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
@@ -227,10 +230,10 @@ describe('shared UI primitives', () => {
       'a1-berry-cta',
       'border-a1-wash-on-dark-strong',
       'text-white',
-      'h-11',
-      'w-11',
-      'min-h-[44px]',
-      'min-w-[44px]'
+      'h-8',
+      'w-8',
+      'after:absolute',
+      'after:-inset-[7px]'
     )
     expect(pressedButton).not.toHaveClass('bg-berry')
     expect(pressedButton.querySelector('svg.lucide-check')).not.toBeNull()
@@ -1399,10 +1402,10 @@ describe('shared UI primitives', () => {
     expect(tileImg).not.toHaveClass('object-cover')
     expect(tileImg.parentElement).toHaveClass('bg-surface-2')
     expect(tileImg.parentElement).not.toHaveClass('a1-media-gold', 'a1-media-berry')
-    const tileBadge = screen.getByTestId('offer-evidence-badge')
-    expect(tileBadge).toHaveTextContent('Dari brosur')
-    expect(tileBadge).toHaveClass('text-xs', 'bg-a1-espresso', 'text-a1-cream')
-    expect(tileImg.parentElement?.contains(tileBadge)).toBe(true)
+    // Evidence tiles carry no badge (owner refinement 2026-12-27): the
+    // retired "Dari brosur" label and its test id must stay gone.
+    expect(screen.queryByText('Dari brosur')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
 
     rerender(
@@ -1413,7 +1416,7 @@ describe('shared UI primitives', () => {
     const tileWinsImg = screen.getByRole('img', { name: /Mie Telur Kering/i })
     expect(tileWinsImg.getAttribute('src')).toBe(OFFER_TILE_WITH_ILLUSTRATIVE.evidence[0]?.tileUrl)
     expect(tileWinsImg).toHaveClass('h-full', 'w-full', 'object-contain')
-    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('Dari brosur')
+    expect(screen.queryByText('Dari brosur')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -1451,14 +1454,20 @@ describe('shared UI primitives', () => {
     expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
   })
 
-  it('OfferTile labels the evidence tile badge in English', async () => {
+  it('OfferTile renders no evidence badge text in English either', async () => {
     const Wrapper = await createRouterWrapper('en')
     render(
       <Wrapper>
         <OfferTile offer={OFFER_TILE_ONLY} />
       </Wrapper>
     )
-    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('From brochure')
+    expect(screen.getByRole('img', { name: /Tepung Terigu Serbaguna/i })).toHaveClass(
+      'h-full',
+      'w-full',
+      'object-contain'
+    )
+    expect(screen.queryByText('From brochure')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
   })
 
   it('OfferTile falls through failed packshot and tile images to the next kind and then the placeholder', async () => {
@@ -1477,7 +1486,7 @@ describe('shared UI primitives', () => {
     )
     expect(tileAfterPackshot).toHaveClass('h-full', 'w-full', 'object-contain')
     expect(tileAfterPackshot.parentElement).toHaveClass('bg-surface-2')
-    expect(screen.getByTestId('offer-evidence-badge')).toHaveTextContent('Dari brosur')
+    expect(screen.queryByText('Dari brosur')).not.toBeInTheDocument()
     fireEvent.error(tileAfterPackshot)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.queryByTestId('offer-evidence-badge')).not.toBeInTheDocument()
@@ -1747,30 +1756,33 @@ describe('shared UI primitives', () => {
     )
     const expiryBadge = screen.getByTestId('expiry-badge')
     expect(expiryBadge).toHaveTextContent('3 hari')
+    // Same badge as the brochure card (owner refinement 2026-12-27): the A1
+    // gold-washed tone with the gold-pill shadow.
     expect(expiryBadge).toHaveClass(
       'text-xs',
-      'border-line',
-      'bg-surface-2',
-      'font-semibold',
-      'text-ink-2'
+      'border',
+      'border-a1-gold-line-mid',
+      'bg-a1-gold-wash-13',
+      'font-bold',
+      'text-gold-ink',
+      'shadow-[var(--a1-shadow-gold-pill)]'
     )
-    expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
-    // Image cards stack the short expiry directly under the gold discount pill
-    // in the media overlay, never repeating it in the body badge row.
-    const overlay = expiryBadge.parentElement as HTMLElement
-    expect(overlay).toHaveClass(
-      'absolute',
-      'left-2',
-      'top-2',
-      'z-[2]',
-      'flex',
-      'flex-col',
-      'items-start',
-      'gap-1.5'
-    )
-    expect(within(overlay).getByText(/^-\d+%$/)).toBeInTheDocument()
-    expect(within(overlay).getByTestId('expiry-badge')).toBe(expiryBadge)
-    expect(within(screen.getByTestId('offer-tile')).getAllByTestId('expiry-badge')).toHaveLength(1)
+    expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-gold-ink')
+    // The expiry badge sits in the badge row under the price, never on the
+    // media; the gold discount pill remains the only media overlay.
+    const tile = screen.getByTestId('offer-tile')
+    const discountPill = within(tile).getByText(/^-\d+%$/)
+    expect(discountPill).toHaveClass('a1-gold-pill', 'absolute', 'left-2', 'top-2')
+    const media = discountPill.parentElement as HTMLElement
+    const badgeRow = expiryBadge.parentElement as HTMLElement
+    expect(badgeRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'mt-[7px]')
+    expect(media.contains(expiryBadge)).toBe(false)
+    expect(media.querySelectorAll('.absolute')).toHaveLength(1)
+    expect(
+      screen.getByText('Rp 35.500').compareDocumentPosition(badgeRow) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(within(tile).getAllByTestId('expiry-badge')).toHaveLength(1)
     assertNoSub12pxText(container)
 
     // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
@@ -2188,13 +2200,18 @@ describe('shared UI primitives', () => {
     )
     const tomorrowBadge = screen.getByTestId('expiry-badge')
     expect(tomorrowBadge).toHaveTextContent('Besok')
-    expect(tomorrowBadge).toHaveClass('border-line', 'bg-surface-2', 'font-semibold', 'text-ink-2')
-    expect(tomorrowBadge.querySelector('svg.lucide-clock')).toHaveClass('text-ink-3')
+    expect(tomorrowBadge).toHaveClass(
+      'border-a1-gold-line-mid',
+      'bg-a1-gold-wash-13',
+      'font-bold',
+      'text-gold-ink'
+    )
+    expect(tomorrowBadge.querySelector('svg.lucide-clock')).toHaveClass('text-gold-ink')
     expect(screen.queryByText(/\d+\s*(hr|d)\b/)).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
   })
 
-  it('OfferTile puts expiry top-left when an image card has no discount pill', async () => {
+  it('OfferTile keeps the media clear when an image card has no discount pill', async () => {
     const Wrapper = await createRouterWrapper()
     render(
       <Wrapper>
@@ -2204,19 +2221,36 @@ describe('shared UI primitives', () => {
     const tile = screen.getByTestId('offer-tile')
     const expiryBadge = within(tile).getByTestId('expiry-badge')
     expect(expiryBadge).toHaveTextContent('3 hari')
-    const overlay = expiryBadge.parentElement as HTMLElement
-    expect(overlay).toHaveClass(
-      'absolute',
-      'left-2',
-      'top-2',
-      'z-[2]',
-      'flex',
-      'flex-col',
-      'items-start',
-      'gap-1.5'
-    )
-    expect(overlay.querySelector('.a1-gold-pill')).toBeNull()
-    expect(overlay.firstElementChild).toBe(expiryBadge)
+    // Without a discount the media carries no overlay at all: the expiry
+    // badge lives in the badge row under the price.
+    const media = tile.querySelector('a')?.firstElementChild as HTMLElement
+    expect(media.querySelector('.a1-gold-pill')).toBeNull()
+    expect(media.querySelector('.absolute')).toBeNull()
+    expect(media.contains(expiryBadge)).toBe(false)
+    expect(expiryBadge.parentElement).toHaveClass('mt-[7px]')
     expect(within(tile).getAllByTestId('expiry-badge')).toHaveLength(1)
+  })
+
+  it('OfferTile badge-row chips reuse the brochure fact chip and keep berry for the price', async () => {
+    const Wrapper = await createRouterWrapper()
+    const factChipClasses = FACT_CHIP_CLASS.split(' ')
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_MULTI_BUY} watchKeyword="susu" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    const watchTag = within(tile).getByTestId('offer-watch-keyword')
+    expect(watchTag).toHaveTextContent('Favorit: susu')
+    expect(watchTag).toHaveClass(...factChipClasses)
+    expect(watchTag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
+    const multiBuy = within(tile).getByText('Beli 2')
+    expect(multiBuy).toHaveClass(...factChipClasses)
+    expect(multiBuy).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
+    // Berry stays on the promo price only.
+    const berry = tile.querySelectorAll('.text-berry-deep')
+    expect(berry).toHaveLength(1)
+    expect(berry[0]?.textContent).toMatch(/Rp /)
+    assertNoSub12pxText(container)
   })
 })

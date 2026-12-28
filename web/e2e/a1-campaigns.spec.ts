@@ -585,7 +585,9 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
       }
 
       await page.setViewportSize({ width: 390, height: 640 })
-      await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
+      // Two stores keep the page scrollable at 390×640 after the campaign-title
+      // link removal (the one-offer partial-total page fits this viewport).
+      await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=two-region`, locale)
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       const stickyBar = page.getByTestId('product-sticky-bar')
       await expect(stickyBar).toBeVisible()

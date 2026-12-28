@@ -122,7 +122,36 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
 
     await seedSignedInHint(page)
     await gotoWithLocale(page, '/household/pantry', 'id')
-    await expect(page.getByText('Belum ada modul rumah tangga aktif')).toBeVisible()
+    // Stok is the third Belanja segment (owner refinement 2026-12-27): the
+    // pantry guard names Stok Dapur, the segment stays above it with Stok
+    // current, and the Belanja tab stays highlighted in the bottom nav.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Stok Dapur sedang nonaktif' })
+    ).toBeVisible()
+    await expect(page.getByText('Belum ada modul rumah tangga aktif')).toHaveCount(0)
+    const segment = page.getByRole('group', { name: 'Bagian Belanja' })
+    await expect(segment.getByRole('link')).toHaveCount(3)
+    await expect(segment.getByRole('link', { name: 'Belanja' })).toHaveAttribute(
+      'href',
+      '/shopping'
+    )
+    await expect(segment.getByRole('link', { name: 'Favorit' })).toHaveAttribute(
+      'href',
+      '/watchlist'
+    )
+    await expect(segment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
+      'href',
+      '/household/pantry'
+    )
+    await expect(segment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Navigasi bawah' })
+        .getByRole('link', { name: 'Belanja' })
+    ).toHaveAttribute('aria-current', 'page')
     expect(pantryRequests).toBe(0)
 
     await gotoWithLocale(page, '/profile#household-modules', 'id')
@@ -431,6 +460,18 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     await gotoWithLocale(page, '/household/pantry', 'id')
 
     await expect(page.getByRole('heading', { level: 1, name: 'Stok Dapur' })).toBeVisible()
+    // The Stok segment (Belanja | Favorit | Stok) leads the page with Stok current.
+    const pantrySegment = page.getByRole('group', { name: 'Bagian Belanja' })
+    await expect(pantrySegment.getByRole('link')).toHaveCount(3)
+    await expect(pantrySegment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Navigasi bawah' })
+        .getByRole('link', { name: 'Belanja' })
+    ).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText('Kedaluwarsa 2 hari lalu')).toBeVisible()
     await expect(page.getByText('Mendesak · sisa 2 hari')).toBeVisible()
     await expect(page.getByText('Segera · sisa 5 hari')).toBeVisible()

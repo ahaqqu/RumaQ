@@ -8,10 +8,13 @@ import {
   FIXTURE_REGION_SBY_ID,
   FIXTURE_STORE_SBY_ID,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
+  OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_LONG,
   OFFER_MEMBER_DUAL,
+  OFFER_MULTI_BUY,
   OFFER_SANIA,
   OFFER_SANIA_INDOMARET,
+  OFFER_TILE_ONLY,
   getCatalogFixture,
   type PublicCampaignDetailDto,
   type PublicHomeDto,
@@ -757,17 +760,16 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
-    // Brand-only header: logo + wordmark, no tagline (#1090).
-    const productHeader = document.querySelector('main#main-content header') as HTMLElement
-    expect(productHeader.textContent?.trim()).toBe('RumaQ')
-    expect(productHeader.querySelector('img[src="/logo-rumaq-v3.svg"]')).toHaveAttribute(
-      'width',
-      '40'
-    )
-    // Same bare mark + cream wordmark as the Home header, no trailing icon
-    // (owner review 2026-12-27).
-    expect(productHeader.querySelector('span > span')).toHaveClass('text-a1-cream')
-    expect(productHeader.querySelector('svg')).toBeNull()
+    // No brand header on a product page: the top row is the back control, and the
+    // first header in main is the identity card (owner refinement 2026-12-27).
+    const main = document.querySelector('main#main-content') as HTMLElement
+    expect(main.querySelector('header')).toHaveClass('a1-panel', 'text-ink')
+    expect(main.querySelector('img[src="/logo-rumaq-v3.svg"]')).toBeNull()
+    expect(within(main).queryByRole('link', { name: 'RumaQ' })).not.toBeInTheDocument()
+    // A direct load has no page to go back to: the control links to Promo.
+    const backLink = within(main).getByRole('link', { name: 'Promo' })
+    expect(backLink).toHaveAttribute('href', '/promos')
+    expect(backLink).toHaveClass('min-h-[44px]')
     nullCatRender.unmount()
 
     const withdrawnFixture = getCatalogFixture('expired')
@@ -919,15 +921,24 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders the 12px placeholder caption and flips the watch icon button name with state', async () => {
     const base = getCatalogFixture('one')
-    await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
+    // A product with no packshot, brochure tile or illustrative image (Sania has a
+    // fixture demo photo, which the hero now shows like the card does).
+    const imagelessDetail = {
+      ...base.productDetail,
+      product: OFFER_MULTI_BUY.product,
+      currentOffers: [OFFER_MULTI_BUY],
+      lastKnownValidUntilInclusive: OFFER_MULTI_BUY.validUntilInclusive,
+    }
+    await renderCatalogRoute(`/products/${OFFER_MULTI_BUY.product.id}`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
-        qc.setQueryData(publicProductQueryKey(OFFER_SANIA.product.id), base.productDetail)
+        qc.setQueryData(publicProductQueryKey(OFFER_MULTI_BUY.product.id), imagelessDetail)
       },
     })
 
     const caption = await screen.findByText('Gambar tidak tersedia')
     expect(caption).toHaveClass('text-xs')
+    expect(caption.closest('header')?.querySelector('img')).toBeNull()
 
     // A1 dark product detail stage + porcelain identity card (#1163).
     expect(document.querySelector('.a1-page-outer')).not.toBeNull()
@@ -1000,7 +1011,23 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const priceSection = screen.getByTestId('product-price-section')
     expect(priceSection).toHaveTextContent('Rp 33.900')
-    expect(within(priceSection).getByText('Indomaret · Termurah')).toBeInTheDocument()
+    // Store badge in the Home "Brosur Aktif" style, with "Termurah" as its own
+    // emerald pill (owner refinement 2026-12-27).
+    const cheapestBadgeLabel = within(priceSection).getAllByText('Indomaret')[1]
+    expect(cheapestBadgeLabel).toHaveClass('truncate')
+    expect(cheapestBadgeLabel?.parentElement).toHaveClass(
+      'rounded-full',
+      'border-a1-gold-line-mid',
+      'bg-surface-2',
+      'font-bold',
+      'text-ink-2'
+    )
+    expect(within(priceSection).getByText('Termurah')).toHaveClass(
+      'rounded-full',
+      'bg-emerald-soft',
+      'text-emerald-ink'
+    )
+    expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
 
     fireEvent.click(superindo)
 
@@ -1008,10 +1035,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(indomaret).toHaveAttribute('aria-pressed', 'false')
     expect(priceSection).toHaveTextContent('Rp 34.900')
     expect(priceSection).not.toHaveTextContent('Rp 33.900')
-    expect(within(priceSection).queryByText('Indomaret · Termurah')).not.toBeInTheDocument()
+    expect(within(priceSection).queryByText('Termurah')).not.toBeInTheDocument()
+    const superindoBadgeLabel = within(priceSection).getAllByText('Superindo')[1]
+    expect(superindoBadgeLabel?.parentElement).toHaveClass('rounded-full', 'bg-surface-2')
   })
 
-  it('gives product-detail secondary links and the campaign link 44px hit areas with a 12px text floor (#1038)', async () => {
+  it('gives product-detail secondary links 44px hit areas with a 12px text floor and keeps one brochure link (#1038)', async () => {
     const base = getCatalogFixture('one')
     await renderCatalogRoute(`/products/${OFFER_SANIA.product.id}`, {
       seedQueryClient: (qc) => {
@@ -1020,16 +1049,21 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
 
-    const campaignLink = await screen.findByRole('link', { name: 'Katalog Mingguan Superindo' })
-    expect(campaignLink).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+    const brochureLink = await screen.findByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
+    expect(brochureLink).toHaveClass('min-h-[44px]')
+    // One brochure link only: the campaign-title link duplicated the brochure
+    // destination and the official source page changes with each active
+    // brochure, so both were removed from the product page (owner refinement
+    // 2026-12-27).
+    expect(
+      screen.queryByRole('link', { name: 'Katalog Mingguan Superindo' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka sumber resmi/i })).not.toBeInTheDocument()
 
     const reportButton = screen.getByTestId(`report-offer-button-${OFFER_SANIA.offerId}`)
     expect(reportButton).toHaveClass('min-h-[44px]')
-
-    const brochureLink = screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
-    expect(brochureLink).toHaveClass('min-h-[44px]')
-    const sourceLink = screen.getByRole('link', { name: /Buka sumber resmi/i })
-    expect(sourceLink).toHaveClass('min-h-[44px]')
+    const main = document.querySelector('main#main-content') as HTMLElement
+    expect(within(main).getAllByRole('link', { name: /brosur/i })).toHaveLength(1)
 
     // Nothing on the public product page drops below the 12px type floor.
     assertNoSub12pxText(document.querySelector<HTMLElement>('main#main-content'))
@@ -1055,10 +1089,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     act(() => observer?.emit(false, -20))
     const stickyBar = await screen.findByTestId('product-sticky-bar')
     expect(stickyBar).toHaveTextContent('Rp 34.900')
-    // Dark A1 sticky bar: espresso glass, gold hairline, gold price and a gold
-    // action CTA by default (selected state switches to berry + white).
+    // Dark A1 sticky bar: espresso glass, gold hairline, berry price consistent
+    // with the product card (`berry-hi` keeps large-text contrast on espresso)
+    // and a gold action CTA by default (selected state switches to berry + white).
     expect(stickyBar).toHaveClass('border-a1-gold-line-mid', 'bg-a1-espresso/95')
-    expect(stickyBar.querySelector('span.sr-only')?.parentElement).toHaveClass('text-a1-gold-hi')
+    const stickyPrice = stickyBar.querySelector('span.sr-only')?.parentElement
+    expect(stickyPrice).toHaveClass('text-berry-hi')
+    expect(stickyPrice).not.toHaveClass('text-a1-gold-hi')
     const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
     expect(stickyAdd).toHaveClass('a1-gold-cta', 'text-a1-espresso')
@@ -2071,7 +2108,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const tag = within(watchSection).getByTestId('offer-watch-keyword')
     expect(tag).toHaveTextContent('Favorit: goreng')
-    expect(tag).toHaveClass('bg-berry-soft', 'text-berry-deep', 'text-xs', 'min-w-0', 'max-w-full')
+    expect(tag).toHaveClass('bg-gold-soft', 'text-gold-ink', 'text-xs', 'min-w-0', 'max-w-full')
+    expect(tag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
     expect(tag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
     expect(within(tag).getByText('Favorit: goreng')).toHaveClass('min-w-0', 'truncate')
 
@@ -2299,7 +2337,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'Foto ilustrasi'
     )
     expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Buka sumber resmi/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka sumber resmi/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /Bukti produk dari potongan brosur/i })
@@ -2307,9 +2345,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
     expect(proofTile).toBeInTheDocument()
-    expect(
-      screen.getByTestId(`offer-crop-preview-${OFFER_ILLUSTRATIVE_WITH_BBOX.offerId}`)
-    ).toBeInTheDocument()
+    // No tile on this offer: the full-page crop fills the panel width, capped in
+    // height so a tall crop cannot take over the screen (owner refinement
+    // 2026-12-27: the old 72px crop was too small).
+    const cropPreview = screen.getByTestId(
+      `offer-crop-preview-${OFFER_ILLUSTRATIVE_WITH_BBOX.offerId}`
+    )
+    expect(cropPreview).toHaveClass('w-full')
+    expect(cropPreview).toHaveStyle({ maxHeight: '220px' })
 
     fireEvent.click(proofTile)
     const dialog = await screen.findByRole('dialog')
@@ -2330,6 +2373,164 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Bukti brosur' })).not.toBeInTheDocument()
     expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
+  })
+
+  it('shows the brochure tile as the hero and as a full-width proof when there is no packshot', async () => {
+    const base = getCatalogFixture('one')
+    const tileOnlyDetail = {
+      status: 'current' as const,
+      product: OFFER_TILE_ONLY.product,
+      currentOffers: [OFFER_TILE_ONLY],
+      lastKnownValidUntilInclusive: OFFER_TILE_ONLY.validUntilInclusive,
+      meta: base.productDetail.meta,
+    }
+    await renderCatalogRoute(`/products/${OFFER_TILE_ONLY.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(OFFER_TILE_ONLY.product.id), tileOnlyDetail)
+      },
+    })
+
+    const tileUrl = OFFER_TILE_ONLY.evidence.find((entry) => entry.tileUrl)?.tileUrl
+    expect(tileUrl).toBeTruthy()
+
+    // Hero: the card's image order → the brochure tile instead of "Gambar tidak
+    // tersedia" (owner refinement 2026-12-27).
+    const identityHeader = (await screen.findByRole('heading', { level: 1 })).closest(
+      'header'
+    ) as HTMLElement
+    const hero = within(identityHeader).getByRole('img')
+    expect(hero).toHaveAttribute('src', tileUrl)
+    expect(hero).toHaveClass('h-full', 'w-full', 'object-contain')
+    expect(within(identityHeader).getByTestId('product-evidence-badge')).toHaveTextContent(
+      'Dari brosur'
+    )
+    expect(screen.queryByText('Gambar tidak tersedia')).not.toBeInTheDocument()
+
+    // Proof: the same brochure image fills the panel and opens the zoom dialog.
+    const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
+    const proofImage = within(proofTile).getByRole('img')
+    expect(proofImage).toHaveAttribute('src', tileUrl)
+    expect(proofImage).toHaveClass('aspect-[4/3]', 'w-full', 'object-contain')
+    expect(
+      screen.queryByTestId(`offer-crop-preview-${OFFER_TILE_ONLY.offerId}`)
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(proofTile)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('img')).toHaveAttribute('src', tileUrl)
+
+    // A hero image that fails to load steps down the card's order to the placeholder.
+    fireEvent.error(hero)
+    expect(screen.getByText('Gambar tidak tersedia')).toBeInTheDocument()
+  })
+
+  it('keeps the packshot as hero and steps down to the brochure tile, then the crop, on failure', async () => {
+    const base = getCatalogFixture('one')
+    const offer = OFFER_EXACT_PACKSHOT_WITH_BBOX
+    const packshotDetail = {
+      status: 'current' as const,
+      product: offer.product,
+      currentOffers: [offer],
+      lastKnownValidUntilInclusive: offer.validUntilInclusive,
+      meta: base.productDetail.meta,
+    }
+    await renderCatalogRoute(`/products/${offer.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(offer.product.id), packshotDetail)
+      },
+    })
+
+    const identityHeader = (await screen.findByRole('heading', { level: 1 })).closest(
+      'header'
+    ) as HTMLElement
+    const hero = within(identityHeader).getByRole('img')
+    expect(hero).toHaveAttribute('src', offer.product.image?.url)
+    expect(within(identityHeader).queryByTestId('product-evidence-badge')).not.toBeInTheDocument()
+
+    // The proof shows the tile at full width, not the 72px page crop.
+    const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
+    const tileUrl = offer.evidence[0]?.tileUrl
+    expect(within(proofTile).getByRole('img')).toHaveAttribute('src', tileUrl)
+    expect(screen.queryByTestId(`offer-crop-preview-${offer.offerId}`)).not.toBeInTheDocument()
+
+    // Hero: packshot → tile (same order as the card).
+    fireEvent.error(hero)
+    expect(within(identityHeader).getByRole('img')).toHaveAttribute('src', tileUrl)
+    expect(within(identityHeader).getByTestId('product-evidence-badge')).toBeInTheDocument()
+    expect(screen.queryByText('Gambar tidak tersedia')).not.toBeInTheDocument()
+
+    // Proof: tile → full-page crop.
+    fireEvent.error(within(proofTile).getByRole('img'))
+    expect(screen.getByTestId(`offer-crop-preview-${offer.offerId}`)).toHaveClass('w-full')
+    expect(within(proofTile).getByRole('img')).toHaveAttribute('src', offer.evidence[0]?.url)
+  })
+
+  it('sends the back control to the page the product was opened from, labelled with that tab', async () => {
+    const base = getCatalogFixture('one')
+    const productId = OFFER_SANIA.product.id
+    const seedProduct = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicProductQueryKey(productId), base.productDetail)
+    }
+
+    const home = await renderCatalogRoute('/?fixture=one', { seedQueryClient: seedProduct })
+    const homeTile = (await screen.findAllByTestId('offer-tile'))[0] as HTMLElement
+    fireEvent.click(within(homeTile).getByRole('link', { name: /Sania Minyak Goreng Pouch/ }))
+
+    // A real history back — the only navigation the router's scroll restoration
+    // answers with the saved position — named after the tab it returns to.
+    const homeBack = await screen.findByRole('button', { name: 'Beranda' })
+    expect(homeBack).toHaveClass('min-h-[44px]')
+    const productMain = screen.getByRole('main')
+    expect(within(productMain).queryByRole('link', { name: 'Promo' })).not.toBeInTheDocument()
+
+    fireEvent.click(homeBack)
+    await waitFor(() => expect(home.router.state.location.pathname).toBe('/'))
+    expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
+      1
+    )
+    home.unmount()
+
+    const promos = await renderCatalogRoute('/promos?fixture=one', { seedQueryClient: seedProduct })
+    const promosTile = (await screen.findAllByTestId('offer-tile'))[0] as HTMLElement
+    fireEvent.click(within(promosTile).getByRole('link', { name: /Sania Minyak Goreng Pouch/ }))
+
+    const promosBack = await screen.findByRole('button', { name: 'Promo' })
+    fireEvent.click(promosBack)
+    await waitFor(() => expect(promos.router.state.location.pathname).toBe('/promos'))
+  })
+
+  it('offers a generic history back after a reload and a Promo link on a direct load', async () => {
+    const base = getCatalogFixture('one')
+    const productId = OFFER_SANIA.product.id
+    const url = `/products/${productId}`
+    const seedProduct = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicProductQueryKey(productId), base.productDetail)
+    }
+
+    // The entry sits after an in-app page, but the in-memory origin is gone: the
+    // control still goes back, just without a tab name.
+    const reloaded = await renderCatalogRoute(url, {
+      historyEntries: ['/?fixture=empty', url],
+      seedQueryClient: seedProduct,
+    })
+    const reloadedBack = await screen.findByRole('button', { name: 'Kembali' })
+    fireEvent.click(reloadedBack)
+    await waitFor(() => expect(reloaded.router.state.location.pathname).toBe('/'))
+    reloaded.unmount()
+
+    // First entry of the tab: nothing to go back to → the Promo link.
+    const direct = await renderCatalogRoute(url, { seedQueryClient: seedProduct })
+    const main = await screen.findByRole('main')
+    expect(await within(main).findByRole('link', { name: 'Promo' })).toHaveAttribute(
+      'href',
+      '/promos'
+    )
+    expect(within(main).queryByRole('button', { name: /Kembali|Beranda/ })).not.toBeInTheDocument()
+    direct.unmount()
   })
 
   it('renders tile highlight overlay in BrochureViewer when highlightBbox is set', () => {

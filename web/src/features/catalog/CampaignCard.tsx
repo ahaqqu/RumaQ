@@ -4,6 +4,7 @@ import { BookOpen, Calendar } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ExpiryBadge } from '../../components/ExpiryBadge'
 import { StoreBadge } from '../../components/StoreBadge'
+import { FACT_CHIP_CLASS } from '../../components/fact-chip'
 import type { PublicCampaignSummaryDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
@@ -28,8 +29,6 @@ const STATUS_ENDED_CLASS = 'bg-surface-2 text-ink-2'
 const TITLE_CLASS = 'text-ink group-hover:text-gold-ink'
 const META_CLASS = 'font-semibold text-gold-ink'
 const META_ICON_CLASS = 'text-gold-ink'
-const ITEM_COUNT_CLASS =
-  'border border-a1-gold-line-mid bg-gold-soft text-gold-ink shadow-[var(--a1-shadow-gold-pill)]'
 const PAGE_COUNT_CLASS =
   'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums'
 
@@ -148,12 +147,7 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
             ) : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span
-              className={cn(
-                'tabular-nums rounded-md px-1.5 py-0.5 text-xs font-bold',
-                ITEM_COUNT_CLASS
-              )}
-            >
+            <span className={cn('tabular-nums', FACT_CHIP_CLASS)}>
               {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
             </span>
             <span className={cn('text-xs font-semibold', PAGE_COUNT_CLASS)}>

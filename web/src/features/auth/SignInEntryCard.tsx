@@ -46,8 +46,15 @@ export function SignInEntryCard({
   const routerHref = useRouterState({ select: (s) => s.location.href })
   const signInUrl = buildAutqSignInUrl(returnTo ?? routerHref)
   const SignInHeading = guestModeSummary ? 'h3' : 'h2'
-  const continueGuestClass =
-    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2'
+  // On the porcelain A1 card the continue-guest link uses the same dark
+  // secondary control as the Profile Logout/admin entry (owner refinement
+  // 2026-12-27); the light admin card keeps its neutral light outline.
+  const continueGuestClass = cn(
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 text-sm font-bold',
+    tone === 'a1'
+      ? 'a1-secondary-cta text-a1-cream'
+      : 'border border-line-control bg-surface text-ink hover:bg-surface-2'
+  )
 
   return (
     <section

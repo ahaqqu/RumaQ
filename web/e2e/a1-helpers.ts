@@ -400,9 +400,52 @@ export async function readPersonalHeaderGeometry(page: Page) {
   })
 }
 
+/**
+ * Visible interactive targets under 44×44px. An icon button may draw smaller and
+ * extend its hit box with a transparent absolutely positioned pseudo-element
+ * (the 32px add-to-belanja slab over a product image carries a 44×44 `::after`),
+ * so the measured size is the larger of the element rect and that pseudo rect.
+ */
 export async function readUndersizedTouchTargets(page: Page) {
   return page.evaluate(() => {
     const issues: Array<{ tag: string; text: string; width: number; height: number }> = []
+    const px = (value: string | null | undefined) => {
+      const match = /^(-?[\d.]+)px$/.exec((value ?? '').trim())
+      return match ? Number(match[1]) : null
+    }
+    const hitSize = (el: HTMLElement) => {
+      const rect = el.getBoundingClientRect()
+      let width = rect.width
+      let height = rect.height
+      const host = window.getComputedStyle(el)
+      const padWidth =
+        rect.width - (px(host.borderLeftWidth) ?? 0) - (px(host.borderRightWidth) ?? 0)
+      const padHeight =
+        rect.height - (px(host.borderTopWidth) ?? 0) - (px(host.borderBottomWidth) ?? 0)
+      for (const pseudo of ['::before', '::after']) {
+        const style = window.getComputedStyle(el, pseudo)
+        if (
+          style.content === 'none' ||
+          style.content === 'normal' ||
+          style.position !== 'absolute'
+        ) {
+          continue
+        }
+        const top = px(style.top)
+        const left = px(style.left)
+        const right = px(style.right)
+        const bottom = px(style.bottom)
+        if (top === null || left === null || right === null || bottom === null) {
+          continue
+        }
+        // An absolutely positioned pseudo is laid out against the padding box.
+        const pseudoWidth = padWidth - left - right
+        const pseudoHeight = padHeight - top - bottom
+        if (pseudoWidth > 0) width = Math.max(width, pseudoWidth)
+        if (pseudoHeight > 0) height = Math.max(height, pseudoHeight)
+      }
+      return { width, height }
+    }
     const candidates = document.querySelectorAll<HTMLElement>(
       'header button, header a, header select, nav a, main button, main a, main select, main input'
     )
@@ -412,12 +455,13 @@ export async function readUndersizedTouchTargets(page: Page) {
       if (style.display === 'none' || style.visibility === 'hidden') continue
       const rect = el.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) continue
-      if (rect.width < 43.5 || rect.height < 43.5) {
+      const hit = hitSize(el)
+      if (hit.width < 43.5 || hit.height < 43.5) {
         issues.push({
           tag: el.tagName.toLowerCase(),
           text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 40),
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
+          width: Math.round(hit.width),
+          height: Math.round(hit.height),
         })
       }
     }

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { readUndersizedTouchTargets } from './a1-helpers'
 
 const VIEWPORTS = [
   { name: '320', width: 320, height: 568, isMobile: true },
@@ -67,28 +68,8 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
         expect(mobileNavBox?.width ?? 0).toBe(vp.width)
 
         // All visible interactive targets in header/nav/main meet >=44x44px
-        const undersized = await page.evaluate(() => {
-          const issues: Array<{ tag: string; text: string; width: number; height: number }> = []
-          const candidates = document.querySelectorAll<HTMLElement>(
-            'header button, header a, header select, nav a, main button, main a, main select, main input'
-          )
-          for (const el of candidates) {
-            if (el.classList.contains('skip-link')) continue
-            const style = window.getComputedStyle(el)
-            if (style.display === 'none' || style.visibility === 'hidden') continue
-            const rect = el.getBoundingClientRect()
-            if (rect.width === 0 || rect.height === 0) continue
-            if (rect.width < 43.5 || rect.height < 43.5) {
-              issues.push({
-                tag: el.tagName.toLowerCase(),
-                text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 40),
-                width: Math.round(rect.width),
-                height: Math.round(rect.height),
-              })
-            }
-          }
-          return issues
-        })
+        // (a smaller icon slab still counts when its `::after` hit box is 44×44).
+        const undersized = await readUndersizedTouchTargets(page)
         expect(
           undersized,
           `Undersized touch targets (<44x44px) at ${vp.width}x${vp.height}`
