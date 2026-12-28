@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import postgres from 'postgres'
 import { verifyEvidenceAssetIntegrity } from '../../core/evidence'
-import { listMigrations } from '../../platform/db/migrate'
+import { listMigrations, runMigrations } from '../../platform/db/migrate'
 import { createTestDatabase, describePg, pgDb } from '../../../test-support/pg'
 import { assertSafeRestoreDatabaseUrl, formatErrorProblems, start } from './main'
 
@@ -37,6 +37,7 @@ describePg('restore-verify entrypoint', () => {
     })
 
     expect(summary).toEqual({
+      mode: 'full',
       migrateHead: expectedHead,
       evidenceAssetCount: 1,
       publicStoreCount: 0,
@@ -324,6 +325,204 @@ describePg('restore-verify entrypoint', () => {
     } finally {
       rmSync(pendingDir, { recursive: true, force: true })
       rmSync(tamperedDir, { recursive: true, force: true })
+    }
+  })
+
+  test('rejects invalid RUMAQ_RESTORE_VERIFY_MODE values clearly', async () => {
+    const db = pgDb()
+    await expect(
+      start({
+        RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
+        RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+        RUMAQ_RESTORE_VERIFY_MODE: 'partial',
+      })
+    ).rejects.toThrow(/must be 'full' or 'ledger-only'/)
+  })
+
+  test('rejects an empty migration ledger in both full and ledger-only modes', async () => {
+    const scratch = await createTestDatabase()
+    try {
+      await scratch.migrator`truncate table app.migrations`
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+          RUMAQ_RESTORE_VERIFY_MODE: 'full',
+        })
+      ).rejects.toThrow(/empty migration ledger/)
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+          RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+        })
+      ).rejects.toThrow(/empty migration ledger/)
+    } finally {
+      await scratch.drop()
+    }
+  })
+
+  test('rejects unknown migrations ahead of artifact head in both full and ledger-only modes', async () => {
+    const scratch = await createTestDatabase()
+    try {
+      const rogueName = '20991231000001_rogue_future_migration.sql'
+      const rogueChecksum = createHash('sha256').update('rogue').digest('hex')
+      await scratch.migrator`
+        insert into app.migrations (name, checksum, duration_ms)
+        values (${rogueName}, ${rogueChecksum}, 1)`
+
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+          RUMAQ_RESTORE_VERIFY_MODE: 'full',
+        })
+      ).rejects.toThrow(/unknown migration\(s\) ahead of artifact head/)
+
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: MIGRATIONS_DIR,
+          RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+        })
+      ).rejects.toThrow(/unknown migration\(s\) ahead of artifact head/)
+    } finally {
+      await scratch.drop()
+    }
+  })
+
+  test('rejects out-of-order pending migrations and checksum mismatches in ledger-only mode', async () => {
+    const db = pgDb()
+    const outOfOrderDir = copyMigrations()
+    const tamperedDir = copyMigrations()
+    try {
+      writeFileSync(
+        join(outOfOrderDir, '20200101000001_out_of_order_drill.sql'),
+        'select 1;\n',
+        'utf8'
+      )
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: outOfOrderDir,
+          RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+        })
+      ).rejects.toThrow(/out of order/)
+
+      const firstFile = listMigrations(tamperedDir)[0]
+      if (!firstFile) throw new Error('expected at least one migration file')
+      const firstPath = join(tamperedDir, firstFile.name)
+      writeFileSync(firstPath, `${readFileSync(firstPath, 'utf8')}\n-- tampered\n`, 'utf8')
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: tamperedDir,
+          RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+        })
+      ).rejects.toThrow(/checksum mismatch/)
+    } finally {
+      rmSync(outOfOrderDir, { recursive: true, force: true })
+      rmSync(tamperedDir, { recursive: true, force: true })
+    }
+  })
+
+  test('accepts strictly-trailing pending migrations in ledger-only mode and rejects them in full mode', async () => {
+    const db = pgDb()
+    const trailingDir = copyMigrations()
+    try {
+      const baseFiles = listMigrations(MIGRATIONS_DIR)
+      const dumpHead = baseFiles.at(-1)?.name ?? null
+      const trailingName = '20990101000001_strictly_trailing_drill.sql'
+      writeFileSync(join(trailingDir, trailingName), 'select 1;\n', 'utf8')
+
+      const ledgerSummary = await start({
+        RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
+        RUMAQ_MIGRATIONS_DIR: trailingDir,
+        RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+      })
+      expect(ledgerSummary).toEqual({
+        mode: 'ledger-only',
+        dumpHead,
+        artifactHead: trailingName,
+        appliedCount: baseFiles.length,
+        trailingPending: [trailingName],
+      })
+
+      await expect(
+        start({
+          RUMAQ_RESTORE_DATABASE_URL: db.urls.readonly,
+          RUMAQ_MIGRATIONS_DIR: trailingDir,
+          RUMAQ_RESTORE_VERIFY_MODE: 'full',
+        })
+      ).rejects.toThrow(/pending migration/)
+    } finally {
+      rmSync(trailingDir, { recursive: true, force: true })
+    }
+  })
+
+  test('passes two-stage ledger-only -> migrate up -> full flow on a scratch DB behind by 2 trailing migrations', async () => {
+    const scratch = await createTestDatabase()
+    const aheadDir = copyMigrations()
+    try {
+      const baseFiles = listMigrations(MIGRATIONS_DIR)
+      const dumpHead = baseFiles.at(-1)?.name ?? null
+      const trailingOne = '20990101000001_restore_drill_stage_one.sql'
+      const trailingTwo = '20990101000002_restore_drill_stage_two.sql'
+      writeFileSync(
+        join(aheadDir, trailingOne),
+        [
+          'create table app.restore_drill_stage_probe (id int primary key, label text not null);',
+          'grant select on app.restore_drill_stage_probe to rumaq_readonly;',
+          '',
+        ].join('\n'),
+        'utf8'
+      )
+      writeFileSync(
+        join(aheadDir, trailingTwo),
+        "insert into app.restore_drill_stage_probe (id, label) values (1, 'forward-migrated');\n",
+        'utf8'
+      )
+
+      // Stage 1: raw dump ledger passes ledger-only while reporting both trailing migrations.
+      const stage1 = await start({
+        RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+        RUMAQ_MIGRATIONS_DIR: aheadDir,
+        RUMAQ_RESTORE_VERIFY_MODE: 'ledger-only',
+      })
+      expect(stage1).toEqual({
+        mode: 'ledger-only',
+        dumpHead,
+        artifactHead: trailingTwo,
+        appliedCount: baseFiles.length,
+        trailingPending: [trailingOne, trailingTwo],
+      })
+
+      // Stage 2: forward-migrate scratch DB as rumaq_migrator.
+      const migrated = await runMigrations(scratch.urls.migrator, { dir: aheadDir, command: 'up' })
+      expect(migrated.applied).toEqual([trailingOne, trailingTwo])
+
+      // Verify migration-owned readonly grant works after Stage 2.
+      const [probe] = await scratch.readonly`
+        select id, label from app.restore_drill_stage_probe where id = 1`
+      expect(probe).toEqual({ id: 1, label: 'forward-migrated' })
+
+      // Stage 3: strict full restore verification passes at artifact head.
+      const stage3 = await start({
+        RUMAQ_RESTORE_DATABASE_URL: scratch.urls.readonly,
+        RUMAQ_MIGRATIONS_DIR: aheadDir,
+        RUMAQ_RESTORE_VERIFY_MODE: 'full',
+      })
+      expect(stage3).toEqual({
+        mode: 'full',
+        migrateHead: trailingTwo,
+        evidenceAssetCount: 0,
+        publicStoreCount: 0,
+        campaignCount: 0,
+        offerCount: 0,
+      })
+    } finally {
+      rmSync(aheadDir, { recursive: true, force: true })
+      await scratch.drop()
     }
   })
 })
