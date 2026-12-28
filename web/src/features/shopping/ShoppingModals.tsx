@@ -20,6 +20,10 @@ export interface ShoppingModalsProps {
   createListOpen: boolean
   onCloseCreateList: () => void
   onCreateList: (name: string) => void
+  addItemOpen: boolean
+  onCloseAddItem: () => void
+  onAddCustomItem: (name: string) => Promise<boolean>
+  addItemError?: string | null
   renamingList: AccountList | null
   onCloseRenamingList: () => void
   onRenameList: (name: string) => void
@@ -39,6 +43,10 @@ export function ShoppingModals({
   createListOpen,
   onCloseCreateList,
   onCreateList,
+  addItemOpen,
+  onCloseAddItem,
+  onAddCustomItem,
+  addItemError = null,
   renamingList,
   onCloseRenamingList,
   onRenameList,
@@ -49,6 +57,15 @@ export function ShoppingModals({
   const { t } = useTranslation()
 
   const [createListName, setCreateListName] = useState('')
+  const [addItemDraft, setAddItemDraft] = useState('')
+  const [addSubmitting, setAddSubmitting] = useState(false)
+  const [mirroredAddOpen, setMirroredAddOpen] = useState(false)
+
+  if (addItemOpen !== mirroredAddOpen) {
+    setMirroredAddOpen(addItemOpen)
+    setAddItemDraft('')
+    setAddSubmitting(false)
+  }
 
   // Render-phase mirror for custom item edit modal (zero setState-in-effect)
   const [mirroredEditId, setMirroredEditId] = useState<string | null>(null)
@@ -107,6 +124,24 @@ export function ShoppingModals({
       return
     }
     onRenameList(cleaned)
+  }
+
+  const handleAddItemSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const cleaned = addItemDraft.trim().replace(/\s+/g, ' ')
+    if (!cleaned || addSubmitting) {
+      return
+    }
+    setAddSubmitting(true)
+    try {
+      const added = await onAddCustomItem(cleaned)
+      if (added) {
+        setAddItemDraft('')
+        onCloseAddItem()
+      }
+    } finally {
+      setAddSubmitting(false)
+    }
   }
 
   return (
@@ -248,6 +283,48 @@ export function ShoppingModals({
               className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso"
             >
               {t('common.save')}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        tone="a1"
+        open={addItemOpen}
+        onClose={onCloseAddItem}
+        title={t('shopping.addCustomItem')}
+      >
+        <form onSubmit={handleAddItemSubmit} className="space-y-4">
+          <input
+            id="add-custom-item"
+            type="text"
+            required
+            maxLength={120}
+            value={addItemDraft}
+            onChange={(e) => setAddItemDraft(e.target.value)}
+            aria-label={t('shopping.addCustomItem')}
+            placeholder={t('shopping.customPlaceholder')}
+            className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
+          />
+          {addItemError ? (
+            <p role="alert" className="text-sm font-semibold text-danger">
+              {addItemError}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onCloseAddItem}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={addSubmitting}
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-bold text-a1-espresso disabled:opacity-50"
+            >
+              {t('shopping.addCustomSubmit')}
             </button>
           </div>
         </form>

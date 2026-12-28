@@ -524,7 +524,13 @@ describe('truth-formatters', () => {
     expect(summary.unpricedCount).toBe(4)
     expect(summary.memberItemCount).toBe(1)
     expect(summary.overflowWarnings).toEqual([
-      { itemId: '1', name: 'Sania 2L', overflowQuantity: 2, unitLabel: 'pcs' },
+      {
+        itemId: '1',
+        name: 'Sania 2L',
+        overflowQuantity: 2,
+        quantityLimit: 2,
+        unitLabel: 'pcs',
+      },
     ])
     expect(summary.multiBuyWarnings).toEqual([
       {
@@ -630,7 +636,13 @@ describe('truth-formatters', () => {
     ])
     expect(capOnly.verifiedSubtotalIdr).toBe('60000')
     expect(capOnly.overflowWarnings).toEqual([
-      { itemId: 'cap-only', name: bundleBase.name, overflowQuantity: 2, unitLabel: 'pcs' },
+      {
+        itemId: 'cap-only',
+        name: bundleBase.name,
+        overflowQuantity: 2,
+        quantityLimit: 2,
+        unitLabel: 'pcs',
+      },
     ])
     expect(capOnly.multiBuyWarnings).toEqual([])
     expect(capOnly.lines[0]).toMatchObject({
@@ -648,7 +660,13 @@ describe('truth-formatters', () => {
     expect(both.pricedItemCount).toBe(1)
     expect(both.unpricedCount).toBe(1)
     expect(both.overflowWarnings).toEqual([
-      { itemId: 'both', name: bundleBase.name, overflowQuantity: 1, unitLabel: 'pcs' },
+      {
+        itemId: 'both',
+        name: bundleBase.name,
+        overflowQuantity: 1,
+        quantityLimit: 4,
+        unitLabel: 'pcs',
+      },
     ])
     expect(both.multiBuyWarnings).toEqual([
       {
@@ -673,7 +691,13 @@ describe('truth-formatters', () => {
     ])
     expect(capShortfall.verifiedSubtotalIdr).toBeNull()
     expect(capShortfall.overflowWarnings).toEqual([
-      { itemId: 'cap-shortfall', name: bundleBase.name, overflowQuantity: 1, unitLabel: 'pcs' },
+      {
+        itemId: 'cap-shortfall',
+        name: bundleBase.name,
+        overflowQuantity: 1,
+        quantityLimit: 1,
+        unitLabel: 'pcs',
+      },
     ])
     expect(capShortfall.multiBuyWarnings).toEqual([
       {

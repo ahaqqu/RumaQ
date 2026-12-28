@@ -759,7 +759,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const nullCatRender = await renderCatalogRoute('/products/p1?fixture=null-category')
     expect(await screen.findByText('Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })).toBeInTheDocument()
     // No brand header on a product page: the top row is the back control, and the
     // first header in main is the identity card (owner refinement 2026-12-27).
     const main = document.querySelector('main#main-content') as HTMLElement
@@ -1049,7 +1049,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
 
-    const brochureLink = await screen.findByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
+    const brochureLink = await screen.findByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
     expect(brochureLink).toHaveClass('min-h-[44px]')
     // One brochure link only: the campaign-title link duplicated the brochure
     // destination and the official source page changes with each active
@@ -2336,7 +2336,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByTestId('product-illustrative-badge')).toHaveTextContent(
       'Foto ilustrasi'
     )
-    expect(screen.getByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Buka sumber resmi/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
     expect(
@@ -2369,7 +2369,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByRole('link', { name: /Lihat brosur \(Hal\. 1\)/i })
+      await screen.findByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Bukti brosur' })).not.toBeInTheDocument()
     expect(screen.queryByText('Bukti produk dari potongan brosur')).not.toBeInTheDocument()
@@ -2874,7 +2874,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     }
 
     const first = await renderCatalogRoute(`/campaigns/${campaignId}`, { seedQueryClient: seed })
-    const heading = await screen.findByRole('heading', { name: 'Produk hal. 1/15 (1)' })
+    const heading = await screen.findByRole('heading', { name: 'Produk halaman 1/15 (1)' })
     const panel = heading.parentElement?.parentElement as HTMLElement
     const prev = within(panel).getByTestId('campaign-items-pager-prev')
     const next = within(panel).getByTestId('campaign-items-pager-next')
@@ -2886,7 +2886,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     for (let pageNo = 2; pageNo <= 15; pageNo++) {
       fireEvent.click(next)
-      await screen.findByRole('heading', { name: `Produk hal. ${pageNo}/15 (1)` })
+      await screen.findByRole('heading', { name: `Produk halaman ${pageNo}/15 (1)` })
       expect(within(panel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
       await waitFor(() =>
         expect(first.router.state.location.search).toMatchObject({ page: pageNo })
@@ -2900,7 +2900,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(prev).toBeEnabled()
 
     fireEvent.click(prev)
-    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    await screen.findByRole('heading', { name: 'Produk halaman 14/15 (1)' })
     expect(within(panel).getByText('Sania Produk Halaman 14')).toBeInTheDocument()
     await waitFor(() => expect(first.router.state.location.search).toMatchObject({ page: 14 }))
     first.unmount()
@@ -2909,12 +2909,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const clamped = await renderCatalogRoute(`/campaigns/${campaignId}?page=99`, {
       seedQueryClient: seed,
     })
-    const clampedHeading = await screen.findByRole('heading', { name: 'Produk hal. 15/15 (1)' })
+    const clampedHeading = await screen.findByRole('heading', { name: 'Produk halaman 15/15 (1)' })
     const clampedPanel = clampedHeading.parentElement?.parentElement as HTMLElement
     expect(within(clampedPanel).getByText('Sania Produk Halaman 15')).toBeInTheDocument()
     expect(within(clampedPanel).getByTestId('campaign-items-pager-next')).toBeDisabled()
     fireEvent.click(within(clampedPanel).getByTestId('campaign-items-pager-prev'))
-    await screen.findByRole('heading', { name: 'Produk hal. 14/15 (1)' })
+    await screen.findByRole('heading', { name: 'Produk halaman 14/15 (1)' })
     await waitFor(() => expect(clamped.router.state.location.search).toMatchObject({ page: 14 }))
     clamped.unmount()
 
@@ -2923,7 +2923,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       locale: 'en',
       seedQueryClient: seed,
     })
-    expect(await screen.findByRole('heading', { name: 'Products p. 1/15 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Products page 1/15 (1)' })
+    ).toBeInTheDocument()
   })
 
   it('shows a page-offers error with retry even when detail.offers has a matching fallback (#1046)', async () => {
@@ -2962,13 +2964,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       seedQueryClient: (qc) => seedDetail(qc),
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Server sedang mengalami gangguan')
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 2/2' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Produk halaman 2/2' })).toBeInTheDocument()
     expect(screen.queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
     expect(page2Requests).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
     expect(await screen.findByText('Sania Produk Halaman 2')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Produk hal. 2/2 (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Produk halaman 2/2 (1)' })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(page2Requests).toBe(2)
     view.unmount()
@@ -2989,7 +2991,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(
       await screen.findByText('Belum ada penawaran aktif yang ditampilkan untuk kampanye ini.')
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Produk hal. 1/2 (0)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Produk halaman 1/2 (0)' })).toBeInTheDocument()
     expect(
       screen.queryByText(
         'Kampanye ini tidak sedang aktif sehingga penawaran tidak ditayangkan sebagai promo berlaku.'
@@ -3031,7 +3033,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: (qc) => seedDetail(qc, { ...detail, offers: [] }),
     })
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 1/2' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Produk halaman 1/2' })).toBeInTheDocument()
     const loadingLabel = await screen.findByText('Memuat data promo…')
     expect(loadingLabel.closest('[aria-busy="true"]')).not.toBeNull()
     expect(screen.queryByTestId('offer-tile')).not.toBeInTheDocument()
@@ -3047,11 +3049,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 2), pageOffersPayload(2))
       },
     })
-    const page2Heading = await screen.findByRole('heading', { name: 'Produk hal. 2/2 (1)' })
+    const page2Heading = await screen.findByRole('heading', { name: 'Produk halaman 2/2 (1)' })
     const page2Panel = page2Heading.parentElement?.parentElement as HTMLElement
     fireEvent.click(within(page2Panel).getByTestId('campaign-items-pager-prev'))
 
-    const page1Heading = await screen.findByRole('heading', { name: 'Produk hal. 1/2 (1)' })
+    const page1Heading = await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
     const page1Panel = page1Heading.parentElement?.parentElement as HTMLElement
     expect(within(page1Panel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
     await waitFor(() => {
@@ -4296,6 +4298,10 @@ describe('numeric and non-string search params (#1080)', () => {
       {
         search: '?view="brochure"&page="2"',
         expected: { view: 'brochure', page: 2, bbox: undefined },
+      },
+      {
+        search: '?view=all',
+        expected: { view: 'all', page: undefined, bbox: undefined },
       },
       {
         search: '?view=brochure&view=items',

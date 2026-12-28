@@ -9,6 +9,14 @@ import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
 import { jsonResponse, renderShopping } from './shopping-test-helpers'
 
+function expandSummary() {
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /Perkiraan total terverifikasi|Verified estimated subtotal/,
+    })
+  )
+}
+
 describe('ShoppingPage & WhatsAppExport', () => {
   afterEach(() => {
     cleanup()
@@ -109,26 +117,31 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping')
     const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
-    const signedHeader = createButton.closest('header')
     const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    const signedHeader = signedHeading.closest('header')
     expect(signedHeader).not.toBeNull()
-    expect(signedHeader).toBe(signedHeading.closest('header'))
-    expect(signedHeader).toHaveClass('flex')
-    expect(signedHeader).not.toHaveClass('sr-only')
+    expect(signedHeader).toHaveClass('sr-only', 'sm:not-sr-only')
     expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    const switcher = screen.getByRole('region', { name: 'Pilih daftar belanja' })
+    expect(within(switcher).getByRole('button', { name: 'Buat daftar baru' })).toBe(createButton)
     expect(createButton).toBeVisible()
-    expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
     expect(createButton).toHaveClass(
       'a1-gold-cta',
       'min-h-[44px]',
+      'min-w-[44px]',
       'rounded-xl',
-      'px-3.5',
+      'px-2.5',
       'text-xs',
       'font-bold',
       'text-a1-espresso'
     )
     expect(createButton).not.toHaveClass('a1-secondary-cta')
     expect(createButton.querySelector('svg')).toBeInTheDocument()
+    expect(createButton).toHaveTextContent('Buat daftar baru')
+    expect(within(createButton).getByText('Buat daftar baru')).not.toHaveClass(
+      'hidden',
+      'sm:inline'
+    )
     expect(createButton).not.toHaveClass('sr-only')
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -138,10 +151,16 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping?fixture=partial-total')
 
     expect(screen.getByText('Rp 78.700')).toBeInTheDocument()
+    expandSummary()
     expect(
       screen.getByText('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
-    expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+    expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Harga terakhir ditampilkan. Cek ulang harga di toko sebelum membeli.',
+      })
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -158,12 +177,20 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect((count.textContent ?? '').trim()).toMatch(/^\d+ \/ \d+$/)
       expect(count.previousElementSibling).toHaveClass('min-w-0', 'flex-1')
     }
+    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+      expect(heading.querySelector('svg')).toBeNull()
+    }
   })
 
   it('enforces quantity-cap overflow, multi-buy bundle math, and member-only notice', async () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
     expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText(/2 pcs melebihi batas promo/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Promo maksimal 2 pcs').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByRole('button', {
+        name: 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.',
+      }).length
+    ).toBeGreaterThanOrEqual(1)
     unmount()
 
     const multi = await renderShopping('/shopping?fixture=multi-buy')
@@ -173,11 +200,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping?fixture=member')
     expect(screen.getAllByText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
+    expandSummary()
     expect(screen.getByText('Termasuk 1 barang harga khusus member')).toBeInTheDocument()
   })
 
   it('renders English singular and plural item notes for 1 and 2 items (#1128)', async () => {
     const one = await renderShopping('/shopping?fixture=expired', 'en')
+    expandSummary()
     expect(
       screen.getByText('+ 1 item without a verified price (not included yet)')
     ).toBeInTheDocument()
@@ -187,18 +216,21 @@ describe('ShoppingPage & WhatsAppExport', () => {
     one.unmount()
 
     const two = await renderShopping('/shopping?fixture=partial-total', 'en')
+    expandSummary()
     expect(
       screen.getByText('+ 2 items without a verified price (not included yet)')
     ).toBeInTheDocument()
     two.unmount()
 
     await renderShopping('/shopping?fixture=member', 'en')
+    expandSummary()
     expect(screen.getByText('Includes 1 item with member pricing')).toBeInTheDocument()
     expect(screen.queryByText('Includes 1 items with member pricing')).not.toBeInTheDocument()
   })
 
   it('keeps Indonesian singular item notes unchanged (#1128)', async () => {
     await renderShopping('/shopping?fixture=expired')
+    expandSummary()
 
     expect(
       screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
@@ -208,12 +240,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('renders Harga belum tersedia (never Rp0) when all items are expired or unpriced', async () => {
     await renderShopping('/shopping?fixture=expired')
 
-    expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+    expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
     expect(screen.getAllByText('Harga belum tersedia').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
-  it('supports adding & editing custom items, auto-sinking checked items, and WhatsApp export', async () => {
+  it('supports adding & editing custom items, moving checked items to Done, and WhatsApp export', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       throw new Error(`Unexpected fetch: ${url}`)
@@ -231,17 +263,23 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
-    // Hoisting the form keeps the same input mounted and focused across the
-    // empty-to-list swap, so the mobile keyboard stays open (#1025).
-    const keptInput = screen.getByPlaceholderText('mis. gula pasir')
-    expect(keptInput).toBe(customInput)
-    expect(customInput).toHaveFocus()
-    fireEvent.change(keptInput, { target: { value: 'Gula Pasir' } })
+    await waitFor(() => {
+      expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
+    })
+    expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
+
+    // Non-empty lists add more own items through the FAB modal (owner
+    // refinement 2026-12-28): the inline composer stays on the empty state.
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
+    const addDialog = await screen.findByRole('dialog')
+    const gulaInput = within(addDialog).getByPlaceholderText('mis. gula pasir')
+    fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Tambah' }))
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
       expect(screen.getByText('Gula Pasir')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
     // Edit custom item via modal (render-phase mirror draft)
@@ -366,28 +404,14 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
   })
 
-  it('shows the Pantry shortcut pill on Shopping only when signed in and Pantry is enabled (P1=A)', async () => {
+  it('keeps only the create-list action on Shopping and never renders a Pantry shortcut (the Stok segment owns it)', async () => {
     setSignedInHint()
-    let pantryEnabled = false
+    const requested: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      requested.push(url)
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-pantry', email: 'pantry@example.com', roles: [] })
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse({
-          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
-          modules: [
-            {
-              moduleKey: 'pantry',
-              enabled: pantryEnabled,
-              enabledAt: pantryEnabled ? '2026-12-25T05:00:00.000Z' : null,
-              disabledAt: null,
-              retainedItemCount: 0,
-              version: 1,
-            },
-          ],
-        })
       }
       if (url.includes('/account/lists')) {
         return jsonResponse({
@@ -408,17 +432,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    const disabledView = await renderShopping('/shopping')
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Buat daftar baru' })).toBeInTheDocument()
-    })
-    expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
-    disabledView.unmount()
-
-    pantryEnabled = true
     await renderShopping('/shopping')
-    const link = await screen.findByRole('link', { name: /Stok Dapur/i })
-    expect(link).toHaveAttribute('href', '/household/pantry')
+    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    expect(createButton).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Stok Dapur|Pantry/i })).not.toBeInTheDocument()
+    expect(requested.some((url) => url.includes('/account/household'))).toBe(false)
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {
@@ -455,6 +473,34 @@ describe('ShoppingPage & WhatsAppExport', () => {
       screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
     ).toBeInTheDocument()
     expect(screen.queryByText('Daftar belanjamu masih kosong')).not.toBeInTheDocument()
+  })
+
+  it('leads with store items, keeps the summary collapsed, and opens the own-item composer from the FAB', async () => {
+    await renderShopping('/shopping?fixture=partial-total')
+
+    const firstList = screen.getAllByRole('list')[0]
+    const summary = screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
+    const summaryToggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
+    const addFab = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+
+    expect(
+      firstList.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(summary.compareDocumentPosition(addFab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(summaryToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
+    expect(addFab).toBeVisible()
+
+    fireEvent.click(summaryToggle)
+    expect(summaryToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+
+    fireEvent.click(addFab)
+    expect(await screen.findByPlaceholderText('mis. gula pasir')).toHaveAttribute(
+      'id',
+      'add-custom-item'
+    )
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {
@@ -923,7 +969,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     }
 
     // Truncated fallback (hasMore: true) must NOT falsely infer 'expired'
-    expect(screen.queryByText('Promo berakhir — perlu dicek ulang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Promo berakhir')).not.toBeInTheDocument()
     first.unmount()
 
     // When hasMore is false and offer is absent, it DOES infer 'expired'
@@ -931,7 +977,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).not.toBeNull()
     await renderShopping('/shopping')
     await waitFor(() => {
-      expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+      expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
     })
   })
 })

@@ -3,7 +3,6 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link } from '@tanstack/react-router'
 import {
   BookOpen,
-  CheckCircle2,
   Heart,
   LoaderCircle,
   Package,
@@ -723,19 +722,6 @@ export function WatchlistPage() {
           </p>
         ) : null}
       </div>
-
-      {/* Honest storage mode banner */}
-      {isSignedIn ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark px-4 py-3 text-sm font-semibold text-a1-cream"
-        >
-          <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
-            <span>{t('watchlist.syncedBanner')}</span>
-          </span>
-        </div>
-      ) : null}
 
       {storageError ? (
         <div

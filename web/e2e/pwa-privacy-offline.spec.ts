@@ -192,6 +192,11 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
       '/admin/review',
     ]) {
       await page.goto(path, { waitUntil: 'domcontentloaded' })
+      if (path === '/promos') {
+        // Let the first signed-in route hydrate enough to exercise /account/me
+        // before the fast route sweep moves on.
+        await expect.poll(() => accountMeRequests).toBeGreaterThan(0)
+      }
     }
 
     // The signed-in hint made the audit phase exercise the mocked /account/* routes.
@@ -250,8 +255,10 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
-    await page.getByPlaceholder(/mis\. gula pasir/i).fill('Garam Dapur')
     await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
+    const addDialog = page.getByRole('dialog')
+    await addDialog.getByPlaceholder(/mis\. gula pasir/i).fill('Garam Dapur')
+    await addDialog.getByRole('button', { name: 'Tambah', exact: true }).click()
     await expect(page.getByText('Garam Dapur')).toBeVisible()
 
     // Static prerendered /privacy and /credits load offline via SW

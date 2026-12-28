@@ -249,9 +249,16 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    const twoStoreTile = screen.getByTestId('offer-tile')
+    const twoStoreMedia = twoStoreTile.querySelector('a')?.firstElementChild as HTMLElement
+    const storeBadge = screen.getByText('Superindo')
+    const storeBadgeRoot = storeBadge.parentElement as HTMLElement
+    // Two or more stores: the store badge is the top-left media overlay.
+    expect(storeBadgeRoot).toHaveClass('absolute', 'left-2', 'top-2', 'rounded-full')
+    expect(twoStoreMedia.contains(storeBadgeRoot)).toBe(true)
     expect(screen.getByText('Termurah')).toBeInTheDocument()
-    expect(screen.getByTestId('offer-tile')).toBeInTheDocument()
+    expect(twoStoreMedia.contains(screen.getByText('Termurah'))).toBe(false)
+    expect(twoStoreTile).toBeInTheDocument()
 
     // The footer can be suppressed when the surrounding surface already names the store.
     rerender(
@@ -1768,16 +1775,19 @@ describe('shared UI primitives', () => {
       'shadow-[var(--a1-shadow-gold-pill)]'
     )
     expect(expiryBadge.querySelector('svg.lucide-clock')).toHaveClass('text-gold-ink')
-    // The expiry badge sits in the badge row under the price, never on the
-    // media; the gold discount pill remains the only media overlay.
+    // The expiry and discount pills sit in the badge row under the price,
+    // never on the media; with one store the media carries no overlay.
     const tile = screen.getByTestId('offer-tile')
     const discountPill = within(tile).getByText(/^-\d+%$/)
-    expect(discountPill).toHaveClass('a1-gold-pill', 'absolute', 'left-2', 'top-2')
-    const media = discountPill.parentElement as HTMLElement
+    expect(discountPill).toHaveClass('a1-gold-pill', 'bg-gold-soft', 'text-xs')
+    expect(discountPill).not.toHaveClass('absolute', 'left-2', 'top-2')
+    const media = tile.querySelector('a')?.firstElementChild as HTMLElement
     const badgeRow = expiryBadge.parentElement as HTMLElement
     expect(badgeRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'mt-[7px]')
+    expect(badgeRow.contains(discountPill)).toBe(true)
     expect(media.contains(expiryBadge)).toBe(false)
-    expect(media.querySelectorAll('.absolute')).toHaveLength(1)
+    expect(media.querySelector('.a1-gold-pill')).toBeNull()
+    expect(media.querySelectorAll('.absolute')).toHaveLength(0)
     expect(
       screen.getByText('Rp 35.500').compareDocumentPosition(badgeRow) &
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -1785,17 +1795,33 @@ describe('shared UI primitives', () => {
     expect(within(tile).getAllByTestId('expiry-badge')).toHaveLength(1)
     assertNoSub12pxText(container)
 
-    // Two stores and the cheapest offer: footer with the short name and the Termurah pill.
+    // Two stores and the cheapest offer: the short name overlays the media
+    // top-left while Termurah sits in the badge row directly after the
+    // discount chip (owner refinement 2026-12-28).
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} enabledPublicStoreCount={2} isCheapestAcrossStores />
       </Wrapper>
     )
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
-    expect(screen.getByText('Termurah')).toBeInTheDocument()
+    const storeTile = screen.getByTestId('offer-tile')
+    const storeMedia = storeTile.querySelector('a')?.firstElementChild as HTMLElement
+    const storeBadge = screen.getByText('Superindo')
+    const storeBadgeRoot = storeBadge.parentElement as HTMLElement
+    expect(storeBadgeRoot).toHaveClass('absolute', 'left-2', 'top-2', 'rounded-full')
+    expect(storeMedia.contains(storeBadgeRoot)).toBe(true)
+    const termurah = screen.getByText('Termurah')
+    expect(termurah).toBeInTheDocument()
+    expect(storeMedia.contains(termurah)).toBe(false)
+    const storeDiscountPill = within(storeTile).getByText(/^-\d+%$/)
+    expect(storeDiscountPill).toHaveClass('a1-gold-pill')
+    expect(storeDiscountPill.parentElement).toBe(termurah.parentElement)
+    expect(
+      storeDiscountPill.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(storeMedia.contains(storeDiscountPill)).toBe(false)
     assertNoSub12pxText(container)
 
-    // One enabled store again: no footer, no Termurah.
+    // One enabled store again: no media overlay, no Termurah.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_SANIA} />
@@ -1803,10 +1829,16 @@ describe('shared UI primitives', () => {
     )
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    expect(
+      screen
+        .getByTestId('offer-tile')
+        .querySelector('a')
+        ?.firstElementChild?.querySelector('.absolute')
+    ).toBeNull()
     assertNoSub12pxText(container)
 
     // Multi-buy keeps the Beli 2 chip so bundle totals never read as unit prices;
-    // with two stores but not cheapest, the footer shows without the pill.
+    // with two stores but not cheapest, the store badge overlays the media without Termurah.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_MULTI_BUY} enabledPublicStoreCount={2} />
@@ -1814,10 +1846,15 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Beli 2')).toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    const multiBuyTile = screen.getByTestId('offer-tile')
+    const multiBuyMedia = multiBuyTile.querySelector('a')?.firstElementChild as HTMLElement
+    const multiBuyStoreBadge = screen.getByText('Superindo')
+    expect(multiBuyStoreBadge.parentElement).toHaveClass('absolute', 'left-2', 'top-2')
+    expect(multiBuyMedia.contains(multiBuyStoreBadge.parentElement)).toBe(true)
     assertNoSub12pxText(container)
 
     // Illustrative packshot: the photo still renders without the retired
-    // illustrative badge, and the store footer stays at the floor.
+    // illustrative badge, and the store badge stays on the media overlay.
     rerender(
       <Wrapper>
         <OfferTile offer={OFFER_ILLUSTRATIVE_WITH_BBOX} enabledPublicStoreCount={2} />
@@ -1825,7 +1862,8 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    const illustrativeStoreBadge = screen.getByText('Superindo')
+    expect(illustrativeStoreBadge.parentElement).toHaveClass('absolute', 'left-2', 'top-2')
     assertNoSub12pxText(container)
 
     // Media framing is pinned (D3 untouched): packshots keep object-cover object-top.
@@ -2211,7 +2249,7 @@ describe('shared UI primitives', () => {
     expect(container.textContent).not.toMatch(/\b\d+\s*(hr|d)\b/)
   })
 
-  it('OfferTile keeps the media clear when an image card has no discount pill', async () => {
+  it('OfferTile keeps the media clear when an image card has no discount and one store', async () => {
     const Wrapper = await createRouterWrapper()
     render(
       <Wrapper>
@@ -2221,8 +2259,8 @@ describe('shared UI primitives', () => {
     const tile = screen.getByTestId('offer-tile')
     const expiryBadge = within(tile).getByTestId('expiry-badge')
     expect(expiryBadge).toHaveTextContent('3 hari')
-    // Without a discount the media carries no overlay at all: the expiry
-    // badge lives in the badge row under the price.
+    // Without a discount and with one store the media carries no overlay at
+    // all: the expiry badge lives in the badge row under the price.
     const media = tile.querySelector('a')?.firstElementChild as HTMLElement
     expect(media.querySelector('.a1-gold-pill')).toBeNull()
     expect(media.querySelector('.absolute')).toBeNull()

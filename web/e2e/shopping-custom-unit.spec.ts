@@ -61,17 +61,53 @@ async function readRowGeometry(page: Page) {
         )
       )
     )
+    // The off-canvas swipe tray sits outside the row on purpose, and the
+    // stepper's 44px hit area extends via a pseudo-element; neither is content
+    // overflow. Check the laid-out row children against the row edges instead.
+    const overflowingRows = rows.filter((row) => {
+      const rowRect = row.getBoundingClientRect()
+      return Array.from(row.querySelectorAll('*')).some((el) => {
+        if (el.closest('[data-swipe-actions]')) {
+          return false
+        }
+        const rect = el.getBoundingClientRect()
+        if (rect.width === 0 || rect.height === 0) {
+          return false
+        }
+        return rect.right > rowRect.right + 0.5 || rect.left < rowRect.left - 0.5
+      })
+    }).length
     return {
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
       rowCount: rows.length,
-      overflowingRows: rows.filter((row) => row.scrollWidth > row.clientWidth).length,
+      overflowingRows,
       buttons: buttons.map((button) => {
         const rect = button.getBoundingClientRect()
+        let width = rect.width
+        let height = rect.height
+        const host = window.getComputedStyle(button)
+        const px = (value: string) => Number.parseFloat(value) || 0
+        const padWidth = rect.width - px(host.borderLeftWidth) - px(host.borderRightWidth)
+        const padHeight = rect.height - px(host.borderTopWidth) - px(host.borderBottomWidth)
+        for (const pseudo of ['::before', '::after']) {
+          const style = window.getComputedStyle(button, pseudo)
+          if (
+            style.content === 'none' ||
+            style.content === 'normal' ||
+            style.position !== 'absolute'
+          ) {
+            continue
+          }
+          const pseudoWidth = padWidth - px(style.left) - px(style.right)
+          const pseudoHeight = padHeight - px(style.top) - px(style.bottom)
+          if (pseudoWidth > 0) width = Math.max(width, pseudoWidth)
+          if (pseudoHeight > 0) height = Math.max(height, pseudoHeight)
+        }
         return {
           label: button.getAttribute('aria-label'),
-          width: rect.width,
-          height: rect.height,
+          width,
+          height,
         }
       }),
     }

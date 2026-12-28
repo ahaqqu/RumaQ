@@ -83,8 +83,13 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=quantity-cap', 'id')
-    await expect(page.getByText('Maks. 2 pcs/transaksi')).toBeVisible()
-    await expect(page.getByText(/melebihi batas promo/i).first()).toBeVisible()
+    await expect(page.getByText('Promo maksimal 2 pcs', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('button', {
+        name: 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.',
+      })
+    ).toBeVisible()
+    await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
   })
 
   test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({
@@ -92,41 +97,46 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
   }) => {
     for (const locale of ['id', 'en'] as const) {
       await gotoWithLocale(page, '/shopping?fixture=multi-buy', locale)
+      await page
+        .getByRole('button', {
+          name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+        })
+        .click()
       const decrease = page.getByRole('button', {
         name: locale === 'id' ? /Kurangi jumlah Indomie/i : /Decrease quantity Indomie/i,
       })
       const increase = page.getByRole('button', {
         name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
       })
-      const bundleCopy =
+      const bundleLabel = locale === 'id' ? 'Promo untuk beli 2' : 'Promo for buying 2'
+      const bundleDetail =
         locale === 'id'
-          ? '1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
-          : '1 pcs outside the Buy 2 bundle — single-unit price unknown'
-      const limitCopy = locale === 'id' ? /melebihi batas promo/i : /over promo limit/i
+          ? 'Harga satuan di luar paket tidak diketahui.'
+          : 'Single-unit price outside the bundle is unknown.'
+      const limitLabel = locale === 'id' ? 'Promo maksimal 2 pcs' : 'Promo max 2 pcs'
+      const limitDetail =
+        locale === 'id'
+          ? 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.'
+          : 'Exceeds the promo limit by 2 pcs. Non-promo price is unknown.'
 
-      // 1 of a Buy 2 bundle: shortfall copy in the row + summary, never "over promo limit".
+      // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.
       await decrease.click()
-      await expect(page.getByText(bundleCopy).first()).toBeVisible()
-      await expect(page.getByText(bundleCopy)).toHaveCount(2)
-      await expect(page.getByText(limitCopy)).toHaveCount(0)
+      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(2)
+      await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
-      // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle copy.
+      // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle label.
       await increase.click()
       await increase.click()
-      await expect(page.getByText(bundleCopy).first()).toBeVisible()
-      await expect(page.getByText(bundleCopy)).toHaveCount(2)
-      await expect(page.getByText(limitCopy)).toHaveCount(0)
+      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(2)
+      await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
-      // Quantity-limit overflow keeps the limit copy only.
+      // Quantity-limit overflow keeps the limit label only.
       await gotoWithLocale(page, '/shopping?fixture=quantity-cap', locale)
-      const overflowCopy =
-        locale === 'id'
-          ? '2 pcs melebihi batas promo — harga di luar promo tidak diketahui'
-          : '2 pcs over promo limit — non-promo price unknown'
-      await expect(page.getByText(overflowCopy).first()).toBeVisible()
-      await expect(
-        page.getByText(locale === 'id' ? /di luar paket Beli/i : /outside the Buy/i)
-      ).toHaveCount(0)
+      await expect(page.getByText(limitLabel, { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: limitDetail })).toBeVisible()
+      await expect(page.getByRole('button', { name: bundleDetail })).toHaveCount(0)
     }
   })
 
@@ -142,7 +152,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     await expect(page.getByText(/Promo ini berakhir pada/i)).toBeVisible()
 
     await gotoWithLocale(page, '/shopping?fixture=expired', 'id')
-    await expect(page.getByText('Promo berakhir — perlu dicek ulang')).toBeVisible()
+    await expect(page.getByText('Promo berakhir', { exact: true })).toBeVisible()
     await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
   })
 
@@ -166,6 +176,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=partial-total', 'id')
+    await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
     await expect(page.getByText(/\+ 2 barang tanpa harga terverifikasi/i)).toBeVisible()
   })
 

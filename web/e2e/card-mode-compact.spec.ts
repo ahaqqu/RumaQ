@@ -173,7 +173,7 @@ test.describe('Compact product card mode (#1105)', () => {
               { url: '/promos?fixture=partial-total', heading: 'Search & Filter Promos' },
               {
                 url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Products p. 1/1 (4)',
+                heading: 'Products page 1/1 (4)',
               },
             ]
           : [
@@ -181,7 +181,7 @@ test.describe('Compact product card mode (#1105)', () => {
               { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
               {
                 url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Produk hal. 1/1 (4)',
+                heading: 'Produk halaman 1/1 (4)',
               },
             ]
 

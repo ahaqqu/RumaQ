@@ -284,13 +284,17 @@ export function toSummaryInput(item: ShoppingItemView): ShoppingSummaryInput {
   }
 }
 
+export function shoppingStoreGroupKey(item: Pick<ShoppingItemView, 'storeName'>): string {
+  return item.storeName?.trim() || '__other__'
+}
+
 export function groupShoppingItems(
   items: ShoppingItemView[],
   otherLabel: string
 ): ShoppingGroupView[] {
   const grouped = new Map<string, ShoppingItemView[]>()
   for (const item of items) {
-    const storeKey = item.storeName?.trim() || '__other__'
+    const storeKey = shoppingStoreGroupKey(item)
     const bucket = grouped.get(storeKey)
     if (bucket) {
       bucket.push(item)

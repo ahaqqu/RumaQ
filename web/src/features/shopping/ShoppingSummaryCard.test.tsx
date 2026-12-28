@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
@@ -23,7 +23,7 @@ function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSum
   }
 }
 
-function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id') {
+function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id', collapsible = false) {
   const summary = computeShoppingSummary(items)
   return render(
     <I18nextProvider i18n={createI18nInstance(locale)}>
@@ -32,6 +32,7 @@ function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id') {
         checkedItems={0}
         summary={summary}
         locale={locale}
+        collapsible={collapsible}
       />
     </I18nextProvider>
   )
@@ -50,11 +51,9 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Rp 30.000')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui/
-      )
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo untuk beli 2/)
     ).toBeInTheDocument()
-    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(
       screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
@@ -66,11 +65,9 @@ describe('ShoppingSummaryCard (#1167)', () => {
 
     expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui/
-      )
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo untuk beli 2/)
     ).toBeInTheDocument()
-    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -94,37 +91,42 @@ describe('ShoppingSummaryCard (#1167)', () => {
       }),
     ])
 
+    expect(screen.getByText(/Sania Cap: Promo maksimal 2 pcs/)).toBeInTheDocument()
+    expect(screen.getByText(/Kopi Bundle: Promo maksimal 4 pcs/)).toBeInTheDocument()
+    expect(screen.getByText(/Kopi Bundle: Promo untuk beli 3/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sania Cap: Promo untuk beli/)).not.toBeInTheDocument()
+  })
+
+  it('collapses the full breakdown behind a compact row when collapsible', () => {
+    renderCard([bundleInput({ quantity: 3 })], 'id', true)
+
+    const toggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Rp 30.000')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        /Sania Cap: 2 pcs melebihi batas promo — harga di luar promo tidak diketahui/
-      )
-    ).toBeInTheDocument()
+      screen.queryByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo untuk beli 2/)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        /Kopi Bundle: 1 pcs melebihi batas promo — harga di luar promo tidak diketahui/
-      )
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo untuk beli 2/)
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(/Kopi Bundle: 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui/)
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/Sania Cap: 1 pcs di luar paket Beli/)).not.toBeInTheDocument()
   })
 
   it('renders the English multi-buy copy for remainder and shortfall', () => {
     const { unmount } = renderCard([bundleInput({ quantity: 3 })], 'en')
     expect(
-      screen.getByText(
-        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs outside the Buy 2 bundle — single-unit price unknown/
-      )
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo for buying 2/)
     ).toBeInTheDocument()
-    expect(screen.queryByText(/over promo limit/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
     unmount()
 
     renderCard([bundleInput({ quantity: 1 })], 'en')
     expect(
-      screen.getByText(
-        /Indomie Mi Instan Goreng Special 5×85 g: 1 pcs outside the Buy 2 bundle — single-unit price unknown/
-      )
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo for buying 2/)
     ).toBeInTheDocument()
     expect(screen.getByText('Price unavailable')).toBeInTheDocument()
   })

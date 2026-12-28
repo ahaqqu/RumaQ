@@ -424,14 +424,6 @@ export function PantryPage() {
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('pantry.addCta')}</span>
           </button>
-          <Link
-            to="/profile"
-            hash="household-modules"
-            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-          >
-            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('pantry.settingsLink')}</span>
-          </Link>
         </div>
       </header>
       {/* Accessible live region announcing mutations */}

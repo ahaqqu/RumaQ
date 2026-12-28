@@ -495,12 +495,22 @@ export async function readDeviceLineGeometry(page: Page) {
         )
       }) ?? null
     const deviceRect = device ? device.getBoundingClientRect() : null
+    const isFixedOverlay = (el: Element | null) => {
+      let node = el
+      while (node && node !== main) {
+        if (window.getComputedStyle(node).position === 'fixed') {
+          return true
+        }
+        node = node.parentElement
+      }
+      return false
+    }
     let contentBottom = 0
     for (const el of Array.from(main?.querySelectorAll('*') ?? [])) {
       if (device && (el === device || device.contains(el) || el.contains(device))) {
         continue
       }
-      if (el.closest('header') || el.closest('.sr-only')) {
+      if (el.closest('header') || el.closest('.sr-only') || isFixedOverlay(el)) {
         continue
       }
       const rect = el.getBoundingClientRect()

@@ -8,6 +8,7 @@ import {
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_LONG,
+  OFFER_MEMBER_DUAL,
   OFFER_MULTI_BUY,
   OFFER_SANIA,
 } from '../fixtures/catalog-fixtures'
@@ -149,6 +150,34 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(compactTitle).toHaveClass('text-[15.5px]', 'font-extrabold')
   })
 
+  it('orders badge row chips: discount first, then Termurah, member tag and favorite', async () => {
+    const Wrapper = await createWrapper()
+    render(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_MEMBER_DUAL}
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+          isCheapestAcrossStores
+          watchKeyword="susu uht"
+        />
+      </Wrapper>
+    )
+    const discount = screen.getByText(/^-\d+%$/)
+    const termurah = screen.getByText('Termurah')
+    const member = screen.getByText('Member')
+    const favorite = screen.getByTestId('offer-watch-keyword')
+    const row = discount.parentElement as HTMLElement
+    expect(termurah.parentElement).toBe(row)
+    expect(member.parentElement).toBe(row)
+    expect(favorite.parentElement).toBe(row)
+    expect(
+      discount.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(termurah.compareDocumentPosition(member) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(member.compareDocumentPosition(favorite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders the keyword watch tag in image and compact variants with i18n copy and truncation', async () => {
     const Wrapper = await createWrapper()
     const { container, rerender } = render(
@@ -246,8 +275,19 @@ describe('OfferTile compact card mode (#1105)', () => {
     // `Beli N` wears the brochure card's fact chip, same as the watch chip.
     expect(screen.getByText('Beli 2')).toHaveClass(...FACT_CHIP_CLASS.split(' '))
     expect(screen.getByText('Beli 2')).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
-    expect(screen.getByText('Termurah')).toBeInTheDocument()
+    // Store identity floats on the right side of the compact row, outside the
+    // product link, stacked under the add button.
+    const aside = screen.getByTestId('offer-tile-aside')
+    expect(aside).toHaveClass('items-end', 'self-stretch')
+    const storeBadge = within(aside).getByText('Superindo')
+    const storeBadgeRoot = storeBadge.parentElement as HTMLElement
+    expect(storeBadgeRoot).toHaveClass('flex', 'max-w-[96px]')
+    expect(storeBadge.closest('a')).toBeNull()
+    // Termurah moved into the shared badge row under the price, directly after
+    // the discount chip (never in the compact right-side aside).
+    expect(within(aside).queryByText('Termurah')).not.toBeInTheDocument()
+    const termurah = screen.getByText('Termurah')
+    expect(termurah.closest('a')).not.toBeNull()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
 
     rerender(
@@ -266,6 +306,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-tile-aside')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
   })
 
