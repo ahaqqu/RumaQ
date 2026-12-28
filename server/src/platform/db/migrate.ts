@@ -221,29 +221,63 @@ export async function runMigrations(
   }
 }
 
+export interface VerifyMigrationsReadOnlyOptions {
+  /** Allow strictly-trailing pending migrations (every pending > lastApplied). Default: false. */
+  allowTrailingPending?: boolean
+  /** Reject applied migrations sorting above local head (unknown/rogue migrations). Default: true. */
+  rejectAhead?: boolean
+  /** Reject an empty app.migrations ledger (blank dump). Default: true. */
+  requireNonEmptyLedger?: boolean
+}
+
+export type VerifyMigrationsReadOnlyResult = RunnerResult & {
+  databaseHead: string | null
+}
+
 // Strictly read-only migration verification for restore drills and
 // least-privilege callers (e.g. rumaq_readonly): runs inside a READ ONLY
 // transaction with zero DDL, no schema-ownership check, and no advisory lock.
-// Fails if required extensions are missing, if app.migrations cannot be read,
-// if compareMigrations reports any problem (missing files, checksum mismatch,
-// out-of-order), or if any migration file is pending.
-export async function verifyMigrationsReadOnly(sql: Sql, dir: string): Promise<RunnerResult> {
+// Fails if required extensions are missing, if app.migrations cannot be read
+// or is empty (when requireNonEmptyLedger is true), if compareMigrations reports
+// any problem (missing in-range files, checksum mismatch, out-of-order), if
+// unknown migrations exist ahead of the artifact head (when rejectAhead is
+// true), or if any migration file is pending (unless allowTrailingPending is
+// true).
+export async function verifyMigrationsReadOnly(
+  sql: Sql,
+  dir: string,
+  options: VerifyMigrationsReadOnlyOptions = {}
+): Promise<VerifyMigrationsReadOnlyResult> {
+  const allowTrailingPending = options.allowTrailingPending ?? false
+  const rejectAhead = options.rejectAhead ?? true
+  const requireNonEmptyLedger = options.requireNonEmptyLedger ?? true
   const files = listMigrations(dir)
   const head = files.length > 0 ? files[files.length - 1].name : null
   return sql.begin('read only', async (tx) => {
     await ensureExtensions(tx)
     const ledger = await readLedger(tx)
+    if (requireNonEmptyLedger && ledger.length === 0) {
+      fail('restore database has an empty migration ledger (0 applied migrations)')
+    }
     const { warnings, pending, problems } = compareMigrations(files, ledger)
     if (problems.length > 0) fail(problems.join('; '))
-    if (pending.length > 0) {
+    const fileNames = new Set(files.map((file) => file.name))
+    const ahead = ledger.filter((row) => !fileNames.has(row.name)).map((row) => row.name)
+    if (rejectAhead && ahead.length > 0) {
+      fail(
+        `restore database has ${ahead.length} unknown migration(s) ahead of artifact head: ${ahead.join(', ')}`
+      )
+    }
+    if (!allowTrailingPending && pending.length > 0) {
       fail(`restore database has ${pending.length} pending migration(s): ${pending.join(', ')}`)
     }
     return {
       command: 'verify',
       head,
+      databaseHead: ledger.at(-1)?.name ?? null,
       applied: ledger.map((row) => row.name),
       pending,
-      ahead: [],
+      ahead,
       warnings,
     }
   })

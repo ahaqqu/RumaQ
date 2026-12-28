@@ -11,15 +11,30 @@ export const restoreVerifyEnv = v.strictObject({
     v.url('must be a valid postgres URL')
   ),
   RUMAQ_MIGRATIONS_DIR: v.optional(v.string(), 'migrations'),
+  RUMAQ_RESTORE_VERIFY_MODE: v.optional(
+    v.picklist(['full', 'ledger-only'], "must be 'full' or 'ledger-only'"),
+    'full'
+  ),
 })
 
-export interface RestoreVerifySummary {
+export interface RestoreVerifyFullSummary {
+  mode: 'full'
   migrateHead: string | null
   evidenceAssetCount: number
   publicStoreCount: number
   campaignCount: number
   offerCount: number
 }
+
+export interface RestoreVerifyLedgerSummary {
+  mode: 'ledger-only'
+  dumpHead: string | null
+  artifactHead: string | null
+  appliedCount: number
+  trailingPending: string[]
+}
+
+export type RestoreVerifySummary = RestoreVerifyFullSummary | RestoreVerifyLedgerSummary
 
 const FORBIDDEN_QUERY_PARAMS = new Set(['database', 'dbname', 'service', 'servicefile'])
 
@@ -89,9 +104,27 @@ export async function start(
   const parsed = parseEnv(restoreVerifyEnv, env)
   assertSafeRestoreDatabaseUrl(parsed.RUMAQ_RESTORE_DATABASE_URL)
 
+  const mode = parsed.RUMAQ_RESTORE_VERIFY_MODE ?? 'full'
   const migrationsDir = parsed.RUMAQ_MIGRATIONS_DIR ?? 'migrations'
   const sql = createDatabase(parsed.RUMAQ_RESTORE_DATABASE_URL, { max: 2 })
   try {
+    if (mode === 'ledger-only') {
+      // Stage 1: verify raw dump ledger integrity read-only (zero DDL), tolerating
+      // strictly-trailing pending migrations on main without running main-HEAD queries.
+      const migrationResult = await verifyMigrationsReadOnly(sql, migrationsDir, {
+        allowTrailingPending: true,
+        rejectAhead: true,
+        requireNonEmptyLedger: true,
+      })
+      return {
+        mode: 'ledger-only',
+        dumpHead: migrationResult.databaseHead,
+        artifactHead: migrationResult.head,
+        appliedCount: migrationResult.applied.length,
+        trailingPending: migrationResult.pending,
+      }
+    }
+
     // 1. R4a: verify migration ledger and checksums read-only (zero DDL), with zero pending.
     const migrationResult = await verifyMigrationsReadOnly(sql, migrationsDir)
 
@@ -125,6 +158,7 @@ export async function start(
     }
 
     return {
+      mode: 'full',
       migrateHead: migrationResult.head,
       evidenceAssetCount: integrity.assetCount,
       publicStoreCount: meta.data.enabledPublicStoreCount,
