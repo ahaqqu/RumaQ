@@ -14,13 +14,13 @@
   "dependencies": {
     "@hono/standard-validator": "^0.4.3",
     "@rumaq/contract": "workspace:*",
-    "hono": "^5.0.4",
+    "hono": "^5.0.5",
     "hono-openapi": "^1.7.0",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.1",
-    "@cloudflare/workers-types": "^5.20261217.1",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "openapi-types": "^13.1.1"
   }
 }
