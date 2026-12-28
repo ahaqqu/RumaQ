@@ -27,6 +27,10 @@ export const webApiEnv = v.strictObject({
   // Presence mounts internalRoutes; absence leaves /internal/* at the app's
   // 404. R2 upload credentials are accepted strictly when this key is set.
   RUMAQ_INGEST_TOKEN_HASH: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
+  // Optional bearer token hash for agentic admin review access (#1189).
+  // Lowercase sha256 hex only; never the raw token. Absence disables Bearer
+  // auth on /api/admin/* completely (cookie sessions remain unaffected).
+  RUMAQ_ADMIN_AGENT_TOKEN_HASH: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
   RUMAQ_R2_ENDPOINT: v.optional(v.pipe(v.string(), v.url())),
   RUMAQ_R2_PUBLIC_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
   RUMAQ_R2_PRIVATE_BUCKET: v.optional(v.pipe(v.string(), v.minLength(1))),
@@ -142,6 +146,7 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
       parsed.RUMAQ_INGEST_TOKEN_HASH !== undefined
         ? { tokenHash: parsed.RUMAQ_INGEST_TOKEN_HASH, storage }
         : undefined,
+    adminAgentTokenHash: parsed.RUMAQ_ADMIN_AGENT_TOKEN_HASH,
     storage,
     webDistDir,
   })

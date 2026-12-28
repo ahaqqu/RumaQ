@@ -65,8 +65,14 @@ import { noStoreJson, type ServeBindings } from '../../platform/http'
 import { adminErrorSchema } from './schemas'
 
 export const ADMIN_SESSION_COOKIE = '__Host-rumaq_v2_session'
+export const ADMIN_AGENT_ACTOR_ID = '00000000-0000-0000-0000-000000000002'
 
-export type AdminSessionContext = { token: string; userId: string; roles: string[] }
+export type AdminSessionContext = {
+  token: string
+  userId: string
+  roles: string[]
+  authKind: 'session' | 'agent_token'
+}
 export type AdminEnv = { Variables: { session: AdminSessionContext }; Bindings: ServeBindings }
 
 export function cookieValueFrom(request: Request, name: string): string | null {
@@ -120,7 +126,11 @@ export function errorResponse(description: string) {
 }
 
 export function actorFromAdminSession(session: AdminSessionContext): ReviewActor {
-  return { userId: session.userId, role: 'admin', requestId: '' }
+  return {
+    userId: session.userId,
+    role: 'admin',
+    requestId: session.authKind === 'agent_token' ? 'admin-agent' : '',
+  }
 }
 
 export function buildEvidenceUrl(

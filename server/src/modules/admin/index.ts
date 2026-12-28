@@ -21,6 +21,7 @@ import {
   getCompactReviewQueue,
   getRevisionPageTilesAdmin,
   hideLiveOfferAdmin,
+  listAdminCategories,
   listAdminNonPromoFlags,
   listAdminReviewQueues,
   listHeldTilesAdmin,
@@ -38,9 +39,11 @@ import { setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
 import { certifySource, listSources, setRunMode, setSourceVisibility } from '../../core/sources'
 import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
+import { digestsEqual, sha256Hex } from '../../platform/crypto'
 import { noStoreJson, privateNoStore } from '../../platform/http'
 import type { StoragePort } from '../../platform/storage/port'
 import {
+  ADMIN_AGENT_ACTOR_ID,
   ADMIN_SESSION_COOKIE,
   actorFromAdminSession,
   buildEvidenceUrl,
@@ -51,6 +54,7 @@ import {
   type AdminEnv,
 } from './helpers'
 import {
+  adminCategoriesResponseSchema,
   adminLiveOffersQuerySchema,
   adminLiveOffersResponseSchema,
   adminHeldTilesResponseSchema,
@@ -134,19 +138,47 @@ export function adminRoutes({
   sql,
   storage,
   publicEvidenceBaseUrl,
+  adminAgentTokenHash,
 }: {
   sql: Sql
   storage?: StoragePort
   publicEvidenceBaseUrl?: string
+  adminAgentTokenHash?: string
 }): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>()
 
   const requireSession: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    const authorization = c.req.header('authorization')
+    const cookieHeader = c.req.header('cookie')
+    if (authorization !== undefined) {
+      if (cookieHeader !== undefined) {
+        return noStoreJson(c, { error: 'unauthorized' }, 401)
+      }
+      if (adminAgentTokenHash === undefined || !authorization.startsWith('Bearer ')) {
+        return noStoreJson(c, { error: 'unauthorized' }, 401)
+      }
+      const token = authorization.slice('Bearer '.length)
+      if (token === '' || !digestsEqual(sha256Hex(token), adminAgentTokenHash)) {
+        return noStoreJson(c, { error: 'unauthorized' }, 401)
+      }
+      c.set('session', {
+        token: '',
+        userId: ADMIN_AGENT_ACTOR_ID,
+        roles: ['admin'],
+        authKind: 'agent_token',
+      })
+      return next()
+    }
     const token = cookieValueFrom(c.req.raw, ADMIN_SESSION_COOKIE)
     if (token === null) return noStoreJson(c, { error: 'unauthorized' }, 401)
     const session: ResolvedSession | null = await resolveSession(sql, token)
     if (session === null) return noStoreJson(c, { error: 'unauthorized' }, 401)
-    c.set('session', { token, userId: session.userId, roles: [...session.roles] })
+    c.set('session', {
+      token,
+      userId: session.userId,
+      roles: [...session.roles],
+      authKind: 'session',
+    })
     return next()
   }
 
@@ -154,6 +186,21 @@ export function adminRoutes({
     const session = c.get('session')
     if (!session.roles.includes('admin')) {
       return noStoreJson(c, { error: 'forbidden' }, 403)
+    }
+    return next()
+  }
+
+  const requireHumanSession: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    if (c.get('session').authKind === 'agent_token') {
+      return noStoreJson(
+        c,
+        {
+          error: 'forbidden',
+          message:
+            'Store certification and scheduled run-mode changes require a human admin browser session.',
+        },
+        403
+      )
     }
     return next()
   }
@@ -851,6 +898,26 @@ export function adminRoutes({
   )
 
   app.get(
+    '/api/admin/categories',
+    describeRoute({
+      description:
+        'Lists sealed product categories (taxonomy version, slug, criteria, displayOrder) for admin review and categorization decisions.',
+      responses: {
+        200: {
+          description: 'Category taxonomy list.',
+          content: { 'application/json': { schema: resolver(adminCategoriesResponseSchema) } },
+        },
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+      },
+    }),
+    async (c) => {
+      const res = await listAdminCategories(sql)
+      return c.json(res)
+    }
+  )
+
+  app.get(
     '/api/admin/sources',
     describeRoute({
       description:
@@ -899,9 +966,10 @@ export function adminRoutes({
 
   app.post(
     '/api/admin/sources/:storeSourceId/certify',
+    requireHumanSession,
     describeRoute({
       description:
-        'Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified).',
+        'Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified). Requires a human admin browser session.',
       responses: {
         200: {
           description: 'Store source certified.',
@@ -909,7 +977,9 @@ export function adminRoutes({
         },
         400: errorResponse('Invalid storeSourceId or body.'),
         401: errorResponse('Unauthenticated.'),
-        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        403: errorResponse(
+          'Forbidden (human admin browser session required) or cross-origin mutation.'
+        ),
         404: errorResponse('Store source not found.'),
         409: errorResponse('Optimistic version conflict.'),
       },
@@ -945,9 +1015,10 @@ export function adminRoutes({
 
   app.post(
     '/api/admin/sources/:storeSourceId/run-mode',
+    requireHumanSession,
     describeRoute({
       description:
-        'Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed).',
+        'Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed). Requires a human admin browser session.',
       responses: {
         200: {
           description: 'Store source run mode updated.',
@@ -955,7 +1026,9 @@ export function adminRoutes({
         },
         400: errorResponse('Invalid storeSourceId or body.'),
         401: errorResponse('Unauthenticated.'),
-        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        403: errorResponse(
+          'Forbidden (human admin browser session required) or cross-origin mutation.'
+        ),
         404: errorResponse('Store source not found.'),
         409: errorResponse('Optimistic version conflict or source not certified for scheduled.'),
       },

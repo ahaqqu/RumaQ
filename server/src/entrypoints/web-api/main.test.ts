@@ -90,6 +90,43 @@ describe('web-api start env parsing', () => {
     ).rejects.toThrow('RUMAQ_PUBLIC_EVIDENCE_BASE_URL')
   })
 
+  test('RUMAQ_ADMIN_AGENT_TOKEN_HASH accepts 64-hex and rejects non-hex', async () => {
+    const validHash = sha256Hex(randomBytes(32).toString('hex'))
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_ADMIN_AGENT_TOKEN_HASH: 'not-a-sha256-hex',
+      })
+    ).rejects.toThrow('RUMAQ_ADMIN_AGENT_TOKEN_HASH')
+    expect(
+      start({
+        RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+        RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+        RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+        RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+        RUMAQ_ADMIN_AGENT_TOKEN_HASH: validHash.toUpperCase(),
+      })
+    ).rejects.toThrow('RUMAQ_ADMIN_AGENT_TOKEN_HASH')
+    // Valid lowercase 64-hex passes env parsing and fails only later at OIDC discovery / connect.
+    const err = await start({
+      RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+      RUMAQ_OIDC_ISSUER: 'http://127.0.0.1:1',
+      RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+      RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+      RUMAQ_ADMIN_AGENT_TOKEN_HASH: validHash,
+    }).then(
+      () => {
+        throw new Error('expected start() to fail at OIDC discovery')
+      },
+      (e: unknown) => e as Error
+    )
+    expect(err).toBeInstanceOf(Error)
+    expect(err.message).not.toContain('RUMAQ_ADMIN_AGENT_TOKEN_HASH')
+  })
+
   // Phase 4 decision 1 (Option A): RUMAQ_RETENTION_* is permanently forbidden on web-api;
   // RUMAQ_R2_* is forbidden without RUMAQ_INGEST_TOKEN_HASH and requires an
   // all-or-none 5-tuple with distinct buckets when ingest is enabled.

@@ -486,6 +486,8 @@ export const reviewTaskDetailResponseSchema = v.object({
       retailerSlug: v.string(),
       retailerName: v.string(),
       defaultRegionId: v.nullable(v.string()),
+      sourceCaption: v.nullable(v.string()),
+      sourcePermalink: v.nullable(v.string()),
     })
   ),
   brochurePage: v.nullable(
@@ -1396,6 +1398,8 @@ export const adminRevisionPagesResponseSchema = v.object({
   revisionId: v.string(),
   campaignTitle: v.string(),
   coverageState: v.string(),
+  sourceCaption: v.nullable(v.string()),
+  sourcePermalink: v.nullable(v.string()),
   pages: v.array(
     v.object({
       pageId: v.string(),
@@ -1635,3 +1639,14 @@ export const resolveNonPromoFlagBodySchema = v.strictObject({
 })
 
 export const resolveNonPromoFlagResponseSchema = adminNonPromoFlagItemSchema
+
+export const adminCategoriesResponseSchema = v.object({
+  taxonomyVersion: v.string(),
+  categories: v.array(
+    v.object({
+      slug: v.string(),
+      criteria: v.string(),
+      displayOrder: v.number(),
+    })
+  ),
+})

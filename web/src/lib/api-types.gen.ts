@@ -809,6 +809,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists sealed product categories (taxonomy version, slug, criteria, displayOrder) for admin review and categorization decisions. */
+        get: operations["getApiAdminCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sources": {
         parameters: {
             query?: never;
@@ -835,7 +852,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified). */
+        /** @description Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified). Requires a human admin browser session. */
         post: operations["postApiAdminSourcesByStoreSourceIdCertify"];
         delete?: never;
         options?: never;
@@ -852,7 +869,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed). */
+        /** @description Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed). Requires a human admin browser session. */
         post: operations["postApiAdminSourcesByStoreSourceIdRunMode"];
         delete?: never;
         options?: never;
@@ -5678,6 +5695,8 @@ export interface operations {
                             retailerSlug: string;
                             retailerName: string;
                             defaultRegionId: string | null;
+                            sourceCaption: string | null;
+                            sourcePermalink: string | null;
                         } | null;
                         brochurePage: {
                             pageId: string;
@@ -7882,6 +7901,65 @@ export interface operations {
             };
         };
     };
+    getApiAdminCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Category taxonomy list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        taxonomyVersion: string;
+                        categories: {
+                            slug: string;
+                            criteria: string;
+                            displayOrder: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
     getApiAdminSources: {
         parameters: {
             query?: never;
@@ -8031,7 +8109,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            /** @description Forbidden (human admin browser session required) or cross-origin mutation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8146,7 +8224,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            /** @description Forbidden (human admin browser session required) or cross-origin mutation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9549,6 +9627,8 @@ export interface operations {
                         revisionId: string;
                         campaignTitle: string;
                         coverageState: string;
+                        sourceCaption: string | null;
+                        sourcePermalink: string | null;
                         pages: {
                             pageId: string;
                             pageNo: number;

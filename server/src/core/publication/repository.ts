@@ -1,5 +1,6 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
+import { extractNonPromoManifestFields } from '../non-promo-flags'
 import {
   buildEvidenceUrl,
   computePublicationEtag,
@@ -3357,6 +3358,8 @@ export interface AdminRevisionPagesResult {
   revisionId: string
   campaignTitle: string
   coverageState: string
+  sourceCaption: string | null
+  sourcePermalink: string | null
   pages: AdminRevisionPageSummaryDto[]
 }
 
@@ -3786,14 +3789,23 @@ export async function listRevisionPagesWithCounts(
       select
         cr.id as revision_id,
         coalesce(cr.title, c.source_campaign_ref) as campaign_title,
-        cr.coverage_state::text as coverage_state
+        cr.coverage_state::text as coverage_state,
+        cr.manifest,
+        c.source_campaign_ref
       from app.campaign_revisions cr
       join app.campaigns c on c.id = cr.campaign_id
       where cr.id = ${input.revisionId}::uuid`
     const rev = revRows[0] as
-      | { revision_id: string; campaign_title: string; coverage_state: string }
+      | {
+          revision_id: string
+          campaign_title: string
+          coverage_state: string
+          manifest: unknown
+          source_campaign_ref: string
+        }
       | undefined
     if (!rev) return null
+    const manifestMeta = extractNonPromoManifestFields(rev.manifest, rev.source_campaign_ref)
 
     const pageRows = await tx`
       with tile_status as (
@@ -3864,6 +3876,8 @@ export async function listRevisionPagesWithCounts(
       revisionId: rev.revision_id,
       campaignTitle: rev.campaign_title,
       coverageState: rev.coverage_state,
+      sourceCaption: manifestMeta.caption,
+      sourcePermalink: manifestMeta.permalink,
       pages,
     }
   })

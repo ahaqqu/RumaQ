@@ -6,6 +6,7 @@ import type {
   IdentityDisposition,
 } from '../../domain'
 import type { ReviewQueue } from '../costs'
+import { extractNonPromoManifestFields } from '../non-promo-flags'
 import type { ReviewQueueCounts } from '../review'
 
 // The admin read-projections' SQL home (architecture rule R3).
@@ -384,6 +385,8 @@ export interface CampaignRevisionContextRow {
   retailerSlug: string
   retailerName: string
   defaultRegionId: string | null
+  sourceCaption: string | null
+  sourcePermalink: string | null
 }
 
 export async function findCampaignRevisionContext(
@@ -393,6 +396,7 @@ export async function findCampaignRevisionContext(
   const rows = await sql`
     select
       c.id as campaign_id,
+      c.source_campaign_ref,
       cr.id as campaign_revision_id,
       cr.revision_no,
       cr.version as revision_version,
@@ -400,6 +404,7 @@ export async function findCampaignRevisionContext(
       cr.discovered_pages,
       cr.discovered_tiles,
       cr.title,
+      cr.manifest,
       case when cr.valid_during is not null and not isempty(cr.valid_during)
            then lower(cr.valid_during)::text else null end as valid_from,
       case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
@@ -421,6 +426,7 @@ export async function findCampaignRevisionContext(
   const row = rows[0] as
     | {
         campaign_id: string
+        source_campaign_ref: string
         campaign_revision_id: string
         revision_no: number
         revision_version: number
@@ -428,6 +434,7 @@ export async function findCampaignRevisionContext(
         discovered_pages: number
         discovered_tiles: number | null
         title: string | null
+        manifest: unknown
         valid_from: string | null
         valid_until_inclusive: string | null
         store_source_id: string
@@ -442,6 +449,7 @@ export async function findCampaignRevisionContext(
       }
     | undefined
   if (!row) return null
+  const manifestMeta = extractNonPromoManifestFields(row.manifest, row.source_campaign_ref)
   return {
     campaignId: row.campaign_id,
     campaignRevisionId: row.campaign_revision_id,
@@ -462,6 +470,8 @@ export async function findCampaignRevisionContext(
     retailerId: row.retailer_id,
     retailerSlug: row.retailer_slug,
     retailerName: row.retailer_name,
+    sourceCaption: manifestMeta.caption,
+    sourcePermalink: manifestMeta.permalink,
   }
 }
 

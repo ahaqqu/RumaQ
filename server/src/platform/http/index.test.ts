@@ -185,6 +185,55 @@ describe('the same-origin guard behind the TLS proxy (W1)', () => {
   })
 })
 
+describe('sameOriginMutations allowBearerAdmin (#1189)', () => {
+  function bearerApp(allowBearerAdmin?: boolean): ReturnType<typeof createBaseApp> {
+    const log = createLogger({ level: 'error', service: 'http-test' })
+    const app = createBaseApp({ log })
+    app.use(sameOriginMutations({ allowBearerAdmin }))
+    app.post('/api/admin/review/test', (c) => c.json({ ok: true }))
+    app.post('/api/v1/other', (c) => c.json({ ok: true }))
+    return app
+  }
+
+  it('allows Bearer without Cookie on /api/admin/* when enabled', async () => {
+    const res = await bearerApp(true).request('http://rumaq.test/api/admin/review/test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token' },
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+  })
+
+  it('rejects Bearer + Cookie without Origin even when enabled', async () => {
+    const res = await bearerApp(true).request('http://rumaq.test/api/admin/review/test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', cookie: '__Host-rumaq_v2_session=abc' },
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'cross_origin' })
+  })
+
+  it('rejects non-/api/admin/* Bearer without Origin when enabled', async () => {
+    const res = await bearerApp(true).request('http://rumaq.test/api/v1/other', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token' },
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'cross_origin' })
+  })
+
+  it('rejects Bearer without Origin on /api/admin/* when allowBearerAdmin is false or unset', async () => {
+    for (const flag of [false, undefined] as const) {
+      const res = await bearerApp(flag).request('http://rumaq.test/api/admin/review/test', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-token' },
+      })
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'cross_origin' })
+    }
+  })
+})
+
 describe('createBaseApp error cache hygiene', () => {
   it('sets Cache-Control: no-store on 404, 500, and noStoreJson responses', async () => {
     const log = createLogger({ level: 'error', service: 'http-test' })

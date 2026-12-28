@@ -189,6 +189,8 @@ function makeTaskDetail(taskId: string): AdminTaskDetailDto {
     retailerSlug: 'superindo',
     retailerName: 'Superindo',
     defaultRegionId: '01930000-0000-7000-8000-000000000101',
+    sourceCaption: null,
+    sourcePermalink: null,
   }
 
   const baseCategories: AdminTaskDetailDto['availableCategories'] = [
