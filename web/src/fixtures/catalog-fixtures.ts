@@ -449,6 +449,14 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       }
     }
 
+    case 'tile-proof':
+      // Owner refinement 2026-12-27: no packshot — the offer's brochure tile is
+      // both the product-page hero and the Bukti Brosur image.
+      return buildStandardSet({
+        offers: [OFFER_TILE_ONLY],
+        campaigns: [CAMPAIGN_CURRENT, CAMPAIGN_UPCOMING, CAMPAIGN_ENDED],
+      })
+
     case 'partial-total':
     case 'offline':
     case 'error':

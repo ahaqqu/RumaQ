@@ -2,19 +2,23 @@ import { expect, test } from '@playwright/test'
 import { PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
 
 const PRODUCT_PATH = `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`
+// Two stores add the `Pilih toko` chooser row, keeping the page scrollable at
+// 390×640 now that the campaign-title link is gone (owner refinement
+// 2026-12-27; the one-offer partial-total page fits 390×640).
+const SCROLLABLE_PRODUCT_PATH = `/products/${PRODUCT_SANIA_ID}?fixture=two-region`
 
 test.describe('Product-detail sticky add bar (#1085)', () => {
   test('docks above the tab bar once scrolled at 390×640, never at scroll 0', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 640 })
-    await gotoWithLocale(page, PRODUCT_PATH, 'id')
+    await gotoWithLocale(page, SCROLLABLE_PRODUCT_PATH, 'id')
 
     await expect(page.getByTestId('product-price-section')).toBeVisible()
     const stickyBar = page.getByTestId('product-sticky-bar')
     await expect(stickyBar).toHaveCount(0)
 
     // This viewport's scroll range cannot move the price-block sentinel above
-    // the top edge (A1 snapshot: 92px scrollable, sentinel 270px down), so the bar
-    // docks on scroll instead of through the observer.
+    // the top edge (two-region fixture: 76px scrollable, sentinel 218px down), so
+    // the bar docks on scroll instead of through the observer.
     const geometry = await page.evaluate(() => {
       const price = document.querySelector('[data-testid="product-price-section"]')
       const sentinel = price?.previousElementSibling
@@ -63,8 +67,9 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(layout?.buttonWidth ?? 0).toBeGreaterThanOrEqual(44)
 
     // A1 dark sticky bar on the dark product detail stage (#1163): espresso
-    // glass with a gold hairline, gold price and a gold action CTA by default
-    // (berry selected state with white content after adding).
+    // glass with a gold hairline, berry price consistent with the product card
+    // (owner refinement 2026-12-27: `berry-hi` on the dark bar) and a gold
+    // action CTA by default (berry selected state with white content after adding).
     const theme = await page.evaluate(() => {
       const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
       const price = bar?.querySelector('span.sr-only')?.parentElement ?? null
@@ -86,7 +91,8 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(theme.buttonClass).toContain('a1-gold-cta')
     expect(theme.buttonClass).not.toContain('a1-berry-cta')
     expect(theme.barBorderTop).toMatch(/^rgba\(245, 166, 23, /)
-    expect(theme.priceColor).toBe('rgb(255, 212, 100)')
+    // --berry-hi (#d81661): the one berry token with >=3:1 large-text contrast on espresso.
+    expect(theme.priceColor).toBe('rgb(216, 22, 97)')
     expect(theme.watchHeartClass).toContain('lucide-heart')
 
     const stickyAdd = stickyBar.getByRole('button', { name: 'Tambah ke Belanja' })
@@ -122,7 +128,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
 
   test('re-evaluates the trigger when the viewport is resized after mount', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await gotoWithLocale(page, PRODUCT_PATH, 'id')
+    await gotoWithLocale(page, SCROLLABLE_PRODUCT_PATH, 'id')
     await expect(page.getByTestId('product-price-section')).toBeVisible()
     const stickyBar = page.getByTestId('product-sticky-bar')
     await expect(stickyBar).toHaveCount(0)

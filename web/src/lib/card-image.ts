@@ -57,3 +57,29 @@ export function resolveCardImage(
     candidates[candidates.length - 1]!
   )
 }
+
+/**
+ * Product-page hero image: the same order as the card, across every current
+ * offer (first = the selected one). Packshots, illustrative images and demo
+ * photos belong to the product; only the evidence tile differs per offer, so
+ * the first offer holding a packshot or tile wins and the rest keep the product
+ * fallback. Without offers (archived product) the product resolves on its own.
+ */
+export function resolveProductHeroImage(
+  product: PublicOfferDto['product'],
+  offers: readonly Pick<PublicOfferDto, 'product' | 'evidence'>[],
+  failedUrls: ReadonlySet<string> = new Set()
+): CardImage {
+  if (offers.length === 0) {
+    return resolveCardImage({ product, evidence: [] }, failedUrls)
+  }
+  let fallback: CardImage = { kind: 'placeholder', url: null }
+  for (const offer of offers) {
+    const candidate = resolveCardImage(offer, failedUrls)
+    if (candidate.kind === 'packshot' || candidate.kind === 'evidence-tile') {
+      return candidate
+    }
+    fallback = candidate
+  }
+  return fallback
+}

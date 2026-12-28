@@ -15,14 +15,21 @@ function flatten(value: unknown, prefix = ''): [string, string][] {
 }
 
 const idStrings = flatten(id)
+const enStrings = flatten(en)
 
 describe('glossary guard', () => {
   it('uses Login instead of Masuk for authentication copy', () => {
     expect(idStrings.filter(([, text]) => /\bMasuk\b/.test(text))).toEqual([])
-    expect(id.auth.signInCta).toBe('Login dengan AutQ')
+    expect(id.auth.signInCta).toBe('Login')
     expect(id.profile.signOut).toBe('Logout')
-    expect(en.auth.signInCta).toBe('Log in with AutQ')
+    expect(en.auth.signInCta).toBe('Log in')
     expect(en.profile.signOut).toBe('Log out')
+  })
+
+  it('never shows the technical sign-in provider name to users', () => {
+    // "AutQ" is an internal name (owner refinement 2026-12-27): user-facing
+    // copy says "akun"/"account" instead.
+    expect([...idStrings, ...enStrings].filter(([, text]) => /autq/i.test(text))).toEqual([])
   })
 
   it('uses produk in catalog contexts', () => {

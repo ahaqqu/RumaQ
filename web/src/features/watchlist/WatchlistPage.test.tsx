@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -115,17 +115,21 @@ describe('WatchlistPage', () => {
     })
   })
 
-  it('opens with the Favorit segment selected and marks Belanja as the other half (#997)', async () => {
+  it('opens with the Favorit segment selected and marks Belanja and Stok as the other segments (#997)', async () => {
     await renderWatchlist('/watchlist')
 
     const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
     expect(segment).toBeInTheDocument()
     const favorit = screen.getByRole('link', { name: 'Favorit' })
     const belanja = screen.getByRole('link', { name: 'Belanja' })
+    const stok = screen.getByRole('link', { name: 'Stok' })
     expect(favorit).toHaveAttribute('aria-current', 'page')
     expect(belanja).not.toHaveAttribute('aria-current')
+    expect(stok).not.toHaveAttribute('aria-current')
     expect(favorit.getAttribute('href')).toBe('/watchlist')
     expect(belanja.getAttribute('href')).toBe('/shopping')
+    expect(stok.getAttribute('href')).toBe('/household/pantry')
+    expect(within(segment).getAllByRole('link')).toHaveLength(3)
     // The segment is a group of links, not a tablist.
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { buildOffersDto, makeOffer } from '../../fixtures/catalog-fixture-data'
@@ -25,10 +25,16 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(segment).toBeInTheDocument()
     const belanja = screen.getByRole('link', { name: 'Belanja' })
     const favorit = screen.getByRole('link', { name: 'Favorit' })
+    const stok = screen.getByRole('link', { name: 'Stok' })
     expect(belanja).toHaveAttribute('aria-current', 'page')
     expect(favorit).not.toHaveAttribute('aria-current')
+    expect(stok).not.toHaveAttribute('aria-current')
     expect(belanja.getAttribute('href')).toBe('/shopping')
     expect(favorit.getAttribute('href')).toBe('/watchlist')
+    // Stok is the third segment (owner refinement 2026-12-27).
+    expect(stok.getAttribute('href')).toBe('/household/pantry')
+    expect(within(segment).getAllByRole('link')).toHaveLength(3)
+    expect(segment).toHaveClass('grid', 'grid-cols-3')
     // The segment is a group of links, so no tablist exists on this page.
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })

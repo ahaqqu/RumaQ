@@ -29,6 +29,11 @@ export interface RenderCatalogRouteOptions {
   strict?: boolean
   /** Spy on the in-memory history's `replace` before the first render. */
   spyHistoryReplace?: boolean
+  /**
+   * Full history stack to start on, last entry current (e.g. a detail page that
+   * was reached from another in-app entry before a reload). Defaults to `[url]`.
+   */
+  historyEntries?: string[]
 }
 
 export async function renderCatalogRoute(url: string, opts: RenderCatalogRouteOptions = {}) {
@@ -37,7 +42,10 @@ export async function renderCatalogRoute(url: string, opts: RenderCatalogRouteOp
   const queryClient = createWebQueryClient()
   opts.seedQueryClient?.(queryClient)
   const i18n = createI18nInstance(locale)
-  const history = createMemoryHistory({ initialEntries: [url] })
+  const history = createMemoryHistory({
+    initialEntries: opts.historyEntries ?? [url],
+    initialIndex: (opts.historyEntries ?? [url]).length - 1,
+  })
   const router = createAppRouter({ queryClient, history })
   // Load the initial route matches before the first render (like renderShopping
   // and renderPublicPage), so the query starts on mount instead of waiting for

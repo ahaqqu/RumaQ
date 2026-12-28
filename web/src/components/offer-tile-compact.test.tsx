@@ -16,6 +16,7 @@ import { CARD_MODE_STORAGE_KEY, setCardMode } from '../lib/card-mode'
 import { createWebQueryClient } from '../lib/public-queries'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
+import { FACT_CHIP_CLASS } from './fact-chip'
 import { OfferTile } from './OfferTile'
 
 async function createWrapper(locale: 'id' | 'en' = 'id') {
@@ -67,11 +68,12 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(tile.querySelector('img')).toBeNull()
     expect(tile.querySelector('svg.lucide-package')).toBeNull()
 
-    // Combined Brand + Product title, descriptor, promo price and struck reference.
+    // Combined Brand + Product title at the design-system Card Title token (15.5px/800),
+    // not the smaller body size (owner refinement 2026-12-27).
     const title = screen.getByText('Sania Minyak Goreng Pouch')
     expect(title.tagName).toBe('STRONG')
-    expect(title).toHaveClass('line-clamp-2', 'text-sm', 'font-extrabold')
-    expect(title).not.toHaveClass('truncate')
+    expect(title).toHaveClass('line-clamp-2', 'text-[15.5px]', 'font-extrabold', 'tracking-tight')
+    expect(title).not.toHaveClass('text-sm', 'truncate')
     expect(screen.getByText(/2 L/)).toBeInTheDocument()
     const promoPrice = screen.getByText('Rp 34.900')
     expect(promoPrice).toHaveClass('sr-only')
@@ -81,12 +83,13 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(referencePriceEl).not.toBeNull()
     expect(referencePriceEl).toHaveClass('text-xs')
     expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
+    // Same expiry badge as the brochure card (owner refinement 2026-12-27).
     expect(screen.getByText('3 hari')).toHaveClass(
       'text-xs',
-      'border-line',
-      'bg-surface-2',
-      'text-ink-2',
-      'font-semibold'
+      'border-a1-gold-line-mid',
+      'bg-a1-gold-wash-13',
+      'text-gold-ink',
+      'font-bold'
     )
 
     // The quiet porcelain add pill stays a sibling of the product link (never nested), at 44×44.
@@ -122,6 +125,30 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(onToggleShopping).toHaveBeenCalledWith(OFFER_EXACT_PACKSHOT_WITH_BBOX)
   })
 
+  it('gives the compact row the same Card Title size as the image card', async () => {
+    const Wrapper = await createWrapper()
+    const offer = OFFER_EXACT_PACKSHOT_WITH_BBOX
+    const { rerender } = render(
+      <Wrapper>
+        <OfferTile offer={offer} asOf="2026-12-01" cardMode="image" />
+      </Wrapper>
+    )
+    const imageTitle = screen.getByTestId('offer-tile').querySelector('strong')
+    expect(imageTitle).not.toBeNull()
+    const imageTitleClass = imageTitle?.className ?? ''
+
+    rerender(
+      <Wrapper>
+        <OfferTile offer={offer} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    const compactTitle = screen.getByTestId('offer-tile').querySelector('strong')
+    expect(compactTitle).not.toBeNull()
+    // One shared class: the product name must not shrink when the card view changes.
+    expect(compactTitle?.className).toBe(imageTitleClass)
+    expect(compactTitle).toHaveClass('text-[15.5px]', 'font-extrabold')
+  })
+
   it('renders the keyword watch tag in image and compact variants with i18n copy and truncation', async () => {
     const Wrapper = await createWrapper()
     const { container, rerender } = render(
@@ -131,14 +158,10 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const imageTag = screen.getByTestId('offer-watch-keyword')
     expect(imageTag).toHaveTextContent('Favorit: minyak goreng')
-    expect(imageTag).toHaveClass(
-      'inline-flex',
-      'min-w-0',
-      'max-w-full',
-      'bg-berry-soft',
-      'text-berry-deep',
-      'text-xs'
-    )
+    // The watch chip reuses the brochure card's fact chip verbatim (owner
+    // refinement 2026-12-27): no berry — red is reserved for the price.
+    expect(imageTag).toHaveClass(...FACT_CHIP_CLASS.split(' '), 'min-w-0', 'max-w-full')
+    expect(imageTag).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
     expect(imageTag.querySelector('svg')).toHaveClass('lucide-heart', 'h-3', 'w-3', 'shrink-0')
     expect(within(imageTag).getByText('Favorit: minyak goreng')).toHaveClass('min-w-0', 'truncate')
     assertNoSub12pxText(container)
@@ -220,6 +243,9 @@ describe('OfferTile compact card mode (#1105)', () => {
       </Wrapper>
     )
     expect(screen.getByText('Beli 2')).toBeInTheDocument()
+    // `Beli N` wears the brochure card's fact chip, same as the watch chip.
+    expect(screen.getByText('Beli 2')).toHaveClass(...FACT_CHIP_CLASS.split(' '))
+    expect(screen.getByText('Beli 2')).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
     expect(screen.getByText('Superindo')).toBeInTheDocument()
     expect(screen.getByText('Termurah')).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
@@ -257,7 +283,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
     const compactExpiry = screen.getByTestId('expiry-badge')
     expect(compactExpiry).toHaveTextContent('3 hari')
-    expect(compactExpiry).toHaveClass('text-xs', 'bg-surface-2', 'text-ink-2', 'font-semibold')
+    expect(compactExpiry).toHaveClass('text-xs', 'bg-a1-gold-wash-13', 'text-gold-ink', 'font-bold')
     assertNoSub12pxText(container)
 
     // Explicit prop override beats the stored preference.
@@ -276,16 +302,12 @@ describe('OfferTile compact card mode (#1105)', () => {
     const imageExpiry = within(imageTile).getByTestId('expiry-badge')
     expect(imageExpiry).toHaveTextContent('3 hari')
     expect(within(imageTile).getAllByTestId('expiry-badge')).toHaveLength(1)
-    expect(imageExpiry.parentElement).toHaveClass(
-      'absolute',
-      'left-2',
-      'top-2',
-      'z-[2]',
-      'flex',
-      'flex-col',
-      'items-start',
-      'gap-1.5'
-    )
+    // Image cards keep the expiry badge in the badge row under the price
+    // (owner refinement 2026-12-27); the media carries no expiry overlay.
+    expect(imageExpiry).toHaveClass('bg-a1-gold-wash-13', 'font-bold', 'text-gold-ink')
+    expect(imageExpiry.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center', 'mt-[7px]')
+    const media = imageTile.querySelector('a')?.firstElementChild
+    expect(media?.contains(imageExpiry)).toBe(false)
   })
 
   it('renders short English expiry copy without Sisa or days left', async () => {

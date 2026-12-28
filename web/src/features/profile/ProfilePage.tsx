@@ -234,7 +234,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
   return (
     <div className="space-y-6">
-      <header className="sr-only space-y-1 sm:not-sr-only">
+      {/* The bottom tab already labels this page, so the title block stays
+          screen-reader-only at every width (owner refinement 2026-12-27). */}
+      <header className="sr-only space-y-1">
         <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
           {t('profile.title')}
         </h1>
@@ -281,13 +283,17 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               </div>
 
               <div className="flex flex-wrap gap-2.5">
+                {/* Logout wears the shared dark secondary control (espresso +
+                    gold hairline + cream), like the admin entry below, instead
+                    of the off-theme white outline (owner refinement
+                    2026-12-27). */}
                 <button
                   type="button"
                   disabled={logoutMutation.isPending}
                   onClick={() => {
                     logoutMutation.mutate({ clearGuestData: false })
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
+                  className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.signOut')}</span>

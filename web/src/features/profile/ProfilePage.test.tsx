@@ -94,7 +94,7 @@ describe('ProfilePage', () => {
     clearSignedInHint()
   })
 
-  it('keeps the page title in the accessibility tree on phones (#1161)', async () => {
+  it('keeps the page title in the accessibility tree at every width (#1161; owner refinement 2026-12-27)', async () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -109,7 +109,10 @@ describe('ProfilePage', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Profil & Pengaturan' })
     const header = heading.closest('header')
     expect(header).not.toBeNull()
-    expect(header).toHaveClass('sr-only', 'sm:not-sr-only')
+    // The bottom tab already labels the page: the title block is never shown,
+    // at any breakpoint (owner refinement 2026-12-27).
+    expect(header).toHaveClass('sr-only')
+    expect(header).not.toHaveClass('sm:not-sr-only')
     expect(
       screen.getByText('Kelola preferensi wilayah, bahasa, dan data belanjamu.')
     ).toBeInTheDocument()
@@ -117,7 +120,7 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
   })
 
-  it('renders Guest Mode, AutQ sign-in link, zero household module toggles, help popup, and clears local data with counts', async () => {
+  it('renders Guest Mode, sign-in link, zero household module toggles, help popup, and clears local data with counts', async () => {
     addGuestKeywordWatch('Sania')
     addGuestCustomShoppingItem({ customLabel: 'Garam' })
 
@@ -132,13 +135,15 @@ describe('ProfilePage', () => {
 
     await renderProfile()
 
-    // Guest summary and AutQ sign-in share one porcelain panel.
+    // Guest summary and sign-in share one porcelain panel. The copy never
+    // names the technical sign-in provider (owner refinement 2026-12-27).
     const guestHeading = screen.getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })
     const guestCard = guestHeading.closest('section') as HTMLElement
     expect(guestCard).toHaveClass('a1-panel')
     expect(
-      within(guestCard).getByRole('heading', { level: 3, name: 'Login dengan AutQ' })
+      within(guestCard).getByRole('heading', { level: 3, name: 'Login untuk sinkronisasi' })
     ).toBeInTheDocument()
+    expect(within(guestCard).queryByText(/AutQ/)).not.toBeInTheDocument()
     expect(within(guestCard).queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
 
     // Inline preference hints are gone; the question-mark trigger opens the
@@ -162,7 +167,7 @@ describe('ProfilePage', () => {
     fireEvent.click(within(memberDialog).getAllByRole('button', { name: 'Tutup' })[0])
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    const signInLink = screen.getByRole('link', { name: /Login dengan AutQ/i })
+    const signInLink = screen.getByRole('link', { name: 'Login' })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fprofile')
     expect(hasSignedInHint()).toBe(false)
     signInLink.addEventListener('click', (event) => event.preventDefault())
@@ -219,7 +224,7 @@ describe('ProfilePage', () => {
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
   })
 
-  it('shows one merged guest card with a single AutQ sign-in link and no continue-without-login detour', async () => {
+  it('shows one merged guest card with a single sign-in link and no continue-without-login detour', async () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -231,15 +236,15 @@ describe('ProfilePage', () => {
 
     const { router } = await renderProfile()
 
-    // One merged region: guest summary plus the AutQ sign-in block, with the
-    // primary AutQ CTA as the only link and no "Lanjut tanpa login" detour.
-    const signInRegion = screen.getByRole('region', { name: /Login dengan AutQ/i })
+    // One merged region: guest summary plus the sign-in block, with the
+    // primary sign-in CTA as the only link and no "Lanjut tanpa login" detour.
+    const signInRegion = screen.getByRole('region', { name: /Login untuk sinkronisasi/i })
     expect(signInRegion).toHaveClass('a1-panel')
     expect(
       within(signInRegion).getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })
     ).toBeInTheDocument()
     expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
-    expect(within(signInRegion).getByRole('link', { name: /Login dengan AutQ/i })).toHaveAttribute(
+    expect(within(signInRegion).getByRole('link', { name: 'Login' })).toHaveAttribute(
       'href',
       '/account/signin?return_to=%2Fprofile'
     )
@@ -483,7 +488,7 @@ describe('ProfilePage', () => {
     fireEvent.click(within(memberDialog).getAllByRole('button', { name: 'Close' })[0])
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Guest Mode (Local)')).toBeInTheDocument()
-    const signInRegion = screen.getByRole('region', { name: /Log in with AutQ/i })
+    const signInRegion = screen.getByRole('region', { name: /Log in to sync/i })
     expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
     expect(
       within(signInRegion).queryByRole('button', { name: /Continue without logging in/i })
@@ -552,8 +557,17 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Impor data perangkat ini/i }))
     expect(importSpy).toHaveBeenCalledTimes(1)
 
+    // Logout wears the shared dark secondary control (espresso + gold hairline
+    // + cream), not the white outline (owner refinement 2026-12-27), and the
+    // signed-in card never names the technical sign-in provider.
+    expect(screen.getByText('Tersinkron di akun')).toBeInTheDocument()
+    expect(screen.queryByText(/AutQ/)).not.toBeInTheDocument()
+    const logoutButton = screen.getByRole('button', { name: /Logout/i })
+    expect(logoutButton).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
+    expect(logoutButton).not.toHaveClass('border-line-control', 'bg-surface')
+
     // Logout calls POST /account/logout, clears queryClient, and keeps local guest store intact
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(logoutButton)
     await waitFor(() => {
       expect(clearSpy).toHaveBeenCalled()
     })
@@ -600,7 +614,7 @@ describe('ProfilePage', () => {
     })
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Login dengan AutQ/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
     const modulesSection = document.getElementById('household-modules')
     expect(modulesSection).toBeInTheDocument()
     await waitFor(() => {
@@ -858,10 +872,12 @@ describe('ProfilePage', () => {
       expect(hasSignedInHint()).toBe(false)
     })
     // Logout keeps the guest profile mounted, so the merged card must come back in this session.
-    expect(await screen.findByRole('region', { name: /Login dengan AutQ/i })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: /Login untuk sinkronisasi/i })
+    ).toBeInTheDocument()
     expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
     expect(screen.queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /Login dengan AutQ/i })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)
   })
 
   it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {

@@ -83,6 +83,8 @@ export interface BrochureCropPreviewProps {
   showHighlightFrame?: boolean
   className?: string
   testId?: string
+  /** Caps the crop height; the width follows the crop's aspect ratio (centered). */
+  maxHeightPx?: number
 }
 
 /**
@@ -97,6 +99,7 @@ export function BrochureCropPreview({
   showHighlightFrame = true,
   className,
   testId = 'brochure-crop-preview',
+  maxHeightPx,
 }: BrochureCropPreviewProps) {
   const [naturalAspect, setNaturalAspect] = useState<number>(0.71)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -118,7 +121,15 @@ export function BrochureCropPreview({
         'relative mx-auto w-full overflow-hidden rounded-lg border border-line bg-surface',
         className
       )}
-      style={{ aspectRatio: `${cropAspectRatio}` }}
+      style={{
+        aspectRatio: `${cropAspectRatio}`,
+        ...(maxHeightPx
+          ? {
+              maxHeight: `${maxHeightPx}px`,
+              maxWidth: `calc(${maxHeightPx}px * ${cropAspectRatio})`,
+            }
+          : {}),
+      }}
     >
       <img
         src={imageUrl}

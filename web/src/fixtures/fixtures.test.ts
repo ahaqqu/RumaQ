@@ -7,10 +7,10 @@ import {
   getCatalogFixture,
 } from './index'
 
-describe('17-state fixture registry', () => {
-  it('defines all 17 canonical fixture keys without duplicates', () => {
-    expect(FIXTURE_KEYS.length).toBe(17)
-    expect(new Set(FIXTURE_KEYS).size).toBe(17)
+describe('18-state fixture registry', () => {
+  it('defines all 18 canonical fixture keys without duplicates', () => {
+    expect(FIXTURE_KEYS.length).toBe(18)
+    expect(new Set(FIXTURE_KEYS).size).toBe(18)
   })
 
   it('satisfies truth invariants across every fixture state', () => {
@@ -35,6 +35,12 @@ describe('17-state fixture registry', () => {
     const missingImg = getCatalogFixture('missing-image')
     expect(missingImg.offersByRegion[FIXTURE_REGION_JKT_ID]?.items[0]?.evidence[0]?.url).toBeNull()
     expect(missingImg.campaignDetail.campaign.coverEvidence).toBeNull()
+
+    // Owner refinement 2026-12-27: a packshot-less offer whose brochure tile is
+    // the product-page hero and proof image.
+    const tileProof = getCatalogFixture('tile-proof')
+    expect(tileProof.productDetail.product.image).toBeNull()
+    expect(tileProof.productDetail.currentOffers[0]?.evidence.some((e) => e.tileUrl)).toBe(true)
 
     const nullCat = getCatalogFixture('null-category')
     expect(nullCat.offersByRegion[FIXTURE_REGION_JKT_ID]?.items[0]?.product.categorySlug).toBeNull()

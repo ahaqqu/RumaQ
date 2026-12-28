@@ -87,12 +87,12 @@ describe('AdminReviewPage concept workbench', () => {
 
     await renderAdminReview('/admin/review')
 
-    const signInLink = await screen.findByRole('link', { name: /Login dengan AutQ/i })
+    const signInLink = await screen.findByRole('link', { name: 'Login' })
     expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin%2Freview')
 
     cleanup()
     await renderAdminRoute('/admin')
-    const adminIndexSignIn = await screen.findByRole('link', { name: /Login dengan AutQ/i })
+    const adminIndexSignIn = await screen.findByRole('link', { name: 'Login' })
     expect(adminIndexSignIn).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin')
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
     // Guests without a session hint never trigger the 401 /account/me request (#1048).

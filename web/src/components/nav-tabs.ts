@@ -15,8 +15,9 @@ export interface NavTab {
 }
 
 /**
- * The five labelled destinations (#997), in bar order. Favorit is not a tab:
- * it is a segment inside Belanja, and `/watchlist` keeps resolving to Belanja.
+ * The five labelled destinations (#997), in bar order. Favorit and Stok are
+ * not tabs: they are segments inside Belanja, and `/watchlist` and
+ * `/household/pantry` keep resolving to Belanja.
  */
 export const NAV_TABS: readonly NavTab[] = [
   { to: '/', labelKey: 'nav.tabs.home', Icon: Home },
@@ -50,10 +51,14 @@ export function resolveActiveTab(pathname: string): NavTabRoute | null {
   if (pathname === '/watchlist' || pathname.startsWith('/watchlist/')) {
     return '/shopping'
   }
+  // Stok is the third Belanja segment (owner refinement 2026-12-27).
+  if (pathname === '/household/pantry' || pathname.startsWith('/household/pantry/')) {
+    return '/shopping'
+  }
   if (pathname === '/profile' || pathname.startsWith('/profile/')) {
     return '/profile'
   }
-  // Owner decision 2026-12-25 (#1032 A3): the Profil-module route highlights Profil.
+  // Owner decision 2026-12-25 (#1032 A3): the Profil-module index highlights Profil.
   if (pathname === '/household' || pathname.startsWith('/household/')) {
     return '/profile'
   }

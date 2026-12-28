@@ -5,6 +5,7 @@ import { Home, PackagePlus, Plus, Search, Settings, ShoppingBasket, X } from 'lu
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { ModalDialog } from '../../components/ModalDialog'
+import { PersonalSegment } from '../../components/PersonalSegment'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../../lib/account-queries'
@@ -372,21 +373,26 @@ export function PantryPage() {
   // Self-contained disabled guard (P1 = A): zero /account/household/pantry/* fetches.
   if (!isPantryEnabled || isPantryModuleDisabledError(pantryQuery.error)) {
     return (
-      <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
-        <div className="flex items-center gap-2">
-          <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-          <h1 className="font-display text-2xl font-bold text-ink">{t('pantry.disabledTitle')}</h1>
-        </div>
-        <p className="text-sm text-ink-2">{t('pantry.disabledBody')}</p>
-        <Link
-          to="/profile"
-          hash="household-modules"
-          className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          <span>{t('pantry.disabledCta')}</span>
-        </Link>
-      </section>
+      <div className="space-y-5">
+        <PersonalSegment />
+        <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
+          <div className="flex items-center gap-2">
+            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
+            <h1 className="font-display text-2xl font-bold text-ink">
+              {t('pantry.disabledTitle')}
+            </h1>
+          </div>
+          <p className="text-sm text-ink-2">{t('pantry.disabledBody')}</p>
+          <Link
+            to="/profile"
+            hash="household-modules"
+            className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            <span>{t('pantry.disabledCta')}</span>
+          </Link>
+        </section>
+      </div>
     )
   }
 
@@ -396,35 +402,38 @@ export function PantryPage() {
 
   return (
     <div className="space-y-5">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
-              {t('pantry.title')}
-            </h1>
-            <p className="text-sm text-a1-muted">{t('pantry.subtitle')}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="a1-gold-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-extrabold text-a1-espresso"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t('pantry.addCta')}</span>
-            </button>
-            <Link
-              to="/profile"
-              hash="household-modules"
-              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-            >
-              <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t('pantry.settingsLink')}</span>
-            </Link>
-          </div>
+      {/* First element of the tab, like Belanja and Favorit (#997): Stok is the
+          third segment (owner refinement 2026-12-27). */}
+      <PersonalSegment />
+
+      {/* The segment names the page, so the title block stays screen-reader-only
+          on phones like the sibling segments; the actions stay visible. */}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="sr-only space-y-1 sm:not-sr-only">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
+            {t('pantry.title')}
+          </h1>
+          <p className="text-sm text-a1-muted">{t('pantry.subtitle')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="a1-gold-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-extrabold text-a1-espresso"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('pantry.addCta')}</span>
+          </button>
+          <Link
+            to="/profile"
+            hash="household-modules"
+            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+          >
+            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('pantry.settingsLink')}</span>
+          </Link>
         </div>
       </header>
-
       {/* Accessible live region announcing mutations */}
       <div aria-live="polite" aria-atomic="true" className="empty:hidden">
         {announcement ? (

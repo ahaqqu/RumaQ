@@ -6,6 +6,7 @@ import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
 import { ExpiryBadge } from './ExpiryBadge'
+import { FACT_CHIP_CLASS } from './fact-chip'
 import { PriceDisplay } from './PriceDisplay'
 import { StoreBadge } from './StoreBadge'
 import { useIsMember } from '../lib/member-preference'
@@ -61,12 +62,29 @@ function mediaToneFor(offerId: string): 'a1-media-gold' | 'a1-media-berry' {
   return parity === 0 ? 'a1-media-gold' : 'a1-media-berry'
 }
 
-const ADD_BUTTON_CLASS =
-  'inline-flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[12px] border p-0'
+/** Design-system "Card Title (Brand + Product)" token: `15.5px` / `800`. Shared by
+ * the image card and the compact row so the product name never changes size with
+ * the card view (owner refinement 2026-12-27: the compact title was too small). */
+const CARD_TITLE_CLASS =
+  'line-clamp-2 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink'
 
-function addButtonClassName(inShopping: boolean): string {
+const ADD_BUTTON_CLASS = 'inline-flex shrink-0 items-center justify-center border p-0'
+
+/** Layout per placement. The in-flow compact-row control is a visible 44×44
+ * square. The control floating over the media is a 32×32 slab so the image
+ * stays visible, with a transparent `::after` keeping the hit box at 44×44
+ * (owner refinement 2026-12-27: 44×44 is the target, not the visual size).
+ * `::after` is positioned against the padding box: 32px − 2×1px border = 30px,
+ * so the 7px inset each side gives 30 + 14 = 44px (a 6px inset gave 42px). */
+const ADD_BUTTON_LAYOUT = {
+  row: 'h-11 w-11 min-h-[44px] min-w-[44px] rounded-[12px]',
+  floating: 'h-8 w-8 rounded-[10px] after:absolute after:-inset-[7px]',
+} as const
+
+function addButtonClassName(inShopping: boolean, layout: keyof typeof ADD_BUTTON_LAYOUT): string {
   return cn(
     ADD_BUTTON_CLASS,
+    ADD_BUTTON_LAYOUT[layout],
     inShopping
       ? 'a1-berry-cta border-a1-wash-on-dark-strong text-white'
       : 'a1-card-add text-a1-espresso'
@@ -77,11 +95,13 @@ function AddToShoppingButton({
   inShopping,
   label,
   onClick,
+  layout,
   className,
 }: {
   inShopping: boolean
   label: string
   onClick: () => void
+  layout: keyof typeof ADD_BUTTON_LAYOUT
   className?: string
 }) {
   const iconClassName = 'h-5 w-5 shrink-0'
@@ -91,7 +111,7 @@ function AddToShoppingButton({
       aria-pressed={inShopping}
       aria-label={label}
       onClick={onClick}
-      className={cn(addButtonClassName(inShopping), className)}
+      className={cn(addButtonClassName(inShopping, layout), className)}
     >
       {inShopping ? (
         <Check className={iconClassName} aria-hidden="true" />
@@ -108,7 +128,6 @@ function ConditionBadges({
   discount,
   daysLeft,
   conditionLabel,
-  isMemberCondition,
   className,
 }: {
   showMemberTag: boolean
@@ -116,25 +135,22 @@ function ConditionBadges({
   discount: number | null
   daysLeft: number | null
   conditionLabel: string | null
-  isMemberCondition: boolean
   className?: string
 }) {
   const { t } = useTranslation()
   if (!showMemberTag && !watchKeyword && !discount && daysLeft === null && !conditionLabel) {
     return null
   }
+  // Secondary facts share the brochure card's quiet fact chip and expiry
+  // badge: berry is reserved for the price (owner refinement 2026-12-27).
   return (
     <div className={cn('flex flex-wrap items-center gap-1', className)}>
-      {showMemberTag ? (
-        <span className="inline-flex items-center rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep">
-          {t('home.memberTag')}
-        </span>
-      ) : null}
+      {showMemberTag ? <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span> : null}
       {watchKeyword ? (
         <span
           data-testid="offer-watch-keyword"
           title={t('home.watchKeywordTag', { keyword: watchKeyword })}
-          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-[7px] bg-berry-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-berry-deep"
+          className={cn(FACT_CHIP_CLASS, 'min-w-0 max-w-full gap-1')}
         >
           <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0 truncate">
@@ -147,17 +163,14 @@ function ConditionBadges({
           -{discount}%
         </span>
       ) : null}
-      {conditionLabel ? (
-        <span
-          className={cn(
-            'inline-flex items-center rounded-[7px] px-1.5 py-0.5 text-xs font-extrabold leading-[1.35]',
-            isMemberCondition ? 'bg-berry-soft text-berry-deep' : 'bg-gold-soft text-gold-ink'
-          )}
-        >
-          {conditionLabel}
-        </span>
+      {conditionLabel ? <span className={FACT_CHIP_CLASS}>{conditionLabel}</span> : null}
+      {daysLeft !== null ? (
+        <ExpiryBadge
+          daysLeft={daysLeft}
+          tone="gold"
+          className="shadow-[var(--a1-shadow-gold-pill)]"
+        />
       ) : null}
-      {daysLeft !== null ? <ExpiryBadge daysLeft={daysLeft} /> : null}
     </div>
   )
 }
@@ -165,18 +178,20 @@ function ConditionBadges({
 /**
  * A1 “Roast & Ember” pcard (#1161): a porcelain slab with a gold hairline and
  * gold/berry media gradient (evidence tiles instead render whole with
- * `object-contain` on `bg-surface-2` and a small “Dari brosur” badge), gold
- * discount pill top-left with the short
- * warm-neutral `ExpiryBadge` stacked directly beneath it in the media overlay
- * (no illustrative badge; no duplicate expiry in the body), icon-only 44px
- * quiet porcelain add button (`.a1-card-add`, espresso `ShoppingBasket`; berry
- * selected state with white `Check` when in shopping; owner refinement
- * 2026-12-27), berry 22px price with small `.rp` prefix and ink body
- * text. Combined Brand + Product title (clamped to two lines, size/format on
- * its own line), approved reference struck through, and the store footer
- * (retailer short name + Termurah, hidden while one store is enabled). Shared
- * across all public A1 surfaces; dark ink on porcelain keeps it readable on
- * the dark canvas.
+ * `object-contain` on `bg-surface-2` and carry no badge — owner refinement
+ * 2026-12-27), a gold discount pill top-left as the only media overlay, an
+ * icon-only quiet porcelain add button (`.a1-card-add`, espresso
+ * `ShoppingBasket`; berry selected state with white `Check` when in shopping)
+ * drawn as a 32px slab over the media inside a 44×44 hit box, berry 22px price
+ * with small `.rp` prefix and ink body text. Under the price, one badge row
+ * carries the secondary facts (member tag, keyword watch, `Beli N`/member
+ * condition, short expiry badge) in the brochure card's fact-chip style, so
+ * berry stays reserved for the price (owner refinement 2026-12-27). Combined
+ * Brand + Product title (clamped to two lines, size/format on its own line),
+ * approved reference struck through, and the store footer (retailer short
+ * name + Termurah, hidden while one store is enabled). Shared across all
+ * public A1 surfaces; dark ink on porcelain keeps it readable on the dark
+ * canvas.
  *
  * In the compact device view (#1105) the card becomes a dense full-width list
  * row: no image block and no overlay pill, keeping the combined title,
@@ -262,11 +277,7 @@ export function OfferTile({
           params={{ productId: offer.product.id }}
           className="flex min-w-0 flex-1 flex-col rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
         >
-          {productTitle ? (
-            <strong className="line-clamp-2 text-sm font-extrabold leading-[1.12] tracking-tight text-ink">
-              {productTitle}
-            </strong>
-          ) : null}
+          {productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
           {descriptor ? (
             <span className="block break-words text-xs font-medium leading-none text-ink-3">
               {descriptor}
@@ -290,7 +301,6 @@ export function OfferTile({
             discount={discount}
             daysLeft={daysLeft}
             conditionLabel={conditionLabel}
-            isMemberCondition={isMemberCondition}
             className="mt-0.5"
           />
 
@@ -316,6 +326,7 @@ export function OfferTile({
             inShopping={inShopping}
             label={addButtonLabel}
             onClick={() => onToggleShopping(offer)}
+            layout="row"
           />
         ) : null}
       </article>
@@ -336,6 +347,7 @@ export function OfferTile({
           inShopping={inShopping}
           label={addButtonLabel}
           onClick={() => onToggleShopping(offer)}
+          layout="floating"
           className="absolute right-2 top-2 z-10"
         />
       ) : null}
@@ -369,34 +381,15 @@ export function OfferTile({
               <Package className="h-8 w-8" aria-hidden="true" />
             </span>
           )}
-          {isEvidenceTile ? (
-            <span
-              data-testid="offer-evidence-badge"
-              className="absolute bottom-2 left-2 z-[2] inline-flex items-center rounded-[7px] bg-a1-espresso px-1.5 py-0.5 text-xs font-extrabold leading-[1.35] text-a1-cream"
-            >
-              {t('home.evidenceBadge')}
+          {discount ? (
+            <span className="a1-gold-pill absolute left-2 top-2 z-[2] tabular-nums inline-flex items-center rounded-[9px] bg-gold-soft px-2 py-[3px] text-xs font-extrabold leading-[1.25] tracking-[0.01em]">
+              -{discount}%
             </span>
-          ) : null}
-          {discount || daysLeft !== null ? (
-            <div className="absolute left-2 top-2 z-[2] flex flex-col items-start gap-1.5">
-              {discount ? (
-                <span className="a1-gold-pill tabular-nums inline-flex items-center rounded-[9px] bg-gold-soft px-2 py-[3px] text-xs font-extrabold leading-[1.25] tracking-[0.01em]">
-                  -{discount}%
-                </span>
-              ) : null}
-              {daysLeft !== null ? (
-                <ExpiryBadge daysLeft={daysLeft} className="shadow-[var(--a1-shadow-add)]" />
-              ) : null}
-            </div>
           ) : null}
         </div>
 
         <div className="flex flex-1 flex-col p-2.5 pb-[11px] text-ink">
-          {productTitle ? (
-            <strong className="line-clamp-2 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
-              {productTitle}
-            </strong>
-          ) : null}
+          {productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
           {descriptor ? (
             <span className="mt-0.5 block break-words text-xs font-semibold leading-[1.3] text-ink-3">
               {descriptor}
@@ -414,14 +407,15 @@ export function OfferTile({
             ) : null}
           </div>
 
-          {/* Secondary facts sit under the price, never above the product name. */}
+          {/* Secondary facts sit under the price, never above the product name.
+              The expiry badge moved here from the media overlay (owner
+              refinement 2026-12-27); the discount pill stays on the media. */}
           <ConditionBadges
             showMemberTag={showMemberTag}
             watchKeyword={matchedKeyword}
             discount={null}
-            daysLeft={null}
+            daysLeft={daysLeft}
             conditionLabel={conditionLabel}
-            isMemberCondition={isMemberCondition}
             className="mt-[7px]"
           />
 

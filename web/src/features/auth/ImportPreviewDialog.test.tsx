@@ -160,13 +160,26 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     expect(qila).toHaveAttribute('height', '80')
     expect(qila).toHaveAttribute('aria-hidden', 'true')
     expect(qila.parentElement).toHaveClass('hidden', 'shrink-0', 'sm:block')
-    const link = screen.getByRole('link', { name: /Login dengan AutQ/i })
+    const link = screen.getByRole('link', { name: 'Login' })
     expect(link).toHaveAttribute('href', '/account/signin?return_to=%2Fwatchlist')
     expect(hasSignedInHint()).toBe(false)
     fireEvent.click(link)
     expect(hasSignedInHint()).toBe(true)
     expect(onNavigateSignIn).toHaveBeenCalledWith('/account/signin?return_to=%2Fwatchlist')
-    expect(screen.getByRole('link', { name: /Lanjut tanpa login/i })).toBeInTheDocument()
+    const lightContinueLink = screen.getByRole('link', { name: /Lanjut tanpa login/i })
+    expect(lightContinueLink).toBeInTheDocument()
+    // The light admin card keeps its neutral light outline; the A1 porcelain
+    // card matches the Profile Logout dark secondary control (owner refinement
+    // 2026-12-27).
+    expect(lightContinueLink).not.toHaveClass('a1-secondary-cta')
+
+    cleanup()
+    await renderAuthTree(
+      <SignInEntryCard tone="a1" returnTo="/household/pantry" />,
+      '/household/pantry'
+    )
+    const a1ContinueLink = screen.getByRole('link', { name: /Lanjut tanpa login/i })
+    expect(a1ContinueLink).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
 
     // The merged Profile guest card opts out of the continue link and keeps
     // the guest summary + sign-in block in one section (owner refinement 2026-12-27).
@@ -180,9 +193,11 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
       '/profile'
     )
     expect(screen.getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'Login dengan AutQ' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Login untuk sinkronisasi' })
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Lanjut tanpa login/i })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /Login dengan AutQ/i })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)
 
     // Cookie-only session hint also satisfies hasSignedInHint() and clears cleanly (G1/G2)
     window.sessionStorage.clear()

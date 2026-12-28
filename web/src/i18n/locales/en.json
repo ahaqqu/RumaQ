@@ -48,6 +48,7 @@
     "previous": "Previous",
     "next": "Next",
     "backHome": "Back to Home",
+    "back": "Back",
     "notFoundTitle": "Page not found",
     "notFoundBody": "The link you opened is unavailable or has not been published.",
     "currencyPrefix": "Rp",
@@ -302,6 +303,7 @@
     "segmentGroupLabel": "Shopping sections",
     "segmentShopping": "List",
     "segmentFavorites": "Favorites",
+    "segmentPantry": "Pantry",
     "listSwitcherLabel": "Select shopping list",
     "createList": "Create new list",
     "renameList": "Rename list",
@@ -337,7 +339,7 @@
     "subtitle": "Manage your region, language preferences, and personal shopping data.",
     "guestCardTitle": "Guest Mode (Local)",
     "guestCardBody": "Your Watchlist and Shopping List are saved only on this device.",
-    "syncedCardTitle": "Synced via AutQ",
+    "syncedCardTitle": "Synced to your account",
     "signOut": "Log out",
     "signOutClearLocal": "Sign out & clear this device's local data",
     "signOutClearLocalTitle": "Sign out and clear local data?",
@@ -367,11 +369,11 @@
     "cardModeHelpAria": "Card view information"
   },
   "auth": {
-    "signInTitle": "Log in with AutQ",
+    "signInTitle": "Log in to sync",
     "signInSubtitle": "Sync your Watchlist, Shopping List, region, and language across your devices.",
     "signInBenefit1": "Keep your Watchlist and Shopping List backed up when switching devices.",
     "signInBenefit2": "Automatically apply your preferred region and language.",
-    "signInCta": "Log in with AutQ",
+    "signInCta": "Log in",
     "continueGuest": "Continue without logging in"
   },
   "import": {
@@ -911,12 +913,12 @@
     "subtitle": "Plain-language explanation of what stays on your device and what is synced when you log in.",
     "guestHeading": "Guest Mode (Local on Device)",
     "guestBody": "When browsing without logging in, your Watchlist and Shopping List stay inside your browser's local storage (rumaq:v2:guest:v1) and are never sent to our servers.",
-    "accountHeading": "Account Data When Logged In via AutQ",
-    "accountBody": "When you log in via AutQ, RumaQ stores only your account identity, display email, region/language settings, Watchlist, and Shopping Lists with strict row-level isolation.",
+    "accountHeading": "Account Data When Logged In",
+    "accountBody": "When you log in, RumaQ stores only your account identity, display email, region/language settings, Watchlist, and Shopping Lists with strict row-level isolation.",
     "noTrackersHeading": "Zero Third-Party Ad Trackers",
     "noTrackersBody": "RumaQ uses zero ad trackers, zero session replay, zero device fingerprinting, and zero precise GPS geolocation.",
-    "signInTitle": "Log in with AutQ",
-    "signInCta": "Log in with AutQ"
+    "signInTitle": "Log in to sync",
+    "signInCta": "Log in"
   },
   "credits": {
     "title": "Credits & Attribution",
@@ -978,6 +980,7 @@
     "title": "Pantry",
     "subtitle": "Track household stock, WIB expiration dates, and send low items straight to your shopping list.",
     "settingsLink": "Module settings",
+    "guestGuardBody": "Log in to track your household's pantry. Guest Mode stores no household data.",
     "shortcutHome": "Pantry",
     "shortcutShopping": "Pantry",
     "addCta": "Add Item",
