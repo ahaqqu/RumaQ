@@ -6458,3 +6458,21 @@ export async function resolveAdminNonPromoFlag(
 
   return updated
 }
+
+export async function listAdminCategories(
+  sql: AdminSql,
+  taxonomyVersion = 'v0.4'
+): Promise<{
+  taxonomyVersion: string
+  categories: Array<{ slug: string; criteria: string; displayOrder: number }>
+}> {
+  const rows = await listCategories(sql, taxonomyVersion)
+  return {
+    taxonomyVersion,
+    categories: rows.map((row) => ({
+      slug: row.slug,
+      criteria: row.criteria,
+      displayOrder: row.displayOrder,
+    })),
+  }
+}

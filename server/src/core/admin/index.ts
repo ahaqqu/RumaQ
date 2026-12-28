@@ -36,6 +36,7 @@ export {
   getCompactReviewQueue,
   getRevisionPageTilesAdmin,
   hideLiveOfferAdmin,
+  listAdminCategories,
   listAdminNonPromoFlags,
   listAdminReviewQueues,
   listHeldTilesAdmin,

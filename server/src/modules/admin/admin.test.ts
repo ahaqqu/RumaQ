@@ -39,10 +39,11 @@ import { getStoreSource } from '../../core/sources'
 import { newId, validateManualProductImage } from '../../domain'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import { createOidcProvider } from '../../platform/auth/oidc'
+import { sha256Hex } from '../../platform/crypto'
 import { createLogger } from '../../platform/log'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
-import { ADMIN_SESSION_COOKIE } from './helpers'
+import { ADMIN_AGENT_ACTOR_ID, ADMIN_SESSION_COOKIE } from './helpers'
 
 const ORIGIN = 'http://rumaq.test'
 
@@ -5570,5 +5571,275 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       where campaign_revision_id = ${igRev.revisionId}::uuid
         and source_tile_id = ${igTileId}::uuid`
     expect(igTileRows).toHaveLength(1)
+  })
+
+  test('agent bearer token auth, human-only boundary, audit actor, categories, and manifest context (#1189)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-agent-human-${newId()}`, { admin: true })
+    const agentToken = `agent-secret-${newId()}-${newId()}`
+    const agentTokenHash = sha256Hex(agentToken)
+
+    const agentApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'admin-agent-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.invalid',
+      adminAgentTokenHash: agentTokenHash,
+      storage,
+    })
+
+    const bearerHeaders = (token: string, json = false): Record<string, string> => ({
+      authorization: `Bearer ${token}`,
+      ...(json ? { 'content-type': 'application/json' } : {}),
+    })
+
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'hidden',
+      certificationState: 'uncertified',
+    })
+    const caption = 'Promo spesial akhir pekan di seluruh cabang!'
+    const permalink = 'https://www.instagram.com/p/DAgentTest123/'
+    const rev = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `agent-test:ig:DAgentTest123-${newId().slice(0, 6)}`,
+      title: 'Agent Test Campaign',
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      revisionManifest: {
+        instagramPost: {
+          shortCode: 'DAgentTest123',
+          permalink,
+          caption,
+        },
+      },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: rev.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9901),
+      mimeType: 'image/webp',
+      sourceUrl: permalink,
+      attribution: 'Official IG',
+    })
+    const tileId = newId()
+    await insertSourceTile(db.app, {
+      id: tileId,
+      revisionId: rev.revisionId,
+      pageId: page.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+      reasonCode: 'low_confidence',
+    })
+    const task = await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: tileId,
+      createdBy: admin.userId,
+    })
+
+    // 1. Unconfigured app rejects Bearer token with 401
+    const unconfiguredRes = await app.request(`${ORIGIN}/api/admin/review/queues`, {
+      method: 'GET',
+      headers: bearerHeaders(agentToken),
+    })
+    expect(unconfiguredRes.status).toBe(401)
+    expect(unconfiguredRes.headers.get('cache-control')).toBe('no-store')
+
+    // 2. Invalid, empty, and Bearer+Cookie combo fail closed with 401
+    const badTokenRes = await agentApp.request(`${ORIGIN}/api/admin/review/queues`, {
+      method: 'GET',
+      headers: bearerHeaders('wrong-token'),
+    })
+    expect(badTokenRes.status).toBe(401)
+
+    const emptyTokenRes = await agentApp.request(`${ORIGIN}/api/admin/review/queues`, {
+      method: 'GET',
+      headers: { authorization: 'Bearer ' },
+    })
+    expect(emptyTokenRes.status).toBe(401)
+
+    const mixedGetRes = await agentApp.request(`${ORIGIN}/api/admin/review/queues`, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${agentToken}`,
+        cookie: `${ADMIN_SESSION_COOKIE}=${admin.token}`,
+      },
+    })
+    expect(mixedGetRes.status).toBe(401)
+
+    const mixedPostNoOrigin = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/visibility`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${agentToken}`,
+          cookie: `${ADMIN_SESSION_COOKIE}=${admin.token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ publicVisibility: 'public', expectedVersion: 1 }),
+      }
+    )
+    expect(mixedPostNoOrigin.status).toBe(403)
+
+    const mixedPostWithOrigin = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/visibility`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${agentToken}`,
+          cookie: `${ADMIN_SESSION_COOKIE}=${admin.token}`,
+          origin: ORIGIN,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ publicVisibility: 'public', expectedVersion: 1 }),
+      }
+    )
+    expect(mixedPostWithOrigin.status).toBe(401)
+
+    // 3. Valid Bearer succeeds on queues, categories, task detail, and pages; NO Set-Cookie emitted
+    const queuesRes = await agentApp.request(`${ORIGIN}/api/admin/review/queues`, {
+      method: 'GET',
+      headers: bearerHeaders(agentToken),
+    })
+    expect(queuesRes.status).toBe(200)
+    expect(queuesRes.headers.get('cache-control')).toBe('no-store')
+    expect(queuesRes.headers.getSetCookie()).toEqual([])
+
+    const categoriesRes = await agentApp.request(`${ORIGIN}/api/admin/categories`, {
+      method: 'GET',
+      headers: bearerHeaders(agentToken),
+    })
+    expect(categoriesRes.status).toBe(200)
+    expect(categoriesRes.headers.getSetCookie()).toEqual([])
+    const categoriesBody = (await categoriesRes.json()) as {
+      taxonomyVersion: string
+      categories: Array<{ slug: string; criteria: string; displayOrder: number }>
+    }
+    expect(categoriesBody.taxonomyVersion).toBe('v0.4')
+    expect(categoriesBody.categories.length).toBeGreaterThan(0)
+    expect(categoriesBody.categories[0]).toEqual(
+      expect.objectContaining({
+        slug: expect.any(String),
+        criteria: expect.any(String),
+        displayOrder: expect.any(Number),
+      })
+    )
+
+    const taskDetailRes = await agentApp.request(
+      `${ORIGIN}/api/admin/review/tasks/${task.taskId}`,
+      { method: 'GET', headers: bearerHeaders(agentToken) }
+    )
+    expect(taskDetailRes.status).toBe(200)
+    expect(taskDetailRes.headers.getSetCookie()).toEqual([])
+    const taskDetail = (await taskDetailRes.json()) as {
+      campaignContext: { sourceCaption: string | null; sourcePermalink: string | null } | null
+    }
+    expect(taskDetail.campaignContext?.sourceCaption).toBe(caption)
+    expect(taskDetail.campaignContext?.sourcePermalink).toBe(permalink)
+
+    const pagesRes = await agentApp.request(
+      `${ORIGIN}/api/admin/revisions/${rev.revisionId}/pages`,
+      { method: 'GET', headers: bearerHeaders(agentToken) }
+    )
+    expect(pagesRes.status).toBe(200)
+    expect(pagesRes.headers.getSetCookie()).toEqual([])
+    const pagesBody = (await pagesRes.json()) as {
+      sourceCaption: string | null
+      sourcePermalink: string | null
+      pages: Array<unknown>
+    }
+    expect(pagesBody.sourceCaption).toBe(caption)
+    expect(pagesBody.sourcePermalink).toBe(permalink)
+    expect(pagesBody.pages.length).toBe(1)
+
+    // 4. Bearer mutation (extraction-decision & visibility) works WITHOUT Origin header and records ADMIN_AGENT_ACTOR_ID
+    const visRes = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/visibility`,
+      {
+        method: 'POST',
+        headers: bearerHeaders(agentToken, true),
+        body: JSON.stringify({ publicVisibility: 'public', expectedVersion: 1 }),
+      }
+    )
+    expect(visRes.status).toBe(200)
+    expect(visRes.headers.getSetCookie()).toEqual([])
+    const visBody = (await visRes.json()) as { publicVisibility: string; version: number }
+    expect(visBody.publicVisibility).toBe('public')
+
+    const rejectRes = await agentApp.request(
+      `${ORIGIN}/api/admin/review/tasks/${task.taskId}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: bearerHeaders(agentToken, true),
+        body: JSON.stringify({
+          decision: 'reject_tile',
+          expectedVersion: 1,
+          reasonCode: 'non_promo_content',
+          notes: 'Agent rejected non-promo',
+        }),
+      }
+    )
+    expect(rejectRes.status).toBe(200)
+    expect(rejectRes.headers.getSetCookie()).toEqual([])
+
+    const auditRows = await db.app`
+      select action, actor_user_id, actor_role, request_id
+      from private.audit_events
+      where subject_id in (${source.storeSourceId}::uuid, ${tileId}::uuid)
+        and actor_user_id = ${ADMIN_AGENT_ACTOR_ID}::uuid`
+    expect(auditRows.length).toBeGreaterThanOrEqual(2)
+    expect(auditRows.every((r) => r.request_id === 'admin-agent')).toBe(true)
+
+    // 5. certify and run-mode are blocked (403) for agent bearer token
+    const agentCertifyRes = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/certify`,
+      {
+        method: 'POST',
+        headers: bearerHeaders(agentToken, true),
+        body: JSON.stringify({ scope: 'agent-attempt', expectedVersion: visBody.version }),
+      }
+    )
+    expect(agentCertifyRes.status).toBe(403)
+    expect((await agentCertifyRes.json()) as { error: string }).toMatchObject({
+      error: 'forbidden',
+    })
+
+    const agentRunModeRes = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/run-mode`,
+      {
+        method: 'POST',
+        headers: bearerHeaders(agentToken, true),
+        body: JSON.stringify({ runMode: 'scheduled', expectedVersion: visBody.version }),
+      }
+    )
+    expect(agentRunModeRes.status).toBe(403)
+    expect((await agentRunModeRes.json()) as { error: string }).toMatchObject({
+      error: 'forbidden',
+    })
+
+    // 6. Human admin cookie session still succeeds on certify and run-mode
+    const humanCertifyRes = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/certify`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ scope: 'human-certify', expectedVersion: visBody.version }),
+      }
+    )
+    expect(humanCertifyRes.status).toBe(200)
+    const certBody = (await humanCertifyRes.json()) as { version: number }
+
+    const humanRunModeRes = await agentApp.request(
+      `${ORIGIN}/api/admin/sources/${source.storeSourceId}/run-mode`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ runMode: 'scheduled', expectedVersion: certBody.version }),
+      }
+    )
+    expect(humanRunModeRes.status).toBe(200)
   })
 })

@@ -16613,6 +16613,26 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "sourceCaption": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourcePermalink": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -16632,7 +16652,9 @@
                             "retailerId",
                             "retailerSlug",
                             "retailerName",
-                            "defaultRegionId"
+                            "defaultRegionId",
+                            "sourceCaption",
+                            "sourcePermalink"
                           ]
                         },
                         {
@@ -24669,6 +24691,131 @@
         }
       }
     },
+    "/api/admin/categories": {
+      "get": {
+        "operationId": "getApiAdminCategories",
+        "description": "Lists sealed product categories (taxonomy version, slug, criteria, displayOrder) for admin review and categorization decisions.",
+        "responses": {
+          "200": {
+            "description": "Category taxonomy list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "taxonomyVersion": {
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "criteria": {
+                            "type": "string"
+                          },
+                          "displayOrder": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "criteria",
+                          "displayOrder"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "taxonomyVersion",
+                    "categories"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/sources": {
       "get": {
         "operationId": "getApiAdminSources",
@@ -24908,7 +25055,7 @@
     "/api/admin/sources/{storeSourceId}/certify": {
       "post": {
         "operationId": "postApiAdminSourcesByStoreSourceIdCertify",
-        "description": "Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified).",
+        "description": "Audited source certification: appends an immutable store_certifications record, sets certification_state = certified with expectedVersion check, and writes private.audit_events (source.certified). Requires a human admin browser session.",
         "responses": {
           "200": {
             "description": "Store source certified.",
@@ -25042,7 +25189,7 @@
             }
           },
           "403": {
-            "description": "Forbidden (admin role required) or cross-origin mutation.",
+            "description": "Forbidden (human admin browser session required) or cross-origin mutation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25198,7 +25345,7 @@
     "/api/admin/sources/{storeSourceId}/run-mode": {
       "post": {
         "operationId": "postApiAdminSourcesByStoreSourceIdRunMode",
-        "description": "Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed).",
+        "description": "Audited store source run_mode switch (disabled | manual_only | scheduled | suspended) with expectedVersion check, certification gate for scheduled, source_state_events ledger row, and private.audit_events (source.run_mode_changed). Requires a human admin browser session.",
         "responses": {
           "200": {
             "description": "Store source run mode updated.",
@@ -25309,7 +25456,7 @@
             }
           },
           "403": {
-            "description": "Forbidden (admin role required) or cross-origin mutation.",
+            "description": "Forbidden (human admin browser session required) or cross-origin mutation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29572,6 +29719,26 @@
                     "coverageState": {
                       "type": "string"
                     },
+                    "sourceCaption": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sourcePermalink": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "pages": {
                       "type": "array",
                       "items": {
@@ -29644,6 +29811,8 @@
                     "revisionId",
                     "campaignTitle",
                     "coverageState",
+                    "sourceCaption",
+                    "sourcePermalink",
                     "pages"
                   ]
                 }

@@ -51,6 +51,10 @@ export interface SameOriginOptions {
   // origin — so the configured value is what an Origin header is compared
   // against there. Passed in origin form (scheme://host[:port]).
   publicOrigin?: string
+  // Opt-in for non-cookie Bearer admin agent mutations on /api/admin/* (#1189).
+  // Skips Origin/Sec-Fetch-Site strictly when no Cookie header is present so
+  // browser CSRF protection is never weakened.
+  allowBearerAdmin?: boolean
 }
 
 // The proxy's own claim of the public origin (W1): nginx terminates TLS
@@ -96,6 +100,14 @@ export function sameOriginMutations(options: SameOriginOptions = {}): Middleware
   return async (c, next) => {
     if (c.req.path.startsWith('/internal/')) return next()
     if (SAFE_METHOD_RE.test(c.req.method)) return next()
+    if (
+      options.allowBearerAdmin === true &&
+      c.req.path.startsWith('/api/admin/') &&
+      c.req.header('authorization')?.startsWith('Bearer ') === true &&
+      c.req.header('cookie') === undefined
+    ) {
+      return next()
+    }
     const origin = c.req.header('origin')
     if (origin === undefined) {
       if (c.req.header('sec-fetch-site') === 'same-origin') return next()

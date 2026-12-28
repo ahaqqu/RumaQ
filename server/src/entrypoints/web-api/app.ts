@@ -28,6 +28,7 @@ export function buildWebApiApp({
   publicEvidenceBaseUrl,
   oidcOrigin,
   internal,
+  adminAgentTokenHash,
   storage,
   webDistDir,
   webLoaders,
@@ -45,6 +46,7 @@ export function buildWebApiApp({
   publicEvidenceBaseUrl?: string
   oidcOrigin?: string
   internal?: WebApiInternal
+  adminAgentTokenHash?: string
   storage?: StoragePort
   webDistDir?: string
   // SSR data loaders (tests inject stubs; production reads PostgreSQL).
@@ -82,7 +84,12 @@ export function buildWebApiApp({
   // R5's Origin rule sits in front of every route, whatever the
   // content type (platform/http; decided reading 13). The internal app
   // is bearer-token and mounts nothing.
-  app.use(sameOriginMutations({ publicOrigin: normalizedPublicOrigin }))
+  app.use(
+    sameOriginMutations({
+      publicOrigin: normalizedPublicOrigin,
+      allowBearerAdmin: adminAgentTokenHash !== undefined,
+    })
+  )
   app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl, log }))
   app.route(
     '/',
@@ -95,7 +102,10 @@ export function buildWebApiApp({
       householdModuleRegistry,
     })
   )
-  app.route('/', adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl }))
+  app.route(
+    '/',
+    adminRoutes({ sql, storage: effectiveStorage, publicEvidenceBaseUrl, adminAgentTokenHash })
+  )
   if (webDistDir !== undefined && hasWebDist(webDistDir)) {
     app.route(
       '/',
