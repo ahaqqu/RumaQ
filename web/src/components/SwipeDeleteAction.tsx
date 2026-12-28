@@ -42,7 +42,7 @@ export function SwipeDeleteAction({
       icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
       onAction={onDelete}
       onFocusOpen={onFocusOpen}
-      actionClassName="bg-berry-soft text-berry-deep hover:bg-berry-soft/80"
+      actionClassName="bg-berry-soft text-berry-deep hover:bg-berry-soft-hover"
     />
   )
 }

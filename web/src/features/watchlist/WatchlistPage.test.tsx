@@ -250,7 +250,13 @@ describe('WatchlistPage', () => {
     // Watchlist controls keep 44x44 hit areas (#1038): the swipe-revealed
     // delete action and the clickable match-count pill for a matched keyword.
     const deleteButton = screen.getByRole('button', { name: 'Hapus Sania' })
-    expect(deleteButton).toHaveClass('min-h-[44px]')
+    expect(deleteButton).toHaveClass(
+      'min-h-[44px]',
+      'bg-berry-soft',
+      'text-berry-deep',
+      'hover:bg-berry-soft-hover'
+    )
+    expect(deleteButton.className).not.toMatch(/hover:bg-\S+\/\d+/)
     expect(deleteButton.parentElement).toHaveAttribute('data-swipe-actions')
     expect(deleteButton.parentElement).toHaveStyle({ width: '90px' })
     const keywordCta = screen.getByRole('link', { name: '1 promo' })

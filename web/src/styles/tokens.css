@@ -22,14 +22,17 @@
   --berry-hi: #d81661;
   --berry-deep: #980942;
   --berry-soft: #fce7f0;
+  --berry-soft-hover: #f9d6e4;
   --berry-softer: #fff3f7;
 
   --gold: #f5a617;
   --gold-soft: #fef3d4;
+  --gold-soft-hover: #fbe8b8;
   --gold-ink: #7a4e04;
 
   --emerald: #0d7a54;
   --emerald-soft: #e7f7f0;
+  --emerald-soft-hover: #d5f0e2;
   --emerald-ink: #0b6344;
 
   --danger: #b42318;
