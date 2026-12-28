@@ -967,7 +967,20 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     const watchButton = screen.getByRole('button', { name: 'Pantau produk ini' })
     expect(watchButton).toHaveAttribute('aria-pressed', 'false')
-    expect(watchButton).toHaveClass('h-12', 'w-12')
+    expect(watchButton).toHaveTextContent('Pantau')
+    // Watch matches the add button's 48px format (height, radius, typography,
+    // gaps and padding) as a labeled secondary button.
+    for (const className of [
+      'min-h-[48px]',
+      'rounded-xl',
+      'gap-1.5',
+      'px-3',
+      'text-sm',
+      'font-bold',
+    ]) {
+      expect(addButton).toHaveClass(className)
+      expect(watchButton).toHaveClass(className)
+    }
     expect(watchButton.parentElement).toBe(addButton.parentElement)
     expect(watchButton.parentElement).toHaveClass('mt-3', 'flex', 'items-stretch', 'gap-2')
     expect(identityHeader).not.toContainElement(watchButton)
@@ -979,6 +992,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
     expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
+    expect(watchedButton).toHaveTextContent('Dipantau')
     expect(watchedButton).toHaveClass('border-berry/30', 'bg-berry-soft', 'text-berry-deep')
     expect(watchedButton.querySelector('svg')).toHaveClass('lucide-heart', 'fill-current')
   })
@@ -1082,7 +1096,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByRole('link', { name: /Buka sumber resmi/i })).not.toBeInTheDocument()
 
     const reportButton = screen.getByTestId(`report-offer-button-${OFFER_SANIA.offerId}`)
-    expect(reportButton).toHaveClass('min-h-[44px]', 'text-ink-2')
+    expect(reportButton).toHaveClass('min-h-[44px]', 'text-xs', 'font-extrabold', 'text-berry-deep')
     // Report sits inside the brochure-proof panel, directly under Lihat brosur.
     expect(reportButton.parentElement).toBe(brochureLink.parentElement)
     expect(reportButton.parentElement).toHaveClass('flex-col', 'items-start')

@@ -360,6 +360,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       decidedAt: null,
     } satisfies PublicOfferDto)
 
+  // Primary add and watch share the same 48px button format (min-height,
+  // radius, typography and gaps); add flexes while watch fits its label.
+  const actionButtonClass =
+    'inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold'
   const watchButton = (
     <button
       type="button"
@@ -368,13 +372,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       aria-label={watched ? t('product.watchingFull') : t('product.watchFull')}
       title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
       className={cn(
-        'grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition-colors',
+        actionButtonClass,
+        'shrink-0 border transition-colors',
         watched
           ? 'border-berry/30 bg-berry-soft text-berry-deep'
-          : 'border-line-control bg-surface text-ink hover:bg-surface-2'
+          : 'border-line-control bg-surface text-ink shadow-[var(--a1-shadow-button)] hover:bg-surface-2'
       )}
     >
-      <Heart className={cn('h-5 w-5', watched && 'fill-current')} aria-hidden="true" />
+      <Heart className={cn('h-4 w-4 shrink-0', watched && 'fill-current')} aria-hidden="true" />
+      <span>{watched ? t('truth.watchingProduct') : t('truth.watchProduct')}</span>
     </button>
   )
 
@@ -604,7 +610,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               onClick={() => void personal.toggleOfferInShopping(selectedOffer)}
               aria-pressed={selectedInShopping}
               className={cn(
-                'inline-flex min-h-[48px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold',
+                actionButtonClass,
+                'min-w-0 flex-1',
                 selectedInShopping
                   ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
                   : 'a1-gold-cta text-a1-espresso'
@@ -702,9 +709,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 type="button"
                 data-testid={`report-offer-button-${selectedOffer.offerId}`}
                 onClick={() => openReportDialog(selectedOffer)}
-                className="inline-flex min-h-[44px] w-fit items-center gap-1.5 px-0.5 text-xs font-semibold text-ink-2 hover:text-berry-deep hover:underline"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
               >
-                <Flag className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('report.buttonLabel')}</span>
               </button>
             </div>
