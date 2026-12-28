@@ -52,6 +52,7 @@ export {
   findApprovedProductSummariesByIds,
   searchApprovedProducts,
   countCurrentKeywordMatches,
+  summarizeStorePublicationHealth,
 } from './repository'
 export type {
   PublicationSql,
@@ -80,6 +81,9 @@ export type {
   ListCurrentOffersInput,
   EvidenceTileBackfillTarget,
   EvidenceTileBackfillTargets,
+  RevisionPublicationHealthCounts,
+  StorePublicationHealthCounts,
+  StorePublicationHealthSummary,
 } from './repository'
 export {
   isStrictIsoDate,

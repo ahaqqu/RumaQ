@@ -33523,6 +33523,1050 @@
           }
         }
       }
+    },
+    "/api/admin/pipeline-health": {
+      "get": {
+        "operationId": "getApiAdminPipelineHealth",
+        "description": "Returns per-store pipeline health diagnostics: active campaigns and live offers (WIB date), open non-promo flags, open review tasks, stuck capturing count, recent revisions (up to 5), latest discover/extract/reprocess runs with latest event and quarantine state, latest scheduled tick status (null until Slice 2a), and deterministic anomaly flags.",
+        "responses": {
+          "200": {
+            "description": "Per-store pipeline health diagnostics summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "asOfWibDate": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "totalStores": {
+                          "type": "number"
+                        },
+                        "healthyStores": {
+                          "type": "number"
+                        },
+                        "storesWithAnomalies": {
+                          "type": "number"
+                        },
+                        "totalAnomalies": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "totalStores",
+                        "healthyStores",
+                        "storesWithAnomalies",
+                        "totalAnomalies"
+                      ]
+                    },
+                    "stores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "storeCode": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "pluginSlug": {
+                                "type": "string"
+                              },
+                              "retailerId": {
+                                "type": "string"
+                              },
+                              "retailerSlug": {
+                                "type": "string"
+                              },
+                              "retailerName": {
+                                "type": "string"
+                              },
+                              "regionId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "regionCode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "regionName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "runMode": {
+                                "enum": [
+                                  "disabled",
+                                  "manual_only",
+                                  "scheduled",
+                                  "suspended"
+                                ],
+                                "type": "string"
+                              },
+                              "publicVisibility": {
+                                "enum": [
+                                  "public",
+                                  "hidden"
+                                ],
+                                "type": "string"
+                              },
+                              "certificationState": {
+                                "enum": [
+                                  "uncertified",
+                                  "certified",
+                                  "recertification_required"
+                                ],
+                                "type": "string"
+                              },
+                              "runnable": {
+                                "type": "boolean"
+                              },
+                              "version": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "storeCode",
+                              "name",
+                              "pluginSlug",
+                              "retailerId",
+                              "retailerSlug",
+                              "retailerName",
+                              "regionId",
+                              "regionCode",
+                              "regionName",
+                              "runMode",
+                              "publicVisibility",
+                              "certificationState",
+                              "runnable",
+                              "version"
+                            ]
+                          },
+                          "activeCampaignCount": {
+                            "type": "number"
+                          },
+                          "liveOfferCount": {
+                            "type": "number"
+                          },
+                          "openNonPromoFlagsCount": {
+                            "type": "number"
+                          },
+                          "openReviewTasksCount": {
+                            "type": "number"
+                          },
+                          "stuckCapturingCount": {
+                            "type": "number"
+                          },
+                          "latestRevision": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "revisionId": {
+                                    "type": "string"
+                                  },
+                                  "campaignId": {
+                                    "type": "string"
+                                  },
+                                  "sourceCampaignRef": {
+                                    "type": "string"
+                                  },
+                                  "revisionNo": {
+                                    "type": "number"
+                                  },
+                                  "title": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "coverageState": {
+                                    "enum": [
+                                      "discovered",
+                                      "capturing",
+                                      "complete",
+                                      "coverage_failed",
+                                      "review_required"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "validFrom": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "validUntilInclusive": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "discoveredPages": {
+                                    "type": "number"
+                                  },
+                                  "capturedPages": {
+                                    "type": "number"
+                                  },
+                                  "extractedPages": {
+                                    "type": "number"
+                                  },
+                                  "discoveredTiles": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "openTaskCount": {
+                                    "type": "number"
+                                  },
+                                  "heldCount": {
+                                    "type": "number"
+                                  },
+                                  "liveOfferCount": {
+                                    "type": "number"
+                                  },
+                                  "createdAt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "revisionId",
+                                  "campaignId",
+                                  "sourceCampaignRef",
+                                  "revisionNo",
+                                  "title",
+                                  "coverageState",
+                                  "validFrom",
+                                  "validUntilInclusive",
+                                  "discoveredPages",
+                                  "capturedPages",
+                                  "extractedPages",
+                                  "discoveredTiles",
+                                  "openTaskCount",
+                                  "heldCount",
+                                  "liveOfferCount",
+                                  "createdAt"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "recentRevisions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "revisionId": {
+                                  "type": "string"
+                                },
+                                "campaignId": {
+                                  "type": "string"
+                                },
+                                "sourceCampaignRef": {
+                                  "type": "string"
+                                },
+                                "revisionNo": {
+                                  "type": "number"
+                                },
+                                "title": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "coverageState": {
+                                  "enum": [
+                                    "discovered",
+                                    "capturing",
+                                    "complete",
+                                    "coverage_failed",
+                                    "review_required"
+                                  ],
+                                  "type": "string"
+                                },
+                                "validFrom": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "validUntilInclusive": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "discoveredPages": {
+                                  "type": "number"
+                                },
+                                "capturedPages": {
+                                  "type": "number"
+                                },
+                                "extractedPages": {
+                                  "type": "number"
+                                },
+                                "discoveredTiles": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "openTaskCount": {
+                                  "type": "number"
+                                },
+                                "heldCount": {
+                                  "type": "number"
+                                },
+                                "liveOfferCount": {
+                                  "type": "number"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "revisionId",
+                                "campaignId",
+                                "sourceCampaignRef",
+                                "revisionNo",
+                                "title",
+                                "coverageState",
+                                "validFrom",
+                                "validUntilInclusive",
+                                "discoveredPages",
+                                "capturedPages",
+                                "extractedPages",
+                                "discoveredTiles",
+                                "openTaskCount",
+                                "heldCount",
+                                "liveOfferCount",
+                                "createdAt"
+                              ]
+                            }
+                          },
+                          "latestRuns": {
+                            "type": "object",
+                            "properties": {
+                              "discover": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "runId": {
+                                        "type": "string"
+                                      },
+                                      "commandKind": {
+                                        "enum": [
+                                          "discover",
+                                          "extract",
+                                          "reprocess"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "status": {
+                                        "enum": [
+                                          "queued",
+                                          "discovering",
+                                          "capturing",
+                                          "extracting",
+                                          "normalizing",
+                                          "identity_review",
+                                          "release_review",
+                                          "publishing",
+                                          "published",
+                                          "failed",
+                                          "cancelled"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "pipelineReleaseRef": {
+                                        "type": "string"
+                                      },
+                                      "revisionId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "quarantined": {
+                                        "type": "boolean"
+                                      },
+                                      "createdAt": {
+                                        "type": "string"
+                                      },
+                                      "latestEvent": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "seq": {
+                                                "type": "number"
+                                              },
+                                              "eventType": {
+                                                "type": "string"
+                                              },
+                                              "recordedAt": {
+                                                "type": "string"
+                                              },
+                                              "payload": {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {}
+                                              }
+                                            },
+                                            "required": [
+                                              "seq",
+                                              "eventType",
+                                              "recordedAt",
+                                              "payload"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "runId",
+                                      "commandKind",
+                                      "status",
+                                      "pipelineReleaseRef",
+                                      "revisionId",
+                                      "quarantined",
+                                      "createdAt",
+                                      "latestEvent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "extract": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "runId": {
+                                        "type": "string"
+                                      },
+                                      "commandKind": {
+                                        "enum": [
+                                          "discover",
+                                          "extract",
+                                          "reprocess"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "status": {
+                                        "enum": [
+                                          "queued",
+                                          "discovering",
+                                          "capturing",
+                                          "extracting",
+                                          "normalizing",
+                                          "identity_review",
+                                          "release_review",
+                                          "publishing",
+                                          "published",
+                                          "failed",
+                                          "cancelled"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "pipelineReleaseRef": {
+                                        "type": "string"
+                                      },
+                                      "revisionId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "quarantined": {
+                                        "type": "boolean"
+                                      },
+                                      "createdAt": {
+                                        "type": "string"
+                                      },
+                                      "latestEvent": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "seq": {
+                                                "type": "number"
+                                              },
+                                              "eventType": {
+                                                "type": "string"
+                                              },
+                                              "recordedAt": {
+                                                "type": "string"
+                                              },
+                                              "payload": {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {}
+                                              }
+                                            },
+                                            "required": [
+                                              "seq",
+                                              "eventType",
+                                              "recordedAt",
+                                              "payload"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "runId",
+                                      "commandKind",
+                                      "status",
+                                      "pipelineReleaseRef",
+                                      "revisionId",
+                                      "quarantined",
+                                      "createdAt",
+                                      "latestEvent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reprocess": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "runId": {
+                                        "type": "string"
+                                      },
+                                      "commandKind": {
+                                        "enum": [
+                                          "discover",
+                                          "extract",
+                                          "reprocess"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "status": {
+                                        "enum": [
+                                          "queued",
+                                          "discovering",
+                                          "capturing",
+                                          "extracting",
+                                          "normalizing",
+                                          "identity_review",
+                                          "release_review",
+                                          "publishing",
+                                          "published",
+                                          "failed",
+                                          "cancelled"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "pipelineReleaseRef": {
+                                        "type": "string"
+                                      },
+                                      "revisionId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "quarantined": {
+                                        "type": "boolean"
+                                      },
+                                      "createdAt": {
+                                        "type": "string"
+                                      },
+                                      "latestEvent": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "seq": {
+                                                "type": "number"
+                                              },
+                                              "eventType": {
+                                                "type": "string"
+                                              },
+                                              "recordedAt": {
+                                                "type": "string"
+                                              },
+                                              "payload": {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {}
+                                              }
+                                            },
+                                            "required": [
+                                              "seq",
+                                              "eventType",
+                                              "recordedAt",
+                                              "payload"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "runId",
+                                      "commandKind",
+                                      "status",
+                                      "pipelineReleaseRef",
+                                      "revisionId",
+                                      "quarantined",
+                                      "createdAt",
+                                      "latestEvent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "discover",
+                              "extract",
+                              "reprocess"
+                            ]
+                          },
+                          "latestScheduledStatus": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "enum": [
+                                      "ok",
+                                      "noop",
+                                      "skipped",
+                                      "paused_mid_run",
+                                      "error",
+                                      "sentinel",
+                                      "auto_publish_incomplete",
+                                      "budget_aborted"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "exitCode": {
+                                    "type": "number"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "sentinelOrErrorCode": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "errorMessage": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "runModeObserved": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "disabled",
+                                          "manual_only",
+                                          "scheduled",
+                                          "suspended"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "durationMs": {
+                                    "type": "number"
+                                  },
+                                  "revisionsFound": {
+                                    "type": "number"
+                                  },
+                                  "revisionsSkipped": {
+                                    "type": "number"
+                                  },
+                                  "revisionsExtracted": {
+                                    "type": "number"
+                                  },
+                                  "offersPublished": {
+                                    "type": "number"
+                                  },
+                                  "tilesHeld": {
+                                    "type": "number"
+                                  },
+                                  "nonPromoDetected": {
+                                    "type": "number"
+                                  },
+                                  "spendUsd": {
+                                    "type": "number"
+                                  },
+                                  "maxSpendUsd": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "callsUsed": {
+                                    "type": "number"
+                                  },
+                                  "pipelineReleaseRef": {
+                                    "type": "string"
+                                  },
+                                  "recordedAt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "status",
+                                  "exitCode",
+                                  "reason",
+                                  "sentinelOrErrorCode",
+                                  "errorMessage",
+                                  "runModeObserved",
+                                  "durationMs",
+                                  "revisionsFound",
+                                  "revisionsSkipped",
+                                  "revisionsExtracted",
+                                  "offersPublished",
+                                  "tilesHeld",
+                                  "nonPromoDetected",
+                                  "spendUsd",
+                                  "maxSpendUsd",
+                                  "callsUsed",
+                                  "pipelineReleaseRef",
+                                  "recordedAt"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "anomalyFlags": {
+                            "type": "array",
+                            "items": {
+                              "enum": [
+                                "no_active_campaign",
+                                "no_recent_revision_7d",
+                                "partial_capture_stuck",
+                                "coverage_blocked",
+                                "open_non_promo_flags",
+                                "last_scheduled_failed",
+                                "last_run_non_terminal",
+                                "run_quarantined"
+                              ],
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "activeCampaignCount",
+                          "liveOfferCount",
+                          "openNonPromoFlagsCount",
+                          "openReviewTasksCount",
+                          "stuckCapturingCount",
+                          "latestRevision",
+                          "recentRevisions",
+                          "latestRuns",
+                          "latestScheduledStatus",
+                          "anomalyFlags"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "asOfWibDate",
+                    "summary",
+                    "stores"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid storeCode query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (admin role required).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Requested storeCode does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "storeCode",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+            }
+          }
+        ]
+      }
     }
   }
 }

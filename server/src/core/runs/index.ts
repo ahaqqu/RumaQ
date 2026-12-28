@@ -21,7 +21,16 @@ export {
   findRun,
   hasQuarantine,
   insertRun,
+  listLatestRunsByStoreCodes,
   lockRun,
   updateRunStatus,
 } from './repository'
-export type { CommandKind, RunRow, RunsSql, RunsSqlOrTx, RunsTx } from './repository'
+export type {
+  CommandKind,
+  HealthRunCommandKind,
+  LatestRunHealthRow,
+  RunRow,
+  RunsSql,
+  RunsSqlOrTx,
+  RunsTx,
+} from './repository'

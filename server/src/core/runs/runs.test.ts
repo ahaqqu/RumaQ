@@ -8,6 +8,7 @@ import {
   advanceRun,
   appendRunEvent,
   createRun,
+  listLatestRunsByStoreCodes,
   ArtifactCorruptionError,
   IllegalTransitionError,
   RunQuarantinedError,
@@ -249,5 +250,82 @@ describePg('the artifact quarantine', () => {
     // Restore the object so sibling suites (cloned databases share nothing,
     // but the fake's store is process-wide) read cleanly afterwards.
     fake.corrupt('evidence-private-test', `private/${sha256Hex(SPOOL_BYTES)}`, SPOOL_BYTES)
+  })
+
+  test('listLatestRunsByStoreCodes returns newest discover/extract/reprocess run per store with latestEvent, UUID revisionId guard, and quarantined flag', async () => {
+    const db = pgDb()
+    const storeCode = 'health-runs-store-1'
+    const otherCode = 'health-runs-store-2'
+    const validRevId = '01930000-0000-7000-8000-000000000999'
+
+    const { runId: oldDiscover } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'discover',
+        pipelineReleaseRef: 'pipeline-old@1',
+        config: { storeCode },
+      })
+    )
+    const { runId: newDiscover } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'discover',
+        pipelineReleaseRef: 'pipeline-new@2',
+        config: { storeCode, revisionId: 'not-a-uuid' },
+      })
+    )
+    await advanceRun(db.app, { runId: newDiscover, to: 'discovering' })
+    await appendRunEvent(db.app, {
+      runId: newDiscover,
+      eventType: 'discovery.completed',
+      payload: { revisionsRegistered: 2 },
+    })
+
+    const { runId: extractRun } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'extract',
+        pipelineReleaseRef: 'pipeline-ext@1',
+        config: { storeCode, revisionId: validRevId },
+      })
+    )
+    await appendRunEvent(db.app, {
+      runId: extractRun,
+      eventType: 'artifact.corrupted',
+      payload: { kind: 'hash_mismatch' },
+    })
+
+    // A publish run must be ignored by health diagnostics.
+    await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'publish',
+        pipelineReleaseRef: 'pipeline-pub@1',
+        config: { storeCode },
+      })
+    )
+
+    // Ensure distinct created_at ordering so oldDiscover is definitely older than newDiscover.
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'on', true)`
+      await tx`update app.pipeline_runs set created_at = now() - interval '2 hours' where id = ${oldDiscover}::uuid`
+    })
+
+    const rows = await listLatestRunsByStoreCodes(db.app, [storeCode, otherCode])
+    expect(rows).toHaveLength(2)
+
+    const discover = rows.find((r) => r.commandKind === 'discover')!
+    expect(discover.runId).toBe(newDiscover)
+    expect(discover.storeCode).toBe(storeCode)
+    expect(discover.status).toBe('discovering')
+    expect(discover.pipelineReleaseRef).toBe('pipeline-new@2')
+    expect(discover.revisionId).toBeNull()
+    expect(discover.quarantined).toBe(false)
+    expect(discover.latestEvent?.eventType).toBe('discovery.completed')
+    expect(discover.latestEvent?.payload).toEqual({ revisionsRegistered: 2 })
+
+    const extract = rows.find((r) => r.commandKind === 'extract')!
+    expect(extract.runId).toBe(extractRun)
+    expect(extract.revisionId).toBe(validRevId)
+    expect(extract.quarantined).toBe(true)
+    expect(extract.latestEvent?.eventType).toBe('artifact.corrupted')
+
+    expect(await listLatestRunsByStoreCodes(db.app, [])).toEqual([])
   })
 })

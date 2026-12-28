@@ -411,4 +411,55 @@ describe('scripts/admin-review.sh', () => {
       assert.ok(res.stderr.includes('Unknown command'))
     }
   })
+
+  test('pipeline-health calls GET /api/admin/pipeline-health, supports --store, rejects invalid --store client-side, and redacts token', async () => {
+    const token = randomBytes(32).toString('hex')
+    const seenUrls: string[] = []
+    const seenAuth: string[] = []
+    const { port } = await startServer((req, res) => {
+      seenUrls.push(req.url ?? '')
+      seenAuth.push(req.headers.authorization ?? '')
+      res.setHeader('content-type', 'application/json')
+      res.end(
+        JSON.stringify({
+          generatedAt: '2026-12-28T05:00:00.000Z',
+          asOfWibDate: '2026-12-28',
+          summary: {
+            totalStores: 1,
+            healthyStores: 1,
+            storesWithAnomalies: 0,
+            totalAnomalies: 0,
+          },
+          stores: [],
+          echoedToken: token,
+        })
+      )
+    })
+    const env = {
+      RUMAQ_ADMIN_AGENT_TOKEN: token,
+      RUMAQ_ADMIN_BASE_URL: `http://127.0.0.1:${port}`,
+    }
+
+    const allRes = await runWrapper(['pipeline-health'], { env })
+    assert.equal(allRes.exitCode, 0)
+    assert.ok(!allRes.stdout.includes(token))
+    assert.ok(allRes.stdout.includes('[REDACTED]'))
+
+    const storeRes = await runWrapper(
+      ['pipeline-health', '--store=superindo-jabodetabek-palembang'],
+      { env }
+    )
+    assert.equal(storeRes.exitCode, 0)
+    assert.deepEqual(seenUrls, [
+      '/api/admin/pipeline-health',
+      '/api/admin/pipeline-health?storeCode=superindo-jabodetabek-palembang',
+    ])
+    assert.ok(seenAuth.every((h) => h === `Bearer ${token}`))
+
+    // Invalid store code fails client-side without calling server.
+    const invalidRes = await runWrapper(['pipeline-health', '--store=BAD_CODE!'], { env })
+    assert.equal(invalidRes.exitCode, 1)
+    assert.ok(invalidRes.stderr.includes('Invalid --store'))
+    assert.equal(seenUrls.length, 2)
+  })
 })

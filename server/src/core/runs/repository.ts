@@ -1,5 +1,5 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
-import type { CommandKind } from '../../contract'
+import type { CommandKind, RunState } from '../../contract'
 
 // The runs tables' only SQL home (architecture rule R3). No R7 table carries
 // a tenant key, so no withTenant anywhere (the evidence precedent).
@@ -121,4 +121,128 @@ export async function hasQuarantine(sql: RunsSqlOrTx, runId: string): Promise<bo
       where run_id = ${runId}::uuid and event_type = 'artifact.corrupted'
     ) as quarantined`
   return (rows[0] as { quarantined: boolean } | undefined)?.quarantined === true
+}
+
+export type HealthRunCommandKind = 'discover' | 'extract' | 'reprocess'
+
+export interface LatestRunHealthRow {
+  runId: string
+  storeCode: string
+  commandKind: HealthRunCommandKind
+  status: RunState
+  pipelineReleaseRef: string
+  revisionId: string | null
+  quarantined: boolean
+  createdAt: Date
+  latestEvent: {
+    seq: number
+    eventType: string
+    recordedAt: Date
+    payload: Record<string, unknown>
+  } | null
+}
+
+function normalizeEventPayload(value: unknown): Record<string, unknown> {
+  let parsed = value
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed)
+    } catch {
+      return {}
+    }
+  }
+  if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>
+  }
+  return {}
+}
+
+export async function listLatestRunsByStoreCodes(
+  sql: RunsSqlOrTx,
+  storeCodes: string[]
+): Promise<LatestRunHealthRow[]> {
+  if (storeCodes.length === 0) return []
+  const rows = await sql`
+    select
+      latest.id as run_id,
+      latest.store_code,
+      latest.command_kind,
+      latest.status::text as status,
+      latest.pipeline_release_ref,
+      case
+        when (latest.config->>'revisionId') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          then (latest.config->>'revisionId')
+        else null
+      end as revision_id,
+      latest.created_at,
+      exists (
+        select 1
+        from app.run_events qe
+        where qe.run_id = latest.id
+          and qe.event_type = 'artifact.corrupted'
+      ) as quarantined,
+      le.seq as latest_event_seq,
+      le.event_type as latest_event_type,
+      le.recorded_at as latest_event_recorded_at,
+      le.payload as latest_event_payload
+    from (
+      select distinct on (pr.config->>'storeCode', pr.command_kind)
+        pr.id,
+        pr.config->>'storeCode' as store_code,
+        pr.command_kind,
+        pr.status,
+        pr.pipeline_release_ref,
+        pr.config,
+        pr.created_at
+      from app.pipeline_runs pr
+      where pr.command_kind in ('discover', 'extract', 'reprocess')
+        and (pr.config->>'storeCode') = any(${storeCodes}::text[])
+      order by pr.config->>'storeCode', pr.command_kind, pr.created_at desc, pr.id desc
+    ) latest
+    left join lateral (
+      select re.seq, re.event_type, re.recorded_at, re.payload
+      from app.run_events re
+      where re.run_id = latest.id
+      order by re.seq desc
+      limit 1
+    ) le on true
+    order by latest.store_code asc, latest.command_kind asc`
+
+  return rows.map((raw) => {
+    const r = raw as {
+      run_id: string
+      store_code: string
+      command_kind: HealthRunCommandKind
+      status: RunState
+      pipeline_release_ref: string
+      revision_id: string | null
+      created_at: Date
+      quarantined: boolean
+      latest_event_seq: number | null
+      latest_event_type: string | null
+      latest_event_recorded_at: Date | null
+      latest_event_payload: unknown
+    }
+    return {
+      runId: r.run_id,
+      storeCode: r.store_code,
+      commandKind: r.command_kind,
+      status: r.status,
+      pipelineReleaseRef: r.pipeline_release_ref,
+      revisionId: r.revision_id,
+      quarantined: Boolean(r.quarantined),
+      createdAt: new Date(r.created_at),
+      latestEvent:
+        r.latest_event_seq !== null &&
+        r.latest_event_type !== null &&
+        r.latest_event_recorded_at !== null
+          ? {
+              seq: Number(r.latest_event_seq),
+              eventType: r.latest_event_type,
+              recordedAt: new Date(r.latest_event_recorded_at),
+              payload: normalizeEventPayload(r.latest_event_payload),
+            }
+          : null,
+    }
+  })
 }

@@ -3,6 +3,7 @@
 // import it cleanly without an import cycle (R12).
 export {
   campaignPageBelongsToRevision,
+  countOpenNonPromoFlagsByStore,
   extractNonPromoManifestFields,
   findExistingNonPromoFlagByScope,
   findNonPromoFlagById,

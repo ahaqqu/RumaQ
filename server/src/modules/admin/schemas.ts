@@ -1,7 +1,9 @@
 import * as v from 'valibot'
 import {
+  campaignRevisionStateSchema,
   canonicalPackLabelSchema,
   categoryInputModalitySchema,
+  runStateSchema,
   sourceCertificationStateSchema,
   sourceModeSchema,
   sourceVisibilitySchema,
@@ -1649,4 +1651,145 @@ export const adminCategoriesResponseSchema = v.object({
       displayOrder: v.number(),
     })
   ),
+})
+
+// --- Pipeline Health & Run Diagnostics (#1193 Slice 1) ---
+
+export const adminPipelineHealthQuerySchema = v.object({
+  storeCode: v.optional(
+    v.pipe(
+      v.string(),
+      v.trim(),
+      v.regex(/^[a-z0-9][a-z0-9-]{1,63}$/, 'storeCode must be a valid store code')
+    )
+  ),
+})
+
+export const pipelineHealthAnomalyFlagSchema = v.picklist([
+  'no_active_campaign',
+  'no_recent_revision_7d',
+  'partial_capture_stuck',
+  'coverage_blocked',
+  'open_non_promo_flags',
+  'last_scheduled_failed',
+  'last_run_non_terminal',
+  'run_quarantined',
+])
+
+export const scheduledTickStatusSchema = v.picklist([
+  'ok',
+  'noop',
+  'skipped',
+  'paused_mid_run',
+  'error',
+  'sentinel',
+  'auto_publish_incomplete',
+  'budget_aborted',
+])
+
+export const revisionHealthSummarySchema = v.object({
+  revisionId: v.string(),
+  campaignId: v.string(),
+  sourceCampaignRef: v.string(),
+  revisionNo: v.number(),
+  title: v.nullable(v.string()),
+  coverageState: campaignRevisionStateSchema,
+  validFrom: v.nullable(v.string()),
+  validUntilInclusive: v.nullable(v.string()),
+  discoveredPages: v.number(),
+  capturedPages: v.number(),
+  extractedPages: v.number(),
+  discoveredTiles: v.nullable(v.number()),
+  openTaskCount: v.number(),
+  heldCount: v.number(),
+  liveOfferCount: v.number(),
+  createdAt: v.string(),
+})
+
+export const runHealthSummarySchema = v.object({
+  runId: v.string(),
+  commandKind: v.picklist(['discover', 'extract', 'reprocess']),
+  status: runStateSchema,
+  pipelineReleaseRef: v.string(),
+  revisionId: v.nullable(v.string()),
+  quarantined: v.boolean(),
+  createdAt: v.string(),
+  latestEvent: v.nullable(
+    v.object({
+      seq: v.number(),
+      eventType: v.string(),
+      recordedAt: v.string(),
+      payload: v.record(v.string(), v.unknown()),
+    })
+  ),
+})
+
+export const scheduledTickHealthSummarySchema = v.object({
+  id: v.string(),
+  status: scheduledTickStatusSchema,
+  exitCode: v.number(),
+  reason: v.string(),
+  sentinelOrErrorCode: v.nullable(v.string()),
+  errorMessage: v.nullable(v.string()),
+  runModeObserved: v.nullable(sourceModeSchema),
+  durationMs: v.number(),
+  revisionsFound: v.number(),
+  revisionsSkipped: v.number(),
+  revisionsExtracted: v.number(),
+  offersPublished: v.number(),
+  tilesHeld: v.number(),
+  nonPromoDetected: v.number(),
+  spendUsd: v.number(),
+  maxSpendUsd: v.nullable(v.number()),
+  callsUsed: v.number(),
+  pipelineReleaseRef: v.string(),
+  recordedAt: v.string(),
+})
+
+export const pipelineHealthSourceSummarySchema = v.object({
+  id: v.string(),
+  storeCode: v.string(),
+  name: v.string(),
+  pluginSlug: v.string(),
+  retailerId: v.string(),
+  retailerSlug: v.string(),
+  retailerName: v.string(),
+  regionId: v.nullable(v.string()),
+  regionCode: v.nullable(v.string()),
+  regionName: v.nullable(v.string()),
+  runMode: sourceModeSchema,
+  publicVisibility: sourceVisibilitySchema,
+  certificationState: sourceCertificationStateSchema,
+  runnable: v.boolean(),
+  version: v.number(),
+})
+
+export const storePipelineHealthSchema = v.object({
+  source: pipelineHealthSourceSummarySchema,
+  activeCampaignCount: v.number(),
+  liveOfferCount: v.number(),
+  openNonPromoFlagsCount: v.number(),
+  openReviewTasksCount: v.number(),
+  stuckCapturingCount: v.number(),
+  latestRevision: v.nullable(revisionHealthSummarySchema),
+  recentRevisions: v.array(revisionHealthSummarySchema),
+  latestRuns: v.object({
+    discover: v.nullable(runHealthSummarySchema),
+    extract: v.nullable(runHealthSummarySchema),
+    reprocess: v.nullable(runHealthSummarySchema),
+  }),
+  latestScheduledStatus: v.nullable(scheduledTickHealthSummarySchema),
+  anomalyFlags: v.array(pipelineHealthAnomalyFlagSchema),
+})
+
+export const adminPipelineHealthResponseSchema = v.object({
+  generatedAt: v.string(),
+  asOfWibDate: v.string(),
+  summary: v.object({
+    totalStores: v.number(),
+    healthyStores: v.number(),
+    storesWithAnomalies: v.number(),
+    totalAnomalies: v.number(),
+  }),
+  stores: v.array(storePipelineHealthSchema),
 })

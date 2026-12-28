@@ -559,3 +559,22 @@ export async function resolveNonPromoOcrFlagTx(
               resolved_by, resolved_at, created_at`
   return rows[0] ? mapFlagRow(rows[0]) : null
 }
+
+export async function countOpenNonPromoFlagsByStore(
+  sql: NonPromoFlagsSqlOrTx,
+  storeSourceIds: string[]
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>()
+  if (storeSourceIds.length === 0) return counts
+  const rows = await sql`
+    select store_source_id, count(*)::int as cnt
+    from app.non_promo_ocr_flags
+    where status = 'open'
+      and store_source_id = any(${storeSourceIds}::uuid[])
+    group by store_source_id`
+  for (const raw of rows) {
+    const r = raw as { store_source_id: string; cnt: number }
+    counts.set(r.store_source_id, Number(r.cnt))
+  }
+  return counts
+}

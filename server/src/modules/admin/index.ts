@@ -16,6 +16,7 @@ import {
   decideIdentityTask,
   draftPublicationBatchAdmin,
   editLiveOfferAdmin,
+  getAdminPipelineHealth,
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
   getCompactReviewQueue,
@@ -60,6 +61,8 @@ import {
   adminHeldTilesResponseSchema,
   adminNonPromoFlagsQuerySchema,
   adminNonPromoFlagsResponseSchema,
+  adminPipelineHealthQuerySchema,
+  adminPipelineHealthResponseSchema,
   adminReportsQuerySchema,
   adminReportsResponseSchema,
   adminRevisionPagesResponseSchema,
@@ -1786,6 +1789,38 @@ export function adminRoutes({
           actor: actorFromAdminSession(c.get('session')),
         })
         return c.json(serializeNonPromoFlag(res))
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.get(
+    '/api/admin/pipeline-health',
+    describeRoute({
+      description:
+        'Returns per-store pipeline health diagnostics: active campaigns and live offers (WIB date), open non-promo flags, open review tasks, stuck capturing count, recent revisions (up to 5), latest discover/extract/reprocess runs with latest event and quarantine state, latest scheduled tick status (null until Slice 2a), and deterministic anomaly flags.',
+      responses: {
+        200: {
+          description: 'Per-store pipeline health diagnostics summary.',
+          content: {
+            'application/json': { schema: resolver(adminPipelineHealthResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid storeCode query parameter.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required).'),
+        404: errorResponse('Requested storeCode does not exist.'),
+      },
+    }),
+    validator('query', adminPipelineHealthQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      try {
+        const res = await getAdminPipelineHealth(sql, {
+          storeCode: query.storeCode,
+        })
+        return c.json(res)
       } catch (error) {
         return mapAdminError(c, error)
       }
