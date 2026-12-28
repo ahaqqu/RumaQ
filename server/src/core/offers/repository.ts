@@ -503,7 +503,7 @@ export async function supersedeOfferVersionTx(
   return rows.length === 1
 }
 
-export async function listPendingAttachableOfferVersionsForRevision(
+export async function listPendingAttachedOfferVersionsForRevision(
   sql: OffersSqlOrTx,
   revisionId: string
 ): Promise<Array<{ offerVersionId: string; offerId: string; sourceTileId: string }>> {

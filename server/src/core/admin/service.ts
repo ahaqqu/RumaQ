@@ -107,7 +107,7 @@ import {
   insertOfferVersionPrice,
   insertOfferVersionRegion,
   listActiveOfferIdsForProduct,
-  listPendingAttachableOfferVersionsForRevision,
+  listPendingAttachedOfferVersionsForRevision,
   listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
   listRecentOffersForProduct,
@@ -5378,37 +5378,63 @@ function detectHardBlockerForTile(input: {
   return null
 }
 
+async function detectHardBlockerForLoadedTile(
+  sql: AdminSql,
+  tile: NonNullable<Awaited<ReturnType<typeof findSourceTileById>>>,
+  offer: {
+    prices: Array<{ amount: number }>
+    validFrom: string | null
+    validUntilInclusive: string | null
+  } | null,
+  isSplitChild = false
+): Promise<string | null> {
+  const extItem = await findExtractionItemByPageAndTile(sql, {
+    campaignPageId: tile.pageId,
+    tileNo: tile.tileNo,
+  })
+  const canon = extItem ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id) : null
+  return detectHardBlockerForTile({
+    tileReasonCode: tile.reasonCode,
+    validatorWarnings: extItem?.validatorWarnings ?? [],
+    identityDisposition: extItem?.identityDisposition ?? null,
+    isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
+    isSplitChild,
+    prices: offer?.prices ?? [],
+    validFrom: offer?.validFrom ?? null,
+    validUntilInclusive: offer?.validUntilInclusive ?? null,
+  })
+}
+
 async function acceptPendingAttachedOffersForRevision(
   sql: AdminSql,
-  input: { revisionId: string; actor: ReviewActor; actorKind: 'user' | 'system' }
-): Promise<void> {
-  const candidates = await listPendingAttachableOfferVersionsForRevision(sql, input.revisionId)
-  for (const candidate of candidates) {
+  input: {
+    revisionId: string
+    actor: ReviewActor
+    actorKind: 'user' | 'system'
+    maxCandidates: number
+  }
+): Promise<number> {
+  const maxCandidates = Math.max(0, Math.min(200, input.maxCandidates))
+  if (maxCandidates === 0) return 0
+  const candidates = await listPendingAttachedOfferVersionsForRevision(sql, input.revisionId)
+  let acceptedCount = 0
+  for (const candidate of candidates.slice(0, maxCandidates)) {
     const detail = await findOfferVersionDetail(sql, candidate.offerVersionId)
     if (detail === null || detail.state !== 'pending_review' || detail.productId === null) {
       continue
     }
     const tile = await findSourceTileById(sql, candidate.sourceTileId)
-    if (tile === null) continue
-    const extItem = await findExtractionItemByPageAndTile(sql, {
-      campaignPageId: tile.pageId,
-      tileNo: tile.tileNo,
-    })
-    const canon = extItem ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id) : null
-    const blocker = detectHardBlockerForTile({
-      tileReasonCode: tile.reasonCode,
-      validatorWarnings: extItem?.validatorWarnings ?? [],
-      identityDisposition: extItem?.identityDisposition ?? null,
-      isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
-      isSplitChild: false,
-      prices: detail.prices,
-      validFrom: detail.validFrom,
-      validUntilInclusive: detail.validUntilInclusive,
-    })
+    if (tile === null || tile.disposition !== 'accepted') continue
+    const blocker = await detectHardBlockerForLoadedTile(sql, tile, detail, false)
     if (blocker !== null) continue
 
-    await sql.begin((tx) =>
+    const accepted = await sql.begin((tx) =>
       withTenant(tx, input.actor, async (tx2) => {
+        await lockTileForRescue(tx2, candidate.sourceTileId)
+        const existingAccepted = await findAcceptedVersion(tx2, candidate.offerId)
+        if (existingAccepted !== null) {
+          return false
+        }
         try {
           await acceptOfferVersion(tx2, {
             offerVersionId: candidate.offerVersionId,
@@ -5418,7 +5444,8 @@ async function acceptPendingAttachedOffersForRevision(
           if (
             err instanceof AcceptanceIncompleteError ||
             err instanceof OfferVersionConflictError ||
-            err instanceof IllegalOfferTransitionError
+            err instanceof IllegalOfferTransitionError ||
+            (err as { code?: string }).code === '23505'
           ) {
             return false
           }
@@ -5430,16 +5457,20 @@ async function acceptPendingAttachedOffersForRevision(
           subjectType: 'offer_version',
           subjectId: candidate.offerVersionId,
           requestId: input.actor.requestId,
+          before: { state: 'pending_review' },
           after: {
             campaignRevisionId: input.revisionId,
             offerId: candidate.offerId,
             productId: detail.productId,
+            state: 'accepted',
           },
         })
         return true
       })
     )
+    if (accepted) acceptedCount += 1
   }
+  return acceptedCount
 }
 
 export interface AutoPublishRevisionResult {
@@ -5704,24 +5735,7 @@ export async function autoPublishRevision(
             budget -= 1
             continue
           }
-          const extItem = await findExtractionItemByPageAndTile(sql, {
-            campaignPageId: tile.pageId,
-            tileNo: tile.tileNo,
-          })
-          const canon = extItem
-            ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id)
-            : null
-
-          const blocker = detectHardBlockerForTile({
-            tileReasonCode: tile.reasonCode,
-            validatorWarnings: extItem?.validatorWarnings ?? [],
-            identityDisposition: extItem?.identityDisposition ?? null,
-            isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
-            isSplitChild: false,
-            prices: pendingOffer?.prices ?? [],
-            validFrom: pendingOffer?.validFrom ?? null,
-            validUntilInclusive: pendingOffer?.validUntilInclusive ?? null,
-          })
+          const blocker = await detectHardBlockerForLoadedTile(sql, tile, pendingOffer, false)
 
           if (blocker !== null) {
             await decideExtractionTask(sql, {
@@ -6227,11 +6241,15 @@ export async function autoPublishRevision(
       }
     }
 
-    await acceptPendingAttachedOffersForRevision(sql, {
-      revisionId: input.revisionId,
-      actor: input.actor,
-      actorKind,
-    })
+    if (budget > 0) {
+      const acceptedPendingCount = await acceptPendingAttachedOffersForRevision(sql, {
+        revisionId: input.revisionId,
+        actor: input.actor,
+        actorKind,
+        maxCandidates: budget,
+      })
+      budget -= acceptedPendingCount
+    }
 
     const unpublishedItems = await findAcceptedOfferItemsNotLiveForRevision(sql, input.revisionId)
     if (unpublishedItems.length > 0) {

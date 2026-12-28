@@ -1085,7 +1085,7 @@ export function mountPhase5Routes(
     '/internal/v1/campaigns/revisions/:revisionId/auto-publish',
     describeRoute({
       description:
-        'Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, complete & atomic publish batch).',
+        'Idempotently run optimistic auto-publish on an ingested campaign revision (validity backfill, safe auto-split, hard safety floor rejection, auto-accept/attach/create, accept blocker-free pending offers already attached to approved products, complete & atomic publish batch).',
       security: [{ bearer: [] }],
       responses: {
         200: {

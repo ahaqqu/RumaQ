@@ -3711,14 +3711,9 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
 
     const taskRows = await db.readonly`
       select count(*)::int as cnt
-      from app.review_tasks rt
-      join app.source_tiles st
-        on rt.subject_type = 'source_tile' and st.id = rt.subject_id
-      where rt.state = 'open'
-        and (
-          st.id = ${item.sourceTileId}::uuid
-          or (rt.subject_type = 'extraction_item' and rt.subject_id = ${item.extractionItemId}::uuid)
-        )`
+      from app.review_tasks
+      where state = 'open'
+        and subject_id in (${item.sourceTileId}::uuid, ${item.extractionItemId}::uuid)`
     expect((taskRows[0] as { cnt: number }).cnt).toBe(0)
 
     const [pendingRow] = await db.readonly`
@@ -3744,12 +3739,30 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     const live = await listCurrentOffers(db.readonly, { asOf: '2026-12-05' })
     expect(live.rows.some((r) => r.offerId === item.offerId)).toBe(true)
 
-    const audits = await db.app`
+    const auditRows = await db.app`
       select count(*)::int as cnt
       from private.audit_events
       where action = 'review.auto_publish_accept_pending_attached'
         and subject_id = ${item.offerVersionId}::uuid`
-    expect((audits[0] as { cnt: number }).cnt).toBe(1)
+    expect((auditRows[0] as { cnt: number }).cnt).toBe(1)
+
+    const replay = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}-replay` },
+      maxTasks: 100,
+    })
+    expect(replay).toMatchObject({
+      publishedCount: 0,
+      remainingCount: 0,
+      revisionCompleted: true,
+      batchId: null,
+    })
+    const replayAudits = await db.app`
+      select count(*)::int as cnt
+      from private.audit_events
+      where action = 'review.auto_publish_accept_pending_attached'
+        and subject_id = ${item.offerVersionId}::uuid`
+    expect((replayAudits[0] as { cnt: number }).cnt).toBe(1)
   })
 
   test('held-tiles list, brochure pages/tiles map, rescue-publish, and rescue-split-publish work on complete revisions without violating W5 freeze', async () => {
