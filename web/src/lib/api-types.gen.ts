@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pipeline-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns per-store pipeline health diagnostics: active campaigns and live offers (WIB date), open non-promo flags, open review tasks, stuck capturing count, recent revisions (up to 5), latest discover/extract/reprocess runs with latest event and quarantine state, latest scheduled tick status (null until Slice 2a), and deterministic anomaly flags. */
+        get: operations["getApiAdminPipelineHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10588,6 +10605,248 @@ export interface operations {
             };
             /** @description Non-promo OCR flag is already resolved. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getApiAdminPipelineHealth: {
+        parameters: {
+            query?: {
+                storeCode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-store pipeline health diagnostics summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        generatedAt: string;
+                        asOfWibDate: string;
+                        summary: {
+                            totalStores: number;
+                            healthyStores: number;
+                            storesWithAnomalies: number;
+                            totalAnomalies: number;
+                        };
+                        stores: {
+                            source: {
+                                id: string;
+                                storeCode: string;
+                                name: string;
+                                pluginSlug: string;
+                                retailerId: string;
+                                retailerSlug: string;
+                                retailerName: string;
+                                regionId: string | null;
+                                regionCode: string | null;
+                                regionName: string | null;
+                                /** @enum {string} */
+                                runMode: "disabled" | "manual_only" | "scheduled" | "suspended";
+                                /** @enum {string} */
+                                publicVisibility: "public" | "hidden";
+                                /** @enum {string} */
+                                certificationState: "uncertified" | "certified" | "recertification_required";
+                                runnable: boolean;
+                                version: number;
+                            };
+                            activeCampaignCount: number;
+                            liveOfferCount: number;
+                            openNonPromoFlagsCount: number;
+                            openReviewTasksCount: number;
+                            stuckCapturingCount: number;
+                            latestRevision: {
+                                revisionId: string;
+                                campaignId: string;
+                                sourceCampaignRef: string;
+                                revisionNo: number;
+                                title: string | null;
+                                /** @enum {string} */
+                                coverageState: "discovered" | "capturing" | "complete" | "coverage_failed" | "review_required";
+                                validFrom: string | null;
+                                validUntilInclusive: string | null;
+                                discoveredPages: number;
+                                capturedPages: number;
+                                extractedPages: number;
+                                discoveredTiles: number | null;
+                                openTaskCount: number;
+                                heldCount: number;
+                                liveOfferCount: number;
+                                createdAt: string;
+                            } | null;
+                            recentRevisions: {
+                                revisionId: string;
+                                campaignId: string;
+                                sourceCampaignRef: string;
+                                revisionNo: number;
+                                title: string | null;
+                                /** @enum {string} */
+                                coverageState: "discovered" | "capturing" | "complete" | "coverage_failed" | "review_required";
+                                validFrom: string | null;
+                                validUntilInclusive: string | null;
+                                discoveredPages: number;
+                                capturedPages: number;
+                                extractedPages: number;
+                                discoveredTiles: number | null;
+                                openTaskCount: number;
+                                heldCount: number;
+                                liveOfferCount: number;
+                                createdAt: string;
+                            }[];
+                            latestRuns: {
+                                discover: {
+                                    runId: string;
+                                    /** @enum {string} */
+                                    commandKind: "discover" | "extract" | "reprocess";
+                                    /** @enum {string} */
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    pipelineReleaseRef: string;
+                                    revisionId: string | null;
+                                    quarantined: boolean;
+                                    createdAt: string;
+                                    latestEvent: {
+                                        seq: number;
+                                        eventType: string;
+                                        recordedAt: string;
+                                        payload: {
+                                            [key: string]: unknown;
+                                        };
+                                    } | null;
+                                } | null;
+                                extract: {
+                                    runId: string;
+                                    /** @enum {string} */
+                                    commandKind: "discover" | "extract" | "reprocess";
+                                    /** @enum {string} */
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    pipelineReleaseRef: string;
+                                    revisionId: string | null;
+                                    quarantined: boolean;
+                                    createdAt: string;
+                                    latestEvent: {
+                                        seq: number;
+                                        eventType: string;
+                                        recordedAt: string;
+                                        payload: {
+                                            [key: string]: unknown;
+                                        };
+                                    } | null;
+                                } | null;
+                                reprocess: {
+                                    runId: string;
+                                    /** @enum {string} */
+                                    commandKind: "discover" | "extract" | "reprocess";
+                                    /** @enum {string} */
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    pipelineReleaseRef: string;
+                                    revisionId: string | null;
+                                    quarantined: boolean;
+                                    createdAt: string;
+                                    latestEvent: {
+                                        seq: number;
+                                        eventType: string;
+                                        recordedAt: string;
+                                        payload: {
+                                            [key: string]: unknown;
+                                        };
+                                    } | null;
+                                } | null;
+                            };
+                            latestScheduledStatus: {
+                                id: string;
+                                /** @enum {string} */
+                                status: "ok" | "noop" | "skipped" | "paused_mid_run" | "error" | "sentinel" | "auto_publish_incomplete" | "budget_aborted";
+                                exitCode: number;
+                                reason: string;
+                                sentinelOrErrorCode: string | null;
+                                errorMessage: string | null;
+                                runModeObserved: ("disabled" | "manual_only" | "scheduled" | "suspended") | null;
+                                durationMs: number;
+                                revisionsFound: number;
+                                revisionsSkipped: number;
+                                revisionsExtracted: number;
+                                offersPublished: number;
+                                tilesHeld: number;
+                                nonPromoDetected: number;
+                                spendUsd: number;
+                                maxSpendUsd: number | null;
+                                callsUsed: number;
+                                pipelineReleaseRef: string;
+                                recordedAt: string;
+                            } | null;
+                            anomalyFlags: ("no_active_campaign" | "no_recent_revision_7d" | "partial_capture_stuck" | "coverage_blocked" | "open_non_promo_flags" | "last_scheduled_failed" | "last_run_non_terminal" | "run_quarantined")[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid storeCode query parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Requested storeCode does not exist. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

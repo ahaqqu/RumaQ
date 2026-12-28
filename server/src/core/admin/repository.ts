@@ -1563,3 +1563,200 @@ export async function queryCompactIdentityTasks(
     }
   })
 }
+
+export interface RecentRevisionBaseRow {
+  storeSourceId: string
+  revisionId: string
+  campaignId: string
+  sourceCampaignRef: string
+  revisionNo: number
+  title: string | null
+  coverageState: 'discovered' | 'capturing' | 'complete' | 'coverage_failed' | 'review_required'
+  validFrom: string | null
+  validUntilInclusive: string | null
+  discoveredPages: number
+  capturedPages: number
+  extractedPages: number
+  discoveredTiles: number | null
+  openTaskCount: number
+  createdAt: Date
+}
+
+export interface StoreRevisionsHealthResult {
+  recentRevisionsByStore: Map<string, RecentRevisionBaseRow[]>
+  openReviewTasksCountByStore: Map<string, number>
+  stuckCapturingCountByStore: Map<string, number>
+}
+
+export async function listStoreRecentRevisionsForHealth(
+  sql: AdminSqlOrTx,
+  input: {
+    storeSourceIds: string[]
+    stuckCutoff: Date
+    perStoreLimit?: number
+  }
+): Promise<StoreRevisionsHealthResult> {
+  const recentRevisionsByStore = new Map<string, RecentRevisionBaseRow[]>()
+  const openReviewTasksCountByStore = new Map<string, number>()
+  const stuckCapturingCountByStore = new Map<string, number>()
+  if (input.storeSourceIds.length === 0) {
+    return {
+      recentRevisionsByStore,
+      openReviewTasksCountByStore,
+      stuckCapturingCountByStore,
+    }
+  }
+  const perStoreLimit = Math.max(1, Math.min(20, input.perStoreLimit ?? 5))
+
+  const [revRows, storeTaskRows, stuckRows] = await Promise.all([
+    sql`
+      with ranked as (
+        select
+          c.store_source_id,
+          cr.id as revision_id,
+          cr.campaign_id,
+          c.source_campaign_ref,
+          cr.revision_no,
+          cr.title,
+          cr.coverage_state::text as coverage_state,
+          case when cr.valid_during is not null and not isempty(cr.valid_during)
+               then lower(cr.valid_during)::text else null end as valid_from,
+          case when cr.valid_during is not null and not isempty(cr.valid_during) and not upper_inf(cr.valid_during)
+               then (upper(cr.valid_during) - 1)::text else null end as valid_until_inclusive,
+          cr.discovered_pages,
+          cr.discovered_tiles,
+          cr.created_at,
+          row_number() over (
+            partition by c.store_source_id
+            order by cr.created_at desc, cr.id desc
+          ) as rn
+        from app.campaign_revisions cr
+        join app.campaigns c on c.id = cr.campaign_id
+        where c.store_source_id = any(${input.storeSourceIds}::uuid[])
+      ),
+      top_revs as (
+        select * from ranked where rn <= ${perStoreLimit}::int
+      ),
+      captured_counts as (
+        select cp.campaign_revision_id as revision_id, count(*)::int as captured_pages
+        from app.campaign_pages cp
+        where cp.campaign_revision_id in (select revision_id from top_revs)
+        group by cp.campaign_revision_id
+      ),
+      extracted_counts as (
+        select re.revision_id, count(distinct re.campaign_page_id)::int as extracted_pages
+        from app.raw_extractions re
+        where re.revision_id in (select revision_id from top_revs)
+        group by re.revision_id
+      ),
+      open_task_revisions as (
+        ${openReviewTaskRevisionsCte(sql)}
+      ),
+      open_task_counts as (
+        select otr.resolved_revision_id as revision_id, count(*)::int as open_task_count
+        from open_task_revisions otr
+        where otr.resolved_revision_id in (select revision_id from top_revs)
+        group by otr.resolved_revision_id
+      )
+      select
+        tr.store_source_id,
+        tr.revision_id,
+        tr.campaign_id,
+        tr.source_campaign_ref,
+        tr.revision_no,
+        tr.title,
+        tr.coverage_state,
+        tr.valid_from,
+        tr.valid_until_inclusive,
+        tr.discovered_pages,
+        coalesce(cc.captured_pages, 0)::int as captured_pages,
+        coalesce(ec.extracted_pages, 0)::int as extracted_pages,
+        tr.discovered_tiles,
+        coalesce(otc.open_task_count, 0)::int as open_task_count,
+        tr.created_at
+      from top_revs tr
+      left join captured_counts cc on cc.revision_id = tr.revision_id
+      left join extracted_counts ec on ec.revision_id = tr.revision_id
+      left join open_task_counts otc on otc.revision_id = tr.revision_id
+      order by tr.store_source_id asc, tr.created_at desc, tr.revision_id desc`,
+    sql`
+      with open_task_revisions as (
+        ${openReviewTaskRevisionsCte(sql)}
+      )
+      select c.store_source_id, count(*)::int as open_task_count
+      from open_task_revisions otr
+      join app.campaign_revisions cr on cr.id = otr.resolved_revision_id
+      join app.campaigns c on c.id = cr.campaign_id
+      where c.store_source_id = any(${input.storeSourceIds}::uuid[])
+      group by c.store_source_id`,
+    sql`
+      select c.store_source_id, count(*)::int as stuck_count
+      from app.campaign_revisions cr
+      join app.campaigns c on c.id = cr.campaign_id
+      where c.store_source_id = any(${input.storeSourceIds}::uuid[])
+        and cr.coverage_state = 'capturing'
+        and cr.created_at < ${input.stuckCutoff.toISOString()}::timestamptz
+      group by c.store_source_id`,
+  ])
+
+  for (const storeSourceId of input.storeSourceIds) {
+    recentRevisionsByStore.set(storeSourceId, [])
+    openReviewTasksCountByStore.set(storeSourceId, 0)
+    stuckCapturingCountByStore.set(storeSourceId, 0)
+  }
+
+  for (const raw of revRows) {
+    const r = raw as {
+      store_source_id: string
+      revision_id: string
+      campaign_id: string
+      source_campaign_ref: string
+      revision_no: number
+      title: string | null
+      coverage_state: RecentRevisionBaseRow['coverageState']
+      valid_from: string | null
+      valid_until_inclusive: string | null
+      discovered_pages: number
+      captured_pages: number
+      extracted_pages: number
+      discovered_tiles: number | null
+      open_task_count: number
+      created_at: Date
+    }
+    const list = recentRevisionsByStore.get(r.store_source_id) ?? []
+    list.push({
+      storeSourceId: r.store_source_id,
+      revisionId: r.revision_id,
+      campaignId: r.campaign_id,
+      sourceCampaignRef: r.source_campaign_ref,
+      revisionNo: Number(r.revision_no),
+      title: r.title,
+      coverageState: r.coverage_state,
+      validFrom: r.valid_from,
+      validUntilInclusive: r.valid_until_inclusive,
+      discoveredPages: Number(r.discovered_pages),
+      capturedPages: Number(r.captured_pages),
+      extractedPages: Number(r.extracted_pages),
+      discoveredTiles: r.discovered_tiles === null ? null : Number(r.discovered_tiles),
+      openTaskCount: Number(r.open_task_count),
+      createdAt: new Date(r.created_at),
+    })
+    recentRevisionsByStore.set(r.store_source_id, list)
+  }
+
+  for (const raw of storeTaskRows) {
+    const r = raw as { store_source_id: string; open_task_count: number }
+    openReviewTasksCountByStore.set(r.store_source_id, Number(r.open_task_count))
+  }
+
+  for (const raw of stuckRows) {
+    const r = raw as { store_source_id: string; stuck_count: number }
+    stuckCapturingCountByStore.set(r.store_source_id, Number(r.stuck_count))
+  }
+
+  return {
+    recentRevisionsByStore,
+    openReviewTasksCountByStore,
+    stuckCapturingCountByStore,
+  }
+}

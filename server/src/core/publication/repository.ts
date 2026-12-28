@@ -4268,3 +4268,176 @@ export async function selectEvidenceTileBackfillTargets(
     }
   })
 }
+
+export interface StorePublicationHealthCounts {
+  activeCampaignCount: number
+  liveOfferCount: number
+}
+
+export interface RevisionPublicationHealthCounts {
+  heldCount: number
+  liveOfferCount: number
+}
+
+export interface StorePublicationHealthSummary {
+  byStore: Map<string, StorePublicationHealthCounts>
+  byRevision: Map<string, RevisionPublicationHealthCounts>
+}
+
+export async function summarizeStorePublicationHealth(
+  sql: PublicationSql,
+  input: {
+    storeSourceIds: string[]
+    revisionIds: string[]
+    asOfWibDate: string
+  }
+): Promise<StorePublicationHealthSummary> {
+  const byStore = new Map<string, StorePublicationHealthCounts>()
+  const byRevision = new Map<string, RevisionPublicationHealthCounts>()
+  if (input.storeSourceIds.length === 0 && input.revisionIds.length === 0) {
+    return { byStore, byRevision }
+  }
+
+  return sql.begin('read only', async (tx) => {
+    const [storeCampaignRows, storeOfferRows, revHeldRows, revOfferRows] = await Promise.all([
+      input.storeSourceIds.length === 0
+        ? Promise.resolve([])
+        : tx`
+            with latest_complete as (
+              select distinct on (c.id)
+                c.id as campaign_id,
+                c.store_source_id,
+                cr.id as campaign_revision_id,
+                cr.valid_during as rev_valid_during
+              from app.campaigns c
+              join app.campaign_revisions cr on cr.campaign_id = c.id
+              where c.store_source_id = any(${input.storeSourceIds}::uuid[])
+                and cr.coverage_state = 'complete'
+              order by c.id, cr.revision_no desc
+            ),
+            enriched as (
+              select
+                lc.store_source_id,
+                lc.rev_valid_during,
+                stats.total_pointers,
+                stats.withdrawn_pointers,
+                stats.active_non_withdrawn_pointers,
+                stats.active_current_pointers
+              from latest_complete lc
+              cross join lateral (
+                select
+                  count(*)::int as total_pointers,
+                  count(*) filter (where pc.withdrawn_at is not null)::int as withdrawn_pointers,
+                  count(*) filter (where pc.withdrawn_at is null)::int as active_non_withdrawn_pointers,
+                  count(*) filter (
+                    where pc.withdrawn_at is null
+                      and ov.valid_during @> ${input.asOfWibDate}::date
+                  )::int as active_current_pointers
+                from app.published_current pc
+                join app.offer_versions ov on ov.id = pc.offer_version_id
+                where ov.campaign_revision_id = lc.campaign_revision_id
+                  and ov.state = 'accepted'
+              ) stats
+            )
+            select
+              store_source_id,
+              count(*) filter (
+                where not (total_pointers > 0 and withdrawn_pointers = total_pointers)
+                  and (
+                    active_current_pointers > 0
+                    or (
+                      rev_valid_during is not null
+                      and rev_valid_during @> ${input.asOfWibDate}::date
+                      and active_non_withdrawn_pointers = 0
+                    )
+                  )
+              )::int as active_campaign_count
+            from enriched
+            group by store_source_id`,
+      input.storeSourceIds.length === 0
+        ? Promise.resolve([])
+        : tx`
+            select
+              c.store_source_id,
+              count(pc.offer_id)::int as live_offer_count
+            from app.published_current pc
+            join app.offer_versions ov on ov.id = pc.offer_version_id
+            join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
+            join app.campaigns c on c.id = cr.campaign_id
+            where c.store_source_id = any(${input.storeSourceIds}::uuid[])
+              and pc.withdrawn_at is null
+              and ov.state = 'accepted'
+              and ov.valid_during @> ${input.asOfWibDate}::date
+            group by c.store_source_id`,
+      input.revisionIds.length === 0
+        ? Promise.resolve([])
+        : tx`
+            select
+              st.campaign_revision_id as revision_id,
+              count(*)::int as held_count
+            from app.source_tiles st
+            where st.campaign_revision_id = any(${input.revisionIds}::uuid[])
+              and st.disposition in ('rejected', 'quarantined', 'blocker')
+              and not exists (
+                select 1
+                from app.offers live_o
+                join app.published_current live_pc on live_pc.offer_id = live_o.id
+                where live_o.source_tile_id = st.id
+                  and live_pc.withdrawn_at is null
+              )
+            group by st.campaign_revision_id`,
+      input.revisionIds.length === 0
+        ? Promise.resolve([])
+        : tx`
+            select
+              ov.campaign_revision_id as revision_id,
+              count(pc.offer_id)::int as live_offer_count
+            from app.published_current pc
+            join app.offer_versions ov on ov.id = pc.offer_version_id
+            where ov.campaign_revision_id = any(${input.revisionIds}::uuid[])
+              and pc.withdrawn_at is null
+              and ov.state = 'accepted'
+            group by ov.campaign_revision_id`,
+    ])
+
+    for (const storeSourceId of input.storeSourceIds) {
+      byStore.set(storeSourceId, { activeCampaignCount: 0, liveOfferCount: 0 })
+    }
+    for (const raw of storeCampaignRows) {
+      const r = raw as { store_source_id: string; active_campaign_count: number }
+      const existing = byStore.get(r.store_source_id) ?? {
+        activeCampaignCount: 0,
+        liveOfferCount: 0,
+      }
+      existing.activeCampaignCount = Number(r.active_campaign_count)
+      byStore.set(r.store_source_id, existing)
+    }
+    for (const raw of storeOfferRows) {
+      const r = raw as { store_source_id: string; live_offer_count: number }
+      const existing = byStore.get(r.store_source_id) ?? {
+        activeCampaignCount: 0,
+        liveOfferCount: 0,
+      }
+      existing.liveOfferCount = Number(r.live_offer_count)
+      byStore.set(r.store_source_id, existing)
+    }
+
+    for (const revisionId of input.revisionIds) {
+      byRevision.set(revisionId, { heldCount: 0, liveOfferCount: 0 })
+    }
+    for (const raw of revHeldRows) {
+      const r = raw as { revision_id: string; held_count: number }
+      const existing = byRevision.get(r.revision_id) ?? { heldCount: 0, liveOfferCount: 0 }
+      existing.heldCount = Number(r.held_count)
+      byRevision.set(r.revision_id, existing)
+    }
+    for (const raw of revOfferRows) {
+      const r = raw as { revision_id: string; live_offer_count: number }
+      const existing = byRevision.get(r.revision_id) ?? { heldCount: 0, liveOfferCount: 0 }
+      existing.liveOfferCount = Number(r.live_offer_count)
+      byRevision.set(r.revision_id, existing)
+    }
+
+    return { byStore, byRevision }
+  })
+}

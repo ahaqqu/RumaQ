@@ -19,6 +19,7 @@ const DEFAULT_EVIDENCE_BASE_URL = 'https://media.rumaq.ahaqqu.com'
 const MAX_EVIDENCE_BYTES = 20 * 1024 * 1024 // 20 MiB
 const REQUEST_TIMEOUT_MS = 30_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const STORE_CODE_RE = /^[a-z0-9][a-z0-9-]{1,63}$/
 const POSITIVE_INT_RE = /^[1-9]\d{0,5}$/
 const SHA256_PATH_RE = /\/public\/([0-9a-f]{64})$/
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -289,6 +290,14 @@ function assertPositiveInt(value: string | undefined, label: string): string {
   return value
 }
 
+function assertStoreCode(value: string, label: string): string {
+  const trimmed = value.trim()
+  if (!STORE_CODE_RE.test(trimmed)) {
+    throw new Error(`Invalid ${label}: expected lowercase store code matching ${STORE_CODE_RE}`)
+  }
+  return trimmed
+}
+
 function buildQuery(params: Array<[string, string | undefined]>): string {
   const sp = new URLSearchParams()
   for (const [key, value] of params) {
@@ -508,6 +517,7 @@ Setup:
 
 Read commands:
   status
+  pipeline-health [--store=<code>]
   queues [--queue=<q>] [--state=<s>] [--revision=<id>] [--limit=<n>]
   task <taskId>
   compact-queue <revisionId> [--limit=<n>]
@@ -850,6 +860,14 @@ export async function main(argv: string[]): Promise<void> {
         ['limit', args.flags.get('limit')],
       ])
       printJson(await apiRequest(baseUrl, token, 'GET', `/api/admin/non-promo-flags${qs}`), token)
+      return
+    }
+
+    if (cmd === 'pipeline-health') {
+      const rawStore = args.flags.get('store')
+      const storeCode = rawStore !== undefined ? assertStoreCode(rawStore, '--store') : undefined
+      const qs = buildQuery([['storeCode', storeCode]])
+      printJson(await apiRequest(baseUrl, token, 'GET', `/api/admin/pipeline-health${qs}`), token)
       return
     }
 

@@ -1,4 +1,5 @@
 import {
+  currentWibDate,
   formatCanonicalSizeLabel,
   isSafeToAutoSplit,
   isValidIdrAmount,
@@ -11,6 +12,7 @@ import {
   type CanonicalSizeUnit,
   type EvidenceBbox,
 } from '../../domain'
+import type { CampaignRevisionState, RunState } from '../../contract'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
 import { withTenant } from '../../platform/db'
 import type { StoragePort } from '../../platform/storage/port'
@@ -52,6 +54,7 @@ import {
 } from '../costs'
 import {
   campaignPageBelongsToRevision,
+  countOpenNonPromoFlagsByStore,
   extractNonPromoManifestFields,
   findExistingNonPromoFlagByScope,
   findNonPromoFlagById,
@@ -138,6 +141,7 @@ import {
   listLiveOffersForAdmin,
   listRevisionPagesWithCounts,
   lockPublicationBatch,
+  summarizeStorePublicationHealth,
   type AdminHeldTilesResult,
   type AdminLiveOfferRow,
   type AdminRevisionPageTilesResult,
@@ -173,6 +177,7 @@ import {
   listAdminReviewRevisions,
   listHydratedIdentityCandidates,
   listPagesForRevision,
+  listStoreRecentRevisionsForHealth,
   queryAdminQueueTasks,
   queryCampaignRevisionQualityMetrics,
   queryCompactIdentityTasks,
@@ -185,6 +190,19 @@ import {
   type CompactIdentityTaskSeed,
   type QueueTaskSummaryRow,
 } from './repository'
+import {
+  listLatestRunsByStoreCodes,
+  type HealthRunCommandKind,
+  type LatestRunHealthRow,
+} from '../runs'
+import {
+  SourceRegistryNotFoundError,
+  getStoreSourceByCode,
+  listSources,
+  type CertificationState,
+  type SourceRunMode,
+  type SourceVisibility,
+} from '../sources'
 
 // --- Typed Domain/Admin Errors mapped to clean HTTP statuses in modules/admin ---
 
@@ -6474,5 +6492,462 @@ export async function listAdminCategories(
       criteria: row.criteria,
       displayOrder: row.displayOrder,
     })),
+  }
+}
+
+// --- Pipeline Health & Run Diagnostics (#1193 Slice 1) ---
+
+export const PIPELINE_HEALTH_ANOMALY_FLAGS = [
+  'no_active_campaign',
+  'no_recent_revision_7d',
+  'partial_capture_stuck',
+  'coverage_blocked',
+  'open_non_promo_flags',
+  'last_scheduled_failed',
+  'last_run_non_terminal',
+  'run_quarantined',
+] as const
+
+export type PipelineHealthAnomalyFlag = (typeof PIPELINE_HEALTH_ANOMALY_FLAGS)[number]
+
+export type ScheduledTickStatus =
+  | 'ok'
+  | 'noop'
+  | 'skipped'
+  | 'paused_mid_run'
+  | 'error'
+  | 'sentinel'
+  | 'auto_publish_incomplete'
+  | 'budget_aborted'
+
+export interface ScheduledTickHealthSummary {
+  id: string
+  status: ScheduledTickStatus
+  exitCode: number
+  reason: string
+  sentinelOrErrorCode: string | null
+  errorMessage: string | null
+  runModeObserved: SourceRunMode | null
+  durationMs: number
+  revisionsFound: number
+  revisionsSkipped: number
+  revisionsExtracted: number
+  offersPublished: number
+  tilesHeld: number
+  nonPromoDetected: number
+  spendUsd: number
+  maxSpendUsd: number | null
+  callsUsed: number
+  pipelineReleaseRef: string
+  recordedAt: string
+}
+
+export interface RevisionHealthSummary {
+  revisionId: string
+  campaignId: string
+  sourceCampaignRef: string
+  revisionNo: number
+  title: string | null
+  coverageState: CampaignRevisionState
+  validFrom: string | null
+  validUntilInclusive: string | null
+  discoveredPages: number
+  capturedPages: number
+  extractedPages: number
+  discoveredTiles: number | null
+  openTaskCount: number
+  heldCount: number
+  liveOfferCount: number
+  createdAt: string
+}
+
+export interface RunHealthSummary {
+  runId: string
+  commandKind: HealthRunCommandKind
+  status: RunState
+  pipelineReleaseRef: string
+  revisionId: string | null
+  quarantined: boolean
+  createdAt: string
+  latestEvent: {
+    seq: number
+    eventType: string
+    recordedAt: string
+    payload: Record<string, unknown>
+  } | null
+}
+
+export interface PipelineHealthSourceSummary {
+  id: string
+  storeCode: string
+  name: string
+  pluginSlug: string
+  retailerId: string
+  retailerSlug: string
+  retailerName: string
+  regionId: string | null
+  regionCode: string | null
+  regionName: string | null
+  runMode: SourceRunMode
+  publicVisibility: SourceVisibility
+  certificationState: CertificationState
+  runnable: boolean
+  version: number
+}
+
+export interface StorePipelineHealth {
+  source: PipelineHealthSourceSummary
+  activeCampaignCount: number
+  liveOfferCount: number
+  openNonPromoFlagsCount: number
+  openReviewTasksCount: number
+  stuckCapturingCount: number
+  latestRevision: RevisionHealthSummary | null
+  recentRevisions: RevisionHealthSummary[]
+  latestRuns: {
+    discover: RunHealthSummary | null
+    extract: RunHealthSummary | null
+    reprocess: RunHealthSummary | null
+  }
+  latestScheduledStatus: ScheduledTickHealthSummary | null
+  anomalyFlags: PipelineHealthAnomalyFlag[]
+}
+
+export interface AdminPipelineHealthResponse {
+  generatedAt: string
+  asOfWibDate: string
+  summary: {
+    totalStores: number
+    healthyStores: number
+    storesWithAnomalies: number
+    totalAnomalies: number
+  }
+  stores: StorePipelineHealth[]
+}
+
+export interface PipelineHealthAnomalyInput {
+  source: {
+    runMode: SourceRunMode
+    publicVisibility: SourceVisibility
+  }
+  activeCampaignCount: number
+  openNonPromoFlagsCount: number
+  stuckCapturingCount: number
+  latestRevision: {
+    coverageState: CampaignRevisionState
+    createdAt: Date | string
+  } | null
+  latestRuns: {
+    discover: {
+      status: string
+      quarantined: boolean
+      createdAt: Date | string
+      latestEvent: { eventType: string; recordedAt: Date | string } | null
+    } | null
+    extract: {
+      status: string
+      quarantined: boolean
+      createdAt: Date | string
+      latestEvent: { eventType: string; recordedAt: Date | string } | null
+    } | null
+    reprocess: {
+      status: string
+      quarantined: boolean
+      createdAt: Date | string
+      latestEvent: { eventType: string; recordedAt: Date | string } | null
+    } | null
+  }
+  latestScheduledStatus: {
+    status: ScheduledTickStatus
+  } | null
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000
+const TERMINAL_RUN_STATES = new Set(['published', 'succeeded', 'failed', 'cancelled'])
+const LEGACY_COMPLETION_EVENTS = new Set([
+  'discovery.completed',
+  'extraction.completed',
+  'reprocess.completed',
+])
+const FAILED_SCHEDULED_STATUSES = new Set<ScheduledTickStatus>([
+  'error',
+  'sentinel',
+  'auto_publish_incomplete',
+  'budget_aborted',
+])
+const HEALTH_RUN_KINDS: readonly HealthRunCommandKind[] = ['discover', 'extract', 'reprocess']
+
+function toEpochMs(value: Date | string): number {
+  return value instanceof Date ? value.getTime() : Date.parse(value)
+}
+
+export function evaluatePipelineHealthAnomalies(
+  input: PipelineHealthAnomalyInput,
+  now: Date
+): PipelineHealthAnomalyFlag[] {
+  const nowMs = now.getTime()
+  const flags: PipelineHealthAnomalyFlag[] = []
+
+  if (
+    (input.source.publicVisibility === 'public' || input.source.runMode === 'scheduled') &&
+    input.activeCampaignCount === 0
+  ) {
+    flags.push('no_active_campaign')
+  }
+
+  if (
+    input.source.runMode === 'scheduled' &&
+    (input.latestRevision === null ||
+      nowMs - toEpochMs(input.latestRevision.createdAt) > SEVEN_DAYS_MS)
+  ) {
+    flags.push('no_recent_revision_7d')
+  }
+
+  if (input.stuckCapturingCount > 0) {
+    flags.push('partial_capture_stuck')
+  }
+
+  if (
+    input.latestRevision !== null &&
+    (input.latestRevision.coverageState === 'coverage_failed' ||
+      input.latestRevision.coverageState === 'review_required')
+  ) {
+    flags.push('coverage_blocked')
+  }
+
+  if (input.openNonPromoFlagsCount > 0) {
+    flags.push('open_non_promo_flags')
+  }
+
+  if (
+    input.latestScheduledStatus !== null &&
+    FAILED_SCHEDULED_STATUSES.has(input.latestScheduledStatus.status)
+  ) {
+    flags.push('last_scheduled_failed')
+  }
+
+  const hasStuckNonTerminalRun = HEALTH_RUN_KINDS.some((kind) => {
+    const run = input.latestRuns[kind]
+    if (run === null) return false
+    if (TERMINAL_RUN_STATES.has(run.status)) return false
+    const lastActivityMs = toEpochMs(run.latestEvent?.recordedAt ?? run.createdAt)
+    if (nowMs - lastActivityMs <= SIX_HOURS_MS) return false
+    if (run.latestEvent !== null && LEGACY_COMPLETION_EVENTS.has(run.latestEvent.eventType)) {
+      return false
+    }
+    return true
+  })
+  if (hasStuckNonTerminalRun) {
+    flags.push('last_run_non_terminal')
+  }
+
+  const hasQuarantinedRun = HEALTH_RUN_KINDS.some(
+    (kind) => input.latestRuns[kind]?.quarantined === true
+  )
+  if (hasQuarantinedRun) {
+    flags.push('run_quarantined')
+  }
+
+  return flags
+}
+
+function serializeRunHealthSummary(row: LatestRunHealthRow): RunHealthSummary {
+  return {
+    runId: row.runId,
+    commandKind: row.commandKind,
+    status: row.status,
+    pipelineReleaseRef: row.pipelineReleaseRef,
+    revisionId: row.revisionId,
+    quarantined: row.quarantined,
+    createdAt: row.createdAt.toISOString(),
+    latestEvent:
+      row.latestEvent === null
+        ? null
+        : {
+            seq: row.latestEvent.seq,
+            eventType: row.latestEvent.eventType,
+            recordedAt: row.latestEvent.recordedAt.toISOString(),
+            payload: row.latestEvent.payload,
+          },
+  }
+}
+
+export async function getAdminPipelineHealth(
+  sql: AdminSql,
+  input: { storeCode?: string; now?: Date } = {}
+): Promise<AdminPipelineHealthResponse> {
+  const now = input.now ?? new Date()
+  const asOfWibDate = currentWibDate(now)
+
+  let targetSources: PipelineHealthSourceSummary[]
+  if (input.storeCode !== undefined) {
+    const found = await getStoreSourceByCode(sql, input.storeCode)
+    if (found === null) {
+      throw new SourceRegistryNotFoundError(input.storeCode)
+    }
+    targetSources = [
+      {
+        id: found.id,
+        storeCode: found.storeCode,
+        name: found.name,
+        pluginSlug: found.pluginSlug,
+        retailerId: found.retailerId,
+        retailerSlug: found.retailerSlug,
+        retailerName: found.retailerName,
+        regionId: found.regionId,
+        regionCode: found.regionCode,
+        regionName: found.regionName,
+        runMode: found.runMode,
+        publicVisibility: found.publicVisibility,
+        certificationState: found.certificationState,
+        runnable: found.runnable,
+        version: found.version,
+      },
+    ]
+  } else {
+    const all = await listSources(sql)
+    targetSources = all
+      .map((s) => ({
+        id: s.id,
+        storeCode: s.storeCode,
+        name: s.name,
+        pluginSlug: s.pluginSlug,
+        retailerId: s.retailerId,
+        retailerSlug: s.retailerSlug,
+        retailerName: s.retailerName,
+        regionId: s.regionId,
+        regionCode: s.regionCode,
+        regionName: s.regionName,
+        runMode: s.runMode,
+        publicVisibility: s.publicVisibility,
+        certificationState: s.certificationState,
+        runnable: s.runnable,
+        version: s.version,
+      }))
+      .sort((a, b) => a.storeCode.localeCompare(b.storeCode))
+  }
+
+  const storeSourceIds = targetSources.map((s) => s.id)
+  const storeCodes = targetSources.map((s) => s.storeCode)
+  const stuckCutoff = new Date(now.getTime() - SIX_HOURS_MS)
+
+  const [revHealth, latestRunRows, openFlagCounts] = await Promise.all([
+    listStoreRecentRevisionsForHealth(sql, { storeSourceIds, stuckCutoff }),
+    listLatestRunsByStoreCodes(sql, storeCodes),
+    countOpenNonPromoFlagsByStore(sql, storeSourceIds),
+  ])
+
+  const allRecentRevisionIds: string[] = []
+  for (const list of revHealth.recentRevisionsByStore.values()) {
+    for (const rev of list) {
+      allRecentRevisionIds.push(rev.revisionId)
+    }
+  }
+
+  const pubHealth = await summarizeStorePublicationHealth(sql, {
+    storeSourceIds,
+    revisionIds: allRecentRevisionIds,
+    asOfWibDate,
+  })
+
+  const runsByStore = new Map<string, StorePipelineHealth['latestRuns']>()
+  for (const row of latestRunRows) {
+    const bucket = runsByStore.get(row.storeCode) ?? {
+      discover: null,
+      extract: null,
+      reprocess: null,
+    }
+    bucket[row.commandKind] = serializeRunHealthSummary(row)
+    runsByStore.set(row.storeCode, bucket)
+  }
+
+  let healthyStores = 0
+  let totalAnomalies = 0
+
+  const stores: StorePipelineHealth[] = targetSources.map((source) => {
+    const storePub = pubHealth.byStore.get(source.id) ?? {
+      activeCampaignCount: 0,
+      liveOfferCount: 0,
+    }
+    const baseRevisions = revHealth.recentRevisionsByStore.get(source.id) ?? []
+    const recentRevisions: RevisionHealthSummary[] = baseRevisions.map((rev) => {
+      const revPub = pubHealth.byRevision.get(rev.revisionId) ?? {
+        heldCount: 0,
+        liveOfferCount: 0,
+      }
+      return {
+        revisionId: rev.revisionId,
+        campaignId: rev.campaignId,
+        sourceCampaignRef: rev.sourceCampaignRef,
+        revisionNo: rev.revisionNo,
+        title: rev.title,
+        coverageState: rev.coverageState,
+        validFrom: rev.validFrom,
+        validUntilInclusive: rev.validUntilInclusive,
+        discoveredPages: rev.discoveredPages,
+        capturedPages: rev.capturedPages,
+        extractedPages: rev.extractedPages,
+        discoveredTiles: rev.discoveredTiles,
+        openTaskCount: rev.openTaskCount,
+        heldCount: revPub.heldCount,
+        liveOfferCount: revPub.liveOfferCount,
+        createdAt: rev.createdAt.toISOString(),
+      }
+    })
+    const latestRevision = recentRevisions[0] ?? null
+    const latestRuns = runsByStore.get(source.storeCode) ?? {
+      discover: null,
+      extract: null,
+      reprocess: null,
+    }
+    const openNonPromoFlagsCount = openFlagCounts.get(source.id) ?? 0
+    const openReviewTasksCount = revHealth.openReviewTasksCountByStore.get(source.id) ?? 0
+    const stuckCapturingCount = revHealth.stuckCapturingCountByStore.get(source.id) ?? 0
+    const latestScheduledStatus: ScheduledTickHealthSummary | null = null
+
+    const anomalyFlags = evaluatePipelineHealthAnomalies(
+      {
+        source,
+        activeCampaignCount: storePub.activeCampaignCount,
+        openNonPromoFlagsCount,
+        stuckCapturingCount,
+        latestRevision,
+        latestRuns,
+        latestScheduledStatus,
+      },
+      now
+    )
+    if (anomalyFlags.length === 0) {
+      healthyStores += 1
+    } else {
+      totalAnomalies += anomalyFlags.length
+    }
+
+    return {
+      source,
+      activeCampaignCount: storePub.activeCampaignCount,
+      liveOfferCount: storePub.liveOfferCount,
+      openNonPromoFlagsCount,
+      openReviewTasksCount,
+      stuckCapturingCount,
+      latestRevision,
+      recentRevisions,
+      latestRuns,
+      latestScheduledStatus,
+      anomalyFlags,
+    }
+  })
+
+  return {
+    generatedAt: now.toISOString(),
+    asOfWibDate,
+    summary: {
+      totalStores: stores.length,
+      healthyStores,
+      storesWithAnomalies: stores.length - healthyStores,
+      totalAnomalies,
+    },
+    stores,
   }
 }

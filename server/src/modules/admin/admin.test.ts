@@ -7,7 +7,11 @@ import {
   startFakeOidcIssuer,
   type FakeOidcIssuer,
 } from '../../../test-support/fake-oidc-issuer'
-import { makeSource, syntheticEvidenceBytes } from '../../../test-support/fixtures/registry'
+import {
+  makePublishedOffer,
+  makeSource,
+  syntheticEvidenceBytes,
+} from '../../../test-support/fixtures/registry'
 import { createSessionForIdentity, grantPlatformRole } from '../../core/accounts'
 import { autoPublishRevision, decideExtractionTask, decideIdentityTask } from '../../core/admin'
 import {
@@ -15,6 +19,7 @@ import {
   capturePage,
   insertSourceTile,
   registerCampaign,
+  updateCoverageState,
 } from '../../core/campaigns'
 import {
   executeSafeSplitForTileTx,
@@ -34,9 +39,10 @@ import {
   registerPromptVersion,
 } from '../../core/releases'
 import { openReviewTask } from '../../core/review'
-import { insertRun } from '../../core/runs'
+import { insertNonPromoOcrFlag } from '../../core/non-promo-flags'
+import { appendRunEvent, insertRun } from '../../core/runs'
 import { getStoreSource } from '../../core/sources'
-import { newId, validateManualProductImage } from '../../domain'
+import { currentWibDate, newId, validateManualProductImage } from '../../domain'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import { createOidcProvider } from '../../platform/auth/oidc'
 import { sha256Hex } from '../../platform/crypto'
@@ -5841,5 +5847,277 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       }
     )
     expect(humanRunModeRes.status).toBe(200)
+  })
+
+  test('GET /api/admin/pipeline-health enforces auth matrix, validates storeCode, and computes store/revision/run diagnostics (#1193)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-health-${newId()}`, { admin: true })
+    const member = await signInUser(db, `member-health-${newId()}`, { admin: false })
+    const agentToken = `health-agent-${newId()}-${newId()}`
+    const agentApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'admin-health-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: await createOidcProvider({ issuer: issuer.url, clientId: FAKE_ISSUER_CLIENT_ID }),
+      redirectUri: `${ORIGIN}/account/callback`,
+      publicEvidenceBaseUrl: 'https://cdn.rumaq.invalid',
+      adminAgentTokenHash: sha256Hex(agentToken),
+      storage,
+    })
+
+    // Auth matrix: 401 unauthenticated, 403 non-admin
+    const unauthRes = await agentApp.request(`${ORIGIN}/api/admin/pipeline-health`)
+    expect(unauthRes.status).toBe(401)
+    expect(unauthRes.headers.get('cache-control')).toBe('no-store')
+
+    const nonAdminRes = await agentApp.request(`${ORIGIN}/api/admin/pipeline-health`, {
+      headers: adminHeaders(member.token),
+    })
+    expect(nonAdminRes.status).toBe(403)
+
+    // Query param validation: 400 invalid format, 404 unknown storeCode
+    const badCodeRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=INVALID_CODE!`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(badCodeRes.status).toBe(400)
+    expect(((await badCodeRes.json()) as { error: string }).error).toBe('bad_request')
+
+    const unknownRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=nonexistent-store-xyz`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(unknownRes.status).toBe(404)
+    expect((await unknownRes.json()) as { error: string; message: string }).toMatchObject({
+      error: 'not_found',
+      message: 'store source nonexistent-store-xyz does not exist',
+    })
+
+    // Multi-revision store setup (katalog published + koran capturing stuck >6h)
+    const todayWib = currentWibDate(new Date())
+    const [ty, tm, td] = todayWib.split('-').map(Number)
+    const upperPlus2 = new Date(Date.UTC(ty!, tm! - 1, td! + 2)).toISOString().slice(0, 10)
+    const storeCode = `superindo-health-${newId().slice(0, 8)}`
+    const source = await makeSource(db, {
+      storeCode,
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+      certificationState: 'certified',
+    })
+
+    const pub = await makePublishedOffer(db, storage, {
+      storeSourceId: source.storeSourceId,
+      regionId: source.regionId,
+      campaignTitle: 'Katalog Mingguan',
+      campaignValidDuring: { lower: todayWib, upper: upperPlus2 },
+      validDuring: { lower: todayWib, upper: upperPlus2 },
+      actor: { userId: admin.userId, role: 'admin', requestId: 'health-test' },
+    })
+
+    // Add a held tile on a second revision (koran) that is capturing and backdated >6h.
+    const stuckRev = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `${storeCode}:koran-stuck`,
+      title: 'Koran Weekend',
+      revisionManifest: { source: 'fixture', hub: 'koran' },
+      discoveredPages: 2,
+      discoveredTiles: 2,
+    })
+    await updateCoverageState(db.app, {
+      revisionId: stuckRev.revisionId,
+      to: 'capturing',
+      expectedVersion: 1,
+    })
+    const stuckPage = await capturePage(db.app, storage, {
+      revisionId: stuckRev.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(7711),
+      mimeType: 'image/webp',
+      sourceUrl: 'https://example.test/koran-1',
+      attribution: 'Fixture',
+    })
+    const heldTileId = newId()
+    await insertSourceTile(db.app, {
+      id: heldTileId,
+      revisionId: stuckRev.revisionId,
+      pageId: stuckPage.pageId,
+      tileNo: 1,
+      disposition: 'quarantined',
+      reasonCode: 'low_confidence',
+    })
+    await openReviewTask(db.app, {
+      queue: 'extraction',
+      subjectType: 'source_tile',
+      subjectId: heldTileId,
+      createdBy: admin.userId,
+    })
+
+    const pr = await registerPipelineRelease(db.app, {
+      releaseRef: `health-pipe-${newId().slice(0, 6)}`,
+      gitSha: 'deadbeef',
+    })
+    const mr = await registerModelRelease(db.app, {
+      provider: 'google-ai-studio',
+      model: 'gemini-4-hydrogen',
+      thinkingLevel: 'high',
+      pricingVersion: '2026-12-v1',
+    })
+    const pv = await registerPromptVersion(db.app, {
+      promptKey: `health_extract_${newId().slice(0, 6)}`,
+      version: `health-v1-${newId().slice(0, 6)}`,
+      sha256Hex: sha256Hex('health-prompt'),
+      schemaVersion: 'v1',
+      schemaSha256Hex: sha256Hex('health-schema'),
+    })
+
+    const extractRunId = newId()
+    await insertRun(db.app, {
+      id: extractRunId,
+      commandKind: 'extract',
+      pipelineReleaseRef: pr.releaseRef,
+      config: { storeCode, revisionId: stuckRev.revisionId },
+    })
+    await appendRunEvent(db.app, {
+      runId: extractRunId,
+      eventType: 'artifact.corrupted',
+      payload: { kind: 'hash_mismatch' },
+    })
+
+    await ingestPageExtraction(db.app, storage, {
+      campaignPageId: stuckPage.pageId,
+      revisionId: stuckRev.revisionId,
+      runId: extractRunId,
+      promptVersionId: pv.id,
+      modelReleaseId: mr.id,
+      pipelineReleaseId: pr.id,
+      rawResponseBytes: JSON.stringify({ pageType: 'promo', tiles: [] }),
+      providerCall: {
+        status: 'succeeded',
+        inputTokens: 100,
+        outputTokens: 50,
+        latencyMs: 500,
+        estimatedCostUsd: 0.01,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    await insertNonPromoOcrFlag(db.app, {
+      id: newId(),
+      storeSourceId: source.storeSourceId,
+      campaignRevisionId: stuckRev.revisionId,
+      pageId: stuckPage.pageId,
+      sourceTileId: null,
+      sourceCampaignRef: `${storeCode}:koran-stuck`,
+      shortCode: null,
+      permalink: null,
+      caption: 'Non promo post',
+      matchedSignals: ['info_jam_buka'],
+      detectionSource: 'auto_zero_tiles',
+      spendUsd: 0.01,
+      notes: null,
+      flaggedBy: null,
+    })
+
+    // Fresh capturing revision should NOT count as stuckCapturingCount yet.
+    const freshRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=${storeCode}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(freshRes.status).toBe(200)
+    const freshBody = (await freshRes.json()) as {
+      asOfWibDate: string
+      summary: {
+        totalStores: number
+        healthyStores: number
+        storesWithAnomalies: number
+        totalAnomalies: number
+      }
+      stores: Array<{
+        source: { storeCode: string; runnable: boolean }
+        activeCampaignCount: number
+        liveOfferCount: number
+        openNonPromoFlagsCount: number
+        openReviewTasksCount: number
+        stuckCapturingCount: number
+        latestRevision: {
+          revisionId: string
+          discoveredPages: number
+          capturedPages: number
+          extractedPages: number
+          openTaskCount: number
+          heldCount: number
+          liveOfferCount: number
+        } | null
+        recentRevisions: Array<{ revisionId: string; liveOfferCount: number }>
+        latestRuns: {
+          discover: null
+          extract: {
+            runId: string
+            revisionId: string | null
+            quarantined: boolean
+            latestEvent: { eventType: string } | null
+          } | null
+          reprocess: null
+        }
+        latestScheduledStatus: null
+        anomalyFlags: string[]
+      }>
+    }
+    expect(freshBody.asOfWibDate).toBe(todayWib)
+    expect(freshBody.stores).toHaveLength(1)
+    const freshStore = freshBody.stores[0]!
+    expect(freshStore.source.storeCode).toBe(storeCode)
+    expect(freshStore.source.runnable).toBe(true)
+    expect(freshStore.activeCampaignCount).toBe(1)
+    expect(freshStore.liveOfferCount).toBe(1)
+    expect(freshStore.openNonPromoFlagsCount).toBe(1)
+    // 1 explicit source_tile review task + 1 auto-opened raw_extraction task (schema_failed fixture).
+    expect(freshStore.openReviewTasksCount).toBe(2)
+    expect(freshStore.stuckCapturingCount).toBe(0)
+    expect(freshStore.latestScheduledStatus).toBeNull()
+    expect(freshStore.recentRevisions).toHaveLength(2)
+    expect(freshStore.latestRevision?.revisionId).toBe(stuckRev.revisionId)
+    expect(freshStore.latestRevision?.discoveredPages).toBe(2)
+    expect(freshStore.latestRevision?.capturedPages).toBe(1)
+    expect(freshStore.latestRevision?.extractedPages).toBe(1)
+    expect(freshStore.latestRevision?.openTaskCount).toBe(2)
+    expect(freshStore.latestRevision?.heldCount).toBe(1)
+    expect(freshStore.latestRevision?.liveOfferCount).toBe(0)
+    expect(
+      freshStore.recentRevisions.find((r) => r.revisionId === pub.campaignRevisionId)
+        ?.liveOfferCount
+    ).toBe(1)
+    expect(freshStore.latestRuns.extract?.runId).toBe(extractRunId)
+    expect(freshStore.latestRuns.extract?.revisionId).toBe(stuckRev.revisionId)
+    expect(freshStore.latestRuns.extract?.quarantined).toBe(true)
+    expect(freshStore.latestRuns.extract?.latestEvent?.eventType).toBe('artifact.corrupted')
+    expect(freshStore.anomalyFlags).toEqual(['open_non_promo_flags', 'run_quarantined'])
+
+    // Backdate capturing revision >6h using rumaq.allow_mutation -> partial_capture_stuck fires.
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'on', true)`
+      await tx`update app.campaign_revisions set created_at = now() - interval '7 hours' where id = ${stuckRev.revisionId}::uuid`
+    })
+
+    const stuckRes = await agentApp.request(
+      `${ORIGIN}/api/admin/pipeline-health?storeCode=${storeCode}`,
+      { headers: { authorization: `Bearer ${agentToken}` } }
+    )
+    expect(stuckRes.status).toBe(200)
+    const stuckBody = (await stuckRes.json()) as {
+      summary: { healthyStores: number; storesWithAnomalies: number; totalAnomalies: number }
+      stores: Array<{ stuckCapturingCount: number; anomalyFlags: string[] }>
+    }
+    expect(stuckBody.stores[0]!.stuckCapturingCount).toBe(1)
+    expect(stuckBody.stores[0]!.anomalyFlags).toEqual([
+      'partial_capture_stuck',
+      'open_non_promo_flags',
+      'run_quarantined',
+    ])
+    expect(stuckBody.summary).toMatchObject({
+      healthyStores: 0,
+      storesWithAnomalies: 1,
+      totalAnomalies: 3,
+    })
   })
 })

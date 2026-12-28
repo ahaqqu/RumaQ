@@ -13,6 +13,7 @@ export {
   NonPromoFlagNotFoundError,
   NothingToRestoreError,
   OfferNotFoundError,
+  PIPELINE_HEALTH_ANOMALY_FLAGS,
   ProductNotFoundError,
   ProductNotResolvedError,
   RevisionAlreadyCompleteError,
@@ -31,6 +32,8 @@ export {
   decideIdentityTask,
   draftPublicationBatchAdmin,
   editLiveOfferAdmin,
+  evaluatePipelineHealthAnomalies,
+  getAdminPipelineHealth,
   getAdminReviewTaskDetail,
   getCampaignRevisionReport,
   getCompactReviewQueue,
@@ -52,6 +55,7 @@ export {
 } from './service'
 export type {
   AcceptTileEdits,
+  AdminPipelineHealthResponse,
   AutoPublishRevisionResult,
   BatchApproveSelectedItemInput,
   BatchApproveSelectedResult,
@@ -67,6 +71,9 @@ export type {
   ExtractionDecisionInput,
   IdentityDecisionInput,
   IdentityInlineCategoryDecision,
+  PipelineHealthAnomalyFlag,
+  PipelineHealthAnomalyInput,
+  PipelineHealthSourceSummary,
   PriceEditInput,
   PublicationPreviewResult,
   RecanonicalizeProductInput,
@@ -74,7 +81,12 @@ export type {
   RescueProductInput,
   RescuePublishTileInput,
   RescueSplitPublishLineInput,
+  RevisionHealthSummary,
+  RunHealthSummary,
+  ScheduledTickHealthSummary,
+  ScheduledTickStatus,
   SplitLineInput,
+  StorePipelineHealth,
 } from './service'
 export type {
   AdminReviewRevisionSummary,
