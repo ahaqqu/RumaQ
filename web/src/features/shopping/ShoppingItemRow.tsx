@@ -175,124 +175,136 @@ export function ShoppingItemRow({
                     </span>
                   )
                 ) : item.status === 'current' ? (
-                  <>
-                    {lineResult?.lineSubtotalIdr ? (
-                      <PriceDisplay
-                        amount={lineResult.lineSubtotalIdr}
-                        locale={locale}
-                        size="lg"
-                        muted={item.checked}
-                      />
-                    ) : (
-                      <span className="text-sm font-semibold text-ink-2">
-                        {t('common.priceUnavailable')}
-                      </span>
-                    )}
-                    {multiBuy && item.multiBuyQuantity ? (
-                      <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
-                        {t('truth.multiBuy', {
-                          qty: item.multiBuyQuantity,
-                          total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
-                        })}
-                      </span>
-                    ) : null}
-                    {lineResult && lineResult.limitOverflowQuantity > 0 && item.quantityLimit ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>
-                          {t('truth.quantityOverflowShort', {
-                            limit: item.quantityLimit,
-                            unit: item.unitLabel ?? 'pcs',
-                          })}
-                        </span>
-                        <InfoHint
-                          detail={
-                            lineResult.pricedQuantity >= item.quantityLimit
-                              ? t('truth.quantityOverflow', {
-                                  quantity: item.quantity,
-                                  limit: item.quantityLimit,
-                                  over: lineResult.limitOverflowQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                              : lineResult.pricedQuantity > 0
-                                ? t('truth.quantityOverflowPartial', {
-                                    quantity: item.quantity,
-                                    limit: item.quantityLimit,
-                                    pricedQuantity: lineResult.pricedQuantity,
-                                    over: lineResult.limitOverflowQuantity,
-                                    unit: item.unitLabel ?? 'pcs',
-                                  })
-                                : t('truth.quantityOverflowUnpriced', {
-                                    quantity: item.quantity,
-                                    limit: item.quantityLimit,
-                                    over: lineResult.limitOverflowQuantity,
-                                    unit: item.unitLabel ?? 'pcs',
-                                  })
-                          }
-                        />
-                      </span>
-                    ) : null}
-                    {lineResult &&
-                    lineResult.multiBuyUnpricedQuantity > 0 &&
-                    item.multiBuyQuantity ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>
-                          {t('truth.multiBuyShortfallShort', {
-                            over: lineResult.multiBuyUnpricedQuantity,
-                            unit: item.unitLabel ?? 'pcs',
-                            qty: item.multiBuyQuantity,
-                          })}
-                        </span>
-                        <InfoHint
-                          detail={
-                            lineResult.pricedQuantity > 0
-                              ? t('truth.multiBuyShortfallDetailPartial', {
-                                  quantity: item.quantity,
-                                  qty: item.multiBuyQuantity,
-                                  pricedQuantity: lineResult.pricedQuantity,
-                                  over: lineResult.multiBuyUnpricedQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                              : t('truth.multiBuyShortfallDetailNone', {
-                                  quantity: item.quantity,
-                                  qty: item.multiBuyQuantity,
-                                  over: lineResult.multiBuyUnpricedQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                          }
-                        />
-                      </span>
-                    ) : null}
-                  </>
+                  lineResult?.lineSubtotalIdr ? (
+                    <PriceDisplay
+                      amount={lineResult.lineSubtotalIdr}
+                      locale={locale}
+                      size="lg"
+                      muted={item.checked}
+                    />
+                  ) : (
+                    <span className="text-sm font-semibold text-ink-2">
+                      {t('common.priceUnavailable')}
+                    </span>
+                  )
                 ) : (
                   <span className="text-sm font-semibold text-ink-2">
                     {t('common.priceUnavailable')}
                   </span>
                 )}
               </div>
-              {isNonCurrent ? (
-                <div className="mt-1 flex">
-                  {item.status === 'expired' ? (
+              {isNonCurrent ||
+              (item.status === 'current' &&
+                (Boolean(multiBuy && item.multiBuyQuantity) ||
+                  item.memberRequired ||
+                  Boolean(
+                    lineResult && lineResult.limitOverflowQuantity > 0 && item.quantityLimit
+                  ) ||
+                  Boolean(
+                    lineResult && lineResult.multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity
+                  ))) ? (
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                  {item.status === 'current' && multiBuy && item.multiBuyQuantity ? (
+                    <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
+                      {t('truth.multiBuy', {
+                        qty: item.multiBuyQuantity,
+                        total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
+                      })}
+                    </span>
+                  ) : null}
+                  {item.status === 'current' && item.memberRequired ? (
+                    <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
+                      {t('truth.memberOnly')}
+                    </span>
+                  ) : null}
+                  {isNonCurrent ? (
+                    item.status === 'expired' ? (
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+                        <span>{t('states.expired.shoppingBadge')}</span>
+                        <InfoHint detail={t('shopping.hintExpired')} />
+                      </span>
+                    ) : item.status === 'withdrawn' ? (
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
+                        <span>{t('states.withdrawn.shoppingBadge')}</span>
+                        <InfoHint detail={t('shopping.hintWithdrawn')} />
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+                        <span>{t('states.stale.badge')}</span>
+                        <InfoHint detail={t('shopping.hintStale')} />
+                      </span>
+                    )
+                  ) : null}
+                  {item.status === 'current' &&
+                  lineResult &&
+                  lineResult.limitOverflowQuantity > 0 &&
+                  item.quantityLimit ? (
                     <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                      <span>{t('states.expired.shoppingBadge')}</span>
-                      <InfoHint detail={t('shopping.hintExpired')} />
+                      <span>
+                        {t('truth.quantityOverflowShort', {
+                          limit: item.quantityLimit,
+                          unit: item.unitLabel ?? 'pcs',
+                        })}
+                      </span>
+                      <InfoHint
+                        detail={
+                          lineResult.pricedQuantity >= item.quantityLimit
+                            ? t('truth.quantityOverflow', {
+                                quantity: item.quantity,
+                                limit: item.quantityLimit,
+                                over: lineResult.limitOverflowQuantity,
+                                unit: item.unitLabel ?? 'pcs',
+                              })
+                            : lineResult.pricedQuantity > 0
+                              ? t('truth.quantityOverflowPartial', {
+                                  quantity: item.quantity,
+                                  limit: item.quantityLimit,
+                                  pricedQuantity: lineResult.pricedQuantity,
+                                  over: lineResult.limitOverflowQuantity,
+                                  unit: item.unitLabel ?? 'pcs',
+                                })
+                              : t('truth.quantityOverflowUnpriced', {
+                                  quantity: item.quantity,
+                                  limit: item.quantityLimit,
+                                  over: lineResult.limitOverflowQuantity,
+                                  unit: item.unitLabel ?? 'pcs',
+                                })
+                        }
+                      />
                     </span>
-                  ) : item.status === 'withdrawn' ? (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
-                      <span>{t('states.withdrawn.shoppingBadge')}</span>
-                      <InfoHint detail={t('shopping.hintWithdrawn')} />
-                    </span>
-                  ) : (
+                  ) : null}
+                  {item.status === 'current' &&
+                  lineResult &&
+                  lineResult.multiBuyUnpricedQuantity > 0 &&
+                  item.multiBuyQuantity ? (
                     <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                      <span>{t('states.stale.badge')}</span>
-                      <InfoHint detail={t('shopping.hintStale')} />
+                      <span>
+                        {t('truth.multiBuyShortfallShort', {
+                          over: lineResult.multiBuyUnpricedQuantity,
+                          unit: item.unitLabel ?? 'pcs',
+                          qty: item.multiBuyQuantity,
+                        })}
+                      </span>
+                      <InfoHint
+                        detail={
+                          lineResult.pricedQuantity > 0
+                            ? t('truth.multiBuyShortfallDetailPartial', {
+                                quantity: item.quantity,
+                                qty: item.multiBuyQuantity,
+                                pricedQuantity: lineResult.pricedQuantity,
+                                over: lineResult.multiBuyUnpricedQuantity,
+                                unit: item.unitLabel ?? 'pcs',
+                              })
+                            : t('truth.multiBuyShortfallDetailNone', {
+                                quantity: item.quantity,
+                                qty: item.multiBuyQuantity,
+                                over: lineResult.multiBuyUnpricedQuantity,
+                                unit: item.unitLabel ?? 'pcs',
+                              })
+                        }
+                      />
                     </span>
-                  )}
-                </div>
-              ) : item.status === 'current' && item.memberRequired ? (
-                <div className="mt-1 flex">
-                  <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
-                    {t('truth.memberOnly')}
-                  </span>
+                  ) : null}
                 </div>
               ) : null}
             </>
