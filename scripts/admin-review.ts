@@ -17,6 +17,7 @@ import { dirname, join, resolve } from 'node:path'
 const DEFAULT_BASE_URL = 'https://rumaq.ahaqqu.com'
 const DEFAULT_EVIDENCE_BASE_URL = 'https://media.rumaq.ahaqqu.com'
 const MAX_EVIDENCE_BYTES = 20 * 1024 * 1024 // 20 MiB
+const REQUEST_TIMEOUT_MS = 30_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const POSITIVE_INT_RE = /^[1-9]\d{0,5}$/
 const SHA256_PATH_RE = /\/public\/([0-9a-f]{64})$/
@@ -344,6 +345,7 @@ async function apiRequest(
     method,
     headers,
     redirect: 'error',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   }
   if (body !== undefined) {
     headers['content-type'] = 'application/json'
@@ -379,6 +381,7 @@ function writeAtomicFile(outPath: string, data: Uint8Array): void {
       offset += writeSync(fd, data, offset, data.byteLength - offset)
     }
     closeSync(fd)
+    chmodSync(tmpPath, 0o600)
     renameSync(tmpPath, resolved)
   } catch (err) {
     try {
@@ -430,14 +433,18 @@ export async function downloadEvidence(
   }
 
   // Never send Authorization or Cookie headers to the evidence CDN.
+  const expectedSha256 = match[1]!.toLowerCase()
   const response = await fetch(target.href, {
     method: 'GET',
     redirect: 'manual',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => {})
     throw new Error(`Evidence download rejected redirect (HTTP ${response.status})`)
   }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {})
     throw new Error(`Evidence download failed with HTTP ${response.status}`)
   }
 
@@ -445,6 +452,7 @@ export async function downloadEvidence(
   if (contentLengthHeader !== null) {
     const declared = Number(contentLengthHeader)
     if (Number.isFinite(declared) && declared > MAX_EVIDENCE_BYTES) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Evidence file exceeds maximum size of ${MAX_EVIDENCE_BYTES} bytes`)
     }
   }
@@ -477,12 +485,18 @@ export async function downloadEvidence(
     combined.set(chunk, pos)
     pos += chunk.byteLength
   }
+  const actualSha256 = sha256Hex(combined)
+  if (actualSha256 !== expectedSha256) {
+    throw new Error(
+      `Evidence SHA-256 mismatch: expected ${expectedSha256}, received ${actualSha256}`
+    )
+  }
   writeAtomicFile(outPath, combined)
   return {
     url: target.href,
     outPath: resolve(outPath),
     bytes: total,
-    sha256: sha256Hex(combined),
+    sha256: actualSha256,
   }
 }
 
@@ -558,19 +572,19 @@ export async function main(argv: string[]): Promise<void> {
       chmodSync(parentDir, 0o700)
     }
     const content = `RUMAQ_ADMIN_AGENT_TOKEN=${rawToken}\nRUMAQ_ADMIN_BASE_URL=${baseUrl}\n`
-    try {
-      writeFileSync(envFilePath, content, {
-        encoding: 'utf8',
-        mode: 0o600,
-        flag: force ? 'w' : 'wx',
-      })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new Error(`Env file already exists: ${envFilePath} (pass --force to overwrite)`)
+    if (force) {
+      writeAtomicFile(envFilePath, new TextEncoder().encode(content))
+    } else {
+      try {
+        writeFileSync(envFilePath, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+          throw new Error(`Env file already exists: ${envFilePath} (pass --force to overwrite)`)
+        }
+        throw error
       }
-      throw error
+      chmodSync(envFilePath, 0o600)
     }
-    chmodSync(envFilePath, 0o600)
     process.stdout.write(`RUMAQ_ADMIN_AGENT_TOKEN_HASH=${tokenHash}\n`)
     process.stdout.write(`Env file: ${envFilePath}\n`)
     return

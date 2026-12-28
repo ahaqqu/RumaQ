@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -111,10 +111,14 @@ describe('scripts/admin-review.sh', () => {
     assert.notEqual(second.exitCode, 0)
     assert.ok(second.stderr.includes('already exists'))
 
+    chmodSync(envFile, 0o644)
+    assert.equal(statSync(envFile).mode & 0o777, 0o644)
+
     const forced = await runWrapper(['init-token', '--force'], {
       env: { RUMAQ_ADMIN_AGENT_ENV_FILE: envFile },
     })
     assert.equal(forced.exitCode, 0)
+    assert.equal(statSync(envFile).mode & 0o777, 0o600)
     const forcedContent = readFileSync(envFile, 'utf8')
     const forcedToken = forcedContent.match(/^RUMAQ_ADMIN_AGENT_TOKEN=([0-9a-f]{64})$/m)![1]!
     assert.notEqual(forcedToken, rawToken)
@@ -328,6 +332,11 @@ describe('scripts/admin-review.sh', () => {
         res.end()
         return
       }
+      if (url.pathname === `/public/${'c'.repeat(64)}`) {
+        res.setHeader('content-type', 'image/jpeg')
+        res.end(new TextEncoder().encode('tampered-bytes'))
+        return
+      }
       res.statusCode = 404
       res.end('not found')
     })
@@ -380,6 +389,16 @@ describe('scripts/admin-review.sh', () => {
     )
     assert.notEqual(hugeRes.exitCode, 0)
     assert.ok(hugeRes.stderr.includes('maximum size'))
+
+    // SHA-256 mismatch rejected without creating output file
+    const badHashOut = join(root, 'tampered.jpg')
+    const badHashRes = await runWrapper(
+      ['download-evidence', `${base}/public/${'c'.repeat(64)}`, badHashOut],
+      { env }
+    )
+    assert.notEqual(badHashRes.exitCode, 0)
+    assert.ok(badHashRes.stderr.includes('SHA-256 mismatch'))
+    assert.throws(() => statSync(badHashOut))
   })
 
   test('does not expose certify or run-mode commands', async () => {
