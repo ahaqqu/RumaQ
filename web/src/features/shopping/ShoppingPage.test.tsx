@@ -366,28 +366,14 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
   })
 
-  it('shows the Pantry shortcut pill on Shopping only when signed in and Pantry is enabled (P1=A)', async () => {
+  it('keeps only the create-list action on Shopping and never renders a Pantry shortcut (the Stok segment owns it)', async () => {
     setSignedInHint()
-    let pantryEnabled = false
+    const requested: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      requested.push(url)
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-pantry', email: 'pantry@example.com', roles: [] })
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse({
-          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
-          modules: [
-            {
-              moduleKey: 'pantry',
-              enabled: pantryEnabled,
-              enabledAt: pantryEnabled ? '2026-12-25T05:00:00.000Z' : null,
-              disabledAt: null,
-              retainedItemCount: 0,
-              version: 1,
-            },
-          ],
-        })
       }
       if (url.includes('/account/lists')) {
         return jsonResponse({
@@ -408,17 +394,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    const disabledView = await renderShopping('/shopping')
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Buat daftar baru' })).toBeInTheDocument()
-    })
-    expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
-    disabledView.unmount()
-
-    pantryEnabled = true
     await renderShopping('/shopping')
-    const link = await screen.findByRole('link', { name: /Stok Dapur/i })
-    expect(link).toHaveAttribute('href', '/household/pantry')
+    const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
+    expect(createButton).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Stok Dapur|Pantry/i })).not.toBeInTheDocument()
+    expect(requested.some((url) => url.includes('/account/household'))).toBe(false)
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {

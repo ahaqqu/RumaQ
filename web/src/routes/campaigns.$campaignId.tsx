@@ -13,7 +13,8 @@ function parseBboxSearchParam(raw: unknown): string | undefined {
 }
 
 export function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
-  const view = raw.view === 'brochure' ? 'brochure' : raw.view === 'items' ? 'items' : undefined
+  const view =
+    raw.view === 'brochure' || raw.view === 'all' || raw.view === 'items' ? raw.view : undefined
   const parsedPage =
     typeof raw.page === 'number'
       ? raw.page

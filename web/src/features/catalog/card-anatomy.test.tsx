@@ -101,7 +101,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
   it('renders the brochure product tab with OfferTile cards and shows store, dates and the printed-price note once in the header', async () => {
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
 
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk hal. 1/1 (4)' })
+    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
     const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
     const tiles = within(itemsPanel).getAllByTestId('offer-tile')
     expect(tiles).toHaveLength(4)

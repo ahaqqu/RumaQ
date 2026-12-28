@@ -28,8 +28,6 @@ export interface BrochurePagerProps {
   onPageChange: (nextPageNo: number) => void
   /** Accessible name for the pager group (the desktop split shows two pagers at once). */
   ariaLabel: string
-  /** Render the "page X / Y" indicator between the buttons (BrochureViewer). */
-  showPageOf?: boolean
   /** Root test id; the prev/next buttons get `${testId}-prev` and `${testId}-next`. */
   testId?: string
   className?: string
@@ -37,19 +35,17 @@ export interface BrochurePagerProps {
 
 /**
  * Shared brochure prev/next pager: 44×44 targets, one 1-based step/clamp convention and
- * disabled bounds, used by the campaign product tab and the brochure viewer.
+ * disabled bounds, used by the campaign product, all-products and brochure tabs.
  */
 export function BrochurePager({
   activePageNo,
   totalPages,
   onPageChange,
   ariaLabel,
-  showPageOf = false,
   testId,
   className,
 }: BrochurePagerProps) {
   const { t } = useTranslation()
-  const safeIndex = clampPageIndex(activePageNo, totalPages)
   const prevPageNo = steppedPageNo(activePageNo, totalPages, -1)
   const nextPageNo = steppedPageNo(activePageNo, totalPages, 1)
 
@@ -75,12 +71,6 @@ export function BrochurePager({
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">{t('common.previous')}</span>
       </button>
-
-      {showPageOf ? (
-        <span className="px-2 text-xs font-bold tabular-nums text-a1-cream">
-          {t('common.pageOf', { page: safeIndex + 1, total: totalPages })}
-        </span>
-      ) : null}
 
       <button
         type="button"

@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { publicCampaignPageOffersQueryKey, publicMetaQueryKey } from '../../lib/public-queries'
 import { buildPagedCampaign, renderCatalogRoute } from './catalog-test-helpers'
@@ -19,7 +19,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 3/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}?page=3`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -34,7 +36,10 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       { seedQueryClient: seedCampaign, spyHistoryReplace: true }
     )
 
-    expect(await screen.findByText('Hal. 3 / 3')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 3/3' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('campaign-brochure-pager')).toBeInTheDocument()
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
         view: 'brochure',
@@ -54,7 +59,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 1/1 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/1 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('page'))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -68,7 +75,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 1/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('page'))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -82,7 +91,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 2/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 2/3 (1)' })
+    ).toBeInTheDocument()
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
@@ -94,7 +105,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       `/campaigns/${campaignId}?view=brochure&page=2&bbox=0.1,0.2,0.5,0.6`,
       { seedQueryClient: seedCampaign, spyHistoryReplace: true }
     )
-    expect(await screen.findByText('Hal. 2 / 3')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/3' })
+    ).toBeInTheDocument()
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
@@ -114,7 +127,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 3/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({ page: 3, extra: 'keep' })
     )
@@ -172,9 +187,58 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       )
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 3/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
+    view.unmount()
+  })
+
+  it('hides the Semua tab on a single-page campaign and falls back to Produk for view=all', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(1)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=all`, {
+      seedQueryClient: seedCampaign,
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/1 (1)' })
+    ).toBeInTheDocument()
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk', 'Brosur'])
+    expect(screen.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tablist')).toHaveClass('grid-cols-2')
+    expect(screen.queryByRole('heading', { name: /Semua produk/ })).not.toBeInTheDocument()
+    view.unmount()
+  })
+
+  it('shows all page offers on the Semua tab without a pager and keeps tab labels short', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=all`, {
+      seedQueryClient: seedCampaign,
+    })
+
+    const allHeading = await screen.findByRole('heading', { name: 'Semua produk (3)' })
+    const allPanel = allHeading.parentElement as HTMLElement
+    for (const pageNo of [1, 2, 3]) {
+      expect(within(allPanel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
+    }
+    expect(screen.queryByTestId('campaign-items-pager')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('campaign-brochure-pager')).not.toBeInTheDocument()
+
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Semua', 'Produk', 'Brosur'])
+    expect(screen.getByRole('tab', { name: 'Semua' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tablist')).toHaveClass('grid-cols-3')
+
+    // Switching tabs updates ?view= so the tab survives reload and deep links.
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/3' })
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
+    )
     view.unmount()
   })
 
@@ -186,7 +250,9 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(await screen.findByRole('heading', { name: 'Produk hal. 3/3 (1)' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
+    ).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 25))

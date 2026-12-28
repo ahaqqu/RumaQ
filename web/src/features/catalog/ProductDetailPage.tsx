@@ -600,7 +600,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
           ) : null}
 
-          {/* The campaign-title link was removed: "Lihat brosur (Hal. n)" in
+          {/* The campaign-title link was removed: "Lihat brosur (Halaman n)" in
               the proof panel is the single link into the brochure (owner
               refinement 2026-12-27). */}
           <div className="mt-1">

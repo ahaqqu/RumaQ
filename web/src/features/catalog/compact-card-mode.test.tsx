@@ -233,7 +233,7 @@ describe('compact product card mode (#1105)', () => {
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
 
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk hal. 1/1 (4)' })
+    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
     const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
     const tiles = expectCompactTiles(itemsPanel, 4)
     const grid = tiles[0]?.parentElement as HTMLElement
@@ -248,7 +248,7 @@ describe('compact product card mode (#1105)', () => {
 
   it('keeps the campaign detail two-column items grid in the default image mode', async () => {
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk hal. 1/1 (4)' })
+    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
     const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
     const tiles = within(itemsPanel).getAllByTestId('offer-tile')
     expect(tiles).toHaveLength(4)

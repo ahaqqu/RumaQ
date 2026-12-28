@@ -444,6 +444,10 @@ describe('PantryPage (M8.2 Web)', () => {
       expect(screen.getByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     })
 
+    // Module settings live in Profil; the Pantry header no longer duplicates the link.
+    expect(screen.queryByRole('link', { name: /Pengaturan modul/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tambah Barang' })).toBeInTheDocument()
+
     // 1. Shopping bridge for catalog-linked item sends kind: 'product'
     const catalogCard = screen.getByTestId('pantry-item-p-catalog')
     fireEvent.click(within(catalogCard).getByRole('button', { name: 'Tambah ke Belanja' }))

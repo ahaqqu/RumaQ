@@ -27,7 +27,7 @@ import {
   formatWibDateRange,
 } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
-import { BrochurePager, clampPageIndex, steppedPageNo } from './BrochurePager'
+import { clampPageIndex, steppedPageNo } from './BrochurePager'
 
 export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
 
@@ -481,15 +481,7 @@ export function BrochureViewer({
       onKeyDown={handleKeyDown}
       className="a1-panel-dark space-y-3 rounded-2xl p-4 focus-visible:outline-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <BrochurePager
-          activePageNo={displayPageNo}
-          totalPages={totalPages}
-          onPageChange={onPageChange}
-          ariaLabel={t('campaigns.brochurePagerLabel')}
-          showPageOf
-        />
-
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {hasHotspots ? (
             <button

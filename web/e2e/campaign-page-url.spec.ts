@@ -133,7 +133,7 @@ test.describe('Campaign page URL canonicalization (#1131)', () => {
     await page.goto(`/campaigns/${CAMPAIGN_CURRENT_ID}?page=999`, {
       waitUntil: 'domcontentloaded',
     })
-    await expect(page.getByRole('heading', { name: 'Produk hal. 3/3 (0)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Produk halaman 3/3 (0)' })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}\\?page=3$`))
     expect(page.url()).not.toContain('page=999')
 
@@ -143,7 +143,7 @@ test.describe('Campaign page URL canonicalization (#1131)', () => {
 
     await page.goForward({ waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}\\?page=3$`))
-    await expect(page.getByRole('heading', { name: 'Produk hal. 3/3 (0)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Produk halaman 3/3 (0)' })).toBeVisible()
     expect(page.url()).not.toContain('page=999')
   })
 })

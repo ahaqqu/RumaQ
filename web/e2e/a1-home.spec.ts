@@ -353,7 +353,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
 
   for (const width of [320, 390] as const) {
     for (const locale of ['id', 'en'] as const) {
-      test(`Home image card keeps only the discount pill on the media, a 32px add slab with a 44px hit box, and expiry under the price at ${width}px (${locale}) (#1161)`, async ({
+      test(`Home image card moves the discount pill into the badge row, keeps a 32px add slab with a 44px hit box, and leaves the single-store media clear at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
         const fixture = getCatalogFixture('one')
@@ -398,8 +398,9 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         })
         await expect(addButton).toBeVisible()
         // The illustrative-photo badge is retired from OfferTile; the packshot
-        // still renders. Owner refinement 2026-12-27: the media keeps only the
-        // discount pill, and the expiry badge moves under the price in the body.
+        // still renders. Owner refinement: the discount pill and expiry badge
+        // sit in the badge row under the price, and the single-store media
+        // carries no overlay.
         await expect(tile.getByTestId('illustrative-photo-badge')).toHaveCount(0)
         await expect(tile.getByTestId('offer-evidence-badge')).toHaveCount(0)
         await expect(tile.locator('img')).toHaveCount(1)
@@ -433,7 +434,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           const button = tileEl?.querySelector('button[aria-pressed]') ?? null
           const pill = tileEl?.querySelector('.a1-gold-pill') ?? null
           const expiry = tileEl?.querySelector('[data-testid="expiry-badge"]') ?? null
-          const media = pill?.parentElement ?? null
+          const media = tileEl?.querySelector('a')?.firstElementChild ?? null
           const price = tileEl?.querySelector('.text-berry-deep') ?? null
           const coverImg = tileEl?.querySelector('img') ?? null
           const after = button ? window.getComputedStyle(button, '::after') : null
@@ -454,6 +455,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
             tile: toRect(tileEl),
             media: toRect(media),
             mediaPositionedOverlays: media?.querySelectorAll('.absolute').length ?? -1,
+            mediaPillCount: media?.querySelectorAll('.a1-gold-pill').length ?? -1,
             addButton: toRect(button),
             addButtonHitBox: after
               ? { position: after.position, width: after.width, height: after.height }
@@ -468,6 +470,9 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
             priceRow: toRect(price?.parentElement ?? null),
             expiryRowClass: expiry?.parentElement?.getAttribute('class') ?? null,
             discountPill: toRect(pill),
+            discountPillInBadgeRow: Boolean(
+              pill && expiry && pill.parentElement === expiry.parentElement
+            ),
             coverImg: toRect(coverImg),
             illustrativeCount:
               tileEl?.querySelectorAll('[data-testid="illustrative-photo-badge"]').length ?? -1,
@@ -531,19 +536,16 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.sectionIconClass).toContain('text-white')
         expect(geometry.sectionIconClass).not.toContain('text-gold')
 
-        // The media keeps exactly one positioned overlay: the discount pill at
-        // the top-left, clear of the top-right add button's full hit box.
-        expect(geometry.mediaPositionedOverlays).toBe(1)
-        // 8px pill inset inside the media + the card's 1px gold hairline border.
-        expect(geometry.discountPill.left - geometry.tile.left).toBeGreaterThanOrEqual(8.5)
-        expect(geometry.discountPill.left - geometry.tile.left).toBeLessThanOrEqual(9.5)
-        expect(Math.abs(geometry.discountPill.top - geometry.addButton.top)).toBeLessThanOrEqual(2)
-        expect(geometry.discountPill.right).toBeLessThan(geometry.addButton.left - 6)
-        expect(intersects(geometry.discountPill, geometry.addButton)).toBe(false)
+        // With one store enabled the media carries no positioned overlay at
+        // all; the discount pill has moved into the body badge row.
+        expect(geometry.mediaPositionedOverlays).toBe(0)
+        expect(geometry.mediaPillCount).toBe(0)
+        expect(geometry.discountPillInBadgeRow).toBe(true)
 
-        // Expiry sits in the body, directly under the price row (never on the
-        // media), as the brochure card places it. The badge row keeps its 7px
-        // gap even when the cards are narrow enough to wrap the price/badges.
+        // Expiry and discount sit in the body, directly under the price row
+        // (never on the media), as the brochure card places them. The badge
+        // row keeps its 7px gap even when the cards are narrow enough to wrap
+        // the price/badges.
         expect(geometry.expiryRowClass).toContain('mt-[7px]')
         const expiryGap =
           (geometry.expiryRow?.top ?? 0) - (geometry.priceRow?.bottom ?? Number.POSITIVE_INFINITY)
@@ -553,6 +555,9 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.expiry.top).toBeGreaterThanOrEqual(geometry.media.bottom)
         expect(geometry.expiry.left).toBeGreaterThanOrEqual(geometry.media.left)
         expect(geometry.expiry.right).toBeLessThanOrEqual(geometry.tile.right)
+        expect(geometry.discountPill.top).toBeGreaterThanOrEqual(geometry.media.bottom)
+        expect(geometry.discountPill.left).toBeGreaterThanOrEqual(geometry.media.left)
+        expect(geometry.discountPill.right).toBeLessThanOrEqual(geometry.tile.right)
 
         // Everything stays inside the card.
         for (const overlay of [geometry.addButton, geometry.expiry, geometry.discountPill]) {
@@ -561,7 +566,6 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           expect(overlay.top).toBeGreaterThanOrEqual(geometry.tile.top)
           expect(overlay.bottom).toBeLessThanOrEqual(geometry.tile.bottom)
         }
-        expect(geometry.discountPill.bottom).toBeLessThanOrEqual(geometry.media.bottom)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

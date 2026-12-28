@@ -313,7 +313,7 @@ const SSR_ROUTES = [
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
     minMainTextLength: 400,
-    activeTab: /Brosur asli/,
+    activeTab: /Brosur/,
   },
   {
     name: '/products/:id',

@@ -546,6 +546,9 @@ describe('WatchlistPage', () => {
     expect(
       screen.getByRole('button', { name: 'Hapus Sania Minyak Goreng Pouch' })
     ).toBeInTheDocument()
+    // The old "Tersinkron ke akun" status banner is retired; the Favorit tab
+    // itself is already the signed-in surface.
+    expect(screen.queryByText('Tersinkron ke akun')).not.toBeInTheDocument()
   })
 
   it('shows honest offline notice for guest matches instead of fake zero counts', async () => {
