@@ -1,5 +1,5 @@
 # The skippable-path table for the change-set scope gates (audit S5): one
-# place to add a path class so all four gates see it, instead of the set
+# place to add a path class so all five gates see it, instead of the set
 # living as a case in one gate, a case in another and two regexes in the rest.
 #
 #   <target>  <run|skip>  <ERE matched against each changed path>

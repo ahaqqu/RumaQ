@@ -127,8 +127,9 @@ automation matrix stays nightly in `test-automation.yml`.
 (ahaqqu/RumaQ#456): `scripts/deploy.sh` and the Deploy production workflow
 manage **exactly** the four gateway secrets and never the operator-owned
 `HAQITA_INGEST_SECRET`, which is set and rotated out-of-band. It reads the
-files only — no network, no Cloudflare credentials — so it runs in every CI
-pass via `scripts/github/ci.sh`.
+files only — no network, no Cloudflare credentials — so it runs in every
+code-path CI pass via `scripts/github/ci.sh` (docs/non-code change sets take
+the fast path above).
 
 ```
 ./scripts/test.sh deploy
