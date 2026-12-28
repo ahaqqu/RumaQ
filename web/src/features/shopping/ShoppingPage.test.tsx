@@ -137,6 +137,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
     )
     expect(createButton).not.toHaveClass('a1-secondary-cta')
     expect(createButton.querySelector('svg')).toBeInTheDocument()
+    expect(createButton).toHaveTextContent('Buat daftar baru')
+    expect(within(createButton).getByText('Buat daftar baru')).not.toHaveClass(
+      'hidden',
+      'sm:inline'
+    )
     expect(createButton).not.toHaveClass('sr-only')
     expect(screen.queryByText(/Tersimpan di perangkat ini/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -150,7 +155,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(
       screen.getByText('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
-    expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+    expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Harga terakhir ditampilkan. Cek ulang harga di toko sebelum membeli.',
+      })
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -167,12 +177,20 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect((count.textContent ?? '').trim()).toMatch(/^\d+ \/ \d+$/)
       expect(count.previousElementSibling).toHaveClass('min-w-0', 'flex-1')
     }
+    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+      expect(heading.querySelector('svg')).toBeNull()
+    }
   })
 
   it('enforces quantity-cap overflow, multi-buy bundle math, and member-only notice', async () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
     expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText(/2 pcs melebihi batas promo/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Promo maksimal 2 pcs').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByRole('button', {
+        name: 'Melebihi batas promo sebanyak 2 pcs. Harga di luar promo tidak diketahui.',
+      }).length
+    ).toBeGreaterThanOrEqual(1)
     unmount()
 
     const multi = await renderShopping('/shopping?fixture=multi-buy')
@@ -222,12 +240,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('renders Harga belum tersedia (never Rp0) when all items are expired or unpriced', async () => {
     await renderShopping('/shopping?fixture=expired')
 
-    expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+    expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
     expect(screen.getAllByText('Harga belum tersedia').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
-  it('supports adding & editing custom items, auto-sinking checked items, and WhatsApp export', async () => {
+  it('supports adding & editing custom items, moving checked items to Done, and WhatsApp export', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       throw new Error(`Unexpected fetch: ${url}`)
@@ -245,17 +263,23 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.change(customInput, { target: { value: 'Garam Dapur' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
 
-    // Hoisting the form keeps the same input mounted and focused across the
-    // empty-to-list swap, so the mobile keyboard stays open (#1025).
-    const keptInput = screen.getByPlaceholderText('mis. gula pasir')
-    expect(keptInput).toBe(customInput)
-    expect(customInput).toHaveFocus()
-    fireEvent.change(keptInput, { target: { value: 'Gula Pasir' } })
+    await waitFor(() => {
+      expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
+    })
+    expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
+
+    // Non-empty lists add more own items through the FAB modal (owner
+    // refinement 2026-12-28): the inline composer stays on the empty state.
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang sendiri' }))
+    const addDialog = await screen.findByRole('dialog')
+    const gulaInput = within(addDialog).getByPlaceholderText('mis. gula pasir')
+    fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Tambah' }))
 
     await waitFor(() => {
       expect(screen.getByText('Garam Dapur')).toBeInTheDocument()
       expect(screen.getByText('Gula Pasir')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
     // Edit custom item via modal (render-phase mirror draft)
@@ -451,35 +475,31 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText('Daftar belanjamu masih kosong')).not.toBeInTheDocument()
   })
 
-  it('leads with store items and keeps the summary and own-item composer behind compact toggles', async () => {
+  it('leads with store items, keeps the summary collapsed, and opens the own-item composer from the FAB', async () => {
     await renderShopping('/shopping?fixture=partial-total')
 
     const firstList = screen.getAllByRole('list')[0]
     const summary = screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
     const summaryToggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
-    const addToggle = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+    const addFab = screen.getByRole('button', { name: 'Tambah barang sendiri' })
 
     expect(
       firstList.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(
-      firstList.compareDocumentPosition(summaryToggle) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    expect(
-      firstList.compareDocumentPosition(addToggle) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
+    expect(summary.compareDocumentPosition(addFab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(summaryToggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
+    expect(addFab).toBeVisible()
 
     fireEvent.click(summaryToggle)
     expect(summaryToggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
 
-    fireEvent.click(addToggle)
-    expect(screen.getByPlaceholderText('mis. gula pasir')).toHaveAttribute(
+    fireEvent.click(addFab)
+    expect(await screen.findByPlaceholderText('mis. gula pasir')).toHaveAttribute(
       'id',
-      'shopping-custom-input'
+      'add-custom-item'
     )
   })
 
@@ -949,7 +969,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     }
 
     // Truncated fallback (hasMore: true) must NOT falsely infer 'expired'
-    expect(screen.queryByText('Promo berakhir — perlu dicek ulang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Promo berakhir')).not.toBeInTheDocument()
     first.unmount()
 
     // When hasMore is false and offer is absent, it DOES infer 'expired'
@@ -957,7 +977,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).not.toBeNull()
     await renderShopping('/shopping')
     await waitFor(() => {
-      expect(screen.getByText('Promo berakhir — perlu dicek ulang')).toBeInTheDocument()
+      expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
     })
   })
 })

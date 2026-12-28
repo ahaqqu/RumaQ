@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, FolderPlus, Plus, ShoppingBasket, Store, Trash2, WifiOff } from 'lucide-react'
+import { Copy, FolderPlus, Plus, ShoppingBasket, Trash2, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { GuestDeviceLine } from '../../components/GuestDeviceLine'
@@ -34,6 +34,7 @@ import {
   groupShoppingItems,
   mapAccountItemToView,
   mapFixtureShoppingItems,
+  shoppingStoreGroupKey,
   toSummaryInput,
   type AccountList,
   type ProductOffersLookupState,
@@ -54,7 +55,6 @@ export function ShoppingPage() {
   const { store: guestStore, storageError } = useGuestStore()
 
   const [customDraft, setCustomDraft] = useState('')
-  const [customComposerOpen, setCustomComposerOpen] = useState(false)
   const [selectedListId, setSelectedListId] = useState<string | null>(null)
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
   const [copyToast, setCopyToast] = useState(false)
@@ -62,6 +62,7 @@ export function ShoppingPage() {
 
   const [clearAllOpen, setClearAllOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
+  const [addItemOpen, setAddItemOpen] = useState(false)
   const [renamingList, setRenamingList] = useState<AccountList | null>(null)
   const [deletingList, setDeletingList] = useState<AccountList | null>(null)
   const [editingItem, setEditingItem] = useState<ShoppingItemView | null>(null)
@@ -209,10 +210,25 @@ export function ShoppingPage() {
     () => new Map(summary.lines.map((line) => [line.itemId, line])),
     [summary.lines]
   )
+  const activeViewItems = useMemo(() => viewItems.filter((item) => !item.checked), [viewItems])
+  const doneViewItems = useMemo(() => viewItems.filter((item) => item.checked), [viewItems])
   const storeGroups = useMemo(
-    () => groupShoppingItems(viewItems, t('shopping.otherStoreGroup')),
-    [t, viewItems]
+    () => groupShoppingItems(activeViewItems, t('shopping.otherStoreGroup')),
+    [activeViewItems, t]
   )
+  const storeGroupProgress = useMemo(() => {
+    const progress = new Map<string, { checked: number; total: number }>()
+    for (const item of viewItems) {
+      const key = shoppingStoreGroupKey(item)
+      const current = progress.get(key) ?? { checked: 0, total: 0 }
+      current.total += 1
+      if (item.checked) {
+        current.checked += 1
+      }
+      progress.set(key, current)
+    }
+    return progress
+  }, [viewItems])
 
   const createListMutation = useMutation({
     mutationFn: async (name: string) =>
@@ -327,12 +343,11 @@ export function ShoppingPage() {
     }))
   }
 
-  const handleAddCustomSubmit = async () => {
-    const cleaned = customDraft.trim().replace(/\s+/g, ' ')
+  const addCustomItem = async (rawLabel: string): Promise<boolean> => {
+    const cleaned = rawLabel.trim().replace(/\s+/g, ' ')
     if (!cleaned) {
-      return
+      return false
     }
-    setCustomComposerOpen(true)
     setActionError(null)
 
     if (isSignedIn && activeAccountList) {
@@ -341,11 +356,11 @@ export function ShoppingPage() {
           listId: activeAccountList.id,
           customLabel: cleaned,
         })
-        setCustomDraft('')
+        return true
       } catch (error) {
         await handleMutationError(error)
+        return false
       }
-      return
     }
 
     if (isFixtureMode) {
@@ -374,19 +389,27 @@ export function ShoppingPage() {
         },
         ...prev,
       ])
-      setCustomDraft('')
-      return
+      return true
     }
 
     const res = addGuestCustomShoppingItem({ customLabel: cleaned })
     if (res.status === 'added') {
-      setCustomDraft('')
-    } else if (res.status === 'limit') {
+      return true
+    }
+    if (res.status === 'limit') {
       setActionError(
         locale === 'en'
           ? 'Shopping list limit (200 items) reached.'
           : 'Batas maksimal 200 item belanja sudah tercapai.'
       )
+    }
+    return false
+  }
+
+  const handleAddCustomSubmit = async () => {
+    const added = await addCustomItem(customDraft)
+    if (added) {
+      setCustomDraft('')
     }
   }
 
@@ -583,10 +606,10 @@ export function ShoppingPage() {
   const checkedItems = viewItems.filter((item) => item.checked).length
   const showAccountLoading = isSignedIn && accountListsQuery.isPending
   const showAccountError = isSignedIn && accountListsQuery.isError
-  const showCustomComposer = totalItems === 0 || customComposerOpen
+  const showAddFab = totalItems > 0 && !showAccountLoading && !showAccountError
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', showAddFab && 'pb-16')}>
       {/* First element of the tab on both segments (#997): the selected half
           is the route, so Favorit always opens with Favorit selected. */}
       <PersonalSegment />
@@ -687,26 +710,28 @@ export function ShoppingPage() {
               <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
             </>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-3">
               {storeGroups.map((group) => (
                 <section
                   key={group.key}
                   aria-label={group.storeLabel}
-                  className="a1-panel space-y-2.5 rounded-2xl p-4 text-ink"
+                  className="a1-panel space-y-1 rounded-2xl px-3 py-2.5 text-ink"
                 >
                   {/* Long store names wrap inside the title; the checked/total
                       count never breaks and stays on the first line (owner
                       review 2026-12-27). */}
-                  <div className="flex items-start justify-between gap-3 border-b border-a1-gold-line-mid pb-2.5">
-                    <h2 className="flex min-w-0 flex-1 items-start gap-2 font-display text-lg font-bold text-ink">
-                      <Store
-                        className="mt-1.5 h-4 w-4 shrink-0 text-berry-deep"
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 wrap-break-word">{group.storeLabel}</span>
+                  <div className="flex items-start justify-between gap-3 border-b border-a1-gold-line-mid pb-1">
+                    <h2
+                      className={cn(
+                        'min-w-0 flex-1 font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em]',
+                        group.key === '__other__' ? 'text-ink-3' : 'text-berry-deep'
+                      )}
+                    >
+                      <span className="wrap-break-word">{group.storeLabel}</span>
                     </h2>
-                    <span className="mt-1.5 shrink-0 whitespace-nowrap tabular-nums text-xs font-bold text-ink-3">
-                      {group.items.filter((i) => i.checked).length} / {group.items.length}
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-xs font-bold leading-4 text-ink-3">
+                      {storeGroupProgress.get(group.key)?.checked ?? 0} /{' '}
+                      {storeGroupProgress.get(group.key)?.total ?? group.items.length}
                     </span>
                   </div>
 
@@ -740,42 +765,69 @@ export function ShoppingPage() {
                 locale={locale}
                 collapsible
               />
+
+              {doneViewItems.length > 0 ? (
+                <section
+                  aria-label={t('shopping.doneGroup')}
+                  className="a1-panel space-y-1 rounded-2xl px-3 py-2.5 text-ink"
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-a1-gold-line-mid pb-1">
+                    <h2 className="min-w-0 flex-1 font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em] text-emerald-ink">
+                      <span className="wrap-break-word">{t('shopping.doneGroup')}</span>
+                    </h2>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-xs font-bold leading-4 text-ink-3">
+                      {doneViewItems.length}
+                    </span>
+                  </div>
+
+                  <ul className="divide-y divide-a1-gold-line-soft">
+                    {doneViewItems.map((item) => (
+                      <ShoppingItemRow
+                        key={item.id}
+                        item={item}
+                        lineResult={lineSummaryById.get(item.id)}
+                        locale={locale}
+                        onEditCustom={setEditingItem}
+                        onStepQuantity={(row, delta) => {
+                          void handleStepQuantity(row, delta)
+                        }}
+                        onDeleteItem={(row) => {
+                          void handleDeleteItem(row)
+                        }}
+                        onToggleChecked={(row) => {
+                          void handleToggleChecked(row)
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
             </div>
           )}
 
-          {showCustomComposer ? (
-            <InputBar
-              id="shopping-custom-input"
-              type="text"
-              value={customDraft}
-              onValueChange={setCustomDraft}
-              onSubmit={() => {
-                void handleAddCustomSubmit()
-              }}
-              label={t('shopping.addCustomItem')}
-              showLabel
-              tone={totalItems === 0 ? 'light' : 'a1'}
-              placeholder={t('shopping.customPlaceholder')}
-              icon={ShoppingBasket}
-              submitIcon={Plus}
-              submitLabel={t('shopping.addCustomItem')}
-              maxLength={120}
-              submitDisabled={addAccountItemMutation.isPending}
-              className={totalItems === 0 ? 'mt-4' : undefined}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCustomComposerOpen(true)}
-              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>{t('shopping.addCustomItem')}</span>
-            </button>
-          )}
-
           {totalItems === 0 ? (
-            <PromosCta />
+            <>
+              <InputBar
+                id="shopping-custom-input"
+                type="text"
+                value={customDraft}
+                onValueChange={setCustomDraft}
+                onSubmit={() => {
+                  void handleAddCustomSubmit()
+                }}
+                label={t('shopping.addCustomItem')}
+                showLabel
+                tone="light"
+                placeholder={t('shopping.customPlaceholder')}
+                icon={ShoppingBasket}
+                submitIcon={Plus}
+                submitLabel={t('shopping.addCustomItem')}
+                maxLength={120}
+                submitDisabled={addAccountItemMutation.isPending}
+                className="mt-4"
+              />
+              <PromosCta />
+            </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-[390px]:flex-nowrap">
               <button
@@ -807,6 +859,23 @@ export function ShoppingPage() {
           The non-empty list wrapper uses display:contents, which drops the
           root space-y gap, so add the 24px top rhythm explicitly (owner
           refinement 2026-12-27). */}
+      {showAddFab ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 m-0 mx-auto flex w-full max-w-[520px] justify-end px-4">
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null)
+              setAddItemOpen(true)
+            }}
+            aria-label={t('shopping.addCustomItem')}
+            title={t('shopping.addCustomItem')}
+            className="a1-gold-cta pointer-events-auto inline-flex h-14 w-14 items-center justify-center rounded-full text-a1-espresso shadow-[var(--a1-shadow-hero)]"
+          >
+            <Plus className="h-6 w-6" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       <GuestDeviceLine isSignedIn={isSignedIn} className="mt-6" />
 
       <ShoppingModals
@@ -829,6 +898,10 @@ export function ShoppingPage() {
             .then(() => setCreateListOpen(false))
             .catch(handleMutationError)
         }}
+        addItemOpen={addItemOpen}
+        onCloseAddItem={() => setAddItemOpen(false)}
+        onAddCustomItem={addCustomItem}
+        addItemError={addItemOpen ? actionError : null}
         renamingList={renamingList}
         onCloseRenamingList={() => setRenamingList(null)}
         onRenameList={(name) => {

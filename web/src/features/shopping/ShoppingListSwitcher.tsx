@@ -56,10 +56,10 @@ export function ShoppingListSwitcher({
           type="button"
           onClick={onCreateList}
           aria-label={t('shopping.createList')}
-          className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-a1-espresso"
+          className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-a1-espresso"
         >
           <FolderPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">{t('shopping.createList')}</span>
+          <span className="whitespace-nowrap">{t('shopping.createList')}</span>
         </button>
       </div>
 

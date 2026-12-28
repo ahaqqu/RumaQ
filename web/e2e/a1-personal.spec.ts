@@ -804,6 +804,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await gotoWithLocale(page, '/shopping', locale)
         const createButton = page.getByRole('button', { name: copy.create })
         await expect(createButton).toBeVisible()
+        await expect(createButton.getByText(copy.create)).toBeVisible()
         await expect(createButton).toHaveClass(/a1-gold-cta/)
         await expect(createButton).not.toHaveClass(/a1-secondary-cta/)
 

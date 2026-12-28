@@ -55,6 +55,9 @@ describe('ShoppingListSwitcher compact selector (#1171)', () => {
     const create = screen.getByRole('button', { name: 'Buat daftar baru' })
     expect(create).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'min-w-[44px]')
     expect(create).not.toHaveClass('a1-secondary-cta')
+    // The create label stays visible on phones; the icon alone was too quiet.
+    expect(create).toHaveTextContent('Buat daftar baru')
+    expect(create.querySelector('span')).not.toHaveClass('hidden')
     fireEvent.click(create)
     expect(handlers.onCreateList).toHaveBeenCalledTimes(1)
 

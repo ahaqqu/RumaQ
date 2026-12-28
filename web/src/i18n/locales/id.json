@@ -101,12 +101,12 @@
     "expired": {
       "badge": "Berakhir",
       "banner": "Promo ini berakhir pada {{date}}. Ditampilkan sebagai arsip historis.",
-      "shoppingBadge": "Promo berakhir — perlu dicek ulang"
+      "shoppingBadge": "Promo berakhir"
     },
     "withdrawn": {
       "badge": "Ditarik",
       "banner": "Penawaran ini telah ditarik karena koreksi verifikasi dan tidak berlaku lagi.",
-      "shoppingBadge": "Penawaran ditarik — perlu dicek ulang"
+      "shoppingBadge": "Penawaran ditarik"
     }
   },
   "truth": {
@@ -130,8 +130,11 @@
     "multiBuyPerUnit": "Beli min. {{qty}} · {{unit}}/pcs",
     "multiBuyUnit": "({{unit}}/pcs)",
     "quantityLimit": "Maks. {{limit}} {{unit}}/transaksi",
-    "quantityOverflow": "{{over}} {{unit}} melebihi batas promo — harga di luar promo tidak diketahui",
+    "quantityOverflow": "Melebihi batas promo sebanyak {{over}} {{unit}}. Harga di luar promo tidak diketahui.",
+    "quantityOverflowShort": "Promo maksimal {{limit}} {{unit}}",
     "multiBuyShortfall": "{{over}} {{unit}} di luar paket Beli {{qty}} — harga satuan tidak diketahui",
+    "multiBuyShortfallShort": "Promo untuk beli {{qty}}",
+    "multiBuyShortfallDetail": "Harga satuan di luar paket tidak diketahui.",
     "pwpBadge": "Tebus Murah (PWP)",
     "pwpMinSpend": "Min. belanja {{amount}}",
     "addToShopping": "Tambah ke Belanja",
@@ -316,12 +319,18 @@
     "memberNotice_other": "Termasuk {{count}} barang harga khusus member",
     "customPlaceholder": "mis. gula pasir",
     "addCustomItem": "Tambah barang sendiri",
-    "otherStoreGroup": "Barang lainnya / Tanpa toko",
+    "addCustomSubmit": "Tambah",
+    "otherStoreGroup": "Tanpa Toko",
+    "doneGroup": "Selesai",
+    "hintExpired": "Harga terakhir ditampilkan. Cek ulang harga di toko sebelum membeli.",
+    "hintStale": "Data belum diperbarui. Harga di toko mungkin sudah berubah.",
+    "hintWithdrawn": "Penawaran ditarik karena koreksi verifikasi.",
     "quantityLabel": "Jumlah",
     "decreaseQty": "Kurangi jumlah",
     "increaseQty": "Tambah jumlah",
     "markChecked": "Tandai selesai",
     "markUnchecked": "Batalkan selesai",
+    "swipeActionsLabel": "Aksi barang",
     "checkedAnnouncement": "{{name}} dipindahkan ke bagian selesai",
     "uncheckedAnnouncement": "{{name}} dipindahkan ke daftar aktif",
     "copyWhatsApp": "Salin untuk WhatsApp",

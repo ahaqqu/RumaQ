@@ -678,6 +678,7 @@ export interface ShoppingOverflowWarning {
   itemId: string
   name: string
   overflowQuantity: number
+  quantityLimit: number
   unitLabel: string | null
 }
 
@@ -772,11 +773,12 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     const eligibleQty = cap !== null ? Math.min(qty, cap) : qty
     const overflowQty = qty - eligibleQty
 
-    if (overflowQty > 0) {
+    if (overflowQty > 0 && cap !== null) {
       overflowWarnings.push({
         itemId: item.id,
         name: item.name,
         overflowQuantity: overflowQty,
+        quantityLimit: cap,
         unitLabel: item.unitLabel ?? null,
       })
     }

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
-import { AlertTriangle, BadgeCheck, ChevronDown, Info } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { InfoHint } from '../../components/InfoHint'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { formatIdr, type ShoppingSummaryResult } from '../../lib/truth-formatters'
@@ -87,14 +88,20 @@ export function ShoppingSummaryCard({
           key={`limit-${warning.itemId}`}
           className="flex items-start gap-1.5 font-semibold text-warn-ink"
         >
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
+          <span className="min-w-0 flex-1">
             {warning.name}:{' '}
-            {t('truth.quantityOverflow', {
-              over: warning.overflowQuantity,
+            {t('truth.quantityOverflowShort', {
+              limit: warning.quantityLimit,
               unit: warning.unitLabel ?? 'pcs',
             })}
           </span>
+          <InfoHint
+            className="mt-px"
+            detail={t('truth.quantityOverflow', {
+              over: warning.overflowQuantity,
+              unit: warning.unitLabel ?? 'pcs',
+            })}
+          />
         </p>
       ))}
 
@@ -103,15 +110,15 @@ export function ShoppingSummaryCard({
           key={`multibuy-${warning.itemId}`}
           className="flex items-start gap-1.5 font-semibold text-warn-ink"
         >
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
+          <span className="min-w-0 flex-1">
             {warning.name}:{' '}
-            {t('truth.multiBuyShortfall', {
+            {t('truth.multiBuyShortfallShort', {
               over: warning.unpricedQuantity,
               unit: warning.unitLabel ?? 'pcs',
               qty: warning.bundleQuantity,
             })}
           </span>
+          <InfoHint className="mt-px" detail={t('truth.multiBuyShortfallDetail')} />
         </p>
       ))}
     </div>

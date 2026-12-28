@@ -117,7 +117,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(quantityText).toHaveAttribute('aria-hidden', 'true')
 
     expect(screen.getByRole('button', { name: 'Gas LPG 3kg' })).toBeInTheDocument()
-    expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
+    expect(screen.queryByText('Harga belum tersedia')).not.toBeInTheDocument()
     expect(screen.getByText('di warung')).toBeInTheDocument()
 
     const decrease = screen.getByRole('button', { name: 'Kurangi jumlah Gas LPG 3kg' })
@@ -177,7 +177,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(within(quantityGroup).getByText('2 tabung')).toBeInTheDocument()
   })
 
-  it('renders multi-buy shortfall and remainder copy separately from quantity-limit overflow (#1167)', async () => {
+  it('renders multi-buy shortfall and remainder labels separately from quantity-limit overflow (#1167)', async () => {
     const bundleBase = offerItem({
       id: 'offer-indomie',
       name: 'Indomie Mi Instan Goreng Special 5×85 g',
@@ -190,10 +190,11 @@ describe('ShoppingItemRow (#1137)', () => {
     const shortfall = await renderRow(bundleBase, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
     })
+    expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
     expect(
-      screen.getByText('1 pcs di luar paket Beli 2 — harga satuan tidak diketahui')
+      screen.getByRole('button', { name: 'Harga satuan di luar paket tidak diketahui.' })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
     shortfall.unmount()
 
@@ -201,10 +202,8 @@ describe('ShoppingItemRow (#1137)', () => {
     const remainder = await renderRow(remainderItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(remainderItem)]).lines[0],
     })
-    expect(
-      screen.getByText('1 pcs di luar paket Beli 2 — harga satuan tidak diketahui')
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*30\.000/).length).toBeGreaterThanOrEqual(1)
     remainder.unmount()
 
@@ -218,10 +217,13 @@ describe('ShoppingItemRow (#1137)', () => {
     const limit = await renderRow(limitItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(limitItem)]).lines[0],
     })
+    expect(screen.getByText('Promo maksimal 2 pcs')).toBeInTheDocument()
     expect(
-      screen.getByText('1 pcs melebihi batas promo — harga di luar promo tidak diketahui')
+      screen.getByRole('button', {
+        name: 'Melebihi batas promo sebanyak 1 pcs. Harga di luar promo tidak diketahui.',
+      })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/di luar paket Beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
     limit.unmount()
 
     const bothItem = offerItem({
@@ -233,21 +235,26 @@ describe('ShoppingItemRow (#1137)', () => {
     const both = await renderRow(bothItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(bothItem)]).lines[0],
     })
+    expect(screen.getByText('Promo maksimal 4 pcs')).toBeInTheDocument()
     expect(
-      screen.getByText('1 pcs melebihi batas promo — harga di luar promo tidak diketahui')
+      screen.getByRole('button', {
+        name: 'Melebihi batas promo sebanyak 1 pcs. Harga di luar promo tidak diketahui.',
+      })
     ).toBeInTheDocument()
+    expect(screen.getByText('Promo untuk beli 3')).toBeInTheDocument()
     expect(
-      screen.getByText('1 pcs di luar paket Beli 3 — harga satuan tidak diketahui')
+      screen.getByRole('button', { name: 'Harga satuan di luar paket tidak diketahui.' })
     ).toBeInTheDocument()
     both.unmount()
 
     const english = await renderRow(bundleBase, 'en', {
       lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
     })
+    expect(screen.getByText('Promo for buying 2')).toBeInTheDocument()
     expect(
-      screen.getByText('1 pcs outside the Buy 2 bundle — single-unit price unknown')
+      screen.getByRole('button', { name: 'Single-unit price outside the bundle is unknown.' })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/over promo limit/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
     english.unmount()
   })
 })
