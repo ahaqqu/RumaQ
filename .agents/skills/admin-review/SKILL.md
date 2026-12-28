@@ -1,0 +1,278 @@
+---
+name: admin-review
+description: Use when asked to review pending admin queues, inspect or fix held tiles, resolve non-promo OCR flags or user reports, or publish RumaQ campaigns via the scoped admin Bearer CLI (`./scripts/admin-review.sh`). Never reads secrets or mutates store certification / scheduled run-mode. Triggers: admin review, pending review, held tiles, fix and publish promos, non-promo flags, user reports, publish campaign.
+---
+
+# Admin Review
+
+End-to-end admin review, remediation, and publication workflow for RumaQ using the zero-secret CLI wrapper `./scripts/admin-review.sh`. Every request is audited under the dedicated `ADMIN_AGENT_ACTOR_ID` actor (`00000000-0000-0000-0000-000000000002`, `requestId: "admin-agent"`).
+
+## Pre-flight & Auth Boundary
+
+- **One entrypoint:** run all API calls through `./scripts/admin-review.sh`. It reads `~/.config/rumaq/admin-agent.env` (override via `RUMAQ_ADMIN_AGENT_ENV_FILE`) internally and never prints or passes the raw token on argv.
+- **If `./scripts/admin-review.sh status` fails with missing token or `401`:** stop immediately and ask the owner to complete action **`AT1`** in `docs/MANUAL_ACTIONS.md` (local-only owner inbox: run `./scripts/admin-review.sh init-token`, put `RUMAQ_ADMIN_AGENT_TOKEN_HASH` in `/etc/rumaq-app/web-api.env`, restart `rumaq-web-api.service`). Never debug by reading env files.
+- **Server-enforced boundary (`A2`):**
+  - **Allowed:** all review reads/decisions, product edits, auto-publish / batch publish, rescue-publish / rescue-split-publish, offer edit/hide/restore, non-promo flags, user reports, and store visibility (`hidden` ↔ `public`).
+  - **Hard-blocked (`403`, human-only):** `POST /api/admin/sources/:storeSourceId/certify` and `POST /api/admin/sources/:storeSourceId/run-mode` (`scheduled` / `manual_only` / `disabled` / `suspended`). These are intentionally omitted from `scripts/admin-review.ts`.
+- **Store visibility rule:** **NEVER** flip a `hidden` store to `public` unless the user explicitly asked to make that store public in their prompt.
+- **Dry-run support:** if the user asks to "inspect without publishing" (or similar), run read commands and `--dry-run` only — stop before any live mutation and present the proposed plan.
+
+## Exact Command Reference
+
+### Read commands
+
+```bash
+./scripts/admin-review.sh status
+./scripts/admin-review.sh queues [--queue=<q>] [--state=<open|decided|all>] [--revision=<uuid>] [--limit=<1..200>]
+./scripts/admin-review.sh task <taskId>
+./scripts/admin-review.sh compact-queue <revisionId> [--limit=<1..100>]
+./scripts/admin-review.sh pages <revisionId>
+./scripts/admin-review.sh page-tiles <revisionId> <pageNo>
+./scripts/admin-review.sh held-tiles <revisionId> [--reason=<r>] [--q=<search>] [--page=<n>] [--limit=<1..200>] [--offset=<n>]
+./scripts/admin-review.sh report <revisionId>
+./scripts/admin-review.sh sources
+./scripts/admin-review.sh categories
+./scripts/admin-review.sh live-offers [--status=<live|hidden>] [--q=<search>] [--store-source-id=<uuid>] [--has-open-reports=<true|false>] [--page=<n>] [--limit=<1..100>]
+./scripts/admin-review.sh reports [--status=<open|resolved|dismissed|all>] [--offer-id=<uuid>] [--page=<n>] [--limit=<1..100>]
+./scripts/admin-review.sh non-promo-flags [--status=<open|acknowledged|filter_updated|all>] [--store-code=<code>] [--limit=<1..200>]
+./scripts/admin-review.sh download-evidence <url> <outPath>
+```
+
+Notes:
+
+- `task <taskId>` includes `campaignContext.sourceCaption` and `campaignContext.sourcePermalink` alongside `brochurePage`, `rawExtraction`, `sourceTile`, `extractionItem`, `identityCandidates`, `product`, `categorySuggestion`, `imageCandidates`, and `availableCategories`.
+- `pages <revisionId>` includes `sourceCaption` and `sourcePermalink` at the revision root.
+- `download-evidence` accepts only `https://media.rumaq.ahaqqu.com/public/<64-hex>` (no query/hash, no redirects, no `Authorization` or `Cookie` header, 30s timeout, 20 MiB cap, SHA-256 verified against the URL hash before atomic write).
+
+### Mutation commands
+
+All mutations accept `--dry-run` (prints `{ dryRun, method, path, body }`) and exactly one payload source: `--json='<str>'`, `--file=<path>`, or `--stdin`.
+
+- `decide-extraction <taskId>` → `POST /api/admin/review/tasks/:taskId/extraction-decision`
+- `reopen-task <taskId>` → `POST /api/admin/review/tasks/:taskId/reopen`
+- `decide-identity <taskId>` → `POST /api/admin/review/tasks/:taskId/identity-decision`
+- `decide-category <taskId>` → `POST /api/admin/review/tasks/:taskId/category-decision`
+- `update-product <productId>` → `PATCH /api/admin/products/:productId`
+- `bulk-accept <revisionId>` → `POST /api/admin/review/revisions/:revisionId/bulk-accept`
+- `batch-approve <revisionId>` → `POST /api/admin/review/revisions/:revisionId/batch-approve`
+- `auto-publish <revisionId>` → `POST /api/admin/review/revisions/:revisionId/auto-publish`
+- `complete-revision <revisionId>` → `POST /api/admin/campaigns/revisions/:revisionId/complete`
+- `create-batch` → `POST /api/admin/publication-batches`
+- `approve-batch <batchId>` → `POST /api/admin/publication-batches/:batchId/approve`
+- `commit-batch <batchId>` → `POST /api/admin/publication-batches/:batchId/commit`
+- `rescue-publish <sourceTileId>` → `POST /api/admin/tiles/:sourceTileId/rescue-publish`
+- `rescue-split-publish <sourceTileId>` → `POST /api/admin/tiles/:sourceTileId/rescue-split-publish`
+- `update-offer <offerId>` → `PATCH /api/admin/offers/:offerId`
+- `hide-offer <offerId>` → `POST /api/admin/offers/:offerId/hide`
+- `restore-offer <offerId>` → `POST /api/admin/offers/:offerId/restore`
+- `flag-non-promo` → `POST /api/admin/non-promo-flags`
+- `resolve-non-promo <flagId>` → `POST /api/admin/non-promo-flags/:flagId/resolve`
+- `resolve-report <reportId>` → `POST /api/admin/reports/:reportId/resolve`
+- `set-visibility <storeSourceId>` → `POST /api/admin/sources/:storeSourceId/visibility`
+
+### Verified example payloads (`server/src/modules/admin/schemas.ts`)
+
+Always fetch current `version` (`expectedVersion`) from `task`, `sources`, or `report` first.
+
+**`decide-extraction <taskId>`** (`accept_tile` | `reject_tile` | `split_tile` | `request_reextract`):
+
+```json
+{
+  "decision": "accept_tile",
+  "expectedVersion": 1,
+  "edits": {
+    "prices": [{ "basis": "shelf", "amountIdr": 25000 }],
+    "validFrom": "2026-12-20",
+    "validUntilInclusive": "2026-12-27"
+  }
+}
+```
+
+```json
+{
+  "decision": "reject_tile",
+  "expectedVersion": 1,
+  "reasonCode": "non_promo_content",
+  "notes": "Announcement slide, not a priced promo."
+}
+```
+
+```json
+{
+  "decision": "split_tile",
+  "expectedVersion": 1,
+  "lines": [
+    {
+      "name": "Produk A 500 g",
+      "brand": "BrandX",
+      "sizeValue": 500,
+      "sizeUnit": "g",
+      "prices": [{ "basis": "shelf", "amountIdr": 18000 }],
+      "validFrom": "2026-12-20",
+      "validUntilInclusive": "2026-12-27"
+    }
+  ]
+}
+```
+
+**`decide-identity <taskId>`** (`attach_existing_product` | `create_and_approve_product` | `reject_identity` | `split_tile`):
+
+```json
+{
+  "decision": "attach_existing_product",
+  "expectedVersion": 1,
+  "productId": "<uuid>",
+  "createAlias": true,
+  "retailerScopedAlias": false
+}
+```
+
+```json
+{
+  "decision": "create_and_approve_product",
+  "expectedVersion": 1,
+  "product": {
+    "name": "Brand Produk Varian 500 g",
+    "brand": "Brand",
+    "sizeValue": 500,
+    "sizeUnit": "g",
+    "sizeLabel": "500 g",
+    "packCount": 1,
+    "variant": "Varian"
+  },
+  "categoryDecision": { "action": "set_category", "categorySlug": "daging-sapi" }
+}
+```
+
+(`sizeUnit`: `"g" | "ml" | "pcs"`. `categoryDecision.action`: `"accept_suggested" | "set_category" | "leave_uncategorized"`.)
+
+**`decide-category <taskId>`** (`set_category` | `leave_uncategorized`):
+
+```json
+{ "decision": "set_category", "expectedVersion": 1, "categorySlug": "daging-sapi" }
+```
+
+**`update-product <productId>`**:
+
+```json
+{
+  "expectedVersion": 2,
+  "name": "Brand Produk Varian 500 g",
+  "brand": "Brand",
+  "sizeValue": 500,
+  "sizeUnit": "g",
+  "sizeLabel": "500 g"
+}
+```
+
+**`auto-publish <revisionId>`**:
+
+```json
+{ "maxTasks": 50 }
+```
+
+**`rescue-publish <sourceTileId>`** (provide **exactly one** of `productId` or `product`; `amountIdr` integer `100..50000000`; `sizeValue` and `sizeUnit` both null or both non-null):
+
+```json
+{
+  "product": {
+    "name": "Brand Produk 500 g",
+    "brand": "Brand",
+    "sizeValue": 500,
+    "sizeUnit": "g",
+    "sizeLabel": "500 g",
+    "categorySlug": "daging-sapi"
+  },
+  "prices": [{ "basis": "shelf", "amountIdr": 45000 }],
+  "validFrom": "2026-12-20",
+  "validUntilInclusive": "2026-12-27"
+}
+```
+
+**`rescue-split-publish <sourceTileId>`** (`lines`: 2..20 items):
+
+```json
+{
+  "lines": [
+    {
+      "name": "Produk A 250 g",
+      "sizeValue": 250,
+      "sizeUnit": "g",
+      "categorySlug": "daging-sapi",
+      "prices": [{ "basis": "shelf", "amountIdr": 25000 }],
+      "validFrom": "2026-12-20",
+      "validUntilInclusive": "2026-12-27"
+    },
+    {
+      "name": "Produk B 500 g",
+      "sizeValue": 500,
+      "sizeUnit": "g",
+      "categorySlug": "daging-sapi",
+      "prices": [{ "basis": "shelf", "amountIdr": 45000 }],
+      "validFrom": "2026-12-20",
+      "validUntilInclusive": "2026-12-27"
+    }
+  ]
+}
+```
+
+**`flag-non-promo`**:
+
+```json
+{
+  "campaignRevisionId": "<uuid>",
+  "pageId": "<uuid-or-null>",
+  "sourceTileId": "<uuid-or-null>",
+  "notes": "Operational holiday notice."
+}
+```
+
+**`resolve-non-promo <flagId>`** (`status`: `"acknowledged" | "filter_updated"`):
+
+```json
+{ "status": "acknowledged", "notes": "Rejected tile and confirmed caption is non-promo." }
+```
+
+**`resolve-report <reportId>`** (`status`: `"resolved" | "dismissed"`):
+
+```json
+{ "status": "resolved" }
+```
+
+**`set-visibility <storeSourceId>`** (`publicVisibility`: `"public" | "hidden"` — only flip to `"public"` when explicitly instructed by the owner):
+
+```json
+{ "publicVisibility": "hidden", "expectedVersion": 3 }
+```
+
+## Autonomous End-to-End Playbook (`A3`)
+
+1. **Snapshot:** run `./scripts/admin-review.sh status` and check `sources` for `hidden`, `disabled`, or `suspended` stores, plus open `queues`, `nonPromoFlags`, `reports`, and `pendingRevisions`.
+2. **Load full context:** for each pending (or requested) revision:
+   - Run `pages <revisionId>`, `queues --revision=<revisionId> --state=open --limit=200`, and `held-tiles <revisionId> --limit=200`.
+   - Fetch `task <taskId>` for every task needing inspection — read `campaignContext.sourceCaption`, `campaignContext.sourcePermalink`, `rawExtraction`, `validatorWarnings`, `identityCandidates`, and `categorySuggestion`.
+   - Load valid taxonomy slugs once via `./scripts/admin-review.sh categories`.
+3. **Visual verification:** whenever a tile has validator warnings, quarantine status, ambiguous price/size/date, multi-SKU layout, or a suspicious title:
+   - Download the brochure page or tile evidence via `./scripts/admin-review.sh download-evidence <publicUrl> <scratchDir>/<file>` (use a conversation scratch directory; delete scratch images after finishing).
+   - Inspect the image directly with `read_file` alongside `sourceCaption` and neighboring slides.
+4. **Apply truth-first decisions:**
+   - **`missing_validity`:** ground dates from neighboring slides or `sourceCaption` (e.g., _Periode promo_, _Periode pemesanan_). Never invent dates.
+   - **Multi-SKU / `multi_variant_requires_split`:** split only when **every** child SKU's price and size are visibly grounded; otherwise leave held/rejected.
+   - **Non-promo / long-term pre-order _arisan_:** announcements, store-hours notices, and long-term pre-order _arisan_ posts (e.g., _Arisan Daging Lebaran_) should be rejected with `reasonCode: "non_promo_content"` (and optionally flagged via `flag-non-promo`) and called out in the final summary unless the owner explicitly requested listing them.
+   - **`identity` & `category`:** attach to an exact matching existing product or create a clean canonical product (`Brand + Product Name + Variant + Size/Pack`), using only exact slugs from `categories`.
+   - **Unresolvable prices (`member_only_no_shelf_price`, `harga_mulai_unresolved_variant`, `illegible_price`):** never fabricate a shelf price or guess illegible digits — keep held/rejected and report the reason.
+5. **Publish:**
+   - Run `auto-publish <revisionId> --json='{"maxTasks":50}'` in chunks until `remainingCount === 0` or only intentional holds remain (or use `complete-revision` + `create-batch` / `approve-batch` / `commit-batch` for explicit batch control).
+   - For held tiles on already-`complete` revisions that you have visually verified and grounded, use `rescue-publish` or `rescue-split-publish`.
+   - Resolve handled `reports` and `non-promo-flags` cleanly.
+6. **Verify live & report:**
+   - Confirm public API reflects published output: `https://rumaq.ahaqqu.com/api/v1/meta`, `/api/v1/campaigns`, `/api/v1/offers`.
+   - Return one concise structured summary covering: **published**, **fixed**, **split**, **rejected/held (with reasons)**, **non-promo flags / reports resolved**, and **store visibility** (explicitly noting any `hidden` store left untouched).
+
+## Hard Guardrails
+
+- Never read `~/.config/rumaq/admin-agent.env` or any `.env` file; never echo, log, or paste tokens or cookies.
+- Never invent prices, dates, brands, sizes, or categories.
+- Never attempt `certify` or `run-mode` changes (human-only, server-blocked `403`).
+- Never flip a `hidden` store to `public` unless explicitly requested by the owner.
+- Keep public repo records (issues, PRs, docs, comments) free of secrets, VPS IPs, and personal host paths.
