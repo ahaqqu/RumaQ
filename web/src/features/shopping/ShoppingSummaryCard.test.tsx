@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
@@ -23,7 +23,7 @@ function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSum
   }
 }
 
-function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id') {
+function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id', collapsible = false) {
   const summary = computeShoppingSummary(items)
   return render(
     <I18nextProvider i18n={createI18nInstance(locale)}>
@@ -32,6 +32,7 @@ function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id') {
         checkedItems={0}
         summary={summary}
         locale={locale}
+        collapsible={collapsible}
       />
     </I18nextProvider>
   )
@@ -108,6 +109,23 @@ describe('ShoppingSummaryCard (#1167)', () => {
       screen.getByText(/Kopi Bundle: 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui/)
     ).toBeInTheDocument()
     expect(screen.queryByText(/Sania Cap: 1 pcs di luar paket Beli/)).not.toBeInTheDocument()
+  })
+
+  it('collapses the full breakdown behind a compact row when collapsible', () => {
+    renderCard([bundleInput({ quantity: 3 })], 'id', true)
+
+    const toggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Rp 30.000')).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Indomie Mi Instan Goreng Special 5×85 g: 1 pcs/)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+    expect(screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: 1 pcs/)).toBeInTheDocument()
   })
 
   it('renders the English multi-buy copy for remainder and shortfall', () => {

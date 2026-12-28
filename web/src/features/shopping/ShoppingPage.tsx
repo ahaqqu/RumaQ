@@ -54,6 +54,7 @@ export function ShoppingPage() {
   const { store: guestStore, storageError } = useGuestStore()
 
   const [customDraft, setCustomDraft] = useState('')
+  const [customComposerOpen, setCustomComposerOpen] = useState(false)
   const [selectedListId, setSelectedListId] = useState<string | null>(null)
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
   const [copyToast, setCopyToast] = useState(false)
@@ -331,6 +332,7 @@ export function ShoppingPage() {
     if (!cleaned) {
       return
     }
+    setCustomComposerOpen(true)
     setActionError(null)
 
     if (isSignedIn && activeAccountList) {
@@ -581,6 +583,7 @@ export function ShoppingPage() {
   const checkedItems = viewItems.filter((item) => item.checked).length
   const showAccountLoading = isSignedIn && accountListsQuery.isPending
   const showAccountError = isSignedIn && accountListsQuery.isError
+  const showCustomComposer = totalItems === 0 || customComposerOpen
 
   return (
     <div className="space-y-6">
@@ -588,39 +591,35 @@ export function ShoppingPage() {
           is the route, so Favorit always opens with Favorit selected. */}
       <PersonalSegment />
 
-      <header
-        className={cn(
-          'flex flex-wrap items-start justify-between gap-3',
-          !isSignedIn && 'sr-only sm:not-sr-only'
-        )}
-      >
-        <div className="sr-only space-y-1 sm:not-sr-only">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
-            {t('shopping.title')}
-          </h1>
-          <p className="text-sm text-a1-muted">{t('shopping.subtitle')}</p>
-        </div>
-
-        {isSignedIn ? (
-          <button
-            type="button"
-            onClick={() => setCreateListOpen(true)}
-            className="a1-gold-cta ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso sm:ml-0"
-          >
-            <FolderPlus className="h-4 w-4" aria-hidden="true" />
-            <span>{t('shopping.createList')}</span>
-          </button>
-        ) : null}
+      <header className="sr-only space-y-1 sm:not-sr-only">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">
+          {t('shopping.title')}
+        </h1>
+        <p className="text-sm text-a1-muted">{t('shopping.subtitle')}</p>
       </header>
 
-      {isSignedIn && accountLists.length > 1 && activeAccountList ? (
-        <ShoppingListSwitcher
-          lists={accountLists}
-          activeList={activeAccountList}
-          onSelectList={setSelectedListId}
-          onRenameList={setRenamingList}
-          onDeleteList={setDeletingList}
-        />
+      {isSignedIn && !showAccountLoading && !showAccountError ? (
+        activeAccountList ? (
+          <ShoppingListSwitcher
+            lists={accountLists}
+            activeList={activeAccountList}
+            onSelectList={setSelectedListId}
+            onRenameList={setRenamingList}
+            onDeleteList={setDeletingList}
+            onCreateList={() => setCreateListOpen(true)}
+          />
+        ) : (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setCreateListOpen(true)}
+              className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-bold text-a1-espresso"
+            >
+              <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('shopping.createList')}</span>
+            </button>
+          </div>
+        )
       ) : null}
 
       <div aria-live="polite" className="sr-only">
@@ -688,37 +687,6 @@ export function ShoppingPage() {
               <p className="mt-2 max-w-md text-sm text-ink-2">{t('shopping.emptyBody')}</p>
             </>
           ) : (
-            <ShoppingSummaryCard
-              totalItems={totalItems}
-              checkedItems={checkedItems}
-              summary={summary}
-              locale={locale}
-            />
-          )}
-
-          <InputBar
-            id="shopping-custom-input"
-            type="text"
-            value={customDraft}
-            onValueChange={setCustomDraft}
-            onSubmit={() => {
-              void handleAddCustomSubmit()
-            }}
-            label={t('shopping.addCustomItem')}
-            showLabel
-            tone={totalItems === 0 ? 'light' : 'a1'}
-            placeholder={t('shopping.customPlaceholder')}
-            icon={ShoppingBasket}
-            submitIcon={Plus}
-            submitLabel={t('shopping.addCustomItem')}
-            maxLength={120}
-            submitDisabled={addAccountItemMutation.isPending}
-            className={totalItems === 0 ? 'mt-4' : undefined}
-          />
-
-          {totalItems === 0 ? (
-            <PromosCta />
-          ) : (
             <div className="space-y-5">
               {storeGroups.map((group) => (
                 <section
@@ -765,29 +733,70 @@ export function ShoppingPage() {
                 </section>
               ))}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-[390px]:flex-nowrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleCopyWhatsApp()
-                  }}
-                  className="a1-gold-cta inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-a1-espresso"
-                >
-                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}
-                  </span>
-                </button>
+              <ShoppingSummaryCard
+                totalItems={totalItems}
+                checkedItems={checkedItems}
+                summary={summary}
+                locale={locale}
+                collapsible
+              />
+            </div>
+          )}
 
-                <button
-                  type="button"
-                  onClick={() => setClearAllOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-3.5 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-                >
-                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">{t('shopping.clearAll')}</span>
-                </button>
-              </div>
+          {showCustomComposer ? (
+            <InputBar
+              id="shopping-custom-input"
+              type="text"
+              value={customDraft}
+              onValueChange={setCustomDraft}
+              onSubmit={() => {
+                void handleAddCustomSubmit()
+              }}
+              label={t('shopping.addCustomItem')}
+              showLabel
+              tone={totalItems === 0 ? 'light' : 'a1'}
+              placeholder={t('shopping.customPlaceholder')}
+              icon={ShoppingBasket}
+              submitIcon={Plus}
+              submitLabel={t('shopping.addCustomItem')}
+              maxLength={120}
+              submitDisabled={addAccountItemMutation.isPending}
+              className={totalItems === 0 ? 'mt-4' : undefined}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCustomComposerOpen(true)}
+              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('shopping.addCustomItem')}</span>
+            </button>
+          )}
+
+          {totalItems === 0 ? (
+            <PromosCta />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 min-[390px]:flex-nowrap">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleCopyWhatsApp()
+                }}
+                className="a1-gold-cta inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-a1-espresso"
+              >
+                <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{copyToast ? t('shopping.copiedWhatsApp') : t('shopping.copyWhatsApp')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setClearAllOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-3.5 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">{t('shopping.clearAll')}</span>
+              </button>
             </div>
           )}
         </div>

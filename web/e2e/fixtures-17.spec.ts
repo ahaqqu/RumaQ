@@ -92,6 +92,11 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
   }) => {
     for (const locale of ['id', 'en'] as const) {
       await gotoWithLocale(page, '/shopping?fixture=multi-buy', locale)
+      await page
+        .getByRole('button', {
+          name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+        })
+        .click()
       const decrease = page.getByRole('button', {
         name: locale === 'id' ? /Kurangi jumlah Indomie/i : /Decrease quantity Indomie/i,
       })
@@ -166,6 +171,7 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=partial-total', 'id')
+    await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
     await expect(page.getByText(/\+ 2 barang tanpa harga terverifikasi/i)).toBeVisible()
   })
 

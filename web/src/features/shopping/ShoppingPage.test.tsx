@@ -9,6 +9,14 @@ import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
 import { jsonResponse, renderShopping } from './shopping-test-helpers'
 
+function expandSummary() {
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /Perkiraan total terverifikasi|Verified estimated subtotal/,
+    })
+  )
+}
+
 describe('ShoppingPage & WhatsAppExport', () => {
   afterEach(() => {
     cleanup()
@@ -109,20 +117,20 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping')
     const createButton = await screen.findByRole('button', { name: 'Buat daftar baru' })
-    const signedHeader = createButton.closest('header')
     const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
+    const signedHeader = signedHeading.closest('header')
     expect(signedHeader).not.toBeNull()
-    expect(signedHeader).toBe(signedHeading.closest('header'))
-    expect(signedHeader).toHaveClass('flex')
-    expect(signedHeader).not.toHaveClass('sr-only')
+    expect(signedHeader).toHaveClass('sr-only', 'sm:not-sr-only')
     expect(signedHeading.parentElement).toHaveClass('sr-only', 'sm:not-sr-only')
+    const switcher = screen.getByRole('region', { name: 'Pilih daftar belanja' })
+    expect(within(switcher).getByRole('button', { name: 'Buat daftar baru' })).toBe(createButton)
     expect(createButton).toBeVisible()
-    expect(createButton).toHaveClass('ml-auto', 'sm:ml-0')
     expect(createButton).toHaveClass(
       'a1-gold-cta',
       'min-h-[44px]',
+      'min-w-[44px]',
       'rounded-xl',
-      'px-3.5',
+      'px-2.5',
       'text-xs',
       'font-bold',
       'text-a1-espresso'
@@ -138,6 +146,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping?fixture=partial-total')
 
     expect(screen.getByText('Rp 78.700')).toBeInTheDocument()
+    expandSummary()
     expect(
       screen.getByText('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeInTheDocument()
@@ -173,11 +182,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping?fixture=member')
     expect(screen.getAllByText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
+    expandSummary()
     expect(screen.getByText('Termasuk 1 barang harga khusus member')).toBeInTheDocument()
   })
 
   it('renders English singular and plural item notes for 1 and 2 items (#1128)', async () => {
     const one = await renderShopping('/shopping?fixture=expired', 'en')
+    expandSummary()
     expect(
       screen.getByText('+ 1 item without a verified price (not included yet)')
     ).toBeInTheDocument()
@@ -187,18 +198,21 @@ describe('ShoppingPage & WhatsAppExport', () => {
     one.unmount()
 
     const two = await renderShopping('/shopping?fixture=partial-total', 'en')
+    expandSummary()
     expect(
       screen.getByText('+ 2 items without a verified price (not included yet)')
     ).toBeInTheDocument()
     two.unmount()
 
     await renderShopping('/shopping?fixture=member', 'en')
+    expandSummary()
     expect(screen.getByText('Includes 1 item with member pricing')).toBeInTheDocument()
     expect(screen.queryByText('Includes 1 items with member pricing')).not.toBeInTheDocument()
   })
 
   it('keeps Indonesian singular item notes unchanged (#1128)', async () => {
     await renderShopping('/shopping?fixture=expired')
+    expandSummary()
 
     expect(
       screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
@@ -435,6 +449,38 @@ describe('ShoppingPage & WhatsAppExport', () => {
       screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
     ).toBeInTheDocument()
     expect(screen.queryByText('Daftar belanjamu masih kosong')).not.toBeInTheDocument()
+  })
+
+  it('leads with store items and keeps the summary and own-item composer behind compact toggles', async () => {
+    await renderShopping('/shopping?fixture=partial-total')
+
+    const firstList = screen.getAllByRole('list')[0]
+    const summary = screen.getByRole('region', { name: 'Perkiraan total terverifikasi' })
+    const summaryToggle = screen.getByRole('button', { name: /Perkiraan total terverifikasi/ })
+    const addToggle = screen.getByRole('button', { name: 'Tambah barang sendiri' })
+
+    expect(
+      firstList.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      firstList.compareDocumentPosition(summaryToggle) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      firstList.compareDocumentPosition(addToggle) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(summaryToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('mis. gula pasir')).not.toBeInTheDocument()
+
+    fireEvent.click(summaryToggle)
+    expect(summaryToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+
+    fireEvent.click(addToggle)
+    expect(screen.getByPlaceholderText('mis. gula pasir')).toHaveAttribute(
+      'id',
+      'shopping-custom-input'
+    )
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {

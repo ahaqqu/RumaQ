@@ -293,11 +293,15 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
               const header = document.querySelector('main h1')?.closest('header') ?? null
               const root = header?.parentElement ?? null
               const segment = root?.firstElementChild ?? null
-              const summary = document.querySelector(`section[aria-label="${label}"]`)
-              if (!segment || !summary) {
+              const firstContent =
+                document.querySelector('main ul')?.closest('section') ??
+                document.querySelector(`section[aria-label="${label}"]`)
+              if (!segment || !firstContent) {
                 return null
               }
-              return summary.getBoundingClientRect().top - segment.getBoundingClientRect().bottom
+              return (
+                firstContent.getBoundingClientRect().top - segment.getBoundingClientRect().bottom
+              )
             }, route.summaryLabel)
             expect(gap, 'guest Shopping title must not add vertical space').not.toBeNull()
             expect(gap!).toBeGreaterThanOrEqual(23)
@@ -348,7 +352,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
   }
 
   for (const locale of ['id', 'en'] as const) {
-    test(`Signed-in Shopping keeps create-list visible and right-aligned on phones (${locale}) (#1161)`, async ({
+    test(`Signed-in Shopping keeps create-list visible in the compact list bar (${locale}) (#1161)`, async ({
       page,
     }) => {
       await page.route('**/account/me', async (route) => {
@@ -389,65 +393,47 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         ).toHaveCount(0)
 
         const geometry = await page.evaluate(() => {
-          const round = (value: number) => +value.toFixed(2)
-          const toRect = (el: Element | null) => {
-            if (!el) {
-              return null
-            }
-            const rect = el.getBoundingClientRect()
-            return {
-              left: round(rect.left),
-              right: round(rect.right),
-              top: round(rect.top),
-              bottom: round(rect.bottom),
-              width: round(rect.width),
-              height: round(rect.height),
-            }
-          }
           const h1 = document.querySelector('main h1')
           const header = h1?.closest('header') ?? null
           const titleBlock = h1?.parentElement ?? null
-          const action = header?.querySelector('button') ?? null
-          const headerRect = toRect(header)
-          const titleBlockRect = toRect(titleBlock)
-          const buttonRect = toRect(action)
+          const headerRect = header?.getBoundingClientRect() ?? null
           return {
             headerClass: header?.getAttribute('class') ?? '',
             titleBlockClass: titleBlock?.getAttribute('class') ?? '',
-            buttonClass: action?.getAttribute('class') ?? '',
-            header: headerRect,
-            titleBlock: titleBlockRect,
-            button: buttonRect,
+            headerHeight: headerRect?.height ?? 0,
             rootFirstIsSegment:
               header?.parentElement?.firstElementChild?.getAttribute('role') === 'group',
+            buttonInHeader: Boolean(document.querySelector('header button')),
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           }
         })
-        expect(geometry.header, 'signed-in header missing').not.toBeNull()
-        expect(geometry.button, 'create-list button missing').not.toBeNull()
-        if (!geometry.header || !geometry.button) {
-          continue
-        }
-        expect(geometry.headerClass).toContain('flex')
-        expect(geometry.headerClass).not.toContain('sr-only')
+        expect(geometry.headerClass).toContain('sr-only')
+        expect(geometry.headerClass).toContain('sm:not-sr-only')
         expect(geometry.titleBlockClass).toContain('sr-only')
         expect(geometry.titleBlockClass).toContain('sm:not-sr-only')
-        expect(geometry.buttonClass).toContain('ml-auto')
-        expect(geometry.buttonClass).toContain('sm:ml-0')
         expect(geometry.rootFirstIsSegment).toBe(true)
-        expect(geometry.button.width).toBeGreaterThanOrEqual(43.5)
-        expect(geometry.button.height).toBeGreaterThanOrEqual(43.5)
+        expect(geometry.buttonInHeader).toBe(false)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
         if (width < 640) {
-          expect(Math.abs(geometry.button.right - geometry.header.right)).toBeLessThanOrEqual(1)
-          expect(geometry.button.left).toBeGreaterThan(geometry.header.left + 20)
-          expect(geometry.titleBlock?.height ?? 999).toBeLessThanOrEqual(1)
-          expect(geometry.header.height).toBeGreaterThanOrEqual(43.5)
-          expect(geometry.header.height).toBeLessThanOrEqual(46)
+          expect(geometry.headerHeight).toBeLessThanOrEqual(1)
         } else {
-          expect(geometry.titleBlock?.height ?? 0).toBeGreaterThan(20)
-          expect(geometry.header.height).toBeGreaterThan(44)
+          expect(geometry.headerHeight).toBeGreaterThan(20)
+        }
+
+        const box = await button.boundingBox()
+        expect(box, `create-list button missing at ${width}px`).not.toBeNull()
+        if (!box) {
+          continue
+        }
+        const mainBox = await page.locator('main#main-content').boundingBox()
+        expect(box.height).toBeGreaterThanOrEqual(43.5)
+        expect(box.width).toBeGreaterThanOrEqual(43.5)
+        expect(box.x).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width).toBeLessThanOrEqual(geometry.innerWidth)
+        expect(mainBox).not.toBeNull()
+        if (mainBox) {
+          expect(Math.abs(box.x + box.width - (mainBox.x + mainBox.width))).toBeLessThanOrEqual(24)
         }
       }
     })
@@ -823,7 +809,13 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
 
         const switcher = page.getByRole('region', { name: copy.switcher })
         await expect(switcher).toBeVisible()
+        const selector = switcher.locator('button[aria-controls]')
+        await expect(selector).toHaveAttribute('aria-expanded', 'false')
+        await selector.click()
+        await expect(selector).toHaveAttribute('aria-expanded', 'true')
         await switcher.getByRole('tab', { name: copy.weekly }).click()
+        await expect(selector).toHaveAttribute('aria-expanded', 'false')
+        await selector.click()
         const renameButton = switcher.getByRole('button', { name: copy.rename })
         const deleteButton = switcher.getByRole('button', { name: copy.remove })
         await expect(renameButton).toBeVisible()

@@ -24,6 +24,7 @@ function renderSwitcher(activeList: AccountList = defaultList) {
     onSelectList: vi.fn(),
     onRenameList: vi.fn(),
     onDeleteList: vi.fn(),
+    onCreateList: vi.fn(),
   }
   render(
     <I18nextProvider i18n={createI18nInstance('id')}>
@@ -37,14 +38,34 @@ function renderSwitcher(activeList: AccountList = defaultList) {
   return handlers
 }
 
-describe('ShoppingListSwitcher CTA contract (#1171)', () => {
+describe('ShoppingListSwitcher compact selector (#1171)', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
   })
 
+  it('collapses list switching and keep the create-list action on the summary row', () => {
+    const handlers = renderSwitcher()
+
+    const trigger = screen.getByRole('button', { name: /Belanja/ })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('tab', { name: /Mingguan/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ubah nama daftar' })).not.toBeInTheDocument()
+
+    const create = screen.getByRole('button', { name: 'Buat daftar baru' })
+    expect(create).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'min-w-[44px]')
+    expect(create).not.toHaveClass('a1-secondary-cta')
+    fireEvent.click(create)
+    expect(handlers.onCreateList).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+  })
+
   it('styles the rename control as a dark outlined secondary button', () => {
     renderSwitcher()
+    fireEvent.click(screen.getByRole('button', { name: /Belanja/ }))
 
     const rename = screen.getByRole('button', { name: 'Ubah nama daftar' })
     expect(rename).toHaveClass(
@@ -64,6 +85,7 @@ describe('ShoppingListSwitcher CTA contract (#1171)', () => {
 
   it('keeps the delete trigger soft berry on non-default lists and wires the callbacks', () => {
     const handlers = renderSwitcher(weeklyList)
+    fireEvent.click(screen.getByRole('button', { name: /Mingguan/ }))
 
     const remove = screen.getByRole('button', { name: 'Hapus daftar' })
     expect(remove).toHaveClass('border-berry/20', 'bg-berry-soft', 'text-berry-deep')
@@ -71,11 +93,15 @@ describe('ShoppingListSwitcher CTA contract (#1171)', () => {
     expect(remove).not.toHaveClass('a1-gold-cta')
 
     fireEvent.click(screen.getByRole('tab', { name: /Belanja/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Ubah nama daftar' }))
-    fireEvent.click(remove)
-
     expect(handlers.onSelectList).toHaveBeenCalledWith(defaultList.id)
+    // Selecting a list closes the disclosure; reopen to access list actions.
+    fireEvent.click(screen.getByRole('button', { name: /Mingguan/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah nama daftar' }))
     expect(handlers.onRenameList).toHaveBeenCalledWith(weeklyList)
+
+    // List actions close the disclosure too.
+    fireEvent.click(screen.getByRole('button', { name: /Mingguan/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus daftar' }))
     expect(handlers.onDeleteList).toHaveBeenCalledWith(weeklyList)
   })
 })

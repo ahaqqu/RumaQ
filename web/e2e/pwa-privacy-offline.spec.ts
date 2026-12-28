@@ -250,6 +250,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
+    await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
     await page.getByPlaceholder(/mis\. gula pasir/i).fill('Garam Dapur')
     await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
     await expect(page.getByText('Garam Dapur')).toBeVisible()
