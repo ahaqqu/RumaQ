@@ -107,6 +107,7 @@ import {
   insertOfferVersionPrice,
   insertOfferVersionRegion,
   listActiveOfferIdsForProduct,
+  listPendingAttachableOfferVersionsForRevision,
   listPendingMissingValidityOffersForRevision,
   listPendingOfferVersionIdsForTile,
   listRecentOffersForProduct,
@@ -5377,6 +5378,70 @@ function detectHardBlockerForTile(input: {
   return null
 }
 
+async function acceptPendingAttachedOffersForRevision(
+  sql: AdminSql,
+  input: { revisionId: string; actor: ReviewActor; actorKind: 'user' | 'system' }
+): Promise<void> {
+  const candidates = await listPendingAttachableOfferVersionsForRevision(sql, input.revisionId)
+  for (const candidate of candidates) {
+    const detail = await findOfferVersionDetail(sql, candidate.offerVersionId)
+    if (detail === null || detail.state !== 'pending_review' || detail.productId === null) {
+      continue
+    }
+    const tile = await findSourceTileById(sql, candidate.sourceTileId)
+    if (tile === null) continue
+    const extItem = await findExtractionItemByPageAndTile(sql, {
+      campaignPageId: tile.pageId,
+      tileNo: tile.tileNo,
+    })
+    const canon = extItem ? await findLatestCanonicalizationByExtractionItem(sql, extItem.id) : null
+    const blocker = detectHardBlockerForTile({
+      tileReasonCode: tile.reasonCode,
+      validatorWarnings: extItem?.validatorWarnings ?? [],
+      identityDisposition: extItem?.identityDisposition ?? null,
+      isMultiSizeBundle: canon?.isMultiSizeBundle ?? false,
+      isSplitChild: false,
+      prices: detail.prices,
+      validFrom: detail.validFrom,
+      validUntilInclusive: detail.validUntilInclusive,
+    })
+    if (blocker !== null) continue
+
+    await sql.begin((tx) =>
+      withTenant(tx, input.actor, async (tx2) => {
+        try {
+          await acceptOfferVersion(tx2, {
+            offerVersionId: candidate.offerVersionId,
+            decidedBy: input.actor.userId,
+          })
+        } catch (err) {
+          if (
+            err instanceof AcceptanceIncompleteError ||
+            err instanceof OfferVersionConflictError ||
+            err instanceof IllegalOfferTransitionError
+          ) {
+            return false
+          }
+          throw err
+        }
+        await insertAuditEvent(tx2, {
+          action: 'review.auto_publish_accept_pending_attached',
+          actorKind: input.actorKind,
+          subjectType: 'offer_version',
+          subjectId: candidate.offerVersionId,
+          requestId: input.actor.requestId,
+          after: {
+            campaignRevisionId: input.revisionId,
+            offerId: candidate.offerId,
+            productId: detail.productId,
+          },
+        })
+        return true
+      })
+    )
+  }
+}
+
 export interface AutoPublishRevisionResult {
   revisionId: string
   publishedCount: number
@@ -5396,8 +5461,9 @@ export interface AutoPublishRevisionResult {
  *   3. Hard safety floor rejection (preserving reasonCode)
  *   4. Auto-accept valid tiles, attach/create products, accept top category,
  *      select verified image candidate (matched / unbranded_illustrative)
- *   5. When no actionable tasks remain, complete revision + atomically draft,
- *      approve, and commit a publication batch.
+ *   5. When no actionable tasks remain, complete revision, accept blocker-free
+ *      pending offers already attached to approved products, then atomically
+ *      draft, approve, and commit a publication batch.
  */
 async function closeSiblingOpenCategoryTaskTx(
   tx: AdminTx,
@@ -6160,6 +6226,12 @@ export async function autoPublishRevision(
         revisionCompleted = true
       }
     }
+
+    await acceptPendingAttachedOffersForRevision(sql, {
+      revisionId: input.revisionId,
+      actor: input.actor,
+      actorKind,
+    })
 
     const unpublishedItems = await findAcceptedOfferItemsNotLiveForRevision(sql, input.revisionId)
     if (unpublishedItems.length > 0) {

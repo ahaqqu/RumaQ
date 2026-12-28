@@ -3606,6 +3606,152 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(((await conflictRes.json()) as { error: string }).error).toBe('version_conflict')
   })
 
+  test('autoPublishRevision accepts blocker-free pending offers already attached to approved products', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-pending-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(0, 6)
+
+    const existingProdId = newId()
+    await insertProduct(db.app, {
+      id: existingProdId,
+      name: `Zxqv Oat Milk ${tag} 900ml`,
+      brand: 'Zxqv',
+      normalizedName: `zxqv oat milk ${tag.toLowerCase()}`,
+      normalizedBrand: 'zxqv',
+      sizeLabel: '900 ml',
+      sizeValue: 900,
+      sizeUnit: 'ml',
+      packCount: 1,
+      packLabel: 'bag',
+      categorySlug: 'mi-instan-pasta',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-pending-${tag}`,
+      revisionManifest: { source: 'autopub-pending', pages: 1, tiles: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      title: `Katalog AutoPub Pending ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9921),
+      mimeType: 'image/webp',
+      sourceUrl: `https://example.test/autopub-pending-${tag}.webp`,
+      attribution: 'Flyer',
+    })
+
+    const payload = {
+      printedPageValidity: {
+        rawText: '1 - 19 Des 2026',
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `ZXQV OAT MILK ${tag.toUpperCase()} PCH 900ML`,
+            brand: 'ZXQV',
+            size: { raw: '900ML', value: 900, unit: 'ml' },
+            pack: 'pck',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 3100, literalPriceText: '3.100', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(payload),
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.1,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const item = ingested.items[0]!
+    expect(item.disposition).toBe('accepted')
+    expect(item.identityDisposition).toBe('attach_existing_approved')
+
+    const taskRows = await db.readonly`
+      select count(*)::int as cnt
+      from app.review_tasks rt
+      join app.source_tiles st
+        on rt.subject_type = 'source_tile' and st.id = rt.subject_id
+      where rt.state = 'open'
+        and (
+          st.id = ${item.sourceTileId}::uuid
+          or (rt.subject_type = 'extraction_item' and rt.subject_id = ${item.extractionItemId}::uuid)
+        )`
+    expect((taskRows[0] as { cnt: number }).cnt).toBe(0)
+
+    const [pendingRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${item.offerVersionId}::uuid`
+    expect((pendingRow as { state: string }).state).toBe('pending_review')
+
+    const result = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}` },
+      maxTasks: 100,
+    })
+    expect(result).toMatchObject({
+      publishedCount: 1,
+      remainingCount: 0,
+      revisionCompleted: true,
+    })
+    expect(result.batchId).toBeTruthy()
+
+    const [acceptedRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${item.offerVersionId}::uuid`
+    expect((acceptedRow as { state: string }).state).toBe('accepted')
+
+    const live = await listCurrentOffers(db.readonly, { asOf: '2026-12-05' })
+    expect(live.rows.some((r) => r.offerId === item.offerId)).toBe(true)
+
+    const audits = await db.app`
+      select count(*)::int as cnt
+      from private.audit_events
+      where action = 'review.auto_publish_accept_pending_attached'
+        and subject_id = ${item.offerVersionId}::uuid`
+    expect((audits[0] as { cnt: number }).cnt).toBe(1)
+  })
+
   test('held-tiles list, brochure pages/tiles map, rescue-publish, and rescue-split-publish work on complete revisions without violating W5 freeze', async () => {
     const db = pgDb()
     const admin = await signInUser(db, `admin-rescue-${newId()}`, { admin: true })
