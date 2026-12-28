@@ -2098,12 +2098,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(within(watchSection).queryByTestId('offer-watch-keyword')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
-    ).toEqual(['Favorit', 'Diskon terbesar', 'Baru Diverifikasi', 'Brosur Aktif'])
+    ).toEqual(['Favorit', 'Diskon terbesar', 'Terbaru', 'Brosur Aktif'])
 
     const watchGrid = watchSection.querySelector('div.grid') as HTMLElement
-    const newlySection = (
-      await screen.findByRole('heading', { name: 'Baru Diverifikasi' })
-    ).closest('section') as HTMLElement
+    const newlySection = (await screen.findByRole('heading', { name: 'Terbaru' })).closest(
+      'section'
+    ) as HTMLElement
     const newlyGrid = newlySection.querySelector('div.grid') as HTMLElement
     expect(watchGrid.className).toBe(newlyGrid.className)
     expect(watchGrid).toHaveClass('grid-cols-2', 'gap-3', 'max-[359px]:gap-2')
@@ -2199,7 +2199,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     }
   })
 
-  it('renders Favorit in the same OfferTile grid as Baru Diverifikasi in image and compact modes', async () => {
+  it('renders Favorit in the same OfferTile grid as Diskon terbesar and Terbaru in image and compact modes', async () => {
     writeGuestStoreSafe({
       schemaVersion: 1,
       locale: 'id',
@@ -2222,19 +2222,27 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(
       await within(watchSection).findByText('Sania Minyak Goreng Pouch', { selector: 'strong' })
     ).toBeInTheDocument()
-    const newlySection = (
-      await screen.findByRole('heading', { name: 'Baru Diverifikasi' })
+    const newlySection = (await screen.findByRole('heading', { name: 'Terbaru' })).closest(
+      'section'
+    ) as HTMLElement
+
+    const discountSection = (
+      await screen.findByRole('heading', { name: 'Diskon terbesar' })
     ).closest('section') as HTMLElement
 
     const imageWatchGrid = watchSection.querySelector('div.grid') as HTMLElement
     const imageNewlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    const imageDiscountGrid = discountSection.querySelector('div.grid') as HTMLElement
     expect(imageWatchGrid.className).toBe(imageNewlyGrid.className)
+    expect(imageDiscountGrid.className).toBe(imageNewlyGrid.className)
     expect(imageWatchGrid).toHaveClass('grid-cols-2', 'gap-3', 'max-[359px]:gap-2')
 
     act(() => setCardMode('compact'))
     const compactWatchGrid = watchSection.querySelector('div.grid') as HTMLElement
     const compactNewlyGrid = newlySection.querySelector('div.grid') as HTMLElement
+    const compactDiscountGrid = discountSection.querySelector('div.grid') as HTMLElement
     expect(compactWatchGrid.className).toBe(compactNewlyGrid.className)
+    expect(compactDiscountGrid.className).toBe(compactNewlyGrid.className)
     expect(compactWatchGrid).toHaveClass('grid-cols-1', 'gap-2')
     expect(within(watchSection).getByTestId('offer-tile')).toHaveAttribute(
       'data-card-mode',
@@ -3434,7 +3442,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
   })
 })
 
-describe('Home Diskon terbesar rail (#1002)', () => {
+describe('Home Diskon terbesar section (#1002)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
@@ -3482,7 +3490,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
 
   it('renders topDiscount in the returned order under the Diskon terbesar heading, with no Top N meta', async () => {
     // The server order deliberately puts the SMALLER discount first: a
-    // client-side re-sort would flip the rail.
+    // client-side re-sort would flip the section.
     const home = seededHome({ topDiscount: [smallerDiscount, biggerDiscount] })
     await renderCatalogRoute('/', {
       seedQueryClient: (qc) => {
@@ -3504,7 +3512,7 @@ describe('Home Diskon terbesar rail (#1002)', () => {
     expect(screen.queryByText(/Top \d/)).not.toBeInTheDocument()
   })
 
-  it('hides the rail section entirely when topDiscount is empty', async () => {
+  it('hides the Diskon terbesar section entirely when topDiscount is empty', async () => {
     const home = seededHome({
       topDiscount: [],
       endingSoon: [smallerDiscount],
@@ -3518,8 +3526,8 @@ describe('Home Diskon terbesar rail (#1002)', () => {
     })
 
     // Other sections still render…
-    expect(await screen.findByRole('heading', { name: 'Baru Diverifikasi' })).toBeInTheDocument()
-    // …but no rail heading, and no rail section container at all.
+    expect(await screen.findByRole('heading', { name: 'Terbaru' })).toBeInTheDocument()
+    // …but no section heading, and no section container at all.
     expect(screen.queryByRole('heading', { name: 'Diskon terbesar' })).not.toBeInTheDocument()
     expect(document.querySelector('[aria-labelledby="home-top-discount-heading"]')).toBeNull()
   })
@@ -3566,7 +3574,7 @@ describe('compact Home hero (#996)', () => {
 
     for (const [title, iconClass] of [
       ['Diskon terbesar', 'lucide-flame'],
-      ['Baru Diverifikasi', 'lucide-badge-check'],
+      ['Terbaru', 'lucide-badge-check'],
       ['Brosur Aktif', 'lucide-book-open'],
     ] as const) {
       const heading = await screen.findByRole('heading', { name: title })

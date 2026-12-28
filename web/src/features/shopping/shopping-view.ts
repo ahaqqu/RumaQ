@@ -76,7 +76,11 @@ export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): Sh
     productId: offer.product.id,
     name: formatProductTitle(offer.product),
     brand: offer.product.brand,
-    sizeLabel: formatProductDescriptor(offer.product) || null,
+    sizeLabel:
+      formatProductDescriptor({
+        sizeLabel: offer.product.sizeLabel,
+        packLabel: offer.product.packLabel,
+      }) || null,
     storeName: offer.storeName,
     quantity: 1,
     unitLabel: null,
@@ -148,7 +152,12 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
   const offer = item.offer
   const prod = offer?.product ?? item.productState?.product ?? null
   const displayName = prod ? formatProductTitle(prod) : (item.productId ?? item.offerId ?? '')
-  const sizeLabel = prod ? formatProductDescriptor(prod) || null : null
+  const sizeLabel = prod
+    ? formatProductDescriptor({
+        sizeLabel: prod.sizeLabel,
+        packLabel: prod.packLabel,
+      }) || null
+    : null
 
   const activePrices = item.currentPrices.length > 0 ? item.currentPrices : (offer?.prices ?? [])
   const { shelfAmount, memberAmount } = splitPrices(activePrices)
@@ -239,7 +248,10 @@ export function buildGuestShoppingViews(opts: {
     const baseName = prod?.name ?? snap?.name ?? item.productId ?? item.offerId ?? ''
     const displayName = formatProductTitle({ brand, name: baseName })
     const sizeLabel = prod
-      ? formatProductDescriptor(prod) || null
+      ? formatProductDescriptor({
+          sizeLabel: prod.sizeLabel,
+          packLabel: prod.packLabel,
+        }) || null
       : formatSizeLabel(snap?.sizeLabel) || null
 
     if (matchedOffer && !isOffline) {

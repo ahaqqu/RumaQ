@@ -192,6 +192,7 @@ describe('HouseholdModulesCard', () => {
     await waitFor(() => {
       expect(screen.getByText('Stok Dapur')).toBeInTheDocument()
     })
+    expect(screen.getByTestId('module-experimental-badge')).toHaveTextContent('Eksperimental')
 
     // Short heading and no household-name chip (owner review 2026-12-27).
     expect(screen.getByRole('heading', { level: 2, name: 'Modul' })).toBeInTheDocument()
@@ -400,6 +401,7 @@ describe('HouseholdModulesCard', () => {
       expect(screen.getByRole('note')).toBeInTheDocument()
     })
 
+    expect(screen.getByTestId('module-experimental-badge')).toHaveTextContent('Experimental')
     expect(screen.getByRole('switch', { name: /Pantry/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Permanently Delete Data/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Export JSON/i })).not.toBeDisabled()

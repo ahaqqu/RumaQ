@@ -520,10 +520,10 @@ export function buildHome(
     productCount?: number
   } = {}
 ): PublicHomeDto {
-  // The fixture mirrors the server contract: the rail is composed from every
-  // offer by the card's discount rule, newlyApproved excludes the rail's offer
-  // ids so no offer shows twice on Home, and validUntil is the latest
-  // inclusive end in scope.
+  // The fixture mirrors the server contract: topDiscount is composed from
+  // every offer by the card's discount rule (top 6), newlyApproved excludes
+  // those offer ids so no offer shows twice on Home, and validUntil is the
+  // latest inclusive end in scope.
   interface ScoredEntry {
     offer: PublicOfferDto
     percent: number
@@ -546,7 +546,7 @@ export function buildHome(
         b.saving - a.saving ||
         a.offer.offerId.localeCompare(b.offer.offerId)
     )
-    .slice(0, 8)
+    .slice(0, 6)
     .map((entry) => entry.offer)
   const railIds = new Set(rail.map((offer) => offer.offerId))
   const validUntil = offers.reduce<string | null>(

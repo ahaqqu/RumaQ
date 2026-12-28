@@ -1693,6 +1693,28 @@ describe('shared UI primitives', () => {
     })
   })
 
+  it('AppShell points the Belanja tab at the remembered personal segment', async () => {
+    window.localStorage.setItem('rumaq:last-personal-tab', '/watchlist')
+    renderWithRouter('/')
+    const nav = await screen.findByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(nav).getByRole('link', { name: 'Belanja' })).toHaveAttribute('href', '/watchlist')
+  })
+
+  it('AppShell points the Promo tab at the remembered Promo filters and search', async () => {
+    window.localStorage.setItem(
+      'rumaq:last-promo-search',
+      JSON.stringify({ category: 'sembako', q: 'sania', sort: 'price_asc' })
+    )
+    renderWithRouter('/')
+    const nav = await screen.findByRole('navigation', { name: 'Navigasi bawah' })
+    const href = within(nav).getByRole('link', { name: 'Promo' }).getAttribute('href') ?? ''
+    const url = new URL(href, 'http://x')
+    expect(url.pathname).toBe('/promos')
+    expect(url.searchParams.get('category')).toBe('sembako')
+    expect(url.searchParams.get('q')).toBe('sania')
+    expect(url.searchParams.get('sort')).toBe('price_asc')
+  })
+
   it('AppShell makes zero /account/* requests for pure guests without hint cookie (G1/G5)', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })

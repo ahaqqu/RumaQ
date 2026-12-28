@@ -95,7 +95,7 @@ async function homeFor(regionId: string) {
   return getPublicHome(pgDb().app, { regionId, asOf: '2026-12-01' })
 }
 
-describePg('the home topDiscount rail (issue #1002)', () => {
+describePg('the home topDiscount section (issue #1002)', () => {
   test('the biggest discount in the scope wins even when it sits outside endingSoon and newlyApproved', async () => {
     const db = pgDb()
     const source = await makeSource(db)
@@ -113,19 +113,17 @@ describePg('the home topDiscount rail (issue #1002)', () => {
     }
 
     const home = await homeFor(source.regionId)
-    // The 50% offer tops the rail; the six 2% fillers are eligible too, so
-    // they follow (7 entries — the rail is not padded to 8).
+    // The 50% offer tops the section; five of the six 2% fillers fill it to
+    // the cap of 6, and the sixth remains eligible for newlyApproved.
     expect(home.data.topDiscount[0]?.offerId).toBe(big.offerId)
-    expect(home.data.topDiscount).toHaveLength(7)
+    expect(home.data.topDiscount).toHaveLength(6)
     expect(home.data.endingSoon.map((o) => o.offerId)).not.toContain(big.offerId)
     expect(home.data.newlyApproved.map((o) => o.offerId)).not.toContain(big.offerId)
     expect(home.data.endingSoon).toHaveLength(6)
-    // Every in-scope offer is in the rail, so the disjointness rule leaves
-    // newlyApproved empty here (the still-holds-6 case is the 16-offer test).
-    expect(home.data.newlyApproved).toHaveLength(0)
+    expect(home.data.newlyApproved).toHaveLength(1)
   })
 
-  test('topDiscount and newlyApproved never share an offer; with 16 qualifying offers newlyApproved still holds 6', async () => {
+  test('topDiscount caps at 6 and never shares an offer with newlyApproved; with 16 qualifying offers newlyApproved still holds 6', async () => {
     const db = pgDb()
     const source = await makeSource(db)
     const offerIdByPercent = new Map<number, string>()
@@ -139,9 +137,9 @@ describePg('the home topDiscount rail (issue #1002)', () => {
     }
 
     const home = await homeFor(source.regionId)
-    // Percentage descending: 16% down to 9%.
-    expect(home.data.topDiscount).toHaveLength(8)
-    const expectedTopIds = [16, 15, 14, 13, 12, 11, 10, 9].map((p) => {
+    // Percentage descending: 16% down to 11% (top 6).
+    expect(home.data.topDiscount).toHaveLength(6)
+    const expectedTopIds = [16, 15, 14, 13, 12, 11].map((p) => {
       const id = offerIdByPercent.get(p)
       if (id === undefined) throw new Error(`fixture offer missing for ${p}%`)
       return id
@@ -154,7 +152,7 @@ describePg('the home topDiscount rail (issue #1002)', () => {
     }
   })
 
-  test('fewer than 8 eligible offers leaves the rail shorter, not padded', async () => {
+  test('fewer than 6 eligible offers leaves the section shorter, not padded', async () => {
     const db = pgDb()
     const source = await makeSource(db)
     await makeDiscountOffer(db, source, {
@@ -169,7 +167,7 @@ describePg('the home topDiscount rail (issue #1002)', () => {
       referenceAmount: 20000,
       prices: [{ basis: 'shelf', amount: 19000 }],
     })
-    // Offers without a reference price never pad the rail.
+    // Offers without a reference price never pad the section.
     await makePublishedOffer(db, storage, {
       storeSourceId: source.storeSourceId,
       regionId: source.regionId,

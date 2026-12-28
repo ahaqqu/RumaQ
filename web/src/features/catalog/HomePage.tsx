@@ -202,6 +202,9 @@ export function HomePage({ search = {} }: HomePageProps) {
   const navigate = useNavigate()
   const isClient = useHydrated()
   const isCompactCards = useCardMode() === 'compact'
+  const offerGridClass = isCompactCards
+    ? 'grid grid-cols-1 gap-2'
+    : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
   // The route validator returns date explicitly, so the router merge
@@ -380,13 +383,13 @@ export function HomePage({ search = {} }: HomePageProps) {
   const heroWatchCount = isClient ? activeWatchItems.length : 0
   const hasHeroActions = heroWatchCount > 0 || isPantryEnabled
 
-  // The "Diskon terbesar" rail is composed on the server from every current
-  // offer in scope — render it exactly as returned, never padded.
+  // The "Diskon terbesar" section is composed on the server from every current
+  // offer in scope (top 6) — render it exactly as returned, never padded.
   const topDiscount = homeQuery.data?.topDiscount ?? []
 
   // Section order: Favorit (CSR, when watch items exist) → Diskon terbesar →
-  // Baru Diverifikasi → Brosur Aktif; each heading's larger gold icon marks its
-  // section (decorative).
+  // Terbaru → Brosur Aktif; each heading's larger gold icon marks its section
+  // (decorative).
 
   return (
     <div className="space-y-[22px]">
@@ -554,7 +557,7 @@ export function HomePage({ search = {} }: HomePageProps) {
       ) : homeQuery.data ? (
         <div className="space-y-[22px]">
           {/* Favorit — first when the shopper has watch items; same OfferTile
-              grid and card props as Baru Diverifikasi (CSR-only after
+              grid and card props as Terbaru (CSR-only after
               hydration). */}
           {showWatchSection ? (
             <section aria-labelledby="home-watchlist-heading">
@@ -594,13 +597,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                     />
                   ) : null}
                   {watchedOffers.length > 0 ? (
-                    <div
-                      className={
-                        isCompactCards
-                          ? 'grid grid-cols-1 gap-2'
-                          : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
-                      }
-                    >
+                    <div className={offerGridClass}>
                       {watchedOffers.map((offer) => (
                         <OfferTile
                           key={`watch-${offer.offerId}`}
@@ -639,8 +636,8 @@ export function HomePage({ search = {} }: HomePageProps) {
             </section>
           ) : null}
 
-          {/* Diskon terbesar — server-composed horizontal rail (vertical single-column
-              list in the compact card view, #1105) */}
+          {/* Diskon terbesar — top 6 server-composed offers, same grid/card
+              layout as Favorit and Terbaru (single-column in compact mode) */}
           {topDiscount.length > 0 ? (
             <section aria-labelledby="home-top-discount-heading">
               <SectionHeading
@@ -648,13 +645,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                 title={t('home.topDiscount')}
                 icon={Flame}
               />
-              <div
-                className={
-                  isCompactCards
-                    ? 'grid grid-cols-1 gap-2'
-                    : '-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2.5 pt-0.5 [scrollbar-width:none] max-[359px]:gap-2.5 [&::-webkit-scrollbar]:hidden'
-                }
-              >
+              <div className={offerGridClass}>
                 {topDiscount.map((offer) => (
                   <OfferTile
                     key={`top-${offer.offerId}`}
@@ -665,14 +656,13 @@ export function HomePage({ search = {} }: HomePageProps) {
                     muted={isStaleFixture}
                     inShopping={personal.isOfferInShopping(offer.offerId)}
                     onToggleShopping={(item) => void personal.toggleOfferInShopping(item)}
-                    className={isCompactCards ? undefined : 'w-[192px] shrink-0 snap-start'}
                   />
                 ))}
               </div>
             </section>
           ) : null}
 
-          {/* Baru Diverifikasi */}
+          {/* Terbaru */}
           {homeQuery.data.newlyApproved.length > 0 ? (
             <section aria-labelledby="home-newly-approved-heading">
               <SectionHeading
@@ -690,13 +680,7 @@ export function HomePage({ search = {} }: HomePageProps) {
                   </Link>
                 }
               />
-              <div
-                className={
-                  isCompactCards
-                    ? 'grid grid-cols-1 gap-2'
-                    : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
-                }
-              >
+              <div className={offerGridClass}>
                 {homeQuery.data.newlyApproved.map((offer) => (
                   <OfferTile
                     key={`new-${offer.offerId}`}

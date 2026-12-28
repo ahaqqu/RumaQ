@@ -993,7 +993,6 @@ export function ShoppingPage() {
         }}
         addItemOpen={addItemOpen}
         regionId={regionId}
-        addItemTargetListName={isSignedIn ? (activeAccountList?.name ?? null) : null}
         existingOfferIds={existingOfferIds}
         onCloseAddItem={() => setAddItemOpen(false)}
         onAddCatalogOffer={addCatalogOffer}

@@ -1,13 +1,15 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, LoaderCircle, Package, Plus, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { CompactStoreBadge, resolveCompactOfferPricing } from '../../components/CompactOfferParts'
 import { ModalDialog } from '../../components/ModalDialog'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { resolveCardImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
+import { useIsMember } from '../../lib/member-preference'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
 import { formatProductDescriptor, formatProductTitle } from '../../lib/truth-formatters'
 
@@ -20,7 +22,6 @@ export interface ShoppingAddItemModalProps {
   open: boolean
   locale: AppLocale
   regionId?: string | null
-  targetListName?: string | null
   existingOfferIds: ReadonlySet<string>
   error?: string | null
   onClose: () => void
@@ -48,13 +49,16 @@ function CatalogOfferOption({
   onHover: () => void
 }) {
   const { t } = useTranslation()
+  const isMember = useIsMember()
   const [imageFailed, setImageFailed] = useState(false)
   const image = resolveCardImage(offer)
   const showImage = !imageFailed && image.url !== null
   const title = formatProductTitle(offer.product)
-  const descriptor = formatProductDescriptor(offer.product)
-  const amount =
-    offer.prices.find((price) => price.basis === 'shelf')?.amount ?? offer.prices[0]?.amount ?? null
+  const sizeLabel = formatProductDescriptor({
+    sizeLabel: offer.product.sizeLabel,
+    packLabel: offer.product.packLabel,
+  })
+  const { amount, discount } = resolveCompactOfferPricing(offer, isMember)
   const disabled = existing || pending
 
   return (
@@ -71,14 +75,14 @@ function CatalogOfferOption({
         }
       }}
       className={cn(
-        'flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-sm transition-colors',
+        'flex min-h-[52px] cursor-pointer items-center gap-2 rounded-xl border px-2 py-2 text-left text-sm transition-colors',
         active
           ? 'border-a1-gold-line-strong bg-gold-soft'
           : 'border-transparent hover:bg-surface-2',
         existing && 'cursor-default opacity-80'
       )}
     >
-      <span className="a1-media-gold grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2">
+      <span className="a1-media-gold grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2">
         {showImage && image.url ? (
           <img
             src={image.url}
@@ -95,24 +99,61 @@ function CatalogOfferOption({
           <Package className="h-4 w-4 text-ink-3" aria-hidden="true" />
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="line-clamp-2 text-sm font-bold text-ink">{title}</span>
-        <span className="block truncate text-xs font-medium text-ink-2">
-          {descriptor ? `${descriptor} · ` : ''}
-          {offer.storeName}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* Row 1: product title + size, max two lines. */}
+        <span
+          data-testid="catalog-option-product"
+          className="line-clamp-2 break-words text-sm font-bold leading-snug tracking-tight text-ink"
+        >
+          {title}
+          {sizeLabel ? (
+            <span className="ml-1.5 text-xs font-medium text-ink-3">{sizeLabel}</span>
+          ) : null}
         </span>
-        <span className="mt-0.5 flex items-center justify-between gap-2">
-          <PriceDisplay amount={amount} locale={locale} size="sm" />
-          {existing ? (
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-ink-3">
-              <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t('shopping.alreadyInList')}</span>
+        {/* Rows 2-3 merged: price + discount above store chip, action centered beside. */}
+        <span data-testid="catalog-option-merged" className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span
+              data-testid="catalog-option-price"
+              className="flex min-w-0 flex-wrap items-center gap-1.5"
+            >
+              <PriceDisplay amount={amount} locale={locale} size="sm" />
+              {discount ? (
+                <span className="a1-gold-pill tabular-nums inline-flex shrink-0 items-center rounded-[7px] bg-gold-soft px-1.5 py-0.5 text-xs font-extrabold leading-[1.35]">
+                  -{discount}%
+                </span>
+              ) : null}
             </span>
-          ) : pending ? (
-            <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-ink-3" aria-hidden="true" />
-          ) : (
-            <Plus className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
-          )}
+            <span
+              data-testid="catalog-option-meta"
+              className="flex min-w-0 items-center overflow-hidden"
+            >
+              <CompactStoreBadge
+                retailerSlug={offer.retailerSlug}
+                retailerName={offer.retailerName}
+                storeName={offer.storeName}
+                className="min-w-0"
+              />
+            </span>
+          </span>
+          <span
+            data-testid="catalog-option-action"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5"
+          >
+            {existing ? (
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-ink-3">
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t('shopping.alreadyInList')}</span>
+              </span>
+            ) : pending ? (
+              <LoaderCircle
+                className="h-4 w-4 shrink-0 animate-spin text-ink-3"
+                aria-hidden="true"
+              />
+            ) : (
+              <Plus className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
+            )}
+          </span>
         </span>
       </span>
     </div>
@@ -128,7 +169,6 @@ export function ShoppingAddItemModal({
   open,
   locale,
   regionId,
-  targetListName,
   existingOfferIds,
   error = null,
   onClose,
@@ -137,6 +177,7 @@ export function ShoppingAddItemModal({
 }: ShoppingAddItemModalProps) {
   const { t } = useTranslation()
   const listboxId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const [queryText, setQueryText] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -198,10 +239,9 @@ export function ShoppingAddItemModal({
     }
     setPendingChoice({ kind: 'offer', offerId: offer.offerId })
     try {
-      const added = await onAddOffer(offer)
-      if (added) {
-        onClose()
-      }
+      // Keep the dialog open after adding so the shopper can add several items;
+      // the added offer turns into the disabled "Sudah ada" state via existingOfferIds.
+      await onAddOffer(offer)
     } catch {
       // Parent exposes the mutation error via `error`.
     } finally {
@@ -217,7 +257,10 @@ export function ShoppingAddItemModal({
     try {
       const added = await onAddCustomItem(customLabel)
       if (added) {
-        onClose()
+        setQueryText('')
+        setDebouncedQuery('')
+        setActiveIndex(-1)
+        inputRef.current?.focus()
       }
     } catch {
       // Parent exposes the mutation error via `error`.
@@ -269,12 +312,8 @@ export function ShoppingAddItemModal({
       open={open}
       onClose={onClose}
       title={t('shopping.addItem')}
-      description={
-        targetListName
-          ? t('shopping.addItemDescriptionList', { list: targetListName })
-          : t('shopping.addItemDescription')
-      }
       closeDisabled={adding}
+      className="p-4 sm:p-5"
     >
       <div className="space-y-3">
         <div className="space-y-1">
@@ -287,6 +326,7 @@ export function ShoppingAddItemModal({
               aria-hidden="true"
             />
             <input
+              ref={inputRef}
               id="shopping-add-item-search"
               type="text"
               role="combobox"
@@ -333,7 +373,7 @@ export function ShoppingAddItemModal({
               id={listboxId}
               role="listbox"
               aria-label={t('shopping.catalogSearchLabel')}
-              className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-a1-gold-line-mid bg-surface p-1.5 shadow-[var(--a1-shadow-card)]"
+              className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-a1-gold-line-mid bg-surface p-1 shadow-[var(--a1-shadow-card)]"
             >
               {offers.map((offer, index) => (
                 <CatalogOfferOption
@@ -377,7 +417,7 @@ export function ShoppingAddItemModal({
             {pendingChoice?.kind === 'custom' ? (
               <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
             ) : (
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Plus className="h-4 w-4 shrink-0 text-berry-deep" aria-hidden="true" />
             )}
             <span className="min-w-0 flex-1">
               {t('shopping.addCustomFallback', { query: trimmedQuery })}
@@ -394,11 +434,12 @@ export function ShoppingAddItemModal({
         <div className="flex justify-end">
           <button
             type="button"
+            data-testid="shopping-add-item-close"
             disabled={adding}
             onClick={onClose}
             className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-50"
           >
-            {t('common.cancel')}
+            {t('common.close')}
           </button>
         </div>
       </div>

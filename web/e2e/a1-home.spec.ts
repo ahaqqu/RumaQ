@@ -291,7 +291,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect((await page.locator('main h2').allTextContents()).slice(0, 4)).toEqual([
           watchTitle,
           topDiscountTitle,
-          locale === 'id' ? 'Baru Diverifikasi' : 'Newly Verified',
+          locale === 'id' ? 'Terbaru' : 'Latest',
           locale === 'id' ? 'Brosur Aktif' : 'Active Brochures',
         ])
 
@@ -314,9 +314,19 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
             'section[aria-labelledby="home-newly-approved-heading"]'
           )
           const watchGrid = watch?.querySelector('div.grid')
+          const discountGrid = discount?.querySelector('div.grid')
           const newlyGrid = newly?.querySelector('div.grid')
           const tile = watch?.querySelector('[data-testid="offer-tile"]')
-          if (!hero || !watch || !discount || !newly || !watchGrid || !newlyGrid || !tile) {
+          if (
+            !hero ||
+            !watch ||
+            !discount ||
+            !newly ||
+            !watchGrid ||
+            !discountGrid ||
+            !newlyGrid ||
+            !tile
+          ) {
             return null
           }
           return {
@@ -325,6 +335,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
             discount: toRect(discount.getBoundingClientRect()),
             newly: toRect(newly.getBoundingClientRect()),
             watchGridColumns: window.getComputedStyle(watchGrid).gridTemplateColumns,
+            discountGridColumns: window.getComputedStyle(discountGrid).gridTemplateColumns,
             newlyGridColumns: window.getComputedStyle(newlyGrid).gridTemplateColumns,
             tile: toRect(tile.getBoundingClientRect()),
             scrollWidth: document.documentElement.scrollWidth,
@@ -339,6 +350,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.discount.top).toBeGreaterThanOrEqual(geometry.watch.bottom)
         expect(geometry.newly.top).toBeGreaterThanOrEqual(geometry.discount.bottom)
         expect(geometry.watchGridColumns).toBe(geometry.newlyGridColumns)
+        expect(geometry.discountGridColumns).toBe(geometry.newlyGridColumns)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
       })
     }

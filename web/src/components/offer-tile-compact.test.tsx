@@ -45,7 +45,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     window.localStorage.clear()
   })
 
-  it('renders an image-less list row with the shared text, price, badges and in-flow add pill', async () => {
+  it('renders an image-less Favorit-style row with inline size, right price column and swipe add action', async () => {
     const Wrapper = await createWrapper()
     const onToggleShopping = vi.fn()
 
@@ -75,15 +75,32 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(title.tagName).toBe('STRONG')
     expect(title).toHaveClass('line-clamp-2', 'text-[15.5px]', 'font-extrabold', 'tracking-tight')
     expect(title).not.toHaveClass('text-sm', 'truncate')
-    expect(screen.getByText(/2 L/)).toBeInTheDocument()
+    const sizeLabel = screen.getByText(/2 L/)
+    expect(sizeLabel).toHaveClass('whitespace-nowrap')
+    const titleRow = sizeLabel.parentElement as HTMLElement
+    expect(titleRow).toHaveClass('flex', 'flex-wrap', 'items-baseline')
+    expect(titleRow.contains(title)).toBe(true)
     const promoPrice = screen.getByText('Rp 34.900')
     expect(promoPrice).toHaveClass('sr-only')
-    expect(promoPrice.parentElement).toHaveClass('text-[22px]', 'font-extrabold')
+    expect(promoPrice.parentElement).toHaveClass(
+      'text-lg',
+      'font-extrabold',
+      'leading-none',
+      'text-berry-deep'
+    )
     const referencePrice = screen.getAllByText('Rp 48.900')[0]
     const referencePriceEl = referencePrice.closest('s')
     expect(referencePriceEl).not.toBeNull()
     expect(referencePriceEl).toHaveClass('text-xs')
-    expect(screen.getByText('-29%')).toHaveClass('bg-gold-soft', 'text-xs')
+    const discount = screen.getByText('-29%')
+    expect(discount).toHaveClass('bg-gold-soft', 'text-xs')
+    expect(discount.parentElement).toHaveClass(
+      'w-[88px]',
+      'shrink-0',
+      'flex-col',
+      'items-end',
+      'self-stretch'
+    )
     // Same expiry badge as the brochure card (owner refinement 2026-12-27).
     expect(screen.getByText('3 hari')).toHaveClass(
       'text-xs',
@@ -93,26 +110,25 @@ describe('OfferTile compact card mode (#1105)', () => {
       'font-bold'
     )
 
-    // The quiet porcelain add pill stays a sibling of the product link (never nested), at 44×44.
+    // The add-to-Shopping action lives in a left-swipe tray, mirroring Belanja
+    // delete; the tray is off-canvas until the row is swiped or the action focused.
     const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
     expect(addButton).toHaveAttribute('aria-pressed', 'false')
     expect(addButton).toHaveClass(
-      'h-11',
-      'w-11',
       'min-h-[44px]',
-      'min-w-[44px]',
-      'shrink-0',
-      'a1-card-add',
-      'text-a1-espresso'
+      'flex-1',
+      'flex-col',
+      'bg-berry-soft',
+      'text-berry-deep'
     )
-    expect(addButton).not.toHaveClass('a1-gold-cta')
-    expect(addButton).not.toHaveClass('border-transparent')
-    expect(addButton).not.toHaveClass('absolute')
     expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
-    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-5', 'w-5')
-    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toHaveClass('text-gold')
-    expect(addButton.textContent).toBe('')
-    expect(within(addButton).queryByText('Belanja')).not.toBeInTheDocument()
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).toHaveClass('h-4', 'w-4')
+    expect(addButton).toHaveTextContent('Belanja')
+    const tray = addButton.closest('[data-swipe-actions]') as HTMLElement | null
+    expect(tray).not.toBeNull()
+    expect(tray).toHaveAttribute('role', 'group')
+    expect(tray).toHaveAttribute('aria-label', 'Aksi kartu promo')
+    expect(tray).toHaveStyle({ width: '90px' })
     expect(addButton.closest('a')).toBeNull()
     const productLink = tile.querySelector(
       'a[href="/products/01930000-0000-7000-8000-000000002011"]'
@@ -150,7 +166,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(compactTitle).toHaveClass('text-[15.5px]', 'font-extrabold')
   })
 
-  it('orders badge row chips: discount first, then Termurah and member tag', async () => {
+  it('moves discount under the price and orders left chips store, member, then Termurah last', async () => {
     const Wrapper = await createWrapper()
     render(
       <Wrapper>
@@ -165,16 +181,27 @@ describe('OfferTile compact card mode (#1105)', () => {
     const discount = screen.getByText(/^-\d+%$/)
     const termurah = screen.getByText('Termurah')
     const member = screen.getByText('Member')
-    const row = discount.parentElement as HTMLElement
+    const storeChip = screen.getByText('Superindo').parentElement as HTMLElement
+    const row = termurah.parentElement as HTMLElement
+    expect(row).toHaveClass('flex', 'flex-wrap')
     expect(termurah.parentElement).toBe(row)
     expect(member.parentElement).toBe(row)
+    expect(storeChip.parentElement).toBe(row)
+    expect(row.contains(discount)).toBe(false)
+    expect(discount.parentElement).toHaveClass(
+      'w-[88px]',
+      'shrink-0',
+      'flex-col',
+      'items-end',
+      'self-stretch'
+    )
     expect(
-      discount.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING
+      storeChip.compareDocumentPosition(member) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(termurah.compareDocumentPosition(member) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(member.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('renders the pressed add pill and keeps multi-buy, member and footer rules in compact mode', async () => {
+  it('renders the pressed swipe action and keeps multi-buy, member and footer rules in compact mode', async () => {
     const Wrapper = await createWrapper()
     const onToggleShopping = vi.fn()
 
@@ -191,20 +218,17 @@ describe('OfferTile compact card mode (#1105)', () => {
     const pressed = screen.getByRole('button', { name: 'Di Belanja' })
     expect(pressed).toHaveAttribute('aria-pressed', 'true')
     expect(pressed).toHaveClass(
-      'a1-berry-cta',
-      'border-a1-wash-on-dark-strong',
-      'text-white',
-      'h-11',
-      'w-11',
       'min-h-[44px]',
-      'min-w-[44px]'
+      'flex-1',
+      'flex-col',
+      'bg-emerald-soft',
+      'text-emerald-ink'
     )
-    expect(pressed).not.toHaveClass('bg-berry')
     expect(pressed.querySelector('svg.lucide-check')).not.toBeNull()
-    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('h-5', 'w-5')
-    expect(pressed.querySelector('svg.lucide-check')).not.toHaveClass('text-a1-gold-hi')
-    expect(pressed.textContent).toBe('')
-    expect(within(pressed).queryByText('Di Belanja')).not.toBeInTheDocument()
+    expect(pressed.querySelector('svg.lucide-check')).toHaveClass('h-4', 'w-4')
+    expect(pressed).toHaveTextContent('Di Belanja')
+    expect(pressed.closest('a')).toBeNull()
+    expect(screen.getByRole('group', { name: 'Aksi kartu promo' })).toContainElement(pressed)
 
     rerender(
       <Wrapper>
@@ -220,19 +244,27 @@ describe('OfferTile compact card mode (#1105)', () => {
     // `Beli N` wears the brochure card's fact chip, same as the watch chip.
     expect(screen.getByText('Beli 2')).toHaveClass(...FACT_CHIP_CLASS.split(' '))
     expect(screen.getByText('Beli 2')).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
-    // Store identity floats on the right side of the compact row, outside the
-    // product link, stacked under the add button.
-    const aside = screen.getByTestId('offer-tile-aside')
-    expect(aside).toHaveClass('items-end', 'self-stretch')
-    const storeBadge = within(aside).getByText('Superindo')
+    // Store identity is now a Favorit-style chip in the left fact row inside
+    // the product link, with Termurah last.
+    const storeBadge = screen.getByText('Superindo')
     const storeBadgeRoot = storeBadge.parentElement as HTMLElement
-    expect(storeBadgeRoot).toHaveClass('flex', 'max-w-[96px]')
-    expect(storeBadge.closest('a')).toBeNull()
-    // Termurah moved into the shared badge row under the price, directly after
-    // the discount chip (never in the compact right-side aside).
-    expect(within(aside).queryByText('Termurah')).not.toBeInTheDocument()
+    expect(storeBadgeRoot).toHaveClass(
+      'max-w-full',
+      'gap-1',
+      'px-1.5',
+      'py-0.5',
+      'rounded-full',
+      'border-a1-gold-line-mid',
+      'bg-surface-2'
+    )
+    expect(storeBadge.closest('a')).not.toBeNull()
+    expect(screen.queryByTestId('offer-tile-aside')).not.toBeInTheDocument()
     const termurah = screen.getByText('Termurah')
     expect(termurah.closest('a')).not.toBeNull()
+    expect(termurah.parentElement).toBe(storeBadgeRoot.parentElement)
+    expect(
+      storeBadgeRoot.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
 
     rerender(
@@ -252,6 +284,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     expect(screen.queryByTestId('offer-tile-aside')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
   })
 
@@ -266,7 +299,12 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
     expect(screen.getByTestId('offer-tile')).toHaveAttribute('data-card-mode', 'compact')
-    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass('text-[22px]')
+    expect(screen.getByText('Rp 35.500').parentElement).toHaveClass(
+      'text-lg',
+      'font-extrabold',
+      'leading-none',
+      'text-berry-deep'
+    )
     const compactExpiry = screen.getByTestId('expiry-badge')
     expect(compactExpiry).toHaveTextContent('3 hari')
     expect(compactExpiry).toHaveClass('text-xs', 'bg-a1-gold-wash-13', 'text-gold-ink', 'font-bold')

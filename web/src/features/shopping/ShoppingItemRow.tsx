@@ -129,7 +129,7 @@ export function ShoppingItemRow({
             item.kind === 'custom' && !item.note && 'self-center'
           )}
         >
-          <div className="text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[15.5px] font-extrabold leading-[1.18] tracking-tight text-ink">
             {item.kind !== 'custom' && item.productId ? (
               <Link
                 to="/products/$productId"
@@ -157,7 +157,7 @@ export function ShoppingItemRow({
               <p className="break-words">{item.name}</p>
             )}
             {item.kind !== 'custom' && item.sizeLabel ? (
-              <span className="ml-1.5 whitespace-nowrap text-xs font-medium text-ink-3">
+              <span className="whitespace-nowrap text-xs font-medium text-ink-3">
                 {item.sizeLabel}
               </span>
             ) : null}
@@ -206,11 +206,6 @@ export function ShoppingItemRow({
                         {t('common.priceUnavailable')}
                       </span>
                     )}
-                    {item.memberRequired ? (
-                      <span className="rounded-full bg-berry-soft px-2 py-0.5 font-bold text-berry-deep">
-                        {t('truth.memberOnly')}
-                      </span>
-                    ) : null}
                     {multiBuy && item.multiBuyQuantity ? (
                       <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
                         {t('truth.multiBuy', {
@@ -292,6 +287,13 @@ export function ShoppingItemRow({
                   </span>
                 )}
               </div>
+              {item.status === 'current' && item.memberRequired ? (
+                <div className="mt-1 flex">
+                  <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
+                    {t('truth.memberOnly')}
+                  </span>
+                </div>
+              ) : null}
             </>
           ) : null}
 

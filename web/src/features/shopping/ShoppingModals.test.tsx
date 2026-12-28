@@ -33,7 +33,6 @@ function renderModals(overrides: Partial<ShoppingModalsProps> = {}) {
     onCreateList,
     addItemOpen: false,
     regionId: null,
-    addItemTargetListName: null,
     existingOfferIds: new Set<string>(),
     onCloseAddItem: vi.fn(),
     onAddCatalogOffer: async () => true,

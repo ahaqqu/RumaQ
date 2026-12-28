@@ -19,15 +19,15 @@ function clampReveal(value: number, revealWidth: number) {
 }
 
 /**
- * Shared left-swipe reveal gesture used by Belanja rows and Favorit rows.
- * The caller owns the reveal width (for Belanja it tracks the quantity stepper
- * so the delete action covers that control completely) and renders the action
- * tray with `SwipeDeleteAction`.
+ * Shared left-swipe reveal gesture used by Belanja, Favorit and compact Home
+ * rows. The caller owns the reveal width and renders the action tray with
+ * `SwipeAction`/`SwipeDeleteAction`. The ref defaults to `<li>` for list rows;
+ * compact Home cards pass their own row element type.
  */
-export function useSwipeReveal(revealWidth: number) {
+export function useSwipeReveal<T extends HTMLElement = HTMLLIElement>(revealWidth: number) {
   const [swipeOpen, setSwipeOpen] = useState(false)
   const [dragReveal, setDragReveal] = useState<number | null>(null)
-  const rowRef = useRef<HTMLLIElement>(null)
+  const rowRef = useRef<T>(null)
   const gestureRef = useRef<SwipeGesture | null>(null)
   const suppressClickRef = useRef(false)
 

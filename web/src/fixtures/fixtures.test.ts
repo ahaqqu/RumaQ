@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { buildHome, makeOffer } from './catalog-fixture-data'
 import {
   FIXTURE_KEYS,
   FIXTURE_REGION_JKT_ID,
@@ -85,5 +86,31 @@ describe('18-state fixture registry', () => {
     const missingCost = getAdminFixture('missing-cost')
     expect(missingCost.publicationPreview.providerCostIdr).toBeNull()
     expect(missingCost.publicationPreview.acceptedOffers).toBe(0)
+  })
+})
+
+describe('Home fixture contract', () => {
+  it('topDiscount is capped at the top 6 offers by discount', () => {
+    const offers = Array.from({ length: 8 }, (_, index) =>
+      makeOffer({
+        offerId: `01930000-0000-7000-8000-0000000091${String(index).padStart(2, '0')}`,
+        productId: `01930000-0000-7000-8000-0000000092${String(index).padStart(2, '0')}`,
+        product: {
+          id: `01930000-0000-7000-8000-0000000092${String(index).padStart(2, '0')}`,
+          name: `Fixture Offer ${index + 1}`,
+          brand: 'Fixture Brand',
+          sizeLabel: '100 g',
+          packLabel: null,
+          variant: null,
+          categorySlug: 'deterjen',
+          image: null,
+        },
+        prices: [{ basis: 'shelf', amount: String(10000 - index * 500) }],
+        referenceAmount: '10000',
+      })
+    )
+    const home = buildHome(offers, [])
+    expect(home.topDiscount).toHaveLength(6)
+    expect(home.topDiscount[0]?.offerId).toBe(offers[7]?.offerId)
   })
 })

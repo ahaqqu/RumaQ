@@ -148,6 +148,27 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
     }
   })
 
+  it('drops a variant repeated by the product title from the size label', () => {
+    const view = mapAccountItemToView(
+      accountItem({
+        id: 'item-meltique',
+        kind: 'offer',
+        product: rawProduct({
+          id: 'prod-meltique',
+          name: 'sirloin meltique',
+          brand: null,
+          sizeLabel: '200GR',
+          packLabel: null,
+          variant: 'meltique',
+        }),
+      }),
+      'id'
+    )
+    expect(view.name).toBe('Sirloin Meltique')
+    expect(view.sizeLabel).toBe('200 g')
+    expect(view.sizeLabel).not.toMatch(/meltique/i)
+  })
+
   it('keeps custom account item labels verbatim', () => {
     const view = mapAccountItemToView(
       accountItem({ id: 'item-custom', kind: 'custom', customLabel: 'garam dapur pck' }),

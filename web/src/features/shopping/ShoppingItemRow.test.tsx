@@ -163,6 +163,42 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByRole('button', { name: 'Tandai selesai Ikan Shisamo' })).toBeInTheDocument()
   })
 
+  it('places Khusus member on its own line below the price instead of inline', async () => {
+    const item = offerItem({
+      name: 'Brokoli Import',
+      sizeLabel: '100 g',
+      shelfAmount: null,
+      memberAmount: '3990',
+      memberRequired: true,
+      quantity: 1,
+    })
+    await renderRow(item, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(item)]).lines[0],
+    })
+
+    const price = screen.getByText('3.990')
+    const priceRow = price.parentElement?.parentElement as HTMLElement
+    const memberChip = screen.getByText('Khusus member')
+    const memberLine = memberChip.parentElement as HTMLElement
+    expect(priceRow).toContainElement(price)
+    expect(priceRow).not.toContainElement(memberChip)
+    expect(memberLine).toHaveClass('mt-1', 'flex')
+    expect(memberLine.parentElement).toBe(priceRow.parentElement)
+    expect(memberChip).toHaveClass('bg-berry-soft', 'text-berry-deep')
+  })
+
+  it('keeps the product name and size in a baseline wrap row with a nowrap size', async () => {
+    await renderRow(offerItem({ name: 'Sirloin Meltique', sizeLabel: '200 g' }))
+
+    const link = screen.getByRole('link', { name: 'Sirloin Meltique' })
+    const size = screen.getByText('200 g')
+    const titleRow = link.parentElement as HTMLElement | null
+    expect(titleRow).not.toBeNull()
+    expect(titleRow).toHaveClass('flex', 'flex-wrap', 'items-baseline')
+    expect(titleRow?.contains(size)).toBe(true)
+    expect(size).toHaveClass('whitespace-nowrap')
+  })
+
   it('keeps the quantity group label without a unit for non-custom rows that have none', async () => {
     await renderRow(offerItem({ unitLabel: null }))
 

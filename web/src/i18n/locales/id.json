@@ -150,7 +150,7 @@
     "verifiedOffersCount": "{{count}} penawaran terverifikasi",
     "seeAllPromos": "Lihat semua promo",
     "endingSoon": "Segera Berakhir",
-    "newlyApproved": "Baru Diverifikasi",
+    "newlyApproved": "Terbaru",
     "fromYourWatchlist": "Favorit",
     "noWatchlistMatch": "Belum ada promo cocok untuk favoritmu saat ini.",
     "watchlistPreviewCapped": "Sebagian favorit belum diperiksa di sini — buka Favorit untuk melihat semuanya.",
@@ -166,7 +166,8 @@
     "memberTag": "Member",
     "evidenceBadge": "Dari brosur",
     "lastCheckedShort": "Diperiksa {{checkedAt}}",
-    "heroWatchlistCta": "Favorit ({{count}})"
+    "heroWatchlistCta": "Favorit ({{count}})",
+    "cardSwipeActionsLabel": "Aksi kartu promo"
   },
   "promos": {
     "title": "Cari & Filter Promo",
@@ -333,8 +334,6 @@
     "addCustomItem": "Tambah barang sendiri",
     "addCustomSubmit": "Tambah",
     "addItem": "Tambah barang",
-    "addItemDescription": "Cari produk promo atau tambahkan barang sendiri.",
-    "addItemDescriptionList": "Cari produk promo untuk {{list}} atau tambahkan barang sendiri.",
     "catalogSearchLabel": "Cari produk promo",
     "catalogSearchPlaceholder": "Cari merek, nama produk, atau ketik barang sendiri…",
     "catalogSearchHint": "Ketik nama produk untuk mencari katalog, atau ketik barang sendiri.",
@@ -1017,7 +1016,8 @@
       "pantry": {
         "title": "Stok Dapur",
         "description": "Catat stok bahan di rumah, tanggal kedaluwarsa, dan pindahkan ke daftar belanja saat hampir habis.",
-        "openCta": "Buka Stok Dapur"
+        "openCta": "Buka Stok Dapur",
+        "experimental": "Eksperimental"
       }
     }
   },

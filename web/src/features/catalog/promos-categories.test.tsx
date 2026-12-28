@@ -144,6 +144,57 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Semua kategori')
   })
 
+  it('remembers the active Promo filters and search and restores them on the bottom Promo tab', async () => {
+    const { router } = await renderRoute('/promos?fixture=partial-total')
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    fireEvent.click(
+      within(screen.getByRole('listbox', { name: 'Kategori' })).getByRole('option', {
+        name: 'Sembako',
+      })
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ category: 'sembako' })
+    })
+
+    const input = screen.getByLabelText('Cari merek atau nama produk…') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 's' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ category: 'sembako', q: 's' })
+    })
+
+    await waitFor(() => {
+      expect(
+        JSON.parse(window.localStorage.getItem('rumaq:last-promo-search') ?? '{}')
+      ).toMatchObject({ category: 'sembako', q: 's' })
+    })
+
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    const promoLink = within(nav).getByRole('link', { name: 'Promo' })
+    const promoParams = new URL(promoLink.getAttribute('href') ?? '', 'http://x').searchParams
+    expect(promoParams.get('category')).toBe('sembako')
+    expect(promoParams.get('q')).toBe('s')
+
+    fireEvent.click(within(nav).getByRole('link', { name: 'Beranda' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Navigasi bawah' })).getByRole('link', {
+        name: 'Promo',
+      })
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/promos')
+      expect(router.state.location.search).toMatchObject({ category: 'sembako', q: 's' })
+    })
+    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect((screen.getByLabelText('Cari merek atau nama produk…') as HTMLInputElement).value).toBe(
+      's'
+    )
+  })
+
   it('preserves category on q submit and clears category + q through Hapus semua while keeping region', async () => {
     const { router } = await renderRoute(
       `/promos?fixture=partial-total&region=${FIXTURE_REGION_JKT_ID}&category=sembako`
