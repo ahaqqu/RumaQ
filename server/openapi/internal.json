@@ -155,6 +155,7 @@
                         "release_review",
                         "publishing",
                         "published",
+                        "succeeded",
                         "failed",
                         "cancelled"
                       ],
@@ -694,6 +695,148 @@
         ]
       }
     },
+    "/internal/v1/sources/{storeCode}/scheduled-status": {
+      "post": {
+        "operationId": "postInternalV1SourcesByStoreCodeScheduledStatus",
+        "description": "Append a scheduled-tick heartbeat outcome event for a store source to app.scheduled_tick_events.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Scheduled tick status recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "storeSourceId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "storeCode": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+                    },
+                    "status": {
+                      "enum": [
+                        "ok",
+                        "noop",
+                        "skipped",
+                        "paused_mid_run",
+                        "error",
+                        "sentinel",
+                        "auto_publish_incomplete",
+                        "budget_aborted"
+                      ],
+                      "type": "string"
+                    },
+                    "recordedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "storeSourceId",
+                    "storeCode",
+                    "status",
+                    "recordedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid storeCode, request body, or recordedAt calendar timestamp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing, malformed or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The socket peer is not loopback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No store source is registered with that storeCode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "storeCode",
+            "required": true
+          }
+        ]
+      }
+    },
     "/internal/v1/runs/{runId}/events": {
       "post": {
         "operationId": "postInternalV1RunsByRunIdEvents",
@@ -732,10 +875,12 @@
                         "extraction.page_failed",
                         "extraction.non_promo_detected",
                         "extraction.completed",
+                        "extraction.failed",
                         "reprocess.started",
                         "reprocess.page_succeeded",
                         "reprocess.page_failed",
                         "reprocess.completed",
+                        "reprocess.failed",
                         "enrichment.started",
                         "enrichment.canonicalized",
                         "enrichment.categorized",

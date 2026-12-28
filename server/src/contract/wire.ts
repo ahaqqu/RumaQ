@@ -83,10 +83,12 @@ export const runEventTypeSchema = v.picklist([
   'extraction.page_failed',
   'extraction.non_promo_detected',
   'extraction.completed',
+  'extraction.failed',
   'reprocess.started',
   'reprocess.page_succeeded',
   'reprocess.page_failed',
   'reprocess.completed',
+  'reprocess.failed',
   'enrichment.started',
   'enrichment.canonicalized',
   'enrichment.categorized',
@@ -929,6 +931,90 @@ export const evidenceTileBackfillTargetsResponseSchema = v.strictObject({
 })
 export type EvidenceTileBackfillTargetsResponse = v.InferOutput<
   typeof evidenceTileBackfillTargetsResponseSchema
+>
+
+// ---------------------------------------------------------------------------
+// Scheduled tick heartbeat (#1193 Slice 2a)
+// ---------------------------------------------------------------------------
+
+export const scheduledTickStatusSchema = v.picklist([
+  'ok',
+  'noop',
+  'skipped',
+  'paused_mid_run',
+  'error',
+  'sentinel',
+  'auto_publish_incomplete',
+  'budget_aborted',
+])
+export type ScheduledTickStatusWire = v.InferOutput<typeof scheduledTickStatusSchema>
+
+const STRICT_UTC_TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/
+
+export function isValidUtcTimestamp(value: string): boolean {
+  const match = STRICT_UTC_TIMESTAMP_RE.exec(value)
+  if (match === null) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6])
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day &&
+    probe.getUTCHours() === hour &&
+    probe.getUTCMinutes() === minute &&
+    probe.getUTCSeconds() === second
+  )
+}
+
+export const strictUtcTimestampSchema = v.pipe(
+  v.string(),
+  v.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/),
+  v.check(isValidUtcTimestamp, 'recordedAt must be a valid UTC calendar timestamp')
+)
+
+// 15. POST /internal/v1/sources/:storeCode/scheduled-status
+export const recordScheduledStatusRequestSchema = v.strictObject({
+  status: scheduledTickStatusSchema,
+  exitCode: v.picklist([0, 1, 2, 3]),
+  reason: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120)),
+  sentinelOrErrorCode: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))),
+    null
+  ),
+  errorMessage: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(1000))), null),
+  runModeObserved: v.optional(v.nullable(sourceModeSchema), null),
+  durationMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(86_400_000)),
+  revisionsFound: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  revisionsSkipped: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  revisionsExtracted: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  offersPublished: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  tilesHeld: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  nonPromoDetected: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  spendUsd: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(9999.999999)),
+  maxSpendUsd: v.optional(
+    v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(9999.999999))),
+    null
+  ),
+  callsUsed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  pipelineReleaseRef: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+  recordedAt: strictUtcTimestampSchema,
+})
+export type RecordScheduledStatusRequest = v.InferOutput<typeof recordScheduledStatusRequestSchema>
+
+export const recordScheduledStatusResponseSchema = v.object({
+  id: uuidSchema,
+  storeSourceId: uuidSchema,
+  storeCode: storeCodeSchema,
+  status: scheduledTickStatusSchema,
+  recordedAt: v.string(),
+})
+export type RecordScheduledStatusResponse = v.InferOutput<
+  typeof recordScheduledStatusResponseSchema
 >
 
 // Every non-2xx internal response body.

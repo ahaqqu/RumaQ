@@ -221,8 +221,10 @@ import {
 } from './repository'
 import {
   listLatestRunsByStoreCodes,
+  listLatestScheduledTicksByStoreIds,
   type HealthRunCommandKind,
   type LatestRunHealthRow,
+  type LatestScheduledTickRow,
 } from '../runs'
 import {
   SourceRegistryNotFoundError,
@@ -7779,6 +7781,32 @@ function serializeRunHealthSummary(row: LatestRunHealthRow): RunHealthSummary {
   }
 }
 
+function serializeScheduledTickHealthSummary(
+  row: LatestScheduledTickRow
+): ScheduledTickHealthSummary {
+  return {
+    id: row.id,
+    status: row.status,
+    exitCode: row.exitCode,
+    reason: row.reason,
+    sentinelOrErrorCode: row.sentinelOrErrorCode,
+    errorMessage: row.errorMessage,
+    runModeObserved: row.runModeObserved,
+    durationMs: row.durationMs,
+    revisionsFound: row.revisionsFound,
+    revisionsSkipped: row.revisionsSkipped,
+    revisionsExtracted: row.revisionsExtracted,
+    offersPublished: row.offersPublished,
+    tilesHeld: row.tilesHeld,
+    nonPromoDetected: row.nonPromoDetected,
+    spendUsd: row.spendUsd,
+    maxSpendUsd: row.maxSpendUsd,
+    callsUsed: row.callsUsed,
+    pipelineReleaseRef: row.pipelineReleaseRef,
+    recordedAt: row.recordedAt.toISOString(),
+  }
+}
+
 export async function getAdminPipelineHealth(
   sql: AdminSql,
   input: { storeCode?: string; now?: Date } = {}
@@ -7838,10 +7866,11 @@ export async function getAdminPipelineHealth(
   const storeCodes = targetSources.map((s) => s.storeCode)
   const stuckCutoff = new Date(now.getTime() - SIX_HOURS_MS)
 
-  const [revHealth, latestRunRows, openFlagCounts] = await Promise.all([
+  const [revHealth, latestRunRows, openFlagCounts, latestTickRows] = await Promise.all([
     listStoreRecentRevisionsForHealth(sql, { storeSourceIds, stuckCutoff }),
     listLatestRunsByStoreCodes(sql, storeCodes),
     countOpenNonPromoFlagsByStore(sql, storeSourceIds),
+    listLatestScheduledTicksByStoreIds(sql, storeSourceIds),
   ])
 
   const allRecentRevisionIds: string[] = []
@@ -7866,6 +7895,11 @@ export async function getAdminPipelineHealth(
     }
     bucket[row.commandKind] = serializeRunHealthSummary(row)
     runsByStore.set(row.storeCode, bucket)
+  }
+
+  const latestTickByStore = new Map<string, ScheduledTickHealthSummary>()
+  for (const row of latestTickRows) {
+    latestTickByStore.set(row.storeSourceId, serializeScheduledTickHealthSummary(row))
   }
 
   let healthyStores = 0
@@ -7910,7 +7944,7 @@ export async function getAdminPipelineHealth(
     const openNonPromoFlagsCount = openFlagCounts.get(source.id) ?? 0
     const openReviewTasksCount = revHealth.openReviewTasksCountByStore.get(source.id) ?? 0
     const stuckCapturingCount = revHealth.stuckCapturingCountByStore.get(source.id) ?? 0
-    const latestScheduledStatus: ScheduledTickHealthSummary | null = null
+    const latestScheduledStatus = latestTickByStore.get(source.id) ?? null
 
     const anomalyFlags = evaluatePipelineHealthAnomalies(
       {

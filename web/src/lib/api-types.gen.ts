@@ -11191,7 +11191,7 @@ export interface operations {
                                     /** @enum {string} */
                                     commandKind: "discover" | "extract" | "reprocess";
                                     /** @enum {string} */
-                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "succeeded" | "failed" | "cancelled";
                                     pipelineReleaseRef: string;
                                     revisionId: string | null;
                                     quarantined: boolean;
@@ -11210,7 +11210,7 @@ export interface operations {
                                     /** @enum {string} */
                                     commandKind: "discover" | "extract" | "reprocess";
                                     /** @enum {string} */
-                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "succeeded" | "failed" | "cancelled";
                                     pipelineReleaseRef: string;
                                     revisionId: string | null;
                                     quarantined: boolean;
@@ -11229,7 +11229,7 @@ export interface operations {
                                     /** @enum {string} */
                                     commandKind: "discover" | "extract" | "reprocess";
                                     /** @enum {string} */
-                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "failed" | "cancelled";
+                                    status: "queued" | "discovering" | "capturing" | "extracting" | "normalizing" | "identity_review" | "release_review" | "publishing" | "published" | "succeeded" | "failed" | "cancelled";
                                     pipelineReleaseRef: string;
                                     revisionId: string | null;
                                     quarantined: boolean;

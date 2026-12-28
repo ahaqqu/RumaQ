@@ -64,8 +64,8 @@ describePg('the kernel-to-PostgreSQL vocabulary sync', () => {
       }
     }
     expect(diffSets(kernelSide, databaseSide)).toEqual([])
-    expect(kernelSide.length).toBe(37)
-    expect(databaseSide.length).toBe(37)
+    expect(kernelSide.length).toBe(43)
+    expect(databaseSide.length).toBe(43)
   })
 
   test('a drifted PostgreSQL value is named', async () => {

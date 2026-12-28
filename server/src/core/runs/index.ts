@@ -6,11 +6,14 @@ export {
   createRun,
   recordArtifactCorruption,
   recordRunEvent,
+  recordScheduledTickStatus,
+  sanitizeScheduledTickErrorMessage,
 } from './service'
 export {
   ArtifactCorruptionError,
   IllegalTransitionError,
   InvalidRunEventPayloadError,
+  InvalidScheduledTickTimestampError,
   NonPromoRevisionNotFoundError,
   RunNotCapturingError,
   RunNotFoundError,
@@ -21,14 +24,18 @@ export {
   findRun,
   hasQuarantine,
   insertRun,
+  insertScheduledTickEvent,
   listLatestRunsByStoreCodes,
+  listLatestScheduledTicksByStoreIds,
   lockRun,
   updateRunStatus,
 } from './repository'
 export type {
   CommandKind,
   HealthRunCommandKind,
+  InsertScheduledTickEventInput,
   LatestRunHealthRow,
+  LatestScheduledTickRow,
   RunRow,
   RunsSql,
   RunsSqlOrTx,

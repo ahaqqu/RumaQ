@@ -11,6 +11,8 @@ import {
   idempotencyKeySchema,
   internalSourceResponseSchema,
   internalSourceRevisionsResponseSchema,
+  recordScheduledStatusRequestSchema,
+  recordScheduledStatusResponseSchema,
   registerCampaignRevisionRequestSchema,
   registerCampaignRevisionResponseSchema,
   revisionCoverageRequestSchema,
@@ -36,6 +38,7 @@ import {
 import { IdempotencyConflictError, ingestCampaignRevisionRequest } from '../../core/ingest'
 import {
   InvalidRunEventPayloadError,
+  InvalidScheduledTickTimestampError,
   NonPromoRevisionNotFoundError,
   RunNotFoundError,
   RunQuarantinedError,
@@ -43,6 +46,7 @@ import {
   hasQuarantine,
   recordArtifactCorruption,
   recordRunEvent,
+  recordScheduledTickStatus,
 } from '../../core/runs'
 import { getStoreSourceByCode } from '../../core/sources'
 import { sha256Hex } from '../../platform/crypto'
@@ -176,6 +180,61 @@ export function mountDiscoveryRoutes(
           createdAt: rev.createdAt.toISOString(),
         })),
       })
+    }
+  )
+
+  app.post(
+    '/internal/v1/sources/:storeCode/scheduled-status',
+    describeRoute({
+      description:
+        'Append a scheduled-tick heartbeat outcome event for a store source to app.scheduled_tick_events.',
+      security: [{ bearer: [] }],
+      responses: {
+        201: {
+          description: 'Scheduled tick status recorded.',
+          content: {
+            'application/json': { schema: resolver(recordScheduledStatusResponseSchema) },
+          },
+        },
+        400: errorResponse('Invalid storeCode, request body, or recordedAt calendar timestamp.'),
+        401: errorResponse('The bearer token is missing, malformed or wrong.'),
+        403: errorResponse('The socket peer is not loopback.'),
+        404: errorResponse('No store source is registered with that storeCode.'),
+      },
+    }),
+    async (c) => {
+      const { sql } = requireDeps(deps)
+      const storeCode = c.req.param('storeCode')
+      if (!v.safeParse(storeCodeSchema, storeCode).success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      let body: unknown
+      try {
+        body = await c.req.json()
+      } catch {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      const parsed = v.safeParse(recordScheduledStatusRequestSchema, body)
+      if (!parsed.success) {
+        return c.json({ error: 'bad_request' }, 400)
+      }
+      const source = await getStoreSourceByCode(sql, storeCode)
+      if (source === null) {
+        return c.json({ error: 'source_not_found' }, 404)
+      }
+      try {
+        const result = await recordScheduledTickStatus(sql, {
+          storeSourceId: source.id,
+          storeCode: source.storeCode,
+          ...parsed.output,
+        })
+        return c.json(result, 201)
+      } catch (error) {
+        if (error instanceof InvalidScheduledTickTimestampError) {
+          return c.json({ error: 'bad_request' }, 400)
+        }
+        throw error
+      }
     }
   )
 

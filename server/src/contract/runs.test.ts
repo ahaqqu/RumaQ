@@ -26,13 +26,19 @@ describe('run machine (design §5.2)', () => {
   }
 
   it('queued → discovering is permitted', () => expectPermitted('queued', 'discovering'))
+  it('queued → extracting is permitted', () => expectPermitted('queued', 'extracting'))
+  it('queued → failed is permitted', () => expectPermitted('queued', 'failed'))
+  it('queued → cancelled is permitted', () => expectPermitted('queued', 'cancelled'))
   it('discovering → capturing is permitted', () => expectPermitted('discovering', 'capturing'))
+  it('discovering → succeeded is permitted', () => expectPermitted('discovering', 'succeeded'))
   it('discovering → failed is permitted', () => expectPermitted('discovering', 'failed'))
   it('discovering → cancelled is permitted', () => expectPermitted('discovering', 'cancelled'))
   it('capturing → extracting is permitted', () => expectPermitted('capturing', 'extracting'))
+  it('capturing → succeeded is permitted', () => expectPermitted('capturing', 'succeeded'))
   it('capturing → failed is permitted', () => expectPermitted('capturing', 'failed'))
   it('capturing → cancelled is permitted', () => expectPermitted('capturing', 'cancelled'))
   it('extracting → normalizing is permitted', () => expectPermitted('extracting', 'normalizing'))
+  it('extracting → succeeded is permitted', () => expectPermitted('extracting', 'succeeded'))
   it('extracting → failed is permitted', () => expectPermitted('extracting', 'failed'))
   it('extracting → cancelled is permitted', () => expectPermitted('extracting', 'cancelled'))
   it('normalizing → identity_review is permitted', () =>
@@ -75,6 +81,13 @@ describe('run machine (design §5.2)', () => {
   it('failed → release_review is refused', () => expectRefused('failed', 'release_review'))
   it('cancelled → release_review is refused', () => expectRefused('cancelled', 'release_review'))
   it('published → publishing is refused', () => expectRefused('published', 'publishing'))
+  it('succeeded is terminal', () => {
+    expectRefused('succeeded', 'discovering')
+    expectRefused('succeeded', 'capturing')
+    expectRefused('succeeded', 'extracting')
+    expectRefused('succeeded', 'failed')
+    expectRefused('succeeded', 'cancelled')
+  })
   it('failed → publishing is refused', () => expectRefused('failed', 'publishing'))
   it('cancelled → publishing is refused', () => expectRefused('cancelled', 'publishing'))
 

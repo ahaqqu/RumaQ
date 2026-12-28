@@ -9,8 +9,12 @@ import {
   appendRunEvent,
   createRun,
   listLatestRunsByStoreCodes,
+  listLatestScheduledTicksByStoreIds,
+  recordScheduledTickStatus,
+  sanitizeScheduledTickErrorMessage,
   ArtifactCorruptionError,
   IllegalTransitionError,
+  InvalidScheduledTickTimestampError,
   RunQuarantinedError,
 } from './index'
 
@@ -327,5 +331,139 @@ describePg('the artifact quarantine', () => {
     expect(extract.latestEvent?.eventType).toBe('artifact.corrupted')
 
     expect(await listLatestRunsByStoreCodes(db.app, [])).toEqual([])
+  })
+
+  test('terminal run transitions (#1193 Slice 2a): queued→extracting→succeeded, queued→discovering→succeeded, queued→failed, and succeeded is terminal', async () => {
+    const db = pgDb()
+    const { runId: extractRun } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'extract',
+        pipelineReleaseRef: 'pipeline-test@2',
+        config: {},
+      })
+    )
+    expect((await advanceRun(db.app, { runId: extractRun, to: 'extracting' })).status).toBe(
+      'extracting'
+    )
+    expect((await advanceRun(db.app, { runId: extractRun, to: 'succeeded' })).status).toBe(
+      'succeeded'
+    )
+    const afterSucceeded = await advanceRun(db.app, { runId: extractRun, to: 'failed' }).catch(
+      (e) => e
+    )
+    expect(afterSucceeded).toBeInstanceOf(IllegalTransitionError)
+
+    const { runId: discoverRun } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'discover',
+        pipelineReleaseRef: 'pipeline-test@2',
+        config: {},
+      })
+    )
+    expect((await advanceRun(db.app, { runId: discoverRun, to: 'discovering' })).status).toBe(
+      'discovering'
+    )
+    expect((await advanceRun(db.app, { runId: discoverRun, to: 'succeeded' })).status).toBe(
+      'succeeded'
+    )
+
+    const { runId: failedQueuedRun } = await db.app.begin((tx) =>
+      createRun(tx, {
+        commandKind: 'extract',
+        pipelineReleaseRef: 'pipeline-test@2',
+        config: {},
+      })
+    )
+    expect((await advanceRun(db.app, { runId: failedQueuedRun, to: 'failed' })).status).toBe(
+      'failed'
+    )
+  })
+
+  test('recordScheduledTickStatus sanitizes errorMessage, validates calendar dates, and listLatestScheduledTicksByStoreIds picks newest by recorded_at', async () => {
+    const db = pgDb()
+    expect(sanitizeScheduledTickErrorMessage('ok\u0000\n\t\x7fline')).toBe('okline')
+    expect(sanitizeScheduledTickErrorMessage('\u0000\n')).toBeNull()
+    expect(sanitizeScheduledTickErrorMessage('a'.repeat(1200))?.length).toBe(1000)
+
+    const sourceId = '01930000-0000-7000-8000-000000000201'
+    const storeCode = 'superindo-jabodetabek-palembang'
+
+    const badTsErr = await recordScheduledTickStatus(db.app, {
+      storeSourceId: sourceId,
+      storeCode,
+      status: 'error',
+      exitCode: 1,
+      reason: 'bad_ts',
+      sentinelOrErrorCode: 'bad_ts',
+      errorMessage: null,
+      runModeObserved: 'scheduled',
+      durationMs: 10,
+      revisionsFound: 0,
+      revisionsSkipped: 0,
+      revisionsExtracted: 0,
+      offersPublished: 0,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0,
+      maxSpendUsd: null,
+      callsUsed: 0,
+      pipelineReleaseRef: 'pipe@1',
+      recordedAt: '2026-02-30T00:00:00Z',
+    }).catch((e) => e)
+    expect(badTsErr).toBeInstanceOf(InvalidScheduledTickTimestampError)
+
+    const newer = await recordScheduledTickStatus(db.app, {
+      storeSourceId: sourceId,
+      storeCode,
+      status: 'sentinel',
+      exitCode: 1,
+      reason: 'validity_ambiguous',
+      sentinelOrErrorCode: 'validity_ambiguous',
+      errorMessage: 'bad\u0000detail\nline',
+      runModeObserved: 'scheduled',
+      durationMs: 5200,
+      revisionsFound: 1,
+      revisionsSkipped: 0,
+      revisionsExtracted: 0,
+      offersPublished: 0,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0.045,
+      maxSpendUsd: 2.5,
+      callsUsed: 2,
+      pipelineReleaseRef: 'pipe@2',
+      recordedAt: '2026-12-28T05:00:00.500Z',
+    })
+    await recordScheduledTickStatus(db.app, {
+      storeSourceId: sourceId,
+      storeCode,
+      status: 'ok',
+      exitCode: 0,
+      reason: 'ok',
+      sentinelOrErrorCode: null,
+      errorMessage: null,
+      runModeObserved: 'scheduled',
+      durationMs: 3000,
+      revisionsFound: 1,
+      revisionsSkipped: 0,
+      revisionsExtracted: 1,
+      offersPublished: 10,
+      tilesHeld: 0,
+      nonPromoDetected: 0,
+      spendUsd: 0.1,
+      maxSpendUsd: null,
+      callsUsed: 3,
+      pipelineReleaseRef: 'pipe@1',
+      recordedAt: '2026-12-28T04:00:00Z',
+    })
+
+    const latest = await listLatestScheduledTicksByStoreIds(db.app, [sourceId])
+    expect(latest).toHaveLength(1)
+    expect(latest[0]!.id).toBe(newer.id)
+    expect(latest[0]!.status).toBe('sentinel')
+    expect(latest[0]!.errorMessage).toBe('baddetailline')
+    expect(latest[0]!.spendUsd).toBe(0.045)
+    expect(latest[0]!.maxSpendUsd).toBe(2.5)
+    expect(await listLatestScheduledTicksByStoreIds(db.app, [])).toEqual([])
   })
 })
