@@ -1,0 +1,240 @@
+name: Android TWA
+
+# PR gate for Android TWA changes (app-debug.apk + JVM unit tests + Android Lint)
+# and manual/tagged signed AAB release workflow (environment: rumaq-android-release).
+on:
+  pull_request:
+    branches:
+      - main
+      - "v2-phase*/**"
+    paths:
+      - "android/**"
+      - "scripts/build-android.sh"
+      - ".github/workflows/android.yml"
+      - ".github/actions/setup-android/**"
+  push:
+    tags:
+      - "android-v*"
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Positive integer Android versionCode (1..2100000000, e.g. 1)"
+        required: true
+        type: string
+      version_name:
+        description: "SemVer versionName (e.g. 1.0.0)"
+        required: true
+        type: string
+      publish_internal:
+        description: "Upload signed AAB to Google Play internal track"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-android
+
+      - name: Run Android unit tests and lint
+        run: bash ./scripts/build-android.sh check
+
+      - name: Build debug APK
+        run: bash ./scripts/build-android.sh debug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: rumaq-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Android check reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-check-reports
+          path: android/app/build/reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  android-release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/android-v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: rumaq-android-release
+    concurrency:
+      group: rumaq-android-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve and validate release version
+        id: version
+        env:
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version_code="${INPUT_VERSION_CODE:-}"
+            version_name="${INPUT_VERSION_NAME:-}"
+          else
+            tag_body="${GITHUB_REF_NAME#android-v}"
+            if [[ "$tag_body" == *"+"* ]]; then
+              version_name="${tag_body%%+*}"
+              version_code="${tag_body#*+}"
+            else
+              version_name="$tag_body"
+              version_code="${GITHUB_RUN_NUMBER}"
+            fi
+          fi
+
+          if [[ ! "$version_code" =~ ^[1-9][0-9]{0,9}$ ]] || (( 10#$version_code < 1 || 10#$version_code > 2100000000 )); then
+            echo "error: version_code must be an integer in 1..2100000000 (got: '$version_code')" >&2
+            exit 1
+          fi
+          if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "error: version_name must be valid semver (got: '$version_name')" >&2
+            exit 1
+          fi
+
+          {
+            echo "version_code=$version_code"
+            echo "version_name=$version_name"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved Android release: versionName=$version_name versionCode=$version_code"
+
+      - uses: ./.github/actions/setup-android
+
+      - name: Run Android unit tests and lint before signing
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: bash ./scripts/build-android.sh check
+
+      - name: Prepare release signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]] || missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]] || missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -n "${ANDROID_KEY_ALIAS:-}" ]] || missing+=("ANDROID_KEY_ALIAS")
+          [[ -n "${ANDROID_KEY_PASSWORD:-}" ]] || missing+=("ANDROID_KEY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "error: missing required signing secret(s): ${missing[*]}" >&2
+            exit 1
+          fi
+
+          umask 077
+          keystore_path="${RUNNER_TEMP}/rumaq-upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          if [[ ! -s "$keystore_path" ]]; then
+            echo "error: decoded release keystore is empty" >&2
+            exit 1
+          fi
+
+      - name: Build signed release AAB
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/rumaq-upload-keystore.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: bash ./scripts/build-android.sh release
+
+      - name: Scrub release keystore
+        if: always()
+        run: |
+          keystore_path="${RUNNER_TEMP}/rumaq-upload-keystore.jks"
+          if [[ -e "$keystore_path" ]]; then
+            shred -u "$keystore_path" || rm -f "$keystore_path"
+          fi
+
+      - name: Upload Android release reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-reports
+          path: android/app/build/reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload signed release AAB
+        uses: actions/upload-artifact@v7
+        with:
+          name: rumaq-android-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload R8 release mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: rumaq-android-release-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Check Google Play internal track upload eligibility
+        id: play-gate
+        env:
+          INPUT_PUBLISH_INTERNAL: ${{ inputs.publish_internal }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          explicit_request=false
+          tag_request=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${INPUT_PUBLISH_INTERNAL:-false}" == "true" ]]; then
+            explicit_request=true
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            tag_request=true
+          fi
+
+          if [[ "$explicit_request" == "true" && -z "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
+            echo "error: publish_internal=true was requested, but GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not configured" >&2
+            exit 1
+          fi
+
+          if [[ ( "$explicit_request" == "true" || "$tag_request" == "true" ) && -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Google Play internal track upload enabled."
+          else
+            secret_present=false
+            if [[ -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
+              secret_present=true
+            fi
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Google Play internal track upload (explicit_request=$explicit_request, tag_request=$tag_request, secret_present=$secret_present)."
+          fi
+
+      - name: Upload AAB to Google Play (internal track)
+        if: steps.play-gate.outputs.publish == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.ahaqqu.rumaq
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
+          track: internal
+          status: completed
