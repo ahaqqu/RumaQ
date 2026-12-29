@@ -1,4 +1,5 @@
-import { Link, Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../components/SearchPreservingLink'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../components/AppShellContext'
 import { AdminRoleGate } from '../features/admin-concept'

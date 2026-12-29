@@ -1,5 +1,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  FIXTURE_CAMPAIGN_CURRENT_ID,
+  FIXTURE_REGION_JKT_ID,
+  getCatalogFixture,
+} from '../../fixtures/catalog-fixtures'
 import { publicCampaignPageOffersQueryKey, publicMetaQueryKey } from '../../lib/public-queries'
 import { buildPagedCampaign, renderCatalogRoute } from './catalog-test-helpers'
 
@@ -260,5 +265,185 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}?page=3`)
     view.unmount()
+  })
+})
+
+describe('CampaignDetailPage route state (#1247)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  function expectAmbientParams(search: string) {
+    const params = new URLSearchParams(search)
+    expect(params.get('fixture')).toBe('paged')
+    expect(params.get('regionId')).toBe(FIXTURE_REGION_JKT_ID)
+    expect(params.get('lang')).toBe('id')
+    expect(params.get('utm_source')).toBe('preview')
+    expect(params.get('extra')).toBe('keep')
+  }
+
+  const ambientQuery = `fixture=paged&regionId=${FIXTURE_REGION_JKT_ID}&lang=id&utm_source=preview&extra=keep`
+
+  it('clears a stale bbox on tab switches and both pagers while preserving ambient params', async () => {
+    const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
+
+    const tabbed = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('brochure-selected-product-panel')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk' }))
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
+    )
+    // Produk is the default view, so the canonical URL drops view and bbox.
+    expect(tabbed.router.state.location.search).not.toHaveProperty('view')
+    expect(tabbed.router.state.location.search).not.toHaveProperty('bbox')
+    expectAmbientParams(tabbed.history.location.search)
+    tabbed.unmount()
+
+    const items = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=items&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('campaign-items-pager-next'))
+    await waitFor(() => expect(items.router.state.location.search).toMatchObject({ page: 2 }))
+    expect(items.router.state.location.search).not.toHaveProperty('view')
+    expect(items.router.state.location.search).not.toHaveProperty('bbox')
+    expectAmbientParams(items.history.location.search)
+    items.unmount()
+
+    const brochure = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('campaign-brochure-pager-next'))
+    await waitFor(() =>
+      expect(brochure.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+      })
+    )
+    expect(brochure.router.state.location.search).not.toHaveProperty('bbox')
+    expectAmbientParams(brochure.history.location.search)
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
+    ).toBeInTheDocument()
+    brochure.unmount()
+  })
+
+  it('scopes a bbox highlight to the evidence page and keeps manual bboxes on the current page', async () => {
+    const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
+    const page1Bbox = '0.08,0.25,0.92,0.57'
+
+    const page1 = await renderCatalogRoute(
+      `/campaigns/${campaignId}?fixture=paged&view=brochure&page=1&bbox=${page1Bbox}`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('brochure-hotspot-0.080,0.250,0.920,0.570')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(screen.getByTestId('brochure-selected-product-panel')).toHaveTextContent(
+      'Minyak Goreng Pouch'
+    )
+    page1.unmount()
+
+    const page2 = await renderCatalogRoute(
+      `/campaigns/${campaignId}?fixture=paged&view=brochure&page=2&bbox=${page1Bbox}`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
+    expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    page2.unmount()
+
+    const manual = await renderCatalogRoute(
+      `/campaigns/${campaignId}?fixture=paged&view=brochure&page=2&bbox=0.11,0.22,0.44,0.66`
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('brochure-tile-highlight')).toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
+    manual.unmount()
+  })
+
+  it('offers origin-aware Back: product detail returns to the product, list reload and direct load fall back safely', async () => {
+    const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
+    const productId = getCatalogFixture('paged').productDetail.product.id
+
+    const product = await renderCatalogRoute(
+      `/products/${productId}?fixture=paged&regionId=${FIXTURE_REGION_JKT_ID}`
+    )
+    const brochureLink = await screen.findByRole('link', {
+      name: /Lihat brosur \(Halaman 1\)/i,
+    })
+    fireEvent.click(brochureLink)
+    await waitFor(() =>
+      expect(product.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    const campaignUrl = new URL(product.router.state.location.href, 'http://localhost')
+    expect(campaignUrl.searchParams.get('fixture')).toBe('paged')
+    expect(campaignUrl.searchParams.get('regionId')).toBe(FIXTURE_REGION_JKT_ID)
+    expect(campaignUrl.searchParams.get('view')).toBe('brochure')
+    expect(campaignUrl.searchParams.get('page')).toBe('1')
+    expect(campaignUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
+    fireEvent.click(await screen.findByRole('button', { name: 'Kembali' }))
+    await waitFor(() =>
+      expect(product.router.state.location.pathname).toBe(`/products/${productId}`)
+    )
+    product.unmount()
+
+    const direct = await renderCatalogRoute(`/campaigns/${campaignId}?fixture=paged`)
+    const fallback = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
+    expect(fallback).toHaveAttribute('href', '/campaigns?fixture=paged')
+    expect(screen.queryByRole('button', { name: 'Kembali' })).not.toBeInTheDocument()
+    direct.unmount()
+
+    const reloaded = await renderCatalogRoute(`/campaigns/${campaignId}?fixture=paged`, {
+      historyEntries: ['/?fixture=one', `/campaigns/${campaignId}?fixture=paged`],
+    })
+    const reloadedBack = await screen.findByRole('button', { name: 'Kembali' })
+    fireEvent.click(reloadedBack)
+    await waitFor(() => expect(reloaded.router.state.location.pathname).toBe('/'))
+    reloaded.unmount()
+
+    const list = await renderCatalogRoute('/campaigns?fixture=paged')
+    const cardLink = await waitFor(() => {
+      const link = screen
+        .getAllByRole('link')
+        .find((candidate) => candidate.getAttribute('href')?.startsWith(`/campaigns/${campaignId}`))
+      expect(link).toBeDefined()
+      return link as HTMLAnchorElement
+    })
+    fireEvent.click(cardLink)
+    await waitFor(() =>
+      expect(list.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
+    )
+    const listBack = await screen.findByRole('button', { name: 'Brosur' })
+    fireEvent.click(listBack)
+    await waitFor(() => expect(list.router.state.location.pathname).toBe('/campaigns'))
+    list.unmount()
   })
 })

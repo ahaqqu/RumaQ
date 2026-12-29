@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { asOptionalSearchString, asOptionalUuid } from './search-params'
+import {
+  asOptionalSearchString,
+  asOptionalStrictIsoDate,
+  asOptionalUuid,
+  isStrictIsoDate,
+} from './search-params'
 
 const UUID_V7 = '01930000-0000-7000-8000-000000000101'
 
@@ -47,5 +52,49 @@ describe('asOptionalUuid (#1098)', () => {
   it('leaves asOptionalSearchString coercion unchanged', () => {
     expect(asOptionalSearchString(365)).toBe('365')
     expect(asOptionalSearchString(' 365 ')).toBe('365')
+  })
+})
+
+describe('strict ISO calendar dates (#1247)', () => {
+  it('accepts valid calendar dates including leap days', () => {
+    expect(isStrictIsoDate('2024-02-29')).toBe(true)
+    expect(isStrictIsoDate('2028-02-29')).toBe(true)
+    expect(isStrictIsoDate('2026-12-26')).toBe(true)
+    expect(isStrictIsoDate('0001-01-01')).toBe(true)
+    expect(isStrictIsoDate('9999-12-31')).toBe(true)
+  })
+
+  it('rejects impossible dates and malformed shapes', () => {
+    for (const value of [
+      '2025-02-29',
+      '2026-02-29',
+      '2026-02-31',
+      '2026-04-31',
+      '2026-13-01',
+      '2026-00-10',
+      '2026-01-00',
+      '2026-01-32',
+      '0000-01-01',
+      '2026-1-01',
+      '2026-01-1',
+      '2026/01/01',
+      '2026-01-01T00:00:00Z',
+      '',
+      'not-a-date',
+    ]) {
+      expect(isStrictIsoDate(value), value).toBe(false)
+    }
+  })
+
+  it('normalises strings and numbers through asOptionalStrictIsoDate', () => {
+    expect(asOptionalStrictIsoDate(' 2026-12-26 ')).toBe('2026-12-26')
+    expect(asOptionalStrictIsoDate('"2026-12-26"')).toBeUndefined()
+    expect(asOptionalStrictIsoDate(20261226)).toBeUndefined()
+    expect(asOptionalStrictIsoDate(123)).toBeUndefined()
+    expect(asOptionalStrictIsoDate('2026-02-31')).toBeUndefined()
+    expect(asOptionalStrictIsoDate('')).toBeUndefined()
+    expect(asOptionalStrictIsoDate('   ')).toBeUndefined()
+    expect(asOptionalStrictIsoDate(undefined)).toBeUndefined()
+    expect(asOptionalStrictIsoDate(null)).toBeUndefined()
   })
 })

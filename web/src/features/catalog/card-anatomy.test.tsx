@@ -241,7 +241,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const cards = section.querySelectorAll('a[href^="/campaigns/"]')
     expect(cards).toHaveLength(1)
     const card = cards[0] as HTMLElement
-    expect(card).toHaveAttribute('href', `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}`)
+    expect(card).toHaveAttribute('href', `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=one`)
     // Shared /campaigns card anatomy on the richer cream porcelain A1 treatment (#1161).
     expect(card).toHaveClass(
       'a1-brochure',

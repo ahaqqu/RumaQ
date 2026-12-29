@@ -1,4 +1,5 @@
-import { Link, useRouterState } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { Check, HardDrive, LogIn } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { QilaMedallion } from '../../components/QilaDecoration'

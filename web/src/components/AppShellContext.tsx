@@ -4,15 +4,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import type { RouterHistory } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { FixtureKey } from '../fixtures/types'
 import type { AppLocale } from '../i18n'
-import { readFixtureFromLocation } from '../lib/fixture-mode'
+import { parseFixtureFromSearch } from '../lib/fixture-mode'
 import {
   GUEST_STORE_EVENT,
   GUEST_STORE_KEY,
@@ -20,6 +22,7 @@ import {
   writeGuestStoreSafe,
 } from '../lib/guest-contract'
 import { asOptionalUuid } from '../lib/search-params'
+import { useHydrated } from '../lib/use-hydrated'
 
 export interface ShellSlots {
   pwaPrompt?: ReactNode
@@ -207,16 +210,6 @@ function clearExplicitUrlParam(router: AppShellRouter | undefined, key: string):
   window.dispatchEvent(new Event(EXPLICIT_URL_PARAM_EVENT))
 }
 
-function subscribePopState(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return noop
-  }
-  window.addEventListener('popstate', onStoreChange)
-  return () => {
-    window.removeEventListener('popstate', onStoreChange)
-  }
-}
-
 export interface AppShellProviderProps {
   initialLocale?: AppLocale
   initialRegionId?: string | null
@@ -248,7 +241,10 @@ export function AppShellProvider({
   const [overrideCount, setOverrideCount] = useState<number | null>(null)
   const [shellSlots, setShellSlots] = useState<ShellSlots>({})
 
-  const subscribeExplicitUrlParams = useCallback(
+  // Shared by the explicit URL-param snapshots and the fixture snapshot: updates on
+  // browser popstate, the explicit-param clear event (history.replaceState fallback),
+  // and every router history commit (push/replace/back).
+  const subscribeUrlParams = useCallback(
     (onStoreChange: () => void) => {
       if (typeof window === 'undefined') {
         return noop
@@ -286,18 +282,25 @@ export function AppShellProvider({
       : parseExplicitRegionId(window.location.search)
   }, [router])
 
+  const readFixtureSnapshot = useCallback((): FixtureKey | null => {
+    if (typeof window === 'undefined') {
+      return null
+    }
+    return parseFixtureFromSearch(router ? router.history.location.search : window.location.search)
+  }, [router])
+
   // Returns `null` during SSR/hydration so the first client render matches the server,
   // which already resolved `initialLocale` / `initialRegionId` from the URL params.
   // Post-hydration these track the live URL, so an explicit `?lang=` / `?regionId=` keeps
   // winning over account and persisted guest preferences, survives
   // resetSessionState/sign-out, and follows navigations adding or removing it.
   const explicitUrlLocale = useSyncExternalStore(
-    subscribeExplicitUrlParams,
+    subscribeUrlParams,
     readExplicitLocaleSnapshot,
     () => null
   )
   const explicitUrlRegionId = useSyncExternalStore(
-    subscribeExplicitUrlParams,
+    subscribeUrlParams,
     readExplicitRegionSnapshot,
     () => null
   )
@@ -354,7 +357,38 @@ export function AppShellProvider({
     () => 0
   )
 
-  const activeFixture = useSyncExternalStore(subscribePopState, readFixtureFromLocation, () => null)
+  // Derived from the current router location (not only popstate) so push/replace
+  // navigation updates fixture mode; the server snapshot keeps SSR/hydration
+  // first paint stable.
+  const activeFixture = useSyncExternalStore(subscribeUrlParams, readFixtureSnapshot, () => null)
+
+  // Every public query resolves fixture data from the live URL at fetch time,
+  // while the cache key stays region/asOf-scoped. Invalidate active public
+  // queries when the fixture switches after hydration so same-route push/replace
+  // navigation refetches the new fixture instead of serving the old cache. The
+  // first hydrated render records the baseline without invalidating SSR data.
+  const queryClient = useContext(QueryClientContext)
+  const hydrated = useHydrated()
+  const fixtureBaselineRef = useRef<FixtureKey | null | undefined>(undefined)
+  useEffect(() => {
+    if (!hydrated) {
+      return
+    }
+    if (fixtureBaselineRef.current === undefined) {
+      fixtureBaselineRef.current = activeFixture
+      return
+    }
+    if (fixtureBaselineRef.current === activeFixture) {
+      return
+    }
+    fixtureBaselineRef.current = activeFixture
+    // Browser history commits to `window.location` in a microtask queued before
+    // this effect; yield once so fixture-aware query functions read the new
+    // `?fixture=` value when they refetch.
+    queueMicrotask(() => {
+      void queryClient?.invalidateQueries({ queryKey: ['public'] })
+    })
+  }, [activeFixture, hydrated, queryClient])
 
   const setLocale = useCallback(
     (next: AppLocale, opts?: ShellPreferenceOptions) => {

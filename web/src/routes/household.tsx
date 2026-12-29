@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../components/SearchPreservingLink'
 import { ArrowRight, Home, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PersonalSegment } from '../components/PersonalSegment'

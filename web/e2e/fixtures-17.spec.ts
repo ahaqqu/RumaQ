@@ -7,7 +7,7 @@ import {
   gotoWithLocale,
 } from './helpers'
 
-test.describe('All 17 deterministic fixtures truth & edge-state verification', () => {
+test.describe('Deterministic fixtures truth & edge-state verification (19-key registry)', () => {
   test('1. empty: shows zero-offer empty state and zero demo offers', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=empty', 'id')
     await expect(page.getByText('Belum ada promo terverifikasi saat ini')).toBeVisible()
@@ -209,5 +209,29 @@ test.describe('All 17 deterministic fixtures truth & edge-state verification', (
       .locator('section[aria-labelledby="admin-publication-summary-heading"]')
       .innerText()
     expect(panelText).not.toMatch(/Rp\s*0\b|\$0\.00|NaN|Infinity/)
+  })
+
+  test('18. paged: two-page brochure keeps a page-1 evidence bbox scoped to page 1', async ({
+    page,
+  }) => {
+    const bbox = '0.08,0.25,0.92,0.57'
+    await gotoWithLocale(
+      page,
+      `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=1&bbox=${bbox}`,
+      'id'
+    )
+    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/2' })).toBeVisible()
+    await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
+      'Minyak Goreng Pouch'
+    )
+
+    await gotoWithLocale(
+      page,
+      `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=2&bbox=${bbox}`,
+      'id'
+    )
+    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 2/2' })).toBeVisible()
+    await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
+    await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
   })
 })

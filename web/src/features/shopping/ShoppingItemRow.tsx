@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { Check, Edit3, Minus, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { InfoHint } from '../../components/InfoHint'

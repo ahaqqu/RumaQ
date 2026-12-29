@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import {
   AlertTriangle,
   BadgeCheck,
@@ -32,6 +33,7 @@ import {
   type GuestWatchItem,
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { withPreservedQueryParams } from '../../lib/query-params'
 import { householdQueryOptions } from '../../lib/household-queries'
 import { useCardMode } from '../../lib/card-mode'
 import {
@@ -215,7 +217,8 @@ export function HomePage({ search = {} }: HomePageProps) {
   const selectDate = (date?: string) => {
     void navigate({
       to: '/',
-      search: date ? { date } : {},
+      search: (prev: { date?: string } & Record<string, unknown>) =>
+        withPreservedQueryParams(prev, date ? { date } : {}),
     })
   }
 

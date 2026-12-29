@@ -13,6 +13,7 @@ export const FIXTURE_KEYS = [
   'expired',
   'stale',
   'two-region',
+  'paged',
   'partial-total',
   'offline',
   'error',

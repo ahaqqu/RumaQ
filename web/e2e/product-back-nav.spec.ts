@@ -4,6 +4,8 @@ import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 // OFFER_TILE_ONLY: no packshot, one brochure tile (catalog-fixture-data.ts).
 const PRODUCT_TILE_ONLY_ID = '01930000-0000-7000-8000-000000002013'
+// Paged fixture page-1 product (evidence bbox on page 1 of 2).
+const PAGED_PRODUCT_ID = '01930000-0000-7000-8000-000000002090'
 
 const fixture = getCatalogFixture('partial-total')
 const fixtureOffers =
@@ -12,9 +14,10 @@ const fixtureHome =
   fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
 
 /**
- * In-app navigation drops the `?fixture=` search param (it is a preview-only
- * hook), so the product route and bottom Promo tab then ask the API. Answer
- * with the same fixture payload the origin page just showed.
+ * Only the Watchlist test starts without `?fixture=` (it exercises a guest
+ * list against API data), so answer its product/meta requests with the same
+ * fixture payload. Fixture-origin tests keep `?fixture=` through navigation
+ * and no longer stub the API.
  */
 async function stubFixtureApi(page: Page): Promise<void> {
   await page.route('**/api/v1/meta*', async (route) => {
@@ -79,7 +82,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await stubFixtureApi(page)
     await gotoWithLocale(page, '/?fixture=partial-total', 'id')
 
     const tiles = page.getByTestId('offer-tile')
@@ -110,13 +112,13 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const promoLink = nav.getByRole('link', { name: 'Promo' })
     await expect(homeLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
     await backButton.click()
 
     await expect(page).toHaveURL(/fixture=partial-total/)
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
     await expect
       .poll(async () => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 })
       .toBe(savedY)
@@ -127,7 +129,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 640 })
-    await stubFixtureApi(page)
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
 
     const tiles = page.getByTestId('offer-tile')
@@ -166,7 +167,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     page,
   }) => {
     await page.setViewportSize({ width: 393, height: 852 })
-    await stubFixtureApi(page)
     await gotoWithLocale(page, '/?fixture=partial-total', 'id')
 
     const tiles = page.getByTestId('offer-tile')
@@ -182,14 +182,14 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const promoLink = nav.getByRole('link', { name: 'Promo' })
     await expect(homeLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
     // Back returns to Home and leaves Promo pointing at its list.
     await main.getByRole('button', { name: 'Beranda' }).click()
     await expect(page).toHaveURL(/fixture=partial-total/)
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
     await expect(promoLink).not.toHaveAttribute('href', productPath)
 
     // Tapping Promo opens the Promo list, not the product detail.
@@ -215,7 +215,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 640 })
-    await stubFixtureApi(page)
     await gotoWithLocale(
       page,
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=items&page=1`,
@@ -240,7 +239,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const promoLink = nav.getByRole('link', { name: 'Promo' })
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
     const backButton = main.getByRole('button', { name: 'Brosur' })
     await expect(backButton).toBeVisible()
@@ -252,11 +251,47 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(restored.searchParams.get('fixture')).toBe('partial-total')
     await expect(page.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
-    await expect(brosurLink).toHaveAttribute('href', '/campaigns')
+    await expect(brosurLink).toHaveAttribute('href', '/campaigns?fixture=partial-total')
     await expect
       .poll(async () => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 })
       .toBe(savedY)
     await expect(target).toBeInViewport()
+  })
+
+  test('returns from a product brochure link to the product and falls back to /campaigns on a direct campaign load (#1247)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(page, `/products/${PAGED_PRODUCT_ID}?fixture=paged&lang=id`, 'id')
+
+    const brochureLink = page
+      .locator('main')
+      .getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+    await expect(brochureLink).toBeVisible()
+    await brochureLink.click()
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
+    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/2' })).toBeVisible()
+    const campaignUrl = new URL(page.url())
+    expect(campaignUrl.searchParams.get('fixture')).toBe('paged')
+    expect(campaignUrl.searchParams.get('lang')).toBe('id')
+    expect(campaignUrl.searchParams.get('view')).toBe('brochure')
+    expect(campaignUrl.searchParams.get('page')).toBe('1')
+    expect(campaignUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
+
+    const backButton = page.locator('main').getByRole('button', { name: 'Kembali' })
+    await expect(backButton).toBeVisible()
+    await backButton.click()
+    await expect(page).toHaveURL(new RegExp(`/products/${PAGED_PRODUCT_ID}`))
+    expect(new URL(page.url()).searchParams.get('fixture')).toBe('paged')
+    await expect(page.locator('main').getByRole('heading', { level: 1 })).toBeVisible()
+
+    // A direct campaign load has no in-app history: it links back to /campaigns
+    // while keeping the fixture preview param.
+    await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, 'id')
+    const fallback = page.locator('main').getByRole('link', { name: 'Kembali ke daftar brosur' })
+    await expect(fallback).toBeVisible()
+    await expect(fallback).toHaveAttribute('href', '/campaigns?fixture=paged')
+    await expect(page.locator('main').getByRole('button', { name: 'Kembali' })).toHaveCount(0)
   })
 
   test('keeps Belanja selected on a product opened from Watchlist and returns to Watchlist (#1243)', async ({
@@ -315,7 +350,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await stubFixtureApi(page)
     await gotoWithLocale(page, '/?fixture=partial-total', 'id')
 
     const tile = page.getByTestId('offer-tile').first()
@@ -340,7 +374,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await gotoWithLocale(page, `${productPath}?fixture=partial-total`, 'id')
     const promoLink = main.getByRole('link', { name: 'Promo' })
     await expect(promoLink).toBeVisible()
-    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
     await expect(main.getByRole('button', { name: /^(Kembali|Beranda)$/ })).toHaveCount(0)
   })
 

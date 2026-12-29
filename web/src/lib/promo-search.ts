@@ -1,6 +1,6 @@
 import { resolveCategoryGroup, type CategoryGroupKey } from '../features/catalog/category-groups'
 import type { OfferSort } from './public-queries'
-import { asOptionalSearchString, asOptionalUuid } from './search-params'
+import { asOptionalSearchString, asOptionalStrictIsoDate, asOptionalUuid } from './search-params'
 
 export interface PromosSearchState {
   q?: string
@@ -30,8 +30,7 @@ export function normalizePromoSearch(raw: Record<string, unknown>): PromosSearch
   const q = asOptionalSearchString(raw.q)
   const region = asOptionalUuid(raw.region)
   const store = asOptionalUuid(raw.store)
-  const rawDate = asOptionalSearchString(raw.date)
-  const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
+  const date = asOptionalStrictIsoDate(raw.date)
   const rawSort = asOptionalSearchString(raw.sort)
   const category = resolveCategoryGroup(raw.category)
   const parsedSort =

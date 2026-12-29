@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import {
   BookOpen,
   Check,
@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { parseEvidenceBbox, type EvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
 import { ModalDialog } from '../../components/ModalDialog'
-import type { PublicCampaignDetailDto, PublicOfferDto } from '../../fixtures/catalog-fixtures'
+import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import type { PersonalActionsResult } from '../../lib/personal-actions'
@@ -28,18 +28,15 @@ import {
 } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
 import { clampPageIndex, steppedPageNo } from './BrochurePager'
+import { normalizeBboxKey, type BrochurePageDto } from './brochure-evidence'
 
-export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
+export type { BrochurePageDto } from './brochure-evidence'
 
 export interface BrochureHotspotGroup {
   key: string
   bbox: EvidenceBbox
   offers: PublicOfferDto[]
   primaryPriceLabel: string
-}
-
-function normalizeBboxKey(bbox: EvidenceBbox): string {
-  return bbox.map((v) => v.toFixed(3)).join(',')
 }
 
 function lowestOfferPriceAmount(offer: PublicOfferDto): number | null {
@@ -112,6 +109,12 @@ export interface BrochureViewerProps {
   activePageNo: number
   onPageChange: (nextPageNo: number) => void
   highlightBbox?: readonly number[] | null
+  /**
+   * Page the `highlightBbox` evidence belongs to. The highlight and its
+   * selected hotspot are suppressed on other pages (#1247). Leave undefined
+   * to keep the standalone viewer's prop-only highlight behavior.
+   */
+  highlightPageNo?: number
   pageOffers?: readonly PublicOfferDto[]
   personal?: PersonalActionsResult
   muted?: boolean
@@ -167,6 +170,7 @@ export function BrochureViewer({
   activePageNo,
   onPageChange,
   highlightBbox,
+  highlightPageNo,
   pageOffers = [],
   personal,
   muted = false,
@@ -178,13 +182,14 @@ export function BrochureViewer({
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [zoomOpen, setZoomOpen] = useState(false)
   const [showHotspots, setShowHotspots] = useState(true)
-  const validBbox = parseEvidenceBbox(highlightBbox)
-  const highlightKey = validBbox ? normalizeBboxKey(validBbox) : null
 
   const totalPages = pages.length
   const safeIndex = clampPageIndex(activePageNo, totalPages)
   const currentPage = pages[safeIndex] ?? null
   const displayPageNo = currentPage?.pageNo ?? 1
+  const highlightOnPage = highlightPageNo === undefined || highlightPageNo === displayPageNo
+  const validBbox = highlightOnPage ? parseEvidenceBbox(highlightBbox) : null
+  const highlightKey = validBbox ? normalizeBboxKey(validBbox) : null
   const pageSourceUrl = currentPage?.sourceUrl ?? officialSourceUrl
   const pageUrl = currentPage?.url ?? null
   const showImage = Boolean(pageUrl) && (!pageUrl || !failedUrls.has(pageUrl))

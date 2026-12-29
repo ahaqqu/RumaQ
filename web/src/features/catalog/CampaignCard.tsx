@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { BookOpen, Calendar } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ExpiryBadge } from '../../components/ExpiryBadge'

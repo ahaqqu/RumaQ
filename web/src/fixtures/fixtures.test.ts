@@ -8,10 +8,10 @@ import {
   getCatalogFixture,
 } from './index'
 
-describe('18-state fixture registry', () => {
-  it('defines all 18 canonical fixture keys without duplicates', () => {
-    expect(FIXTURE_KEYS.length).toBe(18)
-    expect(new Set(FIXTURE_KEYS).size).toBe(18)
+describe('19-state fixture registry', () => {
+  it('defines all 19 canonical fixture keys without duplicates', () => {
+    expect(FIXTURE_KEYS.length).toBe(19)
+    expect(new Set(FIXTURE_KEYS).size).toBe(19)
   })
 
   it('satisfies truth invariants across every fixture state', () => {
@@ -82,6 +82,17 @@ describe('18-state fixture registry', () => {
     expect(twoRegion.homeByRegion[FIXTURE_REGION_SBY_ID]?.endingSoon[0]?.regionIds).toContain(
       FIXTURE_REGION_SBY_ID
     )
+
+    // Two-page brochure with bbox evidence on each page for the #1247
+    // pager/tab clearing and page-scoped highlight flows.
+    const paged = getCatalogFixture('paged')
+    expect(paged.campaignDetail.pages).toHaveLength(2)
+    expect(paged.campaignDetail.pages.map((page) => page.pageNo)).toEqual([1, 2])
+    expect(paged.campaignDetail.offers).toHaveLength(2)
+    expect(paged.campaignDetail.offers[0]?.evidence[0]?.bbox).toEqual([0.08, 0.25, 0.92, 0.57])
+    expect(paged.campaignDetail.offers[1]?.evidence[0]?.bbox).toEqual([0.1, 0.2, 0.5, 0.6])
+    expect(paged.productDetail.product.id).toBe('01930000-0000-7000-8000-000000002090')
+    expect(paged.campaignDetail.campaign.campaignId).toBe('01930000-0000-7000-8000-000000000401')
 
     const missingCost = getAdminFixture('missing-cost')
     expect(missingCost.publicationPreview.providerCostIdr).toBeNull()

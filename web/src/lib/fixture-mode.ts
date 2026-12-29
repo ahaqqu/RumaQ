@@ -14,16 +14,23 @@ export function parseFixtureKey(raw: string | null | undefined): FixtureKey | nu
     : null
 }
 
-export function readFixtureFromLocation(): FixtureKey | null {
-  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+export function parseFixtureFromSearch(search: string): FixtureKey | null {
+  if (!search || !isFixturesEnabled()) {
     return null
   }
-  const params = new URLSearchParams(window.location.search)
+  const params = new URLSearchParams(search)
   const raw = params.get('fixture')
   if (raw === 'error-429' || raw === 'error-500') {
     return 'error'
   }
   return parseFixtureKey(raw)
+}
+
+export function readFixtureFromLocation(): FixtureKey | null {
+  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+    return null
+  }
+  return parseFixtureFromSearch(window.location.search)
 }
 
 export function readFixtureErrorSubMode(): FixtureErrorSubMode {
