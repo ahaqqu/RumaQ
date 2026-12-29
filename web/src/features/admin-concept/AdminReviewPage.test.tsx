@@ -79,16 +79,20 @@ describe('AdminReviewPage concept workbench', () => {
     expect(screen.queryByRole('link', { name: /Buka Tinjauan Admin/i })).toBeNull()
   })
 
-  it('prompts sign-in for unauthenticated guests on /admin and /admin/review', async () => {
+  it('prompts sign-in for unauthenticated guests on /admin and /admin/review with the full current URL as return_to', async () => {
+    const revisionId = '01930000-0000-7000-8000-000000008001'
     const fetchMock = vi.fn(
       async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    await renderAdminReview('/admin/review')
+    await renderAdminRoute(`/admin/review?revisionId=${revisionId}`)
 
     const signInLink = await screen.findByRole('link', { name: 'Login' })
-    expect(signInLink).toHaveAttribute('href', '/account/signin?return_to=%2Fadmin%2Freview')
+    expect(signInLink).toHaveAttribute(
+      'href',
+      `/account/signin?return_to=${encodeURIComponent(`/admin/review?revisionId=${revisionId}`)}`
+    )
 
     cleanup()
     await renderAdminRoute('/admin')
@@ -112,7 +116,7 @@ describe('AdminReviewPage concept workbench', () => {
       )
     )
 
-    await renderAdminReview('/admin/review')
+    await renderAdminRoute('/admin/review')
 
     expect(await screen.findByText(/Akses terbatas untuk admin/i)).toBeInTheDocument()
     expect(screen.getByText('403')).toBeInTheDocument()

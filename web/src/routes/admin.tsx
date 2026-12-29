@@ -21,7 +21,7 @@ function AdminLayout() {
   }
 
   return (
-    <AdminRoleGate returnTo="/admin">
+    <AdminRoleGate>
       <section className="space-y-3 rounded-2xl border border-line-2 bg-surface p-6">
         <h1 className="font-display text-2xl font-bold text-ink">{t('admin.title')}</h1>
         <p className="text-sm text-ink-2">

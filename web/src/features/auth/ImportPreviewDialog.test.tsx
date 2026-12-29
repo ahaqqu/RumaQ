@@ -224,6 +224,18 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     expect(hasSignedInHint()).toBe(false)
   })
 
+  it('returns to the full current pathname+search when no returnTo is supplied (#1248)', async () => {
+    const revisionId = '01930000-0000-7000-8000-000000008001'
+    await renderAuthTree(<SignInEntryCard />, `/admin/review?revisionId=${revisionId}&lang=en#top`)
+
+    expect(screen.getByRole('link', { name: /^log ?in$/i })).toHaveAttribute(
+      'href',
+      `/account/signin?return_to=${encodeURIComponent(
+        `/admin/review?revisionId=${revisionId}&lang=en`
+      )}`
+    )
+  })
+
   it('sanitizes malformed UUIDs, oversized arrays (>200), strings, and quantities in toGuestSnapshotDto', () => {
     const validUuid = '01930000-0000-7000-8000-000000000011'
     const malformedStore: GuestStoreV1 = {

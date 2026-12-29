@@ -68,7 +68,7 @@ export function HouseholdLayout() {
             {t(isPantry ? 'pantry.guestGuardBody' : 'household.guestGuardBody')}
           </p>
         </section>
-        <SignInEntryCard tone="a1" returnTo={pathname} />
+        <SignInEntryCard tone="a1" />
       </div>
     )
   }

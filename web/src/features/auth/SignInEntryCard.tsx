@@ -8,7 +8,10 @@ import { setSignedInHint } from './guestSnapshotAdapter'
 import { buildAutqSignInUrl } from './returnTo'
 
 export interface SignInEntryCardProps {
-  /** Optional explicit relative return_to path; defaults to the current router location. */
+  /**
+   * Optional explicit relative return_to path+query; defaults to the current
+   * full router location (pathname+search, hash stripped by the sanitizer).
+   */
   returnTo?: string
   /**
    * Whether to show the default "continue without logging in" link to /promos.

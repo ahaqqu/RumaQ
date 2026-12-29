@@ -5,8 +5,8 @@
  *
  * `from`/`to` are legacy Home range keys: Home owns them so navigating away
  * cannot carry them, and validation clears them from the Home URL.
- * `revisionId` belongs to admin review's raw URL handling and must not leak
- * into public routes (follow-up to #1248).
+ * `revisionId` is admin review's validated route search param; it stays owned
+ * so it never leaks into public routes (#1248).
  */
 export const ROUTE_OWNED_SEARCH_KEYS = [
   'date',
