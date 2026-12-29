@@ -29,6 +29,7 @@ import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
 import { BrochurePager, clampPageIndex } from './BrochurePager'
 import { resolveEvidencePageNos } from './brochure-evidence'
+import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
@@ -248,24 +249,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   }
 
   const notFoundView = (
-    <section className="a1-panel rounded-2xl p-6 text-ink">
-      <h1 className="font-display text-2xl font-bold text-ink">{t('campaigns.notFoundTitle')}</h1>
-      <p className="mt-2 text-sm text-ink-2">{t('campaigns.notFoundBody')}</p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Link
-          to="/campaigns"
-          className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
-        >
-          {copy.backToCampaigns}
-        </Link>
-        <Link
-          to="/"
-          className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-surface"
-        >
-          {t('common.backHome')}
-        </Link>
-      </div>
-    </section>
+    <DetailNotFoundPanel
+      titleKey="campaigns.notFoundTitle"
+      bodyKey="campaigns.notFoundBody"
+      ctaTo="/campaigns"
+      ctaLabel={copy.backToCampaigns}
+    />
   )
 
   if (!hasValidId) {

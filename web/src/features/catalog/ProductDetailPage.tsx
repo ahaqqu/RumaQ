@@ -45,6 +45,7 @@ import {
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import { normalizeEvidencePageNo, selectBrochureEvidence } from './brochure-evidence'
+import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
@@ -244,24 +245,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   }, [stickyKey, selectedOffer, isNonCurrent])
 
   const notFoundView = (
-    <section className="a1-panel rounded-2xl p-6 text-ink">
-      <h1 className="font-display text-2xl font-bold text-ink">{t('product.notFoundTitle')}</h1>
-      <p className="mt-2 text-sm text-ink-2">{t('product.notFoundBody')}</p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Link
-          to="/promos"
-          className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
-        >
-          {copy.productBrowseCurrentPromos}
-        </Link>
-        <Link
-          to="/"
-          className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-surface"
-        >
-          {t('common.backHome')}
-        </Link>
-      </div>
-    </section>
+    <DetailNotFoundPanel
+      titleKey="product.notFoundTitle"
+      bodyKey="product.notFoundBody"
+      ctaTo="/promos"
+      ctaLabel={copy.productBrowseCurrentPromos}
+    />
   )
 
   if (!hasValidId) {
