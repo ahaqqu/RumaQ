@@ -561,6 +561,11 @@ describe('shared UI primitives', () => {
     const selected = within(nav).getByRole('link', { name: 'Beranda' })
     expect(selected).toHaveClass('a1-tab-active', 'text-a1-espresso')
     expect(selected).not.toHaveClass('text-white')
+    // Belanja wears the plain bag glyph (#1218); the busy basket stays on the
+    // offer cards' add buttons, not the tab bar.
+    const belanja = within(nav).getByRole('link', { name: 'Belanja' })
+    expect(belanja.querySelector('svg.lucide-shopping-bag')).not.toBeNull()
+    expect(belanja.querySelector('svg.lucide-shopping-basket')).toBeNull()
     expect(document.querySelector('.a1-page-outer')).not.toBeNull()
     expect(document.querySelector('.a1-canvas')).not.toBeNull()
     const header = screen.getByRole('banner')
@@ -619,11 +624,13 @@ describe('shared UI primitives', () => {
       expect(value).toContain(ramp[1])
     }
     // Bar switch: the selected cell sits on the gold ramp and the unread-count
-    // badge is berry with porcelain content.
+    // badge is berry with porcelain content. The selected-tab dot
+    // (.a1-tab-active::after) is gone (#1218): the gold cell carries the state.
     const css = read('src/styles.css')
     expect(css).toMatch(
       /\.a1-tab-active::before,\s*\.a1-tab-active:hover::before\s*\{[^}]*background-image:\s*var\(--a1-gold-button\)/
     )
+    expect(css).not.toMatch(/\.a1-tab-active::after/)
     expect(css).toMatch(
       /\.a1-badge\s*\{[^}]*background-image:\s*var\(--a1-berry-cta\);[^}]*color:\s*var\(--a1-cream\)/
     )

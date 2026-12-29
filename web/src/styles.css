@@ -406,19 +406,6 @@ body {
     box-shadow: var(--a1-shadow-active-tab);
   }
 
-  .a1-tab-active::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: 4px;
-    z-index: 1;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background-color: var(--a1-espresso);
-    transform: translateX(-50%);
-  }
-
   /* Opaque dark sticky bar for personal tabs (Favorit keyword field): matches
      the A1 nav glass with a blur/shadow and no bottom rule (owner refinement
      2026-12-27; #1065, restyled in #1164), so page content never scrolls

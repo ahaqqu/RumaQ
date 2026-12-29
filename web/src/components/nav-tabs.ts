@@ -1,4 +1,4 @@
-import { BookOpen, Home, ShoppingBasket, Tag, User, type LucideIcon } from 'lucide-react'
+import { BookOpen, Home, ShoppingBag, Tag, User, type LucideIcon } from 'lucide-react'
 
 export type NavTabRoute = '/' | '/promos' | '/campaigns' | '/shopping' | '/profile'
 export type PersonalTabRoute = '/shopping' | '/watchlist' | '/household/pantry'
@@ -38,7 +38,7 @@ export const NAV_TABS: readonly NavTab[] = [
   { to: '/', labelKey: 'nav.tabs.home', Icon: Home },
   { to: '/promos', labelKey: 'nav.tabs.promos', Icon: Tag },
   { to: '/campaigns', labelKey: 'nav.tabs.flyers', Icon: BookOpen },
-  { to: '/shopping', labelKey: 'nav.tabs.shop', Icon: ShoppingBasket },
+  { to: '/shopping', labelKey: 'nav.tabs.shop', Icon: ShoppingBag },
   { to: '/profile', labelKey: 'nav.tabs.profile', Icon: User },
 ]
 
