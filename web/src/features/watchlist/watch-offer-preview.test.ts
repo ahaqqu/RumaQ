@@ -236,6 +236,32 @@ describe('deriveAccountWatchPreview (#1165 A1)', () => {
     expect(preview.offers.map((offer) => offer.offerId)).toEqual([localOffer.offerId])
     expect(preview.skippedCount).toBe(0)
   })
+
+  it('previews product and keyword matches outside the Home rails from the account payload (#1120)', () => {
+    const productOffer = offerFor(21, '365 Facial Tissue')
+    const keywordOffer = offerFor(22, 'Beras Setra Ramos')
+    const homeRailOffer = offerFor(23, 'Susu UHT Full Cream')
+    const watchlist = watchlistsOf(
+      productItem({
+        id: 'wli-prod-outside',
+        productId: productOffer.product.id,
+        offers: [productOffer],
+      }),
+      keywordItem('beras', { id: 'wli-kw-outside', examples: [keywordOffer] })
+    )
+
+    const preview = deriveAccountWatchPreview({
+      watchlists: watchlist,
+      watchItems: accountWatchItems(watchlist),
+      homeOffers: [homeRailOffer],
+    })
+
+    expect(preview.offers.map((offer) => offer.offerId)).toEqual([
+      productOffer.offerId,
+      keywordOffer.offerId,
+    ])
+    expect(preview.skippedCount).toBe(0)
+  })
 })
 
 describe('planGuestWatchPreviewQueries (#1165 A1)', () => {
@@ -378,6 +404,44 @@ describe('deriveGuestWatchPreview (#1165 A1)', () => {
       homeOffers: [],
       skippedCount: 0,
     })
+    expect(preview.offers).toEqual([])
+    expect(preview.skippedCount).toBe(0)
+  })
+
+  it('keeps a watched keyword and product match from the offer queries when Home rails carry neither (#1120)', () => {
+    const keywordOffer = offerFor(31, '365 Facial Tissue')
+    const productOffer = offerFor(32, 'Beras Setra Ramos')
+    const homeRailOffer = offerFor(33, 'Susu UHT Full Cream')
+    const watchItems = [guestKeyword('tisue', 1), guestProduct(productOffer.product.id, 2)]
+    const specs = planGuestWatchPreviewQueries({ items: watchItems, offline: false }).specs
+
+    const preview = deriveGuestWatchPreview({
+      watchItems,
+      specs,
+      results: [buildOffersDto([keywordOffer]), buildOffersDto([productOffer])],
+      homeOffers: [homeRailOffer],
+      skippedCount: 0,
+    })
+
+    expect(preview.offers.map((offer) => offer.offerId)).toEqual([
+      keywordOffer.offerId,
+      productOffer.offerId,
+    ])
+  })
+
+  it('returns no offers when every checked watch misses and the Home rails carry no match (#1120)', () => {
+    const homeRailOffer = offerFor(41, 'Susu UHT Full Cream')
+    const watchItems = [guestKeyword('tidak-ada', 1), guestProduct('prod-missing', 2)]
+    const specs = planGuestWatchPreviewQueries({ items: watchItems, offline: false }).specs
+
+    const preview = deriveGuestWatchPreview({
+      watchItems,
+      specs,
+      results: [buildOffersDto([]), buildOffersDto([])],
+      homeOffers: [homeRailOffer],
+      skippedCount: 0,
+    })
+
     expect(preview.offers).toEqual([])
     expect(preview.skippedCount).toBe(0)
   })

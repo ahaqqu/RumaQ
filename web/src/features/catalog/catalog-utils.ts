@@ -1,5 +1,6 @@
 import type {
   PublicCampaignSummaryDto,
+  PublicHomeDto,
   PublicMetaDto,
   PublicOfferDto,
 } from '../../fixtures/catalog-fixtures'
@@ -237,6 +238,33 @@ export function isCheapestComparableOffer(
   }
 
   return comparableStores.size >= 2 && minAmount !== null && targetAmount === minAmount
+}
+
+/** Dedupes offers by `offerId`, keeping first-occurrence order. */
+export function dedupeOffers(offers: readonly PublicOfferDto[]): PublicOfferDto[] {
+  const seen = new Set<string>()
+  return offers.filter((offer) => {
+    if (seen.has(offer.offerId)) {
+      return false
+    }
+    seen.add(offer.offerId)
+    return true
+  })
+}
+
+/**
+ * Every offer carried by the Home payload — the "Diskon terbesar" top-discount
+ * rail plus the ending-soon and newly-approved rails, deduped by offer id.
+ * Home's local watch matching and Termurah comparison must see the whole
+ * payload, not only the two rails (#1120).
+ */
+export function collectHomeOffers(
+  home: Pick<PublicHomeDto, 'topDiscount' | 'endingSoon' | 'newlyApproved'> | undefined
+): PublicOfferDto[] {
+  if (!home) {
+    return []
+  }
+  return dedupeOffers([...home.topDiscount, ...home.endingSoon, ...home.newlyApproved])
 }
 
 export function normalizeWatchSearchText(raw: string): string {
