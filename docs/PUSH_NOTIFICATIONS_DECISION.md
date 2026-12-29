@@ -13,7 +13,7 @@ Push notifications for expiry/run-out reminders are **not implemented**. They re
 - **MVP priority:** The core offline-capable PWA and optimistic UI are P1; push is a trust/convenience amplifier, not a blocker.
 - **Implementation surface:** End-to-end push requires:
   - VAPID key generation and Worker secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`).
-  - Backend subscription endpoint (`POST /api/push/subscribe`) and D1 table.
+  - Backend subscription endpoint (`POST /api/push/subscribe`) and PostgreSQL 17 table (`private.*` schema).
   - Scheduled Worker Cron Trigger to evaluate expiring/running-out items.
   - Service worker `push`, `notificationclick`, and `pushsubscriptionchange` handlers.
   - Opt-in UX in Settings and browser permission handling.
@@ -35,7 +35,7 @@ Push notifications for expiry/run-out reminders are **not implemented**. They re
 
 ## Implementation checklist
 
-- [ ] Add `push_subscriptions` D1 table for subscriptions.
+- [ ] Add `push_subscriptions` PostgreSQL 17 table (`private.*` schema) for subscriptions.
 - [ ] Add `POST /api/push/subscribe` to store subscriptions keyed by user.
 - [ ] Add `DELETE /api/push/subscribe` for unsubscribe/invalid subscriptions.
 - [ ] Implement service worker handlers:
