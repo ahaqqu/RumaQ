@@ -127,6 +127,7 @@ export function ProductWatchRow({
               descriptor={content.subtitle}
               locale={locale}
               showStore
+              showQuantityLimit
               cheapestLabel={
                 storeCount > 1 ? t('watchlist.cheapestFromStores', { count: storeCount }) : null
               }
@@ -267,6 +268,7 @@ function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLo
         descriptor={descriptor}
         locale={locale}
         showStore
+        showQuantityLimit
       />
     </Link>
   )
