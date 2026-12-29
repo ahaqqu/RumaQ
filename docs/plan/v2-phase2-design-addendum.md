@@ -123,7 +123,7 @@ Decided after the host research (owner, 2026-11-28) — open in the review copy:
 - **Backup scope** (`ahaqqu/vps` V5): a nightly encrypted dump and an isolated restore drill in Phase 2. WAL archiving is a separate decision before Phase 6, when scheduled operation gives it a real recovery-point objective. No cluster-wide PostgreSQL change in Phase 2.
 - **Database bootstrap** (`ahaqqu/vps` V1): a one-time runbook step — a reviewed, idempotent SQL file in `ahaqqu/vps`, a runbook section and a CI test on a throwaway database — run once by the owner. No applier feature. This is a confirmed deviation from "host config in a manifest row".
 - **v2 API hostname for Phase 2** (`ahaqqu/vps` V3): a new DNS-only name (working name `rumaq-v2.ahaqqu.com`; the owner may still rename it before V3's plan). Neither existing RumaQ hostname changes in Phase 2. It is not Cloudflare-proxied in Phase 2, so the real-client-IP rule is not deployed by V3; it is rehearsed before the main-host cutover, which the plan places in Phase 6.
-- **Dependabot during the freeze:** auto-merge for patch-level and security updates only; minor and major bumps of the frozen v1 wait for the owner's approval. Its own small workflow PR, [#792](https://github.com/ahaqqu/RumaQ/pull/792), touches only `.github/` and `docs/` — both in the deploy skip set, so merging it does not deploy the v1 Worker (§7). The security half needs the repository secret `DEPENDABOT_ALERT_LOOKUP_TOKEN`; until the owner creates it, the workflow is patch-only (fail-safe).
+- **Dependabot during the freeze:** auto-merge for patch-level and security updates only; minor and major bumps of the frozen v1 wait for the owner's approval. Its own small workflow PR, [#792](https://github.com/ahaqqu/RumaQ/pull/792), touches only `.github/` and `docs/` — both in the deploy skip set, so merging it does not deploy the v1 Worker (§7). The security half uses the repository secret `DEPENDABOT_ALERT_LOOKUP_TOKEN` (created 2026-12-29).
 
 Still open — do not act unilaterally:
 
@@ -134,9 +134,10 @@ Owner actions ahead (not design decisions):
 - **The AutQ staging client** — one owner step on the host, before R5's real-provider run.
 - **The v2 deploy key and its Actions secret** — before R10, with `ahaqqu/vps` V4.
 - **Approving R1 and R2 as a pair** — wave A.
-- **The `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret** — optional; without it Dependabot is patch-only during the freeze.
 
 Closed since the review copy, by the research:
+
+- **The `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret** — created 2026-12-29; Dependabot security updates above patch level are unblocked.
 
 - **Worker rollback path** — recorded in §7.
 - **AutQ client creation and instance** — AutQ, the identity provider, needs no change for R5: RumaQ is a public client of its authorization-code flow. Creating the RumaQ client is one owner step on the host per instance, staging first. Loopback redirect URIs are accepted, so R5's real-provider run needs no v2 hostname. Sessions, revocation, expiry and roles are entirely RumaQ's, and logout is RumaQ-local.
