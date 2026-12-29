@@ -12,9 +12,9 @@ import {
 import { QueryClientContext } from '@tanstack/react-query'
 import type { RouterHistory } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import type { FixtureKey } from '../fixtures/types'
+import type { FixtureErrorSubMode, FixtureKey } from '../fixtures/types'
 import type { AppLocale } from '../i18n'
-import { parseFixtureFromSearch } from '../lib/fixture-mode'
+import { parseFixtureErrorSubMode, parseFixtureFromSearch } from '../lib/fixture-mode'
 import {
   GUEST_STORE_EVENT,
   GUEST_STORE_KEY,
@@ -289,6 +289,15 @@ export function AppShellProvider({
     return parseFixtureFromSearch(router ? router.history.location.search : window.location.search)
   }, [router])
 
+  const readFixtureErrorSubModeSnapshot = useCallback((): FixtureErrorSubMode => {
+    if (typeof window === 'undefined') {
+      return '500'
+    }
+    return parseFixtureErrorSubMode(
+      router ? router.history.location.search : window.location.search
+    )
+  }, [router])
+
   // Returns `null` during SSR/hydration so the first client render matches the server,
   // which already resolved `initialLocale` / `initialRegionId` from the URL params.
   // Post-hydration these track the live URL, so an explicit `?lang=` / `?regionId=` keeps
@@ -361,34 +370,46 @@ export function AppShellProvider({
   // navigation updates fixture mode; the server snapshot keeps SSR/hydration
   // first paint stable.
   const activeFixture = useSyncExternalStore(subscribeUrlParams, readFixtureSnapshot, () => null)
+  // `error-429`, `error-500` and `fixtureError`/`errorMode` all normalize to the
+  // `error` fixture key, so track the error submode separately to invalidate
+  // queries when the simulated error changes on the same route.
+  const activeFixtureErrorSubMode = useSyncExternalStore(
+    subscribeUrlParams,
+    readFixtureErrorSubModeSnapshot,
+    () => '500'
+  )
 
-  // Every public query resolves fixture data from the live URL at fetch time,
-  // while the cache key stays region/asOf-scoped. Invalidate active public
-  // queries when the fixture switches after hydration so same-route push/replace
-  // navigation refetches the new fixture instead of serving the old cache. The
-  // first hydrated render records the baseline without invalidating SSR data.
+  // Every public/account query resolves fixture data (or the fixture error)
+  // from the live URL at fetch time, while cache keys stay region/asOf-scoped.
+  // Invalidate active public and account queries when the fixture or its error
+  // submode switches after hydration so same-route push/replace navigation
+  // refetches instead of serving the old cache. The first hydrated render
+  // records the baseline without invalidating SSR data.
   const queryClient = useContext(QueryClientContext)
   const hydrated = useHydrated()
-  const fixtureBaselineRef = useRef<FixtureKey | null | undefined>(undefined)
+  const fixtureEffectKey =
+    activeFixture === 'error' ? `error:${activeFixtureErrorSubMode}` : activeFixture
+  const fixtureBaselineRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     if (!hydrated) {
       return
     }
     if (fixtureBaselineRef.current === undefined) {
-      fixtureBaselineRef.current = activeFixture
+      fixtureBaselineRef.current = fixtureEffectKey
       return
     }
-    if (fixtureBaselineRef.current === activeFixture) {
+    if (fixtureBaselineRef.current === fixtureEffectKey) {
       return
     }
-    fixtureBaselineRef.current = activeFixture
+    fixtureBaselineRef.current = fixtureEffectKey
     // Browser history commits to `window.location` in a microtask queued before
     // this effect; yield once so fixture-aware query functions read the new
     // `?fixture=` value when they refetch.
     queueMicrotask(() => {
       void queryClient?.invalidateQueries({ queryKey: ['public'] })
+      void queryClient?.invalidateQueries({ queryKey: ['account'] })
     })
-  }, [activeFixture, hydrated, queryClient])
+  }, [fixtureEffectKey, hydrated, queryClient])
 
   const setLocale = useCallback(
     (next: AppLocale, opts?: ShellPreferenceOptions) => {

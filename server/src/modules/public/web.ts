@@ -180,7 +180,7 @@ export function computeSsrEtag(input: SsrEtagInput): string {
   // SSR bundle, so fingerprint it alongside the renderer version. A copy-only
   // deploy must not let a 304 preserve the previous title/description. The
   // normalized render search (without any nonce) distinguishes representations
-  // sharing a canonical path, e.g. `/` vs `/?date=2026-02-31` or brochure page
+  // sharing a canonical path, e.g. `/` vs `/?date=2026-12-26` or brochure page
   // 2 vs the default campaign view.
   const headHash = sha256Hex(
     JSON.stringify([input.head.title, input.head.description, input.head.canonicalPath])

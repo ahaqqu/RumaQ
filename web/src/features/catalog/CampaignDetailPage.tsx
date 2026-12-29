@@ -146,6 +146,23 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   })
   const allOffersFailedQuery = allPageOfferQueries.find((query) => query.isError)
   const allOffersPending = allPageOfferQueries.some((query) => query.isPending)
+  // The campaign detail endpoint returns only the first offer page when a
+  // campaign has more offers. A `?bbox=` from a tile beyond that page needs
+  // the per-page offers to resolve its evidence page without painting the
+  // highlight on the wrong brochure page.
+  const evidencePageOfferQueries = useQueries({
+    queries:
+      activeTab === 'brochure' &&
+      parsedHighlightBbox !== null &&
+      campaignQuery.data?.pageInfo.hasMore === true &&
+      campaignPages.length > 0
+        ? campaignPages.map((page) => ({
+            ...publicCampaignPageOffersQueryOptions(campaignId, page.pageNo, { regionId }),
+            staleTime: activeFixture ? 0 : 30_000,
+          }))
+        : [],
+  })
+  const evidencePageOffersPending = evidencePageOfferQueries.some((query) => query.isPending)
   const allOffersByOfferId = new Map<string, PublicOfferDto>()
   for (const query of allPageOfferQueries) {
     for (const offer of query.data?.offers ?? []) {
@@ -265,6 +282,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   }
 
   const { campaign, pages, offers, status } = detail
+  const evidenceOffersByOfferId = new Map<string, PublicOfferDto>()
+  for (const offer of offers) evidenceOffersByOfferId.set(offer.offerId, offer)
+  for (const query of evidencePageOfferQueries) {
+    for (const offer of query.data?.offers ?? []) {
+      evidenceOffersByOfferId.set(offer.offerId, offer)
+    }
+  }
+  const evidenceOffers = Array.from(evidenceOffersByOfferId.values())
   const regionName = resolveCampaignRegionName(metaQuery.data, campaign, effectiveRegionId)
   const offerAsOf = detail.meta?.asOf ?? null
   const officialSourceUrl =
@@ -282,16 +307,19 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   // current page is one of the evidence pages keep highlighting it, otherwise
   // aim the highlight at the first evidence page so the viewer suppresses it
   // here. A manual bbox with no matching offer evidence stays on the current
-  // page.
+  // page. While paginated detail offers are still resolving against per-page
+  // offers, suppress the highlight rather than risk painting the wrong page.
   const highlightPageNos = parsedHighlightBbox
-    ? resolveEvidencePageNos(displayPages, offers, parsedHighlightBbox)
+    ? resolveEvidencePageNos(displayPages, evidenceOffers, parsedHighlightBbox)
     : []
-  const highlightPageNo = parsedHighlightBbox
-    ? highlightPageNos.length === 0
-      ? effectivePageNo
-      : highlightPageNos.includes(effectivePageNo)
+  const highlightPageNo: number | null | undefined = parsedHighlightBbox
+    ? evidencePageOffersPending && highlightPageNos.length === 0
+      ? null
+      : highlightPageNos.length === 0
         ? effectivePageNo
-        : highlightPageNos[0]
+        : highlightPageNos.includes(effectivePageNo)
+          ? effectivePageNo
+          : highlightPageNos[0]
     : undefined
   const isNonCurrent = status !== 'current' || isStaleFixture
   // Label keeps "page 1/1" for a campaign with no embedded pages; the pager hides.

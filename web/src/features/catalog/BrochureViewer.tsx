@@ -112,9 +112,10 @@ export interface BrochureViewerProps {
   /**
    * Page the `highlightBbox` evidence belongs to. The highlight and its
    * selected hotspot are suppressed on other pages (#1247). Leave undefined
-   * to keep the standalone viewer's prop-only highlight behavior.
+   * to keep the standalone viewer's prop-only highlight behavior; pass `null`
+   * to suppress the highlight while the evidence page is still resolving.
    */
-  highlightPageNo?: number
+  highlightPageNo?: number | null
   pageOffers?: readonly PublicOfferDto[]
   personal?: PersonalActionsResult
   muted?: boolean
@@ -187,7 +188,8 @@ export function BrochureViewer({
   const safeIndex = clampPageIndex(activePageNo, totalPages)
   const currentPage = pages[safeIndex] ?? null
   const displayPageNo = currentPage?.pageNo ?? 1
-  const highlightOnPage = highlightPageNo === undefined || highlightPageNo === displayPageNo
+  const highlightOnPage =
+    highlightPageNo === undefined || (highlightPageNo !== null && highlightPageNo === displayPageNo)
   const validBbox = highlightOnPage ? parseEvidenceBbox(highlightBbox) : null
   const highlightKey = validBbox ? normalizeBboxKey(validBbox) : null
   const pageSourceUrl = currentPage?.sourceUrl ?? officialSourceUrl

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { I18nextProvider } from 'react-i18next'
 import { createI18nInstance } from '../i18n'
+import { accountMeQueryKey, accountMeQueryOptions } from '../lib/account-queries'
 import { createWebQueryClient, publicHomeQueryOptions } from '../lib/public-queries'
 import { createAppRouter } from '../router'
 import { AppShellProvider, useAppShell } from './AppShellContext'
@@ -22,6 +23,23 @@ function FixtureProbe() {
 function FixtureOnly() {
   const { activeFixture } = useAppShell()
   return <span data-testid="fixture">{activeFixture ?? 'none'}</span>
+}
+
+function AccountProbe() {
+  const { activeFixture } = useAppShell()
+  const me = useQuery(accountMeQueryOptions())
+  return (
+    <div>
+      <span data-testid="fixture">{activeFixture ?? 'none'}</span>
+      <span data-testid="me">{me.data?.user_id ?? 'guest'}</span>
+    </div>
+  )
+}
+
+function ErrorStatusProbe() {
+  const home = useQuery(publicHomeQueryOptions())
+  const status = home.isError ? ((home.error as { status?: number }).status ?? 'error') : 'pending'
+  return <span data-testid="status">{String(status)}</span>
 }
 
 describe('fixture state follows the router location (#1247)', () => {
@@ -163,5 +181,79 @@ describe('fixture state follows the router location (#1247)', () => {
       </AppShellProvider>
     )
     expect(html).toContain('>none</span>')
+  })
+
+  it('refetches public fixture errors when the error submode changes on the same route', async () => {
+    window.history.replaceState(null, '', '/?fixture=error-429')
+    const queryClient = createWebQueryClient()
+    const router = createAppRouter({ queryClient })
+    const i18n = createI18nInstance('id')
+
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale="id" router={router}>
+            <ErrorStatusProbe />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+
+    try {
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('429'))
+
+      act(() => {
+        router.history.replace('/?fixture=error-500')
+      })
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('500'))
+
+      act(() => {
+        router.history.replace('/?fixture=error&errorMode=429')
+      })
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('429'))
+    } finally {
+      view.unmount()
+      router.history.destroy()
+    }
+  })
+
+  it('invalidates cached account queries when fixture mode activates', async () => {
+    window.history.replaceState(null, '', '/')
+    const queryClient = createWebQueryClient()
+    queryClient.setQueryData(accountMeQueryKey, {
+      user_id: 'user-1',
+      email: 'user@rumaq.test',
+      roles: ['user'],
+    })
+    const router = createAppRouter({ queryClient })
+    const i18n = createI18nInstance('id')
+
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <AppShellProvider initialLocale="id" router={router}>
+            <AccountProbe />
+          </AppShellProvider>
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+
+    try {
+      await waitFor(() => {
+        expect(screen.getByTestId('fixture')).toHaveTextContent('none')
+        expect(screen.getByTestId('me')).toHaveTextContent('user-1')
+      })
+
+      act(() => {
+        router.history.replace('/?fixture=one')
+      })
+      await waitFor(() => {
+        expect(screen.getByTestId('fixture')).toHaveTextContent('one')
+        expect(screen.getByTestId('me')).toHaveTextContent('guest')
+      })
+    } finally {
+      view.unmount()
+      router.history.destroy()
+    }
   })
 })

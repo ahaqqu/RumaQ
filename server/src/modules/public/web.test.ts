@@ -504,7 +504,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       })
     ).not.toBe(ssrEtag)
     // Normalized search distinguishes representations that share a path.
-    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'date=2026-02-31' })).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'date=2026-12-26' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, renderSearch: 'view=brochure&page=2' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, dataEtag: 'W/"campaigns-2"' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, metaEtag: 'W/"meta-2"' })).not.toBe(ssrEtag)

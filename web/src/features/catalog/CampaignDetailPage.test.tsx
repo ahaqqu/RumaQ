@@ -6,7 +6,11 @@ import {
   getCatalogFixture,
 } from '../../fixtures/catalog-fixtures'
 import { publicCampaignPageOffersQueryKey, publicMetaQueryKey } from '../../lib/public-queries'
-import { buildPagedCampaign, renderCatalogRoute } from './catalog-test-helpers'
+import {
+  buildPagedCampaign,
+  renderCatalogRoute,
+  type RenderCatalogRouteOptions,
+} from './catalog-test-helpers'
 
 describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
   afterEach(() => {
@@ -384,6 +388,123 @@ describe('CampaignDetailPage route state (#1247)', () => {
     expect(screen.getByTestId('brochure-tile-highlight')).toBeInTheDocument()
     expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
     manual.unmount()
+  })
+
+  it('resolves a bbox evidence page from per-page offers when detail offers are paginated', async () => {
+    const { campaignId, offers, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(2)
+    const page2Bbox: [number, number, number, number] = [0.2, 0.3, 0.6, 0.7]
+    const page2Offer = {
+      ...offers[1],
+      evidence: offers[1].evidence.map((evidence) => ({ ...evidence, bbox: page2Bbox })),
+    }
+    const paginatedDetail = {
+      ...detail,
+      offers: [offers[0]],
+      pageInfo: { hasMore: true, nextCursor: 'cursor-page-2', limit: 1 },
+    }
+    const seedEvidenceOffers: NonNullable<RenderCatalogRouteOptions['seedQueryClient']> = (qc) => {
+      seedDetail(qc, paginatedDetail)
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 1),
+        pageOffersPayload(1, [offers[0]])
+      )
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 2),
+        pageOffersPayload(2, [page2Offer])
+      )
+    }
+
+    const page1 = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&page=1&bbox=${page2Bbox.join(',')}`,
+      { seedQueryClient: seedEvidenceOffers }
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    // Page 1 has its own hotspot, but the page-2 bbox is not painted over it.
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
+    expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    page1.unmount()
+
+    const page2 = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&page=2&bbox=${page2Bbox.join(',')}`,
+      { seedQueryClient: seedEvidenceOffers }
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(screen.getByTestId('brochure-selected-product-panel')).toHaveTextContent(
+      'Produk Halaman 2'
+    )
+    page2.unmount()
+  })
+
+  it('suppresses a paginated bbox highlight while the per-page evidence offers are loading', async () => {
+    const { campaignId, offers, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(2)
+    const page2Bbox: [number, number, number, number] = [0.2, 0.3, 0.6, 0.7]
+    const page2Offer = {
+      ...offers[1],
+      evidence: offers[1].evidence.map((evidence) => ({ ...evidence, bbox: page2Bbox })),
+    }
+    const paginatedDetail = {
+      ...detail,
+      offers: [offers[0]],
+      pageInfo: { hasMore: true, nextCursor: 'cursor-page-2', limit: 1 },
+    }
+    let resolvePage2: ((response: Response) => void) | null = null
+    const page2Response = new Promise<Response>((resolve) => {
+      resolvePage2 = resolve
+    })
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes(`/campaigns/${campaignId}/pages/2/offers`)) {
+        return page2Response
+      }
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const view = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&page=1&bbox=${page2Bbox.join(',')}`,
+      {
+        seedQueryClient: (qc) => {
+          seedDetail(qc, paginatedDetail)
+          qc.setQueryData(
+            publicCampaignPageOffersQueryKey(campaignId, 1),
+            pageOffersPayload(1, [offers[0]])
+          )
+        },
+      }
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    // While the evidence page is unresolved the bbox is not painted on page 1.
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolvePage2!(
+        new Response(JSON.stringify(pageOffersPayload(2, [page2Offer])), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+    })
+    await waitFor(() =>
+      expect(
+        view.queryClient.getQueryState(publicCampaignPageOffersQueryKey(campaignId, 2))?.status
+      ).toBe('success')
+    )
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+    view.unmount()
   })
 
   it('offers origin-aware Back: product detail returns to the product, list reload and direct load fall back safely', async () => {

@@ -33,15 +33,22 @@ export function readFixtureFromLocation(): FixtureKey | null {
   return parseFixtureFromSearch(window.location.search)
 }
 
-export function readFixtureErrorSubMode(): FixtureErrorSubMode {
-  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+export function parseFixtureErrorSubMode(search: string): FixtureErrorSubMode {
+  if (!search || !isFixturesEnabled()) {
     return '500'
   }
-  const params = new URLSearchParams(window.location.search)
+  const params = new URLSearchParams(search)
   const rawFixture = params.get('fixture')
   const rawSub = params.get('fixtureError') ?? params.get('errorMode')
   if (rawFixture === 'error-429' || rawSub === '429') {
     return '429'
   }
   return '500'
+}
+
+export function readFixtureErrorSubMode(): FixtureErrorSubMode {
+  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+    return '500'
+  }
+  return parseFixtureErrorSubMode(window.location.search)
 }
