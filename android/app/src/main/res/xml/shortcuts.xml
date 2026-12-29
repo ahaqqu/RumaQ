@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_promos"
+        android:shortcutId="promos"
+        android:shortcutLongLabel="@string/shortcut_promos_long"
+        android:shortcutShortLabel="@string/shortcut_promos_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://rumaq.ahaqqu.com/promos"
+            android:targetClass="com.ahaqqu.rumaq.LauncherActivity"
+            android:targetPackage="com.ahaqqu.rumaq" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_campaigns"
+        android:shortcutId="campaigns"
+        android:shortcutLongLabel="@string/shortcut_campaigns_long"
+        android:shortcutShortLabel="@string/shortcut_campaigns_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://rumaq.ahaqqu.com/campaigns"
+            android:targetClass="com.ahaqqu.rumaq.LauncherActivity"
+            android:targetPackage="com.ahaqqu.rumaq" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shopping"
+        android:shortcutId="shopping"
+        android:shortcutLongLabel="@string/shortcut_shopping_long"
+        android:shortcutShortLabel="@string/shortcut_shopping_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://rumaq.ahaqqu.com/shopping"
+            android:targetClass="com.ahaqqu.rumaq.LauncherActivity"
+            android:targetPackage="com.ahaqqu.rumaq" />
+    </shortcut>
+</shortcuts>

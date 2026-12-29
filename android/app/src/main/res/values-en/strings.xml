@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_promos_short">Promos</string>
+    <string name="shortcut_promos_long">Browse Promos</string>
+    <string name="shortcut_campaigns_short">Brochures</string>
+    <string name="shortcut_campaigns_long">Browse Brochures</string>
+    <string name="shortcut_shopping_short">Shopping</string>
+    <string name="shortcut_shopping_long">Shopping List</string>
+</resources>

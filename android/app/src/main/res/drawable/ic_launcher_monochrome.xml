@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.779"
+        android:scaleY="0.779"
+        android:translateX="13.88"
+        android:translateY="15.20">
+        <!-- House + star cutout using evenOdd so Android 13+ themed icons keep the center star transparent. -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M38.62,12.62 Q48,5.2 57.38,12.62 L77.38,29.42 Q85.0,35.8 85.0,45.6 L85.0,57.5 Q85.0,83.0 59.5,83.0 L36.5,83.0 Q11.0,83.0 11.0,57.5 L11.0,45.6 Q11.0,35.8 18.62,29.42 Z M48,29 L53.11,40.96 L66.07,42.13 L56.27,50.69 L59.17,63.37 L48,56.7 L36.83,63.37 L39.73,50.69 L29.93,42.13 L42.89,40.96 Z" />
+        <!-- Q / magnifier handle kept separate so it does not XOR with the house silhouette. -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M75.38,64.34 L90.0,78.96 Q94.0,82.96 90.0,86.96 L85.64,91.32 Q81.64,95.32 77.64,91.32 L63.02,76.7 Z" />
+    </group>
+</vector>
