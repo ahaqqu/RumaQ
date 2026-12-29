@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { CATALOG_COPY } from '../features/catalog/catalog-copy'
 import { formatShoppingListForWhatsApp } from '../features/shopping/WhatsAppExport'
 import { computeShoppingSummary, type ShoppingSummaryInput } from '../lib/truth-formatters'
 import id from './locales/id.json'
@@ -18,6 +19,36 @@ function flatten(value: unknown, prefix = ''): [string, string][] {
 
 const idStrings = flatten(id)
 const enStrings = flatten(en)
+
+const CATALOG_COPY_SAMPLE_ARGS = [2, '1 Jan 2026', 'Contoh'] as const
+
+/**
+ * Flattens hard-coded catalog copy the same way as locale JSON, invoking
+ * formatter entries with sample arguments so their rendered output is scanned
+ * too. Extra arguments are ignored, so one sample call covers every arity.
+ */
+function flattenCatalogCopy(value: unknown, prefix = ''): [string, string][] {
+  if (typeof value === 'string') {
+    return [[prefix, value]]
+  }
+  if (typeof value === 'function') {
+    const rendered = (value as (...args: readonly unknown[]) => unknown)(
+      ...CATALOG_COPY_SAMPLE_ARGS
+    )
+    return flattenCatalogCopy(rendered, prefix)
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, child]) =>
+      flattenCatalogCopy(child, prefix ? `${prefix}.${key}` : key)
+    )
+  }
+  return []
+}
+
+const catalogCopy = {
+  id: flattenCatalogCopy(CATALOG_COPY.id),
+  en: flattenCatalogCopy(CATALOG_COPY.en),
+}
 
 describe('glossary guard', () => {
   it('uses Login instead of Masuk for authentication copy', () => {
@@ -66,6 +97,16 @@ describe('glossary guard', () => {
     expect(publicId.filter(([, text]) => /penawaran/i.test(text))).toEqual([])
     const publicEn = enStrings.filter(([key]) => !key.startsWith('admin.'))
     expect(publicEn.filter(([, text]) => /\boffers?\b/i.test(text))).toEqual([])
+  })
+
+  it('keeps hard-coded catalog copy on the public glossary', () => {
+    // #1138 cleaned the locale JSON; catalog-copy.ts carries the same public
+    // route copy (campaigns, product detail, credits) and must not regress.
+    expect(catalogCopy.id.some(([key]) => key === 'productActiveOffersCount')).toBe(true)
+    expect(catalogCopy.en.some(([key]) => key === 'productActiveOffersCount')).toBe(true)
+    expect(catalogCopy.id.filter(([, text]) => /penawaran/i.test(text))).toEqual([])
+    expect(catalogCopy.id.filter(([, text]) => /\bitem\b/i.test(text))).toEqual([])
+    expect(catalogCopy.en.filter(([, text]) => /\boffers?\b/i.test(text))).toEqual([])
   })
 
   it('keeps hard-coded WhatsApp export copy on the Indonesian glossary', () => {

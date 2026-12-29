@@ -668,6 +668,66 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
   })
 
+  it('shows the Member tag in the add picker for member-visible prices in Member view (#1285)', async () => {
+    setMemberPreference(true)
+    await renderShopping('/shopping?fixture=member')
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Cari produk promo' }), {
+      target: { value: 'e' },
+    })
+
+    const memberOnly = await within(dialog).findByRole('option', {
+      name: /Kraft Keju Cheddar Olahan/,
+    })
+    const dual = within(dialog).getByRole('option', { name: /Susu UHT Full Cream/ })
+    const bundle = within(dialog).getByRole('option', { name: /Tepung Terigu Serbaguna/ })
+
+    expect(within(memberOnly).getByText('Member')).toBeInTheDocument()
+    expect(within(memberOnly).queryByText('Khusus member')).not.toBeInTheDocument()
+    expect(within(dual).getByText('Member')).toBeInTheDocument()
+    expect(within(dual).getByTestId('catalog-option-price')).toHaveTextContent('18.900')
+    expect(within(dual).getByTestId('catalog-option-price')).not.toHaveTextContent('21.900')
+
+    const bundleMeta = within(bundle).getByTestId('catalog-option-meta')
+    expect(within(bundleMeta).getByText('Member')).toBeInTheDocument()
+    expect(within(bundle).queryByText('Khusus member')).not.toBeInTheDocument()
+    const bundleText = bundleMeta.textContent ?? ''
+    // Member tag follows the store chip and leads the additive condition chips.
+    expect(bundleText.indexOf('Member')).toBeLessThan(bundleText.indexOf('Beli 2'))
+    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('/pcs'))
+  })
+
+  it('keeps the Khusus member chip and shelf price for non-members in the add picker (#1285)', async () => {
+    setMemberPreference(false)
+    await renderShopping('/shopping?fixture=member')
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Cari produk promo' }), {
+      target: { value: 'e' },
+    })
+
+    const memberOnly = await within(dialog).findByRole('option', {
+      name: /Kraft Keju Cheddar Olahan/,
+    })
+    const dual = within(dialog).getByRole('option', { name: /Susu UHT Full Cream/ })
+    const bundle = within(dialog).getByRole('option', { name: /Tepung Terigu Serbaguna/ })
+
+    expect(within(memberOnly).getByText('Khusus member')).toBeInTheDocument()
+    expect(within(memberOnly).queryByText('Member')).not.toBeInTheDocument()
+    expect(within(memberOnly).getByTestId('catalog-option-price')).toHaveTextContent('29.900')
+    expect(within(dual).queryByText('Khusus member')).not.toBeInTheDocument()
+    expect(within(dual).queryByText('Member')).not.toBeInTheDocument()
+    expect(within(dual).getByTestId('catalog-option-price')).toHaveTextContent('21.900')
+
+    const bundleMeta = within(bundle).getByTestId('catalog-option-meta')
+    expect(within(bundleMeta).getByText('Beli 2')).toBeInTheDocument()
+    expect(within(bundleMeta).getByText('Khusus member')).toBeInTheDocument()
+    expect(within(bundle).queryByText('Member')).not.toBeInTheDocument()
+    const bundleText = bundleMeta.textContent ?? ''
+    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('Khusus member'))
+  })
+
   it('adds a catalog offer to the currently selected account list for signed-in shoppers', async () => {
     setSignedInHint()
     const defaultId = 'list-default-catalog'

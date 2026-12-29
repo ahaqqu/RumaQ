@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { CompactStoreBadge, resolveCompactOfferPricing } from '../../components/CompactOfferParts'
 import { ModalDialog } from '../../components/ModalDialog'
 import { OfferConditionChips } from '../../components/OfferConditionChip'
+import { FACT_CHIP_CLASS } from '../../components/fact-chip'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
@@ -60,7 +61,7 @@ function CatalogOfferOption({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
   })
-  const { amount, discount } = resolveCompactOfferPricing(offer, isMember)
+  const { amount, discount, showMemberTag } = resolveCompactOfferPricing(offer, isMember)
   const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer, amount), {
     isMember,
     includeQuantityLimit: false,
@@ -140,6 +141,10 @@ function CatalogOfferOption({
                 storeName={offer.storeName}
                 className="min-w-0"
               />
+              {/* Same order as cards/Favorit: store chip, Member tag, condition chips. */}
+              {showMemberTag ? (
+                <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span>
+              ) : null}
               <OfferConditionChips chips={conditionChips} />
             </span>
           </span>

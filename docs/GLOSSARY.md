@@ -13,8 +13,8 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
 | **Brosur / Katalog**  | Brochure / Catalog | Halaman brosur resmi yang menjadi bukti promo.                                                                                     | Brosur Aktif, detail kampanye                                                       |
 | **Pantau / Pantauan** | Watch              | Menyimpan produk atau kata kunci agar kecocokannya muncul di Favorit.                                                              | Favorit & Pantauan, tombol Pantau                                                   |
 | **Harga umum**        | General price      | Harga tanpa syarat keanggotaan.                                                                                                    | Kartu produk (mode non-member)                                                      |
-| **Harga member**      | Member price       | Harga khusus anggota toko.                                                                                                         | Kartu produk (mode member), detail toko                                             |
-| **Khusus member**     | Member only        | Syarat promo yang hanya berlaku untuk anggota toko; additive dengan syarat lain. Bandingkan dengan **Harga member** (basis harga). | Kartu produk, Favorit, Daftar Belanja                                               |
+| **Harga member**      | Member price       | Harga khusus anggota toko.                                                                                                         | Kartu produk (mode member), detail toko, Tambah barang                              |
+| **Khusus member**     | Member only        | Syarat promo yang hanya berlaku untuk anggota toko; additive dengan syarat lain. Bandingkan dengan **Harga member** (basis harga). | Kartu produk, Favorit, Daftar Belanja, Tambah barang                                |
 | **Beli N**            | Buy N              | Syarat bundel multi-beli: total paket berlaku untuk N unit, dengan harga per unit turunan `Rp X/pcs` / `Rp X/ea`.                  | Kartu produk, Favorit, detail produk                                                |
 | **Min. beli N**       | Buy min. N         | Harga promo per unit yang berlaku saat membeli minimal N unit (tanpa total paket).                                                 | Kartu produk, Favorit                                                               |
 | **Maks. N**           | Max N              | Batas jumlah per transaksi untuk satu promo.                                                                                       | Favorit (baris produk/kata kunci), detail produk, Daftar Belanja                    |
@@ -48,7 +48,8 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
    sama dalam satu locale.
 9. **Promo di copy publik.** Copy publik berbahasa Indonesia memakai **Promo**
    (bukan "penawaran"); copy publik Inggris memakai **promo** (satu istilah, bukan
-   "offer"). Kosakata internal `admin.*` dikecualikan.
+   "offer"). Kosakata internal `admin.*` dikecualikan. String publik hard-coded di
+   `web/src/features/catalog/catalog-copy.ts` ikut dijaga oleh `glossary.test.ts`.
 10. **Ekspor WhatsApp** (string hard-coded) mengikuti aturan glosarium yang sama;
     `web/src/i18n/glossary.test.ts` dan `WhatsAppExport.test.ts` menjaga hasilnya.
 
