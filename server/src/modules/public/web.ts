@@ -356,12 +356,15 @@ function parseSsrEvidenceBbox(raw: unknown): string | undefined {
 
 // Mirrors web/src/routes/campaigns.$campaignId.tsx `validateCampaignDetailSearch`
 // so /campaigns/:id?view=brochure&page=2 server HTML matches the client router
-// search and hydrates without a #418 mismatch (#1116).
+// search and hydrates without a #418 mismatch (#1116). `view=all` (Semua) is a
+// client-valid tab too and must survive the SSR mirror (#1245).
 function parseCampaignDetailSearch(c: Context): Record<string, string> {
   const search = parseRouteSearch(c)
   const params: Record<string, string> = {}
   const view =
-    search.view === 'brochure' ? 'brochure' : search.view === 'items' ? 'items' : undefined
+    search.view === 'brochure' || search.view === 'all' || search.view === 'items'
+      ? search.view
+      : undefined
   if (view !== undefined) {
     params.view = view
   }
