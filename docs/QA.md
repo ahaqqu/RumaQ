@@ -44,6 +44,7 @@ Negative (each probe needs an expected response named up front):
 - Authorization: cross-household / cross-resource probes with random IDs on GET and write methods — expect `404` with generic bodies (no existence leak); admin API with non-admin session → `403`.
 - Static assets: `/assets/nonexistent.map` → `404` with `no-store`.
 - Unknown web routes: direct GET `/zzzz`, `/foo/bar`, `/promos/foo`, `/products/foo/bar`, `/watchlist/extra`, `/login` → `404` localized HTML app 404 with nav/back-home and `no-store`; `/api/v1/unknown` → `404` JSON `{"error":"not_found"}` with `no-store`; `/assets/nonexistent.map` → plain-text `404` with `no-store`; check `id`/`en`; `?lang=fr` falls back to the `id` 404 with `no-store`.
+- Detail-route 404s: direct GET `/products/not-a-uuid`, `/products/11111111-1111-1111-1111-111111111111`, `/campaigns/11111111-1111-1111-1111-111111111111`, `/products/01a2ffff-ffff-7fff-bfff-ffffffffffff`, `/campaigns/01a2ffff-ffff-7fff-bfff-ffffffffffff` → `404` localized not-found `h1` (`Produk/Kampanye tidak ditemukan` / `en`), no outage panel, no raw-UUID `<title>`, zero console #418/page errors, and `no-store`; check `id`/`en`.
 - CSP & headers: single CSP header without `'unsafe-inline'` in `script-src`, fresh per-response nonce on SSR routes, `X-Frame-Options: DENY`.
 - Console sweep: collect page console errors for the whole run; unexpected frontend console errors are findings (`S3`/`S4`).
 

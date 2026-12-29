@@ -20,7 +20,17 @@ export function getRetryAfterSeconds(error: unknown): number | null {
 }
 
 export function isNotFoundError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404
+  if (error instanceof ApiError) {
+    return error.status === 404
+  }
+  // SSR not-found detail pages hydrate the API 404 as a plain serialized
+  // query error (JSON drops the ApiError prototype); recognize its shape
+  // so the first client render matches the server markup (#1124).
+  if (typeof error === 'object' && error !== null) {
+    const candidate = error as { status?: unknown; code?: unknown }
+    return candidate.status === 404 || candidate.code === 'not_found'
+  }
+  return false
 }
 
 export function resolveRegionList(meta: PublicMetaDto | undefined) {

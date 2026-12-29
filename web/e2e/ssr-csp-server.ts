@@ -181,7 +181,19 @@ app.get('/api/v1/home', (c) => {
 })
 app.get('/api/v1/offers', (c) => c.json(offers))
 app.get('/api/v1/campaigns', (c) => c.json(campaigns))
+// Mirrors the production API's Valibot `v.uuid()` path validation (400) so a
+// malformed detail ID cannot hide behind a plain 404 response in this harness
+// (#1124). `11..`-style UUIDs fail the RFC version/variant check, as upstream.
+const UUID_PATTERN =
+  /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu
+
+const invalidUuidBody = {
+  error: 'validation_error',
+  issues: [{ path: 'id', message: 'Invalid UUID' }],
+}
+
 app.get('/api/v1/campaigns/:id/pages/:pageNo/offers', (c) => {
+  if (!UUID_PATTERN.test(c.req.param('id'))) return c.json(invalidUuidBody, 400)
   const detail = campaignDetailFor(c.req.param('id'))
   if (!detail) return c.json({ error: 'not_found' }, 404)
   const pageNo = Number(c.req.param('pageNo'))
@@ -199,12 +211,16 @@ app.get('/api/v1/campaigns/:id/pages/:pageNo/offers', (c) => {
   })
 })
 app.get('/api/v1/campaigns/:id', (c) => {
+  if (!UUID_PATTERN.test(c.req.param('id'))) return c.json(invalidUuidBody, 400)
   const detail = campaignDetailFor(c.req.param('id'))
   return detail ? c.json(detail) : c.json({ error: 'not_found' }, 404)
 })
-app.get('/api/v1/products/:id', (c) =>
-  c.req.param('id') === productId ? c.json(productDetail) : c.json({ error: 'not_found' }, 404)
-)
+app.get('/api/v1/products/:id', (c) => {
+  if (!UUID_PATTERN.test(c.req.param('id'))) return c.json(invalidUuidBody, 400)
+  return c.req.param('id') === productId
+    ? c.json(productDetail)
+    : c.json({ error: 'not_found' }, 404)
+})
 app.route(
   '/',
   webRoutes({

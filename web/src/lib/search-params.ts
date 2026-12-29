@@ -26,6 +26,16 @@ const UUID_PATTERN =
   /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu
 
 /**
+ * True when `value` is exactly a UUID the API's `v.uuid()` accepts. Path IDs
+ * are validated without trimming, matching the server's Valibot check, so a
+ * malformed detail ID renders not-found instead of hitting the API as a 400
+ * (#1098, #1124).
+ */
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value)
+}
+
+/**
  * Normalises an optional UUID search param. Reuses the string coercion/trim of
  * `asOptionalSearchString` and keeps the value only when the API would accept
  * it as a UUID (Valibot `v.uuid()`, case-insensitive; value preserved as
@@ -34,7 +44,7 @@ const UUID_PATTERN =
  */
 export function asOptionalUuid(value: unknown): string | undefined {
   const text = asOptionalSearchString(value)
-  return text !== undefined && UUID_PATTERN.test(text) ? text : undefined
+  return text !== undefined && isUuid(text) ? text : undefined
 }
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/

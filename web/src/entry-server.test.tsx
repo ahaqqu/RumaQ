@@ -601,3 +601,190 @@ describe('unknown-route SSR 404 (#1122)', () => {
     }
   }
 })
+
+describe('detail-route not-found SSR (#1124)', () => {
+  const copy = {
+    id: {
+      product: {
+        title: 'Produk Tidak Ditemukan — RumaQ',
+        description: 'Produk tidak ditemukan.',
+        heading: 'Produk tidak ditemukan',
+        body: 'Produk ini tidak tersedia atau belum memiliki publikasi terverifikasi.',
+      },
+      campaign: {
+        title: 'Kampanye Tidak Ditemukan — RumaQ',
+        description: 'Kampanye tidak ditemukan.',
+        heading: 'Kampanye tidak ditemukan',
+        body: 'Kampanye ini tidak tersedia atau belum pernah dipublikasikan.',
+      },
+    },
+    en: {
+      product: {
+        title: 'Product Not Found — RumaQ',
+        description: 'Product not found.',
+        heading: 'Product not found',
+        body: 'This product is unavailable or has no verified publication.',
+      },
+      campaign: {
+        title: 'Campaign Not Found — RumaQ',
+        description: 'Campaign not found.',
+        heading: 'Campaign not found',
+        body: 'This campaign is unavailable or has never been published.',
+      },
+    },
+  } as const
+
+  function notFoundDetailState(kind: 'product' | 'campaign', id: string) {
+    const meta = getCatalogFixture('one').meta
+    const detailKey =
+      kind === 'product'
+        ? ['public', 'product', id, { asOf: null, regionId: null }]
+        : ['public', 'campaign', id, { asOf: null, regionId: null }]
+    return {
+      mutations: [],
+      queries: [
+        {
+          queryKey: ['public', 'meta', { asOf: null }],
+          queryHash: JSON.stringify(['public', 'meta', { asOf: null }]),
+          state: {
+            data: meta,
+            dataUpdateCount: 1,
+            dataUpdatedAt: 0,
+            error: null,
+            errorUpdateCount: 0,
+            errorUpdatedAt: 0,
+            fetchFailureCount: 0,
+            fetchFailureReason: null,
+            fetchMeta: null,
+            isInvalidated: false,
+            status: 'success',
+            fetchStatus: 'idle',
+          },
+        },
+        {
+          queryKey: detailKey,
+          queryHash: JSON.stringify(detailKey),
+          state: {
+            data: undefined,
+            dataUpdateCount: 0,
+            dataUpdatedAt: 0,
+            error: {
+              name: 'ApiError',
+              message: 'not_found',
+              status: 404,
+              code: 'not_found',
+              retryAfterSeconds: null,
+              isNetworkOffline: false,
+            },
+            errorUpdateCount: 1,
+            errorUpdatedAt: 0,
+            fetchFailureCount: 1,
+            fetchFailureReason: null,
+            fetchMeta: null,
+            isInvalidated: false,
+            status: 'error',
+            fetchStatus: 'idle',
+          },
+        },
+      ],
+    }
+  }
+
+  it('renders the localized product not-found page for a malformed ID at the requested URL', async () => {
+    const result = await renderPublicPage({
+      url: '/products/not-a-uuid',
+      locale: 'id',
+      dehydratedState: null,
+      status: 404,
+      head: {
+        title: copy.id.product.title,
+        description: copy.id.product.description,
+        canonicalPath: '/products',
+      },
+      manifest: TEST_MANIFEST,
+    })
+
+    expect(result.status).toBe(404)
+    const doc = parseSsrHtml(result.html)
+    expect(doc.title).toBe(copy.id.product.title)
+    const main = doc.querySelector('main#main-content')
+    expect(main?.querySelector('h1')?.textContent?.trim()).toBe(copy.id.product.heading)
+    expect(doc.querySelectorAll('h1')).toHaveLength(1)
+    expect(main?.textContent).toContain(copy.id.product.body)
+    expect(main?.textContent).not.toContain('not-a-uuid')
+    expect(main?.textContent).not.toContain('Server sedang mengalami gangguan')
+  })
+
+  it('renders the localized campaign not-found page for a malformed ID in English', async () => {
+    const result = await renderPublicPage({
+      url: '/campaigns/11111111-1111-1111-1111-111111111111?lang=en',
+      locale: 'en',
+      dehydratedState: null,
+      status: 404,
+      head: {
+        title: copy.en.campaign.title,
+        description: copy.en.campaign.description,
+        canonicalPath: '/campaigns',
+      },
+      manifest: TEST_MANIFEST,
+    })
+
+    expect(result.status).toBe(404)
+    const doc = parseSsrHtml(result.html)
+    expect(doc.documentElement.lang).toBe('en')
+    expect(doc.title).toBe(copy.en.campaign.title)
+    const main = doc.querySelector('main#main-content')
+    expect(main?.querySelector('h1')?.textContent?.trim()).toBe(copy.en.campaign.heading)
+    expect(main?.textContent).toContain(copy.en.campaign.body)
+    expect(main?.textContent).not.toContain('Server sedang mengalami gangguan')
+  })
+
+  it('renders the not-found page for hydrated valid-but-missing product and campaign IDs', async () => {
+    const missingId = '01a2ffff-ffff-7fff-bfff-ffffffffffff'
+
+    const productResult = await renderPublicPage({
+      url: `/products/${missingId}`,
+      locale: 'id',
+      dehydratedState: notFoundDetailState('product', missingId),
+      status: 404,
+      head: {
+        title: copy.id.product.title,
+        description: copy.id.product.description,
+        canonicalPath: `/products/${missingId}`,
+      },
+      manifest: TEST_MANIFEST,
+    })
+    expect(productResult.status).toBe(404)
+    const productDoc = parseSsrHtml(productResult.html)
+    expect(productDoc.title).toBe(copy.id.product.title)
+    const productMain = productDoc.querySelector('main#main-content')
+    expect(productMain?.querySelector('h1')?.textContent?.trim()).toBe(copy.id.product.heading)
+    expect(productMain?.textContent).toContain(copy.id.product.body)
+    expect(productMain?.textContent).not.toContain(missingId)
+    expect(productDoc.querySelectorAll('h1')).toHaveLength(1)
+    const productState = productDoc.getElementById('__RUMAQ_SSR_STATE__')?.textContent ?? ''
+    expect(productState).toContain('"status":"error"')
+    expect(productState).toContain('"code":"not_found"')
+
+    const campaignResult = await renderPublicPage({
+      url: `/campaigns/${missingId}`,
+      locale: 'id',
+      dehydratedState: notFoundDetailState('campaign', missingId),
+      status: 404,
+      head: {
+        title: copy.id.campaign.title,
+        description: copy.id.campaign.description,
+        canonicalPath: `/campaigns/${missingId}`,
+      },
+      manifest: TEST_MANIFEST,
+    })
+    expect(campaignResult.status).toBe(404)
+    const campaignDoc = parseSsrHtml(campaignResult.html)
+    expect(campaignDoc.title).toBe(copy.id.campaign.title)
+    const campaignMain = campaignDoc.querySelector('main#main-content')
+    expect(campaignMain?.querySelector('h1')?.textContent?.trim()).toBe(copy.id.campaign.heading)
+    expect(campaignMain?.textContent).toContain(copy.id.campaign.body)
+    expect(campaignMain?.textContent).not.toContain(missingId)
+    expect(campaignDoc.querySelectorAll('h1')).toHaveLength(1)
+  })
+})

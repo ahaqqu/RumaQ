@@ -4975,7 +4975,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
 
     const hijrahCampaign = {
       ...jktDetail.campaign,
-      campaignId: 'c-hijrah-1',
+      campaignId: '01930000-0000-7000-8000-000000000901',
       storeSourceId: '01930000-0000-7000-8000-000000000202',
       storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)',
       retailerId: '01930000-0000-7000-8000-000000000002',
