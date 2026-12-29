@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   AlertTriangle,
   Archive,
@@ -39,7 +40,7 @@ import {
 } from '../../lib/admin-queries'
 import { ApiError } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
-import { AdminRoleGate } from '../admin-concept/AdminRoleGate'
+import { asOptionalUuid } from '../../lib/search-params'
 import { SignInEntryCard } from '../auth/SignInEntryCard'
 import { AdminBrochureMapPanel } from './AdminBrochureMapPanel'
 import { CategoryDecisionPanel } from './CategoryDecisionPanel'
@@ -50,6 +51,7 @@ import { IdentityDecisionPanel } from './IdentityDecisionPanel'
 import { LiveBrochurePane } from './LiveBrochurePane'
 import { LiveOffersAndReportsPanel } from './LiveOffersAndReportsPanel'
 import { PublicationAndOpsPanel } from './PublicationAndOpsPanel'
+import { validateAdminReviewSearch, type AdminReviewSearch } from './review-search'
 
 const QUEUE_TABS: ReadonlyArray<{ id: AdminReviewQueue; labelKey: string }> = [
   { id: 'coverage', labelKey: 'admin.tabCoverage' },
@@ -58,14 +60,6 @@ const QUEUE_TABS: ReadonlyArray<{ id: AdminReviewQueue; labelKey: string }> = [
   { id: 'category', labelKey: 'admin.tabCategory' },
   { id: 'publication', labelKey: 'admin.tabPublication' },
 ]
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function readInitialRevisionId(): string {
-  if (typeof window === 'undefined') return ''
-  const raw = new URLSearchParams(window.location.search).get('revisionId') ?? ''
-  return UUID_RE.test(raw) ? raw : ''
-}
 
 const MAX_AUTO_PUBLISH_CHUNKS = 40
 
@@ -210,6 +204,7 @@ const ADMIN_MODES: ReadonlyArray<AdminMode> = ['review', 'held', 'map', 'live']
 function AdminReviewWorkbenchLive() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const modeTabRefs = useRef<Partial<Record<AdminMode, HTMLButtonElement | null>>>({})
   const tabRefs = useRef<Partial<Record<AdminReviewQueue, HTMLButtonElement | null>>>({})
   const viewTabRefs = useRef<Partial<Record<'compact' | 'workbench', HTMLButtonElement | null>>>({})
@@ -218,7 +213,13 @@ function AdminReviewWorkbenchLive() {
   const [adminMode, setAdminMode] = useState<AdminMode>('review')
   const [activeQueue, setActiveQueue] = useState<AdminReviewQueue>('extraction')
   const [queueState, setQueueState] = useState<AdminQueueState>('open')
-  const [selectedRevisionId, setSelectedRevisionId] = useState<string>(readInitialRevisionId)
+  // Derive the selection from the router location so back/forward, direct
+  // loads, and external search changes all update the workbench (#1248).
+  const selectedRevisionId = useRouterState({
+    select: (s) =>
+      validateAdminReviewSearch((s.location.search ?? {}) as Record<string, unknown>).revisionId ??
+      '',
+  })
   const [taskFilter, setTaskFilter] = useState('')
   const [selectedTaskByQueue, setSelectedTaskByQueue] = useState<
     Partial<Record<AdminReviewQueue, string>>
@@ -244,6 +245,10 @@ function AdminReviewWorkbenchLive() {
     setMirroredViewRevisionId(selectedRevisionId)
     setHasInitializedViewForRevision(false)
     setReviewViewMode('workbench')
+    setTaskFilter('')
+    setSelectedTaskByQueue({})
+    setAutoPublishSummary(null)
+    setAutoPublishError(null)
   }
 
   // Review timer state (POST /api/admin/review/time)
@@ -361,11 +366,30 @@ function AdminReviewWorkbenchLive() {
   const reopenMutation = useReopenTaskMutation(activeTaskId, activeRevisionId)
   const reviewTimeMutation = useLogReviewTimeMutation()
   const createNonPromoFlagMutation = useCreateNonPromoFlagMutation()
+  const resetExtractionMutation = extractionMutation.reset
+  const resetIdentityMutation = identityMutation.reset
+  const resetCategoryMutation = categoryMutation.reset
+  const resetReopenMutation = reopenMutation.reset
   const resetNonPromoFlagMutation = createNonPromoFlagMutation.reset
 
   useEffect(() => {
     resetNonPromoFlagMutation()
   }, [activeTaskId, resetNonPromoFlagMutation])
+
+  // Revision changes from the dropdown, back/forward, or external navigation
+  // clear stale mutation state for the previous revision's task.
+  useEffect(() => {
+    resetExtractionMutation()
+    resetIdentityMutation()
+    resetCategoryMutation()
+    resetReopenMutation()
+  }, [
+    selectedRevisionId,
+    resetExtractionMutation,
+    resetIdentityMutation,
+    resetCategoryMutation,
+    resetReopenMutation,
+  ])
 
   const handleOpenNonPromoPanel = () => {
     setAdminMode('live')
@@ -518,20 +542,22 @@ function AdminReviewWorkbenchLive() {
 
   const handleRevisionChange = (nextRevisionId: string) => {
     resetTaskMutations()
-    setSelectedRevisionId(nextRevisionId)
     setAutoPublishSummary(null)
     setAutoPublishError(null)
     setTaskFilter('')
     setSelectedTaskByQueue({})
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href)
-      if (nextRevisionId) {
-        url.searchParams.set('revisionId', nextRevisionId)
-      } else {
-        url.searchParams.delete('revisionId')
-      }
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-    }
+    void navigate({
+      to: '/admin/review',
+      replace: true,
+      search: (prev: AdminReviewSearch & Record<string, unknown>) => ({
+        ...prev,
+        revisionId: asOptionalUuid(nextRevisionId),
+      }),
+      hash: true,
+      state: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+    })
   }
 
   const handleAutoPublishRevision = async () => {
@@ -620,7 +646,7 @@ function AdminReviewWorkbenchLive() {
   // Handle 401 / 403 explicitly if /api/admin/* rejects session or role
   if (queuesQuery.isError && queuesQuery.error instanceof ApiError) {
     if (queuesQuery.error.status === 401) {
-      return <SignInEntryCard returnTo="/admin/review" />
+      return <SignInEntryCard />
     }
     if (queuesQuery.error.status === 403) {
       return (
@@ -1800,12 +1826,8 @@ function AdminReviewWorkbenchLive() {
 }
 
 /**
- * Live Phase 5 /admin/review workspace gated by AdminRoleGate.
+ * Live Phase 5 /admin/review workspace rendered under the `/admin` layout role gate.
  */
 export function LiveAdminReviewPage() {
-  return (
-    <AdminRoleGate returnTo="/admin/review">
-      <AdminReviewWorkbenchLive />
-    </AdminRoleGate>
-  )
+  return <AdminReviewWorkbenchLive />
 }

@@ -1053,4 +1053,150 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
       workbenchAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
     ).toEqual([])
   })
+
+  test('guest admin sign-in preserves the full return_to query and keeps the fixture workbench intact (#1248)', async ({
+    page,
+  }) => {
+    await page.goto(`/admin/review?revisionId=${REV_ID}&lang=en`, {
+      waitUntil: 'domcontentloaded',
+    })
+    const signInLink = page.locator('a[href^="/account/signin?"]')
+    await expect(signInLink).toHaveAttribute(
+      'href',
+      `/account/signin?return_to=${encodeURIComponent(
+        `/admin/review?revisionId=${REV_ID}&lang=en`
+      )}`
+    )
+
+    await page.goto('/admin', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('a[href^="/account/signin?"]')).toHaveAttribute(
+      'href',
+      '/account/signin?return_to=%2Fadmin'
+    )
+
+    // Fixture concept workbench remains intact without an inner gate.
+    await gotoWithLocale(page, '/admin/review?fixture=missing-cost', 'id')
+    await expect(page.getByTestId('admin-provider-cost')).toHaveText('Biaya belum tercatat')
+    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText('—')
+  })
+
+  test('renders 403 for non-admin accounts and keeps the route gate (#1248)', async ({ page }) => {
+    await seedSignedInHint(page)
+    await page.route('**/account/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009998',
+          email: 'user@rumaq.test',
+          roles: ['user'],
+        }),
+      })
+    })
+
+    await page.goto(`/admin/review?revisionId=${REV_ID}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByText('403')).toBeVisible()
+    await expect(page.getByText(/Akses terbatas untuk admin/i)).toBeVisible()
+    await expect(page.getByTestId('admin-revision-filter')).toHaveCount(0)
+  })
+
+  test('validates, selects, and persists the admin revisionId through router history (#1248)', async ({
+    page,
+  }) => {
+    const REV_2_ID = '01930000-0000-7000-8000-000000008002'
+    const queueRequests: Array<string | null> = []
+
+    await seedSignedInHint(page)
+    await page.route('**/account/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user_id: '01930000-0000-7000-8000-000000009999',
+          email: 'admin@rumaq.test',
+          roles: ['admin'],
+        }),
+      })
+    })
+    await page.route('**/api/admin/review/queues*', async (route) => {
+      const url = new URL(route.request().url())
+      const revisionId = url.searchParams.get('revisionId')
+      queueRequests.push(revisionId)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          counts: {
+            coverage: 0,
+            extraction: 0,
+            identity: 0,
+            category: 0,
+            publication: 0,
+            totalOpen: 0,
+          },
+          tasks: [],
+          revisions: [
+            {
+              id: REV_ID,
+              campaignId: '01930000-0000-7000-8000-000000000401',
+              sourceCampaignRef: 'katalog-mingguan-superindo',
+              title: 'Katalog Mingguan Superindo',
+              storeSourceId: '01930000-0000-7000-8000-000000000301',
+              storeName: 'Superindo',
+              storeSourceVersion: 1,
+              coverageState: 'capturing',
+              version: 1,
+              pageCount: 13,
+              openTaskCount: 0,
+            },
+            {
+              id: REV_2_ID,
+              campaignId: '01930000-0000-7000-8000-000000000402',
+              sourceCampaignRef: 'promo-koran',
+              title: 'Promo Koran Superindo',
+              storeSourceId: '01930000-0000-7000-8000-000000000301',
+              storeName: 'Superindo',
+              storeSourceVersion: 2,
+              coverageState: 'capturing',
+              version: 2,
+              pageCount: 2,
+              openTaskCount: 0,
+            },
+          ],
+        }),
+      })
+    })
+
+    await gotoWithLocale(page, `/admin/review?revisionId=${REV_ID}`, 'id')
+    const select = page.getByTestId('admin-revision-filter')
+    await expect(select).toHaveValue(REV_ID)
+    await expect.poll(() => queueRequests.at(-1)).toBe(REV_ID)
+
+    await page.evaluate(() => {
+      ;(window as unknown as { __revisionMarker?: number }).__revisionMarker = 1
+    })
+
+    await select.selectOption(REV_2_ID)
+    await expect(select).toHaveValue(REV_2_ID)
+    await expect.poll(() => new URL(page.url()).searchParams.get('revisionId')).toBe(REV_2_ID)
+    await expect.poll(() => queueRequests.at(-1)).toBe(REV_2_ID)
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __revisionMarker?: number }).__revisionMarker
+      )
+    ).toBe(1)
+    const historyState = await page.evaluate(() => history.state as Record<string, unknown>)
+    expect(historyState.__TSR_key).toBeTruthy()
+    expect(historyState.__TSR_index).toBe(0)
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('admin-revision-filter')).toHaveValue(REV_2_ID)
+    await expect.poll(() => queueRequests.at(-1)).toBe(REV_2_ID)
+
+    // An invalid raw revisionId canonicalizes to the clean route URL.
+    await page.goto('/admin/review?revisionId=not-a-uuid', { waitUntil: 'domcontentloaded' })
+    await expect(page).toHaveURL(/\/admin\/review$/)
+    await expect(page.getByTestId('admin-revision-filter')).toHaveValue('')
+    await expect.poll(() => queueRequests.at(-1)).toBeNull()
+  })
 })

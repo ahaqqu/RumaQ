@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useRouterState } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +11,6 @@ import { SignInEntryCard } from '../auth/SignInEntryCard'
 
 export interface AdminRoleGateProps {
   children: ReactNode
-  returnTo?: string
 }
 
 /**
@@ -20,10 +18,9 @@ export interface AdminRoleGateProps {
  * Prompts sign-in for unauthenticated guests and renders 403 for non-admins.
  * Allows fixture bypass ONLY when DEV / VITE_ENABLE_FIXTURES is enabled and a non-error fixture is active.
  */
-export function AdminRoleGate({ children, returnTo }: AdminRoleGateProps) {
+export function AdminRoleGate({ children }: AdminRoleGateProps) {
   const { t } = useTranslation()
   const { activeFixture } = useAppShell()
-  const currentPathname = useRouterState({ select: (s) => s.location.pathname })
 
   const isFixtureBypass =
     isFixturesEnabled() &&
@@ -58,7 +55,7 @@ export function AdminRoleGate({ children, returnTo }: AdminRoleGateProps) {
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin.title')}</h1>
           <p className="mt-1 text-sm text-ink-2">{t('admin.accessDeniedBody')}</p>
         </section>
-        <SignInEntryCard returnTo={returnTo ?? currentPathname} />
+        <SignInEntryCard />
       </div>
     )
   }

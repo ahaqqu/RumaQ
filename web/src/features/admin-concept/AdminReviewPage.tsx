@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { getAdminFixture, type AdminQueueItem, type AdminQueueTab } from '../../fixtures'
 import { cn } from '../../lib/cn'
-import { AdminRoleGate } from './AdminRoleGate'
 import { BrochureEvidencePane } from './BrochureEvidencePane'
 import { PublicationSummaryPanel } from './PublicationSummaryPanel'
 
@@ -286,13 +285,10 @@ function AdminReviewWorkbench() {
 
 /**
  * Responsive Admin Review concept workbench (Phase 3 design sign-off).
- * Role-gated to platform admins in runtime; accessible directly in fixture/C1 mode
- * via ?fixture=missing-cost when fixtures are enabled. Zero Phase 5 mutation APIs.
+ * Rendered under the `/admin` layout role gate; accessible directly in
+ * fixture/C1 mode via ?fixture=missing-cost when fixtures are enabled.
+ * Zero Phase 5 mutation APIs.
  */
 export function AdminReviewPage() {
-  return (
-    <AdminRoleGate returnTo="/admin/review">
-      <AdminReviewWorkbench />
-    </AdminRoleGate>
-  )
+  return <AdminReviewWorkbench />
 }

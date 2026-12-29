@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -15,6 +15,7 @@ import { createWebQueryClient } from '../../lib/public-queries'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { createAppRouter } from '../../router'
 import { LiveAdminReviewPage } from './LiveAdminReviewPage'
+import type { AdminReviewSearch } from './review-search'
 
 const REV_ID = '01930000-0000-7000-8000-000000008001'
 const REV_2_ID = '01930000-0000-7000-8000-000000008002'
@@ -454,16 +455,100 @@ function makeTaskDetail(taskId: string): AdminTaskDetailDto {
   return common
 }
 
-async function renderLiveAdmin(initialUrl = '/admin/review') {
+function installRevisionQueuesFetch() {
+  const base = makeBaseQueues()
+  const rev2TaskId = '01930000-0000-7000-8000-000000008199'
+  const rev2Task: AdminReviewQueuesDto['tasks'][number] = {
+    ...base.tasks[0],
+    id: rev2TaskId,
+    summary: {
+      ...base.tasks[0].summary,
+      title: 'SUSU UHT PROMO KORAN',
+      campaignRevisionId: REV_2_ID,
+      pageNo: 1,
+      tileNo: 2,
+    },
+  }
+  const capturedQueueRequests: Array<{ revisionId: string | null; limit: string | null }> = []
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return new Response(
+          JSON.stringify({ user_id: 'u-admin', email: 'admin@rumaq.test', roles: ['admin'] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url.startsWith('/api/admin/review/queues')) {
+        const parsed = new URL(url, 'http://localhost')
+        const q = parsed.searchParams.get('queue')
+        const revisionId = parsed.searchParams.get('revisionId')
+        const limit = parsed.searchParams.get('limit')
+        capturedQueueRequests.push({ revisionId, limit })
+
+        const allTasks = revisionId === REV_2_ID ? [rev2Task] : base.tasks
+        const filteredTasks = q ? allTasks.filter((t) => t.queue === q) : allTasks
+        const counts =
+          revisionId === REV_2_ID
+            ? {
+                coverage: 0,
+                extraction: 1,
+                identity: 0,
+                category: 0,
+                publication: 0,
+                totalOpen: 1,
+              }
+            : base.counts
+
+        return new Response(
+          JSON.stringify({ counts, tasks: filteredTasks, revisions: base.revisions }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (url.startsWith('/api/admin/review/tasks/') && (!init?.method || init.method === 'GET')) {
+        const id = url.split('/').pop()!
+        const detail = makeTaskDetail(id)
+        if (id === rev2TaskId) {
+          detail.campaignContext = {
+            ...detail.campaignContext!,
+            campaignRevisionId: REV_2_ID,
+            title: 'Promo Koran Superindo',
+            discoveredPages: 2,
+          }
+        }
+        return new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response('{}', { status: 404 })
+    })
+  )
+
+  return { base, rev2TaskId, capturedQueueRequests }
+}
+
+interface RenderLiveAdminOptions {
+  historyEntries?: string[]
+  initialIndex?: number
+}
+
+async function renderLiveAdmin(initialUrl = '/admin/review', opts: RenderLiveAdminOptions = {}) {
   setSignedInHint()
   window.history.replaceState({}, '', initialUrl)
   const queryClient = createWebQueryClient()
   const i18n = createI18nInstance('id')
-  const history = createMemoryHistory({ initialEntries: [initialUrl] })
+  const historyEntries = opts.historyEntries ?? [initialUrl]
+  const history = createMemoryHistory({
+    initialEntries: historyEntries,
+    initialIndex: opts.initialIndex ?? historyEntries.length - 1,
+  })
   const router = createAppRouter({ queryClient, history })
   await router.load()
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
         <AppShellProvider initialLocale="id">
@@ -474,18 +559,23 @@ async function renderLiveAdmin(initialUrl = '/admin/review') {
       </I18nextProvider>
     </QueryClientProvider>
   )
+  return { ...view, router, history }
 }
 
-async function renderWithAppShell(initialUrl: string) {
+async function renderWithAppShell(initialUrl: string, opts: RenderLiveAdminOptions = {}) {
   setSignedInHint()
   window.history.replaceState({}, '', initialUrl)
   const queryClient = createWebQueryClient()
   const i18n = createI18nInstance('id')
-  const history = createMemoryHistory({ initialEntries: [initialUrl] })
+  const historyEntries = opts.historyEntries ?? [initialUrl]
+  const history = createMemoryHistory({
+    initialEntries: historyEntries,
+    initialIndex: opts.initialIndex ?? historyEntries.length - 1,
+  })
   const router = createAppRouter({ queryClient, history })
   await router.load()
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
         <AppShellProvider initialLocale="id">
@@ -494,6 +584,7 @@ async function renderWithAppShell(initialUrl: string) {
       </I18nextProvider>
     </QueryClientProvider>
   )
+  return { ...view, router, history }
 }
 
 afterEach(() => {
@@ -1666,7 +1757,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       })
     )
 
-    await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
+    const view = await renderLiveAdmin(`/admin/review?revisionId=${REV_2_ID}`)
 
     const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
     await waitFor(() => expect(select.value).toBe(REV_2_ID))
@@ -1677,7 +1768,11 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     // Switch back to all revisions ("")
     fireEvent.change(select, { target: { value: '' } })
     await waitFor(() => expect(select.value).toBe(''))
-    expect(window.location.search).toBe('')
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('revisionId'))
+    expect(view.history.location.href).toBe('/admin/review')
+    expect(view.history.length).toBe(1)
+    expect(view.router.state.location.state.__TSR_key).toBeTruthy()
+    expect(view.router.state.location.state.__TSR_index).toBe(0)
     await waitFor(() =>
       expect(capturedQueueRequests).toContainEqual({ revisionId: null, limit: '200' })
     )
@@ -1758,7 +1853,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       })
     )
 
-    await renderLiveAdmin()
+    const view = await renderLiveAdmin()
 
     const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
     expect(select.value).toBe('')
@@ -1774,7 +1869,13 @@ describe('LiveAdminReviewPage (P5-5)', () => {
 
     fireEvent.change(select, { target: { value: REV_2_ID } })
     await waitFor(() => expect(select.value).toBe(REV_2_ID))
-    expect(window.location.search).toBe(`?revisionId=${REV_2_ID}`)
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ revisionId: REV_2_ID })
+    )
+    expect(view.history.location.href).toBe(`/admin/review?revisionId=${REV_2_ID}`)
+    expect(view.history.length).toBe(1)
+    expect(view.router.state.location.state.__TSR_key).toBeTruthy()
+    expect(view.router.state.location.state.__TSR_index).toBe(0)
     await waitFor(() =>
       expect(capturedQueueRequests).toContainEqual({ revisionId: REV_2_ID, limit: '200' })
     )
@@ -1835,6 +1936,95 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(
       (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
     ).toBeGreaterThanOrEqual(1)
+    cleanup()
+
+    // The route canonicalizes the invalid raw param away with one replace.
+    const routeView = await renderWithAppShell('/admin/review?revisionId=not-a-uuid')
+    await waitFor(() =>
+      expect(routeView.router.state.location.search).not.toHaveProperty('revisionId')
+    )
+    expect(routeView.history.location.href).toBe('/admin/review')
+    expect(routeView.history.length).toBe(1)
+  })
+
+  it('syncs revision selection and resets revision-local UI state on back/forward history changes', async () => {
+    const { capturedQueueRequests } = installRevisionQueuesFetch()
+
+    // Mounted through RouterProvider so the router subscribes to history
+    // popstate, like the real app.
+    const view = await renderWithAppShell(`/admin/review?revisionId=${REV_2_ID}`, {
+      historyEntries: [
+        `/admin/review?revisionId=${REV_ID}`,
+        `/admin/review?revisionId=${REV_2_ID}`,
+      ],
+      initialIndex: 1,
+    })
+
+    const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe(REV_2_ID))
+    expect(capturedQueueRequests[0]).toEqual({ revisionId: REV_2_ID, limit: '200' })
+    expect((await screen.findAllByText('SUSU UHT PROMO KORAN')).length).toBeGreaterThanOrEqual(1)
+
+    // Type a taskFilter so we verify revision-local filter state resets on history change.
+    const filterInput = screen.getByPlaceholderText(/Cari judul/i) as HTMLInputElement
+    fireEvent.change(filterInput, { target: { value: 'SUSU' } })
+    expect(filterInput.value).toBe('SUSU')
+
+    act(() => {
+      view.history.back()
+    })
+    await waitFor(() => expect(select.value).toBe(REV_ID))
+    await waitFor(() =>
+      expect(capturedQueueRequests).toContainEqual({ revisionId: REV_ID, limit: '200' })
+    )
+    expect(
+      (await screen.findAllByText('IKAN FILLET PANGASIUS/DORI PCS')).length
+    ).toBeGreaterThanOrEqual(1)
+    expect((screen.getByPlaceholderText(/Cari judul/i) as HTMLInputElement).value).toBe('')
+
+    act(() => {
+      view.history.forward()
+    })
+    await waitFor(() => expect(select.value).toBe(REV_2_ID))
+    expect((await screen.findAllByText('SUSU UHT PROMO KORAN')).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('syncs selection on external location changes, keeps ambient params, and avoids raw window history mutation', async () => {
+    const { capturedQueueRequests } = installRevisionQueuesFetch()
+
+    const view = await renderLiveAdmin(`/admin/review?revisionId=${REV_ID}&lang=en`)
+    const replaceSpy = vi.spyOn(window.history, 'replaceState')
+    const select = (await screen.findByTestId('admin-revision-filter')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe(REV_ID))
+    expect(capturedQueueRequests[0]).toEqual({ revisionId: REV_ID, limit: '200' })
+
+    await act(async () => {
+      await view.router.navigate({
+        to: '/admin/review',
+        search: (prev: AdminReviewSearch & Record<string, unknown>) => ({
+          ...prev,
+          revisionId: REV_2_ID,
+        }),
+      })
+    })
+    await waitFor(() => expect(select.value).toBe(REV_2_ID))
+    expect(view.router.state.location.search).toMatchObject({
+      revisionId: REV_2_ID,
+      lang: 'en',
+    })
+    await waitFor(() =>
+      expect(capturedQueueRequests).toContainEqual({ revisionId: REV_2_ID, limit: '200' })
+    )
+
+    fireEvent.change(select, { target: { value: REV_ID } })
+    await waitFor(() => expect(select.value).toBe(REV_ID))
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        revisionId: REV_ID,
+        lang: 'en',
+      })
+    )
+    expect(replaceSpy).not.toHaveBeenCalled()
   })
 
   it('retires blind whole-revision bulk-accept UI (OD2=A) and defaults to Siap Disetujui when cleanReady > 0, or Perlu Perhatian when cleanReady === 0', async () => {

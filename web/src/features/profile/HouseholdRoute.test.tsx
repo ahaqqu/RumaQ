@@ -76,6 +76,28 @@ describe('/household route guard shell', () => {
     expect(accountMeCalls).toBe(0)
   })
 
+  it('preserves the current pathname+query in the guest sign-in return_to (#1248)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/household')) {
+        return jsonResponse({}, 401)
+      }
+      if (url.includes('/account/me')) {
+        return jsonResponse({ error: 'unauthorized' }, 401)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderHouseholdRoute('/household/pantry?lang=en')
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /^log ?in$/i })).toHaveAttribute(
+        'href',
+        `/account/signin?return_to=${encodeURIComponent('/household/pantry?lang=en')}`
+      )
+    })
+  })
+
   it('gives the Stok segment a pantry-specific guest guard under the Belanja | Favorit | Stok segment', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
