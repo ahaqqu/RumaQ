@@ -16,45 +16,12 @@ import {
   FIREFOX_UA,
   IPHONE_SAFARI_UA,
   createBeforeInstallPromptEvent,
+  createInstallPromptTestEnv,
   seedVisits,
-  stubMatchMedia,
-  stubNavigator,
-  stubReferrer,
-  type MatchMediaStub,
 } from './install-prompt-test-utils'
 import { initPwaInstallPrompt, resetPwaInstallPromptState } from './use-install-prompt'
 
-let media: MatchMediaStub | null = null
-let restores: Array<() => void> = []
-
-function resetMediaStub() {
-  media?.restore()
-  media = null
-}
-
-function setupEnv(
-  options: {
-    ua?: string
-    standalone?: boolean
-    maxTouchPoints?: number
-    displayMode?: string
-    referrer?: string
-  } = {}
-) {
-  const {
-    ua = CHROME_UA,
-    standalone = false,
-    maxTouchPoints = 0,
-    displayMode = 'browser',
-    referrer = '',
-  } = options
-  resetMediaStub()
-  media = stubMatchMedia((query) => query === `(display-mode: ${displayMode})`)
-  restores.push(stubNavigator({ userAgent: ua, maxTouchPoints, standalone }))
-  if (referrer) {
-    restores.push(stubReferrer(referrer))
-  }
-}
+const env = createInstallPromptTestEnv()
 
 function renderPrompt(
   options: {
@@ -90,26 +57,22 @@ afterEach(() => {
   resetPwaInstallPromptState()
   clearPwaInstallState()
   window.localStorage.clear()
-  for (const restore of restores.reverse()) {
-    restore()
-  }
-  restores = []
-  resetMediaStub()
+  env.teardown()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('InstallPrompt card + iOS sheet (#1142)', () => {
   it('renders nothing on the first visit, in standalone mode, or on unsupported browsers', () => {
-    setupEnv({ ua: CHROME_UA })
+    env.setup({ ua: CHROME_UA })
     const first = renderPrompt()
     expect(screen.queryByTestId('pwa-install-prompt-home')).not.toBeInTheDocument()
     first.unmount()
 
     cleanup()
     resetPwaInstallPromptState()
-    resetMediaStub()
-    setupEnv({ ua: CHROME_UA, displayMode: 'standalone' })
+    env.resetMedia()
+    env.setup({ ua: CHROME_UA, displayMode: 'standalone' })
     seedVisits(1)
     initPwaInstallPrompt()
     act(() => {
@@ -121,8 +84,8 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
 
     cleanup()
     resetPwaInstallPromptState()
-    resetMediaStub()
-    setupEnv({ ua: FIREFOX_UA })
+    env.resetMedia()
+    env.setup({ ua: FIREFOX_UA })
     seedVisits(1)
     initPwaInstallPrompt()
     act(() => {
@@ -133,7 +96,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('renders the Chromium card on the 2nd visit and triggers the stored prompt', async () => {
-    setupEnv({ ua: CHROME_UA })
+    env.setup({ ua: CHROME_UA })
     seedVisits(1)
     initPwaInstallPrompt()
     const event = createBeforeInstallPromptEvent({ outcome: 'accepted' })
@@ -165,7 +128,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('records a dismissal and announces it when the native prompt is dismissed', async () => {
-    setupEnv({ ua: CHROME_UA })
+    env.setup({ ua: CHROME_UA })
     seedVisits(1)
     initPwaInstallPrompt()
     const event = createBeforeInstallPromptEvent({ outcome: 'dismissed' })
@@ -188,8 +151,77 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     expect(stored?.count).toBe(1)
   })
 
+  it('announces the hidden status when Chromium invalidates the stored prompt', async () => {
+    env.setup({ ua: CHROME_UA })
+    seedVisits(1)
+    initPwaInstallPrompt()
+    const invalidated = createBeforeInstallPromptEvent({
+      prompt: () => Promise.reject(new Error('InvalidStateError')),
+    })
+    act(() => {
+      window.dispatchEvent(invalidated)
+    })
+
+    renderPrompt({ surface: 'profile' })
+    const card = screen.getByTestId('pwa-install-prompt-profile')
+    expect(card).toBeVisible()
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pwa-install-cta-profile'))
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('pwa-install-prompt-profile')).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Saran pemasangan disembunyikan.')
+    expect(invalidated.prompt).toHaveBeenCalledTimes(1)
+    expect(
+      parsePwaInstallDismissal(window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY))
+    ).toBeNull()
+  })
+
+  it('keeps the card retryable when prompt() throws synchronously, then clears the notice on accept', async () => {
+    env.setup({ ua: CHROME_UA })
+    seedVisits(1)
+    initPwaInstallPrompt()
+    let failOnce = true
+    const retryable = createBeforeInstallPromptEvent({
+      outcome: 'accepted',
+      prompt: () => {
+        if (failOnce) {
+          failOnce = false
+          throw new Error('prompt not ready')
+        }
+      },
+    })
+    act(() => {
+      window.dispatchEvent(retryable)
+    })
+
+    renderPrompt({ surface: 'home' })
+    const card = screen.getByTestId('pwa-install-prompt-home')
+    const cta = screen.getByTestId('pwa-install-cta-home')
+
+    await act(async () => {
+      fireEvent.click(cta)
+    })
+    await waitFor(() => {
+      expect(retryable.prompt).toHaveBeenCalledTimes(1)
+    })
+    expect(card).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(cta)
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('pwa-install-prompt-home')).not.toBeInTheDocument()
+    })
+    expect(retryable.prompt).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('dismisses with the 44px ×, writes the cool-off, and stays hidden on remount', () => {
-    setupEnv({ ua: CHROME_UA })
+    env.setup({ ua: CHROME_UA })
     seedVisits(1)
     initPwaInstallPrompt()
     act(() => {
@@ -218,7 +250,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('makes the second dismissal permanent after the 30-day cool-off expires', () => {
-    setupEnv({ ua: CHROME_UA })
+    env.setup({ ua: CHROME_UA })
     seedCooledOffFirstDismissal()
     initPwaInstallPrompt()
     act(() => {
@@ -237,7 +269,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('opens the 2-step iOS instructions sheet from the card CTA', () => {
-    setupEnv({ ua: IPHONE_SAFARI_UA, standalone: false })
+    env.setup({ ua: IPHONE_SAFARI_UA, standalone: false })
     seedVisits(1)
     initPwaInstallPrompt()
 
@@ -259,7 +291,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('renders the English copy and English iOS sheet', () => {
-    setupEnv({ ua: IPHONE_SAFARI_UA, standalone: false })
+    env.setup({ ua: IPHONE_SAFARI_UA, standalone: false })
     seedVisits(1)
     initPwaInstallPrompt()
 
@@ -278,7 +310,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
   })
 
   it('hides when Clear local device data resets the visit counter while mounted', () => {
-    setupEnv({ ua: IPHONE_SAFARI_UA, standalone: false })
+    env.setup({ ua: IPHONE_SAFARI_UA, standalone: false })
     seedVisits(1)
     initPwaInstallPrompt()
 

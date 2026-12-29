@@ -4,7 +4,6 @@ import {
   recordPwaVisit,
   resolveInstallState,
   usePwaInstallStorage,
-  type PwaInstallDismissal,
   type PwaInstallState,
 } from '../../lib/pwa-install'
 
@@ -44,6 +43,7 @@ const SSR_BROWSER_SNAPSHOT: InstallBrowserSnapshot = {
 }
 
 let deferredPrompt: BeforeInstallPromptEventLike | null = null
+let promptInFlight: Promise<PwaInstallPromptOutcome> | null = null
 let installedInSession = false
 let initialized = false
 let initializedWindow: Window | null = null
@@ -199,6 +199,7 @@ export function resetPwaInstallPromptState(): void {
   initialized = false
   initializedWindow = null
   deferredPrompt = null
+  promptInFlight = null
   installedInSession = false
   browserRevision += 1
   cachedBrowserRevision = -1
@@ -217,24 +218,39 @@ function subscribeBrowserState(listener: () => void): () => void {
  * Calls the stored `beforeinstallprompt` event exactly once and resolves with
  * its `userChoice` outcome. Accepted hides via the installed flag; dismissed
  * records a device-local dismissal (30-day cool-off, permanent after two).
+ *
+ * A synchronous `prompt()` throw keeps the stored event so the user can retry;
+ * an accepted prompt call consumes it once settled, including when Chromium
+ * rejects it as invalidated, so the caller can announce `unavailable` instead
+ * of silently hiding the card.
  */
 export function promptPwaInstall(): Promise<PwaInstallPromptOutcome> {
+  if (promptInFlight) {
+    return promptInFlight
+  }
   const event = deferredPrompt
   if (!event || typeof event.prompt !== 'function') {
     return Promise.resolve('unavailable')
   }
-  // A beforeinstallprompt event can only be prompted once.
-  deferredPrompt = null
+
   let promptResult: Promise<void> | void
   try {
     promptResult = event.prompt()
   } catch {
-    bumpBrowserSnapshot()
+    // The event was never accepted for display; preserve it for a retry.
     return Promise.resolve('unavailable')
   }
-  bumpBrowserSnapshot()
-  return Promise.resolve(promptResult)
+
+  const settleEvent = (): void => {
+    if (deferredPrompt === event) {
+      deferredPrompt = null
+      bumpBrowserSnapshot()
+    }
+  }
+
+  promptInFlight = Promise.resolve(promptResult)
     .then(async (): Promise<PwaInstallPromptOutcome> => {
+      settleEvent()
       if (!event.userChoice) {
         return 'unavailable'
       }
@@ -253,14 +269,14 @@ export function promptPwaInstall(): Promise<PwaInstallPromptOutcome> {
       bumpBrowserSnapshot()
       return outcome
     })
-    .catch(() => {
-      bumpBrowserSnapshot()
+    .catch((): PwaInstallPromptOutcome => {
+      settleEvent()
       return 'unavailable'
     })
-}
-
-export function dismissPwaInstall(now: number = Date.now()): PwaInstallDismissal {
-  return recordPwaInstallDismissal(now)
+    .finally(() => {
+      promptInFlight = null
+    })
+  return promptInFlight
 }
 
 export interface UseInstallPromptResult {

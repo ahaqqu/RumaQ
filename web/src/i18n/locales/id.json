@@ -1034,7 +1034,6 @@
   "pwa": {
     "updateReloading": "Versi baru tersedia. Memuat ulang…",
     "install": {
-      "regionLabel": "Pasang aplikasi",
       "title": "Pasang RumaQ di Layar Utama",
       "body": "Buka lebih cepat dan tetap bisa lihat promo tersimpan saat sinyal hilang.",
       "cta": "Pasang",

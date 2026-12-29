@@ -1045,7 +1045,6 @@
   "pwa": {
     "updateReloading": "A new version is available. Reloading…",
     "install": {
-      "regionLabel": "Install app",
       "title": "Add RumaQ to your Home Screen",
       "body": "Open faster and keep viewing saved promos when the signal drops.",
       "cta": "Install",

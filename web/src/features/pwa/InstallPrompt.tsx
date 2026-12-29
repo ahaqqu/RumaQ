@@ -47,6 +47,7 @@ export function InstallPrompt({ surface }: InstallPromptProps) {
   }
 
   const handleInstall = () => {
+    setHiddenNotice(false)
     if (state.state === 'ios') {
       setIosSheetOpen(true)
       return
@@ -55,7 +56,7 @@ export function InstallPrompt({ surface }: InstallPromptProps) {
       return
     }
     void install().then((outcome) => {
-      if (outcome === 'dismissed') {
+      if (outcome === 'dismissed' || outcome === 'unavailable') {
         setHiddenNotice(true)
       }
     })

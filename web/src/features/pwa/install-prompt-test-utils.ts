@@ -11,7 +11,7 @@ export const FIREFOX_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100
 
 const originalMatchMedia = window.matchMedia
 
-export interface MatchMediaStub {
+interface MatchMediaStub {
   setMatches: (predicate: (query: string) => boolean) => void
   emitChange: () => void
   restore: () => void
@@ -21,7 +21,7 @@ export interface MatchMediaStub {
  * Stubs `window.matchMedia` with query listeners so display-mode changes can
  * be driven deterministically in jsdom.
  */
-export function stubMatchMedia(predicate: (query: string) => boolean): MatchMediaStub {
+function stubMatchMedia(predicate: (query: string) => boolean): MatchMediaStub {
   let currentPredicate = predicate
   const entries = new Map<string, { mql: MediaQueryList; listeners: Set<() => void> }>()
 
@@ -92,7 +92,7 @@ export function stubMatchMedia(predicate: (query: string) => boolean): MatchMedi
 }
 
 /** Stubs navigator userAgent/maxTouchPoints/standalone and returns a restore callback. */
-export function stubNavigator(props: {
+function stubNavigator(props: {
   userAgent?: string
   maxTouchPoints?: number
   standalone?: boolean
@@ -121,7 +121,7 @@ export function stubNavigator(props: {
 }
 
 /** Stubs `document.referrer` and returns a restore callback. */
-export function stubReferrer(referrer: string): () => void {
+function stubReferrer(referrer: string): () => void {
   const doc = document as unknown as Record<string, unknown>
   const descriptor = Object.getOwnPropertyDescriptor(doc, 'referrer')
   Object.defineProperty(doc, 'referrer', { configurable: true, get: () => referrer })
@@ -136,6 +136,64 @@ export function stubReferrer(referrer: string): () => void {
 
 export function seedVisits(count: number): void {
   window.localStorage.setItem(PWA_VISITS_STORAGE_KEY, String(count))
+}
+
+export interface InstallPromptEnvOptions {
+  ua?: string
+  standalone?: boolean
+  maxTouchPoints?: number
+  displayMode?: string
+  referrer?: string
+}
+
+export interface InstallPromptTestEnv {
+  setup: (options?: InstallPromptEnvOptions) => void
+  resetMedia: () => void
+  teardown: () => void
+}
+
+/**
+ * Per-file harness that stubs display-mode, navigator and referrer together and
+ * restores them after each test, so hook and component suites share one setup
+ * path.
+ */
+export function createInstallPromptTestEnv(): InstallPromptTestEnv {
+  let media: MatchMediaStub | null = null
+  const restores: Array<() => void> = []
+
+  const restoreStubs = () => {
+    for (const restore of restores.splice(0).reverse()) {
+      restore()
+    }
+  }
+  const resetMedia = () => {
+    media?.restore()
+    media = null
+  }
+
+  return {
+    setup(options = {}) {
+      const {
+        ua = CHROME_UA,
+        standalone = false,
+        maxTouchPoints = 0,
+        displayMode = 'browser',
+        referrer = '',
+      } = options
+      restoreStubs()
+      resetMedia()
+      media = stubMatchMedia((query) => query === `(display-mode: ${displayMode})`)
+      restores.push(stubNavigator({ userAgent: ua, maxTouchPoints, standalone }))
+      if (referrer) {
+        restores.push(stubReferrer(referrer))
+      }
+    },
+    resetMedia,
+    teardown() {
+      restoreStubs()
+      resetMedia()
+    },
+  }
 }
 
 export interface BeforeInstallPromptEventStub extends Event {
