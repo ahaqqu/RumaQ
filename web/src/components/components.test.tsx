@@ -1314,6 +1314,37 @@ describe('shared UI primitives', () => {
     expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
   })
 
+  it('lets a persisted guest all-regions null beat the stale initial URL scope after navigation (#1246)', () => {
+    window.history.replaceState(null, '', `/promos?regionId=${FIXTURE_REGION_JKT_ID}`)
+    seedStoredLocale('id', null)
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { regionId } = useAppShell()
+      return <span data-testid="shell-region">{regionId ?? 'none'}</span>
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" initialRegionId={FIXTURE_REGION_JKT_ID}>
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    // The explicit URL scope wins while it is present.
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_JKT_ID)
+
+    // Once the URL param is gone, the guest's persisted all-regions choice must
+    // win over the stale initial/SSR region fallback.
+    act(() => {
+      window.history.replaceState(null, '', '/promos')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.getByTestId('shell-region')).toHaveTextContent('none')
+    expect(readGuestStoreSafe().retailerRegionId).toBeNull()
+  })
+
   it('re-derives the explicit URL override on popstate back/forward without a router history (#1093)', () => {
     window.history.replaceState(null, '', '/promos')
     seedStoredLocale('id')
@@ -1911,6 +1942,58 @@ describe('shared UI primitives', () => {
       retailerRegionId: FIXTURE_REGION_JKT_ID,
     })
     second.unmount()
+  })
+
+  it('ignores a saved signed-in account region that is not a valid UUID (#1246)', async () => {
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-invalid-region', email: 'badregion@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: 'not-a-uuid',
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="invalid-region-locale">{locale}</span>
+          <span data-testid="invalid-region-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('invalid-region-locale')).toHaveTextContent('en')
+    })
+    expect(screen.getByTestId('invalid-region-region')).toHaveTextContent('none')
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('not-a-uuid'))).toBe(false)
   })
 
   it('keeps an explicit URL ?lang= over the saved signed-in account locale (S2)', async () => {

@@ -1531,7 +1531,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     writeGuestStoreSafe({
       schemaVersion: 1,
       locale: 'id',
-      retailerRegionId: null,
+      // Match the explicit region scope so the guest store preference does not
+      // override the region passed to the shell (#1246).
+      retailerRegionId: FIXTURE_REGION_JKT_ID,
       watchlistItems: [
         {
           localId: 'guest-w-1',

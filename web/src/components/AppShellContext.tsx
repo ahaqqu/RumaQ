@@ -316,9 +316,9 @@ export function AppShellProvider({
   )
 
   // Precedence: session override → explicit URL → account preference →
-  // persisted guest preference → SSR/initial fallback. A guest store with
-  // `retailerRegionId: null` is "no preference" and falls through to the
-  // initial (SSR/explicit) scope.
+  // persisted guest preference (including an explicit all-regions null) →
+  // SSR/initial fallback. The initial fallback only applies before the shopper
+  // has made a region choice or when no guest store exists.
   const locale: AppLocale =
     ephemeralLocale ??
     explicitUrlLocale ??
@@ -332,7 +332,7 @@ export function AppShellProvider({
         ? explicitUrlRegionId
         : accountPreferences !== null
           ? accountPreferences.regionId
-          : persistedRegionId
+          : persistedRegionId !== undefined
             ? persistedRegionId
             : !hasExplicitRegionChoice && initialRegionId !== null
               ? initialRegionId
