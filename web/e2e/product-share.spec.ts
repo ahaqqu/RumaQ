@@ -78,10 +78,84 @@ function waTextFromHref(href: string): string {
   return decodeURIComponent(href.slice('https://wa.me/?text='.length))
 }
 
+interface PagerCoverage {
+  testId: string
+  inViewport: boolean
+  topTag: string
+  topTestId: string
+  topIsPager: boolean
+  topInsideOverlay: boolean
+  dialogInsideHero: boolean
+  overlayInBody: boolean
+}
+
+async function readPagerCoverage(page: Page): Promise<PagerCoverage[]> {
+  return page.evaluate(() => {
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+    const overlay = dialog?.parentElement ?? null
+    if (!dialog || !overlay) {
+      throw new Error('Share sheet dialog is not open')
+    }
+    const hero = document.querySelector<HTMLElement>('.a1-hero')
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-testid="campaign-items-pager-prev"], [data-testid="campaign-items-pager-next"]'
+      )
+    )
+    return buttons.map((button) => {
+      const rect = button.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      const inViewport = x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight
+      const top = inViewport ? document.elementFromPoint(x, y) : null
+      return {
+        testId: button.dataset.testid ?? '',
+        inViewport,
+        topTag: top?.tagName ?? '',
+        topTestId: top instanceof HTMLElement ? (top.dataset.testid ?? '') : '',
+        topIsPager: top ? button.contains(top) : false,
+        topInsideOverlay: top ? overlay.contains(top) : false,
+        dialogInsideHero: hero ? hero.contains(dialog) : false,
+        overlayInBody: overlay.parentElement === document.body,
+      }
+    })
+  })
+}
+
+async function expectCampaignPagerCoveredBySheet(page: Page): Promise<void> {
+  const coverage = await readPagerCoverage(page)
+  expect(coverage.length, 'campaign pager controls missing behind share sheet').toBeGreaterThan(0)
+  expect(
+    coverage.some((entry) => entry.inViewport),
+    'expected a campaign pager control inside the viewport behind the open share sheet'
+  ).toBe(true)
+  for (const entry of coverage) {
+    expect(
+      entry.dialogInsideHero,
+      'share sheet dialog is still inside the .a1-hero stacking context'
+    ).toBe(false)
+    expect(entry.overlayInBody, 'share sheet overlay is not a direct child of document.body').toBe(
+      true
+    )
+    if (!entry.inViewport) {
+      continue
+    }
+    expect(
+      entry.topIsPager,
+      `${entry.testId} paints above the open share sheet (top hit: ${entry.topTag} ${entry.topTestId})`
+    ).toBe(false)
+    expect(
+      entry.topInsideOverlay,
+      `${entry.testId} center hit ${entry.topTag} ${entry.topTestId} is outside the sheet overlay`
+    ).toBe(true)
+  }
+}
+
 async function expectShareSheet(
   page: Page,
   locale: E2ELocale,
-  expected: ExpectedShare
+  expected: ExpectedShare,
+  beforeClose?: () => Promise<void>
 ): Promise<void> {
   const copy = copyFor(locale)
   const dialog = page.getByRole('dialog', { name: copy.sheetTitle })
@@ -109,6 +183,10 @@ async function expectShareSheet(
   await expectNoOverflow(page, `${copy.sheetTitle} dialog (${locale})`)
   await expectNoUndersizedTargets(page, `${copy.sheetTitle} dialog (${locale})`)
   await expectNoCriticalOrSerious(page, `${copy.sheetTitle} dialog (${locale})`)
+
+  if (beforeClose) {
+    await beforeClose()
+  }
 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
@@ -243,7 +321,9 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
 
         const expected = expectedCampaignShare(new URL(page.url()).origin, locale)
         await button.click()
-        await expectShareSheet(page, locale, expected)
+        await expectShareSheet(page, locale, expected, () =>
+          expectCampaignPagerCoveredBySheet(page)
+        )
         await expect(button).toBeVisible()
       })
     }

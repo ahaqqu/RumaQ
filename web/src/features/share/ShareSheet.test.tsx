@@ -102,6 +102,26 @@ describe('ShareSheet (#1139)', () => {
     )
   })
 
+  it('portals the open sheet to document.body so ancestor stacking contexts cannot trap it', () => {
+    const i18n = createI18nInstance('id')
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <div
+          data-testid="stacking-host"
+          style={{ position: 'relative', isolation: 'isolate', overflow: 'hidden' }}
+        >
+          <ShareSheet open payload={PAYLOAD} onClose={vi.fn()} />
+        </div>
+      </I18nextProvider>
+    )
+    const host = screen.getByTestId('stacking-host')
+    const dialog = screen.getByRole('dialog', { name: 'Bagikan' })
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(dialog.closest('[data-testid="stacking-host"]')).toBeNull()
+    expect(dialog.parentElement?.parentElement).toBe(document.body)
+  })
+
   it('closes through ModalDialog and stays unmounted when closed or without a payload', () => {
     const onClose = vi.fn()
     const i18n = createI18nInstance('id')

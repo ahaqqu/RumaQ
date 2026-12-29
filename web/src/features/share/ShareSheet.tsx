@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Copy, MessageCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
@@ -18,17 +19,25 @@ export interface ShareSheetProps {
 export function ShareSheet({ open, payload, onClose }: ShareSheetProps) {
   const { t } = useTranslation()
 
-  return (
+  // Portal to <body> so an ancestor stacking context (e.g. the campaign
+  // `.a1-hero` with `isolation: isolate`) cannot trap the fixed dialog beneath
+  // later page controls such as the brochure pager.
+  if (!open || payload === null || typeof document === 'undefined') {
+    return null
+  }
+
+  return createPortal(
     <ModalDialog
-      open={open && payload !== null}
+      open
       onClose={onClose}
       title={t('share.sheetTitle')}
       description={t('share.sheetDescription')}
       tone="a1"
       className="max-w-md"
     >
-      {payload ? <ShareSheetBody key={payload.url} payload={payload} /> : null}
-    </ModalDialog>
+      <ShareSheetBody key={payload.url} payload={payload} />
+    </ModalDialog>,
+    document.body
   )
 }
 
