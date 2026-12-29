@@ -18,6 +18,7 @@ describe('route-owned and ambient query params (#1247)', () => {
       utm_source: 'preview',
       extra: 'keep',
       date: '2026-12-01',
+      dateTo: '2026-12-05',
       from: '2026-12-01',
       to: '2026-12-02',
       q: 'sania',
@@ -43,6 +44,10 @@ describe('route-owned and ambient query params (#1247)', () => {
     for (const key of ROUTE_OWNED_SEARCH_KEYS) {
       expect(pickPreservedQueryParams(prev)).not.toHaveProperty(key)
     }
+    // The range end belongs to the route just like `date` (#1140): ambient
+    // preservation never leaks it across navigation.
+    expect(ROUTE_OWNED_SEARCH_KEYS).toContain('dateTo')
+    expect(pickPreservedQueryParams(prev)).not.toHaveProperty('dateTo')
   })
 
   it('omits undefined ambient entries and tolerates non-object input', () => {

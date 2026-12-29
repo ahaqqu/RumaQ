@@ -39,7 +39,7 @@ import {
   publicMetaQueryKey,
   publicProductQueryKey,
 } from '../../lib/public-queries'
-import { formatWibDate } from '../../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { validatePromosSearch } from '../../routes/promos'
 import { validateHomeSearch } from '../../routes/index'
 import { validateCampaignDetailSearch } from '../../routes/campaigns.$campaignId'
@@ -4021,6 +4021,504 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     expect(cell).toHaveAttribute('aria-pressed', 'false')
     expect(cell).not.toHaveClass('bg-berry')
     expect(cell).toHaveClass('text-ink-3/60')
+  })
+})
+
+describe('promos date-range mode (#1140)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  const dayButton = (iso: string, locale: 'id' | 'en' = 'id') =>
+    screen.getByRole('button', {
+      name: new RegExp(`^${formatWibDate(iso, locale)}( \\((Hari ini|Today)\\))?$`),
+    })
+  const todayJakarta = () =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+  const shiftIso = (iso: string, days: number) => {
+    const date = new Date(`${iso}T00:00:00Z`)
+    date.setUTCDate(date.getUTCDate() + days)
+    return date.toISOString().slice(0, 10)
+  }
+  const modal = (props: Partial<Parameters<typeof DatePickerModal>[0]>) =>
+    render(
+      <I18nextProvider i18n={createI18nInstance('id')}>
+        <DatePickerModal open onClose={() => {}} {...props} />
+      </I18nextProvider>
+    )
+
+  it('switches single/range with a radiogroup, applies only when complete, and shades the union (#1140)', () => {
+    const onSelectDate = vi.fn()
+    const onSelectRange = vi.fn()
+    const onClose = vi.fn()
+    modal({
+      rangeMode: true,
+      selectedDate: '2026-12-02',
+      minDate: '2026-11-21',
+      maxDate: '2026-12-16',
+      onSelectDate,
+      onSelectRange,
+      onClose,
+    })
+
+    const group = screen.getByRole('radiogroup', { name: 'Mode tanggal' })
+    const single = within(group).getByRole('radio', { name: 'Satu tanggal' })
+    const range = within(group).getByRole('radio', { name: 'Rentang tanggal' })
+    expect(single).toHaveAttribute('aria-checked', 'true')
+    expect(single).toHaveAttribute('tabindex', '0')
+    expect(range).toHaveAttribute('aria-checked', 'false')
+    expect(range).toHaveAttribute('tabindex', '-1')
+    expect(single).toHaveClass('min-h-[44px]')
+    expect(range).toHaveClass('min-h-[44px]')
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Tampilkan promo yang aktif pada tanggal WIB tertentu.'
+    )
+
+    // Single mode is unchanged: selected day is a berry endpoint and the apply
+    // button is the single-date one.
+    const day2 = dayButton('2026-12-02')
+    expect(day2).toHaveAttribute('aria-pressed', 'true')
+    expect(day2).toHaveClass('a1-berry-cta', 'a1-berry-cta-active', 'text-white')
+    expect(screen.getByRole('button', { name: 'Terapkan tanggal' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Terapkan rentang' })).not.toBeInTheDocument()
+
+    // Arrow keys move between the radios and switch mode without applying.
+    fireEvent.keyDown(single, { key: 'ArrowRight' })
+    expect(range).toHaveAttribute('aria-checked', 'true')
+    expect(range).toHaveAttribute('tabindex', '0')
+    expect(single).toHaveAttribute('tabindex', '-1')
+    expect(range).toHaveFocus()
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Tampilkan promo yang berlaku di rentang tanggal WIB.'
+    )
+    expect(onSelectDate).not.toHaveBeenCalled()
+    expect(onSelectRange).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Single date becomes the pending range start.
+    const status = screen.getByRole('status')
+    expect(status).toHaveAttribute('aria-live', 'polite')
+    expect(status).toHaveAttribute('aria-atomic', 'true')
+    expect(status).toHaveTextContent(
+      `Mulai ${formatWibDate('2026-12-02', 'id')}. Pilih tanggal selesai.`
+    )
+    expect(day2).toHaveAttribute('aria-pressed', 'true')
+    const apply = screen.getByRole('button', { name: 'Terapkan rentang' })
+    expect(apply).toBeDisabled()
+    expect(apply).toHaveAttribute('aria-disabled', 'true')
+    expect(apply).toHaveAttribute('aria-describedby', status.id)
+    expect(apply).toHaveClass('min-h-[44px]')
+
+    // Tapping an end completes the range; interior days get gold wash, endpoints berry.
+    fireEvent.click(dayButton('2026-12-05'))
+    expect(status).toHaveTextContent(
+      `Rentang dipilih: ${formatWibDateRange('2026-12-02', '2026-12-05', 'id')}`
+    )
+    expect(apply).toBeEnabled()
+    expect(apply).not.toHaveAttribute('aria-disabled')
+    expect(apply).not.toHaveAttribute('aria-describedby')
+    const day3 = dayButton('2026-12-03')
+    expect(day3).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+    expect(day3).not.toHaveClass('a1-berry-cta')
+    expect(day3).toHaveAttribute('aria-pressed', 'false')
+    expect(day2).toHaveClass('a1-berry-cta', 'a1-berry-cta-active', 'text-white')
+    expect(dayButton('2026-12-05')).toHaveClass('a1-berry-cta', 'a1-berry-cta-active', 'text-white')
+
+    fireEvent.click(apply)
+    expect(onSelectRange).toHaveBeenCalledWith({ from: '2026-12-02', to: '2026-12-05' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onSelectDate).not.toHaveBeenCalled()
+  })
+
+  it('applies the tap rules: equal clears, earlier swaps endpoints, complete tap restarts (#1140)', () => {
+    const onSelectRange = vi.fn()
+    modal({
+      rangeMode: true,
+      minDate: '2026-12-01',
+      maxDate: '2026-12-20',
+      onSelectRange,
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'Rentang tanggal' }))
+    const status = screen.getByRole('status')
+    const apply = screen.getByRole('button', { name: 'Terapkan rentang' })
+    expect(status).toHaveTextContent('Pilih tanggal mulai.')
+    expect(apply).toBeDisabled()
+
+    // No start -> any tap sets the start and asks for an end.
+    fireEvent.click(dayButton('2026-12-10'))
+    expect(status).toHaveTextContent(
+      `Mulai ${formatWibDate('2026-12-10', 'id')}. Pilih tanggal selesai.`
+    )
+    expect(apply).toBeDisabled()
+
+    // Tapping the pending start clears the selection.
+    fireEvent.click(dayButton('2026-12-10'))
+    expect(status).toHaveTextContent('Pilih tanggal mulai.')
+    expect(apply).toBeDisabled()
+
+    // Tapping a day earlier than the start swaps the endpoints and completes.
+    fireEvent.click(dayButton('2026-12-10'))
+    fireEvent.click(dayButton('2026-12-05'))
+    expect(status).toHaveTextContent(
+      `Rentang dipilih: ${formatWibDateRange('2026-12-05', '2026-12-10', 'id')}`
+    )
+    expect(apply).toBeEnabled()
+    expect(dayButton('2026-12-05')).toHaveAttribute('aria-pressed', 'true')
+    expect(dayButton('2026-12-10')).toHaveAttribute('aria-pressed', 'true')
+    expect(dayButton('2026-12-07')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+
+    // Tapping any day on a complete range starts a fresh selection.
+    fireEvent.click(dayButton('2026-12-08'))
+    expect(status).toHaveTextContent(
+      `Mulai ${formatWibDate('2026-12-08', 'id')}. Pilih tanggal selesai.`
+    )
+    expect(apply).toBeDisabled()
+    expect(dayButton('2026-12-05')).toHaveAttribute('aria-pressed', 'false')
+    expect(dayButton('2026-12-10')).toHaveAttribute('aria-pressed', 'false')
+    expect(dayButton('2026-12-08')).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(dayButton('2026-12-12'))
+    expect(apply).toBeEnabled()
+    fireEvent.click(apply)
+    expect(onSelectRange).toHaveBeenCalledWith({ from: '2026-12-08', to: '2026-12-12' })
+  })
+
+  it('shades cross-month and cross-year range interiors on both months (#1140)', () => {
+    modal({
+      rangeMode: true,
+      selectedRange: { from: '2026-11-28', to: '2027-01-03' },
+      minDate: '2026-11-21',
+      maxDate: '2027-01-10',
+    })
+    expect(screen.getByText('November 2026')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Rentang tanggal' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `Rentang dipilih: ${formatWibDateRange('2026-11-28', '2027-01-03', 'id')}`
+    )
+    expect(dayButton('2026-11-28')).toHaveAttribute('aria-pressed', 'true')
+    expect(dayButton('2026-11-28')).toHaveClass('a1-berry-cta', 'a1-berry-cta-active', 'text-white')
+    expect(dayButton('2026-11-29')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+    expect(dayButton('2026-11-29')).not.toHaveClass('a1-berry-cta')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }))
+    expect(screen.getByText('Desember 2026')).toBeInTheDocument()
+    expect(dayButton('2026-12-01')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+    expect(dayButton('2026-12-31')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }))
+    expect(screen.getByText('Januari 2027')).toBeInTheDocument()
+    expect(dayButton('2027-01-01')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+    expect(dayButton('2027-01-02')).toHaveClass('bg-a1-gold-wash-14', 'text-a1-espresso')
+    const janEnd = dayButton('2027-01-03')
+    expect(janEnd).toHaveAttribute('aria-pressed', 'true')
+    expect(janEnd).toHaveClass('a1-berry-cta', 'a1-berry-cta-active', 'text-white')
+    expect(dayButton('2027-01-04')).not.toHaveClass('bg-a1-gold-wash-14')
+    expect(dayButton('2027-01-04')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('shows presets only when their full span is inside the promo window and applies immediately (#1140)', () => {
+    const today = todayJakarta()
+    const next7End = shiftIso(today, 6)
+    const onSelectDate = vi.fn()
+    const onSelectRange = vi.fn()
+    const onClose = vi.fn()
+
+    const full = modal({
+      rangeMode: true,
+      minDate: shiftIso(today, -2),
+      maxDate: shiftIso(today, 10),
+      onSelectDate,
+      onSelectRange,
+      onClose,
+    })
+    const todayPreset = screen.getByRole('button', { name: 'Hari ini' })
+    const next7Preset = screen.getByRole('button', { name: '7 hari ke depan' })
+    expect(todayPreset).toHaveClass('min-h-[44px]')
+    expect(next7Preset).toHaveClass('min-h-[44px]')
+    fireEvent.click(next7Preset)
+    expect(onSelectRange).toHaveBeenCalledWith({ from: today, to: next7End })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onSelectDate).not.toHaveBeenCalled()
+    full.unmount()
+
+    const short = modal({
+      rangeMode: true,
+      minDate: shiftIso(today, -1),
+      maxDate: shiftIso(today, 2),
+      onSelectDate,
+      onSelectRange,
+      onClose: vi.fn(),
+    })
+    expect(screen.getByRole('button', { name: 'Hari ini' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '7 hari ke depan' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hari ini' }))
+    expect(onSelectDate).toHaveBeenCalledWith(today)
+    short.unmount()
+
+    modal({
+      rangeMode: true,
+      minDate: shiftIso(today, -60),
+      maxDate: shiftIso(today, -50),
+    })
+    expect(screen.queryByRole('button', { name: 'Hari ini' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '7 hari ke depan' })).not.toBeInTheDocument()
+  })
+
+  it('clears both keys or the single date from Semua promo aktif and closes (#1140)', () => {
+    const onSelectDate = vi.fn()
+    const onSelectRange = vi.fn()
+    const onClose = vi.fn()
+    const rangeView = modal({
+      rangeMode: true,
+      selectedRange: { from: '2026-12-01', to: '2026-12-05' },
+      onSelectDate,
+      onSelectRange,
+      onClose,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Semua promo aktif' }))
+    expect(onSelectRange).toHaveBeenCalledWith(undefined)
+    expect(onSelectDate).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    rangeView.unmount()
+
+    onSelectRange.mockClear()
+    onClose.mockClear()
+    modal({
+      rangeMode: true,
+      selectedDate: '2026-12-02',
+      onSelectDate,
+      onSelectRange,
+      onClose,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Semua promo aktif' }))
+    expect(onSelectDate).toHaveBeenCalledWith(undefined)
+    expect(onSelectRange).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the Home modal single-date only and unchanged (#1140)', async () => {
+    const { router } = await renderCatalogRoute('/?fixture=one')
+    fireEvent.click(await screen.findByRole('button', { name: 'Pilih tanggal' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Satu tanggal' })).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Rentang tanggal' })
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: '7 hari ke depan' })
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Terapkan rentang' })
+    ).not.toBeInTheDocument()
+    const apply = within(dialog).getByRole('button', { name: 'Terapkan tanggal' })
+    expect(apply.parentElement).not.toHaveClass('sticky')
+
+    fireEvent.click(dayButton('2026-11-28'))
+    expect(apply).toBeEnabled()
+    fireEvent.click(apply)
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ date: '2026-11-28' })
+      expect(router.state.location.search).not.toHaveProperty('dateTo')
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('wires the Promos modal range through apply, chip, count, trigger and fixture overlap (#1140)', async () => {
+    const { router } = await renderCatalogRoute(
+      `/promos?fixture=one&region=${FIXTURE_REGION_JKT_ID}`
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih tanggal' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Rentang tanggal' }))
+    fireEvent.click(dayButton('2026-11-28'))
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }))
+    fireEvent.click(dayButton('2026-12-04'))
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'Rentang dipilih: 28 Nov – 4 Des 2026'
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Terapkan rentang' }))
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.date).toBe('2026-11-28')
+      expect(search.dateTo).toBe('2026-12-04')
+      expect(search.region).toBe(FIXTURE_REGION_JKT_ID)
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    // Slab trigger drops the year; the chip and count clause keep it.
+    const trigger = await screen.findByRole('button', { name: '28 Nov – 4 Des' })
+    expect(trigger).toHaveClass('min-h-[44px]')
+    expect(
+      screen.getByRole('button', { name: 'Hapus filter 28 Nov – 4 Des 2026' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Menampilkan 1 dari 1 promo pada 28 Nov – 4 Des 2026')
+    ).toBeInTheDocument()
+    // OfferTile asOf is the range start (28 Nov → 6 days left), not the clock.
+    expect(screen.getByText('6 hari')).toBeInTheDocument()
+
+    // Reopening hydrates the range mode with both endpoints and an enabled apply.
+    fireEvent.click(trigger)
+    const reopened = screen.getByRole('dialog')
+    expect(within(reopened).getByRole('radio', { name: 'Rentang tanggal' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    expect(dayButton('2026-11-28')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }))
+    expect(dayButton('2026-12-04')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(reopened).getByRole('button', { name: 'Terapkan rentang' })).toBeEnabled()
+    fireEvent.keyDown(reopened, { key: 'Escape' })
+
+    // Chip × removes date and dateTo together and keeps the region.
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus filter 28 Nov – 4 Des 2026' }))
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.date).toBeUndefined()
+      expect(search.dateTo).toBeUndefined()
+      expect(search.region).toBe(FIXTURE_REGION_JKT_ID)
+    })
+    expect(screen.getByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+  })
+
+  it('shows the range no-result copy with one date chip and clears both keys (#1140)', async () => {
+    const { router } = await renderCatalogRoute(
+      `/promos?fixture=one&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-05&dateTo=2026-12-10`
+    )
+    expect(
+      await screen.findByText(
+        'Tidak ada promo yang berlaku pada 5 Des – 10 Des 2026. Promo berlaku 21 Nov – 16 Des 2026.'
+      )
+    ).toBeInTheDocument()
+    const chip = screen.getByRole('button', { name: 'Hapus filter 5 Des – 10 Des 2026' })
+    expect(
+      screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
+    ).toHaveLength(1)
+
+    fireEvent.click(chip)
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.date).toBeUndefined()
+      expect(search.dateTo).toBeUndefined()
+      expect(search.region).toBe(FIXTURE_REGION_JKT_ID)
+    })
+  })
+
+  it('matches inclusive fixture ranges: touching the last valid day matches, before/after do not (#1140)', async () => {
+    const touching = await renderCatalogRoute(
+      '/promos?fixture=one&date=2026-12-04&dateTo=2026-12-10'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '4 Des – 10 Des' })).toBeInTheDocument()
+    touching.unmount()
+
+    const before = await renderCatalogRoute('/promos?fixture=one&date=2026-11-21&dateTo=2026-11-27')
+    expect(
+      await screen.findByText(
+        'Tidak ada promo yang berlaku pada 21 Nov – 27 Nov 2026. Promo berlaku 21 Nov – 16 Des 2026.'
+      )
+    ).toBeInTheDocument()
+    before.unmount()
+
+    await renderCatalogRoute('/promos?fixture=one&date=2026-12-05&dateTo=2026-12-16')
+    expect(
+      await screen.findByText(
+        'Tidak ada promo yang berlaku pada 5 Des – 16 Des 2026. Promo berlaku 21 Nov – 16 Des 2026.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('counts a range as one filter in chips and Hapus semua, and keeps it through search (#1140)', async () => {
+    const { router } = await renderCatalogRoute(
+      `/promos?fixture=one&q=sania&date=2026-11-28&dateTo=2026-12-04`
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus filter sania' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Hapus filter 28 Nov – 4 Des 2026' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hapus semua' })).toBeInTheDocument()
+
+    const input = screen.getByLabelText('Cari merek atau nama produk…') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'minyak' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.q).toBe('minyak')
+      expect(search.date).toBe('2026-11-28')
+      expect(search.dateTo).toBe('2026-12-04')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus filter 28 Nov – 4 Des 2026' }))
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.q).toBe('minyak')
+      expect(search.date).toBeUndefined()
+      expect(search.dateTo).toBeUndefined()
+    })
+  })
+
+  it('emits canonical param order on category/sort and modal apply updates (#1140)', async () => {
+    const ownedOrder = (search: string) =>
+      [...new URLSearchParams(search).keys()].filter((key) =>
+        ['q', 'region', 'store', 'date', 'dateTo', 'sort', 'category'].includes(key)
+      )
+
+    const categoryView = await renderCatalogRoute(
+      '/promos?fixture=partial-total&date=2026-11-28&dateTo=2026-12-04&sort=price_asc'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kategori: Semua kategori' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Sembako' }))
+    await waitFor(() => {
+      const search = categoryView.router.state.location.search as Record<string, unknown>
+      expect(search.category).toBe('sembako')
+      expect(search.sort).toBe('price_asc')
+    })
+    expect(ownedOrder(categoryView.history.location.search)).toEqual([
+      'date',
+      'dateTo',
+      'sort',
+      'category',
+    ])
+    categoryView.unmount()
+
+    const modalView = await renderCatalogRoute(
+      '/promos?fixture=partial-total&q=sania&date=2026-11-28&dateTo=2026-12-04&sort=price_asc&category=sembako'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '28 Nov – 4 Des' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Terapkan rentang' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(ownedOrder(modalView.history.location.search)).toEqual([
+        'q',
+        'date',
+        'dateTo',
+        'sort',
+        'category',
+      ])
+    })
   })
 })
 

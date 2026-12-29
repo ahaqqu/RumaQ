@@ -2348,4 +2348,110 @@ describePg('public offers search contract (#999)', () => {
       )
     ).toBe(false)
   })
+
+  test('offers asOfTo validation, range overlap, degenerate collapse and range ETag (#1140)', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const src = await makeSource(db)
+    const earlyProduct = await makeProduct(db, { name: 'Kopi Awal Bulan', brand: 'Kopi Test' })
+    const lateProduct = await makeProduct(db, { name: 'Kopi Akhir Bulan', brand: 'Kopi Test' })
+    const early = await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: earlyProduct.productId,
+      campaignTitle: 'Katalog Awal Desember',
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-13' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-04' }, // Dec 1..3
+      prices: [{ basis: 'shelf', amount: 12000 }],
+      offerSeed: 951,
+    })
+    const late = await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: lateProduct.productId,
+      campaignTitle: 'Katalog Akhir Desember',
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-13' },
+      validDuring: { lower: '2026-12-08', upper: '2026-12-13' }, // Dec 8..12
+      prices: [{ basis: 'shelf', amount: 14000 }],
+      offerSeed: 952,
+    })
+
+    // asOfTo requires asOf.
+    const missingAsOf = await app.request('http://rumaq.test/api/v1/offers?asOfTo=2026-12-10')
+    expect(missingAsOf.status).toBe(400)
+    expect(missingAsOf.headers.get('cache-control')).toBe('no-store')
+    expect(await missingAsOf.json()).toEqual({
+      error: 'bad_request',
+      issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
+    })
+
+    // Reversed bounds are a 400.
+    const reversed = await app.request(
+      'http://rumaq.test/api/v1/offers?asOf=2026-12-10&asOfTo=2026-12-01'
+    )
+    expect(reversed.status).toBe(400)
+    expect(reversed.headers.get('cache-control')).toBe('no-store')
+    expect(await reversed.json()).toEqual({
+      error: 'bad_request',
+      issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
+    })
+
+    // Impossible calendar dates stay schema-level 400s on either bound.
+    for (const query of [
+      'asOf=2026-02-30&asOfTo=2026-12-10',
+      'asOf=2026-12-01&asOfTo=2026-02-30',
+    ]) {
+      const bad = await app.request(`http://rumaq.test/api/v1/offers?${query}`)
+      expect(bad.status, query).toBe(400)
+      expect(bad.headers.get('cache-control'), query).toBe('no-store')
+    }
+
+    const regionQuery = `regionId=${src.regionId}`
+    const rangeRes = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-01&asOfTo=2026-12-10&limit=50`
+    )
+    expect(rangeRes.status).toBe(200)
+    expect(rangeRes.headers.get('cache-control')).toMatch(/^public,/)
+    const rangeEtag = rangeRes.headers.get('etag')
+    expect(rangeEtag).toBeTruthy()
+    const rangeBody = (await rangeRes.json()) as {
+      items: Array<{ offerId: string }>
+      meta: { asOf: string; totalVerifiedInScope: number }
+    }
+    expect(new Set(rangeBody.items.map((o) => o.offerId))).toEqual(
+      new Set([early.offerId, late.offerId])
+    )
+    expect(rangeBody.meta.asOf).toBe('2026-12-01')
+    expect(rangeBody.meta.totalVerifiedInScope).toBe(2)
+
+    // Equal bounds behave exactly like a single asOf (body and validator).
+    const singleRes = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-02&limit=50`
+    )
+    const equalRes = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-02&asOfTo=2026-12-02&limit=50`
+    )
+    expect(singleRes.status).toBe(200)
+    expect(equalRes.status).toBe(200)
+    expect(await equalRes.json()).toEqual(await singleRes.json())
+    expect(equalRes.headers.get('etag')).toBe(singleRes.headers.get('etag'))
+
+    // Same start with a different end rotates the ETag and misses a 304.
+    const laterRangeRes = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-01&asOfTo=2026-12-11&limit=50`
+    )
+    expect(laterRangeRes.status).toBe(200)
+    expect(laterRangeRes.headers.get('etag')).not.toBe(rangeEtag)
+    const notModified = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-01&asOfTo=2026-12-10&limit=50`,
+      { headers: { 'if-none-match': rangeEtag as string } }
+    )
+    expect(notModified.status).toBe(304)
+    expect(notModified.headers.get('etag')).toBe(rangeEtag)
+    const staleValidator = await app.request(
+      `http://rumaq.test/api/v1/offers?${regionQuery}&asOf=2026-12-01&asOfTo=2026-12-11&limit=50`,
+      { headers: { 'if-none-match': rangeEtag as string } }
+    )
+    expect(staleValidator.status).toBe(200)
+  })
 })

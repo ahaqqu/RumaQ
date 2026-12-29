@@ -523,11 +523,13 @@ export function formatWibShortDateTime(isoTimestamp: string, locale: AppLocale):
 
 /**
  * Formats an inclusive WIB date range, omitting duplicate year when both dates share the same year.
+ * Pass `{ year: false }` for the compact Promos slab trigger ("28 Nov – 5 Des"), which drops the year.
  */
 export function formatWibDateRange(
   from: string,
   untilInclusive: string,
-  locale: AppLocale
+  locale: AppLocale,
+  options: { year?: boolean } = {}
 ): string {
   const start = parseIsoDateToJakartaNoon(from)
   const end = parseIsoDateToJakartaNoon(untilInclusive)
@@ -538,6 +540,7 @@ export function formatWibDateRange(
   const startParts = getJakartaDateParts(start)
   const endParts = getJakartaDateParts(end)
   const intlLocale = locale === 'id' ? 'id-ID' : 'en-GB'
+  const includeYear = options.year !== false
 
   if (
     startParts.year === endParts.year &&
@@ -548,7 +551,7 @@ export function formatWibDateRange(
       timeZone: JAKARTA_TZ,
       day: 'numeric',
       month: 'short',
-      year: 'numeric',
+      ...(includeYear ? { year: 'numeric' } : {}),
     }).format(start)
   }
 
@@ -562,7 +565,7 @@ export function formatWibDateRange(
       timeZone: JAKARTA_TZ,
       day: 'numeric',
       month: 'short',
-      year: 'numeric',
+      ...(includeYear ? { year: 'numeric' } : {}),
     }).format(end)
     return `${startFmt} – ${endFmt}`
   }
@@ -571,13 +574,13 @@ export function formatWibDateRange(
     timeZone: JAKARTA_TZ,
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
+    ...(includeYear ? { year: 'numeric' } : {}),
   }).format(start)
   const endFmt = new Intl.DateTimeFormat(intlLocale, {
     timeZone: JAKARTA_TZ,
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
+    ...(includeYear ? { year: 'numeric' } : {}),
   }).format(end)
   return `${startFmt} – ${endFmt}`
 }

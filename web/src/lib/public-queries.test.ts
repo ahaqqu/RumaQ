@@ -53,3 +53,21 @@ describe('publicOffersQueryKey limit identity (#1165 A3)', () => {
     expect(home.initialPageParam).toBeUndefined()
   })
 })
+
+describe('publicOffersQueryKey date-range identity (#1140)', () => {
+  const base = { regionId: 'region-1', asOf: '2026-12-01', limit: 20 }
+
+  it('includes asOfTo in the cache key and normalizes absence to null', () => {
+    const single = publicOffersQueryKey(base)
+    const range = publicOffersQueryKey({ ...base, asOfTo: '2026-12-10' })
+
+    expect(range).not.toEqual(single)
+    expect((single[2] as { asOfTo: string | null }).asOfTo).toBeNull()
+    expect((range[2] as { asOfTo: string | null }).asOfTo).toBe('2026-12-10')
+    expect(publicOffersQueryKey({ ...base, asOfTo: '2026-12-10' })).toEqual(range)
+    expect(publicOffersQueryKey({ ...base, asOfTo: '2026-12-11' })).not.toEqual(range)
+    expect(publicOffersInfiniteQueryOptions({ ...base, asOfTo: '2026-12-10' }).queryKey).toEqual(
+      range
+    )
+  })
+})

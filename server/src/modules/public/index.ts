@@ -336,7 +336,7 @@ export function publicRoutes({
     '/api/v1/offers',
     describeRoute({
       description:
-        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.',
+        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.',
       responses: {
         200: {
           description: 'Paginated current offers matching the filter criteria.',
@@ -348,6 +348,31 @@ export function publicRoutes({
     validator('query', offersQuerySchema, validationHook),
     async (c) => {
       const query = c.req.valid('query')
+      // Cross-field range validation lives in the handler (not a piped object
+      // schema) so hono-openapi keeps emitting the plain query object schema
+      // (#1140): `asOfTo` requires `asOf`, and a reversed pair is a 400.
+      if (query.asOfTo !== undefined) {
+        if (query.asOf === undefined) {
+          return noStoreJson(
+            c,
+            {
+              error: 'bad_request',
+              issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
+            },
+            400
+          )
+        }
+        if (query.asOfTo < query.asOf) {
+          return noStoreJson(
+            c,
+            {
+              error: 'bad_request',
+              issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
+            },
+            400
+          )
+        }
+      }
       try {
         const db = requireSql(sql)
         const envelope = await queryPublicOffers(db, {
@@ -360,6 +385,11 @@ export function publicRoutes({
           memberOnly: query.memberOnly === 'true',
           sort: query.sort,
           asOf: query.asOf,
+          // Equal bounds collapse to the single-date path in the repository.
+          asOfRange:
+            query.asOf !== undefined && query.asOfTo !== undefined
+              ? { from: query.asOf, to: query.asOfTo }
+              : undefined,
           limit: query.limit !== undefined ? Number(query.limit) : undefined,
           cursor: query.cursor,
           publicEvidenceBaseUrl,
