@@ -4,7 +4,12 @@ import { useTranslation } from 'react-i18next'
 import type { AppLocale } from '../i18n'
 import { ApiError } from '../lib/api-client'
 import { cn } from '../lib/cn'
-import { formatWibDate, formatWibDateRange, formatWibDateTime } from '../lib/truth-formatters'
+import {
+  formatWibDate,
+  formatWibDateRange,
+  formatWibDateTime,
+  formatWibShortDateTime,
+} from '../lib/truth-formatters'
 import { QilaMedallion } from './QilaDecoration'
 
 export type RequestStateKind =
@@ -66,6 +71,11 @@ export interface StatePanelProps {
   window?: StatePanelWindow | null
   scopeLabel?: string
   lastCheckedAt?: string | null
+  /**
+   * Offline snapshot save time for the offline panel's "Terakhir tersimpan" /
+   * "Belum ada data..." line. Omit to keep the legacy panel without the line.
+   */
+  lastSavedAt?: string | null
   retryAfterSeconds?: number | null
   onRetry?: () => void
   onResetFilters?: () => void
@@ -126,6 +136,7 @@ export function StatePanel({
   window,
   scopeLabel,
   lastCheckedAt = null,
+  lastSavedAt,
   retryAfterSeconds = null,
   onRetry,
   onResetFilters,
@@ -330,6 +341,15 @@ export function StatePanel({
               {t('states.offline.title')}
             </h2>
             <p className="mt-1 text-sm text-ink">{t('states.offline.body')}</p>
+            {lastSavedAt !== undefined ? (
+              <p data-testid="offline-last-saved" className="mt-1 text-xs font-semibold text-ink-2">
+                {lastSavedAt
+                  ? t('pwa.snapshot.lastSaved', {
+                      savedAt: formatWibShortDateTime(lastSavedAt, locale),
+                    })
+                  : t('pwa.snapshot.neverSaved')}
+              </p>
+            ) : null}
             <div className="mt-4 flex flex-wrap gap-2.5">
               {onRetry ? (
                 <button

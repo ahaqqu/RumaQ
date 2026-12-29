@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
+  isDefaultOffersSnapshotParams,
+  publicHomeQueryOptions,
+  publicMetaQueryOptions,
   publicOffersInfiniteQueryOptions,
   publicOffersQueryKey,
   publicOffersQueryOptions,
@@ -69,5 +72,31 @@ describe('publicOffersQueryKey date-range identity (#1140)', () => {
     expect(publicOffersInfiniteQueryOptions({ ...base, asOfTo: '2026-12-10' }).queryKey).toEqual(
       range
     )
+  })
+})
+
+describe('public read options networkMode and snapshot eligibility (#1130, #1141)', () => {
+  it('forces public meta/home/offers reads to attempt the network while offline', () => {
+    expect(publicMetaQueryOptions().networkMode).toBe('always')
+    expect(publicHomeQueryOptions().networkMode).toBe('always')
+    expect(publicOffersInfiniteQueryOptions().networkMode).toBe('always')
+    expect(publicOffersQueryOptions().networkMode).toBe('always')
+  })
+
+  it('limits offers snapshot matching to the default unfiltered first page', () => {
+    expect(isDefaultOffersSnapshotParams({})).toBe(true)
+    expect(isDefaultOffersSnapshotParams({ regionId: 'r', sort: 'ending_soon' })).toBe(true)
+    expect(isDefaultOffersSnapshotParams({ q: '   ' })).toBe(true)
+
+    expect(isDefaultOffersSnapshotParams({ q: 'sania' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ storeSourceId: 's' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ categorySlugs: ['sembako'] })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ asOf: '2026-12-01' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ asOf: '2026-12-01', asOfTo: '2026-12-05' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ campaignId: 'c' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ productId: 'p' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ memberOnly: true })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ sort: 'price_asc' })).toBe(false)
+    expect(isDefaultOffersSnapshotParams({ limit: 10 })).toBe(false)
   })
 })

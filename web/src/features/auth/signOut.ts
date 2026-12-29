@@ -44,8 +44,11 @@ export async function performClientSignOut({
   clearSignedInHint()
   clearImportDismissedForSession()
   shell.resetSessionState()
+  queryClient.clear()
+  // Shared-device wipe runs after cache eviction: a public query restarted by
+  // queryClient.clear() starts before this clear, so its in-flight result
+  // cannot repopulate the cleared offline snapshot.
   if (clearGuestData) {
     clearLocalDeviceData()
   }
-  queryClient.clear()
 }

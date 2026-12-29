@@ -1056,6 +1056,12 @@
         "step2": "Choose “Add to Home Screen”, then tap “Add”.",
         "done": "Got it"
       }
+    },
+    "snapshot": {
+      "bannerBody": "You're offline. The promo data shown was saved on this device at {{savedAt}} and may be out of date.",
+      "lastSaved": "Last saved: {{savedAt}}",
+      "neverSaved": "No saved promo data on this device yet.",
+      "checking": "Checking connection…"
     }
   },
   "household": {

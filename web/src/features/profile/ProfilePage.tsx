@@ -68,7 +68,10 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   })
 
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(),
+    // Profile's region select reads meta live; it does not seed the offline
+    // Home/Promos snapshot, so Clear local device data cannot be repopulated
+    // by a background meta refetch on this page (#1249, #1130, #1141).
+    ...publicMetaQueryOptions(undefined, { persistSnapshot: false }),
     staleTime: 60_000,
   })
 
