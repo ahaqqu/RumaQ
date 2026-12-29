@@ -46,7 +46,7 @@ val appVersionName =
 
 android {
     namespace = "com.ahaqqu.rumaq"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ahaqqu.rumaq"

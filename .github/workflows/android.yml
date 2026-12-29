@@ -52,10 +52,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
           validate-wrappers: false
 
-      - name: Ensure Android SDK 35 is installed
+      - name: Ensure Android SDK 36 is installed
         run: |
           set -euo pipefail
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -65,13 +65,13 @@ jobs:
           if [[ -z "$sdkmanager_bin" && -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
             sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
           fi
-          if [[ ! -d "$sdk_root/platforms/android-35" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
+          if [[ ! -d "$sdk_root/platforms/android-36" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
             if [[ -z "$sdkmanager_bin" ]]; then
               echo "error: sdkmanager not found under $sdk_root" >&2
               exit 1
             fi
             (yes || true) | "$sdkmanager_bin" --licenses >/dev/null
-            "$sdkmanager_bin" --install "platforms;android-35" "build-tools;35.0.0"
+            "$sdkmanager_bin" --install "platforms;android-36" "build-tools;35.0.0"
           fi
 
       - name: Run Android unit tests and lint
@@ -151,10 +151,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
           validate-wrappers: false
 
-      - name: Ensure Android SDK 35 is installed
+      - name: Ensure Android SDK 36 is installed
         run: |
           set -euo pipefail
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -164,13 +164,13 @@ jobs:
           if [[ -z "$sdkmanager_bin" && -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
             sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
           fi
-          if [[ ! -d "$sdk_root/platforms/android-35" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
+          if [[ ! -d "$sdk_root/platforms/android-36" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
             if [[ -z "$sdkmanager_bin" ]]; then
               echo "error: sdkmanager not found under $sdk_root" >&2
               exit 1
             fi
             (yes || true) | "$sdkmanager_bin" --licenses >/dev/null
-            "$sdkmanager_bin" --install "platforms;android-35" "build-tools;35.0.0"
+            "$sdkmanager_bin" --install "platforms;android-36" "build-tools;35.0.0"
           fi
 
       - name: Run Android unit tests and lint before signing
