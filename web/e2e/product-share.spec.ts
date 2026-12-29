@@ -1,7 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { readUndersizedTouchTargets } from './a1-helpers'
-import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale, type E2ELocale } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  PRODUCT_MEMBER_ONLY_ID,
+  PRODUCT_SANIA_ID,
+  gotoWithLocale,
+  type E2ELocale,
+} from './helpers'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
@@ -24,6 +30,17 @@ function expectedProductShare(origin: string, locale: E2ELocale): ExpectedShare 
         ? 'Sania Minyak Goreng Pouch\nRp 34,900 · Superindo\nValid until Friday, 4 Dec 2026'
         : 'Sania Minyak Goreng Pouch\nRp 34.900 · Superindo\nBerlaku hingga Jumat, 4 Des 2026',
     url: `${origin}/products/${PRODUCT_SANIA_ID}${locale === 'en' ? '?lang=en' : ''}`,
+  }
+}
+
+function expectedMemberProductShare(origin: string, locale: E2ELocale): ExpectedShare {
+  return {
+    title: 'Kraft Keju Cheddar Olahan',
+    text:
+      locale === 'en'
+        ? 'Kraft Keju Cheddar Olahan\nRp 29,900 · Member price · Superindo\nValid until Friday, 4 Dec 2026'
+        : 'Kraft Keju Cheddar Olahan\nRp 29.900 · Harga member · Superindo\nBerlaku hingga Jumat, 4 Des 2026',
+    url: `${origin}/products/${PRODUCT_MEMBER_ONLY_ID}${locale === 'en' ? '?lang=en' : ''}`,
   }
 }
 
@@ -265,6 +282,34 @@ test.describe('Share via native Web Share API (#1139)', () => {
       .toEqual([expected])
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
+
+  for (const locale of ['id', 'en'] as const) {
+    test(`member-only product price is qualified as a member price (${locale})`, async ({
+      page,
+    }) => {
+      await stubNativeShare(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await gotoWithLocale(page, `/products/${PRODUCT_MEMBER_ONLY_ID}?fixture=member`, locale)
+
+      const button = page.getByRole('button', {
+        name: copyFor(locale).productButton,
+        exact: true,
+      })
+      await expect(button).toBeVisible()
+      await button.click()
+
+      const expected = expectedMemberProductShare(new URL(page.url()).origin, locale)
+      expect(expected.text).toContain(locale === 'en' ? 'Member price' : 'Harga member')
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => (window as unknown as { __shareCalls?: unknown[] }).__shareCalls ?? []
+          )
+        )
+        .toEqual([expected])
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
 })
 
 test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {

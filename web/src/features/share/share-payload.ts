@@ -49,20 +49,40 @@ export function currentShareUrl(locale: AppLocale): string {
   })
 }
 
+export type SharePriceBasis = 'shelf' | 'member'
+
 export interface ProductShareInput {
   product: ProductTitleFields
   priceAmount?: string | number | null
+  /**
+   * Basis of `priceAmount`. Required alongside an amount so a member price is
+   * always qualified as `Harga member` / `Member price` and never shared as an
+   * unqualified regular price; pass null only when no price is available.
+   */
+  priceBasis: SharePriceBasis | null
   storeName?: string | null
   validUntilInclusive?: string | null
   locale: AppLocale
   url: string
 }
 
-function productPriceText(amount: string | number | null | undefined, locale: AppLocale): string {
+function productPriceText(
+  amount: string | number | null | undefined,
+  basis: SharePriceBasis | null,
+  locale: AppLocale
+): string {
   const formatted = amount !== null && amount !== undefined ? formatIdr(amount, locale) : ''
-  if (formatted.length > 0) {
+  if (formatted.length === 0) {
+    return locale === 'en' ? 'Price unavailable' : 'Harga belum tersedia'
+  }
+  if (basis === 'member') {
+    return `Rp ${formatted} · ${locale === 'en' ? 'Member price' : 'Harga member'}`
+  }
+  if (basis === 'shelf') {
     return `Rp ${formatted}`
   }
+  // Without a basis we cannot rule out a member-only price, so never present
+  // the amount as an unqualified regular price.
   return locale === 'en' ? 'Price unavailable' : 'Harga belum tersedia'
 }
 
@@ -75,7 +95,7 @@ export function buildProductSharePayload(input: ProductShareInput): SharePayload
   const { locale } = input
   const title = formatProductTitle(input.product)
   const storeName = input.storeName?.trim() ?? ''
-  const priceText = productPriceText(input.priceAmount, locale)
+  const priceText = productPriceText(input.priceAmount, input.priceBasis, locale)
   const facts = [priceText, storeName].filter((part) => part.length > 0).join(' · ')
   const date = input.validUntilInclusive?.trim() ?? ''
   const lines = [title, facts]

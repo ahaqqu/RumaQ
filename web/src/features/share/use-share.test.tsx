@@ -24,6 +24,16 @@ function clearNavigatorShare() {
   delete target.canShare
 }
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 function Harness() {
   const { share, sheetOpen, sheetPayload, closeSheet } = useShare()
   return (
@@ -63,6 +73,39 @@ describe('useShare (#1139)', () => {
     // The call must happen before any await so the browser user activation stays valid.
     expect(share).toHaveBeenCalledTimes(1)
     expect(share).toHaveBeenCalledWith(PAYLOAD)
+    expect(screen.queryByTestId('fallback-sheet')).not.toBeInTheDocument()
+  })
+
+  it('ignores a rapid second tap while the native share sheet is pending', async () => {
+    const pending = deferred<void>()
+    const share = vi.fn<ShareFn>().mockReturnValue(pending.promise)
+    stubNavigatorShare(share)
+    render(<Harness />)
+    const button = screen.getByRole('button', { name: 'Share' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(share).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('fallback-sheet')).not.toBeInTheDocument()
+    await act(async () => {
+      pending.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.queryByTestId('fallback-sheet')).not.toBeInTheDocument()
+    fireEvent.click(button)
+    expect(share).toHaveBeenCalledTimes(2)
+  })
+
+  it('treats InvalidStateError as a no-op when a share is already active', async () => {
+    const share = vi
+      .fn<ShareFn>()
+      .mockRejectedValue(new DOMException('Share already in progress', 'InvalidStateError'))
+    stubNavigatorShare(share)
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    expect(share).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
     expect(screen.queryByTestId('fallback-sheet')).not.toBeInTheDocument()
   })
 

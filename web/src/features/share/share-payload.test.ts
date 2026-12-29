@@ -43,6 +43,7 @@ describe('product share payload (#1139)', () => {
     const payload = buildProductSharePayload({
       product: { brand: 'Sania', name: 'Minyak Goreng Pouch' },
       priceAmount: '34900',
+      priceBasis: 'shelf',
       storeName: 'Superindo',
       validUntilInclusive: '2026-12-04',
       locale: 'id',
@@ -59,6 +60,7 @@ describe('product share payload (#1139)', () => {
     const payload = buildProductSharePayload({
       product: { brand: 'Sania', name: 'Minyak Goreng Pouch' },
       priceAmount: 34900,
+      priceBasis: 'shelf',
       storeName: 'Superindo',
       validUntilInclusive: '2026-12-04',
       locale: 'en',
@@ -75,6 +77,7 @@ describe('product share payload (#1139)', () => {
     const payload = buildProductSharePayload({
       product: { brand: 'Sania', name: 'Sania Minyak Goreng Pouch' },
       priceAmount: '34900',
+      priceBasis: 'shelf',
       storeName: 'Superindo',
       validUntilInclusive: '2026-12-04',
       locale: 'id',
@@ -84,10 +87,54 @@ describe('product share payload (#1139)', () => {
     expect(payload.text.split('\n')[0]).toBe('Sania Minyak Goreng Pouch')
   })
 
+  it('qualifies a member-basis price as Harga member in Indonesian', () => {
+    const payload = buildProductSharePayload({
+      product: { brand: 'Kraft', name: 'Keju Cheddar Olahan' },
+      priceAmount: '29900',
+      priceBasis: 'member',
+      storeName: 'Superindo',
+      validUntilInclusive: '2026-12-04',
+      locale: 'id',
+      url: 'https://rumaq.id/products/p5',
+    })
+    expect(payload.title).toBe('Kraft Keju Cheddar Olahan')
+    expect(payload.text).toBe(
+      'Kraft Keju Cheddar Olahan\nRp 29.900 · Harga member · Superindo\nBerlaku hingga Jumat, 4 Des 2026'
+    )
+  })
+
+  it('qualifies a member-basis price as Member price in English', () => {
+    const payload = buildProductSharePayload({
+      product: { brand: 'Kraft', name: 'Keju Cheddar Olahan' },
+      priceAmount: 29900,
+      priceBasis: 'member',
+      storeName: 'Superindo',
+      validUntilInclusive: '2026-12-04',
+      locale: 'en',
+      url: 'https://rumaq.id/products/p5?lang=en',
+    })
+    expect(payload.text).toBe(
+      'Kraft Keju Cheddar Olahan\nRp 29,900 · Member price · Superindo\nValid until Friday, 4 Dec 2026'
+    )
+  })
+
+  it('never presents an amount as a regular price when the basis is unknown', () => {
+    const payload = buildProductSharePayload({
+      product: { brand: 'Kraft', name: 'Keju Cheddar Olahan' },
+      priceAmount: '29900',
+      priceBasis: null,
+      locale: 'id',
+      url: 'https://rumaq.id/products/p5',
+    })
+    expect(payload.text).toBe('Kraft Keju Cheddar Olahan\nHarga belum tersedia')
+    expect(payload.text).not.toContain('Rp 29.900')
+  })
+
   it('stays honest when price, store or date is missing', () => {
     const idPayload = buildProductSharePayload({
       product: { brand: null, name: 'ikan shisamo' },
       priceAmount: null,
+      priceBasis: null,
       storeName: null,
       validUntilInclusive: null,
       locale: 'id',
@@ -98,6 +145,7 @@ describe('product share payload (#1139)', () => {
     const enPayload = buildProductSharePayload({
       product: { brand: 'Sania', name: 'Minyak Goreng Pouch' },
       priceAmount: null,
+      priceBasis: null,
       storeName: 'Superindo',
       validUntilInclusive: null,
       locale: 'en',

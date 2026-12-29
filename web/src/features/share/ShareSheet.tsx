@@ -35,7 +35,7 @@ export function ShareSheet({ open, payload, onClose }: ShareSheetProps) {
       tone="a1"
       className="max-w-md"
     >
-      <ShareSheetBody key={payload.url} payload={payload} />
+      <ShareSheetBody payload={payload} />
     </ModalDialog>,
     document.body
   )

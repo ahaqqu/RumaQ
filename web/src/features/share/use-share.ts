@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { SharePayload } from './share-payload'
 
 interface ShareDataLike {
@@ -19,14 +19,29 @@ function getShareNavigator(): ShareCapableNavigator | null {
   return navigator as unknown as ShareCapableNavigator
 }
 
+function errorName(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('name' in error)) {
+    return null
+  }
+  const name = (error as { name?: unknown }).name
+  return typeof name === 'string' ? name : null
+}
+
 /** User dismissal of the native share sheet is a no-op, never a fallback trigger. */
 export function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error as { name?: unknown }).name === 'AbortError'
-  )
+  return errorName(error) === 'AbortError'
+}
+
+/**
+ * Web Share rejects or throws InvalidStateError when another share sheet is
+ * already active; that is a no-op, not a reason to mount the fallback sheet.
+ */
+function isShareInProgressError(error: unknown): boolean {
+  return errorName(error) === 'InvalidStateError'
+}
+
+function isIgnorableShareError(error: unknown): boolean {
+  return isAbortError(error) || isShareInProgressError(error)
 }
 
 /** True when the browser exposes Web Share and accepts this payload. */
@@ -48,9 +63,9 @@ export function canNativeShare(payload: SharePayload): boolean {
 export interface UseShareController {
   /**
    * Call from the click handler directly (never after an await) so
-   * `navigator.share` keeps the transient user activation. Opens the fallback
-   * sheet when native sharing is unavailable, unsupported, or fails for a
-   * reason other than AbortError.
+   * `navigator.share` keeps the transient user activation. Repeat taps while a
+   * native share is pending are ignored; opens the fallback sheet when native
+   * sharing is unavailable, unsupported, or fails for another reason.
    */
   share: (payload: SharePayload) => void
   sheetOpen: boolean
@@ -61,33 +76,43 @@ export interface UseShareController {
 /**
  * Web Share API controller with a fallback-sheet payload (#1139): synchronous
  * feature detection and `navigator.share` invocation in the click handler,
- * AbortError treated as a no-op, and the fallback sheet on unavailable or
- * non-abort failure.
+ * AbortError/InvalidStateError and repeat taps during an active share treated
+ * as no-ops, and the fallback sheet on unavailable or other failures.
  */
 export function useShare(): UseShareController {
   const [sheetPayload, setSheetPayload] = useState<SharePayload | null>(null)
+  const shareInFlightRef = useRef(false)
 
   const share = useCallback((payload: SharePayload) => {
+    if (shareInFlightRef.current) {
+      return
+    }
     const nav = getShareNavigator()
     if (!nav || typeof nav.share !== 'function' || !canNativeShare(payload)) {
       setSheetPayload(payload)
       return
     }
+    shareInFlightRef.current = true
     let result: Promise<void> | void
     try {
       // Synchronous call preserves the user gesture required by Web Share.
       result = nav.share(payload)
     } catch (error) {
-      if (!isAbortError(error)) {
+      shareInFlightRef.current = false
+      if (!isIgnorableShareError(error)) {
         setSheetPayload(payload)
       }
       return
     }
-    void Promise.resolve(result).catch((error: unknown) => {
-      if (!isAbortError(error)) {
-        setSheetPayload(payload)
-      }
-    })
+    void Promise.resolve(result)
+      .catch((error: unknown) => {
+        if (!isIgnorableShareError(error)) {
+          setSheetPayload(payload)
+        }
+      })
+      .finally(() => {
+        shareInFlightRef.current = false
+      })
   }, [])
 
   const closeSheet = useCallback(() => setSheetPayload(null), [])

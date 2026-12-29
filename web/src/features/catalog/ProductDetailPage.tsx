@@ -46,7 +46,11 @@ import {
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import { ShareButton } from '../share/ShareButton'
-import { buildProductSharePayload, currentShareUrl } from '../share/share-payload'
+import {
+  buildProductSharePayload,
+  currentShareUrl,
+  type SharePriceBasis,
+} from '../share/share-payload'
 import { normalizeEvidencePageNo, selectBrochureEvidence } from './brochure-evidence'
 import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import {
@@ -348,11 +352,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     selectedOffer !== null &&
     meta.enabledPublicStoreCount >= 2 &&
     isCheapestComparableOffer(currentOffers, selectedOffer)
+  const stickyShelfAmount = selectedOffer?.prices.find((p) => p.basis === 'shelf')?.amount
+  const stickyMemberAmount = selectedOffer?.prices.find((p) => p.basis === 'member')?.amount
   const stickyPrimaryAmount = selectedOffer
-    ? (selectedOffer.prices.find((p) => p.basis === 'shelf')?.amount ??
-      selectedOffer.prices.find((p) => p.basis === 'member')?.amount ??
-      null)
+    ? (stickyShelfAmount ?? stickyMemberAmount ?? null)
     : null
+  const stickyPrimaryBasis: SharePriceBasis | null =
+    stickyShelfAmount !== undefined ? 'shelf' : stickyMemberAmount !== undefined ? 'member' : null
   const stickyDiscountPct =
     selectedOffer && stickyPrimaryAmount !== null && selectedOffer.referenceAmount !== null
       ? computeOfferDiscountPercent(stickyPrimaryAmount, selectedOffer.referenceAmount)
@@ -443,6 +449,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             buildProductSharePayload({
               product,
               priceAmount: stickyPrimaryAmount,
+              priceBasis: stickyPrimaryBasis,
               storeName: selectedOffer?.storeName || selectedOffer?.retailerName || null,
               validUntilInclusive:
                 selectedOffer?.validUntilInclusive ?? lastKnownValidUntilInclusive,
