@@ -265,7 +265,7 @@ jobs:
           fi
 
       - name: Upload AAB to Google Play (internal track)
-        if: steps.play-gate.outputs.publish == 'true' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
+        if: steps.play-gate.outputs.publish == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
