@@ -18,6 +18,9 @@ import {
   FIXTURE_STORE_SBY_ID,
   LAST_CHECKED_AT,
   NEXT_TRANSITION_AT,
+  OFFER_BUNDLE_LARGE,
+  OFFER_BUNDLE_MEMBER_ONLY,
+  OFFER_BUNDLE_UNREACHABLE,
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_LONG,
@@ -60,6 +63,9 @@ export {
   FIXTURE_RETAILER_ID,
   FIXTURE_STORE_JKT_ID,
   FIXTURE_STORE_SBY_ID,
+  OFFER_BUNDLE_LARGE,
+  OFFER_BUNDLE_MEMBER_ONLY,
+  OFFER_BUNDLE_UNREACHABLE,
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_LONG,
@@ -269,7 +275,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
 
     case 'member':
       return buildStandardSet({
-        offers: [OFFER_MEMBER_DUAL, OFFER_MEMBER_ONLY],
+        offers: [OFFER_MEMBER_DUAL, OFFER_MEMBER_ONLY, OFFER_BUNDLE_MEMBER_ONLY],
         campaigns: [CAMPAIGN_CURRENT],
         shoppingItems: [
           {
@@ -291,7 +297,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
 
     case 'multi-buy':
       return buildStandardSet({
-        offers: [OFFER_MULTI_BUY],
+        offers: [OFFER_MULTI_BUY, OFFER_BUNDLE_LARGE, OFFER_BUNDLE_UNREACHABLE],
         campaigns: [CAMPAIGN_CURRENT],
         shoppingItems: [
           {

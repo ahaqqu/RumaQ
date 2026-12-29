@@ -160,6 +160,121 @@ test.describe('Compact product card mode (#1105)', () => {
     }
   })
 
+  test('bundle cards show Beli N then per-unit in image and compact at 320/360/390/1440 in id and en', async ({
+    page,
+  }) => {
+    await gotoWithLocale(page, '/promos?fixture=multi-buy', 'id')
+
+    for (const locale of LOCALES) {
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport)
+        for (const mode of ['image', 'compact'] as const) {
+          await page.evaluate(({ key, mode }) => window.localStorage.setItem(key, mode), {
+            key: CARD_MODE_KEY,
+            mode,
+          })
+          await gotoWithLocale(page, '/promos?fixture=multi-buy', locale)
+          await expect(page.getByTestId('offer-tile')).toHaveCount(3)
+
+          const bundleTile = page
+            .getByTestId('offer-tile')
+            .filter({ hasText: 'Mi Instan Goreng Special' })
+          await expect(bundleTile).toHaveCount(1)
+          const perUnit = bundleTile.getByTestId('offer-per-unit')
+          await expect(perUnit).toBeVisible()
+          await expect(
+            perUnit.getByText(locale === 'en' ? '/ea' : '/pcs', { exact: true })
+          ).toBeVisible()
+          const bundleOrdered = await bundleTile.evaluate((el) => {
+            const beli = Array.from(el.querySelectorAll('span')).find((node) =>
+              /^(Beli|Buy) 2$/.test((node.textContent ?? '').trim())
+            )
+            const unit = el.querySelector('[data-testid="offer-per-unit"]')
+            return Boolean(
+              beli &&
+              unit &&
+              (beli.compareDocumentPosition(unit) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+            )
+          })
+          expect(
+            bundleOrdered,
+            `Beli N before per-unit at ${viewport.width}px ${locale} ${mode}`
+          ).toBe(true)
+
+          // Rp 2999997 / 3 = Rp 999.999/pcs: must stay inside the card at 320/360.
+          const largeTile = page
+            .getByTestId('offer-tile')
+            .filter({ hasText: 'Beras Pandan Wangi Premium' })
+          const perUnitLarge = largeTile.getByTestId('offer-per-unit')
+          await expect(perUnitLarge).toBeVisible()
+          await expect(
+            perUnitLarge.getByText(locale === 'en' ? '/ea' : '/pcs', { exact: true })
+          ).toBeVisible()
+          const largeFits = await largeTile.evaluate((el) => {
+            const rect = el.getBoundingClientRect()
+            const unit = el.querySelector<HTMLElement>('[data-testid="offer-per-unit"]')
+            if (!unit) return false
+            const nodes = [unit, ...Array.from(unit.querySelectorAll<HTMLElement>('*'))].filter(
+              (node) => !node.classList.contains('sr-only')
+            )
+            return nodes.every((node) => {
+              const box = node.getBoundingClientRect()
+              return (
+                box.width > 0 &&
+                box.height > 0 &&
+                box.left >= rect.left - 0.5 &&
+                box.right <= rect.right + 0.5
+              )
+            })
+          })
+          expect(
+            largeFits,
+            `Rp 999.999/pcs stays inside the card at ${viewport.width}px ${locale} ${mode}`
+          ).toBe(true)
+
+          // Beli 5 exceeds Maks. 4: no per-unit on cards and no Maks. chip here.
+          const unreachableTile = page
+            .getByTestId('offer-tile')
+            .filter({ hasText: 'Mi Instan Kuah Spesial' })
+          await expect(
+            unreachableTile.getByText(locale === 'en' ? 'Buy 5' : 'Beli 5')
+          ).toBeVisible()
+          await expect(unreachableTile.getByTestId('offer-per-unit')).toHaveCount(0)
+          await expect(unreachableTile.getByText(/Maks\.|Max /)).toHaveCount(0)
+
+          const overflow = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }))
+          expect(
+            overflow.scrollWidth,
+            `overflow at ${viewport.width} (${locale}, ${mode})`
+          ).toBeLessThanOrEqual(overflow.innerWidth)
+        }
+      }
+    }
+  })
+
+  test('bundle and bundle + member-only cards pass axe-core WCAG 2.2 AA', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => {
+      window.localStorage.setItem('rumaq:is-member', 'false')
+    })
+
+    for (const route of ['/promos?fixture=multi-buy', '/promos?fixture=member']) {
+      await gotoWithLocale(page, route, 'id')
+      await expect(page.locator('h1').first()).toBeVisible()
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+      const severe = results.violations.filter(
+        (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+      )
+      expect(
+        severe,
+        `Expected 0 critical/serious axe violations on ${route}, found:\n${JSON.stringify(severe, null, 2)}`
+      ).toEqual([])
+    }
+  })
+
   test('Home, Promos and campaign items stay single-column compact with one h1 and zero overflow at 320/360/390/1440 in id and en', async ({
     page,
   }) => {

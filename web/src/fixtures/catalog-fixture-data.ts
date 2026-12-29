@@ -227,6 +227,69 @@ export const OFFER_MULTI_BUY = makeOffer({
   referenceAmount: null,
 })
 
+export const OFFER_BUNDLE_MEMBER_ONLY = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001008',
+  productId: '01930000-0000-7000-8000-000000002008',
+  product: {
+    id: '01930000-0000-7000-8000-000000002008',
+    name: 'Tepung Terigu Serbaguna',
+    brand: 'Segitiga Biru',
+    sizeLabel: '1 kg',
+    packLabel: 'Kantong',
+    variant: null,
+    categorySlug: 'tepung',
+    image: null,
+  },
+  memberRequired: true,
+  multiBuyQuantity: 2,
+  multiBuyTotal: true,
+  quantityLimit: 4,
+  prices: [{ basis: 'member', amount: '36990' }],
+  referenceBasis: 'printed_original',
+  referenceAmount: '44990',
+})
+
+export const OFFER_BUNDLE_LARGE = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001009',
+  productId: '01930000-0000-7000-8000-000000002009',
+  product: {
+    id: '01930000-0000-7000-8000-000000002009',
+    name: 'Beras Pandan Wangi Premium',
+    brand: 'Gajah',
+    sizeLabel: '5 kg',
+    packLabel: 'Karung',
+    variant: null,
+    categorySlug: 'beras',
+    image: null,
+  },
+  multiBuyQuantity: 3,
+  multiBuyTotal: true,
+  prices: [{ basis: 'shelf', amount: '2999997' }],
+  referenceBasis: null,
+  referenceAmount: null,
+})
+
+export const OFFER_BUNDLE_UNREACHABLE = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001010',
+  productId: '01930000-0000-7000-8000-000000002010',
+  product: {
+    id: '01930000-0000-7000-8000-000000002010',
+    name: 'Mi Instan Kuah Spesial',
+    brand: 'Indomie',
+    sizeLabel: '5 × 75 g',
+    packLabel: 'Multipack',
+    variant: 'Kuah',
+    categorySlug: 'mi-instan-pasta',
+    image: null,
+  },
+  multiBuyQuantity: 5,
+  multiBuyTotal: true,
+  quantityLimit: 4,
+  prices: [{ basis: 'shelf', amount: '15000' }],
+  referenceBasis: null,
+  referenceAmount: null,
+})
+
 export const OFFER_MISSING_IMAGE = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001007',
   productId: '01930000-0000-7000-8000-000000002007',

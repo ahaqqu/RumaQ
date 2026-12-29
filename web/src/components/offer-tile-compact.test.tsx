@@ -12,11 +12,13 @@ import {
   OFFER_MULTI_BUY,
   OFFER_SANIA,
 } from '../fixtures/catalog-fixtures'
+import { makeOffer } from '../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../i18n'
 import { CARD_MODE_STORAGE_KEY, setCardMode } from '../lib/card-mode'
 import { createWebQueryClient } from '../lib/public-queries'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
+import { CompactOfferContent } from './CompactOfferParts'
 import { FACT_CHIP_CLASS } from './fact-chip'
 import { OfferTile } from './OfferTile'
 
@@ -377,5 +379,150 @@ describe('OfferTile compact card mode (#1105)', () => {
     const tile = screen.getByTestId('offer-tile')
     expect(tile).toHaveClass('bg-surface-2', 'custom-row')
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('orders bundle per-unit after Beli N in the left fact row, never in the 88px aside', async () => {
+    const Wrapper = await createWrapper()
+    const { container } = render(
+      <Wrapper>
+        <OfferTile
+          offer={OFFER_MULTI_BUY}
+          asOf="2026-12-01"
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+          isCheapestAcrossStores
+        />
+      </Wrapper>
+    )
+    const storeChip = screen.getByText('Superindo').parentElement as HTMLElement
+    const beli = screen.getByText('Beli 2')
+    const perUnit = screen.getByTestId('offer-per-unit')
+    const expiry = screen.getByTestId('expiry-badge')
+    const termurah = screen.getByText('Termurah')
+    const row = termurah.parentElement as HTMLElement
+    expect(row).toHaveClass('flex', 'flex-wrap')
+    expect(row.contains(perUnit)).toBe(true)
+
+    const priceRoot = screen.getByText('Rp 30.000').parentElement as HTMLElement
+    expect(priceRoot).toHaveClass('text-lg', 'text-berry-deep')
+    const aside = priceRoot.parentElement?.parentElement as HTMLElement
+    expect(aside).toHaveClass('w-[88px]')
+    expect(aside.contains(perUnit)).toBe(false)
+
+    expect(perUnit).toHaveTextContent('Rp 15.000')
+    expect(perUnit).toHaveClass('text-xs', 'font-semibold', 'text-ink-2')
+    expect(within(perUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(perUnit).getByText('per pcs')).toHaveClass('sr-only')
+    expect(storeChip.compareDocumentPosition(beli) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(perUnit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(expiry.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    assertNoSub12pxText(container)
+  })
+
+  it('shows Beli N, per-unit and Khusus member together for non-members in compact mode', async () => {
+    const Wrapper = await createWrapper()
+    const offer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001066',
+      productId: '01930000-0000-7000-8000-000000002066',
+      memberRequired: true,
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+      prices: [{ basis: 'member', amount: '36990' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={offer} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    const beli = screen.getByText('Beli 2')
+    const perUnit = screen.getByTestId('offer-per-unit')
+    const memberOnly = screen.getByText('Khusus member')
+    const expiry = screen.getByTestId('expiry-badge')
+    expect(perUnit).toHaveTextContent('Rp 18.495')
+    expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      memberOnly.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    // Home/Promos compact rows never show Maks. N by default (Q2).
+    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+  })
+
+  it('enables Maks. N only through showQuantityLimit and suppresses per-unit for unreachable bundles', async () => {
+    const Wrapper = await createWrapper()
+    const unreachable = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001067',
+      productId: '01930000-0000-7000-8000-000000002067',
+      multiBuyQuantity: 5,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+      prices: [{ basis: 'shelf', amount: '15000' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const { container, rerender } = render(
+      <Wrapper>
+        <CompactOfferContent
+          offer={unreachable}
+          title={<span>Indomie Mi Instan Kuah Spesial</span>}
+          locale="id"
+          asOf="2026-12-01"
+          showStore={false}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Beli 5')).toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <CompactOfferContent
+          offer={unreachable}
+          title={<span>Indomie Mi Instan Kuah Spesial</span>}
+          locale="id"
+          asOf="2026-12-01"
+          showStore={false}
+          showQuantityLimit
+        />
+      </Wrapper>
+    )
+    const beli = screen.getByText('Beli 5')
+    const limit = screen.getByText('Maks. 4 pcs')
+    const expiry = screen.getByTestId('expiry-badge')
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    expect(beli.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(limit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    assertNoSub12pxText(container)
+  })
+
+  it('renders Min. beli N without per-unit for per-unit promos in compact rows', async () => {
+    const Wrapper = await createWrapper()
+    const minBuy = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001068',
+      productId: '01930000-0000-7000-8000-000000002068',
+      multiBuyQuantity: 2,
+      multiBuyTotal: false,
+      prices: [{ basis: 'shelf', amount: '15000' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={minBuy} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Min. beli 2')).toBeInTheDocument()
+    expect(screen.queryByText('Beli 2')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
   })
 })

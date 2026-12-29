@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { OFFER_SANIA } from '../../fixtures/catalog-fixtures'
+import { OFFER_MULTI_BUY, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { buildOffersDto, makeOffer } from '../../fixtures/catalog-fixture-data'
 import type { AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
@@ -674,7 +674,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
         return jsonResponse({ lists })
       }
       if (url.includes('/api/v1/offers')) {
-        return jsonResponse(buildOffersDto([OFFER_SANIA]))
+        return jsonResponse(buildOffersDto([OFFER_SANIA, OFFER_MULTI_BUY]))
       }
       if (url === `/account/lists/${weeklyId}/items` && method === 'POST') {
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
@@ -720,6 +720,14 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const option = await within(dialog).findByRole('option', {
       name: /Sania Minyak Goreng Pouch/,
     })
+    const bundleOption = within(dialog).getByRole('option', {
+      name: /Mi Instan Goreng Special/,
+    })
+    expect(within(bundleOption).getByText('Beli 2')).toBeInTheDocument()
+    const bundlePerUnit = within(bundleOption).getByTestId('offer-per-unit')
+    expect(bundlePerUnit).toHaveTextContent('Rp 15.000')
+    expect(within(bundlePerUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(bundleOption).getByTestId('catalog-option-meta')).toHaveClass('flex-wrap')
     const productRow = within(option).getByTestId('catalog-option-product')
     expect(productRow).toHaveClass('line-clamp-2')
     expect(productRow).toContainElement(within(option).getByText(/2 L/))

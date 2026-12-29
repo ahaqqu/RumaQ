@@ -4,12 +4,14 @@ import { Check, LoaderCircle, Package, Plus, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CompactStoreBadge, resolveCompactOfferPricing } from '../../components/CompactOfferParts'
 import { ModalDialog } from '../../components/ModalDialog'
+import { OfferConditionChips } from '../../components/OfferConditionChip'
 import { PriceDisplay } from '../../components/PriceDisplay'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { resolveCardImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
 import { useIsMember } from '../../lib/member-preference'
+import { deriveOfferConditionChips, deriveOfferConditionFacts } from '../../lib/offer-conditions'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
 import { formatProductDescriptor, formatProductTitle } from '../../lib/truth-formatters'
 
@@ -59,6 +61,10 @@ function CatalogOfferOption({
     packLabel: offer.product.packLabel,
   })
   const { amount, discount } = resolveCompactOfferPricing(offer, isMember)
+  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer, amount), {
+    isMember,
+    includeQuantityLimit: false,
+  })
   const disabled = existing || pending
 
   return (
@@ -126,7 +132,7 @@ function CatalogOfferOption({
             </span>
             <span
               data-testid="catalog-option-meta"
-              className="flex min-w-0 items-center overflow-hidden"
+              className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 overflow-hidden"
             >
               <CompactStoreBadge
                 retailerSlug={offer.retailerSlug}
@@ -134,6 +140,7 @@ function CatalogOfferOption({
                 storeName={offer.storeName}
                 className="min-w-0"
               />
+              <OfferConditionChips chips={conditionChips} />
             </span>
           </span>
           <span
