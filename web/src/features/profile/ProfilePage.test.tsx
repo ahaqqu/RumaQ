@@ -721,7 +721,7 @@ describe('ProfilePage', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    await renderProfile()
+    await renderProfile(`/profile?regionId=${FIXTURE_REGION_JKT_ID}&tab=prefs#wilayah`)
     await waitFor(() => {
       expect(screen.getByText('user@rumaq.test')).toBeInTheDocument()
     })
@@ -741,6 +741,14 @@ describe('ProfilePage', () => {
         FIXTURE_REGION_SBY_ID
       )
     })
+
+    // Saving the region clears the stale explicit URL override so a reload
+    // keeps the account preference.
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/profile')
+    expect(url.searchParams.get('regionId')).toBeNull()
+    expect(url.searchParams.get('tab')).toBe('prefs')
+    expect(url.hash).toBe('#wilayah')
 
     // Guest localStorage must remain completely untouched
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()

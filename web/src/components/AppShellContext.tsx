@@ -141,7 +141,7 @@ function getPersistedGuestRegionId(): string | null | undefined {
   }
 }
 
-const URL_LOCALE_EVENT = 'rumaq:url-locale-changed'
+const EXPLICIT_URL_PARAM_EVENT = 'rumaq:explicit-url-param-changed'
 
 function parseExplicitLocale(search: string): AppLocale | null {
   const lang = new URLSearchParams(search).get('lang')
@@ -164,29 +164,32 @@ export function readExplicitUrlLocale(): AppLocale | null {
 }
 
 /**
- * Returns the current path/query/hash with every `lang` query param removed,
+ * Returns the current path/query/hash with the given query param removed,
  * or `null` when the location has none. Preserves the other query params and hash.
  */
-function withoutLangParam(location: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
+function withoutQueryParam(
+  location: Pick<Location, 'pathname' | 'search' | 'hash'>,
+  key: string
+): string | null {
   const searchParams = new URLSearchParams(location.search)
-  if (!searchParams.has('lang')) {
+  if (!searchParams.has(key)) {
     return null
   }
-  searchParams.delete('lang')
+  searchParams.delete(key)
   const search = searchParams.toString()
   return `${location.pathname}${search ? `?${search}` : ''}${location.hash}`
 }
 
 /**
- * Clears the `lang` query parameter through the router when one was supplied
+ * Clears an explicit URL query parameter through the router when one was supplied
  * (so its in-memory search stays coherent) with scroll reset and hash scrolling
  * suppressed; otherwise falls back to `history.replaceState` for isolated renders.
  */
-function clearExplicitUrlLocaleParam(router?: AppShellRouter): void {
+function clearExplicitUrlParam(router: AppShellRouter | undefined, key: string): void {
   if (typeof window === 'undefined') {
     return
   }
-  const href = withoutLangParam(router ? router.history.location : window.location)
+  const href = withoutQueryParam(router ? router.history.location : window.location, key)
   if (href === null) {
     return
   }
@@ -201,7 +204,7 @@ function clearExplicitUrlLocaleParam(router?: AppShellRouter): void {
   } else {
     window.history.replaceState(window.history.state, '', href)
   }
-  window.dispatchEvent(new Event(URL_LOCALE_EVENT))
+  window.dispatchEvent(new Event(EXPLICIT_URL_PARAM_EVENT))
 }
 
 function subscribePopState(onStoreChange: () => void): () => void {
@@ -238,6 +241,9 @@ export function AppShellProvider({
   const [ephemeralLocale, setEphemeralLocale] = useState<AppLocale | undefined>(undefined)
   const [ephemeralRegionId, setEphemeralRegionId] = useState<string | null | undefined>(undefined)
   const [accountPreferences, setAccountPreferences] = useState<AccountPreferences | null>(null)
+  // Once the shopper explicitly picks a region, a stale initial URL fallback
+  // must not shadow that choice (including an explicit "all regions" null).
+  const [hasExplicitRegionChoice, setHasExplicitRegionChoice] = useState(false)
 
   const [overrideCount, setOverrideCount] = useState<number | null>(null)
   const [shellSlots, setShellSlots] = useState<ShellSlots>({})
@@ -251,11 +257,11 @@ export function AppShellProvider({
         onStoreChange()
       }
       window.addEventListener('popstate', handleLocationChange)
-      window.addEventListener(URL_LOCALE_EVENT, handleLocationChange)
+      window.addEventListener(EXPLICIT_URL_PARAM_EVENT, handleLocationChange)
       const unsubscribeRouterHistory = router?.history.subscribe(handleLocationChange)
       return () => {
         window.removeEventListener('popstate', handleLocationChange)
-        window.removeEventListener(URL_LOCALE_EVENT, handleLocationChange)
+        window.removeEventListener(EXPLICIT_URL_PARAM_EVENT, handleLocationChange)
         unsubscribeRouterHistory?.()
       }
     },
@@ -309,6 +315,10 @@ export function AppShellProvider({
     () => undefined
   )
 
+  // Precedence: session override → explicit URL → account preference →
+  // persisted guest preference → SSR/initial fallback. A guest store with
+  // `retailerRegionId: null` is "no preference" and falls through to the
+  // initial (SSR/explicit) scope.
   const locale: AppLocale =
     ephemeralLocale ??
     explicitUrlLocale ??
@@ -322,10 +332,10 @@ export function AppShellProvider({
         ? explicitUrlRegionId
         : accountPreferences !== null
           ? accountPreferences.regionId
-          : initialRegionId !== null
-            ? initialRegionId
-            : persistedRegionId !== undefined
-              ? persistedRegionId
+          : persistedRegionId
+            ? persistedRegionId
+            : !hasExplicitRegionChoice && initialRegionId !== null
+              ? initialRegionId
               : null
 
   // Sync external i18next & <html lang> side effects whenever resolved locale changes.
@@ -350,7 +360,7 @@ export function AppShellProvider({
     (next: AppLocale, opts?: ShellPreferenceOptions) => {
       // An explicit language choice supersedes the URL override: drop a stale
       // `?lang=` so a reload keeps the chosen locale instead of re-applying it.
-      clearExplicitUrlLocaleParam(router)
+      clearExplicitUrlParam(router, 'lang')
       const persistGuest = opts?.persistGuest !== false
       if (persistGuest) {
         setEphemeralLocale(undefined)
@@ -371,18 +381,25 @@ export function AppShellProvider({
     [i18n, router]
   )
 
-  const setRegionId = useCallback((next: string | null, opts?: ShellPreferenceOptions) => {
-    const persistGuest = opts?.persistGuest !== false
-    if (persistGuest) {
-      setEphemeralRegionId(undefined)
-      if (typeof window !== 'undefined') {
-        const current = readGuestStoreSafe()
-        writeGuestStoreSafe({ ...current, retailerRegionId: next })
+  const setRegionId = useCallback(
+    (next: string | null, opts?: ShellPreferenceOptions) => {
+      // An explicit region choice supersedes the URL override: drop a stale
+      // `?regionId=` so a reload keeps the chosen region instead of re-applying it.
+      clearExplicitUrlParam(router, 'regionId')
+      setHasExplicitRegionChoice(true)
+      const persistGuest = opts?.persistGuest !== false
+      if (persistGuest) {
+        setEphemeralRegionId(undefined)
+        if (typeof window !== 'undefined') {
+          const current = readGuestStoreSafe()
+          writeGuestStoreSafe({ ...current, retailerRegionId: next })
+        }
+      } else {
+        setEphemeralRegionId(next)
       }
-    } else {
-      setEphemeralRegionId(next)
-    }
-  }, [])
+    },
+    [router]
+  )
 
   const syncAccountPreferences = useCallback((next: AccountPreferences | null) => {
     setAccountPreferences((prev) => {
@@ -401,8 +418,9 @@ export function AppShellProvider({
   }, [])
 
   const resetSessionState = useCallback(() => {
-    // Clear only the session-local overrides: an explicit `?lang=` still on the URL
-    // is derived from the live location and keeps taking precedence after sign-out.
+    // Clear only the session-local overrides: an explicit `?lang=` / `?regionId=`
+    // still on the URL is derived from the live location and keeps taking
+    // precedence after sign-out.
     setEphemeralLocale(undefined)
     setEphemeralRegionId(undefined)
     setAccountPreferences(null)

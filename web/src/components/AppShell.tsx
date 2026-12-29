@@ -14,6 +14,7 @@ import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-p
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
 import { useNavOrigin } from '../lib/nav-origin'
 import { hasPromoSearch, type PromosSearchState } from '../lib/promo-search'
+import { asOptionalUuid } from '../lib/search-params'
 import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
 import { BrandLogo } from './BrandLogo'
@@ -35,18 +36,26 @@ export function isA1DarkRoute(pathname: string): boolean {
 }
 
 /**
+ * True only once the session hint is present and `/account/me` resolved a user.
+ * Requiring the hint keeps cached `/account/me` data from outliving sign-out
+ * when the hint clears before the query cache is evicted.
+ */
+function useIsSignedInAccount(): boolean {
+  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: signedInHint,
+  })
+  return signedInHint && (meQuery.data ?? null) !== null
+}
+
+/**
  * Keeps the shell's unchecked shopping badge synchronized with the signed-in user's
  * default account list across routes without firing /account/* requests for guests.
  */
 function ShoppingBadgeSync() {
   const { regionId, setUncheckedShoppingCount } = useAppShell()
-  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
-
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    enabled: signedInHint,
-  })
-  const isSignedIn = (meQuery.data ?? null) !== null
+  const isSignedIn = useIsSignedInAccount()
 
   const listsQuery = useQuery({
     ...accountListsQueryOptions(regionId),
@@ -79,17 +88,11 @@ function ShoppingBadgeSync() {
  */
 function AccountPreferenceSync() {
   const { syncAccountPreferences } = useAppShell()
-  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
-
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    enabled: signedInHint,
-  })
-  const isSignedIn = (meQuery.data ?? null) !== null
+  const isSignedIn = useIsSignedInAccount()
 
   const settingsQuery = useQuery({
     ...accountSettingsQueryOptions(),
-    enabled: signedInHint && isSignedIn,
+    enabled: isSignedIn,
   })
 
   const settings = settingsQuery.data
@@ -105,11 +108,10 @@ function AccountPreferenceSync() {
     if (locale === null) {
       return
     }
-    const regionId =
-      typeof settings.retailerRegionId === 'string' && settings.retailerRegionId.length > 0
-        ? settings.retailerRegionId
-        : null
-    syncAccountPreferences({ locale, regionId })
+    syncAccountPreferences({
+      locale,
+      regionId: asOptionalUuid(settings.retailerRegionId) ?? null,
+    })
   }, [isSignedIn, settings, syncAccountPreferences])
 
   return null
