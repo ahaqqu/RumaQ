@@ -815,22 +815,25 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
     expectNoBrowserErrors(errors, '/watchlist')
   })
 
-  test('SSR detail pages carry the loaded product/campaign name in <title> and keep it after hydration (#1134)', async ({
-    page,
-  }) => {
-    for (const locale of ['id', 'en'] as const) {
-      for (const detail of [
-        {
-          path: `/products/${SSR_CSP_PRODUCT_ID}`,
-          id: SSR_CSP_PRODUCT_ID,
-          title: 'Minyak Goreng Pouch — RumaQ',
-        },
-        {
-          path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
-          id: SSR_CSP_CAMPAIGN_ID,
-          title: 'Katalog Mingguan Superindo — RumaQ',
-        },
-      ] as const) {
+  for (const locale of ['id', 'en'] as const) {
+    for (const detail of [
+      {
+        path: `/products/${SSR_CSP_PRODUCT_ID}`,
+        id: SSR_CSP_PRODUCT_ID,
+        title: 'Minyak Goreng Pouch — RumaQ',
+      },
+      {
+        path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
+        id: SSR_CSP_CAMPAIGN_ID,
+        title: 'Katalog Mingguan Superindo — RumaQ',
+      },
+    ] as const) {
+      // Each detail case gets a fresh context so the previously registered PWA
+      // service worker cannot answer the navigation from the CSR shell fallback
+      // before the first SSR document is observed.
+      test(`SSR detail page ${detail.path} (${locale}) carries the loaded name in <title> and keeps it after hydration (#1134)`, async ({
+        page,
+      }) => {
         const errors = monitorPage(page)
         const label = `${detail.path} (${locale})`
         const search = locale === 'en' ? '?lang=en' : ''
@@ -846,9 +849,9 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
         expect(await page.title(), label).toBe(detail.title)
         expect(await page.title(), label).not.toContain(detail.id)
         expectNoBrowserErrors(errors, label)
-      }
+      })
     }
-  })
+  }
 
   test('JSON API responses carry the static CSP with no nonce', async ({ request }) => {
     const response = await request.get(`${baseUrl}/api/v1/meta`)
