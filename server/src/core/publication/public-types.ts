@@ -39,6 +39,8 @@ export interface PublicEvidenceRef {
   attribution: string | null
   bbox: [number, number, number, number] | null
   tileUrl: string | null
+  /** Campaign brochure page number when this evidence is the offer's source-tile page; null otherwise. */
+  pageNo: number | null
 }
 
 export interface PublicOffer {
@@ -363,6 +365,7 @@ export type RawHydratedOfferRow = {
     attribution: string | null
     bbox: number[] | null
     tileSha256Hex: string | null
+    pageNo: number | null
   }>
   decided_at: Date | null
 }

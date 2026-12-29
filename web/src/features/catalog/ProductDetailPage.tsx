@@ -43,6 +43,7 @@ import {
   formatWibDateRange,
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
+import { normalizeEvidencePageNo, selectBrochureEvidence } from './brochure-evidence'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
@@ -300,6 +301,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     : null
   const selectedEvidenceUrl = selectedEvidence?.url ?? null
   const selectedBbox = parseEvidenceBbox(selectedEvidence?.bbox)
+  // The brochure link uses the offer's page-scoped evidence (#1119): page
+  // number, bbox and URL must agree even when the proof panel still shows the
+  // first evidence row (e.g. tile-only fixtures).
+  const brochureEvidence = selectedOffer ? selectBrochureEvidence(selectedOffer.evidence) : null
+  const brochurePageNo = normalizeEvidencePageNo(brochureEvidence?.pageNo) ?? 1
+  const brochureBbox = parseEvidenceBbox(brochureEvidence?.bbox)
   const showSelectedEvidenceImg = selectedEvidenceUrl !== null
   const showPageCrop = selectedBbox !== null && showSelectedEvidenceImg
   // The brochure tile is the proof image itself (the card shows the same one);
@@ -692,13 +699,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 params={{ campaignId: selectedOffer.campaignId }}
                 search={{
                   view: 'brochure',
-                  page: 1,
-                  ...(selectedBbox ? { bbox: selectedBbox.join(',') } : {}),
+                  page: brochurePageNo,
+                  ...(brochureBbox ? { bbox: brochureBbox.join(',') } : {}),
                 }}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('product.viewBrochureEvidence', { page: 1 })}</span>
+                <span>{t('product.viewBrochureEvidence', { page: brochurePageNo })}</span>
               </Link>
               <button
                 type="button"

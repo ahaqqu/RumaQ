@@ -18,6 +18,7 @@ import {
   getCatalogFixture,
   type PublicCampaignDetailDto,
   type PublicHomeDto,
+  type PublicOfferDto,
 } from '../../fixtures/catalog-fixtures'
 import { makeOffer } from '../../fixtures/catalog-fixture-data'
 import { createI18nInstance } from '../../i18n'
@@ -1120,6 +1121,123 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     // Nothing on the public product page drops below the 12px type floor.
     assertNoSub12pxText(document.querySelector<HTMLElement>('main#main-content'))
+  })
+
+  it('links the product brochure proof to the offer evidence page with its bbox in id and en (#1119)', async () => {
+    const base = getCatalogFixture('one')
+    const page5Offer = {
+      ...OFFER_SANIA,
+      evidence: [
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: 'b34c57d5b3999a9e37bfbc6b9f9be50175c2a53286ba38f96defebdcf0e55916',
+          bbox: [0.008, 0.298, 0.212, 0.427] as [number, number, number, number],
+          pageNo: 5,
+        },
+      ],
+    }
+    const detail = { ...base.productDetail, currentOffers: [page5Offer] }
+    const seed = (qc: ReturnType<typeof createWebQueryClient>) => {
+      qc.setQueryData(publicMetaQueryKey(), base.meta)
+      qc.setQueryData(publicProductQueryKey(page5Offer.product.id), detail)
+    }
+
+    const idView = await renderCatalogRoute(`/products/${page5Offer.product.id}`, {
+      seedQueryClient: seed,
+    })
+    const idLink = await screen.findByRole('link', { name: /Lihat brosur \(Halaman 5\)/i })
+    const idUrl = new URL(idLink.getAttribute('href') ?? '', 'http://localhost')
+    expect(idUrl.pathname).toBe(`/campaigns/${page5Offer.campaignId}`)
+    expect(idUrl.searchParams.get('view')).toBe('brochure')
+    expect(idUrl.searchParams.get('page')).toBe('5')
+    expect(idUrl.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
+    idView.unmount()
+
+    const enView = await renderCatalogRoute(`/products/${page5Offer.product.id}`, {
+      locale: 'en',
+      seedQueryClient: seed,
+    })
+    const enLink = await screen.findByRole('link', { name: /View brochure \(Page 5\)/i })
+    expect(
+      new URL(enLink.getAttribute('href') ?? '', 'http://localhost').searchParams.get('page')
+    ).toBe('5')
+    enView.unmount()
+  })
+
+  it('falls back to brochure page 1 when evidence pageNo is missing or invalid, including empty evidence (#1119)', async () => {
+    const base = getCatalogFixture('one')
+    const cases: Array<{ name: string; evidence: PublicOfferDto['evidence'] }> = [
+      {
+        name: 'missing',
+        evidence: [{ ...OFFER_SANIA.evidence[0], pageNo: null, bbox: [0.1, 0.2, 0.5, 0.6] }],
+      },
+      { name: 'zero', evidence: [{ ...OFFER_SANIA.evidence[0], pageNo: 0 }] },
+      { name: 'negative', evidence: [{ ...OFFER_SANIA.evidence[0], pageNo: -1 }] },
+      { name: 'nan', evidence: [{ ...OFFER_SANIA.evidence[0], pageNo: Number.NaN }] },
+      { name: 'empty', evidence: [] },
+    ]
+
+    for (const item of cases) {
+      const offer = { ...OFFER_SANIA, evidence: item.evidence }
+      const detail = { ...base.productDetail, currentOffers: [offer] }
+      const view = await renderCatalogRoute(`/products/${offer.product.id}`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicProductQueryKey(offer.product.id), detail)
+        },
+      })
+      const link = await screen.findByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+      const parsed = new URL(link.getAttribute('href') ?? '', 'http://localhost')
+      expect(parsed.searchParams.get('view')).toBe('brochure')
+      expect(parsed.searchParams.get('page')).toBe('1')
+      if (item.name === 'missing') {
+        expect(parsed.searchParams.get('bbox')).toBe('0.1,0.2,0.5,0.6')
+      } else {
+        expect(parsed.searchParams.get('bbox')).toBeNull()
+      }
+      view.unmount()
+    }
+  })
+
+  it('uses the page-scoped evidence row for the brochure link when multiple rows exist (#1119)', async () => {
+    const base = getCatalogFixture('one')
+    const pageScopedBbox: [number, number, number, number] = [0.2, 0.3, 0.4, 0.5]
+    const multiOffer = {
+      ...OFFER_SANIA,
+      evidence: [
+        {
+          ...OFFER_SANIA.evidence[0],
+          url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          bbox: null,
+          tileUrl: null,
+          pageNo: null,
+        },
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: 'd6'.padStart(64, '0'),
+          bbox: pageScopedBbox,
+          tileUrl: 'data:image/svg+xml;utf8,<svg data-tile="multi"></svg>',
+          pageNo: 6,
+        },
+      ],
+    }
+    const detail = { ...base.productDetail, currentOffers: [multiOffer] }
+    await renderCatalogRoute(`/products/${multiOffer.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(multiOffer.product.id), detail)
+      },
+    })
+
+    const link = await screen.findByRole('link', { name: /Lihat brosur \(Halaman 6\)/i })
+    const parsed = new URL(link.getAttribute('href') ?? '', 'http://localhost')
+    expect(parsed.searchParams.get('page')).toBe('6')
+    expect(parsed.searchParams.get('bbox')).toBe('0.2,0.3,0.4,0.5')
+    const proofTile = screen.getByRole('button', { name: 'Bukti brosur' })
+    expect(within(proofTile).getByRole('img')).toHaveAttribute(
+      'src',
+      multiOffer.evidence[1].tileUrl
+    )
   })
 
   it('adds a secondary Choose list control on Product Detail when the account has multiple lists', async () => {
@@ -3129,7 +3247,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
           id: `01930000-0000-7000-8000-0000000021${String(pageNo).padStart(2, '0')}`,
           name: `Produk Halaman ${pageNo}`,
         },
-        evidence: [{ ...OFFER_SANIA.evidence[0], sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6] }],
+        evidence: [{ ...OFFER_SANIA.evidence[0], sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6], pageNo }],
       })
     const pages = Array.from({ length: 15 }, (_, idx) => {
       const pageNo = idx + 1

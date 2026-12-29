@@ -822,6 +822,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
           bbox: number[] | null
           url: string | null
           tileUrl: string | null
+          pageNo: number | null
         }>
       }>
     }
@@ -841,6 +842,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(item?.evidence[0]?.tileUrl).toBe(
       `https://evidence.example.test/public/${tileAsset.sha256Hex}`
     )
+    expect(item?.evidence[0]?.pageNo).toBe(1)
 
     const prodRes = await app.request(
       `http://rumaq.test/api/v1/products/${prod.productId}?asOf=2026-12-05`
@@ -848,19 +850,28 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(prodRes.status).toBe(200)
     const prodBody = (await prodRes.json()) as {
       product: { image: { sha256Hex: string; kind: string } | null }
+      currentOffers: Array<{ evidence: Array<{ pageNo: number | null }> }>
     }
     expect(prodBody.product.image?.sha256Hex).toBe(imgResult.sha256Hex)
     expect(prodBody.product.image?.kind).toBe('exact_packshot')
+    expect(prodBody.currentOffers[0]?.evidence[0]?.pageNo).toBe(1)
 
     const campRes = await app.request(
       `http://rumaq.test/api/v1/campaigns/${campaignId}?asOf=2026-12-05`
     )
     expect(campRes.status).toBe(200)
     const campBody = (await campRes.json()) as {
-      campaign: { coverEvidence: { bbox: number[] | null; tileUrl: string | null } | null }
+      campaign: {
+        coverEvidence: {
+          bbox: number[] | null
+          tileUrl: string | null
+          pageNo: number | null
+        } | null
+      }
     }
     expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
     expect(campBody.campaign.coverEvidence?.tileUrl).toBeNull()
+    expect(campBody.campaign.coverEvidence?.pageNo).toBeNull()
   })
 
   test('stored tileUrl stays null when unbound or page-mismatched, and ETag rotates on tile bind, replace, and clear (#1020)', async () => {
@@ -961,6 +972,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
           bbox: number[] | null
           url: string | null
           tileUrl: string | null
+          pageNo: number | null
         }>
       }>
     }
@@ -984,10 +996,12 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       bbox: [0.125, 0.25, 0.625, 0.75],
       url: `https://evidence.example.test/public/${pageSha}`,
       tileUrl: null,
+      pageNo: 1,
     })
     expect(evidenceFor(unbound.body, mismatched.offerId, otherEvidence.sha256Hex)).toMatchObject({
       bbox: null,
       tileUrl: null,
+      pageNo: null,
     })
 
     // Bind both tiles: the matched offer's page evidence entry gets the stored
@@ -1063,10 +1077,17 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     )
     expect(campRes.status).toBe(200)
     const campBody = (await campRes.json()) as {
-      campaign: { coverEvidence: { bbox: number[] | null; tileUrl: string | null } | null }
+      campaign: {
+        coverEvidence: {
+          bbox: number[] | null
+          tileUrl: string | null
+          pageNo: number | null
+        } | null
+      }
     }
     expect(campBody.campaign.coverEvidence?.bbox).toBeNull()
     expect(campBody.campaign.coverEvidence?.tileUrl).toBeNull()
+    expect(campBody.campaign.coverEvidence?.pageNo).toBeNull()
   })
 
   test('POST /api/v1/offers/:offerId/report validates input, hashes IP, stores report, and exposes pwpMinSpendIdr', async () => {
@@ -1484,19 +1505,26 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
         })
       )
       manifest.push({ offerId, offerVersionId, action: 'publish' })
-      return tileId
+      return { tileId, productId: product.productId }
     }
 
     for (let i = 1; i <= totalP1; i++) {
       const x1 = ((i - 1) % 5) * 0.18
       const y1 = Math.floor((i - 1) / 5) * 0.18
       const regionIds = i <= 3 ? [source.regionId, secondRegionId] : [source.regionId]
-      p1TileIds.push(await seedTileOffer(page1, i, [x1, y1, x1 + 0.15, y1 + 0.15], regionIds))
+      const seeded = await seedTileOffer(page1, i, [x1, y1, x1 + 0.15, y1 + 0.15], regionIds)
+      p1TileIds.push(seeded.tileId)
     }
+    const page2ProductIds: string[] = []
     for (let i = 1; i <= totalP2; i++) {
-      p2TileIds.push(
-        await seedTileOffer(page2, i, [0.1 * i, 0.1, 0.1 * i + 0.08, 0.4], [source.regionId])
+      const seeded = await seedTileOffer(
+        page2,
+        i,
+        [0.1 * i, 0.1, 0.1 * i + 0.08, 0.4],
+        [source.regionId]
       )
+      p2TileIds.push(seeded.tileId)
+      page2ProductIds.push(seeded.productId)
     }
 
     await completeCampaignRevision(db.app, {
@@ -1525,12 +1553,13 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       campaignRevisionId: string
       pageId: string
       pageNo: number
-      offers: Array<{ evidence: Array<{ bbox: number[] | null }> }>
+      offers: Array<{ evidence: Array<{ bbox: number[] | null; pageNo: number | null }> }>
     }
     expect(p1Body.campaignId).toBe(campaign.campaignId)
     expect(p1Body.pageNo).toBe(1)
     expect(p1Body.offers).toHaveLength(22)
     expect(p1Body.offers.every((o) => Array.isArray(o.evidence[0]?.bbox))).toBe(true)
+    expect(p1Body.offers.every((o) => o.evidence[0]?.pageNo === 1)).toBe(true)
 
     // Conditional ETag match returns 304
     const p1NotMod = await app.request(
@@ -1552,9 +1581,28 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/2/offers?asOf=2026-12-10`
     )
     expect(p2Res.status).toBe(200)
-    const p2Body = (await p2Res.json()) as { pageNo: number; offers: unknown[] }
+    const p2Body = (await p2Res.json()) as {
+      pageNo: number
+      offers: Array<{
+        product: { id: string }
+        evidence: Array<{ bbox: number[] | null; pageNo: number | null }>
+      }>
+    }
     expect(p2Body.pageNo).toBe(2)
     expect(p2Body.offers).toHaveLength(2)
+    expect(
+      p2Body.offers.every((o) => o.evidence.every((e) => Array.isArray(e.bbox) && e.pageNo === 2))
+    ).toBe(true)
+
+    // Product detail for a page-2 offer exposes the evidence page too (#1119).
+    const p2ProductRes = await app.request(
+      `http://rumaq.test/api/v1/products/${page2ProductIds[0]}?asOf=2026-12-10`
+    )
+    expect(p2ProductRes.status).toBe(200)
+    const p2ProductBody = (await p2ProductRes.json()) as {
+      currentOffers: Array<{ evidence: Array<{ pageNo: number | null }> }>
+    }
+    expect(p2ProductBody.currentOffers[0]?.evidence[0]?.pageNo).toBe(2)
 
     // 404 on unknown pageNo & unknown campaignId; 400 on invalid pageNo
     expect(

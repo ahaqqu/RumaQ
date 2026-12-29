@@ -5,7 +5,11 @@ import {
   FIXTURE_REGION_JKT_ID,
   getCatalogFixture,
 } from '../../fixtures/catalog-fixtures'
-import { publicCampaignPageOffersQueryKey, publicMetaQueryKey } from '../../lib/public-queries'
+import {
+  publicCampaignPageOffersQueryKey,
+  publicMetaQueryKey,
+  publicProductQueryKey,
+} from '../../lib/public-queries'
 import {
   buildPagedCampaign,
   renderCatalogRoute,
@@ -609,5 +613,77 @@ describe('CampaignDetailPage route state (#1247)', () => {
     fireEvent.click(listBack)
     await waitFor(() => expect(list.router.state.location.pathname).toBe('/campaigns'))
     list.unmount()
+  })
+
+  it('opens a product proof link on the evidence page and selects the matching product panel (#1119)', async () => {
+    const { base, campaignId, offers, detail, pageOffersPayload, seedDetail } =
+      buildPagedCampaign(5)
+    const page5Bbox: [number, number, number, number] = [0.008, 0.298, 0.212, 0.427]
+    const page5Offer = {
+      ...offers[4],
+      evidence: offers[4].evidence.map((evidence) => ({ ...evidence, bbox: page5Bbox })),
+    }
+    const paginatedDetail = {
+      ...detail,
+      offers: [offers[0]],
+      pageInfo: { hasMore: true, nextCursor: 'cursor-page-5', limit: 1 },
+    }
+    const pageOfferFor = (pageNo: number) => (pageNo === 5 ? page5Offer : offers[pageNo - 1])
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        const match = url.match(/\/api\/v1\/campaigns\/[^/]+\/pages\/(\d+)\/offers/)
+        if (match) {
+          const pageNo = Number(match[1])
+          return new Response(JSON.stringify(pageOffersPayload(pageNo, [pageOfferFor(pageNo)])), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    const view = await renderCatalogRoute(`/products/${page5Offer.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(page5Offer.product.id), {
+          ...base.productDetail,
+          status: 'current',
+          product: page5Offer.product,
+          currentOffers: [page5Offer],
+          lastKnownValidUntilInclusive: page5Offer.validUntilInclusive,
+        })
+        seedDetail(qc, paginatedDetail)
+      },
+    })
+
+    const brochureLink = await screen.findByRole('link', {
+      name: /Lihat brosur \(Halaman 5\)/i,
+    })
+    const linkUrl = new URL(brochureLink.getAttribute('href') ?? '', 'http://localhost')
+    expect(linkUrl.pathname).toBe(`/campaigns/${campaignId}`)
+    expect(linkUrl.searchParams.get('view')).toBe('brochure')
+    expect(linkUrl.searchParams.get('page')).toBe('5')
+    expect(linkUrl.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
+    fireEvent.click(brochureLink)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 5/5' })
+    ).toBeInTheDocument()
+    expect(await screen.findByTestId('brochure-hotspot-0.008,0.298,0.212,0.427')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(await screen.findByTestId('brochure-selected-product-panel')).toHaveTextContent(
+      'Produk Halaman 5'
+    )
+    const landed = new URL(view.router.state.location.href, 'http://localhost')
+    expect(landed.searchParams.get('view')).toBe('brochure')
+    expect(landed.searchParams.get('page')).toBe('5')
+    expect(landed.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
+    view.unmount()
   })
 })

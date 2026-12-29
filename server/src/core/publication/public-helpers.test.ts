@@ -77,6 +77,7 @@ function pageEvidence(
     attribution: 'Retailer Flyer',
     bbox: [0.125, 0.25, 0.625, 0.75],
     tileSha256Hex: TILE_SHA,
+    pageNo: 1,
     ...overrides,
   }
 }
@@ -92,6 +93,22 @@ describe('evidence tile mapping', () => {
     expect(ev.tileUrl).toStartWith(`${BASE}/public/`)
     expect(ev.tileUrl).not.toContain('/cdn-cgi/image/')
     expect(ev.bbox).toEqual([0.125, 0.25, 0.625, 0.75])
+    expect(ev.pageNo).toBe(1)
+  })
+
+  test('maps missing or invalid pageNo metadata to null', () => {
+    for (const pageNo of [null, 0, -1, 1.5, Number.NaN]) {
+      const offer = mapHydratedOffer(
+        makeRawOffer([pageEvidence({ pageNo: pageNo as number | null })]),
+        BASE
+      )
+      expect(offer.evidence[0]?.pageNo).toBeNull()
+    }
+    const legacy = mapHydratedOffer(
+      makeRawOffer([pageEvidence({ pageNo: undefined as unknown as number | null })]),
+      BASE
+    )
+    expect(legacy.evidence[0]?.pageNo).toBeNull()
   })
 
   test('normalizes a trailing slash on the public evidence base URL', () => {
@@ -113,19 +130,21 @@ describe('evidence tile mapping', () => {
     expect(mapHydratedOffer(makeRawOffer([pageEvidence()]), '').evidence[0]?.tileUrl).toBeNull()
   })
 
-  test('keeps per-entry tiles independent when evidence includes multiple pages', () => {
+  test('keeps per-entry tiles and page numbers independent when evidence includes multiple pages', () => {
     const offer = mapHydratedOffer(
       makeRawOffer([
-        pageEvidence({ tileSha256Hex: TILE_SHA }),
+        pageEvidence({ tileSha256Hex: TILE_SHA, pageNo: 5 }),
         pageEvidence({
           sha256Hex: OTHER_TILE_SHA,
           sourceUrl: 'https://example.test/page-2',
           tileSha256Hex: null,
+          pageNo: null,
         }),
       ]),
       BASE
     )
     expect(offer.evidence.map((ev) => ev.tileUrl)).toEqual([`${BASE}/public/${TILE_SHA}`, null])
+    expect(offer.evidence.map((ev) => ev.pageNo)).toEqual([5, null])
   })
 
   test('cover evidence keeps bbox and tileUrl null', () => {
@@ -161,6 +180,7 @@ describe('evidence tile mapping', () => {
       attribution: 'Retailer Flyer',
       bbox: null,
       tileUrl: null,
+      pageNo: null,
     })
   })
 })

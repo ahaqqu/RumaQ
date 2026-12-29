@@ -117,8 +117,8 @@ export function fixtureCategoryCounts(
 const DEFAULT_PAGE_1 = [
   {
     pageId: '01930000-0000-7000-8000-000000009001',
-    pageNo: 1,
     ...makeEvidence('a1', true),
+    pageNo: 1,
   },
 ]
 
@@ -244,8 +244,8 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           pages: [
             {
               pageId: '01930000-0000-7000-8000-000000009002',
-              pageNo: 1,
               ...makeEvidence('b7', false),
+              pageNo: 1,
             },
           ],
           offers: [OFFER_MISSING_IMAGE],
@@ -343,8 +343,8 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           pages: [
             {
               pageId: '01930000-0000-7000-8000-000000009003',
-              pageNo: 1,
               ...makeEvidence('c2', true),
+              pageNo: 1,
             },
           ],
           offers: [],
@@ -371,8 +371,8 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           pages: [
             {
               pageId: '01930000-0000-7000-8000-000000009004',
-              pageNo: 1,
               ...makeEvidence('c3', true),
+              pageNo: 1,
             },
           ],
           offers: [],
@@ -401,8 +401,8 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           pages: [
             {
               pageId: '01930000-0000-7000-8000-000000009005',
-              pageNo: 1,
               ...makeEvidence('c4', true),
+              pageNo: 1,
             },
           ],
           offers: [],
@@ -480,7 +480,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           categorySlug: 'minyak-goreng',
           image: null,
         },
-        evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57])],
+        evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57], null, 1)],
       })
       const page2Offer = makeOffer({
         offerId: '01930000-0000-7000-8000-000000001091',
@@ -495,7 +495,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           categorySlug: 'susu-uht',
           image: null,
         },
-        evidence: [makeEvidence('d4', true, [0.1, 0.2, 0.5, 0.6])],
+        evidence: [makeEvidence('d4', true, [0.1, 0.2, 0.5, 0.6], null, 2)],
       })
       const pagedOffers = [page1Offer, page2Offer]
       return buildStandardSet({
@@ -507,13 +507,13 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           pages: [
             {
               pageId: '01930000-0000-7000-8000-000000009010',
-              pageNo: 1,
               ...makeEvidence('a1', true),
+              pageNo: 1,
             },
             {
               pageId: '01930000-0000-7000-8000-000000009011',
-              pageNo: 2,
               ...makeEvidence('d4', true),
+              pageNo: 2,
             },
           ],
           offers: pagedOffers,
