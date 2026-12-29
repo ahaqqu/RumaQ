@@ -789,7 +789,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
   })
 
   it('localises the product-detail category chip in id and en (#1086)', async () => {
@@ -857,9 +857,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(identityHeader).not.toBeNull()
     expect(within(identityHeader as HTMLElement).getAllByText('Sania')).toHaveLength(1)
     expect(
-      within(identityHeader as HTMLElement).queryByRole('button', { name: 'Pantau produk ini' })
+      within(identityHeader as HTMLElement).queryByRole('button', { name: 'Favorit produk ini' })
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pantau produk ini' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favorit produk ini' })).toBeInTheDocument()
   })
 
   it('renders a clean product h1 and descriptor for live names with raw pck codes (#1081)', async () => {
@@ -962,14 +962,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       .closest('header') as HTMLElement
     expect(identityHeader).toHaveClass('a1-panel', 'text-ink')
 
-    // The favorite icon moved beside Tambah ke Belanja, outside the identity
-    // card, so the primary action row has both buttons on one line.
-    const addButton = screen.getByRole('button', { name: 'Tambah ke Belanja' })
-    const watchButton = screen.getByRole('button', { name: 'Pantau produk ini' })
+    // Belanja and Favorit share one 50/50 row outside the identity card,
+    // with the same 48px gold button format.
+    const addButton = screen.getByRole('button', { name: 'Belanja' })
+    const watchButton = screen.getByRole('button', { name: 'Favorit produk ini' })
     expect(watchButton).toHaveAttribute('aria-pressed', 'false')
-    expect(watchButton).toHaveTextContent('Pantau')
-    // Watch matches the add button's 48px format (height, radius, typography,
-    // gaps and padding) as a labeled secondary button.
+    expect(addButton).toHaveTextContent('Belanja')
+    expect(watchButton).toHaveTextContent('Favorit')
     for (const className of [
       'min-h-[48px]',
       'rounded-xl',
@@ -977,24 +976,36 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'px-3',
       'text-sm',
       'font-bold',
+      'a1-gold-cta',
+      'text-a1-espresso',
     ]) {
       expect(addButton).toHaveClass(className)
       expect(watchButton).toHaveClass(className)
     }
-    expect(watchButton.parentElement).toBe(addButton.parentElement)
-    expect(watchButton.parentElement).toHaveClass('mt-3', 'flex', 'items-stretch', 'gap-2')
-    expect(identityHeader).not.toContainElement(watchButton)
-    // Favorit/Pantau uses the Heart icon everywhere (owner, 2026-12-27).
+    expect(addButton.querySelector('svg.lucide-shopping-basket')).not.toBeNull()
     expect(watchButton.querySelector('svg.lucide-heart')).not.toBeNull()
+    expect(watchButton.parentElement).toBe(addButton.parentElement)
+    expect(watchButton.parentElement).toHaveClass('mt-3', 'grid', 'grid-cols-2', 'gap-2')
+    expect(identityHeader).not.toContainElement(watchButton)
     expect(watchButton.querySelector('svg.lucide-bookmark')).toBeNull()
 
     fireEvent.click(watchButton)
-
-    const watchedButton = await screen.findByRole('button', { name: 'Produk dipantau' })
+    const watchedButton = await screen.findByRole('button', { name: 'Produk favorit' })
     expect(watchedButton).toHaveAttribute('aria-pressed', 'true')
-    expect(watchedButton).toHaveTextContent('Dipantau')
-    expect(watchedButton).toHaveClass('border-berry/30', 'bg-berry-soft', 'text-berry-deep')
+    expect(watchedButton).toHaveTextContent('Favorit')
+    expect(watchedButton).toHaveClass('a1-berry-cta', 'text-white')
+    expect(watchedButton).not.toHaveClass('a1-gold-cta')
     expect(watchedButton.querySelector('svg')).toHaveClass('lucide-heart', 'fill-current')
+
+    // Both active states use the berry selected CTA side by side.
+    fireEvent.click(addButton)
+    const inShoppingButton = await screen.findByRole('button', { name: 'Di Belanja' })
+    expect(inShoppingButton).toHaveClass('a1-berry-cta', 'text-white')
+    expect(inShoppingButton).not.toHaveClass('a1-gold-cta')
+    expect(await screen.findByRole('button', { name: 'Produk favorit' })).toHaveClass(
+      'a1-berry-cta',
+      'text-white'
+    )
   })
 
   it('shows no store chooser or offers heading for one offer and keeps the quantity-limit chip beside the price', async () => {
@@ -1100,6 +1111,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Report sits inside the brochure-proof panel, directly under Lihat brosur.
     expect(reportButton.parentElement).toBe(brochureLink.parentElement)
     expect(reportButton.parentElement).toHaveClass('flex-col', 'items-start')
+    expect(reportButton).toHaveClass('-mt-3')
     expect(
       brochureLink.compareDocumentPosition(reportButton) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
@@ -1217,7 +1229,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const stickyPrice = stickyBar.querySelector('span.sr-only')?.parentElement
     expect(stickyPrice).toHaveClass('text-berry-deep')
     expect(stickyPrice).not.toHaveClass('text-a1-gold-hi')
-    const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
+    const stickyAdd = within(stickyBar).getByRole('button', { name: 'Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
     expect(stickyAdd).toHaveClass('a1-gold-cta', 'text-a1-espresso')
     // The page's bottom padding grows by the bar's height while it is docked.
@@ -1276,7 +1288,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         window.dispatchEvent(new Event('scroll'))
       })
       const stickyBar = await screen.findByTestId('product-sticky-bar')
-      const stickyAdd = within(stickyBar).getByRole('button', { name: 'Tambah ke Belanja' })
+      const stickyAdd = within(stickyBar).getByRole('button', { name: 'Belanja' })
       expect(stickyAdd).toHaveClass('min-h-[44px]')
       expect(stickyBar.parentElement).toHaveClass('pb-14')
 
@@ -1391,7 +1403,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await screen.findByTestId('product-price-section')
     expect(IntersectionObserverStub.instances).toHaveLength(0)
     expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
     expect(
       screen.getByText('Penawaran tidak aktif (tidak dapat ditambahkan ke Belanja)')
     ).toBeInTheDocument()
@@ -4760,7 +4772,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/superindo/i)).not.toBeInTheDocument()
 
-    const watchBtn = screen.getByRole('button', { name: 'Pantau produk ini' })
+    const watchBtn = screen.getByRole('button', { name: 'Favorit produk ini' })
     fireEvent.click(watchBtn)
     await waitFor(() => {
       expect(watchBtn).toHaveAttribute('aria-pressed', 'true')

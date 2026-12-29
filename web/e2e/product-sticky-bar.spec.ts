@@ -99,7 +99,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(theme.priceColor).toBe('rgb(152, 9, 66)')
     expect(theme.watchHeartClass).toContain('lucide-heart')
 
-    const stickyAdd = stickyBar.getByRole('button', { name: 'Tambah ke Belanja' })
+    const stickyAdd = stickyBar.getByRole('button', { name: 'Belanja' })
     await stickyAdd.click()
     const stickySelected = stickyBar.getByRole('button', { name: 'Di Belanja' })
     await expect(stickySelected).toHaveAttribute('aria-pressed', 'true')
@@ -211,7 +211,7 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     await page.setViewportSize({ width: 390, height: 640 })
     await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=expired`, 'id')
 
-    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Belanja' })).toBeDisabled()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await expect(page.getByTestId('product-sticky-bar')).toHaveCount(0)
   })

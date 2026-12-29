@@ -167,31 +167,13 @@ export function ShoppingItemRow({
             <>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                 {isNonCurrent ? (
-                  <>
-                    {item.lastSeenPrice ? (
-                      <PriceDisplay amount={item.lastSeenPrice} locale={locale} size="lg" muted />
-                    ) : (
-                      <span className="text-sm font-semibold text-ink-2">
-                        {t('common.priceUnavailable')}
-                      </span>
-                    )}
-                    {item.status === 'expired' ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>{t('states.expired.shoppingBadge')}</span>
-                        <InfoHint detail={t('shopping.hintExpired')} />
-                      </span>
-                    ) : item.status === 'withdrawn' ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
-                        <span>{t('states.withdrawn.shoppingBadge')}</span>
-                        <InfoHint detail={t('shopping.hintWithdrawn')} />
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>{t('states.stale.badge')}</span>
-                        <InfoHint detail={t('shopping.hintStale')} />
-                      </span>
-                    )}
-                  </>
+                  item.lastSeenPrice ? (
+                    <PriceDisplay amount={item.lastSeenPrice} locale={locale} size="lg" muted />
+                  ) : (
+                    <span className="text-sm font-semibold text-ink-2">
+                      {t('common.priceUnavailable')}
+                    </span>
+                  )
                 ) : item.status === 'current' ? (
                   <>
                     {lineResult?.lineSubtotalIdr ? (
@@ -287,7 +269,26 @@ export function ShoppingItemRow({
                   </span>
                 )}
               </div>
-              {item.status === 'current' && item.memberRequired ? (
+              {isNonCurrent ? (
+                <div className="mt-1 flex">
+                  {item.status === 'expired' ? (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+                      <span>{t('states.expired.shoppingBadge')}</span>
+                      <InfoHint detail={t('shopping.hintExpired')} />
+                    </span>
+                  ) : item.status === 'withdrawn' ? (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
+                      <span>{t('states.withdrawn.shoppingBadge')}</span>
+                      <InfoHint detail={t('shopping.hintWithdrawn')} />
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+                      <span>{t('states.stale.badge')}</span>
+                      <InfoHint detail={t('shopping.hintStale')} />
+                    </span>
+                  )}
+                </div>
+              ) : item.status === 'current' && item.memberRequired ? (
                 <div className="mt-1 flex">
                   <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
                     {t('truth.memberOnly')}

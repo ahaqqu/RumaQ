@@ -10,7 +10,7 @@ import {
   Heart,
   ListChecks,
   Package,
-  Plus,
+  ShoppingBasket,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
@@ -360,10 +360,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       decidedAt: null,
     } satisfies PublicOfferDto)
 
-  // Primary add and watch share the same 48px button format (min-height,
-  // radius, typography and gaps); add flexes while watch fits its label.
+  // Belanja and Favorit share one 50/50 row and the same 48px button format;
+  // both default to the gold action CTA and switch to berry when selected.
   const actionButtonClass =
-    'inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold'
+    'inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold'
   const watchButton = (
     <button
       type="button"
@@ -373,14 +373,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       title={watched ? t('truth.watchingProduct') : t('truth.watchProduct')}
       className={cn(
         actionButtonClass,
-        'shrink-0 border transition-colors',
         watched
-          ? 'border-berry/30 bg-berry-soft text-berry-deep'
-          : 'border-line-control bg-surface text-ink shadow-[var(--a1-shadow-button)] hover:bg-surface-2'
+          ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
+          : 'a1-gold-cta text-a1-espresso'
       )}
     >
       <Heart className={cn('h-4 w-4 shrink-0', watched && 'fill-current')} aria-hidden="true" />
-      <span>{watched ? t('truth.watchingProduct') : t('truth.watchProduct')}</span>
+      <span>{t('truth.watchProduct')}</span>
     </button>
   )
 
@@ -512,16 +511,16 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               <button
                 type="button"
                 disabled
-                className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink-3 opacity-60"
+                className={cn(
+                  actionButtonClass,
+                  'cursor-not-allowed border border-line-control bg-surface text-ink-3 opacity-60'
+                )}
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>{t('truth.addToShopping')}</span>
+                <ShoppingBasket className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('truth.addToShoppingShort')}</span>
               </button>
               {watchButton}
-              <Link
-                to="/promos"
-                className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-xs font-bold text-a1-espresso"
-              >
+              <Link to="/promos" className={cn(actionButtonClass, 'a1-gold-cta text-a1-espresso')}>
                 {copy.productBrowseCurrentPromos}
               </Link>
             </div>
@@ -603,7 +602,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             </div>
           </div>
 
-          <div className="mt-3 flex items-stretch gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={isNonCurrent}
@@ -611,23 +610,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               aria-pressed={selectedInShopping}
               className={cn(
                 actionButtonClass,
-                'min-w-0 flex-1',
                 selectedInShopping
                   ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
                   : 'a1-gold-cta text-a1-espresso'
               )}
             >
               {selectedInShopping ? (
-                <>
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('truth.inShopping')}</span>
-                </>
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
-                <>
-                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('truth.addToShopping')}</span>
-                </>
+                <ShoppingBasket className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
+              <span>
+                {selectedInShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
+              </span>
             </button>
             {watchButton}
           </div>
@@ -691,7 +686,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             {/* One brochure link: the official source page changes with each active
                 brochure, so "Buka sumber resmi" was retired here. The report
                 action sits under it so shoppers inspect the proof first. */}
-            <div className="mt-1.5 flex flex-col items-start gap-0.5">
+            <div className="mt-1.5 flex flex-col items-start gap-0">
               <Link
                 to="/campaigns/$campaignId"
                 params={{ campaignId: selectedOffer.campaignId }}
@@ -709,7 +704,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 type="button"
                 data-testid={`report-offer-button-${selectedOffer.offerId}`}
                 onClick={() => openReportDialog(selectedOffer)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
+                className="-mt-3 inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-xs font-extrabold text-berry-deep hover:underline"
               >
                 <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('report.buttonLabel')}</span>
@@ -884,9 +879,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               {selectedInShopping ? (
                 <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <ShoppingBasket className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              <span>{selectedInShopping ? t('truth.inShopping') : t('truth.addToShopping')}</span>
+              <span>
+                {selectedInShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
+              </span>
             </button>
           </div>
         </div>
