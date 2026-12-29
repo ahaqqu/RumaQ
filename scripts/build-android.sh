@@ -47,17 +47,29 @@ EOF
   fi
 }
 
+_ASSETLINKS_TMP_DIR=""
+
+cleanup_assetlinks_tmp() {
+  if [[ -n "$_ASSETLINKS_TMP_DIR" ]]; then
+    rm -rf "$_ASSETLINKS_TMP_DIR"
+    _ASSETLINKS_TMP_DIR=""
+  fi
+}
+
 verify_assetlinks() {
   local base_url="${1:-https://rumaq.ahaqqu.com}"
   base_url="${base_url%/}"
+  if [[ ! "$base_url" =~ ^https?:// ]]; then
+    echo "error: base_url must start with https:// or http:// (got: $base_url)" >&2
+    exit 1
+  fi
   local url="${base_url}/.well-known/assetlinks.json"
 
-  local tmp_dir
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' RETURN
+  _ASSETLINKS_TMP_DIR="$(mktemp -d)"
+  trap cleanup_assetlinks_tmp EXIT RETURN
 
-  local headers_file="$tmp_dir/headers.txt"
-  local body_file="$tmp_dir/body.json"
+  local headers_file="$_ASSETLINKS_TMP_DIR/headers.txt"
+  local body_file="$_ASSETLINKS_TMP_DIR/body.json"
 
   echo "==> Probing $url"
   if ! curl -fsSL --connect-timeout 10 --max-time 20 --max-redirs 0 -D "$headers_file" -o "$body_file" "$url"; then

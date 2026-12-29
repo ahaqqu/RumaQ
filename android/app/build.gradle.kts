@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -22,8 +23,8 @@ val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassw
 val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
 val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
 val releaseStoreFile = releaseStorePath?.let { path ->
-    val candidate = file(path)
-    if (candidate.isAbsolute) candidate else rootProject.file(path)
+    val raw = File(path)
+    if (raw.isAbsolute) raw else rootProject.file(path)
 }
 val hasReleaseSigning =
     releaseStoreFile != null &&
@@ -33,7 +34,13 @@ val hasReleaseSigning =
         releaseKeyPassword != null
 
 val appVersionCode =
-    project.findProperty("versionCode")?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.toInt() ?: 1
+    project.findProperty("versionCode")?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+        val parsed = raw.toIntOrNull()
+        if (parsed == null || parsed <= 0) {
+            throw GradleException("versionCode must be a positive integer, got: '$raw'")
+        }
+        parsed
+    } ?: 1
 val appVersionName =
     project.findProperty("versionName")?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0.0"
 

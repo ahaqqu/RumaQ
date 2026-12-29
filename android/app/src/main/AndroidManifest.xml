@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -27,7 +28,6 @@
             android:name=".LauncherActivity"
             android:exported="true"
             android:label="@string/launcher_name"
-            android:launchMode="singleTask"
             android:theme="@style/Theme.RumaQ.Launcher">
 
             <meta-data
@@ -106,9 +106,11 @@
             </intent-filter>
         </activity>
 
+        <!-- TrustedWebActivityService verifies the calling browser package/token internally. -->
         <service
             android:name="com.google.androidbrowserhelper.trusted.DelegationService"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
                 <category android:name="android.intent.category.DEFAULT" />

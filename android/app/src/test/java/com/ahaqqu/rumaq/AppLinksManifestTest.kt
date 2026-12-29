@@ -31,7 +31,8 @@ class AppLinksManifestTest {
             val scheme = uri.scheme?.lowercase() ?: return false
             val host = uri.host?.lowercase() ?: return false
             if (scheme !in schemes || host !in hosts) return false
-            if (pathRules.isEmpty()) return false
+            // Android IntentFilter matches all paths on the host when no path rules are declared.
+            if (pathRules.isEmpty()) return true
             val path = uri.rawPath.orEmpty()
             return pathRules.any { rule ->
                 when (rule.type) {
@@ -94,6 +95,8 @@ class AppLinksManifestTest {
                     data.androidAttr("path")?.let { pathRules.add(PathRule("path", it)) }
                     data.androidAttr("pathPrefix")?.let { pathRules.add(PathRule("pathPrefix", it)) }
                     data.androidAttr("pathPattern")?.let { pathRules.add(PathRule("pathPattern", it)) }
+                    data.androidAttr("pathAdvancedPattern")?.let { pathRules.add(PathRule("pathAdvancedPattern", it)) }
+                    data.androidAttr("pathSuffix")?.let { pathRules.add(PathRule("pathSuffix", it)) }
                 }
                 filters.add(
                     ViewFilter(
@@ -122,7 +125,11 @@ class AppLinksManifestTest {
         assertEquals(setOf("https"), filter.schemes)
         assertEquals(setOf("rumaq.ahaqqu.com"), filter.hosts)
 
-        // Guard against catch-all or malformed empty path rules.
+        // Guard against missing, catch-all, or malformed empty path rules.
+        assertTrue(
+            "Filter must declare explicit consumer path rules",
+            filter.pathRules.isNotEmpty(),
+        )
         assertFalse(
             "Filter must never use wildcard pathPrefix=\"/\"",
             filter.pathRules.any { it.type == "pathPrefix" && it.value == "/" },
@@ -132,8 +139,8 @@ class AppLinksManifestTest {
             filter.pathRules.any { it.value.isEmpty() },
         )
         assertTrue(
-            "Filter must never use pathPattern catch-alls",
-            filter.pathRules.none { it.type == "pathPattern" },
+            "Filter must only use exact path or pathPrefix rules (no pattern/suffix catch-alls)",
+            filter.pathRules.all { it.type == "path" || it.type == "pathPrefix" },
         )
 
         val positiveUrls = listOf(
@@ -211,7 +218,11 @@ class AppLinksManifestTest {
         val launcher = application.childElements("activity")
             .single { it.androidAttr("name") == ".LauncherActivity" }
         assertEquals("true", launcher.androidAttr("exported"))
-        assertEquals("singleTask", launcher.androidAttr("launchMode"))
+        val launchMode = launcher.androidAttr("launchMode")
+        assertTrue(
+            "LauncherActivity must not force singleTask/singleInstance (conflicts with TWA trampoline handoff)",
+            launchMode == null || (launchMode != "singleTask" && launchMode != "singleInstance"),
+        )
         assertNull(
             "LauncherActivity must not lock screenOrientation (WCAG 1.3.4 / large-screen compliance)",
             launcher.androidAttr("screenOrientation"),
