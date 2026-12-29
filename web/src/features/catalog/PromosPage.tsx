@@ -16,11 +16,14 @@ import { useHydrated } from '../../lib/use-hydrated'
 import { usePersonalActions } from '../../lib/personal-actions'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
+  isDefaultOffersSnapshotParams,
   publicMetaQueryOptions,
   publicOffersInfiniteQueryOptions,
+  publicOffersQueryKey,
   usePromoWindow,
   type OfferSort,
 } from '../../lib/public-queries'
+import { OfflineSnapshotBanner, useOfflineSnapshotBanner } from '../pwa/offline-snapshot'
 import {
   normalizePromoDateFilter,
   promoDateFilterAsOf,
@@ -119,7 +122,9 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const sort: OfferSort = typeof search.sort === 'string' ? search.sort : defaultSort
 
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(offerAsOf),
+    ...publicMetaQueryOptions(offerAsOf, {
+      asOfTo: dateFilter?.kind === 'range' ? dateFilter.to : undefined,
+    }),
     staleTime: activeFixture ? 0 : 60_000,
     enabled: hydrated,
   })
@@ -127,18 +132,45 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const rawSelectedRegion = region ?? shellRegionId
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, rawSelectedRegion)
 
+  const offersParams = {
+    regionId: rawSelectedRegion,
+    storeSourceId: store,
+    q: q || undefined,
+    categorySlugs: category ? categorySlugsForGroup(category) : undefined,
+    sort,
+    asOf: offerAsOf,
+    asOfTo: dateFilter?.kind === 'range' ? dateFilter.to : undefined,
+  }
   const offersQuery = useInfiniteQuery({
-    ...publicOffersInfiniteQueryOptions({
-      regionId: rawSelectedRegion,
-      storeSourceId: store,
-      q: q || undefined,
-      categorySlugs: category ? categorySlugsForGroup(category) : undefined,
-      sort,
-      asOf: offerAsOf,
-      asOfTo: dateFilter?.kind === 'range' ? dateFilter.to : undefined,
-    }),
+    ...publicOffersInfiniteQueryOptions(offersParams),
     staleTime: activeFixture ? 0 : 30_000,
     enabled: hydrated,
+  })
+  const isDefaultOffersView = isDefaultOffersSnapshotParams(offersParams)
+  const firstPage = offersQuery.data?.pages[0]
+  // Snapshot tiles/banner are only for the default unfiltered Promos view;
+  // offline with active filters (or a non-default view) keeps the offline panel.
+  const {
+    bannerSavedAt: offersBannerSavedAt,
+    showBanner: showOfflineSnapshotBanner,
+    offlineSavedAt: offersOfflineSavedAt,
+    offlineFilteredView,
+    hideLoadMore,
+    retrying: promosSnapshotRetrying,
+    retry: retryPromosSnapshot,
+  } = useOfflineSnapshotBanner({
+    slice: 'offers',
+    queryKey: publicOffersQueryKey(offersParams),
+    regionId: rawSelectedRegion,
+    asOf: offersParams.asOf,
+    asOfTo: offersParams.asOfTo,
+    data: firstPage,
+    dataUpdatedAt: offersQuery.dataUpdatedAt,
+    error: offersQuery.isError ? offersQuery.error : undefined,
+    isFetching: offersQuery.isFetching || metaQuery.isFetching,
+    allowSnapshot: isDefaultOffersView,
+    refetch: () => offersQuery.refetch(),
+    metaRefetch: () => metaQuery.refetch(),
   })
 
   const personal = usePersonalActions(effectiveRegionId)
@@ -186,7 +218,6 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     () => offersQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [offersQuery.data]
   )
-  const firstPage = offersQuery.data?.pages[0]
   const firstMeta = firstPage?.meta
   const fallback = firstPage && firstPage.items.length === 0 ? firstPage.fallback : undefined
   const suggestions =
@@ -335,6 +366,14 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
         <GlobalSearchBar />
       </div>
 
+      {showOfflineSnapshotBanner && offersBannerSavedAt ? (
+        <OfflineSnapshotBanner
+          savedAt={offersBannerSavedAt}
+          onRetry={retryPromosSnapshot}
+          retrying={promosSnapshotRetrying}
+        />
+      ) : null}
+
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
       {/* Search + Filters — 12px below the search bar (#1090, was 24px in
@@ -446,13 +485,20 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
       </section>
 
       {/* Results & 7-State Handling */}
-      {offersQuery.isPending ? (
+      {offlineFilteredView ? (
+        <StatePanel state="offline" onRetry={retryPromosSnapshot} />
+      ) : offersQuery.isPending ? (
         <StatePanel state="loading" skeletonCount={6} />
       ) : offersQuery.isError ? (
         <StatePanel
           state={classifyApiError(offersQuery.error)}
           retryAfterSeconds={getRetryAfterSeconds(offersQuery.error)}
-          onRetry={() => void offersQuery.refetch()}
+          onRetry={retryPromosSnapshot}
+          lastSavedAt={
+            isDefaultOffersView && classifyApiError(offersQuery.error) === 'offline'
+              ? offersOfflineSavedAt
+              : undefined
+          }
         />
       ) : visibleOffers.length === 0 ? (
         hasActiveFilters || totalVerifiedInScope > 0 ? (
@@ -539,7 +585,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
             ))}
           </div>
 
-          {offersQuery.hasNextPage ? (
+          {offersQuery.hasNextPage && !hideLoadMore ? (
             <div className="flex justify-center pt-2">
               <button
                 type="button"

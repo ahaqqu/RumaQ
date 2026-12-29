@@ -129,6 +129,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
             nextTransitionAt: '2026-12-01T17:00:00.000Z',
             lastCheckedAt: '2026-12-01T02:15:00.000Z',
             verifiedOfferCount: 1,
+            productCount: 1,
             validUntil: '2026-12-04',
           },
           topDiscount: [mockedOffer],
@@ -274,10 +275,16 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     await expect(page.getByRole('heading', { name: /Kredit & Atribusi/i })).toBeVisible()
     await expect(page).toHaveTitle('Kredit & Atribusi — RumaQ')
 
-    // Public home offline shows honest offline banner and ZERO resurrected offers from SW cache
+    // Public home offline now serves only the deliberate same-device public
+    // snapshot saved during the earlier online visit (localStorage, not SW
+    // Cache Storage) with an explicit offline banner and retry. The SW cache
+    // audit above still proves zero /api|/account|/internal|/admin/JSON entries.
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByText('Kamu sedang offline').first()).toBeVisible()
-    await expect(page.getByText('Minyak Goreng Pouch')).toHaveCount(0)
+    const offlineBanner = page.getByTestId('offline-snapshot-banner')
+    await expect(offlineBanner).toBeVisible()
+    await expect(offlineBanner.getByRole('heading', { name: 'Kamu sedang offline' })).toBeVisible()
+    await expect(offlineBanner).toContainText('simpanan perangkat pada')
+    await expect(page.getByText('Minyak Goreng Pouch').first()).toBeVisible()
     await expect(page).toHaveTitle('RumaQ — Promo Terverifikasi')
 
     await context.setOffline(false)

@@ -38,10 +38,12 @@ import { householdQueryOptions } from '../../lib/household-queries'
 import { useCardMode } from '../../lib/card-mode'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
+  publicHomeQueryKey,
   publicHomeQueryOptions,
   publicMetaQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
+import { OfflineSnapshotBanner, useOfflineSnapshotBanner } from '../pwa/offline-snapshot'
 import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
 import { useHydrated } from '../../lib/use-hydrated'
 import { cn } from '../../lib/cn'
@@ -228,6 +230,24 @@ export function HomePage({ search = {} }: HomePageProps) {
   const homeQuery = useQuery({
     ...publicHomeQueryOptions({ regionId, asOf: activeDate }),
     staleTime: activeFixture ? 0 : 30_000,
+  })
+  const {
+    bannerSavedAt: snapshotBannerSavedAt,
+    showBanner: showOfflineSnapshotBanner,
+    offlineSavedAt: homeOfflineSavedAt,
+    retrying: homeSnapshotRetrying,
+    retry: retryHomeSnapshot,
+  } = useOfflineSnapshotBanner({
+    slice: 'home',
+    queryKey: publicHomeQueryKey(regionId, activeDate),
+    regionId,
+    asOf: activeDate,
+    data: homeQuery.data,
+    dataUpdatedAt: homeQuery.dataUpdatedAt,
+    error: homeQuery.isError ? homeQuery.error : undefined,
+    isFetching: homeQuery.isFetching || metaQuery.isFetching,
+    refetch: () => homeQuery.refetch(),
+    metaRefetch: () => metaQuery.refetch(),
   })
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
@@ -528,6 +548,14 @@ export function HomePage({ search = {} }: HomePageProps) {
         </div>
       </section>
 
+      {showOfflineSnapshotBanner && snapshotBannerSavedAt ? (
+        <OfflineSnapshotBanner
+          savedAt={snapshotBannerSavedAt}
+          onRetry={retryHomeSnapshot}
+          retrying={homeSnapshotRetrying}
+        />
+      ) : null}
+
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
 
       {homeQuery.isPending ? (
@@ -537,6 +565,9 @@ export function HomePage({ search = {} }: HomePageProps) {
           state={classifyApiError(homeQuery.error)}
           retryAfterSeconds={getRetryAfterSeconds(homeQuery.error)}
           onRetry={() => void homeQuery.refetch()}
+          lastSavedAt={
+            classifyApiError(homeQuery.error) === 'offline' ? homeOfflineSavedAt : undefined
+          }
         />
       ) : homeQuery.data &&
         homeQuery.data.scope.verifiedOfferCount === 0 &&

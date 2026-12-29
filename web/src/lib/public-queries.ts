@@ -20,6 +20,7 @@ import {
   type JsonSuccessResponse,
   type QueryParams,
 } from './api-client'
+import { withPublicSnapshotFallback } from './pwa/with-snapshot-fallback'
 import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
 
 export type {
@@ -93,22 +94,38 @@ export function publicMetaQueryKey(asOf?: string) {
   return ['public', 'meta', { asOf: asOf ?? null }] as const
 }
 
-export function publicMetaQueryOptions(asOf?: string) {
+export function publicMetaQueryOptions(
+  asOf?: string,
+  options: { persistSnapshot?: boolean; asOfTo?: string } = {}
+) {
   return queryOptions<PublicMetaDto>({
     queryKey: publicMetaQueryKey(asOf),
-    queryFn: async ({ signal }) => {
-      maybeThrowNetworkFixtureError()
-      const fixture = readFixtureFromLocation()
-      if (fixture) {
-        return getCatalogFixture(fixture).meta
-      }
-      return apiRequest({
-        method: 'get',
-        path: '/api/v1/meta',
-        query: asOf ? { asOf } : undefined,
-        signal,
-      })
-    },
+    // Always attempt the public read even while offline so a live-offline drop
+    // does not pause the query and the snapshot fallback can answer (#1130, #1141).
+    networkMode: 'always',
+    queryFn: async ({ signal, queryKey }) =>
+      withPublicSnapshotFallback(
+        {
+          slice: 'meta',
+          asOf,
+          asOfTo: options.asOfTo,
+          queryKey,
+          persistSnapshot: options.persistSnapshot,
+        },
+        async () => {
+          maybeThrowNetworkFixtureError()
+          const fixture = readFixtureFromLocation()
+          if (fixture) {
+            return getCatalogFixture(fixture).meta
+          }
+          return apiRequest({
+            method: 'get',
+            path: '/api/v1/meta',
+            query: asOf ? { asOf } : undefined,
+            signal,
+          })
+        }
+      ),
   })
 }
 
@@ -153,24 +170,34 @@ export function publicHomeQueryKey(regionId?: string | null, asOf?: string) {
 export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?: string } = {}) {
   return queryOptions<PublicHomeDto>({
     queryKey: publicHomeQueryKey(params.regionId, params.asOf),
-    queryFn: async ({ signal }) => {
-      maybeThrowNetworkFixtureError()
-      const fixture = readFixtureFromLocation()
-      if (fixture) {
-        const set = getCatalogFixture(fixture)
-        const key = resolveFixtureRegion(params.regionId)
-        return set.homeByRegion[key] ?? Object.values(set.homeByRegion)[0]
-      }
-      return apiRequest({
-        method: 'get',
-        path: '/api/v1/home',
-        query: {
-          regionId: params.regionId ?? undefined,
+    networkMode: 'always',
+    queryFn: async ({ signal, queryKey }) =>
+      withPublicSnapshotFallback(
+        {
+          slice: 'home',
+          regionId: params.regionId ?? null,
           asOf: params.asOf,
+          queryKey,
         },
-        signal,
-      })
-    },
+        async () => {
+          maybeThrowNetworkFixtureError()
+          const fixture = readFixtureFromLocation()
+          if (fixture) {
+            const set = getCatalogFixture(fixture)
+            const key = resolveFixtureRegion(params.regionId)
+            return set.homeByRegion[key] ?? Object.values(set.homeByRegion)[0]
+          }
+          return apiRequest({
+            method: 'get',
+            path: '/api/v1/home',
+            query: {
+              regionId: params.regionId ?? undefined,
+              asOf: params.asOf,
+            },
+            signal,
+          })
+        }
+      ),
   })
 }
 
@@ -272,6 +299,27 @@ function resolveFixtureOffersPage(
   }
 }
 
+/**
+ * Whether an offers query is the default unfiltered Promos view that may use
+ * the deliberate offline snapshot. Active filters, a date range, a custom sort
+ * or a cursor page never serve snapshot tiles (#1130, #1141).
+ */
+export function isDefaultOffersSnapshotParams(params: OffersQueryParams = {}): boolean {
+  const sort = params.sort ?? 'ending_soon'
+  return (
+    !params.storeSourceId &&
+    !params.campaignId &&
+    !params.productId &&
+    (params.q === undefined || params.q.trim().length === 0) &&
+    normalizeCategorySlugs(params.categorySlugs).length === 0 &&
+    !params.memberOnly &&
+    sort === 'ending_soon' &&
+    params.asOf === undefined &&
+    params.asOfTo === undefined &&
+    params.limit === undefined
+  )
+}
+
 export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {}) {
   return infiniteQueryOptions<
     PublicOffersDto,
@@ -281,36 +329,54 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
     string | undefined
   >({
     queryKey: publicOffersQueryKey(params),
+    networkMode: 'always',
     initialPageParam: undefined,
     getNextPageParam: (lastPage) =>
       lastPage.pageInfo.hasMore ? (lastPage.pageInfo.nextCursor ?? undefined) : undefined,
-    queryFn: async ({ pageParam, signal }) => {
-      maybeThrowNetworkFixtureError()
-      const fixture = readFixtureFromLocation()
-      if (fixture) {
-        return resolveFixtureOffersPage(getCatalogFixture(fixture), params, {
-          includeCategoryCounts: pageParam === undefined,
+    queryFn: async ({ pageParam, signal, queryKey }) => {
+      const run = async () => {
+        maybeThrowNetworkFixtureError()
+        const fixture = readFixtureFromLocation()
+        if (fixture) {
+          return resolveFixtureOffersPage(getCatalogFixture(fixture), params, {
+            includeCategoryCounts: pageParam === undefined,
+          })
+        }
+        return apiRequest({
+          method: 'get',
+          path: '/api/v1/offers',
+          query: {
+            regionId: params.regionId ?? undefined,
+            storeSourceId: params.storeSourceId,
+            campaignId: params.campaignId,
+            productId: params.productId,
+            q: params.q,
+            category: normalizeCategorySlugs(params.categorySlugs).join(',') || undefined,
+            memberOnly: params.memberOnly ? 'true' : undefined,
+            sort: params.sort,
+            asOf: params.asOf,
+            asOfTo: params.asOfTo,
+            limit: params.limit ? String(params.limit) : undefined,
+            cursor: pageParam,
+          },
+          signal,
         })
       }
-      return apiRequest({
-        method: 'get',
-        path: '/api/v1/offers',
-        query: {
-          regionId: params.regionId ?? undefined,
-          storeSourceId: params.storeSourceId,
-          campaignId: params.campaignId,
-          productId: params.productId,
-          q: params.q,
-          category: normalizeCategorySlugs(params.categorySlugs).join(',') || undefined,
-          memberOnly: params.memberOnly ? 'true' : undefined,
-          sort: params.sort,
+      // Only the first page of the default unfiltered view may read/write the
+      // snapshot; cursor pages and filtered views always use the live API.
+      if (pageParam !== undefined || !isDefaultOffersSnapshotParams(params)) {
+        return run()
+      }
+      return withPublicSnapshotFallback(
+        {
+          slice: 'offers',
+          regionId: params.regionId ?? null,
           asOf: params.asOf,
           asOfTo: params.asOfTo,
-          limit: params.limit ? String(params.limit) : undefined,
-          cursor: pageParam,
+          queryKey,
         },
-        signal,
-      })
+        run
+      )
     },
   })
 }
@@ -318,6 +384,7 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
 export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: string } = {}) {
   return queryOptions<PublicOffersDto>({
     queryKey: [...publicOffersQueryKey(params), params.cursor ?? null] as const,
+    networkMode: 'always',
     queryFn: async ({ signal }) => {
       maybeThrowNetworkFixtureError()
       const fixture = readFixtureFromLocation()

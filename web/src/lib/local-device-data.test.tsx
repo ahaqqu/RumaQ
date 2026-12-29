@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { PUBLIC_SNAPSHOT_STORAGE_KEY } from './pwa/public-snapshot'
 import { CARD_MODE_STORAGE_KEY, setCardMode, useCardMode } from './card-mode'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { addGuestKeywordWatch, readGuestStore } from './guest-store'
@@ -63,6 +64,7 @@ describe('local device data clearing (#1249)', () => {
       PWA_INSTALL_DISMISSED_STORAGE_KEY,
       JSON.stringify({ count: 1, at: 1_700_000_000_000 })
     )
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, '{"v":1}')
     window.localStorage.setItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY, '/products/prod-1')
     window.localStorage.setItem(UNRELATED_KEY, 'keep-me')
 
@@ -74,6 +76,7 @@ describe('local device data clearing (#1249)', () => {
       MEMBER_PREFERENCE_STORAGE_KEY,
       PWA_VISITS_STORAGE_KEY,
       PWA_INSTALL_DISMISSED_STORAGE_KEY,
+      PUBLIC_SNAPSHOT_STORAGE_KEY,
       LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
     ])
 

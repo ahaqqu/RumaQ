@@ -1,4 +1,5 @@
 import { CARD_MODE_STORAGE_KEY, clearCardMode } from './card-mode'
+import { PUBLIC_SNAPSHOT_STORAGE_KEY, clearPublicSnapshot } from './pwa/public-snapshot'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { clearGuestStore } from './guest-store'
 import { LAST_PROMO_SEARCH_STORAGE_KEY, clearLastPromoSearch } from './last-promo-search'
@@ -29,6 +30,7 @@ export const LOCAL_DEVICE_STORAGE_KEYS = [
   MEMBER_PREFERENCE_STORAGE_KEY,
   PWA_VISITS_STORAGE_KEY,
   PWA_INSTALL_DISMISSED_STORAGE_KEY,
+  PUBLIC_SNAPSHOT_STORAGE_KEY,
   LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
 ] as const
 
@@ -47,6 +49,7 @@ export function clearLocalDeviceData(): void {
   clearCardMode()
   clearMemberPreference()
   clearPwaInstallState()
+  clearPublicSnapshot()
   // The allowlist is the single source of truth: also remove every registered
   // key best-effort, so a newly registered key can never keep stale storage.
   for (const key of LOCAL_DEVICE_STORAGE_KEYS) {
