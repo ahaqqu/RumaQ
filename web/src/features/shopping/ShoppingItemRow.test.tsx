@@ -432,4 +432,40 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.queryByText(/melebihi Maks/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*73\.980/).length).toBeGreaterThanOrEqual(1)
   })
+
+  it('renders excluded member-only rows with a muted price and not-included note (#1133)', async () => {
+    const item = offerItem({
+      name: 'Kraft Keju Cheddar Olahan 165 g',
+      sizeLabel: '165 g',
+      shelfAmount: null,
+      memberAmount: '29900',
+      memberRequired: true,
+      quantity: 1,
+    })
+    const lineResult = computeShoppingSummary([toSummaryInput(item)], { isMember: false }).lines[0]
+    const first = await renderRow(item, 'id', { lineResult })
+
+    const price = screen.getByText('29.900')
+    expect(price.parentElement).toHaveClass('text-ink-2')
+    expect(price.parentElement).not.toHaveClass('text-berry-deep')
+    const chip = screen.getByText('Khusus member')
+    expect(chip).toHaveClass('bg-berry-soft', 'text-berry-deep')
+    const note = screen.getByText('Belum termasuk dalam total')
+    expect(note).toHaveClass('text-xs', 'font-medium', 'text-ink-2')
+    expect(chip.parentElement).toContainElement(note)
+    first.unmount()
+
+    const itemTwo = { ...item, quantity: 2 }
+    const lineTwo = computeShoppingSummary([toSummaryInput(itemTwo)], {
+      isMember: false,
+    }).lines[0]
+    const two = await renderRow(itemTwo, 'id', { lineResult: lineTwo })
+    expect(screen.getByText('59.800').parentElement).toHaveClass('text-ink-2')
+    two.unmount()
+
+    const english = await renderRow(item, 'en', { lineResult })
+    expect(screen.getByText('Not included in the total')).toBeInTheDocument()
+    expect(screen.getByText('Member only')).toBeInTheDocument()
+    english.unmount()
+  })
 })

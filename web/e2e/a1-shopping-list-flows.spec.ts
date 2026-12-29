@@ -1,7 +1,10 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { getCatalogFixture } from '../src/fixtures'
-import { OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
+import { OFFER_MEMBER_ONLY, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { gotoWithLocale, seedSignedInHint } from './helpers'
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
 interface MockAccountItem {
   id: string
@@ -697,5 +700,223 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     expect(copied).not.toContain('melebihi batas promo')
     expect(copied).not.toContain('di luar paket')
     expect(copied).not.toMatch(/Rp\s*0\b/)
+  })
+
+  test('Non-member Belanja excludes member-only lines at 360/390 in id and en (#1133)', async ({
+    page,
+  }) => {
+    const listId = 'list-nonmember-subtotal'
+    const lists = [
+      makeList(listId, 'Belanja', true, [
+        makeOfferItemFrom(listId, 'item-regular', OFFER_SANIA, 1),
+        makeOfferItemFrom(listId, 'item-member-only', OFFER_MEMBER_ONLY, 2),
+      ]),
+    ]
+    await mockAccount(page, lists)
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 10 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await page.addInitScript(() => {
+      window.localStorage.setItem('rumaq:is-member', 'false')
+    })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            ;(window as unknown as { __copiedText?: string }).__copiedText = text
+          },
+        },
+        configurable: true,
+      })
+    })
+    await seedSignedInHint(page)
+
+    for (const width of [360, 390]) {
+      for (const locale of ['id', 'en'] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
+
+        await expect(page.getByText('Kraft Keju Cheddar Olahan').first()).toBeVisible()
+        const memberRow = page
+          .locator('main li')
+          .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
+          .first()
+        await expect(
+          memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
+        ).toBeVisible()
+        await expect(
+          memberRow.getByText(
+            locale === 'id' ? 'Belum termasuk dalam total' : 'Not included in the total'
+          )
+        ).toBeVisible()
+        const muted = await memberRow.evaluate(
+          (el, expected) => {
+            const price = Array.from(el.querySelectorAll('span')).find(
+              (span) => span.textContent?.trim() === expected
+            )
+            return price?.parentElement?.className.includes('text-ink-2') ?? false
+          },
+          locale === 'id' ? '59.800' : '59,800'
+        )
+        expect(muted, `member-only price muted at ${width}px ${locale}`).toBe(true)
+
+        await page
+          .getByRole('button', {
+            name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+          })
+          .click()
+        const region = page.getByRole('region', {
+          name: locale === 'id' ? 'Perkiraan total terverifikasi' : 'Verified estimated subtotal',
+        })
+        await expect(region.getByText(locale === 'id' ? 'Rp 34.900' : 'Rp 34,900')).toBeVisible()
+        if (locale === 'id') {
+          await expect(
+            region.getByText('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
+          ).toBeVisible()
+          await expect(region.getByText(/Termasuk 1 barang harga member/)).toHaveCount(0)
+        } else {
+          await expect(
+            region.getByText('Member only: Rp 59,800 (1 item) — not included')
+          ).toBeVisible()
+          await expect(region.getByText(/Includes 1 item at member price/)).toHaveCount(0)
+        }
+        await expect(region.getByText(/Rp\s*0\b/)).toHaveCount(0)
+
+        await page
+          .getByRole('button', {
+            name: locale === 'id' ? 'Salin untuk WhatsApp' : 'Copy for WhatsApp',
+          })
+          .click()
+        await expect(
+          page.getByRole('button', {
+            name:
+              locale === 'id' ? 'Daftar disalin untuk WhatsApp' : 'Copied checklist for WhatsApp',
+          })
+        ).toBeVisible()
+        const copied = await page.evaluate(
+          () => (window as unknown as { __copiedText?: string }).__copiedText ?? ''
+        )
+        if (locale === 'id') {
+          expect(copied).toContain(
+            '- [ ] Kraft Keju Cheddar Olahan (2) — Rp 59.800 · Khusus member (belum termasuk)'
+          )
+          expect(copied).toContain('Perkiraan total terverifikasi: Rp 34.900')
+          expect(copied).toContain('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
+          expect(copied).not.toContain('Harga member')
+        } else {
+          expect(copied).toContain(
+            '- [ ] Kraft Keju Cheddar Olahan (2) — Rp 59,800 · Member only (not included)'
+          )
+          expect(copied).toContain('Verified estimated subtotal: Rp 34,900')
+          expect(copied).toContain('Member only: Rp 59,800 (1 item) — not included')
+          expect(copied).not.toContain('Member price')
+        }
+        expect(copied).not.toMatch(/Rp\s*0\b/)
+
+        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+        const severe = results.violations.filter(
+          (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+        )
+        expect(
+          severe,
+          `axe violations on Non-member Belanja ${width}px ${locale}:\n${JSON.stringify(severe, null, 2)}`
+        ).toEqual([])
+      }
+    }
+  })
+
+  test('Member Belanja keeps member-only lines in the total at 360/390 in id and en (#1133)', async ({
+    page,
+  }) => {
+    const listId = 'list-member-subtotal'
+    const lists = [
+      makeList(listId, 'Belanja', true, [
+        makeOfferItemFrom(listId, 'item-regular', OFFER_SANIA, 1),
+        makeOfferItemFrom(listId, 'item-member-only', OFFER_MEMBER_ONLY, 2),
+      ]),
+    ]
+    await mockAccount(page, lists)
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 10 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await seedSignedInHint(page)
+
+    for (const width of [360, 390]) {
+      for (const locale of ['id', 'en'] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
+
+        await expect(page.getByText('Kraft Keju Cheddar Olahan').first()).toBeVisible()
+        const memberRow = page
+          .locator('main li')
+          .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
+          .first()
+        await expect(
+          memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
+        ).toBeVisible()
+        await expect(
+          memberRow.getByText(
+            locale === 'id' ? 'Belum termasuk dalam total' : 'Not included in the total'
+          )
+        ).toHaveCount(0)
+        const priceClass = await memberRow.evaluate(
+          (el, expected) => {
+            const price = Array.from(el.querySelectorAll('span')).find(
+              (span) => span.textContent?.trim() === expected
+            )
+            return price?.parentElement?.className ?? ''
+          },
+          locale === 'id' ? '59.800' : '59,800'
+        )
+        expect(priceClass).toContain('text-berry-deep')
+        expect(priceClass).not.toContain('text-ink-2')
+
+        await page
+          .getByRole('button', {
+            name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+          })
+          .click()
+        const region = page.getByRole('region', {
+          name: locale === 'id' ? 'Perkiraan total terverifikasi' : 'Verified estimated subtotal',
+        })
+        await expect(region.getByText(locale === 'id' ? 'Rp 94.700' : 'Rp 94,700')).toBeVisible()
+        if (locale === 'id') {
+          await expect(region.getByText('Termasuk 1 barang harga member')).toBeVisible()
+          await expect(region.getByText(/Khusus member:/)).toHaveCount(0)
+        } else {
+          await expect(region.getByText('Includes 1 item at member price')).toBeVisible()
+          await expect(region.getByText(/Member only:/)).toHaveCount(0)
+        }
+        await expect(region.getByText(/Rp\s*0\b/)).toHaveCount(0)
+      }
+    }
   })
 })

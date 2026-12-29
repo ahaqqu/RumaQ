@@ -27,6 +27,7 @@ import {
   updateGuestShoppingItem,
   useGuestStore,
 } from '../../lib/guest-store'
+import { useIsMember } from '../../lib/member-preference'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { ShoppingItemRow } from './ShoppingItemRow'
@@ -57,6 +58,7 @@ export function ShoppingPage() {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const { regionId, activeFixture } = useAppShell()
   const queryClient = useQueryClient()
+  const isMember = useIsMember()
 
   const { store: guestStore, storageError } = useGuestStore()
 
@@ -221,7 +223,10 @@ export function ShoppingPage() {
     return ids
   }, [viewItems])
 
-  const summary = useMemo(() => computeShoppingSummary(viewItems.map(toSummaryInput)), [viewItems])
+  const summary = useMemo(
+    () => computeShoppingSummary(viewItems.map(toSummaryInput), { isMember }),
+    [viewItems, isMember]
+  )
   const lineSummaryById = useMemo(
     () => new Map(summary.lines.map((line) => [line.itemId, line])),
     [summary.lines]

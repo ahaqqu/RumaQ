@@ -31,14 +31,18 @@ describe('counted copy plurals', () => {
       '+ 2 items without a verified price (not included yet)'
     )
 
-    expect(i18n.t('shopping.memberNotice', { count: 0 })).toBe(
-      'Includes 0 items with member pricing'
+    expect(i18n.t('shopping.memberNotice', { count: 0 })).toBe('Includes 0 items at member price')
+    expect(i18n.t('shopping.memberNotice', { count: 1 })).toBe('Includes 1 item at member price')
+    expect(i18n.t('shopping.memberNotice', { count: 2 })).toBe('Includes 2 items at member price')
+
+    expect(i18n.t('shopping.memberOnlyExcluded', { count: 0, amount: '29.800' })).toBe(
+      'Member only: Rp 29.800 (0 items) — not included'
     )
-    expect(i18n.t('shopping.memberNotice', { count: 1 })).toBe(
-      'Includes 1 item with member pricing'
+    expect(i18n.t('shopping.memberOnlyExcluded', { count: 1, amount: '29.800' })).toBe(
+      'Member only: Rp 29.800 (1 item) — not included'
     )
-    expect(i18n.t('shopping.memberNotice', { count: 2 })).toBe(
-      'Includes 2 items with member pricing'
+    expect(i18n.t('shopping.memberOnlyExcluded', { count: 2, amount: '29.800' })).toBe(
+      'Member only: Rp 29.800 (2 items) — not included'
     )
   })
 
@@ -54,7 +58,10 @@ describe('counted copy plurals', () => {
         `+ ${count} barang tanpa harga terverifikasi (belum termasuk)`
       )
       expect(i18n.t('shopping.memberNotice', { count })).toBe(
-        `Termasuk ${count} barang harga khusus member`
+        `Termasuk ${count} barang harga member`
+      )
+      expect(i18n.t('shopping.memberOnlyExcluded', { count, amount: '29.800' })).toBe(
+        `Khusus member: Rp 29.800 (${count} barang) — belum termasuk`
       )
     }
     expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo')

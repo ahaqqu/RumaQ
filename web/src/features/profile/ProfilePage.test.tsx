@@ -186,7 +186,7 @@ describe('ProfilePage', () => {
     // Inline preference hints are gone; the question-mark trigger opens the
     // explanation in an accessible dialog.
     expect(
-      screen.queryByText('Pilih harga yang ditampilkan di kartu produk.')
+      screen.queryByText('Pilih harga yang ditampilkan di kartu produk dan Daftar Belanja.')
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Berlaku di perangkat ini.')).not.toBeInTheDocument()
     const memberHelp = screen.getByRole('button', { name: 'Informasi tipe harga' })
@@ -196,7 +196,9 @@ describe('ProfilePage', () => {
     fireEvent.click(memberHelp)
     const memberDialog = screen.getByRole('dialog', { name: 'Tipe harga' })
     expect(
-      within(memberDialog).getByText('Pilih harga yang ditampilkan di kartu produk.')
+      within(memberDialog).getByText(
+        'Pilih harga yang ditampilkan di kartu produk dan Daftar Belanja.'
+      )
     ).toHaveClass('text-sm')
     expect(
       within(memberDialog).queryByText(/Matikan untuk melihat harga umum/i)
@@ -529,14 +531,16 @@ describe('ProfilePage', () => {
     await renderProfile('/profile', 'en')
 
     expect(
-      screen.queryByText('Choose which price is shown on product cards.')
+      screen.queryByText('Choose which price is shown on product cards and in your shopping list.')
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/Turn it off to see general prices/i)).not.toBeInTheDocument()
     const memberHelp = screen.getByRole('button', { name: 'Price type information' })
     fireEvent.click(memberHelp)
     const memberDialog = screen.getByRole('dialog', { name: 'Price type' })
     expect(
-      within(memberDialog).getByText('Choose which price is shown on product cards.')
+      within(memberDialog).getByText(
+        'Choose which price is shown on product cards and in your shopping list.'
+      )
     ).toBeInTheDocument()
     fireEvent.click(within(memberDialog).getAllByRole('button', { name: 'Close' })[0])
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

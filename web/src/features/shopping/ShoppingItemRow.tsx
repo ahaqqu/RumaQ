@@ -116,6 +116,7 @@ export function ShoppingItemRow({
     </span>
   )
   const unreachableBundle = item.status === 'current' && lineResult?.unreachableBundle === true
+  const isExcludedMemberOnly = lineResult?.pricedStatus === 'excluded-member-only'
   const overflowWarning =
     item.status === 'current' &&
     lineResult &&
@@ -306,18 +307,24 @@ export function ShoppingItemRow({
                   }
                   locale={locale}
                   size="lg"
-                  muted={isNonCurrent || item.checked}
+                  muted={isNonCurrent || item.checked || isExcludedMemberOnly}
                 />
               </div>
               {isNonCurrent ||
               multiBuyChip ||
               memberChip ||
+              isExcludedMemberOnly ||
               overflowWarning ||
               shortfallWarning ||
               unreachableBundleWarning ? (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                   {multiBuyChip}
                   {memberChip}
+                  {isExcludedMemberOnly ? (
+                    <span className="text-xs font-medium text-ink-2">
+                      {t('shopping.memberNotIncluded')}
+                    </span>
+                  ) : null}
                   {statusLabel}
                   {overflowWarning}
                   {shortfallWarning}

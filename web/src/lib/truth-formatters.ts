@@ -704,6 +704,12 @@ export interface ShoppingUnreachableBundleWarning {
   quantityLimit: number
 }
 
+export type ShoppingLinePricedStatus =
+  | 'included'
+  | 'partially-priced'
+  | 'unpriced'
+  | 'excluded-member-only'
+
 export interface ShoppingSummaryLineResult {
   itemId: string
   lineSubtotalIdr: string | null
@@ -717,6 +723,8 @@ export interface ShoppingSummaryLineResult {
   /** True when the bundle exceeds the per-transaction limit, so no unit gets the promo price (#1126). */
   unreachableBundle: boolean
   usedMemberPrice: boolean
+  /** Single owner of the line's treatment in the subtotal and notes (#1126 R1, #1133). */
+  pricedStatus: ShoppingLinePricedStatus
 }
 
 export interface ShoppingSummaryResult {
@@ -726,7 +734,12 @@ export interface ShoppingSummaryResult {
   unpricedCount: number
   /** Lines with some priced quantity and some unpriced quantity from promo rules (#1126 R1). */
   partiallyPricedCount: number
+  /** Included lines using a member-basis price (#1126 R1, re-scoped by #1133). */
   memberItemCount: number
+  /** Member-only lines excluded from a Non-member total (#1133). */
+  memberOnlyExcludedCount: number
+  /** Sum of excluded member-only line subtotals, null when none (#1133). */
+  memberOnlyExcludedTotalIdr: string | null
   /** Quantity-limit overflow only; multi-buy shortfalls live in `multiBuyWarnings` (#1167). */
   overflowWarnings: ShoppingOverflowWarning[]
   multiBuyWarnings: ShoppingMultiBuyWarning[]
@@ -738,13 +751,21 @@ export interface ShoppingSummaryResult {
 /**
  * Canonical condition-aware shopping summary math shared by Shopping views and tests.
  * Never defaults unknown, expired, stale, withdrawn, or overflow quantities to Rp0.
+ * Under a Non-member price type (`isMember: false`), member-only lines are priced
+ * for disclosure but excluded from the verified subtotal and counted separately (#1133).
  */
-export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingSummaryResult {
+export function computeShoppingSummary(
+  items: ShoppingSummaryInput[],
+  options: { isMember?: boolean } = {}
+): ShoppingSummaryResult {
+  const isMember = options.isMember ?? true
   let totalIdr = 0
   let pricedItemCount = 0
   let unpricedCount = 0
   let partiallyPricedCount = 0
   let memberItemCount = 0
+  let memberOnlyExcludedCount = 0
+  let memberOnlyExcludedTotalIdr = 0
   const overflowWarnings: ShoppingOverflowWarning[] = []
   const multiBuyWarnings: ShoppingMultiBuyWarning[] = []
   const unreachableBundleWarnings: ShoppingUnreachableBundleWarning[] = []
@@ -764,6 +785,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         multiBuyUnpricedQuantity: 0,
         unreachableBundle: false,
         usedMemberPrice: false,
+        pricedStatus: 'unpriced',
       })
       continue
     }
@@ -786,12 +808,9 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         multiBuyUnpricedQuantity: 0,
         unreachableBundle: false,
         usedMemberPrice: false,
+        pricedStatus: 'unpriced',
       })
       continue
-    }
-
-    if (usedMemberPrice) {
-      memberItemCount += 1
     }
 
     const cap = item.quantityLimit !== null && item.quantityLimit > 0 ? item.quantityLimit : null
@@ -870,13 +889,28 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     }
 
     const unpricedFromRule = limitOverflowQuantity + multiBuyUnpricedQuantity
+    let pricedStatus: ShoppingLinePricedStatus
     if (pricedQuantity > 0) {
-      totalIdr += Math.round(linePricedSubtotal)
-      pricedItemCount += 1
-      if (unpricedFromRule > 0) {
-        partiallyPricedCount += 1
+      if (!isMember && item.memberRequired) {
+        // Member-only line for a Non-member: priced for disclosure, never in the total (#1133).
+        pricedStatus = 'excluded-member-only'
+        memberOnlyExcludedCount += 1
+        memberOnlyExcludedTotalIdr += Math.round(linePricedSubtotal)
+      } else {
+        totalIdr += Math.round(linePricedSubtotal)
+        pricedItemCount += 1
+        if (unpricedFromRule > 0) {
+          partiallyPricedCount += 1
+          pricedStatus = 'partially-priced'
+        } else {
+          pricedStatus = 'included'
+        }
+        if (usedMemberPrice) {
+          memberItemCount += 1
+        }
       }
     } else {
+      pricedStatus = 'unpriced'
       unpricedCount += 1
     }
 
@@ -889,6 +923,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
       multiBuyUnpricedQuantity,
       unreachableBundle,
       usedMemberPrice,
+      pricedStatus,
     })
   }
 
@@ -898,6 +933,9 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     unpricedCount,
     partiallyPricedCount,
     memberItemCount,
+    memberOnlyExcludedCount,
+    memberOnlyExcludedTotalIdr:
+      memberOnlyExcludedCount > 0 ? String(memberOnlyExcludedTotalIdr) : null,
     overflowWarnings,
     multiBuyWarnings,
     unreachableBundleWarnings,

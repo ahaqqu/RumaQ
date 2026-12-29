@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { FIXTURE_KEYS, getCatalogFixture } from '../fixtures'
 import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
+  computeShoppingSummary,
   daysLeftUntil,
   dedupePackLabel,
   expiryCopy,
@@ -440,5 +442,256 @@ describe('truth-formatters', () => {
       perUnitIdr: '15000',
     })
     expect(computeMultiBuyPricing('30000', 2, null)).toBeNull()
+  })
+})
+
+describe('computeShoppingSummary non-member subtotal (#1133)', () => {
+  const regular = {
+    id: 'regular',
+    name: 'Tisu 365',
+    kind: 'offer' as const,
+    quantity: 1,
+    unitLabel: 'pcs',
+    status: 'current' as const,
+    shelfAmount: '10000',
+    memberAmount: null,
+    memberRequired: false,
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+    quantityLimit: null,
+  }
+
+  const memberOnly = {
+    id: 'member-only',
+    name: 'Nata De Coco 365',
+    kind: 'offer' as const,
+    quantity: 2,
+    unitLabel: 'pcs',
+    status: 'current' as const,
+    shelfAmount: null,
+    memberAmount: '14900',
+    memberRequired: true,
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+    quantityLimit: null,
+  }
+
+  it('excludes member-only lines from the Non-member total and counts them separately', () => {
+    const summary = computeShoppingSummary([regular, memberOnly], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBe('10000')
+    expect(summary.pricedItemCount).toBe(1)
+    expect(summary.unpricedCount).toBe(0)
+    expect(summary.partiallyPricedCount).toBe(0)
+    expect(summary.memberItemCount).toBe(0)
+    expect(summary.memberOnlyExcludedCount).toBe(1)
+    expect(summary.memberOnlyExcludedTotalIdr).toBe('29800')
+    expect(summary.lines.find((line) => line.itemId === 'regular')).toMatchObject({
+      pricedStatus: 'included',
+      lineSubtotalIdr: '10000',
+    })
+    expect(summary.lines.find((line) => line.itemId === 'member-only')).toMatchObject({
+      pricedStatus: 'excluded-member-only',
+      lineSubtotalIdr: '29800',
+      usedMemberPrice: true,
+    })
+    const includedTotal = summary.lines
+      .filter(
+        (line) => line.pricedStatus === 'included' || line.pricedStatus === 'partially-priced'
+      )
+      .reduce((sum, line) => sum + Number(line.lineSubtotalIdr ?? 0), 0)
+    expect(String(includedTotal)).toBe(summary.verifiedSubtotalIdr)
+    expect(
+      summary.lines.filter((line) => line.pricedStatus === 'included').length +
+        summary.lines.filter((line) => line.pricedStatus === 'partially-priced').length +
+        summary.lines.filter((line) => line.pricedStatus === 'unpriced').length +
+        summary.lines.filter((line) => line.pricedStatus === 'excluded-member-only').length
+    ).toBe(summary.lines.length)
+  })
+
+  it('returns null subtotal with only excluded member-only lines (never Rp0)', () => {
+    const summary = computeShoppingSummary([memberOnly], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.pricedItemCount).toBe(0)
+    expect(summary.unpricedCount).toBe(0)
+    expect(summary.memberOnlyExcludedCount).toBe(1)
+    expect(summary.memberOnlyExcludedTotalIdr).toBe('29800')
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'excluded-member-only',
+      lineSubtotalIdr: '29800',
+    })
+  })
+
+  it('excludes a member-only bundle at one bundle amount and keeps its warning', () => {
+    const bundle = {
+      ...memberOnly,
+      id: 'member-bundle',
+      quantity: 3,
+      memberAmount: '15000',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+    }
+
+    const summary = computeShoppingSummary([bundle], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.memberOnlyExcludedCount).toBe(1)
+    expect(summary.memberOnlyExcludedTotalIdr).toBe('15000')
+    expect(summary.multiBuyWarnings).toHaveLength(1)
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'excluded-member-only',
+      lineSubtotalIdr: '15000',
+      pricedQuantity: 2,
+      unpricedQuantity: 1,
+      usedMemberPrice: true,
+    })
+  })
+
+  it('keeps an unmet member-only bundle unpriced instead of excluded', () => {
+    const bundle = {
+      ...memberOnly,
+      id: 'member-bundle-shortfall',
+      quantity: 1,
+      memberAmount: '15000',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+    }
+
+    const summary = computeShoppingSummary([bundle], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.unpricedCount).toBe(1)
+    expect(summary.partiallyPricedCount).toBe(0)
+    expect(summary.memberOnlyExcludedCount).toBe(0)
+    expect(summary.memberOnlyExcludedTotalIdr).toBeNull()
+    expect(summary.multiBuyWarnings).toHaveLength(1)
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'unpriced',
+      lineSubtotalIdr: null,
+    })
+  })
+
+  it('treats a member-only line without a computable amount as fully unpriced', () => {
+    const summary = computeShoppingSummary(
+      [{ ...memberOnly, shelfAmount: null, memberAmount: null }],
+      { isMember: false }
+    )
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.unpricedCount).toBe(1)
+    expect(summary.memberOnlyExcludedCount).toBe(0)
+    expect(summary.memberOnlyExcludedTotalIdr).toBeNull()
+    expect(summary.lines[0]).toMatchObject({ pricedStatus: 'unpriced' })
+  })
+
+  it('keeps custom and non-current member-only lines unpriced under Non-member', () => {
+    const summary = computeShoppingSummary(
+      [
+        { ...memberOnly, id: 'custom-member', kind: 'custom' },
+        { ...memberOnly, id: 'expired-member', status: 'expired' },
+      ],
+      { isMember: false }
+    )
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.unpricedCount).toBe(2)
+    expect(summary.memberOnlyExcludedCount).toBe(0)
+    expect(summary.memberOnlyExcludedTotalIdr).toBeNull()
+    expect(summary.lines.every((line) => line.pricedStatus === 'unpriced')).toBe(true)
+  })
+
+  it('keeps the default Member option identical and includes member-only lines there', () => {
+    const defaultResult = computeShoppingSummary([regular, memberOnly])
+    expect(defaultResult).toEqual(computeShoppingSummary([regular, memberOnly], { isMember: true }))
+    expect(defaultResult.verifiedSubtotalIdr).toBe('39800')
+    expect(defaultResult.pricedItemCount).toBe(2)
+    expect(defaultResult.memberItemCount).toBe(1)
+    expect(defaultResult.memberOnlyExcludedCount).toBe(0)
+    expect(defaultResult.memberOnlyExcludedTotalIdr).toBeNull()
+    expect(defaultResult.lines.map((line) => line.pricedStatus)).toEqual(['included', 'included'])
+  })
+
+  it('keeps only-member-basis lines with memberRequired=false included (flag-driven)', () => {
+    const memberBasisOnly = {
+      ...memberOnly,
+      id: 'member-basis-only',
+      quantity: 1,
+      memberAmount: '12500',
+      memberRequired: false,
+    }
+
+    const summary = computeShoppingSummary([memberBasisOnly], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBe('12500')
+    expect(summary.pricedItemCount).toBe(1)
+    expect(summary.memberItemCount).toBe(1)
+    expect(summary.memberOnlyExcludedCount).toBe(0)
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'included',
+      usedMemberPrice: true,
+    })
+  })
+
+  it('excludes memberRequired lines even when a shelf amount exists (flag is the condition)', () => {
+    const dualWithMemberRequired = {
+      ...memberOnly,
+      id: 'dual-required',
+      quantity: 1,
+      shelfAmount: '10000',
+      memberAmount: '8000',
+    }
+
+    const summary = computeShoppingSummary([dualWithMemberRequired], { isMember: false })
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.memberOnlyExcludedCount).toBe(1)
+    expect(summary.memberOnlyExcludedTotalIdr).toBe('8000')
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'excluded-member-only',
+      lineSubtotalIdr: '8000',
+      usedMemberPrice: true,
+    })
+  })
+
+  it('keeps status invariant and subtotal sum across every fixture in both price types', () => {
+    for (const key of FIXTURE_KEYS) {
+      const items = getCatalogFixture(key).shoppingItems ?? []
+      for (const isMember of [true, false]) {
+        const summary = computeShoppingSummary(items, { isMember })
+        const statusCounts = {
+          included: summary.lines.filter((line) => line.pricedStatus === 'included').length,
+          'partially-priced': summary.lines.filter(
+            (line) => line.pricedStatus === 'partially-priced'
+          ).length,
+          unpriced: summary.lines.filter((line) => line.pricedStatus === 'unpriced').length,
+          'excluded-member-only': summary.lines.filter(
+            (line) => line.pricedStatus === 'excluded-member-only'
+          ).length,
+        }
+        expect(statusCounts.included + statusCounts['partially-priced']).toBe(
+          summary.pricedItemCount
+        )
+        expect(statusCounts.unpriced).toBe(summary.unpricedCount)
+        expect(statusCounts['partially-priced']).toBe(summary.partiallyPricedCount)
+        expect(statusCounts['excluded-member-only']).toBe(summary.memberOnlyExcludedCount)
+        expect(
+          statusCounts.included +
+            statusCounts['partially-priced'] +
+            statusCounts.unpriced +
+            statusCounts['excluded-member-only']
+        ).toBe(summary.lines.length)
+        const includedTotal = summary.lines
+          .filter(
+            (line) => line.pricedStatus === 'included' || line.pricedStatus === 'partially-priced'
+          )
+          .reduce((sum, line) => sum + Number(line.lineSubtotalIdr ?? 0), 0)
+        if (summary.verifiedSubtotalIdr === null) {
+          expect(includedTotal).toBe(0)
+        } else {
+          expect(String(includedTotal)).toBe(summary.verifiedSubtotalIdr)
+        }
+      }
+    }
   })
 })
