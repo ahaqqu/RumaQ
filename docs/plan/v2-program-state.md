@@ -266,10 +266,9 @@ All manager-run under the owner's explicit delegation (2026-11-29); the standing
 
 ## Owner inbox and backlog
 
-`docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so every open owner action must also be named on [#758](https://github.com/ahaqqu/RumaQ/issues/758). The inbox as of 2026-12-27 (`AE1–AE7`, `AM1`, `AO1`, `AM4`, Option A `#932`, Phase 6 `#767`, `V5` `ahaqqu/vps#57`, Phase 7 `#768` / Gate `C4`, Track 1 `RumaQ-pipeline#267`, and Phase 8 `#769` / `#994` / Gate `C6` completed):
+`docs/MANUAL_ACTIONS.md` is gitignored and does not travel, so every open owner action must also be named on [#758](https://github.com/ahaqqu/RumaQ/issues/758). The inbox as of 2026-12-29 (`AE1–AE7`, `AM1`, `AO1`, `AM4`, Option A `#932`, Phase 6 `#767`, `V5` `ahaqqu/vps#57`, Phase 7 `#768` / Gate `C4`, Track 1 `RumaQ-pipeline#267`, and Phase 8 `#769` / `#994` / Gate `C6` completed; **X1** completed 2026-12-29 — `DEPENDABOT_ALERT_LOOKUP_TOKEN` created):
 
 - **Post-cutover optional cleanup (Phase 6 follow-up)** — revoke temporary AutQ `rumaq-v2` RP client and switch `rumaq.ahaqqu.com` Let's Encrypt renewal to `--webroot`.
-- **X1** — the optional `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret; until it exists, security updates above patch level wait for the owner (fail-safe patch-only).
 - **A1–A3** — the Apify Actor decisions (budget envelope, deploy path, credential provisioning).
 - **E** — OQ3, the parent/children naming shape, on pipeline [#214](https://github.com/ahaqqu/RumaQ-pipeline/issues/214).
 - **I, R, U2** — the older pipeline inbox items (AI-prompt review; the QA household's AI provider after the P3 deploy; the review auto-mode switch).
