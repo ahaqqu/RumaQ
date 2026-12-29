@@ -415,7 +415,7 @@ describe('WatchlistPage', () => {
     expect(emptyQila).toHaveAttribute('width', '80')
     expect(emptyQila).toHaveAttribute('height', '80')
     expect(emptyQila).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByText(/Buka promo, pilih produk, lalu ketuk Pantau/)).toBeInTheDocument()
+    expect(screen.getByText(/Buka promo, pilih produk, lalu ketuk Favorit/)).toBeInTheDocument()
 
     const chip = screen.getByRole('button', { name: '+ Minyak Goreng' })
     // Second tap lands before the re-render removes the chips; the shared

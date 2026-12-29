@@ -170,6 +170,24 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByRole('button', { name: 'Tandai selesai Ikan Shisamo' })).toBeInTheDocument()
   })
 
+  it('places Promo berakhir on its own line below the last-seen price', async () => {
+    await renderRow(
+      offerItem({
+        status: 'expired',
+        shelfAmount: null,
+        lastSeenPrice: '25900',
+      })
+    )
+
+    const status = screen.getByText('Promo berakhir')
+    const statusLine = status.closest('div') as HTMLElement | null
+    expect(statusLine).toHaveClass('mt-1', 'flex')
+    const priceLine = statusLine?.previousElementSibling as HTMLElement | null
+    expect(priceLine).not.toBeNull()
+    expect(priceLine).toHaveTextContent('Rp 25.900')
+    expect(priceLine).not.toBe(statusLine)
+  })
+
   it('places Khusus member on its own line below the price instead of inline', async () => {
     const item = offerItem({
       name: 'Brokoli Import',

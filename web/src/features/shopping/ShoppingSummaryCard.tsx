@@ -175,7 +175,7 @@ export function ShoppingSummaryCard({
           className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-left"
         >
           <span className="min-w-0">
-            <span className="block truncate text-xs font-bold uppercase tracking-wider text-gold-ink">
+            <span className="block truncate font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em] text-berry-deep">
               {t('shopping.verifiedSubtotalLabel')}
             </span>
             <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -213,7 +213,7 @@ export function ShoppingSummaryCard({
       className="a1-panel rounded-2xl p-5 text-ink"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-gold-ink">
+        <span className="font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em] text-berry-deep">
           {t('shopping.verifiedSubtotalLabel')}
         </span>
         <span className="tabular-nums text-xs font-bold text-ink-2">{progressLabel}</span>

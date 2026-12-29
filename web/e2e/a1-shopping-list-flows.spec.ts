@@ -332,7 +332,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(chooseListButton).toBeVisible()
     await expect(chooseListButton).toHaveClass(/a1-secondary-cta/)
 
-    await page.getByRole('button', { name: 'Tambah ke Belanja' }).first().click()
+    await page.getByRole('button', { name: 'Belanja' }).first().click()
     const toast = page.getByTestId('shopping-added-toast')
     await expect(toast).toContainText('Ditambahkan ke Belanja')
     const moveAction = toast.getByRole('button', { name: 'Pindah ke daftar lain' })
@@ -371,7 +371,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
     const movedToast = page.getByTestId('shopping-added-toast')
     await expect(movedToast).toContainText('Dipindahkan ke Mingguan')
-    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Belanja' }).first()).toBeVisible()
     await expect(page.getByText('Ada di daftar: Mingguan')).toBeVisible()
 
     // Product Detail's secondary control opens the same picker with the new state.

@@ -560,13 +560,14 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         await expect(zoomDialog).toHaveCount(0)
 
         // Product detail: A1 dark stage, porcelain identity card, Heart watch
-        // control and dark sticky add bar when the viewport is short.
+        // control beside Tambah ke Belanja and porcelain sticky add bar when short.
         await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
         const productHeader = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
         await expect(productHeader).toHaveClass(/a1-panel/)
-        const watchButton = productHeader.locator('button[aria-pressed]')
-        await expect(watchButton.locator('svg.lucide-heart')).toHaveCount(1)
+        const watchButton = page.locator('main button:has(svg.lucide-heart)')
+        await expect(watchButton).toHaveCount(1)
         await expect(watchButton.locator('svg.lucide-bookmark')).toHaveCount(0)
+        await expect(productHeader.locator('button:has(svg.lucide-heart)')).toHaveCount(0)
 
         for (const route of [
           `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=partial-total`,
@@ -591,7 +592,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       const stickyBar = page.getByTestId('product-sticky-bar')
       await expect(stickyBar).toBeVisible()
-      await expect(stickyBar).toHaveClass(/bg-a1-espresso\/95/)
+      await expect(stickyBar).toHaveClass(/a1-panel/)
     })
   }
 })
