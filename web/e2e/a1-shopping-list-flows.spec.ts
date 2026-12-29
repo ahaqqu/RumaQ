@@ -919,4 +919,148 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       }
     }
   })
+
+  test('Belanja add picker shows the Member tag in Member view at 360/390 in id and en (#1285)', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('rumaq:is-member', 'true')
+    })
+    for (const width of [360, 390]) {
+      for (const locale of ['id', 'en'] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
+        const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'
+        const memberOnlyChip = locale === 'id' ? 'Khusus member' : 'Member only'
+        const bundleChip = locale === 'id' ? 'Beli 2' : 'Buy 2'
+        await gotoWithLocale(
+          page,
+          locale === 'en' ? '/shopping?fixture=member&lang=en' : '/shopping?fixture=member',
+          locale
+        )
+        await page.getByRole('button', { name: addLabel }).click()
+        const dialog = page.getByRole('dialog', { name: addLabel })
+        await dialog.getByRole('combobox', { name: searchLabel }).fill('e')
+
+        const memberOnly = dialog.getByRole('option', { name: /Kraft Keju Cheddar Olahan/ })
+        await expect(memberOnly).toBeVisible()
+        await expect(memberOnly.getByText('Member', { exact: true })).toBeVisible()
+        await expect(memberOnly.getByText(memberOnlyChip, { exact: true })).toHaveCount(0)
+
+        const dual = dialog.getByRole('option', { name: /Susu UHT Full Cream/ })
+        await expect(dual.getByText('Member', { exact: true })).toBeVisible()
+        await expect(dual.getByTestId('catalog-option-price')).toContainText(
+          locale === 'id' ? '18.900' : '18,900'
+        )
+        await expect(dual.getByTestId('catalog-option-price')).not.toContainText(
+          locale === 'id' ? '21.900' : '21,900'
+        )
+
+        const bundle = dialog.getByRole('option', { name: /Tepung Terigu Serbaguna/ })
+        const bundleMeta = bundle.getByTestId('catalog-option-meta')
+        await expect(bundleMeta.getByText('Member', { exact: true })).toBeVisible()
+        const metaText = (await bundleMeta.textContent()) ?? ''
+        expect(metaText.indexOf('Member')).toBeGreaterThan(-1)
+        expect(metaText.indexOf('Member')).toBeLessThan(metaText.indexOf(bundleChip))
+
+        for (const option of [memberOnly, dual, bundle]) {
+          await expect
+            .poll(() => option.evaluate((el) => el.scrollWidth - el.clientWidth))
+            .toBeLessThanOrEqual(1)
+        }
+        const documentOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+        expect(
+          documentOverflow,
+          `no horizontal overflow at ${width}px ${locale}`
+        ).toBeLessThanOrEqual(0)
+
+        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+        const severe = results.violations.filter(
+          (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+        )
+        expect(
+          severe,
+          `axe violations on picker Member ${width}px ${locale}:\n${JSON.stringify(severe, null, 2)}`
+        ).toEqual([])
+
+        await dialog.getByTestId('shopping-add-item-close').click()
+        await expect(dialog).toHaveCount(0)
+      }
+    }
+  })
+
+  test('Belanja add picker keeps Khusus member and shelf prices in Non-member view at 360/390 (#1285)', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('rumaq:is-member', 'false')
+    })
+    for (const width of [360, 390]) {
+      for (const locale of ['id', 'en'] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
+        const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'
+        const memberOnlyChip = locale === 'id' ? 'Khusus member' : 'Member only'
+        const bundleChip = locale === 'id' ? 'Beli 2' : 'Buy 2'
+        await gotoWithLocale(
+          page,
+          locale === 'en' ? '/shopping?fixture=member&lang=en' : '/shopping?fixture=member',
+          locale
+        )
+        await page.getByRole('button', { name: addLabel }).click()
+        const dialog = page.getByRole('dialog', { name: addLabel })
+        await dialog.getByRole('combobox', { name: searchLabel }).fill('e')
+
+        const memberOnly = dialog.getByRole('option', { name: /Kraft Keju Cheddar Olahan/ })
+        await expect(memberOnly).toBeVisible()
+        await expect(memberOnly.getByText(memberOnlyChip, { exact: true })).toBeVisible()
+        await expect(memberOnly.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(memberOnly.getByTestId('catalog-option-price')).toContainText(
+          locale === 'id' ? '29.900' : '29,900'
+        )
+
+        const dual = dialog.getByRole('option', { name: /Susu UHT Full Cream/ })
+        await expect(dual.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(dual.getByText(memberOnlyChip, { exact: true })).toHaveCount(0)
+        await expect(dual.getByTestId('catalog-option-price')).toContainText(
+          locale === 'id' ? '21.900' : '21,900'
+        )
+
+        const bundle = dialog.getByRole('option', { name: /Tepung Terigu Serbaguna/ })
+        const bundleMeta = bundle.getByTestId('catalog-option-meta')
+        await expect(bundleMeta.getByText(bundleChip, { exact: true })).toBeVisible()
+        await expect(bundleMeta.getByText(memberOnlyChip, { exact: true })).toBeVisible()
+        await expect(bundle.getByText('Member', { exact: true })).toHaveCount(0)
+        const metaText = (await bundleMeta.textContent()) ?? ''
+        expect(metaText.indexOf(bundleChip)).toBeLessThan(metaText.indexOf(memberOnlyChip))
+
+        for (const option of [memberOnly, dual, bundle]) {
+          await expect
+            .poll(() => option.evaluate((el) => el.scrollWidth - el.clientWidth))
+            .toBeLessThanOrEqual(1)
+        }
+        const documentOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+        expect(
+          documentOverflow,
+          `no horizontal overflow at ${width}px ${locale}`
+        ).toBeLessThanOrEqual(0)
+
+        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+        const severe = results.violations.filter(
+          (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+        )
+        expect(
+          severe,
+          `axe violations on picker Non-member ${width}px ${locale}:\n${JSON.stringify(severe, null, 2)}`
+        ).toEqual([])
+
+        await dialog.getByTestId('shopping-add-item-close').click()
+        await expect(dialog).toHaveCount(0)
+      }
+    }
+  })
 })
