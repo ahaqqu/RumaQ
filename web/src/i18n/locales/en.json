@@ -45,6 +45,7 @@
     "loadMore": "Load more",
     "showingCount": "Showing {{shown}} of {{total}}",
     "openOfficialSource": "Open official source",
+    "clipboardFailed": "Could not copy to clipboard.",
     "pageOf": "Page {{page}} / {{total}}",
     "previous": "Previous",
     "next": "Next",
@@ -311,6 +312,16 @@
     "successBody": "An admin will review this promo against the official brochure.",
     "errorRateLimit": "Too many reports in a short time. Please try again later.",
     "errorGeneric": "Failed to submit report. Please try again."
+  },
+  "share": {
+    "buttonProduct": "Share product",
+    "buttonCampaign": "Share campaign",
+    "sheetTitle": "Share",
+    "sheetDescription": "Send this page link via WhatsApp or copy its link.",
+    "whatsapp": "Share to WhatsApp",
+    "copyLink": "Copy link",
+    "copied": "Link copied",
+    "urlLabel": "Page link"
   },
   "watchlist": {
     "title": "Watchlist",

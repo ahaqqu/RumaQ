@@ -45,6 +45,7 @@
     "loadMore": "Muat lebih banyak",
     "showingCount": "Menampilkan {{shown}} dari {{total}}",
     "openOfficialSource": "Buka sumber resmi",
+    "clipboardFailed": "Tidak dapat menyalin ke clipboard.",
     "pageOf": "Halaman {{page}} / {{total}}",
     "previous": "Sebelumnya",
     "next": "Berikutnya",
@@ -311,6 +312,16 @@
     "successBody": "Admin akan segera memeriksa promo ini berdasarkan brosur resmi.",
     "errorRateLimit": "Terlalu banyak laporan dalam waktu singkat. Coba lagi nanti.",
     "errorGeneric": "Gagal mengirim laporan. Silakan coba lagi."
+  },
+  "share": {
+    "buttonProduct": "Bagikan produk",
+    "buttonCampaign": "Bagikan kampanye",
+    "sheetTitle": "Bagikan",
+    "sheetDescription": "Kirim tautan halaman ini lewat WhatsApp atau salin tautannya.",
+    "whatsapp": "Bagikan ke WhatsApp",
+    "copyLink": "Salin tautan",
+    "copied": "Tautan disalin",
+    "urlLabel": "Tautan halaman"
   },
   "watchlist": {
     "title": "Favorit & Pantauan",

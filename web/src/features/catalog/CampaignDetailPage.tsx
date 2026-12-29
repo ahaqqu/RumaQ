@@ -34,6 +34,8 @@ import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
+import { ShareButton } from '../share/ShareButton'
+import { buildCampaignSharePayload, currentShareUrl } from '../share/share-payload'
 import {
   getRetryAfterSeconds,
   isNotFoundError,
@@ -512,17 +514,34 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             </h1>
           </div>
 
-          {officialSourceUrl ? (
-            <a
-              href={officialSourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
-            >
-              <span>{t('common.openOfficialSource')}</span>
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </a>
-          ) : null}
+          <div className="flex items-center gap-2">
+            {officialSourceUrl ? (
+              <a
+                href={officialSourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
+              >
+                <span>{t('common.openOfficialSource')}</span>
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+            ) : null}
+            <ShareButton
+              label={t('share.buttonCampaign')}
+              testId="campaign-share-button"
+              payload={() =>
+                buildCampaignSharePayload({
+                  title: campaign.title,
+                  storeName: campaign.storeName || campaign.retailerName,
+                  validFrom: campaign.validFrom,
+                  validUntilInclusive: campaign.validUntilInclusive,
+                  offerCount: campaign.verifiedOfferCount,
+                  locale,
+                  url: currentShareUrl(locale),
+                })
+              }
+            />
+          </div>
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-a1-cream-2">

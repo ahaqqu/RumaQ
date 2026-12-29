@@ -694,9 +694,7 @@ export function ShoppingPage() {
       }
       setCopyToast(true)
     } catch {
-      setActionError(
-        locale === 'en' ? 'Could not copy to clipboard.' : 'Tidak dapat menyalin ke clipboard.'
-      )
+      setActionError(t('common.clipboardFailed'))
     }
   }
 
