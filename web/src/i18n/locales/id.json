@@ -1047,7 +1047,7 @@
       }
     },
     "snapshot": {
-      "bannerBody": "Kamu sedang offline. Data promo yang tampil adalah simpanan perangkat pada {{savedAt}} dan bisa sudah berubah.",
+      "bannerBody": "Kamu sedang offline. Data promo yang tampil adalah simpanan perangkat pada {{savedAt}} dan mungkin sudah berubah.",
       "lastSaved": "Terakhir tersimpan: {{savedAt}}",
       "neverSaved": "Belum ada data promo tersimpan di perangkat ini.",
       "checking": "Memeriksa koneksi…"
