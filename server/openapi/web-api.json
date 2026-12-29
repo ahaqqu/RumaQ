@@ -1950,7 +1950,7 @@
     "/api/v1/offers": {
       "get": {
         "operationId": "getApiV1Offers",
-        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.",
+        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.",
         "responses": {
           "200": {
             "description": "Paginated current offers matching the filter criteria.",
@@ -3027,6 +3027,13 @@
           {
             "in": "query",
             "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOfTo",
             "schema": {
               "type": "string"
             }

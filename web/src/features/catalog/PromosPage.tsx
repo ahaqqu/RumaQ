@@ -21,9 +21,14 @@ import {
   usePromoWindow,
   type OfferSort,
 } from '../../lib/public-queries'
-import type { PromosSearchState } from '../../lib/promo-search'
+import {
+  normalizePromoDateFilter,
+  promoDateFilterAsOf,
+  promoDateFilterLabel,
+  promoDateFilterToSearch,
+  type PromosSearchState,
+} from '../../lib/promo-search'
 import { withPreservedQueryParams } from '../../lib/query-params'
-import { formatWibDate } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import {
   CATEGORY_GROUPS,
@@ -104,7 +109,8 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   // explicitly (undefined included), so the router merge overwrites rejected
   // raw values; these guards are defense in depth for direct component callers.
   const q = readQuery(search.q)
-  const date = readOptionalString(search.date)
+  const dateFilter = normalizePromoDateFilter({ date: search.date, dateTo: search.dateTo })
+  const offerAsOf = promoDateFilterAsOf(dateFilter)
   const region = readOptionalString(search.region)
   const store = readOptionalString(search.store)
   const category = resolveCategoryGroup(search.category)
@@ -113,7 +119,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const sort: OfferSort = typeof search.sort === 'string' ? search.sort : defaultSort
 
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(date),
+    ...publicMetaQueryOptions(offerAsOf),
     staleTime: activeFixture ? 0 : 60_000,
     enabled: hydrated,
   })
@@ -128,7 +134,8 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
       q: q || undefined,
       categorySlugs: category ? categorySlugsForGroup(category) : undefined,
       sort,
-      asOf: date,
+      asOf: offerAsOf,
+      asOfTo: dateFilter?.kind === 'range' ? dateFilter.to : undefined,
     }),
     staleTime: activeFixture ? 0 : 30_000,
     enabled: hydrated,
@@ -146,7 +153,11 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     if (mergedQ.length > 0) clean.q = mergedQ
     if (typeof merged.region === 'string' && merged.region) clean.region = merged.region
     if (typeof merged.store === 'string' && merged.store) clean.store = merged.store
-    if (typeof merged.date === 'string' && merged.date) clean.date = merged.date
+    const mergedDate = promoDateFilterToSearch(
+      normalizePromoDateFilter({ date: merged.date, dateTo: merged.dateTo })
+    )
+    if (mergedDate.date) clean.date = mergedDate.date
+    if (mergedDate.dateTo) clean.dateTo = mergedDate.dateTo
     const mergedCategory = resolveCategoryGroup(merged.category)
     if (mergedCategory) clean.category = mergedCategory
     const mergedHasQuery = mergedQ.length > 0
@@ -187,23 +198,29 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const stores = resolveStoreList(metaQuery.data, effectiveRegionId)
   // The slab date chip drops the year so the date + sort row keeps both controls
   // visible at 360px; the removable filter chip and the picker keep the full date.
-  const dateLabel = date ? formatWibDate(date, locale, { year: false }) : t('promos.pickDate')
+  const dateLabel = dateFilter
+    ? promoDateFilterLabel(dateFilter, locale, { year: false })
+    : t('promos.pickDate')
 
-  // Client-side date filtering that extends the API query params (fixture mode).
+  // Client-side date filtering that extends the API query params (fixture mode):
+  // a single date matches offers containing that day; a range uses the §5.4
+  // overlap predicate on inclusive bounds (#1140).
   const visibleOffers = useMemo(() => {
     let filtered = allLoadedItems
-    const targetDate = typeof search.date === 'string' ? search.date : undefined
+    const filter = normalizePromoDateFilter({ date: search.date, dateTo: search.dateTo })
 
-    if (targetDate && activeFixture) {
-      filtered = filtered.filter(
-        (offer) => offer.validFrom <= targetDate && targetDate <= offer.validUntilInclusive
+    if (filter && activeFixture) {
+      filtered = filtered.filter((offer) =>
+        filter.kind === 'range'
+          ? offer.validFrom <= filter.to && offer.validUntilInclusive >= filter.from
+          : offer.validFrom <= filter.date && filter.date <= offer.validUntilInclusive
       )
     }
 
     return activeFixture ? sortOffersClientSide(filtered, sort) : filtered
-  }, [activeFixture, allLoadedItems, search.date, sort])
+  }, [activeFixture, allLoadedItems, search.date, search.dateTo, sort])
 
-  const hasActiveFilters = Boolean(hasQuery || store || date || category)
+  const hasActiveFilters = Boolean(hasQuery || store || dateFilter || category)
 
   // The category dropdown: sum per-slug first-page facets into curated groups,
   // show groups with offers, and always keep an active deep-link group
@@ -263,10 +280,10 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   // duplicated as a removable chip (owner refinement 2026-12-27).
   const activeChips: Array<{ key: 'q' | 'date'; name: string }> = []
   if (q) activeChips.push({ key: 'q', name: q })
-  if (date) activeChips.push({ key: 'date', name: formatWibDate(date, locale) })
+  if (dateFilter) activeChips.push({ key: 'date', name: promoDateFilterLabel(dateFilter, locale) })
   const activeFilterCount = activeChips.length + (category ? 1 : 0)
   const removeChip = (key: 'q' | 'date') => {
-    updateSearch(key === 'q' ? { q: undefined } : { date: undefined })
+    updateSearch(key === 'q' ? { q: undefined } : { date: undefined, dateTo: undefined })
   }
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
@@ -284,8 +301,16 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     }),
   ]
   if (q) resultCountParts.push(t('promos.resultCount.queryClause', { query: q }))
-  if (date) {
-    resultCountParts.push(t('promos.resultCount.dateClause', { date: formatWibDate(date, locale) }))
+  if (dateFilter) {
+    resultCountParts.push(
+      dateFilter.kind === 'range'
+        ? t('promos.resultCount.rangeClause', {
+            range: promoDateFilterLabel(dateFilter, locale),
+          })
+        : t('promos.resultCount.dateClause', {
+            date: promoDateFilterLabel(dateFilter, locale),
+          })
+    )
   }
   const resultCountText = resultCountParts.join(' ')
 
@@ -341,7 +366,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
               'inline-flex min-h-[44px] min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
               dateNoWindow
                 ? 'cursor-not-allowed border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-muted opacity-60'
-                : date
+                : dateFilter
                   ? 'border-a1-gold-line-strong bg-a1-gold-wash-13 text-gold-soft hover:bg-a1-gold-wash-22'
                   : 'border-a1-gold-line-soft bg-a1-wash-on-dark text-a1-cream hover:bg-a1-wash-on-dark-strong'
             )}
@@ -433,7 +458,13 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
             <StatePanel
               state="no-filter-result"
               query={q}
-              when={date ? { kind: 'single', date } : undefined}
+              when={
+                dateFilter
+                  ? dateFilter.kind === 'range'
+                    ? { kind: 'range', from: dateFilter.from, to: dateFilter.to }
+                    : { kind: 'single', date: dateFilter.date }
+                  : undefined
+              }
               filtersActive={Boolean(store || category)}
               window={promoRange}
               lastCheckedAt={lastCheckedAt}
@@ -476,7 +507,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
                     <OfferTile
                       key={offer.offerId}
                       offer={offer}
-                      asOf={date}
+                      asOf={offerAsOf}
                       enabledPublicStoreCount={enabledStoreCount}
                       isCheapestAcrossStores={isCheapestComparableOffer(fallback.items, offer)}
                       muted={isStaleFixture}
@@ -502,7 +533,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
               <OfferTile
                 key={offer.offerId}
                 offer={offer}
-                asOf={date}
+                asOf={offerAsOf}
                 enabledPublicStoreCount={enabledStoreCount}
                 isCheapestAcrossStores={isCheapestComparableOffer(visibleOffers, offer)}
                 muted={isStaleFixture}
@@ -529,11 +560,28 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
 
       <DatePickerModal
         open={dateModalOpen}
-        selectedDate={date}
+        rangeMode
+        selectedDate={dateFilter?.kind === 'single' ? dateFilter.date : undefined}
+        selectedRange={
+          dateFilter?.kind === 'range' ? { from: dateFilter.from, to: dateFilter.to } : undefined
+        }
         referenceDate={firstMeta?.asOf ?? metaQuery.data?.asOf}
         minDate={promoRange?.from}
         maxDate={promoRange?.to}
-        onSelectDate={(nextDate) => updateSearch({ date: nextDate })}
+        onSelectDate={(nextDate) =>
+          updateSearch(
+            nextDate
+              ? { date: nextDate, dateTo: undefined }
+              : { date: undefined, dateTo: undefined }
+          )
+        }
+        onSelectRange={(nextRange) =>
+          updateSearch(
+            nextRange
+              ? { date: nextRange.from, dateTo: nextRange.to }
+              : { date: undefined, dateTo: undefined }
+          )
+        }
         onClose={() => setDateModalOpen(false)}
       />
     </div>

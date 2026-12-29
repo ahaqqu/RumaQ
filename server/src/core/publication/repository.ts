@@ -1192,6 +1192,12 @@ function currentOfferWhereSql(
   tx: PublicationTx,
   opts: {
     effectiveAsOf: string
+    /**
+     * Inclusive range end (#1140). When set, the predicate is the §5.4 overlap
+     * `promoFrom <= rangeEnd && promoTo >= rangeStart` over inclusive calendar
+     * days; otherwise the single-date containment `@>` applies.
+     */
+    effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId?: string | null
     campaignId?: string | null
@@ -1206,10 +1212,13 @@ function currentOfferWhereSql(
 ) {
   const tokens = opts.searchTokens ?? []
   const lexiconTokens = opts.searchLexiconTokens ?? []
+  const validityPredicate = opts.effectiveAsOfTo
+    ? tx`ov.valid_during && daterange(${opts.effectiveAsOf}::date, ${opts.effectiveAsOfTo}::date, '[]')`
+    : tx`ov.valid_during @> ${opts.effectiveAsOf}::date`
   return tx`
     pc.withdrawn_at is null
     and ov.state = 'accepted'
-    and ov.valid_during @> ${opts.effectiveAsOf}::date
+    and ${validityPredicate}
     and cr.coverage_state = 'complete'
     and ss.public_visibility = 'public'
     and (${opts.regionId}::uuid is null or exists (
@@ -1629,6 +1638,7 @@ async function readOfferFallback(
   tx: PublicationTx,
   opts: {
     effectiveAsOf: string
+    effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
     campaignId: string | null
@@ -1641,6 +1651,7 @@ async function readOfferFallback(
 ): Promise<PublicOffersFallback | null> {
   const where = currentOfferWhereSql(tx, {
     effectiveAsOf: opts.effectiveAsOf,
+    effectiveAsOfTo: opts.effectiveAsOfTo,
     regionId: opts.regionId,
     storeSourceId: opts.storeSourceId,
     campaignId: opts.campaignId,
@@ -1676,6 +1687,7 @@ async function readOfferCategoryCounts(
   tx: PublicationTx,
   opts: {
     effectiveAsOf: string
+    effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
     campaignId: string | null
@@ -1687,6 +1699,7 @@ async function readOfferCategoryCounts(
 ): Promise<PublicOfferCategoryCount[]> {
   const where = currentOfferWhereSql(tx, {
     effectiveAsOf: opts.effectiveAsOf,
+    effectiveAsOfTo: opts.effectiveAsOfTo,
     regionId: opts.regionId,
     storeSourceId: opts.storeSourceId,
     campaignId: opts.campaignId,
@@ -1715,6 +1728,7 @@ async function readOfferSuggestions(
   tx: PublicationTx,
   opts: {
     effectiveAsOf: string
+    effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
     campaignId: string | null
@@ -1727,6 +1741,7 @@ async function readOfferSuggestions(
   for (const term of lexiconSearchTerms()) {
     const where = currentOfferWhereSql(tx, {
       effectiveAsOf: opts.effectiveAsOf,
+      effectiveAsOfTo: opts.effectiveAsOfTo,
       regionId: opts.regionId,
       storeSourceId: opts.storeSourceId,
       campaignId: opts.campaignId,
@@ -1776,11 +1791,25 @@ export async function queryPublicOffers(
     ),
   ]
 
+  // Range anchor (#1140): the range start wins over `asOf`, and a degenerate
+  // one-day range (`from === to`) collapses to the single-date path so its
+  // results, meta and ETag are byte-identical to `asOf` alone.
+  const requestedAsOf = input.asOfRange?.from ?? input.asOf
+  const requestedAsOfTo = input.asOfRange?.to
+  const effectiveRange =
+    requestedAsOf !== undefined &&
+    requestedAsOfTo !== undefined &&
+    requestedAsOfTo !== requestedAsOf
+      ? { from: requestedAsOf, to: requestedAsOfTo }
+      : undefined
+  const effectiveAsOfTo = effectiveRange?.to
+
   return sql.begin('read only', async (tx) => {
-    const clock = await readVersionClock(tx, input.asOf, input.now)
+    const clock = await readVersionClock(tx, requestedAsOf, input.now)
     const scopeStats = await readScopeStats(tx, regionId)
     const baseWhere = currentOfferWhereSql(tx, {
       effectiveAsOf: clock.effectiveAsOf,
+      effectiveAsOfTo,
       regionId,
       storeSourceId,
       campaignId,
@@ -1803,6 +1832,7 @@ export async function queryPublicOffers(
     if (decodedCursor === null) {
       categoryCounts = await readOfferCategoryCounts(tx, {
         effectiveAsOf: clock.effectiveAsOf,
+        effectiveAsOfTo,
         regionId,
         storeSourceId,
         campaignId,
@@ -1920,6 +1950,7 @@ export async function queryPublicOffers(
       if (fallbackCategory !== null) {
         const resolvedFallback = await readOfferFallback(tx, {
           effectiveAsOf: clock.effectiveAsOf,
+          effectiveAsOfTo,
           regionId,
           storeSourceId,
           campaignId,
@@ -1937,6 +1968,7 @@ export async function queryPublicOffers(
       if (fallback === undefined && trimmedQuery.length > 0) {
         const resolvedSuggestions = await readOfferSuggestions(tx, {
           effectiveAsOf: clock.effectiveAsOf,
+          effectiveAsOfTo,
           regionId,
           storeSourceId,
           campaignId,
@@ -1950,6 +1982,7 @@ export async function queryPublicOffers(
         // active date/range/store/region scope.
         const resolvedCategories = await readOfferCategoryCounts(tx, {
           effectiveAsOf: clock.effectiveAsOf,
+          effectiveAsOfTo,
           regionId,
           storeSourceId,
           campaignId,
@@ -1987,7 +2020,11 @@ export async function queryPublicOffers(
         category: activeCategorySlugs ? activeCategorySlugs.join(',') : null,
         memberOnly,
         sort,
-        asOf: input.asOf ?? null,
+        asOf: requestedAsOf ?? null,
+        // Range end enters the ETag so two windows sharing a start never
+        // share one validator (#1140). Degenerate ranges collapsed above leave
+        // this null, matching the single-date ETag.
+        asOfTo: effectiveAsOfTo ?? null,
         limit,
         cursor: input.cursor ?? null,
       },

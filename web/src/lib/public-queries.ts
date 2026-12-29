@@ -184,6 +184,8 @@ export interface OffersQueryParams {
   memberOnly?: boolean
   sort?: OfferSort
   asOf?: string
+  /** Inclusive range end paired with `asOf` (#1140). */
+  asOfTo?: string
   limit?: number
 }
 
@@ -206,6 +208,7 @@ export function publicOffersQueryKey(params: OffersQueryParams = {}) {
       memberOnly: params.memberOnly ?? false,
       sort: params.sort ?? 'ending_soon',
       asOf: params.asOf ?? null,
+      asOfTo: params.asOfTo ?? null,
       // Callers request different page sizes (Home preview 4, Watchlist 5,
       // Shopping 10), so `limit` is part of the cache identity (#1165 A3).
       limit: params.limit ?? null,
@@ -302,6 +305,7 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
           memberOnly: params.memberOnly ? 'true' : undefined,
           sort: params.sort,
           asOf: params.asOf,
+          asOfTo: params.asOfTo,
           limit: params.limit ? String(params.limit) : undefined,
           cursor: pageParam,
         },
@@ -335,6 +339,7 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
           memberOnly: params.memberOnly ? 'true' : undefined,
           sort: params.sort,
           asOf: params.asOf,
+          asOfTo: params.asOfTo,
           limit: params.limit ? String(params.limit) : undefined,
           cursor: params.cursor,
         },

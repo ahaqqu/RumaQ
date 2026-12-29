@@ -2,15 +2,8 @@ import { useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { resolveCategoryGroup } from '../features/catalog/category-groups'
-import type { PromosSearchState } from '../lib/promo-search'
-import type { OfferSort } from '../lib/public-queries'
+import { normalizePromoSearch, type PromosSearchState } from '../lib/promo-search'
 import { withPreservedQueryParams } from '../lib/query-params'
-import {
-  asOptionalSearchString,
-  asOptionalStrictIsoDate,
-  asOptionalUuid,
-} from '../lib/search-params'
 import { useHydrated } from '../lib/use-hydrated'
 import { InputBar } from './InputBar'
 
@@ -20,31 +13,13 @@ export interface GlobalSearchBarProps {
 
 type CommittedSearch = PromosSearchState
 
-const VALID_SORTS: readonly OfferSort[] = [
-  'ending_soon',
-  'relevance',
-  'newest',
-  'price_asc',
-  'price_desc',
-]
-
-/** Reads only the validated promos search fields from the URL search object. */
+/**
+ * Reads the validated promos search fields from the URL through the shared
+ * normalizer, so every filter (including `dateTo`, #1140) is carried through a
+ * submit or clear without a duplicated field list drifting.
+ */
 function readCommittedSearch(search: Record<string, unknown>): CommittedSearch {
-  const q = asOptionalSearchString(search.q)
-  const region = asOptionalUuid(search.region)
-  const store = asOptionalUuid(search.store)
-  const date = asOptionalStrictIsoDate(search.date)
-  const rawSort = asOptionalSearchString(search.sort)
-  const sort = VALID_SORTS.find((value) => value === rawSort)
-  const category = resolveCategoryGroup(search.category)
-  return {
-    ...(q ? { q } : {}),
-    ...(region ? { region } : {}),
-    ...(store ? { store } : {}),
-    ...(date ? { date } : {}),
-    ...(sort ? { sort } : {}),
-    ...(category ? { category } : {}),
-  }
+  return normalizePromoSearch(search)
 }
 
 /** A1 gold-edged search pill; submits into the promo explorer's `q` filter. */
@@ -73,19 +48,14 @@ export function GlobalSearchBar({ className }: GlobalSearchBarProps) {
     const trimmed = draft.trim()
     if (location.pathname === '/promos') {
       // Keep every other active filter; only q changes (an empty submit or
-      // × removes it).
+      // × removes it). `committed` is the normalized search, so `date`,
+      // `dateTo`, region, store, sort and category all carry through (#1140).
+      const committedFilters: PromosSearchState = { ...committed, q: undefined }
       void navigate({
         to: '/promos',
         search: (prev: PromosSearchState & Record<string, unknown>) =>
           withPreservedQueryParams(prev, {
-            ...(committed.region ? { region: committed.region } : {}),
-            ...(committed.store ? { store: committed.store } : {}),
-            ...(committed.date ? { date: committed.date } : {}),
-            // Pass every explicit sort through, including ending_soon under q:
-            // the route validator (#1056) drops relevance without q and
-            // canonicalises the rest, so an explicit choice survives a submit.
-            ...(committed.sort ? { sort: committed.sort } : {}),
-            ...(committed.category ? { category: committed.category } : {}),
+            ...committedFilters,
             ...(trimmed ? { q: trimmed } : {}),
           }),
       })

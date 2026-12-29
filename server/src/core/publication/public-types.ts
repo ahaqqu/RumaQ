@@ -279,6 +279,13 @@ export interface QueryPublicOffersInput {
   memberOnly?: boolean
   sort?: OfferSort
   asOf?: string
+  /**
+   * Inclusive WIB date range (`from` and `to`) for overlap matching (#1140).
+   * When set, offers active on at least one day in the range are returned and
+   * `asOf` is ignored as the anchor (the range start wins). A degenerate range
+   * (`from === to`) behaves exactly like single-date `asOf`.
+   */
+  asOfRange?: { from: string; to: string }
   limit?: number
   cursor?: string
   now?: Date

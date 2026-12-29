@@ -45,6 +45,7 @@ export const offersQuerySchema = v.object({
   memberOnly: v.optional(v.picklist(['true', 'false'])),
   sort: v.optional(v.picklist(['ending_soon', 'newest', 'price_asc', 'price_desc', 'relevance'])),
   asOf: v.optional(strictDateSchema),
+  asOfTo: v.optional(strictDateSchema),
   limit: limitQuerySchema,
   cursor: cursorQuerySchema,
 })

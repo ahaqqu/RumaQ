@@ -12,7 +12,15 @@ import {
   rememberPromoSearch,
   useLastPromoSearch,
 } from './last-promo-search'
-import { hasPromoSearch, normalizePromoSearch, promoScrollRestorationKey } from './promo-search'
+import {
+  hasPromoSearch,
+  normalizePromoDateFilter,
+  normalizePromoSearch,
+  promoDateFilterAsOf,
+  promoDateFilterLabel,
+  promoDateFilterToSearch,
+  promoScrollRestorationKey,
+} from './promo-search'
 
 function PromoSearchProbe() {
   const search = useLastPromoSearch()
@@ -66,6 +74,127 @@ describe('Promo search state normalization', () => {
     expect(promoScrollRestorationKey({})).toBe('/promos')
     expect(promoScrollRestorationKey({ category: 'snack', fixture: 'one' })).toBe('/promos')
   })
+
+  it('canonicalises the date/dateTo pair and drops broken range params (#1140)', () => {
+    const range = normalizePromoSearch({ date: '2026-12-01', dateTo: '2026-12-10' })
+    expect(range.date).toBe('2026-12-01')
+    expect(range.dateTo).toBe('2026-12-10')
+    expect(hasPromoSearch(range)).toBe(true)
+
+    // dateTo without date is dropped: no start, no range.
+    expect(normalizePromoSearch({ dateTo: '2026-12-10' })).toMatchObject({
+      date: undefined,
+      dateTo: undefined,
+    })
+    expect(normalizePromoSearch({ date: 'bad', dateTo: '2026-12-10' })).toMatchObject({
+      date: undefined,
+      dateTo: undefined,
+    })
+
+    // An invalid dateTo is dropped, keeping the valid single date.
+    for (const badDateTo of ['2026-02-30', '2026-02-29', '2026-04-31', '2026-13-01', 'bad']) {
+      expect(normalizePromoSearch({ date: '2026-12-01', dateTo: badDateTo })).toMatchObject({
+        date: '2026-12-01',
+        dateTo: undefined,
+      })
+    }
+
+    // Equal bounds collapse to a single date.
+    expect(normalizePromoSearch({ date: '2026-12-05', dateTo: '2026-12-05' })).toMatchObject({
+      date: '2026-12-05',
+      dateTo: undefined,
+    })
+
+    // Reversed bounds swap into canonical date <= dateTo order.
+    const reversed = normalizePromoSearch({ date: '2026-12-10', dateTo: '2026-12-01' })
+    expect(reversed.date).toBe('2026-12-01')
+    expect(reversed.dateTo).toBe('2026-12-10')
+
+    // An invalid date drops both keys even with a valid dateTo.
+    expect(normalizePromoSearch({ date: '2026-02-31', dateTo: '2026-12-10' })).toMatchObject({
+      date: undefined,
+      dateTo: undefined,
+    })
+  })
+
+  it('derives the active date filter, as-of anchor and compact/full labels (#1140)', () => {
+    expect(normalizePromoDateFilter({ date: '2026-12-01' })).toEqual({
+      kind: 'single',
+      date: '2026-12-01',
+    })
+    expect(normalizePromoDateFilter({ date: '2026-12-10', dateTo: '2026-12-01' })).toEqual({
+      kind: 'range',
+      from: '2026-12-01',
+      to: '2026-12-10',
+    })
+    expect(normalizePromoDateFilter({ date: '2026-12-01', dateTo: '2026-12-01' })).toEqual({
+      kind: 'single',
+      date: '2026-12-01',
+    })
+    expect(normalizePromoDateFilter({ dateTo: '2026-12-01' })).toBeUndefined()
+
+    expect(promoDateFilterToSearch(undefined)).toEqual({ date: undefined, dateTo: undefined })
+    expect(promoDateFilterToSearch({ kind: 'single', date: '2026-12-01' })).toEqual({
+      date: '2026-12-01',
+      dateTo: undefined,
+    })
+    expect(
+      promoDateFilterToSearch({ kind: 'range', from: '2026-12-01', to: '2026-12-10' })
+    ).toEqual({ date: '2026-12-01', dateTo: '2026-12-10' })
+    expect(promoDateFilterAsOf(undefined)).toBeUndefined()
+    expect(promoDateFilterAsOf({ kind: 'single', date: '2026-12-01' })).toBe('2026-12-01')
+    expect(promoDateFilterAsOf({ kind: 'range', from: '2026-12-01', to: '2026-12-10' })).toBe(
+      '2026-12-01'
+    )
+
+    expect(promoDateFilterLabel({ kind: 'single', date: '2026-11-28' }, 'id')).toBe(
+      'Sabtu, 28 Nov 2026'
+    )
+    expect(
+      promoDateFilterLabel({ kind: 'single', date: '2026-11-28' }, 'en', { year: false })
+    ).toBe('Saturday 28 Nov')
+    expect(
+      promoDateFilterLabel({ kind: 'range', from: '2026-11-28', to: '2026-12-04' }, 'id')
+    ).toBe('28 Nov – 4 Des 2026')
+    expect(
+      promoDateFilterLabel({ kind: 'range', from: '2026-11-28', to: '2026-12-04' }, 'en', {
+        year: false,
+      })
+    ).toBe('28 Nov – 4 Dec')
+    expect(
+      promoDateFilterLabel({ kind: 'range', from: '2026-12-28', to: '2027-01-03' }, 'en')
+    ).toBe('28 Dec 2026 – 3 Jan 2027')
+  })
+
+  it('orders date then dateTo canonically in the range scroll key (#1140)', () => {
+    const key = '/promos?q=sania&date=2026-12-01&dateTo=2026-12-05&category=sembako'
+    expect(
+      promoScrollRestorationKey({
+        category: 'sembako',
+        dateTo: '2026-12-05',
+        date: '2026-12-01',
+        q: 'sania',
+      })
+    ).toBe(key)
+    expect(
+      promoScrollRestorationKey({
+        q: 'sania',
+        date: '2026-12-05',
+        dateTo: '2026-12-01',
+        category: 'sembako',
+      })
+    ).toBe(key)
+    expect(promoScrollRestorationKey({ date: '2026-12-05', dateTo: '2026-12-01' })).toBe(
+      '/promos?date=2026-12-01&dateTo=2026-12-05'
+    )
+    expect(promoScrollRestorationKey({ date: '2026-12-05', dateTo: '2026-12-05' })).toBe(
+      '/promos?date=2026-12-05'
+    )
+    expect(promoScrollRestorationKey({ dateTo: '2026-12-05' })).toBe('/promos')
+    expect(promoScrollRestorationKey({ date: '2026-12-01', dateTo: '2026-02-31' })).toBe(
+      '/promos?date=2026-12-01'
+    )
+  })
 })
 
 describe('router search serializer (#1136)', () => {
@@ -98,6 +227,22 @@ describe('router search serializer (#1136)', () => {
     expect(appStringifySearch(validated)).toBe('?q=123')
     expect(validatePromosSearch({ q: 555 }).q).toBe('555')
     expect(appStringifySearch(validatePromosSearch({ q: 555 }))).toBe('?q=555')
+  })
+
+  it('round-trips a /promos date range through the parser and canonicalises reversed/equal pairs (#1140)', () => {
+    const parsed = defaultParseSearch('?date=2026-12-01&dateTo=2026-12-05')
+    const validated = validatePromosSearch(parsed as Record<string, unknown>)
+    expect(validated.date).toBe('2026-12-01')
+    expect(validated.dateTo).toBe('2026-12-05')
+    expect(appStringifySearch(validated)).toBe('?date=2026-12-01&dateTo=2026-12-05')
+
+    expect(
+      appStringifySearch(validatePromosSearch({ date: '2026-12-05', dateTo: '2026-12-01' }))
+    ).toBe('?date=2026-12-01&dateTo=2026-12-05')
+    expect(
+      appStringifySearch(validatePromosSearch({ date: '2026-12-05', dateTo: '2026-12-05' }))
+    ).toBe('?date=2026-12-05')
+    expect(appStringifySearch(validatePromosSearch({ dateTo: '2026-12-05' }))).toBe('')
   })
 
   it('leaves every other validateSearch route byte-identical to the default serializer', () => {
@@ -233,5 +378,30 @@ describe('last Promo search persistence', () => {
     expect(screen.getByTestId('promo-search')).toHaveTextContent(
       JSON.stringify({ category: 'sembako' })
     )
+  })
+
+  it('persists a canonical range and drops broken dateTo state on round trip (#1140)', () => {
+    rememberPromoSearch({ category: 'sembako', dateTo: '2026-12-05', date: '2026-12-01' })
+    expect(JSON.parse(window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY) ?? '{}')).toEqual({
+      date: '2026-12-01',
+      dateTo: '2026-12-05',
+      category: 'sembako',
+    })
+
+    rememberPromoSearch({ dateTo: '2026-12-05' })
+    expect(window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY)).toBeNull()
+
+    rememberPromoSearch({ date: '2026-12-05', dateTo: '2026-12-05' })
+    const collapsed = JSON.parse(
+      window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY) ?? '{}'
+    ) as Record<string, unknown>
+    expect(collapsed).toEqual({ date: '2026-12-05' })
+    expect(collapsed).not.toHaveProperty('dateTo')
+
+    rememberPromoSearch({ date: '2026-12-05', dateTo: '2026-12-01' })
+    expect(JSON.parse(window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY) ?? '{}')).toEqual({
+      date: '2026-12-01',
+      dateTo: '2026-12-05',
+    })
   })
 })

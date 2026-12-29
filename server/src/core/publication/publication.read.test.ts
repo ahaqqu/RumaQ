@@ -1711,3 +1711,275 @@ describePg('keyword watches and admin lists keep exact matching (#999 regression
     expect(heldSampo?.items.map((item) => item.rawName)).toEqual(['Sampo Wangi'])
   })
 })
+
+// Date-range overlap (#1140): a window matches offers active on at least one
+// inclusive WIB day (`promoFrom <= rangeEnd && promoTo >= rangeStart`) and is
+// exactly the union of the per-day single-date reads. Totals, facets, fallback
+// and suggestions inherit the same predicate; `asOfRange {d,d}` equals `asOf d`.
+describePg('public offer date-range overlap (#1140)', () => {
+  function addIsoDays(isoDate: string, days: number): string {
+    const [year, month, day] = isoDate.split('-').map(Number)
+    return new Date(Date.UTC(year!, month! - 1, day! + days)).toISOString().slice(0, 10)
+  }
+
+  function daysInWindow(from: string, to: string): string[] {
+    const days: string[] = []
+    for (let cursor = from; cursor <= to; cursor = addIsoDays(cursor, 1)) {
+      days.push(cursor)
+      if (days.length > 400) throw new Error('test window too wide')
+    }
+    return days
+  }
+
+  test('matches offers active on any inclusive day and equals the union of single-day reads', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      // Valid through Nov 30 — ends the day before the window starts.
+      {
+        name: 'Nov Ends',
+        categorySlug: 'beras',
+        validDuring: { lower: '2026-11-20', upper: '2026-12-01' },
+      },
+      // Dec 1..4.
+      {
+        name: 'Dec Start',
+        categorySlug: 'beras',
+        validDuring: { lower: '2026-12-01', upper: '2026-12-05' },
+      },
+      // Dec 5..9.
+      {
+        name: 'Dec Mid',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-12-05', upper: '2026-12-10' },
+      },
+      // Dec 10..15 (starts on the inclusive end of Dec 1..10).
+      {
+        name: 'Dec End',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-12-10', upper: '2026-12-16' },
+      },
+      // Dec 16..20 — starts after the window.
+      {
+        name: 'Dec After',
+        categorySlug: 'beras',
+        validDuring: { lower: '2026-12-16', upper: '2026-12-21' },
+      },
+      {
+        name: 'Late Dec',
+        categorySlug: 'susu-uht',
+        validDuring: { lower: '2026-12-20', upper: '2027-01-01' },
+      },
+      {
+        name: 'New Year',
+        categorySlug: 'susu-uht',
+        validDuring: { lower: '2026-12-29', upper: '2027-01-06' },
+      },
+      {
+        name: 'Jan Start',
+        categorySlug: 'beras',
+        validDuring: { lower: '2027-01-02', upper: '2027-01-11' },
+      },
+    ])
+    const base = { storeSourceId: source.storeSourceId, limit: 50 }
+
+    const range = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-10' },
+    })
+    expect(range.data.items.map((offer) => offer.product.name).sort()).toEqual([
+      'Dec End',
+      'Dec Mid',
+      'Dec Start',
+    ])
+    expect(range.data.meta.totalVerifiedInScope).toBe(3)
+    expect(range.data.meta.asOf).toBe('2026-12-01')
+
+    // Inclusive bounds: an offer ending on the range start or starting on the
+    // range end is in; one ending the day before or starting the day after is out.
+    const boundaryRange = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-05' },
+    })
+    expect(boundaryRange.data.items.map((offer) => offer.product.name).sort()).toEqual([
+      'Dec Mid',
+      'Dec Start',
+    ])
+
+    const windows = [
+      { from: '2026-11-28', to: '2026-12-04' }, // straddles Nov→Dec
+      { from: '2026-12-05', to: '2026-12-12' },
+      { from: '2026-12-28', to: '2027-01-05' }, // straddles Dec→Jan (year boundary)
+    ]
+    for (const window of windows) {
+      const label = `${window.from}..${window.to}`
+      const rangeResult = await queryPublicOffers(db.app, { ...base, asOfRange: window })
+      const union = new Set<string>()
+      for (const day of daysInWindow(window.from, window.to)) {
+        const dayResult = await queryPublicOffers(db.app, { ...base, asOf: day })
+        for (const item of dayResult.data.items) {
+          union.add(item.offerId)
+        }
+      }
+      const rangeIds = rangeResult.data.items.map((offer) => offer.offerId)
+      expect(new Set(rangeIds), `${label} union`).toEqual(union)
+      expect(rangeIds.length, `${label} duplicate rows`).toBe(union.size)
+      expect(rangeResult.data.meta.totalVerifiedInScope, `${label} total`).toBe(union.size)
+    }
+  })
+
+  test('degenerate range equals asOf and ETag includes the range bounds', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Alpha',
+        categorySlug: 'beras',
+        validDuring: { lower: '2026-12-01', upper: '2026-12-04' },
+      },
+      {
+        name: 'Beta',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-12-08', upper: '2026-12-13' },
+      },
+    ])
+    const base = { storeSourceId: source.storeSourceId }
+    const single = await queryPublicOffers(db.app, { ...base, asOf: '2026-12-02' })
+    const degenerate = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-02', to: '2026-12-02' },
+    })
+    const degenerateWithAsOf = await queryPublicOffers(db.app, {
+      ...base,
+      asOf: '2026-12-02',
+      asOfRange: { from: '2026-12-02', to: '2026-12-02' },
+    })
+    for (const equivalent of [degenerate, degenerateWithAsOf]) {
+      expect(equivalent.data).toEqual(single.data)
+      expect(equivalent.etag).toBe(single.etag)
+    }
+
+    const rangeA = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-02', to: '2026-12-10' },
+    })
+    const rangeB = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-02', to: '2026-12-11' },
+    })
+    // Same two offers in both windows, but the end belongs to the validator.
+    expect(rangeA.data.items.map((offer) => offer.product.name)).toEqual(['Alpha', 'Beta'])
+    expect(rangeB.data.items.map((offer) => offer.product.name)).toEqual(['Alpha', 'Beta'])
+    expect(rangeA.data.meta.totalVerifiedInScope).toBe(2)
+    expect(rangeA.data.meta.asOf).toBe('2026-12-02')
+    expect(rangeA.etag).not.toBe(rangeB.etag)
+    expect(rangeA.etag).not.toBe(single.etag)
+
+    const shiftedStart = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-10' },
+    })
+    expect(shiftedStart.data.items.map((offer) => offer.product.name)).toEqual(['Alpha', 'Beta'])
+    expect(shiftedStart.etag).not.toBe(rangeA.etag)
+  })
+
+  test('range scopes totals, category facets, fallback and suggestions', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      {
+        name: 'Shampoo Early',
+        categorySlug: 'alat-mandi',
+        validDuring: { lower: '2026-12-01', upper: '2026-12-04' },
+      },
+      {
+        name: 'Shampoo Late',
+        categorySlug: 'alat-mandi',
+        validDuring: { lower: '2026-12-08', upper: '2026-12-13' },
+      },
+      {
+        name: 'Keripik Mid',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-12-05', upper: '2026-12-10' },
+      },
+      {
+        name: 'Pasta Gigi One',
+        categorySlug: 'perawatan-mulut',
+        validDuring: { lower: '2026-12-08', upper: '2026-12-13' },
+      },
+      {
+        name: 'Pasta Gigi Two',
+        categorySlug: 'perawatan-mulut',
+        validDuring: { lower: '2026-12-09', upper: '2026-12-12' },
+      },
+    ])
+    const base = { storeSourceId: source.storeSourceId }
+
+    const single = await queryPublicOffers(db.app, {
+      ...base,
+      asOf: '2026-12-02',
+      limit: 50,
+    })
+    expect(single.data.meta.totalVerifiedInScope).toBe(1)
+    expect(single.data.categoryCounts).toEqual([{ slug: 'alat-mandi', count: 1 }])
+    const singleMiss = await queryPublicOffers(db.app, {
+      ...base,
+      asOf: '2026-12-02',
+      q: 'zzznomatch',
+    })
+    expect(singleMiss.data.suggestions).toEqual([{ term: 'sampo', label: 'Sampo', count: 1 }])
+    const singleFallback = await queryPublicOffers(db.app, {
+      ...base,
+      asOf: '2026-12-02',
+      q: 'sikat gigi',
+    })
+    expect(singleFallback.data.fallback).toBeUndefined()
+
+    const range = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-10' },
+      limit: 50,
+    })
+    expect(range.data.meta.asOf).toBe('2026-12-01')
+    expect(range.data.meta.totalVerifiedInScope).toBe(5)
+    expect(range.data.items.map((offer) => offer.product.name).sort()).toEqual([
+      'Keripik Mid',
+      'Pasta Gigi One',
+      'Pasta Gigi Two',
+      'Shampoo Early',
+      'Shampoo Late',
+    ])
+    expect(range.data.categoryCounts).toEqual([
+      { slug: 'alat-mandi', count: 2 },
+      { slug: 'perawatan-mulut', count: 2 },
+      { slug: 'snack', count: 1 },
+    ])
+
+    const rangeMiss = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-10' },
+      q: 'zzznomatch',
+    })
+    expect(rangeMiss.data.suggestions).toEqual([
+      { term: 'sampo', label: 'Sampo', count: 2 },
+      { term: 'camilan', label: 'Camilan', count: 1 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+    ])
+    expect(rangeMiss.data.suggestionCategories).toEqual([
+      { slug: 'alat-mandi', count: 2 },
+      { slug: 'perawatan-mulut', count: 2 },
+      { slug: 'snack', count: 1 },
+    ])
+
+    const rangeFallback = await queryPublicOffers(db.app, {
+      ...base,
+      asOfRange: { from: '2026-12-01', to: '2026-12-10' },
+      q: 'sikat gigi',
+    })
+    expect(rangeFallback.data.items).toEqual([])
+    expect(rangeFallback.data.fallback?.categorySlug).toBe('perawatan-mulut')
+    expect(rangeFallback.data.fallback?.totalVerifiedInScope).toBe(2)
+    expect(rangeFallback.data.fallback?.items.map((offer) => offer.product.name).sort()).toEqual([
+      'Pasta Gigi One',
+      'Pasta Gigi Two',
+    ])
+    expect(rangeFallback.data.suggestions).toBeUndefined()
+  })
+})

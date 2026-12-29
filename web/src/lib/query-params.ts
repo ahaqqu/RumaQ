@@ -10,6 +10,7 @@
  */
 export const ROUTE_OWNED_SEARCH_KEYS = [
   'date',
+  'dateTo',
   'from',
   'to',
   'q',

@@ -313,6 +313,7 @@ describe('planGuestWatchPreviewQueries (#1165 A1)', () => {
         memberOnly: false,
         sort: 'ending_soon',
         asOf: '2026-12-01',
+        asOfTo: null,
         limit: 4,
       },
       null,

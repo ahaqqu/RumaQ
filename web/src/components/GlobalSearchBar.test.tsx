@@ -56,6 +56,39 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('date')).toBe('2026-12-01')
   })
 
+  it('submitting and clearing keep a canonical date range on /promos (#1140)', async () => {
+    const { history } = renderPromos(
+      '/promos?fixture=one&date=2026-12-01&dateTo=2026-12-10&q=chips'
+    )
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    let search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('susu')
+    expect(search.get('date')).toBe('2026-12-01')
+    expect(search.get('dateTo')).toBe('2026-12-10')
+    expect(search.get('fixture')).toBe('one')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBeNull()
+    expect(search.get('date')).toBe('2026-12-01')
+    expect(search.get('dateTo')).toBe('2026-12-10')
+  })
+
+  it('drops a broken dateTo on /promos submit while keeping the valid start date (#1140)', async () => {
+    const { history } = renderPromos(
+      '/promos?fixture=one&date=2026-12-01&dateTo=2026-02-31&q=chips'
+    )
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('susu')
+    expect(search.get('date')).toBe('2026-12-01')
+    expect(search.get('dateTo')).toBeNull()
+  })
+
   it('keeps a numeric q unquoted on direct load and search-bar submit (#1136)', async () => {
     const direct = renderPromos('/promos?fixture=one&q=123')
     expect((await searchInput()).value).toBe('123')
