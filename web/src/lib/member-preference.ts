@@ -5,12 +5,12 @@ import { useSyncExternalStore } from 'react'
  * Defaults to member so member pricing is the primary price, and stays a device
  * preference (no account field exists for it yet).
  */
-const STORAGE_KEY = 'rumaq:is-member'
+export const MEMBER_PREFERENCE_STORAGE_KEY = 'rumaq:is-member'
 const listeners = new Set<() => void>()
 
 function readPreference(): boolean {
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY)
+    const value = window.localStorage.getItem(MEMBER_PREFERENCE_STORAGE_KEY)
     return value === null ? true : value !== 'false'
   } catch {
     return true
@@ -29,9 +29,22 @@ function subscribe(listener: () => void): () => void {
 
 export function setMemberPreference(isMember: boolean): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, String(isMember))
+    window.localStorage.setItem(MEMBER_PREFERENCE_STORAGE_KEY, String(isMember))
   } catch {
     // Storage can be unavailable (private mode); keep the in-memory default.
+  }
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+export function clearMemberPreference(): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(MEMBER_PREFERENCE_STORAGE_KEY)
+    } catch {
+      // Storage can be unavailable (private mode); the default member mode applies.
+    }
   }
   for (const listener of listeners) {
     listener()

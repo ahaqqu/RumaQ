@@ -18,6 +18,13 @@ import {
   addGuestKeywordWatch,
   readGuestStore,
 } from '../../lib/guest-store'
+import { LAST_PROMO_SEARCH_STORAGE_KEY } from '../../lib/last-promo-search'
+import { LAST_PERSONAL_TAB_STORAGE_KEY } from '../../lib/last-personal-tab'
+import {
+  LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
+  LOCAL_DEVICE_STORAGE_KEYS,
+} from '../../lib/local-device-data'
+import { MEMBER_PREFERENCE_STORAGE_KEY } from '../../lib/member-preference'
 import { createWebQueryClient } from '../../lib/public-queries'
 import {
   SESSION_HINT_COOKIE_NAME,
@@ -83,6 +90,35 @@ function emptyHouseholdResponse() {
   })
 }
 
+const UNRELATED_STORAGE_KEY = 'other-app:key'
+
+function seedDevicePreferences(): void {
+  window.localStorage.setItem(LAST_PROMO_SEARCH_STORAGE_KEY, JSON.stringify({ q: 'sania' }))
+  window.localStorage.setItem(LAST_PERSONAL_TAB_STORAGE_KEY, '/watchlist')
+  window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+  window.localStorage.setItem(MEMBER_PREFERENCE_STORAGE_KEY, 'false')
+  window.localStorage.setItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY, '/products/prod-1')
+  window.localStorage.setItem(UNRELATED_STORAGE_KEY, 'keep-me')
+}
+
+function expectDevicePreferencesCleared(): void {
+  for (const key of LOCAL_DEVICE_STORAGE_KEYS) {
+    expect(window.localStorage.getItem(key), key).toBeNull()
+  }
+  expect(window.localStorage.getItem(UNRELATED_STORAGE_KEY)).toBe('keep-me')
+}
+
+function expectDevicePreferencesPreserved(): void {
+  expect(window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY)).toBe(
+    JSON.stringify({ q: 'sania' })
+  )
+  expect(window.localStorage.getItem(LAST_PERSONAL_TAB_STORAGE_KEY)).toBe('/watchlist')
+  expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
+  expect(window.localStorage.getItem(MEMBER_PREFERENCE_STORAGE_KEY)).toBe('false')
+  expect(window.localStorage.getItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY)).toBe('/products/prod-1')
+  expect(window.localStorage.getItem(UNRELATED_STORAGE_KEY)).toBe('keep-me')
+}
+
 describe('ProfilePage', () => {
   afterEach(() => {
     cleanup()
@@ -123,6 +159,7 @@ describe('ProfilePage', () => {
   it('renders Guest Mode, sign-in link, zero household module toggles, help popup, and clears local data with counts', async () => {
     addGuestKeywordWatch('Sania')
     addGuestCustomShoppingItem({ customLabel: 'Garam' })
+    seedDevicePreferences()
 
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -192,11 +229,18 @@ describe('ProfilePage', () => {
     expect(clearLocalButton.closest('.a1-panel')).toBeNull()
     expect(clearLocalButton.querySelector('.lucide-trash-2')).not.toBeNull()
 
+    // Seeded device preferences start non-default so clearing is observable in the UI.
+    expect(screen.getByRole('button', { name: 'Ringkas' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Non-member' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
     // Clear local data shows exact counts in modal and clears localStorage
     fireEvent.click(clearLocalButton)
     expect(
       screen.getByText(
-        'Tindakan ini akan menghapus 1 pantauan dan 1 barang daftar belanja yang tersimpan di perangkat ini.'
+        'Tindakan ini akan menghapus 1 pantauan, 1 barang daftar belanja, serta preferensi tersimpan di perangkat ini.'
       )
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
@@ -204,7 +248,14 @@ describe('ProfilePage', () => {
     await waitFor(() => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
       expect(readGuestStore().shoppingList.items).toHaveLength(0)
+      expect(screen.getByRole('button', { name: 'Dengan gambar' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+      expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
     })
+    expectDevicePreferencesCleared()
+    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
   })
 
   it('makes no GET /account/me request for a guest profile load (#1048)', async () => {
@@ -503,6 +554,7 @@ describe('ProfilePage', () => {
   it('gates admin entry to admin role, supports import trigger, and clears queryClient on logout without wiping guest data', async () => {
     setSignedInHint()
     addGuestKeywordWatch('beras')
+    seedDevicePreferences()
     let loggedOut = false
 
     const meta = getCatalogFixture('one').meta
@@ -577,6 +629,7 @@ describe('ProfilePage', () => {
       expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
     })
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+    expectDevicePreferencesPreserved()
 
     window.removeEventListener(GUEST_IMPORT_TRIGGER_EVENT, importSpy)
   })
@@ -810,6 +863,7 @@ describe('ProfilePage', () => {
 
   it('normal sign-out clears hint, import flag, and ephemeral shell state while keeping guest data (G3)', async () => {
     addGuestKeywordWatch('kopi')
+    seedDevicePreferences()
     setSignedInHint()
     document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
     window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
@@ -886,6 +940,7 @@ describe('ProfilePage', () => {
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-region', '')
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-badge', '0')
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+    expectDevicePreferencesPreserved()
   })
 
   it('returns the merged guest card after sign-out without a continue-without-login detour', async () => {
@@ -942,6 +997,7 @@ describe('ProfilePage', () => {
   it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {
     addGuestKeywordWatch('susu')
     addGuestCustomShoppingItem({ customLabel: 'Telur' })
+    seedDevicePreferences()
     setSignedInHint()
     window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
     let loggedOut = false
@@ -989,11 +1045,13 @@ describe('ProfilePage', () => {
       expect(hasSignedInHint()).toBe(false)
       expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
     })
+    expectDevicePreferencesCleared()
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
   })
 
   it('completes local cleanup when POST /account/logout returns 401 (expired session) and preserves error on 500', async () => {
     addGuestKeywordWatch('beras')
+    seedDevicePreferences()
     setSignedInHint()
     document.cookie = `${SESSION_HINT_COOKIE_NAME}=1; Path=/`
     window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
@@ -1046,6 +1104,7 @@ describe('ProfilePage', () => {
     })
     expect(hasSignedInHint()).toBe(true)
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+    expectDevicePreferencesPreserved()
 
     // 401 on normal sign-out completes cleanup and preserves guest store
     logoutStatus = 401
@@ -1056,10 +1115,12 @@ describe('ProfilePage', () => {
     })
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
     expect(readGuestStore().watchlistItems).toHaveLength(1)
+    expectDevicePreferencesPreserved()
   })
 
   it('completes shared-device local wipe when POST /account/logout returns 401 and disables cancel while pending', async () => {
     addGuestKeywordWatch('gula')
+    seedDevicePreferences()
     setSignedInHint()
     window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
     let releaseLogout!: () => void
@@ -1117,6 +1178,73 @@ describe('ProfilePage', () => {
       expect(hasSignedInHint()).toBe(false)
       expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
     })
+    expectDevicePreferencesCleared()
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
+  })
+
+  it('clears device preferences from the signed-in pending-local clear while keeping the session and account settings (#1249)', async () => {
+    setSignedInHint()
+    addGuestKeywordWatch('beras')
+    addGuestCustomShoppingItem({ customLabel: 'Gula' })
+    seedDevicePreferences()
+    const patchCalls: unknown[] = []
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-pending', email: 'pending@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/settings')) {
+        if ((init?.method ?? '').toUpperCase() === 'PATCH') {
+          patchCalls.push(init?.body)
+        }
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: FIXTURE_REGION_JKT_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('pending@rumaq.test')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: 'Ringkas' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Non-member' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Hapus data lokal perangkat ini/i }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+
+    await waitFor(() => {
+      expect(readGuestStore().watchlistItems).toHaveLength(0)
+      expect(readGuestStore().shoppingList.items).toHaveLength(0)
+      expect(screen.getByRole('button', { name: 'Dengan gambar' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+      expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
+    })
+    expectDevicePreferencesCleared()
+    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+    // Signed-in session and account settings stay intact.
+    expect(hasSignedInHint()).toBe(true)
+    expect(screen.getByText('pending@rumaq.test')).toBeInTheDocument()
+    expect(screen.getByText('Tersinkron di akun')).toBeInTheDocument()
+    expect(screen.queryByText('Ada data lokal di perangkat ini')).not.toBeInTheDocument()
+    expect(patchCalls).toHaveLength(0)
   })
 })

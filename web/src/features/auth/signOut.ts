@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest } from '../../lib/api-client'
-import { clearGuestStoreSafe } from '../../lib/guest-contract'
+import { clearLocalDeviceData } from '../../lib/local-device-data'
 import { clearSignedInHint } from '../../lib/session-hint'
 import { clearImportDismissedForSession } from './guestSnapshotAdapter'
 
@@ -16,8 +16,9 @@ export interface PerformClientSignOutOptions {
 
 /**
  * Terminates the server session and clears client account cache, session hints,
- * and ephemeral AppShell preferences. Preserves guest localStorage
- * (`rumaq:v2:guest:v1`) unless `clearGuestData` is explicitly true (shared device).
+ * and ephemeral AppShell preferences. Preserves local device data (guest store
+ * and device preferences) unless `clearGuestData` is explicitly true (shared
+ * device), in which case every RumaQ-owned local key is cleared.
  *
  * When `POST /account/logout` returns 401 (session already expired or revoked in
  * another tab), local cleanup still runs so the user is never stranded with stale
@@ -44,7 +45,7 @@ export async function performClientSignOut({
   clearImportDismissedForSession()
   shell.resetSessionState()
   if (clearGuestData) {
-    clearGuestStoreSafe()
+    clearLocalDeviceData()
   }
   queryClient.clear()
 }

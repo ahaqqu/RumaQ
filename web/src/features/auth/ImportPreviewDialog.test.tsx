@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { createI18nInstance } from '../../i18n'
 import type { ImportCommitDto, ImportPreviewDto } from '../../lib/account-queries'
+import { CARD_MODE_STORAGE_KEY } from '../../lib/card-mode'
 import { GUEST_STORE_KEY, type GuestStoreV1 } from '../../lib/guest-contract'
+import { LAST_PROMO_SEARCH_STORAGE_KEY } from '../../lib/last-promo-search'
+import { LAST_PERSONAL_TAB_STORAGE_KEY } from '../../lib/last-personal-tab'
+import {
+  LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
+  LOCAL_DEVICE_STORAGE_KEYS,
+} from '../../lib/local-device-data'
+import { MEMBER_PREFERENCE_STORAGE_KEY } from '../../lib/member-preference'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { createAppRouter } from '../../router'
 import { ImportPreviewHost } from './ImportPreviewHost'
@@ -134,6 +142,35 @@ afterEach(() => {
   clearImportDismissedForSession()
   clearSignedInHint()
 })
+
+const UNRELATED_STORAGE_KEY = 'other-app:key'
+
+function seedDevicePreferences(): void {
+  window.localStorage.setItem(LAST_PROMO_SEARCH_STORAGE_KEY, JSON.stringify({ q: 'sania' }))
+  window.localStorage.setItem(LAST_PERSONAL_TAB_STORAGE_KEY, '/watchlist')
+  window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
+  window.localStorage.setItem(MEMBER_PREFERENCE_STORAGE_KEY, 'false')
+  window.localStorage.setItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY, '/products/prod-1')
+  window.localStorage.setItem(UNRELATED_STORAGE_KEY, 'keep-me')
+}
+
+function expectDevicePreferencesCleared(): void {
+  for (const key of LOCAL_DEVICE_STORAGE_KEYS) {
+    expect(window.localStorage.getItem(key), key).toBeNull()
+  }
+  expect(window.localStorage.getItem(UNRELATED_STORAGE_KEY)).toBe('keep-me')
+}
+
+function expectDevicePreferencesPreserved(): void {
+  expect(window.localStorage.getItem(LAST_PROMO_SEARCH_STORAGE_KEY)).toBe(
+    JSON.stringify({ q: 'sania' })
+  )
+  expect(window.localStorage.getItem(LAST_PERSONAL_TAB_STORAGE_KEY)).toBe('/watchlist')
+  expect(window.localStorage.getItem(CARD_MODE_STORAGE_KEY)).toBe('compact')
+  expect(window.localStorage.getItem(MEMBER_PREFERENCE_STORAGE_KEY)).toBe('false')
+  expect(window.localStorage.getItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY)).toBe('/products/prod-1')
+  expect(window.localStorage.getItem(UNRELATED_STORAGE_KEY)).toBe('keep-me')
+}
 
 describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () => {
   it('sanitizes return_to mirroring server limits and loop prefixes', async () => {
@@ -336,6 +373,7 @@ describe('ImportPreviewHost Option B flow', () => {
 
   it('defaults material conflicts to separate_list and clears local data only after 2xx ack when checked', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    seedDevicePreferences()
     setSignedInHint()
 
     let commitBody: Record<string, unknown> | null = null
@@ -387,10 +425,12 @@ describe('ImportPreviewHost Option B flow', () => {
     expect(commitBody).not.toBeNull()
     expect(commitBody?.['shoppingStrategy']).toBe('separate_list')
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+    expectDevicePreferencesCleared()
   })
 
   it('keeps local guest store intact when clear checkbox is unchecked', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    seedDevicePreferences()
     setSignedInHint()
 
     vi.stubGlobal(
@@ -434,11 +474,13 @@ describe('ImportPreviewHost Option B flow', () => {
     })
 
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).not.toBeNull()
+    expectDevicePreferencesPreserved()
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBe('1')
   })
 
   it('preserves local guest store 100% intact when POST /account/import fails with 500', async () => {
     window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify(SAMPLE_GUEST_STORE))
+    seedDevicePreferences()
     setSignedInHint()
 
     vi.stubGlobal(
@@ -477,6 +519,7 @@ describe('ImportPreviewHost Option B flow', () => {
     })
 
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBe(JSON.stringify(SAMPLE_GUEST_STORE))
+    expectDevicePreferencesPreserved()
     expect(screen.getByRole('button', { name: /Coba lagi/i })).toBeInTheDocument()
   })
 

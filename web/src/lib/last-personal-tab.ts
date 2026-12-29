@@ -7,7 +7,7 @@ import { resolvePersonalTabRoute, type PersonalTabRoute } from '../components/na
  * segment instead of resetting to `/shopping`. Device preference like card mode
  * and member mode; falls back to `/shopping` when storage is unavailable.
  */
-const STORAGE_KEY = 'rumaq:last-personal-tab'
+export const LAST_PERSONAL_TAB_STORAGE_KEY = 'rumaq:last-personal-tab'
 const DEFAULT_ROUTE: PersonalTabRoute = '/shopping'
 const listeners = new Set<() => void>()
 let memoryRoute: PersonalTabRoute | null = null
@@ -18,7 +18,7 @@ function isPersonalTabRoute(value: string | null): value is PersonalTabRoute {
 
 function readLastPersonalTabRoute(): PersonalTabRoute {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
+    const stored = window.localStorage.getItem(LAST_PERSONAL_TAB_STORAGE_KEY)
     if (isPersonalTabRoute(stored)) {
       return stored
     }
@@ -31,7 +31,7 @@ function readLastPersonalTabRoute(): PersonalTabRoute {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) {
+    if (event.key === LAST_PERSONAL_TAB_STORAGE_KEY) {
       listener()
     }
   }
@@ -49,7 +49,7 @@ export function rememberPersonalTabRoute(pathname: string): PersonalTabRoute | n
   }
   memoryRoute = route
   try {
-    window.localStorage.setItem(STORAGE_KEY, route)
+    window.localStorage.setItem(LAST_PERSONAL_TAB_STORAGE_KEY, route)
   } catch {
     // Keep the in-memory value when storage is unavailable.
   }
@@ -57,6 +57,20 @@ export function rememberPersonalTabRoute(pathname: string): PersonalTabRoute | n
     listener()
   }
   return route
+}
+
+export function clearLastPersonalTabRoute(): void {
+  memoryRoute = null
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(LAST_PERSONAL_TAB_STORAGE_KEY)
+    } catch {
+      // Keep the in-memory reset when storage is unavailable.
+    }
+  }
+  for (const listener of listeners) {
+    listener()
+  }
 }
 
 export function useLastPersonalTabRoute(): PersonalTabRoute {

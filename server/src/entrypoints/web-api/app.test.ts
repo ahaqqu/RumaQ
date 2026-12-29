@@ -268,6 +268,22 @@ describe('web-api legacy session hint re-plant (#1048 B1, #1150)', () => {
     expect(res.headers.getSetCookie()).toEqual([])
   })
 
+  test('unknown and trailing-slash paths stay exact-matched 404s (#1249; localized unknown-path handling tracked in #1122)', async () => {
+    const app = makeApp()
+    for (const path of [
+      '/promos/',
+      '/profile/',
+      '/campaigns/',
+      '/login',
+      '/watchlist/extra',
+      '/products/a/b',
+    ]) {
+      const res = await app.request(`${ORIGIN}${path}`)
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+    }
+  })
+
   test('an https redirectUri plants the Secure hint cookie attribute', async () => {
     const res = await makeApp({ redirectUri: 'https://rumaq.test/account/callback' }).request(
       `${ORIGIN}/watchlist`,

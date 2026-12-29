@@ -30,6 +30,7 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 - Use TanStack Query for server state; invalidate affected queries after mutations, and use optimistic snapshot/rollback only where helpful.
 - Never fetch `/account/*` endpoints for unauthenticated guests.
 - Guest state (watchlist, shopping list) stays local until explicit user-triggered import after sign-in — never silently merge guest and account data.
+- Device-local preferences live in `rumaq:*` `localStorage` keys and must be registered in `LOCAL_DEVICE_STORAGE_KEYS` (`web/src/lib/local-device-data.ts`) so Clear local device data removes them; each clear must reset in-memory state and notify `useSyncExternalStore` subscribers in the same tab. Never call `localStorage.clear()`.
 - To sync a component's own draft state with a new server payload, use a guarded render-phase mirror rather than a `setState`-in-effect cascade (`react/set-state-in-effect` is an error). Keep effects for external systems (`i18next`, DOM, storage).
 - Private/household routes (`/household`, `/profile`, `/admin*`) must stay excluded from Workbox runtime caching (`runtimeCaching: []` and denylist rules). Never cache private HTML or JSON in the service worker.
 - Ship no source maps in production client builds.
