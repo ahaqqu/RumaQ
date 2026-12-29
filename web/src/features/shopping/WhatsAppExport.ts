@@ -24,6 +24,11 @@ export interface WhatsAppStoreGroup {
   items: WhatsAppShoppingItem[]
 }
 
+/** English counted-noun helper so every hard-coded export footer agrees on item/items. */
+function englishItemNoun(count: number): string {
+  return count === 1 ? 'item' : 'items'
+}
+
 /**
  * Formats a condition-aware plain-text shopping checklist for WhatsApp sharing.
  * Explicitly labels unpriced, custom, or non-current items as price unavailable (never Rp0).
@@ -106,8 +111,8 @@ export function formatShoppingListForWhatsApp(input: {
       } else if (item.status === 'withdrawn') {
         pricePart =
           locale === 'en'
-            ? `(${unpricedLabel} — offer withdrawn)`
-            : `(${unpricedLabel} — penawaran ditarik)`
+            ? `(${unpricedLabel} — promo withdrawn)`
+            : `(${unpricedLabel} — promo ditarik)`
       } else if (item.status === 'stale') {
         pricePart =
           locale === 'en'
@@ -139,9 +144,8 @@ export function formatShoppingListForWhatsApp(input: {
   if (summary.memberOnlyExcludedCount > 0 && summary.memberOnlyExcludedTotalIdr !== null) {
     const excludedFmt = formatIdr(summary.memberOnlyExcludedTotalIdr, locale)
     if (locale === 'en') {
-      const noun = summary.memberOnlyExcludedCount === 1 ? 'item' : 'items'
       lines.push(
-        `Member only: Rp ${excludedFmt} (${summary.memberOnlyExcludedCount} ${noun}) — not included`
+        `Member only: Rp ${excludedFmt} (${summary.memberOnlyExcludedCount} ${englishItemNoun(summary.memberOnlyExcludedCount)}) — not included`
       )
     } else {
       lines.push(
@@ -153,7 +157,7 @@ export function formatShoppingListForWhatsApp(input: {
   if (summary.unpricedCount > 0) {
     lines.push(
       locale === 'en'
-        ? `+ ${summary.unpricedCount} items without verified price (not included)`
+        ? `+ ${summary.unpricedCount} ${englishItemNoun(summary.unpricedCount)} without verified price (not included)`
         : `+ ${summary.unpricedCount} barang tanpa harga terverifikasi (belum termasuk)`
     )
   }
@@ -161,7 +165,7 @@ export function formatShoppingListForWhatsApp(input: {
   if (summary.partiallyPricedCount > 0) {
     lines.push(
       locale === 'en'
-        ? `+ ${summary.partiallyPricedCount} items partially priced (the rest is not included yet)`
+        ? `+ ${summary.partiallyPricedCount} ${englishItemNoun(summary.partiallyPricedCount)} partially priced (the rest is not included yet)`
         : `+ ${summary.partiallyPricedCount} barang dihitung sebagian (harga sisanya belum termasuk)`
     )
   }
@@ -169,7 +173,7 @@ export function formatShoppingListForWhatsApp(input: {
   if (summary.memberItemCount > 0) {
     lines.push(
       locale === 'en'
-        ? `Includes ${summary.memberItemCount} ${summary.memberItemCount === 1 ? 'item' : 'items'} at member price`
+        ? `Includes ${summary.memberItemCount} ${englishItemNoun(summary.memberItemCount)} at member price`
         : `Termasuk ${summary.memberItemCount} barang harga member`
     )
   }

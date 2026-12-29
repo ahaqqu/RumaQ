@@ -434,7 +434,7 @@ describe('shared UI primitives', () => {
     expect(screen.getByText(/berlaku mulai/)).toBeInTheDocument()
     expect(screen.getByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
     expect(screen.getByText(/Promo ini berakhir pada/)).toBeInTheDocument()
-    expect(screen.getByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+    expect(screen.getByText(/Promo ini telah ditarik/)).toBeInTheDocument()
   })
 
   it('QilaDecoration defaults to the shared 80px decorative size (#1104)', () => {

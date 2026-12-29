@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { formatShoppingListForWhatsApp } from '../features/shopping/WhatsAppExport'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../lib/truth-formatters'
 import id from './locales/id.json'
 import en from './locales/en.json'
 
@@ -44,11 +46,101 @@ describe('glossary guard', () => {
     expect(en.nav.searchPlaceholder).toContain('product')
   })
 
-  it('keeps barang for shopping-list entries', () => {
+  it('keeps barang for shopping-list entries and never uses item in Indonesian copy', () => {
     expect(id.shopping.addCustomItem).toContain('barang')
-    const idItems = idStrings.filter(
-      ([key, text]) => !key.startsWith('shopping.') && /\bitem\b/i.test(text)
-    )
+    const idItems = idStrings.filter(([, text]) => /\bitem\b/i.test(text))
     expect(idItems).toEqual([])
+  })
+
+  it('keeps Undo and Cancel as distinct words in both locales', () => {
+    expect(id.common.undo).toBe('Urungkan')
+    expect(id.common.cancel).toBe('Batal')
+    expect(id.common.undo).not.toBe(id.common.cancel)
+    expect(en.common.undo).toBe('Undo')
+    expect(en.common.cancel).toBe('Cancel')
+    expect(en.common.undo).not.toBe(en.common.cancel)
+  })
+
+  it('uses Promo in public copy and leaves admin vocabulary internal', () => {
+    const publicId = idStrings.filter(([key]) => !key.startsWith('admin.'))
+    expect(publicId.filter(([, text]) => /penawaran/i.test(text))).toEqual([])
+    const publicEn = enStrings.filter(([key]) => !key.startsWith('admin.'))
+    expect(publicEn.filter(([, text]) => /\boffers?\b/i.test(text))).toEqual([])
+  })
+
+  it('keeps hard-coded WhatsApp export copy on the Indonesian glossary', () => {
+    const items: ShoppingSummaryInput[] = [
+      {
+        id: 'bundle',
+        name: '365 Facial Tissue',
+        kind: 'offer',
+        quantity: 3,
+        unitLabel: 'pcs',
+        status: 'current',
+        shelfAmount: '36990',
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: 2,
+        multiBuyTotal: true,
+        quantityLimit: null,
+      },
+      {
+        id: 'member',
+        name: 'Nata De Coco 365',
+        kind: 'offer',
+        quantity: 2,
+        unitLabel: null,
+        status: 'current',
+        shelfAmount: null,
+        memberAmount: '14900',
+        memberRequired: true,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+      {
+        id: 'withdrawn',
+        name: 'Indomie Mi Goreng',
+        kind: 'offer',
+        quantity: 1,
+        unitLabel: null,
+        status: 'withdrawn',
+        shelfAmount: null,
+        memberAmount: null,
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        quantityLimit: null,
+      },
+    ]
+    const text = formatShoppingListForWhatsApp({
+      listTitle: 'Daftar Belanja',
+      groups: [
+        {
+          storeLabel: 'Superindo',
+          items: items.map((item) => ({
+            id: item.id,
+            name: item.name,
+            kind: item.kind,
+            quantity: item.quantity,
+            unitLabel: item.unitLabel ?? null,
+            checked: false,
+            status: item.status,
+            memberRequired: item.memberRequired,
+            multiBuyQuantity: item.multiBuyQuantity,
+            quantityLimit: item.quantityLimit,
+            note: null,
+          })),
+        },
+      ],
+      summary: computeShoppingSummary(items, { isMember: false }),
+      locale: 'id',
+    })
+
+    expect(text).toContain('promo ditarik')
+    expect(text).toMatch(/\bbarang\b/)
+    expect(text).not.toMatch(/\bitem\b/i)
+    expect(text).not.toMatch(/penawaran/i)
+    expect(text).not.toMatch(/\boffer\b/i)
   })
 })

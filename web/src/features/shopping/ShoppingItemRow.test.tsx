@@ -188,6 +188,23 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(priceLine).not.toBe(statusLine)
   })
 
+  it('uses Promo ditarik and the promo-withdrawn hint for withdrawn rows (#1138)', async () => {
+    await renderRow(
+      offerItem({
+        status: 'withdrawn',
+        shelfAmount: null,
+        lastSeenPrice: '25900',
+      })
+    )
+
+    expect(screen.getByText('Promo ditarik')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Harga yang ditampilkan adalah harga terakhir sebelum promo ditarik karena koreksi verifikasi (jika tersedia). Harga ini tidak berlaku dan tidak termasuk dalam perkiraan total.',
+      })
+    ).toBeInTheDocument()
+  })
+
   it('places Khusus member on its own line below the price instead of inline', async () => {
     const item = offerItem({
       name: 'Brokoli Import',

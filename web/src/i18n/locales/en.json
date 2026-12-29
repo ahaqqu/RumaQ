@@ -124,14 +124,14 @@
     },
     "withdrawn": {
       "badge": "Withdrawn",
-      "banner": "This offer was withdrawn following verification review and is no longer valid.",
-      "shoppingBadge": "Offer withdrawn"
+      "banner": "This promo was withdrawn following verification review and is no longer valid.",
+      "shoppingBadge": "Promo withdrawn"
     }
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
     "onlyVerifiedShown": "Only verified products are shown",
-    "campaignCoverage": "{{count}} verified offers · Only verified products are shown",
+    "campaignCoverage": "{{count}} verified promos · Only verified products are shown",
     "neverChecked": "No completed check yet",
     "lastChecked": "Last checked {{checkedAt}}",
     "validRange": "Valid {{dateRange}}",
@@ -168,7 +168,7 @@
     "quantityOverflowUnpriced": "You're buying {{quantity}} {{unit}}, which exceeds the promo max of {{limit}} {{unit}}. The other {{over}} {{unit}} above the limit is unknown and not included in the estimated total."
   },
   "home": {
-    "verifiedOffersCount": "{{count}} verified offers",
+    "verifiedOffersCount": "{{count}} verified promos",
     "seeAllPromos": "See all promos",
     "endingSoon": "Ending Soon",
     "newlyApproved": "Latest",
@@ -273,8 +273,8 @@
     "notFoundBody": "This campaign is unavailable or has never been published."
   },
   "product": {
-    "offersSectionTitle": "Current Verified Offers",
-    "historicalSectionTitle": "Prior Offer Summary",
+    "offersSectionTitle": "Current verified promos",
+    "historicalSectionTitle": "Previous promo summary",
     "chooseStore": "Choose store",
     "viewBrochureEvidence": "View brochure (Page {{page}})",
     "brochureProofTitle": "Brochure proof",
@@ -307,7 +307,7 @@
     "submitButton": "Submit report",
     "submitting": "Submitting…",
     "successTitle": "Thanks, report received",
-    "successBody": "An admin will review this offer against the official brochure.",
+    "successBody": "An admin will review this promo against the official brochure.",
     "errorRateLimit": "Too many reports in a short time. Please try again later.",
     "errorGeneric": "Failed to submit report. Please try again."
   },
@@ -395,7 +395,7 @@
     "doneGroup": "Done",
     "hintExpired": "The price shown is the last price before the promo ended (when available). It is not included in the estimated total because the current store price is unknown.",
     "hintStale": "The price shown is the last price before the data became stale (when available). The current store price is unknown and not included in the estimated total.",
-    "hintWithdrawn": "The price shown is the last price before the offer was withdrawn following verification review (when available). It is no longer valid and is not included in the estimated total.",
+    "hintWithdrawn": "The price shown is the last price before the promo was withdrawn following verification review (when available). It is no longer valid and is not included in the estimated total.",
     "quantityLabel": "Quantity",
     "decreaseQty": "Decrease quantity",
     "increaseQty": "Increase quantity",
