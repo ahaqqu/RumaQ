@@ -1381,9 +1381,17 @@ describe('WatchlistPage', () => {
       expect(screen.getByRole('heading', { name: 'Kata kunci dipantau' })).toBeInTheDocument()
     })
     // 44px thumbs made brochure evidence tiles unreadable; Favorit rows now
-    // lead with text and never render product images or evidence badges.
+    // lead with text and never render product images or evidence badges. Scope
+    // the icon check to the rows: the Stok segment carries its own Package
+    // icon since #1250.
     expect(container.querySelectorAll('img')).toHaveLength(0)
     expect(screen.queryByTestId('watch-evidence-badge')).not.toBeInTheDocument()
-    expect(container.querySelector('svg.lucide-package')).toBeNull()
+    const watchSections = container.querySelectorAll(
+      'section[aria-labelledby="watch-products-heading"], section[aria-labelledby="watch-keywords-heading"]'
+    )
+    expect(watchSections.length).toBeGreaterThan(0)
+    for (const section of watchSections) {
+      expect(section.querySelector('svg.lucide-package')).toBeNull()
+    }
   })
 })
