@@ -27,6 +27,7 @@ import { resolveProductHeroImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
 import { useNavBack } from '../../lib/nav-origin'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { isUuid } from '../../lib/search-params'
 import { showShoppingAssignmentToast } from '../../lib/shopping-toast'
 import {
   publicMetaQueryOptions,
@@ -44,6 +45,7 @@ import {
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import { normalizeEvidencePageNo, selectBrochureEvidence } from './brochure-evidence'
+import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import {
   getRetryAfterSeconds,
   isCheapestComparableOffer,
@@ -126,6 +128,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     }
   }
 
+  // A malformed path ID can never resolve: skip the API request (the server
+  // rejects it as a 400) and render the localized not-found page instead of
+  // an outage (#1124). The SSR invalid-id path renders this same component.
+  // Fixture-mode routes use short demo IDs (`p1`); only the live API validates
+  // UUID path params, so fixtures keep rendering their detail data.
+  const hasValidId = isUuid(productId) || activeFixture !== null
+
   const metaQuery = useQuery({
     ...publicMetaQueryOptions(),
     staleTime: activeFixture ? 0 : 60_000,
@@ -133,6 +142,11 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const productQuery = useQuery({
     ...publicProductQueryOptions(productId, { regionId }),
     staleTime: activeFixture ? 0 : 30_000,
+    enabled: hasValidId,
+    // A hydrating 404 is definitive; don't refetch it on mount (which would
+    // log a failed request right after a clean hydration). Other errors keep
+    // TanStack's default retry-on-mount behavior.
+    retryOnMount: (query) => !isNotFoundError(query.state.error),
   })
 
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
@@ -230,6 +244,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     }
   }, [stickyKey, selectedOffer, isNonCurrent])
 
+  const notFoundView = (
+    <DetailNotFoundPanel
+      titleKey="product.notFoundTitle"
+      bodyKey="product.notFoundBody"
+      ctaTo="/promos"
+      ctaLabel={copy.productBrowseCurrentPromos}
+    />
+  )
+
+  if (!hasValidId) {
+    return notFoundView
+  }
+
   if (productQuery.isPending) {
     return (
       <div className="space-y-4">
@@ -241,26 +268,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
   if (productQuery.isError) {
     if (isNotFoundError(productQuery.error)) {
-      return (
-        <section className="a1-panel rounded-2xl p-6 text-ink">
-          <h1 className="font-display text-2xl font-bold text-ink">{t('product.notFoundTitle')}</h1>
-          <p className="mt-2 text-sm text-ink-2">{t('product.notFoundBody')}</p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              to="/promos"
-              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
-            >
-              {copy.productBrowseCurrentPromos}
-            </Link>
-            <Link
-              to="/"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-a1-gold-line-strong bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-surface"
-            >
-              {t('common.backHome')}
-            </Link>
-          </div>
-        </section>
-      )
+      return notFoundView
     }
 
     return (

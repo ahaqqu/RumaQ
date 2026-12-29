@@ -651,6 +651,107 @@ test.describe('unknown-route 404 pages (#1122)', () => {
   }
 })
 
+const DETAIL_NOT_FOUND_COPY = {
+  id: {
+    product: {
+      title: 'Produk Tidak Ditemukan — RumaQ',
+      heading: 'Produk tidak ditemukan',
+      body: 'Produk ini tidak tersedia atau belum memiliki publikasi terverifikasi.',
+      backHome: 'Kembali ke Beranda',
+    },
+    campaign: {
+      title: 'Kampanye Tidak Ditemukan — RumaQ',
+      heading: 'Kampanye tidak ditemukan',
+      body: 'Kampanye ini tidak tersedia atau belum pernah dipublikasikan.',
+      backHome: 'Kembali ke Beranda',
+    },
+  },
+  en: {
+    product: {
+      title: 'Product Not Found — RumaQ',
+      heading: 'Product not found',
+      body: 'This product is unavailable or has no verified publication.',
+      backHome: 'Back to Home',
+    },
+    campaign: {
+      title: 'Campaign Not Found — RumaQ',
+      heading: 'Campaign not found',
+      body: 'This campaign is unavailable or has never been published.',
+      backHome: 'Back to Home',
+    },
+  },
+} as const
+
+const DETAIL_NOT_FOUND_CASES = [
+  { kind: 'product', path: '/products/not-a-uuid' },
+  { kind: 'product', path: '/products/11111111-1111-1111-1111-111111111111' },
+  { kind: 'campaign', path: '/campaigns/not-a-uuid' },
+  { kind: 'campaign', path: '/campaigns/11111111-1111-1111-1111-111111111111' },
+  { kind: 'product', path: '/products/01a2ffff-ffff-7fff-bfff-ffffffffffff' },
+  { kind: 'campaign', path: '/campaigns/01a2ffff-ffff-7fff-bfff-ffffffffffff' },
+] as const
+
+test.describe('malformed and missing detail IDs render localized 404s and hydrate cleanly (#1124)', () => {
+  for (const locale of ['id', 'en'] as const) {
+    for (const testCase of DETAIL_NOT_FOUND_CASES) {
+      const expected = DETAIL_NOT_FOUND_COPY[locale][testCase.kind]
+      const label = `${testCase.path} (${locale})`
+
+      test(`${label} serves a localized SSR 404 with zero hydration errors`, async ({ page }) => {
+        const errors = monitorExpectedDocument404(page, testCase.path)
+        const search = locale === 'en' ? '?lang=en' : ''
+        const response = await page.goto(`${baseUrl}${testCase.path}${search}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        expect(response?.status(), label).toBe(404)
+        const headers = await response!.allHeaders()
+        expect(headers['content-type'] ?? '', label).toMatch(/text\/html;\s*charset=utf-8/i)
+        expect(headers['cache-control'], label).toBe('no-store')
+        expect(headers['set-cookie'], label).toBeUndefined()
+        const nonce = await expectStrictProductionCsp(response!, {
+          expectNonce: true,
+          route: label,
+        })
+        const rawHtml = await response!.text()
+        const inlineNonces = executableInlineScriptNonces(rawHtml)
+        expect(
+          inlineNonces.every((scriptNonce) => scriptNonce === nonce),
+          `${label} inline script nonces: ${inlineNonces.join(', ')}`
+        ).toBe(true)
+        expect(rawHtml, label).toContain(`<html lang="${locale}">`)
+        expect(rawHtml, label).toContain(`<title>${expected.title}</title>`)
+        expect(rawHtml, label).not.toContain('id="S:0"')
+        expect(rawHtml, label).not.toContain('<template id="B:0">')
+        const serverMainText = rawMainText(rawHtml)
+        expect(serverMainText, label).toContain(expected.heading)
+        expect(serverMainText, label).toContain(expected.body)
+        expect(serverMainText, label).toContain(expected.backHome)
+        expect(serverMainText, label).not.toMatch(/sedang mengalami gangguan|ran into an error/i)
+        expect(serverMainText, label).not.toContain('01a2ffff-ffff-7fff-bfff-ffffffffffff')
+        expect(serverMainText, label).not.toContain('11111111-1111-1111-1111-111111111111')
+        expect(serverMainText, label).not.toContain('not-a-uuid')
+
+        const atDcl = await snapshotDom(page)
+        expect(atDcl.hiddenSuspenseContents, label).toBe(0)
+        expect(atDcl.pendingTemplates, label).toBe(0)
+        expect(atDcl.h1s, label).toHaveLength(1)
+        expect(atDcl.h1s[0]?.hidden, label).toBe(false)
+        expect(atDcl.mainH1, label).toBe(expected.heading)
+
+        await waitForHydration(page)
+        const after = await snapshotDom(page)
+        expect(after.hiddenSuspenseContents, label).toBe(0)
+        expect(after.pendingTemplates, label).toBe(0)
+        expect(after.h1s, label).toHaveLength(1)
+        expect(after.h1s[0]?.hidden, label).toBe(false)
+        expect(after.mainH1, label).toBe(expected.heading)
+        expect(await page.title(), label).toBe(expected.title)
+        expectNoBrowserErrors(errors, label)
+      })
+    }
+  }
+})
+
 const STATIC_ROUTES = [
   { path: '/promos', heading: /Cari & Filter Promo/ },
   { path: '/privacy', heading: /Kebijakan Privasi & Transparansi Data/ },

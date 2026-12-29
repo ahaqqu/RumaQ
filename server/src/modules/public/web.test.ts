@@ -195,7 +195,11 @@ const dummySql = undefined as unknown as Parameters<typeof webRoutes>[0]['sql']
 const dummyProvider = {} as ProviderPort
 
 interface StubSsrState {
-  queries: Array<{ queryKey: unknown[]; queryHash: string }>
+  queries: Array<{
+    queryKey: unknown[]
+    queryHash: string
+    state?: { status?: string; data?: unknown; error?: unknown }
+  }>
 }
 
 function readStubSsrState(html: string): StubSsrState {
@@ -685,16 +689,44 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(campaignOk.status).toBe(200)
     expect(campaignOk.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
 
-    const campaignMissing = await app.request(`http://rumaq.test/campaigns/${newId()}`)
+    const missingCampaignId = newId()
+    const campaignMissing = await app.request(`http://rumaq.test/campaigns/${missingCampaignId}`)
     expect(campaignMissing.status).toBe(404)
     expect(campaignMissing.headers.get('cache-control')).toBe('no-store')
+    const campaignMissingHtml = await campaignMissing.text()
+    // A valid-but-missing ID renders the detail route URL with its query in a
+    // serialized 404 state and a UUID-free not-found title (#1124).
+    expect(campaignMissingHtml).toContain(`data-url="/campaigns/${missingCampaignId}"`)
+    expect(campaignMissingHtml).toContain('data-status="404"')
+    expect(campaignMissingHtml).toContain('<title>Kampanye Tidak Ditemukan — RumaQ</title>')
+    expect(campaignMissingHtml).not.toContain(`<title>Kampanye ${missingCampaignId}`)
+    const campaignMissingQueries = readStubSsrState(campaignMissingHtml).queries
+    expect(campaignMissingQueries.map((query) => query.queryKey)).toEqual([
+      ['public', 'meta', { asOf: null }],
+      ['public', 'campaign', missingCampaignId, { regionId: null, asOf: null }],
+    ])
+    expect(campaignMissingQueries[1]?.state).toMatchObject({
+      status: 'error',
+      error: { status: 404, code: 'not_found' },
+    })
 
     const campaignBadId = await app.request('http://rumaq.test/campaigns/not-a-uuid-probe')
     expect(campaignBadId.status).toBe(404)
     expect(campaignBadId.headers.get('cache-control')).toBe('no-store')
     const badIdHtml = await campaignBadId.text()
-    expect(badIdHtml).toContain('data-url="/404"')
-    expect(badIdHtml).not.toContain('not-a-uuid-probe')
+    // Malformed IDs render the requested detail URL (so the client router
+    // matches the same route and hydrates the not-found component) rather
+    // than the old `/404` root render that caused React #418 (#1124).
+    expect(badIdHtml).toContain('data-url="/campaigns/not-a-uuid-probe"')
+    expect(badIdHtml).toContain('data-status="404"')
+    expect(badIdHtml).toContain('<title>Kampanye Tidak Ditemukan — RumaQ</title>')
+    const invalidUuidCampaign = await app.request(
+      'http://rumaq.test/campaigns/11111111-1111-1111-1111-111111111111'
+    )
+    expect(invalidUuidCampaign.status).toBe(404)
+    expect(await invalidUuidCampaign.text()).toContain(
+      '<title>Kampanye Tidak Ditemukan — RumaQ</title>'
+    )
 
     const campaignBadIdEn = await app.request(
       'http://rumaq.test/campaigns/not-a-uuid-probe?lang=en'
@@ -723,9 +755,36 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(productBadIdInvalidLang.status).toBe(404)
     expect(productBadIdInvalidLang.headers.get('cache-control')).toBe('no-store')
     expect(await productBadIdInvalidLang.text()).toContain('<html lang="id">')
-    const productMissing = await app.request(`http://rumaq.test/products/${newId()}`)
+    const missingProductId = newId()
+    const productMissing = await app.request(`http://rumaq.test/products/${missingProductId}`)
     expect(productMissing.status).toBe(404)
     expect(productMissing.headers.get('cache-control')).toBe('no-store')
+    const productMissingHtml = await productMissing.text()
+    expect(productMissingHtml).toContain(`data-url="/products/${missingProductId}"`)
+    expect(productMissingHtml).toContain('data-status="404"')
+    expect(productMissingHtml).toContain('<title>Produk Tidak Ditemukan — RumaQ</title>')
+    expect(productMissingHtml).not.toContain(`<title>Produk ${missingProductId}`)
+    const productMissingQueries = readStubSsrState(productMissingHtml).queries
+    expect(productMissingQueries.map((query) => query.queryKey)).toEqual([
+      ['public', 'meta', { asOf: null }],
+      ['public', 'product', missingProductId, { regionId: null, asOf: null }],
+    ])
+    expect(productMissingQueries[1]?.state).toMatchObject({
+      status: 'error',
+      error: { status: 404, code: 'not_found' },
+    })
+    const productBadId = await app.request('http://rumaq.test/products/not-a-uuid-probe')
+    expect(productBadId.status).toBe(404)
+    const productBadIdHtml = await productBadId.text()
+    expect(productBadIdHtml).toContain('data-url="/products/not-a-uuid-probe"')
+    expect(productBadIdHtml).toContain('<title>Produk Tidak Ditemukan — RumaQ</title>')
+    const invalidUuidProduct = await app.request(
+      'http://rumaq.test/products/11111111-1111-1111-1111-111111111111'
+    )
+    expect(invalidUuidProduct.status).toBe(404)
+    expect(await invalidUuidProduct.text()).toContain(
+      '<title>Produk Tidak Ditemukan — RumaQ</title>'
+    )
 
     const ignoredRegionQuery = await app.request('http://rumaq.test/?regionId=invalid')
     expect(ignoredRegionQuery.status).toBe(200)
@@ -1374,6 +1433,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const campaignId = newId()
     const productId = newId()
     const missingCampaignId = newId()
+    const missingProductId = newId()
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
@@ -1434,12 +1494,28 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         canonicalPath: `/campaigns/${campaignId}`,
       },
       {
+        url: `/campaigns/${missingCampaignId}`,
+        locale: 'id',
+        status: 404,
+        title: 'Kampanye Tidak Ditemukan — RumaQ',
+        description: 'Kampanye tidak ditemukan.',
+        canonicalPath: `/campaigns/${missingCampaignId}`,
+      },
+      {
         url: `/campaigns/${missingCampaignId}?lang=en`,
         locale: 'en',
         status: 404,
-        title: `Campaign ${missingCampaignId} — RumaQ`,
-        description: 'Verified promo campaign details.',
+        title: 'Campaign Not Found — RumaQ',
+        description: 'Campaign not found.',
         canonicalPath: `/campaigns/${missingCampaignId}`,
+      },
+      {
+        url: `/campaigns/11111111-1111-1111-1111-111111111111`,
+        locale: 'id',
+        status: 404,
+        title: 'Kampanye Tidak Ditemukan — RumaQ',
+        description: 'Kampanye tidak ditemukan.',
+        canonicalPath: '/campaigns',
       },
       {
         url: '/campaigns/not-a-uuid-probe',
@@ -1472,6 +1548,22 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         title: `Product ${productId} — RumaQ`,
         description: 'Product details and verified promo offers.',
         canonicalPath: `/products/${productId}`,
+      },
+      {
+        url: `/products/${missingProductId}`,
+        locale: 'id',
+        status: 404,
+        title: 'Produk Tidak Ditemukan — RumaQ',
+        description: 'Produk tidak ditemukan.',
+        canonicalPath: `/products/${missingProductId}`,
+      },
+      {
+        url: `/products/${missingProductId}?lang=en`,
+        locale: 'en',
+        status: 404,
+        title: 'Product Not Found — RumaQ',
+        description: 'Product not found.',
+        canonicalPath: `/products/${missingProductId}`,
       },
       {
         url: '/products/not-a-uuid-probe',
@@ -2394,6 +2486,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       })
     }
 
+    const notFoundCampaignId = newId()
+    const notFoundProductId = newId()
     const notFoundCases = [
       {
         path: '/campaigns/not-a-uuid-probe',
@@ -2404,12 +2498,28 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         canonicalPath: '/campaigns',
       },
       {
+        path: `/campaigns/${notFoundCampaignId}`,
+        idTitle: 'Kampanye Tidak Ditemukan — RumaQ',
+        idDescription: 'Kampanye tidak ditemukan.',
+        enTitle: 'Campaign Not Found — RumaQ',
+        enDescription: 'Campaign not found.',
+        canonicalPath: `/campaigns/${notFoundCampaignId}`,
+      },
+      {
         path: '/products/not-a-uuid-probe',
         idTitle: 'Produk Tidak Ditemukan — RumaQ',
         idDescription: 'Produk tidak ditemukan.',
         enTitle: 'Product Not Found — RumaQ',
         enDescription: 'Product not found.',
         canonicalPath: '/products',
+      },
+      {
+        path: `/products/${notFoundProductId}`,
+        idTitle: 'Produk Tidak Ditemukan — RumaQ',
+        idDescription: 'Produk tidak ditemukan.',
+        enTitle: 'Product Not Found — RumaQ',
+        enDescription: 'Product not found.',
+        canonicalPath: `/products/${notFoundProductId}`,
       },
     ] as const
 

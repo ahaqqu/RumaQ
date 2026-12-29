@@ -7,6 +7,7 @@ import { sha256Hex } from '../../platform/crypto'
 import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
+import { buildDehydratedQueryState, buildNotFoundQueryError } from './web-ssr-state'
 import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
 import {
   getPublicCampaignById,
@@ -59,6 +60,31 @@ const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
   en: {
     title: 'Page Not Found — RumaQ',
     description: 'Page not found.',
+  },
+}
+
+// Detail-page not-found heads (#1124): shared by malformed IDs (rejected
+// before any lookup) and valid-but-missing IDs (loader returned null), so a
+// 404 never exposes the raw UUID in its title and both paths localize alike.
+const CAMPAIGN_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: 'Kampanye Tidak Ditemukan — RumaQ',
+    description: 'Kampanye tidak ditemukan.',
+  },
+  en: {
+    title: 'Campaign Not Found — RumaQ',
+    description: 'Campaign not found.',
+  },
+}
+
+const PRODUCT_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: 'Produk Tidak Ditemukan — RumaQ',
+    description: 'Produk tidak ditemukan.',
+  },
+  en: {
+    title: 'Product Not Found — RumaQ',
+    description: 'Product not found.',
   },
 }
 
@@ -217,54 +243,6 @@ export function matchesIfNoneMatch(headerValue: string | undefined, etag: string
   }
   const target = stripWeakPrefix(etag)
   return headerValue.split(',').some((candidate) => stripWeakPrefix(candidate) === target)
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (Object.prototype.toString.call(value) !== '[object Object]') return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-// TanStack Query keys plain objects with sorted keys before hashing. The
-// dehydrated entry's queryHash must match the hash useQuery computes on the
-// client, otherwise hydrate() stores the data under a hash the client lookup
-// never asks for and the SSR page falls back to its loading state (#1116).
-function canonicalQueryHash(queryKey: readonly unknown[]): string {
-  return JSON.stringify(queryKey, (_key, value) => {
-    if (!isPlainObject(value)) return value
-    return Object.keys(value)
-      .sort()
-      .reduce<Record<string, unknown>>((sorted, key) => {
-        sorted[key] = value[key]
-        return sorted
-      }, {})
-  })
-}
-
-function buildDehydratedQueryState(
-  entries: ReadonlyArray<{ queryKey: readonly unknown[]; data: unknown }>
-) {
-  return {
-    mutations: [],
-    queries: entries.map((entry) => ({
-      queryKey: entry.queryKey,
-      queryHash: canonicalQueryHash(entry.queryKey),
-      state: {
-        data: entry.data,
-        dataUpdateCount: 1,
-        dataUpdatedAt: 0,
-        error: null,
-        errorUpdateCount: 0,
-        errorUpdatedAt: 0,
-        fetchFailureCount: 0,
-        fetchFailureReason: null,
-        fetchMeta: null,
-        isInvalidated: false,
-        status: 'success',
-        fetchStatus: 'idle',
-      },
-    })),
-  }
 }
 
 /**
@@ -648,9 +626,8 @@ export function webRoutes({
   }
 
   // Renders a localized not-found document with no loaders, SQL or cookies.
-  // Invalid-id 404s keep the canonical `/404` render URL; unmatched web paths
-  // pass the requested pathname + search so client hydration resolves the same
-  // location (#1122).
+  // Invalid-id 404s and unmatched web paths pass the requested pathname +
+  // search so client hydration resolves the same location (#1122, #1124).
   async function renderNotFoundSsr(
     c: Context,
     opts: { url: string; head: PublicSsrHead; locale: 'id' | 'en' }
@@ -685,7 +662,16 @@ export function webRoutes({
     head: PublicSsrHead,
     locale: 'id' | 'en'
   ): Promise<Response> {
-    return renderNotFoundSsr(c, { url: '/404', head, locale })
+    // Render the requested detail URL (not `/404`): the client router matches
+    // `/products/:id` or `/campaigns/:id` and renders the same localized
+    // not-found component, so hydration stays clean (#1124). The canonical
+    // link still comes from `head.canonicalPath`.
+    const requestUrl = new URL(c.req.url)
+    return renderNotFoundSsr(c, {
+      url: `${requestUrl.pathname}${requestUrl.search}`,
+      head,
+      locale,
+    })
   }
 
   // Helper for single-hop public SSR routes aligned to /api/v1/* DTOs (zero cookies read)
@@ -694,6 +680,9 @@ export function webRoutes({
     opts: {
       canonicalPath: string
       head: LocalizedPublicSsrHead
+      // Head copy when the loader returns null (valid ID, no published detail).
+      // Defaults to `head` for routes that never signal a missing resource.
+      notFoundHead?: LocalizedPublicSsrHead
       routeSearch?: (c: Context) => { asOf?: string; renderParams?: Record<string, string> }
       queryKey: (regionId: string | null, asOf: string | null) => readonly unknown[]
       load: (params: {
@@ -708,6 +697,18 @@ export function webRoutes({
     const routeSearch = opts.routeSearch?.(c)
     const asOf = routeSearch?.asOf
     const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null)
+    const renderSearchParams = new URLSearchParams()
+    if (params.regionId !== undefined) {
+      renderSearchParams.set('regionId', params.regionId)
+    }
+    if (params.locale !== 'id') {
+      renderSearchParams.set('lang', params.locale)
+    }
+    for (const [key, value] of Object.entries(routeSearch?.renderParams ?? {})) {
+      renderSearchParams.set(key, value)
+    }
+    const renderSearch = renderSearchParams.toString()
+    const renderUrl = renderSearch ? `${opts.canonicalPath}?${renderSearch}` : opts.canonicalPath
 
     const currentNow = now()
     let renderer: WebRendererBundle
@@ -735,16 +736,27 @@ export function webRoutes({
     }
 
     if (envelope === null) {
+      // Render the requested detail URL with the query in its API 404 state:
+      // the client router resolves the same route and hydrates the identical
+      // not-found component instead of mismatching a `/404` root render
+      // (#1124). The error entry also marks the 404 as definitive so the
+      // hydrated page does not immediately refetch it on mount.
+      const notFoundHead = resolvePublicHead(
+        opts.canonicalPath,
+        opts.notFoundHead ?? opts.head,
+        params.locale
+      )
       return renderSsrResponse(
         c,
         renderer,
         {
-          url: '/404',
+          url: renderUrl,
           locale: params.locale,
           dehydratedState: buildDehydratedQueryState([
             { queryKey: ['public', 'meta', { asOf: null }], data: metaEnvelope.data },
+            { queryKey, error: buildNotFoundQueryError() },
           ]),
-          head,
+          head: notFoundHead,
           manifest: renderer.manifest,
           publicOrigin: normalizedPublicOrigin,
         },
@@ -752,19 +764,6 @@ export function webRoutes({
         { 'cache-control': 'no-store' }
       )
     }
-
-    const renderSearchParams = new URLSearchParams()
-    if (params.regionId !== undefined) {
-      renderSearchParams.set('regionId', params.regionId)
-    }
-    if (params.locale !== 'id') {
-      renderSearchParams.set('lang', params.locale)
-    }
-    for (const [key, value] of Object.entries(routeSearch?.renderParams ?? {})) {
-      renderSearchParams.set(key, value)
-    }
-    const renderSearch = renderSearchParams.toString()
-    const renderUrl = renderSearch ? `${opts.canonicalPath}?${renderSearch}` : opts.canonicalPath
 
     const etag = computeSsrEtag({
       manifestHash: renderer.manifestHash,
@@ -858,20 +857,7 @@ export function webRoutes({
       const locale = parseLocaleQuery(c)
       return renderInvalidIdNotFound(
         c,
-        resolvePublicHead(
-          '/campaigns',
-          {
-            id: {
-              title: 'Kampanye Tidak Ditemukan — RumaQ',
-              description: 'Kampanye tidak ditemukan.',
-            },
-            en: {
-              title: 'Campaign Not Found — RumaQ',
-              description: 'Campaign not found.',
-            },
-          },
-          locale
-        ),
+        resolvePublicHead('/campaigns', CAMPAIGN_NOT_FOUND_HEAD, locale),
         locale
       )
     }
@@ -887,6 +873,7 @@ export function webRoutes({
           description: 'Verified promo campaign details.',
         },
       },
+      notFoundHead: CAMPAIGN_NOT_FOUND_HEAD,
       routeSearch: (ctx) => ({ renderParams: parseCampaignDetailSearch(ctx) }),
       queryKey: (regionId) => ['public', 'campaign', id, { regionId, asOf: null }],
       load: (opts) => loadCampaignById({ campaignId: id, ...opts }),
@@ -900,20 +887,7 @@ export function webRoutes({
       const locale = parseLocaleQuery(c)
       return renderInvalidIdNotFound(
         c,
-        resolvePublicHead(
-          '/products',
-          {
-            id: {
-              title: 'Produk Tidak Ditemukan — RumaQ',
-              description: 'Produk tidak ditemukan.',
-            },
-            en: {
-              title: 'Product Not Found — RumaQ',
-              description: 'Product not found.',
-            },
-          },
-          locale
-        ),
+        resolvePublicHead('/products', PRODUCT_NOT_FOUND_HEAD, locale),
         locale
       )
     }
@@ -929,6 +903,7 @@ export function webRoutes({
           description: 'Product details and verified promo offers.',
         },
       },
+      notFoundHead: PRODUCT_NOT_FOUND_HEAD,
       queryKey: (regionId) => ['public', 'product', id, { regionId, asOf: null }],
       load: (opts) => loadProductById({ productId: id, ...opts }),
     })
