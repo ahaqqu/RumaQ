@@ -1780,6 +1780,101 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(uuidCampaignHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
   })
 
+  test('detail titles escape HTML metacharacters from loaded names (#1134)', async () => {
+    // Loaded names are external pipeline data, so the SSR <title> and og:title
+    // must never emit raw markup even when a stored name looks like HTML.
+    const campaignId = newId()
+    const productId = newId()
+    const makeDetail = <T>(id: string, detail: T) => ({
+      data: detail,
+      etag: `W/"detail-${id}"`,
+      nextTransitionAt: '2026-12-01T17:00:00.000Z',
+    })
+    const meta = {
+      asOf: '2026-12-01',
+      nextTransitionAt: '2026-12-01T17:00:00.000Z',
+      enabledPublicStoreCount: 1,
+    }
+    const detailLoaders: WebSsrLoaders = {
+      getMeta: async () => ({
+        data: { ...meta, promoRange: null, retailers: [] },
+        etag: 'W/"meta-1"',
+        nextTransitionAt: meta.nextTransitionAt,
+      }),
+      getCampaignById: async ({ campaignId: requestedId }) =>
+        requestedId === campaignId
+          ? makeDetail(requestedId, {
+              status: 'current',
+              campaign: {
+                campaignId: requestedId,
+                campaignRevisionId: newId(),
+                storeSourceId: newId(),
+                storeName: 'Superindo',
+                retailerId: newId(),
+                retailerSlug: 'superindo',
+                retailerName: 'Superindo',
+                sourceCampaignRef: 'ref-xss',
+                title: 'Brosur <b>"A"&</b>',
+                validFrom: '2026-12-01',
+                validUntil: '2026-12-10',
+                validUntilInclusive: '2026-12-09',
+                status: 'current',
+                pageCount: 1,
+                verifiedOfferCount: 0,
+                coverEvidence: null,
+                createdAt: '2026-12-01T00:00:00.000Z',
+              },
+              pages: [],
+              offers: [],
+              pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+              meta: { asOf: meta.asOf, nextTransitionAt: meta.nextTransitionAt },
+            })
+          : null,
+      getProductById: async ({ productId: requestedId }) =>
+        requestedId === productId
+          ? makeDetail(requestedId, {
+              status: 'current',
+              product: {
+                id: requestedId,
+                name: 'Minyak <script>alert("x")</script> & Goreng',
+                brand: null,
+                sizeLabel: null,
+                packLabel: null,
+                variant: null,
+                categorySlug: null,
+                image: null,
+              },
+              currentOffers: [],
+              lastKnownValidUntilInclusive: null,
+              meta,
+            })
+          : null,
+    }
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: detailLoaders,
+    })
+
+    const campaignHtml = await (
+      await app.request(`http://rumaq.test/campaigns/${campaignId}`)
+    ).text()
+    const campaignEscaped = 'Brosur &lt;b&gt;&quot;A&quot;&amp;&lt;/b&gt; — RumaQ'
+    expect(campaignHtml).toContain(`<title>${campaignEscaped}</title>`)
+    expect(campaignHtml).toContain(`<meta property="og:title" content="${campaignEscaped}" />`)
+    expect(campaignHtml).not.toContain('<b>')
+    expect(campaignHtml).not.toContain('<title>Brosur <b>')
+    expect(campaignHtml).not.toContain('<script>')
+
+    const productHtml = await (await app.request(`http://rumaq.test/products/${productId}`)).text()
+    const productEscaped =
+      'Minyak &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; Goreng — RumaQ'
+    expect(productHtml).toContain(`<title>${productEscaped}</title>`)
+    expect(productHtml).toContain(`<meta property="og:title" content="${productEscaped}" />`)
+    expect(productHtml).not.toContain('<script>alert')
+    expect(productHtml).not.toContain('<title>Minyak <script>')
+  })
+
   test('ignores invalid ?regionId= on all SSR routes and keeps valid UUID filtering', async () => {
     const campaignId = newId()
     const productId = newId()
