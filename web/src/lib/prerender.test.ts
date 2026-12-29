@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
+// Pure module with zero imports, safe to share across the web and server trees.
+import { PUBLIC_TITLES } from '../../../server/src/modules/public/web-titles'
 import {
   PRERENDER_LOCALES,
   PRERENDER_ROUTES,
@@ -75,6 +77,18 @@ describe('prerender routes', () => {
           description: page.copy[locale].description,
           canonicalPath: `/${page.route}`,
         })
+      }
+    }
+  })
+
+  it('keeps prerendered titles in parity with the canonical server PUBLIC_TITLES (#1134)', () => {
+    // The prerendered aliases carry a frozen copy of the head titles; if the
+    // canonical copy in `server/src/modules/public/web-titles.ts` changes, this
+    // guard forces the prerendered copy to move with it so pre-hydration
+    // titles never drift from the SSR and client `pageTitles.*` copy.
+    for (const page of PRERENDER_ROUTES) {
+      for (const locale of PRERENDER_LOCALES) {
+        expect(page.copy[locale].title).toBe(PUBLIC_TITLES[page.route][locale])
       }
     }
   })

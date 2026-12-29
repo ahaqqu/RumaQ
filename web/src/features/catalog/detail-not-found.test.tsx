@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { getCatalogFixture } from '../../fixtures'
 import { isNotFoundError } from './catalog-utils'
@@ -29,6 +29,7 @@ function stubDetailApi() {
 
 describe('detail route not-found handling (#1124)', () => {
   afterEach(() => {
+    document.title = ''
     vi.unstubAllGlobals()
   })
 
@@ -41,6 +42,8 @@ describe('detail route not-found handling (#1124)', () => {
         await screen.findByRole('heading', { level: 1, name: 'Produk tidak ditemukan' })
       ).toBeInTheDocument()
       expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+      await waitFor(() => expect(document.title).toBe('Produk Tidak Ditemukan — RumaQ'))
+      expect(document.title).not.toContain(productId)
       const urls = fetchMock.mock.calls.map(([input]) => String(input))
       expect(urls.some((url) => url.includes('/api/v1/products/'))).toBe(false)
       rendered.unmount()
@@ -56,6 +59,8 @@ describe('detail route not-found handling (#1124)', () => {
         await screen.findByRole('heading', { level: 1, name: 'Kampanye tidak ditemukan' })
       ).toBeInTheDocument()
       expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+      await waitFor(() => expect(document.title).toBe('Kampanye Tidak Ditemukan — RumaQ'))
+      expect(document.title).not.toContain(campaignId)
       const urls = fetchMock.mock.calls.map(([input]) => String(input))
       expect(
         urls.some(
@@ -74,6 +79,8 @@ describe('detail route not-found handling (#1124)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Produk tidak ditemukan' })
     ).toBeInTheDocument()
     expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Produk Tidak Ditemukan — RumaQ'))
+    expect(document.title).not.toContain(missingProductId)
     expect(
       fetchMock.mock.calls.some(([input]) =>
         String(input).includes(`/api/v1/products/${missingProductId}`)
@@ -87,6 +94,8 @@ describe('detail route not-found handling (#1124)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Kampanye tidak ditemukan' })
     ).toBeInTheDocument()
     expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Kampanye Tidak Ditemukan — RumaQ'))
+    expect(document.title).not.toContain(missingCampaignId)
     campaignRender.unmount()
   })
 

@@ -3,6 +3,7 @@ import { Outlet, createRootRouteWithContext } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../components/SearchPreservingLink'
 import { useTranslation } from 'react-i18next'
 import { AppShell } from '../components/AppShell'
+import { RouteTitleSync } from '../components/RouteTitleSync'
 import { ImportPreviewHost } from '../features/auth'
 import { PwaUpdatePrompt } from '../features/pwa'
 import { ShoppingAddedToast } from '../features/shopping/ShoppingAddedToast'
@@ -16,16 +17,19 @@ function RootLayout() {
   const isMounted = useHydrated()
 
   return (
-    <AppShell>
-      <Outlet />
-      {isMounted ? (
-        <>
-          <ImportPreviewHost />
-          <PwaUpdatePrompt />
-          <ShoppingAddedToast />
-        </>
-      ) : null}
-    </AppShell>
+    <>
+      <RouteTitleSync />
+      <AppShell>
+        <Outlet />
+        {isMounted ? (
+          <>
+            <ImportPreviewHost />
+            <PwaUpdatePrompt />
+            <ShoppingAddedToast />
+          </>
+        ) : null}
+      </AppShell>
+    </>
   )
 }
 

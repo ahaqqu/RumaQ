@@ -25,6 +25,7 @@ Run all unit suites together with:
 Playwright + `@axe-core/playwright` specs live under `web/e2e/` and run in CI's `web-qa` job (`.github/workflows/ci.yml`) against the built `web` app and production SSR/CSP code. Coverage includes:
 
 - **SSR, CSP & hydration** (`ssr-csp.spec.ts`, `ssr-hydration.spec.ts`) — per-response nonces, no `'unsafe-inline'`, clean React 19 hydration.
+- **Human page titles** (`page-titles.spec.ts`, plus title assertions in `ssr-csp.spec.ts` and `pwa-privacy-offline.spec.ts`) — localized static/detail/offline titles on direct load and client navigation, no raw UUIDs.
 - **WCAG 2.2 AA & keyboard focus** (`a11y-wcag.spec.ts`, `keyboard-focus.spec.ts`) — fails on critical or serious axe-core violations.
 - **PWA privacy & offline behavior** (`pwa-privacy-offline.spec.ts`) — private/household routes never cached.
 - **Responsive layout matrix** (`responsive-matrix.spec.ts`) — zero horizontal overflow from `320px` to `1440px`.

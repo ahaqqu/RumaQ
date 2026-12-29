@@ -753,9 +753,13 @@ test.describe('malformed and missing detail IDs render localized 404s and hydrat
 })
 
 const STATIC_ROUTES = [
-  { path: '/promos', heading: /Cari & Filter Promo/ },
-  { path: '/privacy', heading: /Kebijakan Privasi & Transparansi Data/ },
-  { path: '/credits', heading: /Kredit & Atribusi/ },
+  { path: '/promos', heading: /Cari & Filter Promo/, title: 'Cari & Filter Promo — RumaQ' },
+  {
+    path: '/privacy',
+    heading: /Kebijakan Privasi & Transparansi Data/,
+    title: 'Kebijakan Privasi — RumaQ',
+  },
+  { path: '/credits', heading: /Kredit & Atribusi/, title: 'Kredit & Atribusi — RumaQ' },
 ] as const
 
 test.describe('static, CSR and API responses keep the nonce-less static CSP (#1116)', () => {
@@ -772,6 +776,9 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
       const rawHtml = await response!.text()
       expect(executableInlineScriptNonces(rawHtml), route.path).toEqual([])
       expect(rawHtml, route.path).not.toContain('nonce=')
+      expect(rawHtml, route.path).toContain(
+        `<title>${route.title.replaceAll('&', '&amp;')}</title>`
+      )
 
       const atDcl = await snapshotDom(page)
       expect(atDcl.hiddenSuspenseContents, route.path).toBe(0)
@@ -784,6 +791,7 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
       const after = await snapshotDom(page)
       expect(after.mainH1, route.path).toMatch(route.heading)
       expect(after.hiddenSuspenseContents, route.path).toBe(0)
+      expect(await page.title(), route.path).toBe(route.title)
       expectNoBrowserErrors(errors, route.path)
     })
   }
@@ -796,14 +804,54 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
     const rawHtml = await response!.text()
     expect(executableInlineScriptNonces(rawHtml)).toEqual([])
     expect(rawHtml).not.toContain('nonce=')
+    expect(rawHtml).toContain('<title>Favorit &amp; Pantauan — RumaQ</title>')
 
     await waitForHydration(page)
     const after = await snapshotDom(page)
     expect(after.mainH1).toBe('Favorit & Pantauan')
     expect(after.h1s).toHaveLength(1)
     expect(after.hiddenSuspenseContents).toBe(0)
+    expect(await page.title()).toBe('Favorit & Pantauan — RumaQ')
     expectNoBrowserErrors(errors, '/watchlist')
   })
+
+  for (const locale of ['id', 'en'] as const) {
+    for (const detail of [
+      {
+        path: `/products/${SSR_CSP_PRODUCT_ID}`,
+        id: SSR_CSP_PRODUCT_ID,
+        title: 'Minyak Goreng Pouch — RumaQ',
+      },
+      {
+        path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
+        id: SSR_CSP_CAMPAIGN_ID,
+        title: 'Katalog Mingguan Superindo — RumaQ',
+      },
+    ] as const) {
+      // Each detail case gets a fresh context so the previously registered PWA
+      // service worker cannot answer the navigation from the CSR shell fallback
+      // before the first SSR document is observed.
+      test(`SSR detail page ${detail.path} (${locale}) carries the loaded name in <title> and keeps it after hydration (#1134)`, async ({
+        page,
+      }) => {
+        const errors = monitorPage(page)
+        const label = `${detail.path} (${locale})`
+        const search = locale === 'en' ? '?lang=en' : ''
+        const response = await page.goto(`${baseUrl}${detail.path}${search}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        expect(response?.status(), label).toBe(200)
+        const rawHtml = await response!.text()
+        expect(rawHtml, label).toContain(`<title>${detail.title.replaceAll('&', '&amp;')}</title>`)
+        expect(rawHtml, label).not.toContain(`<title>${detail.id}`)
+
+        await waitForHydration(page)
+        expect(await page.title(), label).toBe(detail.title)
+        expect(await page.title(), label).not.toContain(detail.id)
+        expectNoBrowserErrors(errors, label)
+      })
+    }
+  }
 
   test('JSON API responses carry the static CSP with no nonce', async ({ request }) => {
     const response = await request.get(`${baseUrl}/api/v1/meta`)
