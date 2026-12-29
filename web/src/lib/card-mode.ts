@@ -88,6 +88,21 @@ export function setCardMode(mode: CardMode): void {
   }
 }
 
+export function clearCardMode(): void {
+  memoryFallback = DEFAULT_CARD_MODE
+  storageWriteFailed = false
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(CARD_MODE_STORAGE_KEY)
+    } catch {
+      // Keep the in-memory reset when storage is unavailable.
+    }
+  }
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
 export function useCardMode(): CardMode {
   return useSyncExternalStore(subscribe, readCardMode, () => DEFAULT_CARD_MODE)
 }

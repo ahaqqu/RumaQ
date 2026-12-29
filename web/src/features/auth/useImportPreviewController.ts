@@ -16,6 +16,7 @@ import {
   type GuestStoreV1,
   type PersonalStoragePort,
 } from '../../lib/guest-contract'
+import { clearLocalDeviceData } from '../../lib/local-device-data'
 import {
   OPEN_IMPORT_PREVIEW_EVENT,
   clearSignedInHint,
@@ -194,7 +195,11 @@ export function useImportPreviewController(
     },
     onSuccess: ({ commitReceipt, clearLocalAfterImport }) => {
       if (clearLocalAfterImport) {
-        storagePort.clear()
+        if (storagePort === defaultPersonalStoragePort) {
+          clearLocalDeviceData()
+        } else {
+          storagePort.clear()
+        }
       }
       markImportDismissedForSession()
       setManualOpen(false)

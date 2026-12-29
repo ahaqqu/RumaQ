@@ -399,7 +399,7 @@
     "adminEntryCta": "Buka Tinjauan Admin",
     "clearLocalCta": "Hapus data lokal perangkat ini",
     "clearLocalTitle": "Hapus data lokal perangkat ini?",
-    "clearLocalBody": "Tindakan ini akan menghapus {{watches}} pantauan dan {{items}} barang daftar belanja yang tersimpan di perangkat ini.",
+    "clearLocalBody": "Tindakan ini akan menghapus {{watches}} pantauan, {{items}} barang daftar belanja, serta preferensi tersimpan di perangkat ini.",
     "clearLocalConfirm": "Ya, hapus data lokal",
     "transparencyTitle": "Privasi & Atribusi",
     "memberLabel": "Tipe harga",

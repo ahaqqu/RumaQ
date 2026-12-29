@@ -28,7 +28,8 @@ import { ApiError, apiRequest } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
 import { setCardMode, useCardMode } from '../../lib/card-mode'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
-import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
+import { GUEST_IMPORT_TRIGGER_EVENT, useGuestStore } from '../../lib/guest-store'
+import { clearLocalDeviceData } from '../../lib/local-device-data'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
 import { SignInEntryCard, buildAutqSignInUrl, performClientSignOut } from '../auth'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
@@ -219,7 +220,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   }
 
   const handleConfirmClearLocal = () => {
-    clearGuestStore()
+    clearLocalDeviceData()
     setClearLocalOpen(false)
     setStatusMessage({
       kind: 'info',

@@ -406,7 +406,7 @@
     "adminEntryCta": "Open Admin Review",
     "clearLocalCta": "Clear local device data",
     "clearLocalTitle": "Clear local device data?",
-    "clearLocalBody": "This will delete {{watches}} watched items and {{items}} shopping items stored on this device.",
+    "clearLocalBody": "This will delete {{watches}} watched items, {{items}} shopping items, and this device's saved preferences.",
     "clearLocalConfirm": "Yes, clear local data",
     "transparencyTitle": "Privacy & Attribution",
     "memberLabel": "Price type",

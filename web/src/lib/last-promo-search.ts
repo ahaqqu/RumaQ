@@ -93,6 +93,10 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+export function clearLastPromoSearch(): void {
+  rememberPromoSearch({})
+}
+
 export function rememberPromoSearch(input: Record<string, unknown>): PromosSearchState {
   const normalized = normalizePromoSearch(input)
   const state = hasPromoSearch(normalized) ? normalized : EMPTY_SEARCH
