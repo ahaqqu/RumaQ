@@ -948,44 +948,6 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(await invalidSearch.text()).toContain(`data-url="/campaigns/${campaignId}"`)
   })
 
-  test('SSR render URL preserves view=all for campaign detail so hydration matches (#1245)', async () => {
-    const campaignId = newId()
-    const productId = newId()
-    const app = createCspWrappedApp({
-      dist: tempDist,
-      loaders: createStubLoaders({
-        nextTransitionAt: '2026-12-01T17:00:00.000Z',
-        campaignId,
-        productId,
-      }),
-    })
-
-    const cases = [
-      { query: '', renderSearch: '' },
-      { query: '?view=items', renderSearch: '?view=items' },
-      { query: '?view=all', renderSearch: '?view=all' },
-      {
-        query: '?view=all&page=2&bbox=0.1,0.2,0.5,0.6',
-        renderSearch: '?view=all&page=2&bbox=0.1%2C0.2%2C0.5%2C0.6',
-      },
-      { query: '?view=brochure&page=2', renderSearch: '?view=brochure&page=2' },
-    ] as const
-    for (const testCase of cases) {
-      const res = await app.request(`http://rumaq.test/campaigns/${campaignId}${testCase.query}`)
-      expect(res.status, testCase.query).toBe(200)
-      const html = await res.text()
-      expect(html, testCase.query).toContain(
-        `data-url="/campaigns/${campaignId}${testCase.renderSearch}"`
-      )
-      expect(readStubSsrState(html).queries[1]?.queryKey, testCase.query).toEqual([
-        'public',
-        'campaign',
-        campaignId,
-        { regionId: null, asOf: null },
-      ])
-    }
-  })
-
   test('SSR search parsing matches TanStack Router normalization for non-canonical queries (#1116)', async () => {
     const campaignId = newId()
     const productId = newId()
@@ -1027,6 +989,10 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       { query: '?view=all', renderSearch: 'view=all' },
       { query: '?view=items', renderSearch: 'view=items' },
       { query: '?view="all"&page="2"', renderSearch: 'view=all&page=2' },
+      {
+        query: '?view=all&page=2&bbox=0.1,0.2,0.5,0.6',
+        renderSearch: 'view=all&page=2&bbox=0.1%2C0.2%2C0.5%2C0.6',
+      },
       { query: '?view=brochure&view=items', renderSearch: '' },
       { query: '?view=all&view=brochure', renderSearch: '' },
       { query: '?page=2.0', renderSearch: 'page=2' },
