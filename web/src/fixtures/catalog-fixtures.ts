@@ -97,6 +97,21 @@ export interface CatalogFixtureSet {
   shoppingItems: ShoppingSummaryInput[]
 }
 
+/** First-page category facet for fixtures: ignores the category filter, excludes null categories. */
+export function fixtureCategoryCounts(
+  items: readonly PublicOfferDto[]
+): Array<{ slug: string; count: number }> {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const slug = item.product.categorySlug
+    if (slug === null) continue
+    counts.set(slug, (counts.get(slug) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([slug, count]) => ({ slug, count }))
+    .sort((a, b) => b.count - a.count || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+}
+
 // Page 1's `a1…` hash matches the `makeOffer` default evidence so fixture offers belong to
 // page 1. Nothing in the client correlates this page with `coverEvidence` (which uses `c1…`).
 const DEFAULT_PAGE_1 = [

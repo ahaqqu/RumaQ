@@ -48,15 +48,18 @@ export function getNavOrigin(locationKey: string | null | undefined): string | n
 }
 
 /**
- * Origin pathname of the current history entry, or null on a direct load/reload.
- * Subscribing to the location key (not only the pathname) keeps `AppShell`'s
- * active tab in step with each pushed entry.
+ * Location key of the current history entry. Subscribing to it (not only the
+ * pathname) keeps hooks in step with each pushed entry.
  */
-export function useNavOrigin(): string | null {
-  const locationKey = useRouterState({
+function useLocationKey(): string | null {
+  return useRouterState({
     select: (state) => readLocationKey(state.location.state),
   })
-  return getNavOrigin(locationKey)
+}
+
+/** Origin pathname of the current history entry, or null on a direct load/reload. */
+export function useNavOrigin(): string | null {
+  return getNavOrigin(useLocationKey())
 }
 
 /** Bottom-tab label of the tab that owns `pathname`, or null outside the five families. */
@@ -76,9 +79,7 @@ export type NavBackAction =
  */
 export function useNavBack(): NavBackAction {
   const router = useRouter()
-  const locationKey = useRouterState({
-    select: (state) => readLocationKey(state.location.state),
-  })
+  const locationKey = useLocationKey()
   // History depth is client-only: answer like the server during hydration, then
   // like the client, so a direct load's first paint matches its markup.
   const mounted = useSyncExternalStore(subscribeToNothing, isClient, isServer)

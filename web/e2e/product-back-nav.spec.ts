@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import { FIXTURE_REGION_JKT_ID, fixtureCategoryCounts, getCatalogFixture } from '../src/fixtures'
 import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 // OFFER_TILE_ONLY: no packshot, one brochure tile (catalog-fixture-data.ts).
@@ -10,17 +10,6 @@ const fixtureOffers =
   fixture.offersByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.offersByRegion)[0]
 const fixtureHome =
   fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
-
-function fixtureCategoryCounts() {
-  const counts = new Map<string, number>()
-  for (const offer of fixtureOffers.items) {
-    const slug = offer.product.categorySlug
-    if (slug) {
-      counts.set(slug, (counts.get(slug) ?? 0) + 1)
-    }
-  }
-  return [...counts.entries()].map(([slug, count]) => ({ slug, count }))
-}
 
 /**
  * In-app navigation drops the `?fixture=` search param (it is a preview-only
@@ -48,7 +37,7 @@ async function stubFixtureApi(page: Page): Promise<void> {
       contentType: 'application/json',
       body: JSON.stringify({
         ...fixtureOffers,
-        categoryCounts: fixtureCategoryCounts(),
+        categoryCounts: fixtureCategoryCounts(fixtureOffers.items),
       }),
     })
   })

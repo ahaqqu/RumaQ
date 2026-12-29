@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import { FIXTURE_REGION_JKT_ID, fixtureCategoryCounts, getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { contrastRatio, gotoWithLocale } from './helpers'
 import { readUndersizedTouchTargets } from './a1-helpers'
@@ -532,14 +532,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
     const home =
       fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
     expect(home).toBeDefined()
-    const categoryCounts = (() => {
-      const counts = new Map<string, number>()
-      for (const offer of baseOffers.items) {
-        const slug = offer.product.categorySlug
-        if (slug) counts.set(slug, (counts.get(slug) ?? 0) + 1)
-      }
-      return [...counts.entries()].map(([slug, count]) => ({ slug, count }))
-    })()
+    const categoryCounts = fixtureCategoryCounts(baseOffers.items)
 
     await page.route('**/api/v1/meta*', (route) =>
       route.fulfill({

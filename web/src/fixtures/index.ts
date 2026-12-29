@@ -9,6 +9,7 @@ import {
 import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
+  fixtureCategoryCounts,
   getCatalogFixture,
   type CatalogFixtureSet,
   type PublicCampaignDetailDto,
@@ -28,6 +29,7 @@ export {
   FIXTURE_KEYS,
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
+  fixtureCategoryCounts,
   getCatalogFixture,
 }
 export type {
