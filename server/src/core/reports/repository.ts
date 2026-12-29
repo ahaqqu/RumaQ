@@ -24,7 +24,7 @@ export interface OfferIssueReportRow {
   reason: OfferIssueReason
   notes: string | null
   reporterUserId: string | null
-  reporterIpHash: string | null
+  reporterIpHash: string
   status: OfferIssueStatus
   resolvedBy: string | null
   resolvedAt: Date | null
@@ -46,7 +46,7 @@ function mapReportRow(raw: unknown): OfferIssueReportRow {
     reason: OfferIssueReason
     notes: string | null
     reporter_user_id: string | null
-    reporter_ip_hash: string | null
+    reporter_ip_hash: string
     status: OfferIssueStatus
     resolved_by: string | null
     resolved_at: Date | null
@@ -76,7 +76,7 @@ export async function insertOfferIssueReport(
     reason: OfferIssueReason
     notes: string | null
     reporterUserId: string | null
-    reporterIpHash: string | null
+    reporterIpHash: string
   }
 ): Promise<OfferIssueReportRow> {
   const rows = await sql`
@@ -190,37 +190,70 @@ export async function listOfferIssueReports(
   return { items, total, page, limit }
 }
 
-export async function countRecentReportsByIp(
-  sql: ReportsSqlOrTx,
+// postgres.js may hand back a numeric/decimal as a string; coerce before
+// normalizing so a retry window is always a real number.
+function normalizeRetryAfterSeconds(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null
+  const seconds = Number(raw)
+  if (!Number.isFinite(seconds)) return null
+  return Math.max(1, Math.ceil(seconds))
+}
+
+// One transaction per report serializes on the reporter hash: every rule
+// that reads reporter_ip_hash (duplicate open report, per-IP count) runs
+// under this lock, so concurrent requests for one key cannot pass the
+// check-then-insert race. The lock key is the same house pattern as
+// core/households/repository.ts.
+export async function lockOfferIssueReporter(tx: ReportsTx, reporterIpHash: string): Promise<void> {
+  await tx`
+    select pg_advisory_xact_lock(
+      hashtextextended('offer_issue_report:' || ${reporterIpHash}, 0)
+    )`
+}
+
+export async function recentReportsByIp(
+  tx: ReportsTx,
   { reporterIpHash, windowMinutes }: { reporterIpHash: string; windowMinutes: number }
-): Promise<number> {
-  const rows = await sql`
-    select count(*)::int as cnt
+): Promise<{ count: number; retryAfterSeconds: number | null }> {
+  const rows = await tx`
+    select count(*)::int as report_count,
+           ceil(
+             extract(epoch from (min(created_at) + make_interval(mins => ${windowMinutes}::int) - now()))
+           )::int as retry_after_seconds
     from app.offer_issue_reports
     where reporter_ip_hash = ${reporterIpHash}
       and created_at >= now() - make_interval(mins => ${windowMinutes}::int)`
-  return Number((rows[0] as { cnt: number }).cnt)
+  const row = rows[0] as
+    | { report_count: number | string; retry_after_seconds: number | string | null }
+    | undefined
+  return {
+    count: Number(row?.report_count ?? 0),
+    retryAfterSeconds: normalizeRetryAfterSeconds(row?.retry_after_seconds),
+  }
 }
 
-export async function hasRecentDuplicateOpenReport(
-  sql: ReportsSqlOrTx,
+export async function recentDuplicateOpenReport(
+  tx: ReportsTx,
   {
     offerId,
     reason,
     reporterIpHash,
     windowMinutes,
   }: { offerId: string; reason: OfferIssueReason; reporterIpHash: string; windowMinutes: number }
-): Promise<boolean> {
-  const rows = await sql`
-    select 1
+): Promise<{ retryAfterSeconds: number } | null> {
+  const rows = await tx`
+    select ceil(
+             extract(epoch from (min(created_at) + make_interval(mins => ${windowMinutes}::int) - now()))
+           )::int as retry_after_seconds
     from app.offer_issue_reports
     where offer_id = ${offerId}::uuid
       and reason = ${reason}
       and reporter_ip_hash = ${reporterIpHash}
       and status = 'open'
-      and created_at >= now() - make_interval(mins => ${windowMinutes}::int)
-    limit 1`
-  return rows.length > 0
+      and created_at >= now() - make_interval(mins => ${windowMinutes}::int)`
+  const row = rows[0] as { retry_after_seconds: number | string | null } | undefined
+  const retryAfterSeconds = normalizeRetryAfterSeconds(row?.retry_after_seconds)
+  return retryAfterSeconds === null ? null : { retryAfterSeconds }
 }
 
 export async function updateOfferIssueReportStatusTx(

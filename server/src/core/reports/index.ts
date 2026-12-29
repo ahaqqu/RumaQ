@@ -8,13 +8,15 @@ export {
   createPublicOfferIssueReport,
   listAdminOfferIssueReports,
   resolveAdminOfferIssueReport,
+  type OfferIssueReportRateLimitReason,
 } from './service'
 export {
-  countRecentReportsByIp,
   findOfferIssueReportById,
-  hasRecentDuplicateOpenReport,
   insertOfferIssueReport,
   listOfferIssueReports,
+  lockOfferIssueReporter,
+  recentDuplicateOpenReport,
+  recentReportsByIp,
   updateOfferIssueReportStatusTx,
 } from './repository'
 export type {

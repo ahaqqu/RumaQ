@@ -5481,7 +5481,7 @@
     "/api/v1/offers/{offerId}/report": {
       "post": {
         "operationId": "postApiV1OffersByOfferIdReport",
-        "description": "Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes client IP with SHA-256.",
+        "description": "Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes the trusted client key with SHA-256; duplicate and per-client limits are enforced atomically in PostgreSQL. Every 429 carries Retry-After.",
         "responses": {
           "201": {
             "description": "Offer issue report recorded.",
@@ -5514,7 +5514,7 @@
             }
           },
           "400": {
-            "description": "Invalid offerId, offerVersionId, or request body.",
+            "description": "Invalid offerId, offerVersionId, or request body; or the client address could not be determined.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5566,8 +5566,26 @@
               }
             }
           },
+          "413": {
+            "description": "Request body exceeds the JSON size limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "payload_too_large"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Duplicate open report or IP rate limit exceeded.",
+            "description": "Duplicate open report or client rate limit exceeded; retry after the Retry-After delay.",
             "content": {
               "application/json": {
                 "schema": {

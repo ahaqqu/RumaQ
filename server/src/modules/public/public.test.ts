@@ -41,6 +41,7 @@ import {
 import { openReviewTask } from '../../core/review'
 import { getStoreSource, setSourceVisibility } from '../../core/sources'
 import { withTenant } from '../../platform/db'
+import { sha256Hex } from '../../platform/crypto'
 import { buildWebApiApp } from '../../entrypoints/web-api/app'
 import type { ProviderPort } from '../../platform/auth'
 import { createLogger } from '../../platform/log'
@@ -79,6 +80,81 @@ function makeApp(db: ReturnType<typeof pgDb>, publicEvidenceBaseUrl?: string) {
     redirectUri: 'https://rumaq.test/account/callback',
     publicEvidenceBaseUrl,
   })
+}
+
+const proxiedReportHeaders = {
+  'content-type': 'application/json',
+  origin: 'http://rumaq.test',
+  'x-forwarded-proto': 'https',
+}
+
+function reportRequest(
+  app: ReturnType<typeof makeApp>,
+  offerId: string,
+  options: {
+    body?: Record<string, unknown>
+    reason?: string
+    headers?: Record<string, string>
+    peerIp?: string | null
+  } = {}
+): Promise<Response> {
+  const { body, reason = 'wrong_price', headers = {}, peerIp = '127.0.0.1' } = options
+  return Promise.resolve(
+    app.request(
+      `http://rumaq.test/api/v1/offers/${offerId}/report`,
+      {
+        method: 'POST',
+        headers: { ...proxiedReportHeaders, ...headers },
+        body: JSON.stringify(body ?? { reason }),
+      },
+      { peerIp }
+    )
+  )
+}
+
+function expectRateLimited(response: Response, maxRetryAfterSeconds: number): void {
+  expect(response.status).toBe(429)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  const retryAfter = response.headers.get('retry-after')
+  expect(retryAfter).toMatch(/^[1-9]\d*$/)
+  const seconds = Number(retryAfter)
+  expect(Number.isInteger(seconds)).toBe(true)
+  expect(seconds).toBeGreaterThanOrEqual(1)
+  expect(seconds).toBeLessThanOrEqual(maxRetryAfterSeconds)
+}
+
+async function countOfferIssueReports(
+  db: ReturnType<typeof pgDb>,
+  filter: { reporterIpHash?: string } = {}
+): Promise<number> {
+  const rows =
+    filter.reporterIpHash === undefined
+      ? await db.readonly`select count(*)::int as count from app.offer_issue_reports`
+      : await db.readonly`
+          select count(*)::int as count
+          from app.offer_issue_reports
+          where reporter_ip_hash = ${filter.reporterIpHash}`
+  return Number((rows[0] as { count: number | string }).count)
+}
+
+async function seedReportOffers(
+  db: ReturnType<typeof pgDb>,
+  storage: StoragePort,
+  count: number
+): Promise<string[]> {
+  const source = await makeSource(db, { publicVisibility: 'public' })
+  const campaign = await makeCompleteCampaign(db, storage, {
+    storeSourceId: source.storeSourceId,
+    pages: 1,
+    tilesPerPage: count,
+  })
+  const offerIds: string[] = []
+  for (const tileId of campaign.tileIds) {
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: tileId })
+    offerIds.push(offerId)
+  }
+  return offerIds
 }
 
 describe('public cache header helpers', () => {
@@ -1090,7 +1166,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(campBody.campaign.coverEvidence?.pageNo).toBeNull()
   })
 
-  test('POST /api/v1/offers/:offerId/report validates input, hashes IP, stores report, and exposes pwpMinSpendIdr', async () => {
+  test('POST /api/v1/offers/:offerId/report validates input, hashes the trusted client key, stores the report, and exposes pwpMinSpendIdr', async () => {
     const db = pgDb()
     const app = makeApp(db, 'https://evidence.example.test')
     const src = await makeSource(db, { publicVisibility: 'public' })
@@ -1159,31 +1235,29 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     }
     expect(offersBody.items.find((o) => o.offerId === offerId)?.pwpMinSpendIdr).toBe(120000)
 
-    // Unknown offer -> 404
-    const notFoundRes = await app.request(`http://rumaq.test/api/v1/offers/${newId()}/report`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
-      body: JSON.stringify({ reason: 'wrong_price' }),
+    // Unknown offer -> 404 (proxied request with a trusted x-real-ip)
+    const notFoundRes = await reportRequest(app, newId(), {
+      headers: { 'x-real-ip': '198.51.100.1' },
     })
     expect(notFoundRes.status).toBe(404)
+    expect(notFoundRes.headers.get('cache-control')).toBe('no-store')
 
     // Invalid reason -> 400
-    const badRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://rumaq.test' },
-      body: JSON.stringify({ reason: 'invalid_reason' }),
+    const badRes = await reportRequest(app, offerId, {
+      headers: { 'x-real-ip': '198.51.100.1' },
+      body: { reason: 'invalid_reason' },
     })
     expect(badRes.status).toBe(400)
 
-    // Valid report -> 201 and SHA-256 IP hash persisted
-    const okRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
+    // Valid report -> 201 and SHA-256 hash of the trusted x-real-ip persisted
+    // (forged cf-connecting-ip and x-forwarded-for are ignored).
+    const okRes = await reportRequest(app, offerId, {
       headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'cf-connecting-ip': '203.0.113.42',
+        'x-real-ip': '203.0.113.42',
+        'cf-connecting-ip': '198.51.100.200',
+        'x-forwarded-for': '203.0.114.200',
       },
-      body: JSON.stringify({ reason: 'wrong_price', notes: 'Printed price is 24.500' }),
+      body: { reason: 'wrong_price', notes: 'Printed price is 24.500' },
     })
     expect(okRes.status).toBe(201)
     const reportBody = (await okRes.json()) as { reportId: string; status: string }
@@ -1197,6 +1271,7 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     expect(rows[0]?.notes).toBe('Printed price is 24.500')
     expect(rows[0]?.status).toBe('open')
     const ipHash = rows[0]?.reporter_ip_hash
+    expect(ipHash).toBe(sha256Hex('203.0.113.42'))
     expect(typeof ipHash).toBe('string')
     if (typeof ipHash === 'string') {
       expect(ipHash).toHaveLength(64)
@@ -1204,14 +1279,9 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     }
 
     // Unknown offerVersionId -> 400 (instead of FK 23503 500)
-    const unknownVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'cf-connecting-ip': '198.51.100.10',
-      },
-      body: JSON.stringify({ reason: 'wrong_price', offerVersionId: newId() }),
+    const unknownVerRes = await reportRequest(app, offerId, {
+      headers: { 'x-real-ip': '198.51.100.10' },
+      body: { reason: 'wrong_price', offerVersionId: newId() },
     })
     expect(unknownVerRes.status).toBe(400)
 
@@ -1229,42 +1299,28 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       productId: prod.productId,
       validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
     })
-    const mismatchVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'cf-connecting-ip': '198.51.100.11',
-      },
-      body: JSON.stringify({ reason: 'wrong_price', offerVersionId: otherOfferVersionId }),
+    const mismatchVerRes = await reportRequest(app, offerId, {
+      headers: { 'x-real-ip': '198.51.100.11' },
+      body: { reason: 'wrong_price', offerVersionId: otherOfferVersionId },
     })
     expect(mismatchVerRes.status).toBe(400)
 
     // Valid offerVersionId belonging to offerId -> 201
-    const matchVerRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'cf-connecting-ip': '198.51.100.12',
-      },
-      body: JSON.stringify({ reason: 'wrong_name', offerVersionId }),
+    const matchVerRes = await reportRequest(app, offerId, {
+      headers: { 'x-real-ip': '198.51.100.12' },
+      body: { reason: 'wrong_name', offerVersionId },
     })
     expect(matchVerRes.status).toBe(201)
 
-    // Duplicate open report for same (offerId, reason, ipHash) within 1h -> 429
-    const dupRes = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'cf-connecting-ip': '203.0.113.42',
-      },
-      body: JSON.stringify({ reason: 'wrong_price', notes: 'Duplicate submission' }),
+    // Duplicate open report for same (offerId, reason, clientKey) within 1h -> 429
+    const dupRes = await reportRequest(app, offerId, {
+      headers: { 'x-real-ip': '203.0.113.42' },
+      body: { reason: 'wrong_price', notes: 'Duplicate submission' },
     })
-    expect(dupRes.status).toBe(429)
+    expectRateLimited(dupRes, 3600)
+    expect(await dupRes.json()).toMatchObject({ error: 'too_many_requests' })
 
-    // Rate limit: max 10 reports per IP within 10 minutes -> 11th returns 429
+    // Rate limit: max 10 reports per client key in 10 minutes -> 11th returns 429
     const noisyIp = '198.51.100.99'
     const reasons = [
       'wrong_price',
@@ -1278,85 +1334,183 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     for (let i = 0; i < 10; i++) {
       const targetOffer = i < reasons.length ? offerId : otherOfferId
       const reason = reasons[i % reasons.length]!
-      const res = await app.request(`http://rumaq.test/api/v1/offers/${targetOffer}/report`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: 'http://rumaq.test',
-          'cf-connecting-ip': noisyIp,
-        },
-        body: JSON.stringify({ reason }),
+      const res = await reportRequest(app, targetOffer, {
+        headers: { 'x-real-ip': noisyIp },
+        body: { reason },
       })
       expect(res.status).toBe(201)
     }
-    const throttledRes = await app.request(
-      `http://rumaq.test/api/v1/offers/${otherOfferId}/report`,
-      {
-        method: 'POST',
+    const throttledRes = await reportRequest(app, otherOfferId, {
+      headers: { 'x-real-ip': noisyIp },
+      body: { reason: 'wrong_condition' },
+    })
+    expectRateLimited(throttledRes, 600)
+    expect(await throttledRes.json()).toMatchObject({ error: 'too_many_requests' })
+  })
+
+  test('proxied reports without a valid x-real-ip are refused 400 with no row, no limiter 429, and one error log per minute', async () => {
+    const lines: string[] = []
+    const db = pgDb()
+    const app = buildWebApiApp({
+      log: createLogger({
+        level: 'error',
+        service: 'public-api-test',
+        write: (line) => lines.push(line),
+      }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+    const [offerId] = await seedReportOffers(db, storage, 1)
+    const before = await countOfferIssueReports(db)
+
+    // 12 requests exceeds the report pre-filter's 10/10s; every one stays 400
+    // because an unresolved key is rejected before the limiter.
+    for (let i = 0; i < 12; i += 1) {
+      const missing = await reportRequest(app, offerId!, {
         headers: {
-          'content-type': 'application/json',
-          origin: 'http://rumaq.test',
-          'cf-connecting-ip': noisyIp,
+          'x-forwarded-for': `203.0.113.${i + 1}`,
+          'cf-connecting-ip': `198.51.100.${i + 1}`,
         },
-        body: JSON.stringify({ reason: 'wrong_category' }),
+        peerIp: '127.0.0.1',
+      })
+      expect(missing.status).toBe(400)
+      expect(missing.headers.get('cache-control')).toBe('no-store')
+      if (i === 0) {
+        expect(await missing.json()).toEqual({
+          error: 'bad_request',
+          message: 'client address could not be determined',
+        })
       }
+    }
+
+    const malformed = await reportRequest(app, offerId!, {
+      headers: { 'x-real-ip': 'not-an-ip', 'cf-connecting-ip': '198.51.100.200' },
+      peerIp: '127.0.0.1',
+    })
+    expect(malformed.status).toBe(400)
+    expect(malformed.headers.get('cache-control')).toBe('no-store')
+    expect(await countOfferIssueReports(db)).toBe(before)
+
+    const errorLines = lines
+      .map((line) => JSON.parse(line) as { level?: string; msg?: string })
+      .filter((line) => line.msg === 'client address unresolved')
+    expect(errorLines).toHaveLength(1)
+    expect(errorLines[0]?.level).toBe('error')
+    const joined = lines.join('\n')
+    expect(joined).not.toContain('203.0.113.')
+    expect(joined).not.toContain('198.51.100.')
+    expect(joined).not.toContain('not-an-ip')
+  })
+
+  test('rotating cf-connecting-ip and x-forwarded-for does not change the trusted x-real-ip key', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const [firstOffer, secondOffer] = await seedReportOffers(db, storage, 2)
+    const reasons = [
+      'wrong_price',
+      'wrong_name',
+      'wrong_image',
+      'wrong_category',
+      'expired_or_unavailable',
+      'wrong_condition',
+      'other',
+    ] as const
+    const pairs: Array<{ offerId: string; reason: string }> = []
+    for (const reason of reasons) pairs.push({ offerId: firstOffer!, reason })
+    for (const reason of reasons.slice(0, 4)) pairs.push({ offerId: secondOffer!, reason })
+    expect(pairs).toHaveLength(11)
+
+    for (let i = 0; i < 10; i += 1) {
+      const pair = pairs[i]!
+      const res = await reportRequest(app, pair.offerId, {
+        headers: {
+          'x-real-ip': '203.0.113.60',
+          'cf-connecting-ip': `198.51.100.${i + 1}`,
+          'x-forwarded-for': `203.0.114.${i + 1}`,
+        },
+        body: { reason: pair.reason },
+      })
+      expect(res.status).toBe(201)
+    }
+
+    const eleventh = pairs[10]!
+    const blocked = await reportRequest(app, eleventh.offerId, {
+      headers: {
+        'x-real-ip': '203.0.113.60',
+        'cf-connecting-ip': '198.51.100.250',
+        'x-forwarded-for': '203.0.114.250',
+      },
+      body: { reason: eleventh.reason },
+    })
+    expectRateLimited(blocked, 600)
+    expect(await blocked.json()).toMatchObject({ error: 'too_many_requests' })
+
+    const hash = sha256Hex('203.0.113.60')
+    expect(await countOfferIssueReports(db, { reporterIpHash: hash })).toBe(10)
+  })
+
+  test('20 concurrent identical reports produce one 201 and nineteen 429s with Retry-After', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const [offerId] = await seedReportOffers(db, storage, 1)
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        reportRequest(app, offerId!, {
+          headers: { 'x-real-ip': '203.0.113.70' },
+          body: { reason: 'wrong_price' },
+        })
+      )
     )
-    expect(throttledRes.status).toBe(429)
+    expect(responses.filter((r) => r.status === 201)).toHaveLength(1)
+    const limited = responses.filter((r) => r.status === 429)
+    expect(limited).toHaveLength(19)
+    for (const response of limited) expectRateLimited(response, 3600)
+    const hash = sha256Hex('203.0.113.70')
+    expect(await countOfferIssueReports(db, { reporterIpHash: hash })).toBe(1)
+  })
 
-    // Headerless requests store reporter_ip_hash = NULL and do not collide in a shared bucket
-    const noIpFirst = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-      },
-      body: JSON.stringify({ reason: 'wrong_price', notes: 'Headerless 1' }),
-    })
-    expect(noIpFirst.status).toBe(201)
-    const noIpFirstBody = (await noIpFirst.json()) as { reportId: string }
+  test('25 concurrent distinct-offer reports from one key produce 10 inserts and 15 429s', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const offerIds = await seedReportOffers(db, storage, 25)
+    const responses = await Promise.all(
+      offerIds.map((offerId) =>
+        reportRequest(app, offerId, {
+          headers: { 'x-real-ip': '203.0.113.80' },
+          body: { reason: 'other' },
+        })
+      )
+    )
+    expect(responses.filter((r) => r.status === 201)).toHaveLength(10)
+    const limited = responses.filter((r) => r.status === 429)
+    expect(limited).toHaveLength(15)
+    for (const response of limited) expectRateLimited(response, 3600)
+    const hash = sha256Hex('203.0.113.80')
+    expect(await countOfferIssueReports(db, { reporterIpHash: hash })).toBe(10)
+  })
 
-    const noIpSecond = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-      },
-      body: JSON.stringify({ reason: 'wrong_price', notes: 'Headerless 2' }),
-    })
-    expect(noIpSecond.status).toBe(201)
-    const noIpSecondBody = (await noIpSecond.json()) as { reportId: string }
-
-    const nullIpRows = await db.readonly`
-      select id, reporter_ip_hash
-      from app.offer_issue_reports
-      where id in (${noIpFirstBody.reportId}::uuid, ${noIpSecondBody.reportId}::uuid)`
-    expect(nullIpRows).toHaveLength(2)
-    expect(nullIpRows[0]?.reporter_ip_hash).toBeNull()
-    expect(nullIpRows[1]?.reporter_ip_hash).toBeNull()
-
-    // x-real-ip takes precedence over cf-connecting-ip
-    const xRealFirst = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'x-real-ip': '198.51.100.77',
-        'cf-connecting-ip': '198.51.100.1',
-      },
-      body: JSON.stringify({ reason: 'other', notes: 'First' }),
-    })
-    expect(xRealFirst.status).toBe(201)
-    const xRealDup = await app.request(`http://rumaq.test/api/v1/offers/${offerId}/report`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://rumaq.test',
-        'x-real-ip': '198.51.100.77',
-        'cf-connecting-ip': '198.51.100.2',
-      },
-      body: JSON.stringify({ reason: 'other', notes: 'Second with spoofed cf header' }),
-    })
-    expect(xRealDup.status).toBe(429)
+  test('the report pre-filter sheds a 30-request same-key flood with at most 10 service rows', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const offerIds = await seedReportOffers(db, storage, 30)
+    const responses = await Promise.all(
+      offerIds.map((offerId) =>
+        reportRequest(app, offerId, {
+          headers: { 'x-real-ip': '203.0.113.90' },
+          body: { reason: 'wrong_name' },
+        })
+      )
+    )
+    expect(responses.filter((r) => r.status === 201)).toHaveLength(10)
+    const limited = responses.filter((r) => r.status === 429)
+    expect(limited).toHaveLength(20)
+    for (const response of limited) expectRateLimited(response, 3600)
+    const hash = sha256Hex('203.0.113.90')
+    const rows = await countOfferIssueReports(db, { reporterIpHash: hash })
+    expect(rows).toBeLessThanOrEqual(10)
+    expect(rows).toBe(10)
   })
 
   test('POST /api/v1/offers/:offerId/report maps malformed/empty JSON to 400 bad_request with no error log, while valid and schema-invalid payloads keep their behavior', async () => {

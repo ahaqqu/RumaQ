@@ -25,6 +25,11 @@ How RumaQ v2 protects user data, credentials, and public integrity. For system t
 - Security headers include `X-Frame-Options: DENY` and HSTS; private/household/admin routes send `Cache-Control: private, no-store` and bypass Cloudflare edge caching and Workbox runtime caching.
 - Guarded end-to-end by `web/e2e/ssr-csp.spec.ts` and `web/e2e/pwa-privacy-offline.spec.ts`.
 
+## Abuse controls
+
+- **Trusted client key.** The public API derives the client key only from a non-loopback socket peer or, for loopback-proxied requests carrying `x-forwarded-proto`, from nginx's overwritten `x-real-ip` (`server/src/platform/http/client-ip.ts`). `x-forwarded-for` and `cf-connecting-ip` are never read, and IPv6 keys collapse to their `/64` prefix.
+- **Offer-report limits.** `POST /api/v1/offers/:offerId/report` rejects an unresolvable proxied client key with `400` and writes no row; a `10`-per-`10`-second in-memory pre-filter sheds same-key floods before validation; one open report per `(offer, reason, client key)` per 60 minutes and 10 reports per client key per 10 minutes are enforced atomically in PostgreSQL under a per-key advisory lock, with `reporter_ip_hash` `NOT NULL`. Every `429` returns an integer `Retry-After` and `cache-control: no-store`.
+
 ## Data isolation & privacy
 
 - **Parameterized SQL only.** All database queries use `postgres.js` tagged templates inside `src/core/*/repository.ts` or `src/platform/db/` (`R3`).

@@ -55,6 +55,8 @@ Enforced boundaries (`server/src/architecture.test.ts`):
 - Keep cookies `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS.
 - Set `Cache-Control` via shared helpers: public catalog GETs are cacheable with ETags; `/account/*`, `/admin/*`, `/household/*`, and errors return `private, no-store` / `no-cache`.
 - Return structured, consistent error shapes; never leak stack traces or raw database errors to clients.
+- Resolve the client address only through `resolveClientKey` (`src/platform/http/client-ip.ts`) — never read `x-forwarded-for` or `cf-connecting-ip`, and never build an ad-hoc header chain.
+- Apply rate limits only through the shared `FixedWindowLimiter` / `tooManyRequests` helpers (`src/platform/http/rate-limit.ts`); every `429` carries an integer `Retry-After` (≥ 1 second) and `cache-control: no-store`.
 - Log structured JSON via `src/platform/log/`; never log tokens, cookies, or secrets.
 
 ## CSP and SSR HTML
