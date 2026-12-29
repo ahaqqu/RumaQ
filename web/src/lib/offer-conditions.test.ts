@@ -57,6 +57,20 @@ describe('offer-conditions', () => {
     ).toEqual([{ kind: 'min-buy', quantity: 2 }])
   })
 
+  it('keeps the fixed additive order Min. beli N, Khusus member, Maks. N when all apply', () => {
+    const facts = deriveOfferConditionFacts(
+      { multiBuyQuantity: 2, multiBuyTotal: false, quantityLimit: 4, memberRequired: true },
+      '15000'
+    )
+    expect(
+      deriveOfferConditionChips(facts, { isMember: false, includeQuantityLimit: true })
+    ).toEqual([
+      { kind: 'min-buy', quantity: 2 },
+      { kind: 'member-only' },
+      { kind: 'limit', limit: 4 },
+    ])
+  })
+
   it('keeps Beli N only when the bundle basis is unknown', () => {
     const facts = deriveOfferConditionFacts({ ...bundleTotalOffer, multiBuyTotal: null }, '30000')
     expect(facts.bundle).toEqual({ quantity: 2, basis: 'unknown' })
