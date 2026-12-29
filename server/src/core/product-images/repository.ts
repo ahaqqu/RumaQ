@@ -336,3 +336,14 @@ export async function updateProductImage(
     returning id`
   return rows.length === 1
 }
+
+export async function clearProductImage(tx: ProductImagesTx, productId: string): Promise<boolean> {
+  const rows = await tx`
+    update app.products
+    set image_sha256 = null,
+        image_kind = null
+    where id = ${productId}::uuid
+      and merged_into_product_id is null
+    returning id`
+  return rows.length === 1
+}

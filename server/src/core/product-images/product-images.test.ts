@@ -11,6 +11,8 @@ import type { StoragePort } from '../../platform/storage/port'
 import { findProductById } from '../products'
 import {
   ProductImageCandidateMismatchError,
+  ProductVersionConflictError,
+  clearProductImageForProduct,
   findSelectedImageCandidate,
   ingestProductImageCandidate,
   listImageCandidates,
@@ -120,6 +122,35 @@ describePg(
       from app.evidence_pins
       where owner_type = 'product' and owner_id = ${prod.productId}::uuid`
       expect(pins2.length).toBe(2)
+
+      // Human-only clear leaves candidate/evidence history intact and bumps version.
+      const staleClearErr = await clearProductImageForProduct(db.app, {
+        productId: prod.productId,
+        actor,
+        expectedProductVersion: manual.productVersion - 1,
+      }).catch((e) => e)
+      expect(staleClearErr).toBeInstanceOf(ProductVersionConflictError)
+
+      const cleared = await clearProductImageForProduct(db.app, {
+        productId: prod.productId,
+        actor,
+        expectedProductVersion: manual.productVersion,
+      })
+      expect(cleared.cleared).toBe(true)
+      expect(cleared.productVersion).toBe(manual.productVersion + 1)
+      const afterClear = await findProductById(db.readonly, prod.productId)
+      expect(afterClear?.imageSha256Hex).toBeNull()
+      expect(afterClear?.imageKind).toBeNull()
+      expect((await findSelectedImageCandidate(db.readonly, prod.productId))?.id).toBeDefined()
+
+      const clearedAgain = await clearProductImageForProduct(db.app, {
+        productId: prod.productId,
+        actor,
+        expectedProductVersion: cleared.productVersion,
+      })
+      expect(clearedAgain.cleared).toBe(false)
+      expect(clearedAgain.decisionId).toBeNull()
+      expect(clearedAgain.productVersion).toBe(cleared.productVersion)
     })
 
     test('rejects selecting a candidate belonging to a different product (cross-product mismatch)', async () => {

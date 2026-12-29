@@ -18,6 +18,7 @@ import {
 } from '../review'
 import { RunNotFoundError, RunQuarantinedError, findRun, hasQuarantine, lockRun } from '../runs'
 import {
+  clearProductImage,
   decideImageCandidateRow,
   findImageCandidateByTargetSha,
   insertImageCandidate,
@@ -599,6 +600,107 @@ export async function setManualProductImage(
     sha256Hex: asset.sha256Hex,
     candidate: selectedCandidate as ProductImageCandidateRow,
     productVersion: nextProductVersion,
+  }
+}
+
+/**
+ * Human-only clear of a wrong/missing product image. Leaves candidate history
+ * and evidence pins intact; records a product_image review decision + audit event
+ * when an image was actually removed. Idempotent for already-empty products.
+ */
+export async function clearProductImageForProduct(
+  sql: ProductImagesSql,
+  input: {
+    productId: string
+    actor: ReviewActor
+    expectedProductVersion: number
+  }
+): Promise<{
+  decisionId: string | null
+  productId: string
+  productVersion: number
+  cleared: boolean
+}> {
+  const precheckProduct = await findProductById(sql, input.productId)
+  if (precheckProduct === null) {
+    throw new ProductNotFoundForImageError(input.productId)
+  }
+  if (precheckProduct.mergedIntoProductId !== null) {
+    throw new ProductMergedForImageError(input.productId, precheckProduct.mergedIntoProductId)
+  }
+  if (precheckProduct.version !== input.expectedProductVersion) {
+    throw new ProductVersionConflictError(input.productId, input.expectedProductVersion)
+  }
+
+  let decisionId: string | null = null
+  let nextProductVersion = precheckProduct.version
+  let cleared = false
+
+  await sql.begin((tx) =>
+    withTenant(tx, input.actor, async (tx2) => {
+      const priorProduct = await lockProductForUpdate(tx2, input.productId)
+      if (priorProduct === null) {
+        throw new ProductNotFoundForImageError(input.productId)
+      }
+      if (priorProduct.mergedIntoProductId !== null) {
+        throw new ProductMergedForImageError(input.productId, priorProduct.mergedIntoProductId)
+      }
+      if (priorProduct.version !== input.expectedProductVersion) {
+        throw new ProductVersionConflictError(input.productId, input.expectedProductVersion)
+      }
+      if (priorProduct.imageSha256Hex === null) {
+        return
+      }
+
+      const idForDecision = await resolveImageDecisionId(tx2, {
+        productId: input.productId,
+        decision: 'clear_product_image',
+        actor: input.actor,
+        before: {
+          imageSha256Hex: priorProduct.imageSha256Hex,
+          imageKind: priorProduct.imageKind,
+          version: priorProduct.version,
+        },
+        after: {
+          productId: input.productId,
+          imageSha256Hex: null,
+          imageKind: null,
+        },
+      })
+      decisionId = idForDecision
+
+      const prodUpdated = await clearProductImage(tx2, input.productId)
+      if (!prodUpdated) {
+        throw new ProductNotFoundForImageError(input.productId)
+      }
+      nextProductVersion = priorProduct.version + 1
+      cleared = true
+
+      await insertAuditEvent(tx2, {
+        action: 'product.manual_image_cleared',
+        subjectType: 'product',
+        subjectId: input.productId,
+        requestId: input.actor.requestId,
+        before: {
+          imageSha256Hex: priorProduct.imageSha256Hex,
+          imageKind: priorProduct.imageKind,
+          version: priorProduct.version,
+        },
+        after: {
+          imageSha256Hex: null,
+          imageKind: null,
+          decisionId: idForDecision,
+          version: nextProductVersion,
+        },
+      })
+    })
+  )
+
+  return {
+    decisionId,
+    productId: input.productId,
+    productVersion: nextProductVersion,
+    cleared,
   }
 }
 

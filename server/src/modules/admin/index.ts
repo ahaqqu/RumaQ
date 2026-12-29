@@ -39,7 +39,7 @@ import {
   resolveAdminNonPromoFlag,
   restoreLiveOfferAdmin,
 } from '../../core/admin'
-import { setManualProductImage } from '../../core/product-images'
+import { clearProductImageForProduct, setManualProductImage } from '../../core/product-images'
 import { listAdminOfferIssueReports, resolveAdminOfferIssueReport } from '../../core/reports'
 import { certifySource, listSources, setRunMode, setSourceVisibility } from '../../core/sources'
 import { MAX_PRODUCT_IMAGE_BYTES, validateManualProductImage } from '../../domain'
@@ -103,6 +103,8 @@ import {
   hideLiveOfferResponseSchema,
   identityDecisionBodySchema,
   identityDecisionResponseSchema,
+  clearProductImageBodySchema,
+  clearProductImageResponseSchema,
   manualProductImageMetaSchema,
   manualProductImageResponseSchema,
   mergeAdminProductBodySchema,
@@ -573,6 +575,53 @@ export function adminRoutes({
           height: validation.height,
           mimeType: validation.mimeType,
         })
+      } catch (error) {
+        return mapAdminError(c, error)
+      }
+    }
+  )
+
+  app.delete(
+    '/api/admin/products/:productId/image',
+    describeRoute({
+      description:
+        'Human-only clear of a product image (clears app.products.{image_sha256, image_kind}, records a product_image review decision + audit event; idempotent if already empty).',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['expectedVersion'],
+              properties: { expectedVersion: { type: 'integer', minimum: 1 } },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Product image cleared (or already empty).',
+          content: { 'application/json': { schema: resolver(clearProductImageResponseSchema) } },
+        },
+        400: errorResponse('Invalid productId or body.'),
+        401: errorResponse('Unauthenticated.'),
+        403: errorResponse('Forbidden (admin role required) or cross-origin mutation.'),
+        404: errorResponse('Product not found.'),
+        409: errorResponse('Product version conflict or product already merged.'),
+      },
+    }),
+    validator('param', productIdParamSchema, validationHook),
+    validator('json', clearProductImageBodySchema, validationHook),
+    async (c) => {
+      const { productId } = c.req.valid('param')
+      const body = c.req.valid('json')
+      try {
+        const res = await clearProductImageForProduct(sql, {
+          productId,
+          actor: actorFromAdminSession(c.get('session')),
+          expectedProductVersion: body.expectedVersion,
+        })
+        return c.json(res)
       } catch (error) {
         return mapAdminError(c, error)
       }

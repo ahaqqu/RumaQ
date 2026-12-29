@@ -12,11 +12,18 @@ import {
   writeSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 
 const DEFAULT_BASE_URL = 'https://rumaq.ahaqqu.com'
 const DEFAULT_EVIDENCE_BASE_URL = 'https://media.rumaq.ahaqqu.com'
 const MAX_EVIDENCE_BYTES = 20 * 1024 * 1024 // 20 MiB
+const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MiB
+const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+}
 const REQUEST_TIMEOUT_MS = 30_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STORE_CODE_RE = /^[a-z0-9][a-z0-9-]{1,63}$/
@@ -34,7 +41,7 @@ type ParsedArgs = {
 }
 
 type MutationDef = {
-  method: 'POST' | 'PATCH'
+  method: 'POST' | 'PATCH' | 'DELETE'
   takesId: boolean
   idLabel?: string
   buildPath: (id?: string) => string
@@ -345,10 +352,33 @@ function readMutationPayload(args: ParsedArgs): unknown {
   }
 }
 
+async function parseApiResponse(
+  response: Response,
+  method: string,
+  path: string,
+  token: string
+): Promise<unknown> {
+  const text = await response.text()
+  const safeText = redactSecret(text, token)
+  let parsed: unknown = null
+  if (safeText !== '') {
+    try {
+      parsed = JSON.parse(safeText)
+    } catch {
+      parsed = safeText
+    }
+  }
+  if (response.status >= 400) {
+    const detail = typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2)
+    throw new Error(`HTTP ${response.status} on ${method} ${path}: ${detail}`)
+  }
+  return parsed
+}
+
 async function apiRequest(
   baseUrl: string,
   token: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown
 ): Promise<unknown> {
@@ -367,21 +397,40 @@ async function apiRequest(
     init.body = JSON.stringify(body)
   }
   const response = await fetch(`${baseUrl}${path}`, init)
-  const text = await response.text()
-  const safeText = redactSecret(text, token)
-  let parsed: unknown = null
-  if (safeText !== '') {
-    try {
-      parsed = JSON.parse(safeText)
-    } catch {
-      parsed = safeText
-    }
+  return await parseApiResponse(response, method, path, token)
+}
+
+async function apiMultipartRequest(
+  baseUrl: string,
+  token: string,
+  path: string,
+  formData: FormData
+): Promise<unknown> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: 'application/json',
+    },
+    body: formData,
+    redirect: 'error',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
+  return await parseApiResponse(response, 'POST', path, token)
+}
+
+function optionalTrimmedFlag(args: ParsedArgs, name: string): string | undefined {
+  const raw = args.flags.get(name)
+  const trimmed = raw?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+function imageMimeTypeForPath(filePath: string): string {
+  const mimeType = IMAGE_MIME_BY_EXTENSION[extname(filePath).toLowerCase()]
+  if (!mimeType) {
+    throw new Error('Unsupported image file extension: expected .jpg, .jpeg, .png, or .webp')
   }
-  if (response.status >= 400) {
-    const detail = typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2)
-    throw new Error(`HTTP ${response.status} on ${method} ${path}: ${detail}`)
-  }
-  return parsed
+  return mimeType
 }
 
 function writeAtomicFile(outPath: string, data: Uint8Array): void {
@@ -563,6 +612,8 @@ Mutation commands (all accept --dry-run and --json=<str> | --file=<path> | --std
   resolve-non-promo <flagId>
   resolve-report <reportId>
   set-visibility <storeSourceId>
+  upload-product-image <productId> <filePath> --image-kind=<exact_packshot|illustrative_placeholder> --expected-version=<n> [--source-url=<url>] [--attribution=<text>] [--source-brand=<text>] [--dry-run]
+  clear-product-image <productId> --expected-version=<n> [--dry-run]
 `)
 }
 
@@ -903,6 +954,90 @@ export async function main(argv: string[]): Promise<void> {
       const storeCode = rawStore !== undefined ? assertStoreCode(rawStore, '--store') : undefined
       const qs = buildQuery([['storeCode', storeCode]])
       printJson(await apiRequest(baseUrl, token, 'GET', `/api/admin/pipeline-health${qs}`), token)
+      return
+    }
+
+    if (cmd === 'upload-product-image') {
+      const productId = assertUuid(args.positionals[1], 'productId')
+      const rawFilePath = args.positionals[2]
+      if (!rawFilePath) {
+        throw new Error(
+          'Usage: upload-product-image <productId> <filePath> --image-kind=<exact_packshot|illustrative_placeholder> --expected-version=<n> [--source-url=<url>] [--attribution=<text>] [--source-brand=<text>] [--dry-run]'
+        )
+      }
+      const imageKind = args.flags.get('image-kind')
+      if (imageKind !== 'exact_packshot' && imageKind !== 'illustrative_placeholder') {
+        throw new Error('--image-kind must be exact_packshot or illustrative_placeholder')
+      }
+      const expectedVersion = assertPositiveInt(
+        args.flags.get('expected-version'),
+        '--expected-version'
+      )
+      const filePath = resolve(rawFilePath)
+      if (!existsSync(filePath)) {
+        throw new Error(`Image file not found: ${rawFilePath}`)
+      }
+      const bytes = new Uint8Array(readFileSync(filePath))
+      if (bytes.byteLength === 0) {
+        throw new Error('Image file must not be empty')
+      }
+      if (bytes.byteLength > MAX_PRODUCT_IMAGE_BYTES) {
+        throw new Error('Image exceeds 5 MiB limit')
+      }
+      const mimeType = imageMimeTypeForPath(filePath)
+      const sha256 = sha256Hex(bytes)
+      const sourceUrl = optionalTrimmedFlag(args, 'source-url')
+      const attribution = optionalTrimmedFlag(args, 'attribution')
+      const sourceBrand = optionalTrimmedFlag(args, 'source-brand')
+      const path = `/api/admin/products/${encodeURIComponent(productId)}/image`
+      const dryRunBody = {
+        imageKind,
+        expectedVersion,
+        ...(sourceUrl !== undefined ? { sourceUrl } : {}),
+        ...(attribution !== undefined ? { attribution } : {}),
+        ...(sourceBrand !== undefined ? { sourceBrand } : {}),
+      }
+      if (args.bools.has('dry-run')) {
+        printJson(
+          {
+            dryRun: true,
+            method: 'POST',
+            path,
+            body: dryRunBody,
+            file: {
+              path: filePath,
+              bytes: bytes.byteLength,
+              sha256Hex: sha256,
+              mimeType,
+            },
+          },
+          token
+        )
+        return
+      }
+      const formData = new FormData()
+      formData.set('file', new Blob([bytes], { type: mimeType }), basename(filePath))
+      formData.set('imageKind', imageKind)
+      formData.set('expectedVersion', expectedVersion)
+      if (sourceUrl !== undefined) formData.set('sourceUrl', sourceUrl)
+      if (attribution !== undefined) formData.set('attribution', attribution)
+      if (sourceBrand !== undefined) formData.set('sourceBrand', sourceBrand)
+      printJson(await apiMultipartRequest(baseUrl, token, path, formData), token)
+      return
+    }
+
+    if (cmd === 'clear-product-image') {
+      const productId = assertUuid(args.positionals[1], 'productId')
+      const expectedVersion = Number(
+        assertPositiveInt(args.flags.get('expected-version'), '--expected-version')
+      )
+      const path = `/api/admin/products/${encodeURIComponent(productId)}/image`
+      const body = { expectedVersion }
+      if (args.bools.has('dry-run')) {
+        printJson({ dryRun: true, method: 'DELETE', path, body }, token)
+        return
+      }
+      printJson(await apiRequest(baseUrl, token, 'DELETE', path, body), token)
       return
     }
 

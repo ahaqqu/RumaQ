@@ -650,7 +650,8 @@ export interface paths {
         put?: never;
         /** @description Manual product photo upload fallback (<= 5 MiB JPEG/PNG/WebP; magic-byte and header dimension validation; mirrors to public R2 via StoragePort.putIfAbsent; sets app.products.{image_sha256, image_kind} and pins owner_type=product). */
         post: operations["postApiAdminProductsByProductIdImage"];
-        delete?: never;
+        /** @description Human-only clear of a product image (clears app.products.{image_sha256, image_kind}, records a product_image review decision + audit event; idempotent if already empty). */
+        delete: operations["deleteApiAdminProductsByProductIdImage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6754,6 +6755,119 @@ export interface operations {
             };
             /** @description Evidence R2 storage is not configured on this unit. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    deleteApiAdminProductsByProductIdImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Product image cleared (or already empty). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        decisionId: string | null;
+                        productId: string;
+                        productVersion: number;
+                        cleared: boolean;
+                    };
+                };
+            };
+            /** @description Invalid productId or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Forbidden (admin role required) or cross-origin mutation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Product not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message?: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Product version conflict or product already merged. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

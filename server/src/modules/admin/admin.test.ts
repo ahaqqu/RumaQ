@@ -220,6 +220,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/reopen` },
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/identity-decision` },
       { method: 'POST', path: `/api/admin/products/${randomUuid}/image` },
+      { method: 'DELETE', path: `/api/admin/products/${randomUuid}/image` },
       { method: 'POST', path: `/api/admin/review/tasks/${randomUuid}/category-decision` },
       { method: 'POST', path: `/api/admin/campaigns/revisions/${randomUuid}/complete` },
       { method: 'POST', path: '/api/admin/publication-batches' },
@@ -854,6 +855,60 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect(okUploadBody.height).toBe(240)
     expect(okUploadBody.imageKind).toBe('illustrative_placeholder')
     expect(okUploadBody.productVersion).toBe(saniaProduct!.version + 1)
+
+    const staleClearRes = await app.request(
+      `${ORIGIN}/api/admin/products/${ident1Body.productId}/image`,
+      {
+        method: 'DELETE',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: saniaProduct!.version }),
+      }
+    )
+    expect(staleClearRes.status).toBe(409)
+
+    const clearRes = await app.request(
+      `${ORIGIN}/api/admin/products/${ident1Body.productId}/image`,
+      {
+        method: 'DELETE',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: okUploadBody.productVersion }),
+      }
+    )
+    expect(clearRes.status).toBe(200)
+    const clearBody = (await clearRes.json()) as {
+      decisionId: string | null
+      productId: string
+      productVersion: number
+      cleared: boolean
+    }
+    expect(clearBody.cleared).toBe(true)
+    expect(clearBody.decisionId).not.toBeNull()
+    expect(clearBody.productVersion).toBe(okUploadBody.productVersion + 1)
+    const clearedSania = await findProductById(db.readonly, ident1Body.productId)
+    expect(clearedSania?.imageSha256Hex).toBeNull()
+    expect(clearedSania?.imageKind).toBeNull()
+    const clearAuditRows = await db.app`
+      select 1 from private.audit_events
+      where subject_id = ${ident1Body.productId}::uuid and action = 'product.manual_image_cleared'`
+    expect(clearAuditRows.length).toBe(1)
+
+    const clearAgainRes = await app.request(
+      `${ORIGIN}/api/admin/products/${ident1Body.productId}/image`,
+      {
+        method: 'DELETE',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ expectedVersion: clearBody.productVersion }),
+      }
+    )
+    expect(clearAgainRes.status).toBe(200)
+    const clearAgainBody = (await clearAgainRes.json()) as {
+      decisionId: string | null
+      productVersion: number
+      cleared: boolean
+    }
+    expect(clearAgainBody.cleared).toBe(false)
+    expect(clearAgainBody.decisionId).toBeNull()
+    expect(clearAgainBody.productVersion).toBe(clearBody.productVersion)
 
     // 9. Log review time & complete campaign revision
     const timeRes = await app.request(`${ORIGIN}/api/admin/review/time`, {

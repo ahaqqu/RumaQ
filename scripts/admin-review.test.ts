@@ -13,6 +13,7 @@ const SCRIPT_SH = join(dirname(fileURLToPath(import.meta.url)), 'admin-review.sh
 const TASK_ID = '01930000-0000-7000-8000-000000000111'
 const REV_ID = '01930000-0000-7000-8000-000000000222'
 const SOURCE_ID = '01930000-0000-7000-8000-000000000333'
+const PRODUCT_ID = '01930000-0000-7000-8000-000000000444'
 
 const tempDirs: string[] = []
 const servers: Server[] = []
@@ -399,6 +400,127 @@ describe('scripts/admin-review.sh', () => {
     assert.notEqual(badHashRes.exitCode, 0)
     assert.ok(badHashRes.stderr.includes('SHA-256 mismatch'))
     assert.throws(() => statSync(badHashOut))
+  })
+
+  test('upload-product-image supports dry-run and multipart POST with metadata and token redaction', async () => {
+    const root = makeTempDir()
+    const token = randomBytes(32).toString('hex')
+    const filePath = join(root, 'photo.jpg')
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9])
+    writeFileSync(filePath, bytes)
+    let seenMethod = ''
+    let seenUrl = ''
+    let seenAuth = ''
+    let seenContentType = ''
+    let seenBody = ''
+
+    const { port } = await startServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        seenMethod = req.method ?? ''
+        seenUrl = req.url ?? ''
+        seenAuth = req.headers.authorization ?? ''
+        seenContentType = req.headers['content-type'] ?? ''
+        seenBody = Buffer.concat(chunks).toString('utf8')
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ ok: true, echoedToken: token }))
+      })
+    })
+    const env = {
+      RUMAQ_ADMIN_AGENT_TOKEN: token,
+      RUMAQ_ADMIN_BASE_URL: `http://127.0.0.1:${port}`,
+    }
+    const args = [
+      'upload-product-image',
+      PRODUCT_ID,
+      filePath,
+      '--image-kind=exact_packshot',
+      '--expected-version=7',
+      '--source-url=https://example.test/source.jpg',
+      '--attribution=Curated Upload',
+      '--source-brand=Example Brand',
+    ]
+
+    const dry = await runWrapper([...args, '--dry-run'], { env })
+    assert.equal(dry.exitCode, 0)
+    const dryBody = JSON.parse(dry.stdout)
+    assert.equal(dryBody.dryRun, true)
+    assert.equal(dryBody.method, 'POST')
+    assert.equal(dryBody.path, `/api/admin/products/${PRODUCT_ID}/image`)
+    assert.deepEqual(dryBody.body, {
+      imageKind: 'exact_packshot',
+      expectedVersion: '7',
+      sourceUrl: 'https://example.test/source.jpg',
+      attribution: 'Curated Upload',
+      sourceBrand: 'Example Brand',
+    })
+    assert.equal(dryBody.file.bytes, bytes.byteLength)
+    assert.equal(dryBody.file.sha256Hex, sha256Hex(bytes))
+    assert.equal(dryBody.file.mimeType, 'image/jpeg')
+    assert.ok(!dry.stdout.includes(token))
+
+    const res = await runWrapper(args, { env })
+    assert.equal(res.exitCode, 0)
+    assert.ok(res.stdout.includes('[REDACTED]'))
+    assert.ok(!res.stdout.includes(token))
+    assert.equal(seenMethod, 'POST')
+    assert.equal(seenUrl, `/api/admin/products/${PRODUCT_ID}/image`)
+    assert.equal(seenAuth, `Bearer ${token}`)
+    assert.ok(seenContentType.startsWith('multipart/form-data; boundary='))
+    assert.ok(seenBody.includes('name="imageKind"'))
+    assert.ok(seenBody.includes('exact_packshot'))
+    assert.ok(seenBody.includes('name="expectedVersion"'))
+    assert.ok(seenBody.includes('7'))
+    assert.ok(seenBody.includes('name="sourceUrl"'))
+    assert.ok(seenBody.includes('https://example.test/source.jpg'))
+    assert.ok(seenBody.includes('filename="photo.jpg"'))
+  })
+
+  test('clear-product-image sends DELETE with JSON expectedVersion and supports dry-run', async () => {
+    const token = randomBytes(32).toString('hex')
+    let seenMethod = ''
+    let seenUrl = ''
+    let seenAuth = ''
+    let seenBody = ''
+    const { port } = await startServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        seenMethod = req.method ?? ''
+        seenUrl = req.url ?? ''
+        seenAuth = req.headers.authorization ?? ''
+        seenBody = Buffer.concat(chunks).toString('utf8')
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ decisionId: 'd1', cleared: true, productVersion: 8, token }))
+      })
+    })
+    const env = {
+      RUMAQ_ADMIN_AGENT_TOKEN: token,
+      RUMAQ_ADMIN_BASE_URL: `http://127.0.0.1:${port}`,
+    }
+    const dry = await runWrapper(
+      ['clear-product-image', PRODUCT_ID, '--expected-version=7', '--dry-run'],
+      { env }
+    )
+    assert.equal(dry.exitCode, 0)
+    assert.deepEqual(JSON.parse(dry.stdout), {
+      dryRun: true,
+      method: 'DELETE',
+      path: `/api/admin/products/${PRODUCT_ID}/image`,
+      body: { expectedVersion: 7 },
+    })
+
+    const res = await runWrapper(['clear-product-image', PRODUCT_ID, '--expected-version=7'], {
+      env,
+    })
+    assert.equal(res.exitCode, 0)
+    assert.ok(res.stdout.includes('[REDACTED]'))
+    assert.ok(!res.stdout.includes(token))
+    assert.equal(seenMethod, 'DELETE')
+    assert.equal(seenUrl, `/api/admin/products/${PRODUCT_ID}/image`)
+    assert.equal(seenAuth, `Bearer ${token}`)
+    assert.deepEqual(JSON.parse(seenBody), { expectedVersion: 7 })
   })
 
   test('does not expose certify or run-mode commands', async () => {
