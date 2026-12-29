@@ -70,7 +70,11 @@ expect server 'frontend source skips'      skip frontend/src/App.tsx
 expect server 'contract source skips'      skip contract/src/index.ts
 expect server 'codegen tool skips'         skip tools/codegen/src/main.ts
 expect server 'web source skips'           skip web/src/App.tsx
+expect server 'android manifest skips'     skip android/app/src/main/AndroidManifest.xml
+expect server 'android gradle skips'       skip android/app/build.gradle.kts
 expect server 'web beside server runs'     run  web/src/App.tsx server/src/index.ts
+expect server 'android beside server runs' run  android/app/build.gradle.kts server/src/index.ts
+expect server 'android build script runs'  run  scripts/build-android.sh
 expect server 'docs beside server runs'    run  docs/ARCHITECTURE.md server/src/index.ts
 expect server 'empty set runs'             run  ''
 
@@ -98,7 +102,11 @@ expect web 'contract source skips'         skip contract/src/index.ts
 expect web 'codegen tool skips'            skip tools/codegen/src/main.ts
 expect web 'server source skips'           skip server/src/index.ts
 expect web 'internal spec skips'           skip server/openapi/internal.json
+expect web 'android manifest skips'        skip android/app/src/main/AndroidManifest.xml
+expect web 'android gradle skips'          skip android/app/build.gradle.kts
 expect web 'docs beside web runs'          run  docs/ARCHITECTURE.md web/src/App.tsx
+expect web 'android beside web runs'       run  android/app/build.gradle.kts web/src/App.tsx
+expect web 'android build script runs'     run  scripts/build-android.sh
 expect web 'server beside web-api spec runs' \
   run server/src/index.ts server/openapi/web-api.json
 expect web 'empty set runs'                run  ''

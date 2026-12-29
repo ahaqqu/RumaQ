@@ -23,3 +23,13 @@ backend/.cloudflare
 
 # Owner inbox — maintained locally by the manager, never committed
 /docs/MANUAL_ACTIONS.md
+
+# Android TWA build outputs and local signing material (never commit keystores)
+android/.gradle/
+android/**/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/*.keystore
+android/**/*.jks
+android/**/*.keystore
