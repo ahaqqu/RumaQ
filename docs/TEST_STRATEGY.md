@@ -28,6 +28,7 @@ Playwright + `@axe-core/playwright` specs live under `web/e2e/` and run in CI's 
 - **Human page titles** (`page-titles.spec.ts`, plus title assertions in `ssr-csp.spec.ts` and `pwa-privacy-offline.spec.ts`) — localized static/detail/offline titles on direct load and client navigation, no raw UUIDs.
 - **WCAG 2.2 AA & keyboard focus** (`a11y-wcag.spec.ts`, `keyboard-focus.spec.ts`) — fails on critical or serious axe-core violations.
 - **PWA privacy & offline behavior** (`pwa-privacy-offline.spec.ts`) — private/household routes never cached.
+- **PWA install hint** (`pwa-install-hint.spec.ts`) — stubbed `beforeinstallprompt` + `userChoice`, second-visit eligibility, standalone/TWA hiding, 30-day cool-off and permanent dismissal storage, iOS 2-step instructions sheet, `apple-touch-icon` link/source/precache, guest + signed-in Home/Profile placement, 360/390 id/en axe AA, 44px targets and zero horizontal overflow; preview screenshots land in `web/test-results/w4-1142-preview/`.
 - **Responsive layout matrix** (`responsive-matrix.spec.ts`) — zero horizontal overflow from `320px` to `1440px`.
 - **Feature & design-system flows** (`a1-home`, `a1-promos`, `a1-campaigns`, `a1-personal`, `a1-shopping-list-flows`, `admin-review-live`, `pantry-gate-c6`, `card-mode-compact`, `product-back-nav`, `product-proof-link`, `product-sticky-bar`, `campaign-page-url`, `shopping-custom-unit`, `route-state`, `fixtures-17`).
 

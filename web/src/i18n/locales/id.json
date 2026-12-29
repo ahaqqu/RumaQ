@@ -1032,7 +1032,20 @@
     "ossBody": "Menggunakan Fraunces dan Plus Jakarta Sans (SIL OFL) yang di-host mandiri serta ikon Lucide (lisensi ISC/MIT)."
   },
   "pwa": {
-    "updateReloading": "Versi baru tersedia. Memuat ulang…"
+    "updateReloading": "Versi baru tersedia. Memuat ulang…",
+    "install": {
+      "title": "Pasang RumaQ di Layar Utama",
+      "body": "Buka lebih cepat dan tetap bisa lihat promo tersimpan saat sinyal hilang.",
+      "cta": "Pasang",
+      "dismiss": "Nanti saja",
+      "hiddenStatus": "Saran pemasangan disembunyikan.",
+      "ios": {
+        "title": "Cara memasang di iPhone",
+        "step1": "Di Safari, ketuk tombol Bagikan.",
+        "step2": "Pilih “Tambahkan ke Layar Utama”, lalu ketuk “Tambah”.",
+        "done": "Mengerti"
+      }
+    }
   },
   "household": {
     "title": "Modul Rumah Tangga (Opsional)",

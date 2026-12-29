@@ -229,6 +229,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     expect(precachedPaths).toContain('/privacy/index.html')
     expect(precachedPaths).toContain('/credits/index.html')
     expect(precachedPaths).toContain('/logo-rumaq-v3.svg')
+    expect(precachedPaths).toContain('/apple-touch-icon.png')
 
     // Switch back to guest mode (drop the signed-in hint + account mocks so guest routes stay local) and seed local guest items
     await context.clearCookies()

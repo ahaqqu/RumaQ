@@ -23,6 +23,7 @@ import {
   setMemberPreference,
   useIsMember,
 } from './member-preference'
+import { PWA_INSTALL_DISMISSED_STORAGE_KEY, PWA_VISITS_STORAGE_KEY } from './pwa-install'
 
 const UNRELATED_KEY = 'other-app:key'
 
@@ -57,6 +58,11 @@ describe('local device data clearing (#1249)', () => {
     window.localStorage.setItem(LAST_PERSONAL_TAB_STORAGE_KEY, '/watchlist')
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     window.localStorage.setItem(MEMBER_PREFERENCE_STORAGE_KEY, 'false')
+    window.localStorage.setItem(PWA_VISITS_STORAGE_KEY, '3')
+    window.localStorage.setItem(
+      PWA_INSTALL_DISMISSED_STORAGE_KEY,
+      JSON.stringify({ count: 1, at: 1_700_000_000_000 })
+    )
     window.localStorage.setItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY, '/products/prod-1')
     window.localStorage.setItem(UNRELATED_KEY, 'keep-me')
 
@@ -66,6 +72,8 @@ describe('local device data clearing (#1249)', () => {
       LAST_PERSONAL_TAB_STORAGE_KEY,
       CARD_MODE_STORAGE_KEY,
       MEMBER_PREFERENCE_STORAGE_KEY,
+      PWA_VISITS_STORAGE_KEY,
+      PWA_INSTALL_DISMISSED_STORAGE_KEY,
       LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
     ])
 

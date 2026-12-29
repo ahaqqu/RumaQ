@@ -142,6 +142,7 @@ function createTempWebDist(): string {
     join(dir, 'client', 'logo-rumaq-v3.svg'),
     '<svg xmlns="http://www.w3.org/2000/svg"/>'
   )
+  writeFileSync(join(dir, 'client', 'apple-touch-icon.png'), 'png-bytes')
   for (const [route, label] of [
     ['privacy', 'Privacy'],
     ['credits', 'Credits'],
@@ -2345,6 +2346,11 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(logoRes.status).toBe(200)
     expect(logoRes.headers.get('content-type')).toContain('image/svg+xml')
 
+    const appleTouchIcon = await app.request('http://rumaq.test/apple-touch-icon.png')
+    expect(appleTouchIcon.status).toBe(200)
+    expect(appleTouchIcon.headers.get('content-type')).toBe('image/png')
+    expect(appleTouchIcon.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
+
     for (const csrRoute of [
       '/watchlist',
       '/shopping',
@@ -2605,6 +2611,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(html).toContain('<meta property="og:type" content="website"/>')
     expect(html).toContain('<meta property="og:site_name" content="RumaQ"/>')
     expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg"/>')
+    expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>')
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"/>')
     expect(html).toContain(
       '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer=""></script>'
@@ -2652,6 +2659,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(precachedUrls).toContain('index.html')
     expect(precachedUrls).toContain('privacy/index.html')
     expect(precachedUrls).toContain('credits/index.html')
+    expect(precachedUrls).toContain('apple-touch-icon.png')
     for (const url of precachedUrls) {
       const precacheRes = await app.request(`http://rumaq.test/${url}`)
       expect(precacheRes.status, `precache URL ${url}`).toBe(200)
