@@ -368,19 +368,17 @@ export function findArchitectureViolations(
       if (!edge.specifier.startsWith('.')) {
         if (edge.specifier === '@rumaq/contract') {
           violations.push(
-            `${file} imports the legacy tree — server/ never imports backend/, frontend/ or the legacy contract (R9 legacy)`
+            `${file} imports outside server/ — server/ never imports outside src/ and test-support/ or the retired legacy contract (R9 boundary)`
           )
         }
         continue
       }
       const target = posix.normalize(posix.join(posix.dirname(file), edge.specifier))
-      // A relative target outside src/ and test-support/ is above server/ —
-      // the legacy tree. A surviving '../' is one of these; so is a join that
-      // climbed out of the package root ('../../../backend/…' from a
-      // three-deep file normalizes to 'backend/…').
+      // A relative target outside src/ and test-support/ escapes the server/
+      // package root (a surviving '../' or a climb past the root).
       if (!target.startsWith('src/') && !target.startsWith('test-support/')) {
         violations.push(
-          `${file} imports the legacy tree — server/ never imports backend/, frontend/ or the legacy contract (R9 legacy)`
+          `${file} imports outside server/ — server/ never imports outside src/ and test-support/ or the retired legacy contract (R9 boundary)`
         )
         continue
       }
@@ -657,15 +655,15 @@ describe('server architecture rules', () => {
     )
   })
 
-  it('R9 — server never imports the legacy tree', () => {
+  it('R9 — server never imports outside src/ and test-support/', () => {
     proveRule(
       {
-        'src/platform/db/rogue.ts': "import '../../../backend/src/apps/api.js'\n",
+        'src/platform/db/rogue.ts': "import '../../../outside/src/api.js'\n",
         'src/platform/db/clean.ts': "import { db } from './index.js'\nexport const clean = db\n",
         'src/platform/db/index.ts': 'export const db = 1\n',
       },
       'src/platform/db/rogue.ts',
-      'R9 legacy',
+      'R9 boundary',
       ['src/platform/db/clean.ts', 'src/platform/db/index.ts']
     )
   })
