@@ -147,6 +147,11 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     expect(buildSafeReturnTo('/account/logout')).toBe('/profile')
     expect(buildSafeReturnTo('/internal/jobs')).toBe('/profile')
     expect(buildAutqSignInUrl('/watchlist')).toBe('/account/signin?return_to=%2Fwatchlist')
+    // The switch-account entry (#1218): the prompt rides along, the default
+    // sign-in URL shape stays byte-identical.
+    expect(buildAutqSignInUrl('/profile', { prompt: 'select_account' })).toBe(
+      '/account/signin?return_to=%2Fprofile&prompt=select_account'
+    )
 
     const onNavigateSignIn = vi.fn()
     await renderAuthTree(
