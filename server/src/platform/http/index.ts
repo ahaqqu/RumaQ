@@ -301,13 +301,23 @@ export function createBaseApp({ log, evidenceOrigin, oidcOrigin }: CreateBaseApp
   return app
 }
 
+export interface ServeHttpOptions {
+  port: number
+  // Explicit listener-level request body ceiling passed through to
+  // Bun.serve (default 128 MiB). W5 §1.4: the public listener uses
+  // PUBLIC_MAX_REQUEST_BODY_BYTES and the internal listener uses
+  // INTERNAL_MAX_REQUEST_BODY_BYTES.
+  maxRequestBodySize?: number
+}
+
 export function serveHttp(
   app: { fetch: (request: Request, env?: ServeBindings) => Response | Promise<Response> },
-  { port }: { port: number }
+  { port, maxRequestBodySize }: ServeHttpOptions
 ): { port: number; url: string; stop: () => Promise<void> } {
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port,
+    ...(maxRequestBodySize === undefined ? {} : { maxRequestBodySize }),
     // Bun hands the live Server to the fetch handler; it rides into hono's
     // env as a binding (created_ip, plan-R5 PR-2), alongside the socket
     // peer the internal API's loopback check reads (c.env.peerIp, plan-R7
@@ -330,3 +340,30 @@ export function serveHttp(
     stop: () => server.stop(),
   }
 }
+
+export {
+  isLoopbackIp,
+  normalizeClientIp,
+  resolveClientKey,
+  type ClientKeyResolution,
+  type ResolveClientKeyInput,
+} from './client-ip'
+export {
+  INTERNAL_MAX_REQUEST_BODY_BYTES,
+  JSON_MAX_REQUEST_BODY_BYTES,
+  jsonBodyLimit,
+  payloadTooLarge,
+  PUBLIC_MAX_REQUEST_BODY_BYTES,
+} from './body-limit'
+export {
+  FixedWindowLimiter,
+  clientKeyLogPrefix,
+  createRateLimitEventLogger,
+  tooManyRequests,
+  type FixedWindowPolicy,
+  type RateLimitClass,
+  type RateLimitEventLogger,
+  type RateLimitLimitedEvent,
+  type RateLimitVerdict,
+  type TooManyRequestsInput,
+} from './rate-limit'

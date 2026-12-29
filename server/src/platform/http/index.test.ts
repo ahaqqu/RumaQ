@@ -11,6 +11,7 @@ import {
   noStoreJson,
   readCspNonce,
   sameOriginMutations,
+  serveHttp,
 } from './index'
 import { createLogger } from '../log'
 
@@ -544,5 +545,33 @@ describe('shared CSP builder and per-response SSR nonce (#1116)', () => {
     // Non-CSP secure headers still apply to the 304.
     expect(res.headers.get('x-frame-options')).toBe('DENY')
     expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
+  })
+})
+
+describe('serveHttp maxRequestBodySize', () => {
+  it('passes the listener body cap to Bun.serve', async () => {
+    const log = createLogger({ level: 'error', service: 'http-test', write: () => {} })
+    const app = createBaseApp({ log })
+    app.post('/echo', async (c) => {
+      const text = await c.req.text()
+      return c.json({ length: text.length })
+    })
+    const server = serveHttp(app, { port: 0, maxRequestBodySize: 1_024 })
+    try {
+      const accepted = await fetch(`${server.url}/echo`, {
+        method: 'POST',
+        body: 'x'.repeat(512),
+      })
+      expect(accepted.status).toBe(200)
+      expect(await accepted.json()).toEqual({ length: 512 })
+
+      const rejected = await fetch(`${server.url}/echo`, {
+        method: 'POST',
+        body: 'x'.repeat(2_048),
+      })
+      expect(rejected.status).toBe(413)
+    } finally {
+      await server.stop()
+    }
   })
 })
