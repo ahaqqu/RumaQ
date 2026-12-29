@@ -261,6 +261,8 @@ test.describe('SSR hydration (#1034)', () => {
       params: 'fixture=partial-total&q=123',
       verify: async (page, locale) => {
         await expect(page.getByText(noMatchText(locale)).first()).toBeVisible()
+        await expect(page).toHaveURL(/[?&]q=123(&|$)/)
+        await expect(page).not.toHaveURL(/%22/)
         await expect(
           page.getByRole('button', { name: removeFilterName(locale, '123'), exact: true })
         ).toBeVisible()

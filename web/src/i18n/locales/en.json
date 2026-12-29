@@ -91,8 +91,12 @@
     },
     "noFilterResult": {
       "title": "No matching promos",
-      "bodyWithQuery": "No promos match \"{{query}}\" with the selected filters.",
+      "bodyQueryOnly": "No promos for “{{query}}”. Check the spelling or try another keyword.",
+      "bodyWithQuery": "No promos match “{{query}}” with the selected filters.",
       "bodyNoQuery": "No promos match the selected filters.",
+      "bodyDateOnly": "No promos run on {{when}}. Promos run {{window}}.",
+      "bodyDateOnlyNoWindow": "No promos run on {{when}}.",
+      "bodyQueryAndDate": "No promos for “{{query}}” running on {{when}}.",
       "resetCta": "Reset filters"
     },
     "offline": {
@@ -211,8 +215,22 @@
     "sortPriceAsc": "Lowest price first",
     "sortPriceDesc": "Highest price first",
     "fallbackHeading": "No \"{{query}}\". Other {{category}} promos:",
-    "suggestionsLabel": "Try:",
+    "suggestionsLabel": "Try another keyword:",
     "suggestionsGroupLabel": "Search suggestions",
+    "categorySuggestionsLabel": "Or browse a category:",
+    "categorySuggestionsGroupLabel": "Category suggestions",
+    "suggestions": {
+      "count_one": "{{count}} promo",
+      "count_other": "{{count}} promos",
+      "itemAriaLabel": "{{label}}, {{countText}}"
+    },
+    "resultCount": {
+      "base_one": "Showing {{shown}} of {{total}} promo",
+      "base_other": "Showing {{shown}} of {{total}} promos",
+      "queryClause": "for “{{query}}”",
+      "dateClause": "on {{date}}",
+      "rangeClause": "in {{range}}"
+    },
     "categories": {
       "sembako": "Pantry Staples",
       "camilan": "Snacks",
@@ -231,8 +249,7 @@
       "remove": "Remove filter {{name}}",
       "clearAll": "Clear all"
     },
-    "dateNoWindow": "No scheduled promos yet",
-    "noPromoOnDate": "No promos on {{date}}. Promos run {{range}}."
+    "dateNoWindow": "No scheduled promos yet"
   },
   "campaigns": {
     "title": "Campaigns & Brochures",

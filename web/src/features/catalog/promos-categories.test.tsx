@@ -105,7 +105,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     })
     expect(screen.queryByText('Ultra Milk Susu UHT Full Cream')).not.toBeInTheDocument()
-    expect(screen.getByText('Menampilkan 3 dari 3')).toBeInTheDocument()
+    expect(screen.getByText('Menampilkan 3 dari 3 promo')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
 
     const activeTrigger = screen.getByRole('button', { name: /^Kategori: / })
@@ -146,7 +146,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     await waitFor(() => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
     })
-    expect(screen.getByText('Menampilkan 4 dari 4')).toBeInTheDocument()
+    expect(screen.getByText('Menampilkan 4 dari 4 promo')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Kategori: / })).toHaveTextContent('Semua kategori')
   })
 
@@ -393,7 +393,10 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
 
     await renderRoute('/promos?category=sembako&date=2026-12-20')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
-    expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Tidak ada promo cocok dengan filter yang dipilih.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Tidak ada promo yang berlaku pada/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
     expect(

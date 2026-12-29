@@ -44,6 +44,15 @@ describe('counted copy plurals', () => {
     expect(i18n.t('shopping.memberOnlyExcluded', { count: 2, amount: '29.800' })).toBe(
       'Member only: Rp 29.800 (2 items) — not included'
     )
+
+    expect(i18n.t('promos.suggestions.count', { count: 1 })).toBe('1 promo')
+    expect(i18n.t('promos.suggestions.count', { count: 2 })).toBe('2 promos')
+    expect(i18n.t('promos.resultCount.base', { count: 1, shown: 1, total: 1 })).toBe(
+      'Showing 1 of 1 promo'
+    )
+    expect(i18n.t('promos.resultCount.base', { count: 5, shown: 2, total: 5 })).toBe(
+      'Showing 2 of 5 promos'
+    )
   })
 
   it('keeps Indonesian counted copy unchanged for 0, 1, and 2', () => {
@@ -62,6 +71,10 @@ describe('counted copy plurals', () => {
       )
       expect(i18n.t('shopping.memberOnlyExcluded', { count, amount: '29.800' })).toBe(
         `Khusus member: Rp 29.800 (${count} barang) — belum termasuk`
+      )
+      expect(i18n.t('promos.suggestions.count', { count })).toBe(`${count} promo`)
+      expect(i18n.t('promos.resultCount.base', { count, shown: 1, total: count })).toBe(
+        `Menampilkan 1 dari ${count} promo`
       )
     }
     expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo')

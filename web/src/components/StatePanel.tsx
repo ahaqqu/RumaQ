@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { AppLocale } from '../i18n'
 import { ApiError } from '../lib/api-client'
 import { cn } from '../lib/cn'
-import { formatWibDate, formatWibDateTime } from '../lib/truth-formatters'
+import { formatWibDate, formatWibDateRange, formatWibDateTime } from '../lib/truth-formatters'
 import { QilaMedallion } from './QilaDecoration'
 
 export type RequestStateKind =
@@ -31,29 +31,87 @@ export function classifyApiError(error: unknown): 'offline' | 'error-429' | 'err
 
 export interface StatePanelSuggestion {
   term: string
+  /** Curated display label; falls back to the term during rollout (#1136). */
+  label?: string
   count: number
+}
+
+export interface StatePanelCategorySuggestion {
+  category: string
+  label: string
+  count: number
+}
+
+export type StatePanelWhen =
+  | { kind: 'single'; date: string }
+  | { kind: 'range'; from: string; to: string }
+
+export interface StatePanelWindow {
+  from: string
+  to: string
 }
 
 export interface StatePanelProps {
   state: RequestStateKind
+  /**
+   * Trimmed search query (the `q` filter only, never a joined summary). Used
+   * for the query-miss copy and to drop an echoing suggestion (#1136).
+   */
   query?: string
+  /** Active date or date range, formatted as WIB in the date-miss copy. */
+  when?: StatePanelWhen
+  /** Whether any non-date filter is active (store, category, …). */
+  filtersActive?: boolean
+  /** Current promo window; names itself in a date-only miss when set. */
+  window?: StatePanelWindow | null
   scopeLabel?: string
   lastCheckedAt?: string | null
   retryAfterSeconds?: number | null
   onRetry?: () => void
   onResetFilters?: () => void
   skeletonCount?: number
-  /** Extra context under the headline (e.g. the promo window on a date miss). */
-  note?: string
   /** Search terms with live offers offered on an empty result (no fallback). */
   suggestions?: readonly StatePanelSuggestion[]
   onSelectSuggestion?: (term: string) => void
+  /** Category recovery chips shown as a second group on a query miss (#1136). */
+  categorySuggestions?: readonly StatePanelCategorySuggestion[]
+  onSelectCategorySuggestion?: (category: string) => void
   /**
    * The empty state's "browse brochures" CTA; a page already on /campaigns
    * passes false so no empty state links to its own route (#1049).
    */
   showCampaignsCta?: boolean
   className?: string
+}
+
+function SuggestionChip({
+  label,
+  count,
+  onClick,
+}: {
+  label: string
+  count: number
+  onClick: () => void
+}) {
+  const { t } = useTranslation()
+  const countText = t('promos.suggestions.count', { count })
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={t('promos.suggestions.itemAriaLabel', { label, countText })}
+      className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line-control bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+    >
+      <span>{label}</span>
+      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-2">
+        {countText}
+      </span>
+    </button>
+  )
+}
+
+function normalizeSuggestionQuery(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
 /**
@@ -63,15 +121,19 @@ export interface StatePanelProps {
 export function StatePanel({
   state,
   query,
+  when,
+  filtersActive = false,
+  window,
   scopeLabel,
   lastCheckedAt = null,
   retryAfterSeconds = null,
   onRetry,
   onResetFilters,
   skeletonCount = 4,
-  note,
   suggestions,
   onSelectSuggestion,
+  categorySuggestions,
+  onSelectCategorySuggestion,
   showCampaignsCta = true,
   className,
 }: StatePanelProps) {
@@ -142,6 +204,46 @@ export function StatePanel({
   }
 
   if (state === 'no-filter-result') {
+    const trimmedQuery = query?.trim() ?? ''
+    const hasQuery = trimmedQuery.length > 0
+    const whenText = when
+      ? when.kind === 'single'
+        ? formatWibDate(when.date, locale)
+        : formatWibDateRange(when.from, when.to, locale)
+      : undefined
+    const windowText = window ? formatWibDateRange(window.from, window.to, locale) : undefined
+    // Structured 5-case copy matrix (#1136): query-only, query + other
+    // filters, query + date, date-only (with/without promo window), filters.
+    let body: string
+    if (hasQuery && whenText) {
+      body = t('states.noFilterResult.bodyQueryAndDate', { query: trimmedQuery, when: whenText })
+    } else if (hasQuery && filtersActive) {
+      body = t('states.noFilterResult.bodyWithQuery', { query: trimmedQuery })
+    } else if (hasQuery) {
+      body = t('states.noFilterResult.bodyQueryOnly', { query: trimmedQuery })
+    } else if (whenText && !filtersActive) {
+      body = windowText
+        ? t('states.noFilterResult.bodyDateOnly', { when: whenText, window: windowText })
+        : t('states.noFilterResult.bodyDateOnlyNoWindow', { when: whenText })
+    } else {
+      body = t('states.noFilterResult.bodyNoQuery')
+    }
+
+    const activeQuery = normalizeSuggestionQuery(trimmedQuery)
+    const visibleCategories = (categorySuggestions ?? [])
+      .filter((entry) => entry.count > 0)
+      .slice(0, 3)
+    const showCategoryGroup =
+      visibleCategories.length > 0 && onSelectCategorySuggestion !== undefined
+    const keywordCap = showCategoryGroup ? 3 : 4
+    const visibleKeywords = (suggestions ?? [])
+      .filter(
+        (suggestion) =>
+          suggestion.count > 0 && normalizeSuggestionQuery(suggestion.term) !== activeQuery
+      )
+      .slice(0, keywordCap)
+    const showKeywordGroup = visibleKeywords.length > 0 && onSelectSuggestion !== undefined
+
     return (
       <section
         role="status"
@@ -154,12 +256,7 @@ export function StatePanel({
         <h2 className="mt-3 font-display text-xl font-bold text-ink">
           {t('states.noFilterResult.title')}
         </h2>
-        <p className="mt-2 max-w-md text-sm text-ink-2">
-          {query && query.trim().length > 0
-            ? t('states.noFilterResult.bodyWithQuery', { query: query.trim() })
-            : t('states.noFilterResult.bodyNoQuery')}
-        </p>
-        {note ? <p className="mt-1 max-w-md text-sm text-ink-2">{note}</p> : null}
+        <p className="mt-2 max-w-md text-sm text-ink-2">{body}</p>
         {scopeLabel ? <p className="mt-1 text-xs font-semibold text-ink-3">{scopeLabel}</p> : null}
         {lastCheckedAt ? (
           <p className="mt-1 text-xs font-semibold text-ink-3">
@@ -168,23 +265,39 @@ export function StatePanel({
             })}
           </p>
         ) : null}
-        {suggestions && suggestions.length > 0 && onSelectSuggestion ? (
+        {showKeywordGroup ? (
           <div
             role="group"
             aria-label={t('promos.suggestionsGroupLabel')}
             className="mt-4 flex flex-wrap items-center justify-center gap-2"
           >
             <span className="text-xs font-bold text-ink-2">{t('promos.suggestionsLabel')}</span>
-            {suggestions.map((suggestion) => (
-              <button
+            {visibleKeywords.map((suggestion) => (
+              <SuggestionChip
                 key={suggestion.term}
-                type="button"
-                onClick={() => onSelectSuggestion(suggestion.term)}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line-control bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
-              >
-                <span>{suggestion.term}</span>
-                <span className="text-ink-3">{suggestion.count}</span>
-              </button>
+                label={suggestion.label ?? suggestion.term}
+                count={suggestion.count}
+                onClick={() => onSelectSuggestion?.(suggestion.term)}
+              />
+            ))}
+          </div>
+        ) : null}
+        {showCategoryGroup ? (
+          <div
+            role="group"
+            aria-label={t('promos.categorySuggestionsGroupLabel')}
+            className="mt-3 flex flex-wrap items-center justify-center gap-2"
+          >
+            <span className="text-xs font-bold text-ink-2">
+              {t('promos.categorySuggestionsLabel')}
+            </span>
+            {visibleCategories.map((suggestion) => (
+              <SuggestionChip
+                key={suggestion.category}
+                label={suggestion.label}
+                count={suggestion.count}
+                onClick={() => onSelectCategorySuggestion?.(suggestion.category)}
+              />
             ))}
           </div>
         ) : null}

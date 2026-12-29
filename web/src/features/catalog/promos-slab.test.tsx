@@ -184,7 +184,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Cari & Filter Promo' })).toHaveClass(
       'text-a1-cream'
     )
-    expect(screen.getByText('Menampilkan 1 dari 1')).toHaveClass('text-a1-cream-2')
+    expect(screen.getByText('Menampilkan 1 dari 1 promo')).toHaveClass('text-a1-cream-2')
     expect(document.querySelector('.a1-topbar')).toBeNull()
     promos.unmount()
 
