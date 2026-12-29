@@ -389,24 +389,16 @@ function parseCampaignDetailSearch(c: Context): Record<string, string> {
   return params
 }
 
-function parsePublicQueryParams(c: Context):
-  | {
-      ok: true
-      locale: 'id' | 'en'
-      regionId?: string
-    }
-  | {
-      ok: false
-    } {
-  const langParsed = parseLocaleQuery(c)
-  if (!langParsed.ok) {
-    return { ok: false }
-  }
+function parsePublicQueryParams(c: Context): {
+  locale: 'id' | 'en'
+  regionId?: string
+} {
+  const locale = parseLocaleQuery(c)
   const regionId = parseOptionalRegionId(c.req.query('regionId'))
   if (regionId === undefined) {
-    return { ok: true, locale: langParsed.locale }
+    return { locale }
   }
-  return { ok: true, locale: langParsed.locale, regionId }
+  return { locale, regionId }
 }
 
 function prerenderedHtmlPath(
@@ -579,11 +571,8 @@ export function webRoutes({
   // and a stale worker can never be replaced.
   for (const prerenderRoute of ['/privacy', '/credits', '/promos'] as const) {
     const servePrerenderedPage = async (c: Context) => {
-      const localeParsed = parseLocaleQuery(c)
-      if (!localeParsed.ok) {
-        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-      }
-      const htmlPath = prerenderedHtmlPath(clientDir, prerenderRoute, localeParsed.locale)
+      const locale = parseLocaleQuery(c)
+      const htmlPath = prerenderedHtmlPath(clientDir, prerenderRoute, locale)
       if (!existsSync(htmlPath)) {
         return c.text('Not Found', 404, { 'cache-control': 'no-store' })
       }
@@ -594,7 +583,7 @@ export function webRoutes({
         ssrBundleHash: renderer.ssrBundleHash,
         htmlHash,
         route: prerenderRoute,
-        locale: localeParsed.locale,
+        locale,
       })
       const headers = {
         'cache-control': 'public, max-age=300, s-maxage=300',
@@ -715,9 +704,6 @@ export function webRoutes({
     }
   ): Promise<Response> {
     const params = parsePublicQueryParams(c)
-    if (!params.ok) {
-      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-    }
     const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
     const routeSearch = opts.routeSearch?.(c)
     const asOf = routeSearch?.asOf
@@ -869,10 +855,7 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      const localeParsed = parseLocaleQuery(c)
-      if (!localeParsed.ok) {
-        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-      }
+      const locale = parseLocaleQuery(c)
       return renderInvalidIdNotFound(
         c,
         resolvePublicHead(
@@ -887,9 +870,9 @@ export function webRoutes({
               description: 'Campaign not found.',
             },
           },
-          localeParsed.locale
+          locale
         ),
-        localeParsed.locale
+        locale
       )
     }
     return handlePublicSsr(c, {
@@ -914,10 +897,7 @@ export function webRoutes({
     const id = c.req.param('id')
     const idParsed = v.safeParse(uuidSchema, id)
     if (!idParsed.success) {
-      const localeParsed = parseLocaleQuery(c)
-      if (!localeParsed.ok) {
-        return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-      }
+      const locale = parseLocaleQuery(c)
       return renderInvalidIdNotFound(
         c,
         resolvePublicHead(
@@ -932,9 +912,9 @@ export function webRoutes({
               description: 'Product not found.',
             },
           },
-          localeParsed.locale
+          locale
         ),
-        localeParsed.locale
+        locale
       )
     }
     return handlePublicSsr(c, {
@@ -971,19 +951,15 @@ export function webRoutes({
       return next()
     }
 
-    const localeParsed = parseLocaleQuery(c)
-    if (!localeParsed.ok) {
-      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-    }
-
+    const locale = parseLocaleQuery(c)
     if (pathname.length > 1 && pathname.endsWith('/')) {
       return serveCsrShell(c, { status: 404 })
     }
 
     return renderNotFoundSsr(c, {
       url: `${pathname}${url.search}`,
-      head: resolvePublicHead(pathname, UNKNOWN_ROUTE_HEAD, localeParsed.locale),
-      locale: localeParsed.locale,
+      head: resolvePublicHead(pathname, UNKNOWN_ROUTE_HEAD, locale),
+      locale,
     })
   })
 

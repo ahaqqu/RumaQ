@@ -157,7 +157,7 @@ function parseExplicitRegionId(search: string): string | null {
 
 /**
  * Returns the locale explicitly requested by the URL `?lang=` parameter, if any.
- * The server only serves valid `en` / `id` values (invalid values are rejected with 400).
+ * The server serves `en` / `id` and falls back to `id` for invalid or empty values.
  */
 export function readExplicitUrlLocale(): AppLocale | null {
   if (typeof window === 'undefined') {
