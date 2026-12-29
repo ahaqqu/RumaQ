@@ -56,6 +56,23 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     expect(search.get('date')).toBe('2026-12-01')
   })
 
+  it('keeps a numeric q unquoted on direct load and search-bar submit (#1136)', async () => {
+    const direct = renderPromos('/promos?fixture=one&q=123')
+    expect((await searchInput()).value).toBe('123')
+    expect(direct.history.location.search).toContain('q=123')
+    expect(direct.history.location.search).not.toContain('%22')
+    direct.unmount()
+
+    const submitted = renderPromos('/promos?fixture=partial-total')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: '555' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const search = new URLSearchParams(submitted.history.location.search)
+    expect(search.get('q')).toBe('555')
+    expect(submitted.history.location.search).toContain('q=555')
+    expect(submitted.history.location.search).not.toContain('%22')
+  })
+
   it('keeps valid UUID region and store params but drops invalid ones on submit (#1098)', async () => {
     const regionId = '01930000-0000-7000-8000-000000000101'
     const storeId = '01930000-0000-7000-8000-000000000302'

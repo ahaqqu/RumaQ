@@ -23,7 +23,7 @@ import {
 } from '../../lib/public-queries'
 import type { PromosSearchState } from '../../lib/promo-search'
 import { withPreservedQueryParams } from '../../lib/query-params'
-import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
+import { formatWibDate } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import {
   CATEGORY_GROUPS,
@@ -233,10 +233,30 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     updateSearch({ category: next })
   }
 
-  const filterSummaryParts: string[] = []
-  if (q) filterSummaryParts.push(q)
-  if (date) filterSummaryParts.push(formatWibDate(date, locale))
-  const activeFilterSummary = filterSummaryParts.join(' · ')
+  // Category recovery chips on a query miss (#1136): group the relaxed
+  // per-slug counts into curated groups, drop the active group, order by
+  // count desc then CATEGORY_GROUPS order, and cap at three.
+  const categorySuggestions = (() => {
+    if (!firstPage || firstPage.items.length > 0 || fallback || !hasQuery) return undefined
+    const counts = new Map<CategoryGroupKey, number>()
+    for (const entry of firstPage.suggestionCategories ?? []) {
+      const group = groupForSlug(entry.slug)
+      if (!group || group === category) continue
+      counts.set(group, (counts.get(group) ?? 0) + entry.count)
+    }
+    const ordered = CATEGORY_GROUPS.flatMap((group, order) => {
+      const count = counts.get(group.key) ?? 0
+      return count > 0 ? [{ category: group.key, count, order }] : []
+    })
+      .sort((a, b) => b.count - a.count || a.order - b.order)
+      .slice(0, 3)
+    if (ordered.length === 0) return undefined
+    return ordered.map(({ category: key, count }) => ({
+      category: key,
+      label: categoryLabel(key),
+      count,
+    }))
+  })()
 
   // One removable chip per text/date filter; the category select, store
   // select and sort keep their own controls, so the category is never
@@ -250,19 +270,24 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   }
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
-  // instead of offering days that cannot have promos; a set window names
-  // itself in the date no-result state, but only when the date is the only
-  // possible cause of the miss (not under a query or store miss).
+  // instead of offering days that cannot have promos; StatePanel names the
+  // window itself in a date-only miss (#1136).
   const { promoRange, dateNoWindow, disabledTriggerProps, noWindowMessage } = usePromoWindow(
     metaQuery.data
   )
-  const dateNoResultNote =
-    date && !hasQuery && !store && !category && promoRange
-      ? t('promos.noPromoOnDate', {
-          date: formatWibDate(date, locale),
-          range: formatWibDateRange(promoRange.from, promoRange.to, locale),
-        })
-      : undefined
+
+  const resultCountParts = [
+    t('promos.resultCount.base', {
+      count: totalVerifiedInScope,
+      shown: visibleOffers.length,
+      total: totalVerifiedInScope,
+    }),
+  ]
+  if (q) resultCountParts.push(t('promos.resultCount.queryClause', { query: q }))
+  if (date) {
+    resultCountParts.push(t('promos.resultCount.dateClause', { date: formatWibDate(date, locale) }))
+  }
+  const resultCountText = resultCountParts.join(' ')
 
   const isStaleFixture = activeFixture === 'stale'
 
@@ -407,11 +432,21 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
           <div className="space-y-5">
             <StatePanel
               state="no-filter-result"
-              query={activeFilterSummary}
-              note={dateNoResultNote}
+              query={q}
+              when={date ? { kind: 'single', date } : undefined}
+              filtersActive={Boolean(store || category)}
+              window={promoRange}
               lastCheckedAt={lastCheckedAt}
               suggestions={suggestions}
               onSelectSuggestion={(term) => updateSearch({ q: term, sort: undefined })}
+              categorySuggestions={categorySuggestions}
+              onSelectCategorySuggestion={(nextCategory) =>
+                updateSearch({
+                  q: undefined,
+                  category: resolveCategoryGroup(nextCategory),
+                  sort: undefined,
+                })
+              }
               // No duplicate reset button on an empty search (#1049): the
               // filter bar owns filter removal (chip ×, plus Hapus semua when
               // two filters are active); the panel's button only covers
@@ -460,12 +495,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
         <div className="space-y-5">
           {/* One-store scopes hide the tile footer (UX_DESIGN_SYSTEM 5.1); the count
               line above the grid carries the shown/total result count. */}
-          <p className="text-xs font-semibold text-a1-cream-2">
-            {t('common.showingCount', {
-              shown: visibleOffers.length,
-              total: totalVerifiedInScope,
-            })}
-          </p>
+          <p className="text-xs font-semibold text-a1-cream-2">{resultCountText}</p>
 
           <div className={isCompactCards ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
             {visibleOffers.map((offer) => (

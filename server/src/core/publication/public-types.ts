@@ -176,7 +176,10 @@ export interface PublicOffersFallback {
 }
 
 export interface PublicOfferSuggestion {
+  /** Lexicon query key; selecting the suggestion searches for this term. */
   term: string
+  /** Curated human label shown in the suggestion chip (#1136). */
+  label: string
   count: number
 }
 
@@ -205,6 +208,13 @@ export interface PublicOffersResponse {
    * every first-page response, including when `items` is empty.
    */
   categoryCounts?: PublicOfferCategoryCount[]
+  /**
+   * Present only on an empty first page with an active query and no fallback:
+   * non-empty category slug counts with both query and category relaxed
+   * (date/range/store/region scope and other filters still applied;
+   * uncategorised offers excluded). Recovery chips for a query miss (#1136).
+   */
+  suggestionCategories?: PublicOfferCategoryCount[]
 }
 
 export interface PublicCampaignsResponse {

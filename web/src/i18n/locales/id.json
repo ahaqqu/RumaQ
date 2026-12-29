@@ -91,8 +91,12 @@
     },
     "noFilterResult": {
       "title": "Tidak ada promo yang cocok",
-      "bodyWithQuery": "Tidak ada promo cocok untuk \"{{query}}\" dengan filter yang dipilih.",
+      "bodyQueryOnly": "Tidak ada promo untuk “{{query}}”. Cek ejaannya atau coba kata kunci lain.",
+      "bodyWithQuery": "Tidak ada promo cocok untuk “{{query}}” dengan filter yang dipilih.",
       "bodyNoQuery": "Tidak ada promo cocok dengan filter yang dipilih.",
+      "bodyDateOnly": "Tidak ada promo yang berlaku pada {{when}}. Promo berlaku {{window}}.",
+      "bodyDateOnlyNoWindow": "Tidak ada promo yang berlaku pada {{when}}.",
+      "bodyQueryAndDate": "Tidak ada promo untuk “{{query}}” yang berlaku pada {{when}}.",
       "resetCta": "Reset filter"
     },
     "offline": {
@@ -211,8 +215,20 @@
     "sortPriceAsc": "Harga termurah dulu",
     "sortPriceDesc": "Harga termahal dulu",
     "fallbackHeading": "Tidak ada \"{{query}}\". {{category}} lain yang sedang promo:",
-    "suggestionsLabel": "Coba:",
+    "suggestionsLabel": "Coba kata kunci lain:",
     "suggestionsGroupLabel": "Saran pencarian",
+    "categorySuggestionsLabel": "Atau jelajah kategori:",
+    "categorySuggestionsGroupLabel": "Saran kategori",
+    "suggestions": {
+      "count_other": "{{count}} promo",
+      "itemAriaLabel": "{{label}}, {{countText}}"
+    },
+    "resultCount": {
+      "base_other": "Menampilkan {{shown}} dari {{total}} promo",
+      "queryClause": "untuk “{{query}}”",
+      "dateClause": "pada {{date}}",
+      "rangeClause": "pada {{range}}"
+    },
     "categories": {
       "sembako": "Sembako",
       "camilan": "Camilan",
@@ -231,8 +247,7 @@
       "remove": "Hapus filter {{name}}",
       "clearAll": "Hapus semua"
     },
-    "dateNoWindow": "Belum ada promo terjadwal",
-    "noPromoOnDate": "Belum ada promo untuk {{date}}. Promo berlaku {{range}}."
+    "dateNoWindow": "Belum ada promo terjadwal"
   },
   "campaigns": {
     "title": "Kampanye & Brosur",

@@ -310,7 +310,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // The shell owns global search now, so a no-result query arrives through the URL.
     await renderCatalogRoute('/promos?fixture=null-category&q=tidakadabarangini')
     expect(
-      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
+      await screen.findByText(
+        'Tidak ada promo untuk “tidakadabarangini”. Cek ejaannya atau coba kata kunci lain.'
+      )
     ).toBeInTheDocument()
 
     // The query shows as a removable chip; removing it clears the filter.
@@ -323,7 +325,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&q=tidakadabarangini`
     )
     expect(
-      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini"/)
+      await screen.findByText(
+        'Tidak ada promo untuk “tidakadabarangini”. Cek ejaannya atau coba kata kunci lain.'
+      )
     ).toBeInTheDocument()
     // The chip × is the only reset here: the no-result panel drops its duplicate button.
     expect(
@@ -361,7 +365,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const { router } = await renderCatalogRoute(
       `/promos?fixture=one&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-20`
     )
-    expect(await screen.findByText(/Belum ada promo untuk .* 20 Des 2026/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        /Tidak ada promo yang berlaku pada .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./
+      )
+    ).toBeInTheDocument()
     // The date chip is the only filter-clearing control; no panel button or clear-all.
     expect(
       screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
@@ -384,7 +392,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       `/promos?fixture=null-category&region=${FIXTURE_REGION_JKT_ID}&date=2026-12-20&q=tidakadabarangini`
     )
     expect(
-      await screen.findByText(/Tidak ada promo cocok untuk "tidakadabarangini/)
+      await screen.findByText(/Tidak ada promo untuk “tidakadabarangini” yang berlaku pada/)
     ).toBeInTheDocument()
     // The filter bar owns removal: two chip × buttons plus Hapus semua, and
     // the panel adds no duplicate Reset filter button.
@@ -3844,27 +3852,33 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     expect(screen.getByText('Belum ada promo terjadwal')).toBeInTheDocument()
   })
 
-  it('a date with no offers shows the no-result note naming the promo window', async () => {
+  it('a date with no offers shows the no-result body naming the promo window', async () => {
     await renderCatalogRoute('/promos?fixture=one&date=2026-12-20')
-    const note = await screen.findByText(
-      /Belum ada promo untuk .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./,
+    const body = await screen.findByText(
+      /Tidak ada promo yang berlaku pada .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./,
       {},
       { timeout: 3000 }
     )
-    expect(note).toBeInTheDocument()
+    expect(body).toBeInTheDocument()
   })
 
-  it('a query miss does not blame the date: the date note stays hidden under q', async () => {
-    // 2026-12-01 has promos in the fixture; the miss is caused by q, so the
-    // date note must not claim the date is empty.
+  it('a query + date miss names both the query and the date without quoting the date', async () => {
+    // 2026-12-01 has promos in the fixture; the combined body explains the
+    // query miss on that date without the date-only promo-window sentence.
     await renderCatalogRoute('/promos?fixture=one&date=2026-12-01&q=zzz')
-    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz/)).toBeInTheDocument()
-    expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(/Tidak ada promo untuk “zzz” yang berlaku pada .* 1 Des 2026\./)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo berlaku/)).not.toBeInTheDocument()
   })
 
   it('shows the last-checked line in the /promos no-result panel in id and en (#1069)', async () => {
     const idRender = await renderCatalogRoute('/promos?fixture=one&q=zzzzqqq')
-    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzzzqqq"/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Tidak ada promo untuk “zzzzqqq”. Cek ejaannya atau coba kata kunci lain.'
+      )
+    ).toBeInTheDocument()
     expect(screen.getByText('Terakhir diperiksa 1 Des 2026, 09.15 WIB')).toBeInTheDocument()
     // The query chip is the single reset; the panel adds no duplicate button (#1049).
     expect(screen.getByRole('button', { name: 'Hapus filter zzzzqqq' })).toBeInTheDocument()
@@ -3872,7 +3886,9 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     idRender.unmount()
 
     const enRender = await renderCatalogRoute('/promos?fixture=one&q=zzzzqqq', { locale: 'en' })
-    expect(await screen.findByText(/No promos match "zzzzqqq"/)).toBeInTheDocument()
+    expect(
+      await screen.findByText('No promos for “zzzzqqq”. Check the spelling or try another keyword.')
+    ).toBeInTheDocument()
     expect(screen.getByText('Last checked 1 Dec 2026, 09:15 WIB')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove filter zzzzqqq' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument()
@@ -4664,7 +4680,11 @@ describe('search relevance UI (#999)', () => {
     noQuery.unmount()
 
     const withQuery = await renderCatalogRoute('/promos?fixture=null-category&q=zzz')
-    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Tidak ada promo untuk “zzz”. Cek ejaannya atau coba kata kunci lain.'
+      )
+    ).toBeInTheDocument()
     const withQuerySort = screen.getByRole('button', { name: 'Urutkan: Paling relevan' })
     expect(withQuerySort).toHaveTextContent('Paling relevan')
     fireEvent.click(withQuerySort)
@@ -4686,7 +4706,11 @@ describe('search relevance UI (#999)', () => {
     const { router, unmount } = await renderCatalogRoute(
       '/promos?fixture=null-category&q=zzz&sort=ending_soon'
     )
-    expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Tidak ada promo untuk “zzz”. Cek ejaannya atau coba kata kunci lain.'
+      )
+    ).toBeInTheDocument()
     expect(router.state.location.search).toMatchObject({ q: 'zzz', sort: 'ending_soon' })
     const sortButton = screen.getByRole('button', { name: 'Urutkan: Berakhir paling cepat' })
     expect(sortButton).toHaveTextContent('Berakhir paling cepat')
@@ -4739,7 +4763,7 @@ describe('search relevance UI (#999)', () => {
     expect(fallbackIcon).toHaveClass('h-5', 'w-5', 'text-white')
     expect(fallbackIcon).toHaveAttribute('aria-hidden', 'true')
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
-    expect(screen.queryByText('Coba:')).not.toBeInTheDocument()
+    expect(screen.queryByText('Coba kata kunci lain:')).not.toBeInTheDocument()
   })
 
   it('shows the English fallback heading with the localised category label (#1086)', async () => {
@@ -4777,25 +4801,26 @@ describe('search relevance UI (#999)', () => {
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
   })
 
-  it('shows the suggestions row with counts and tapping a chip searches for that term', async () => {
+  it('shows the suggestions row with labels, count units, and tapping a chip searches for that term', async () => {
     const meta = emptyOffersMeta()
     const fetchMock = stubOffersApi({
       items: [],
       pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
       meta: { ...meta, totalVerifiedInScope: 3 },
       suggestions: [
-        { term: 'camilan', count: 2 },
-        { term: 'sampo', count: 1 },
+        { term: 'camilan', label: 'Camilan', count: 2 },
+        { term: 'sampo', label: 'Sampo', count: 1 },
       ],
     })
 
     const { router } = await renderCatalogRoute('/promos?q=zzznomatch')
-    expect(await screen.findByText('Coba:')).toBeInTheDocument()
+    expect(await screen.findByText('Coba kata kunci lain:')).toBeInTheDocument()
     const group = screen.getByRole('group', { name: 'Saran pencarian' })
-    const camilanChip = within(group).getByRole('button', { name: /camilan/ })
-    expect(camilanChip).toHaveTextContent('2')
-    const sampoChip = within(group).getByRole('button', { name: /sampo/ })
-    expect(sampoChip).toHaveTextContent('1')
+    const camilanChip = within(group).getByRole('button', { name: 'Camilan, 2 promo' })
+    expect(within(camilanChip).getByText('Camilan')).toBeInTheDocument()
+    expect(within(camilanChip).getByText('2 promo')).toBeInTheDocument()
+    const sampoChip = within(group).getByRole('button', { name: 'Sampo, 1 promo' })
+    expect(within(sampoChip).getByText('1 promo')).toBeInTheDocument()
 
     fireEvent.click(sampoChip)
     await waitFor(() => {
@@ -4810,6 +4835,85 @@ describe('search relevance UI (#999)', () => {
         offerUrls.some((url) => url.includes('q=sampo') && url.includes('sort=relevance'))
       ).toBe(true)
     })
+  })
+
+  it('shows category recovery chips on a query miss, keeping the failed query out of the click', async () => {
+    const meta = emptyOffersMeta()
+    const fetchMock = stubOffersApi({
+      items: [],
+      pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+      meta: { ...meta, totalVerifiedInScope: 3 },
+      suggestions: [{ term: 'tisue', label: 'Tisu', count: 7 }],
+      suggestionCategories: [
+        { slug: 'beras', count: 12 },
+        { slug: 'snack', count: 9 },
+        { slug: 'susu-uht', count: 5 },
+        { slug: 'popok-perlengkapan-bayi', count: 2 },
+      ],
+    })
+
+    const { router } = await renderCatalogRoute(
+      '/promos?q=zzznomatch&date=2026-12-01&category=sembako'
+    )
+    const categoryGroup = await screen.findByRole('group', { name: 'Saran kategori' })
+    expect(screen.getByText('Atau jelajah kategori:')).toBeInTheDocument()
+    // Active group (sembako) is dropped; the cap is three; groups order by count.
+    expect(within(categoryGroup).queryByRole('button', { name: /Sembako/ })).not.toBeInTheDocument()
+    const categoryButtons = within(categoryGroup).getAllByRole('button')
+    expect(categoryButtons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Camilan, 9 promo',
+      'Susu & Olahan, 5 promo',
+      'Bayi, 2 promo',
+    ])
+
+    fireEvent.click(categoryButtons[0]!)
+    await waitFor(() => {
+      const search = router.state.location.search as Record<string, unknown>
+      expect(search.category).toBe('camilan')
+      expect(search.date).toBe('2026-12-01')
+      expect(search.q).toBeUndefined()
+      expect(search.sort).toBeUndefined()
+    })
+    await waitFor(() => {
+      const offerUrls = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes('/api/v1/offers'))
+      expect(
+        offerUrls.some(
+          (url) =>
+            url.includes('category=') &&
+            url.includes('snack') &&
+            url.includes('asOf=2026-12-01') &&
+            !url.includes('q=')
+        )
+      ).toBe(true)
+    })
+  })
+
+  it('counts results with a unit and optional query/date clauses (#1136)', async () => {
+    const defaultView = await renderCatalogRoute('/promos?fixture=partial-total')
+    expect(await screen.findByText('Menampilkan 4 dari 4 promo')).toBeInTheDocument()
+    defaultView.unmount()
+
+    const queryView = await renderCatalogRoute('/promos?fixture=partial-total&q=indomie')
+    expect(
+      await screen.findByText('Menampilkan 1 dari 1 promo untuk “indomie”')
+    ).toBeInTheDocument()
+    queryView.unmount()
+
+    const dateView = await renderCatalogRoute('/promos?fixture=partial-total&date=2026-12-01')
+    expect(
+      await screen.findByText(
+        /Menampilkan \d+ dari \d+ promo pada .* 1 Des 2026\.?$/ // date clause names the day
+      )
+    ).toBeInTheDocument()
+    dateView.unmount()
+
+    const enView = await renderCatalogRoute('/promos?fixture=partial-total&q=indomie', {
+      locale: 'en',
+    })
+    expect(await screen.findByText('Showing 1 of 1 promo for “indomie”')).toBeInTheDocument()
+    enView.unmount()
   })
 })
 
@@ -4851,13 +4955,15 @@ describe('numeric and non-string search params (#1080)', () => {
   })
 
   it('seeds the search bar from a numeric q and keeps the route merge contract', async () => {
-    const { router } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
+    const { history, router } = await renderCatalogRoute('/promos?fixture=null-category&q=365')
 
     expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hapus filter 365' })).toBeInTheDocument()
     const input = (await screen.findByLabelText('Cari merek atau nama produk…')) as HTMLInputElement
     expect(input.value).toBe('365')
     expect(screen.getByRole('button', { name: 'Hapus pencarian' })).toBeInTheDocument()
+    expect(history.location.href).toContain('q=365')
+    expect(history.location.href).not.toContain('%22')
 
     const merged = router.state.matches.at(-1)?.search as Record<string, unknown>
     expect(merged.q).toBe('365')
@@ -4888,7 +4994,11 @@ describe('numeric and non-string search params (#1080)', () => {
 
   it('renders a no-result panel for a numeric-only miss like /promos?q=999999', async () => {
     await renderCatalogRoute('/promos?fixture=one&q=999999')
-    expect(await screen.findByText(/Tidak ada promo cocok untuk "999999"/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Tidak ada promo untuk “999999”. Cek ejaannya atau coba kata kunci lain.'
+      )
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hapus filter 999999' })).toBeInTheDocument()
   })
 

@@ -36,6 +36,34 @@ export const SEARCH_CATEGORY_TERMS = {
   fallbackOnly: Readonly<Record<string, string>>
 }
 
+/**
+ * Curated display label for each lexicon term (#1136). The lookup term stays
+ * the query key — `tisue` still expands to `tissue` and matches brochure text —
+ * while the suggestion chip shows the human spelling (`Tisu`).
+ */
+export const SEARCH_TERM_LABELS = {
+  sampo: 'Sampo',
+  keripik: 'Keripik',
+  sarden: 'Sarden',
+  tisue: 'Tisu',
+  baterai: 'Baterai',
+  masker: 'Masker',
+  permen: 'Permen',
+  camilan: 'Camilan',
+  'sikat gigi': 'Sikat Gigi',
+  odol: 'Pasta Gigi',
+} as const satisfies Readonly<Record<string, string>>
+
+/**
+ * Human label for a suggested lexicon term. Unknown terms and
+ * Object.prototype names fall back to the term itself (hasOwn, same reason as
+ * the expanders below).
+ */
+export function searchTermLabel(term: string): string {
+  const labels = SEARCH_TERM_LABELS as Readonly<Record<string, string>>
+  return Object.hasOwn(labels, term) ? labels[term] : term
+}
+
 export interface ExpandedSearchToken {
   /** Lowercased query token as typed. */
   term: string

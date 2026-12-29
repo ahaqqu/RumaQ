@@ -271,11 +271,20 @@ export const publicOffersResponseSchema = v.object({
     v.array(
       v.object({
         term: v.string(),
+        label: v.string(),
         count: v.number(),
       })
     )
   ),
   categoryCounts: v.optional(
+    v.array(
+      v.object({
+        slug: v.string(),
+        count: v.number(),
+      })
+    )
+  ),
+  suggestionCategories: v.optional(
     v.array(
       v.object({
         slug: v.string(),

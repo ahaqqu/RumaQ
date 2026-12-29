@@ -107,11 +107,11 @@ const CAMPAIGN_DETAIL_HEAD: LocalizedPublicSsrHead = {
 const PRODUCT_DETAIL_HEAD: LocalizedPublicSsrHead = {
   id: {
     title: PUBLIC_TITLES.productFallback.id,
-    description: 'Detail produk dan penawaran promo terverifikasi.',
+    description: 'Detail barang dan Promo terverifikasi.',
   },
   en: {
     title: PUBLIC_TITLES.productFallback.en,
-    description: 'Product details and verified promo offers.',
+    description: 'Verified promo details for this product.',
   },
 }
 

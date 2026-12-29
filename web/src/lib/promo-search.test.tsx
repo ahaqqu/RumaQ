@@ -1,6 +1,12 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { defaultParseSearch, defaultStringifySearch } from '@tanstack/react-router'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { validateAdminReviewSearch } from '../features/admin-review/review-search'
+import { validateCampaignDetailSearch } from '../routes/campaigns.$campaignId'
+import { validateHomeSearch } from '../routes/index'
+import { validatePromosSearch } from '../routes/promos'
+import { appStringifySearch } from '../router'
 import {
   LAST_PROMO_SEARCH_STORAGE_KEY,
   rememberPromoSearch,
@@ -59,6 +65,80 @@ describe('Promo search state normalization', () => {
     ).toBe(key)
     expect(promoScrollRestorationKey({})).toBe('/promos')
     expect(promoScrollRestorationKey({ category: 'snack', fixture: 'one' })).toBe('/promos')
+  })
+})
+
+describe('router search serializer (#1136)', () => {
+  const UUID_V7 = '01930000-0000-7000-8000-000000008001'
+
+  it('leaves canonical numeric strings unquoted and keeps every other string quoted', () => {
+    expect(appStringifySearch({ q: '123' })).toBe('?q=123')
+    expect(appStringifySearch({ q: '555' })).toBe('?q=555')
+    expect(appStringifySearch({ q: '0' })).toBe('?q=0')
+    expect(appStringifySearch({ q: '-3' })).toBe('?q=-3')
+    expect(appStringifySearch({ q: '1.5' })).toBe('?q=1.5')
+    expect(appStringifySearch({ q: '1e3' })).toBe('?q=%221e3%22')
+    expect(appStringifySearch({ q: '1.0' })).toBe('?q=%221.0%22')
+    expect(appStringifySearch({ q: '01' })).toBe('?q=%2201%22')
+    expect(appStringifySearch({ q: '+2' })).toBe('?q=%22%2B2%22')
+    expect(appStringifySearch({ q: 'true' })).toBe('?q=%22true%22')
+    expect(appStringifySearch({ q: 'null' })).toBe('?q=%22null%22')
+    expect(appStringifySearch({ q: 'zzzz' })).toBe('?q=zzzz')
+    expect(appStringifySearch({ q: '123', sort: 'price_asc' })).toBe('?q=123&sort=price_asc')
+    // Non-string values keep the default encoding.
+    expect(appStringifySearch({ page: 2 })).toBe('?page=2')
+    expect(appStringifySearch({})).toBe('')
+  })
+
+  it('round-trips a numeric /promos query through the default parser and validator', () => {
+    const parsed = defaultParseSearch('?q=123')
+    expect(parsed).toEqual({ q: 123 })
+    const validated = validatePromosSearch(parsed as Record<string, unknown>)
+    expect(validated.q).toBe('123')
+    expect(appStringifySearch(validated)).toBe('?q=123')
+    expect(validatePromosSearch({ q: 555 }).q).toBe('555')
+    expect(appStringifySearch(validatePromosSearch({ q: 555 }))).toBe('?q=555')
+  })
+
+  it('leaves every other validateSearch route byte-identical to the default serializer', () => {
+    const cases = [
+      {
+        route: '/',
+        search: { date: '2026-12-26', from: undefined, to: undefined },
+        validate: validateHomeSearch,
+      },
+      {
+        route: '/campaigns/$campaignId',
+        search: { view: 'brochure', page: 2, bbox: '0.1,0.2,0.5,0.6' },
+        validate: validateCampaignDetailSearch,
+      },
+      {
+        route: '/admin/review',
+        search: { revisionId: UUID_V7 },
+        validate: validateAdminReviewSearch,
+      },
+      {
+        route: '/promos (non-numeric)',
+        search: {
+          q: 'sania',
+          region: undefined,
+          store: undefined,
+          date: '2026-12-01',
+          sort: 'price_asc',
+          category: 'sembako',
+        },
+        validate: validatePromosSearch,
+      },
+    ] as const
+    for (const testCase of cases) {
+      const defaultUrl = defaultStringifySearch(testCase.search as Record<string, unknown>)
+      const typedUrl = appStringifySearch(testCase.search)
+      expect(typedUrl, testCase.route).toBe(defaultUrl)
+      const parsed = defaultParseSearch(typedUrl)
+      const validated = testCase.validate(parsed as Record<string, unknown>)
+      expect(validated, testCase.route).toEqual(testCase.search)
+      expect(appStringifySearch(validated), testCase.route).toBe(typedUrl)
+    }
   })
 })
 

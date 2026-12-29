@@ -1107,10 +1107,10 @@ describePg('public offer search relevance, lexicon, fallback and suggestions (#9
     expect(miss.data.items).toEqual([])
     expect(miss.data.fallback).toBeUndefined()
     expect(miss.data.suggestions).toEqual([
-      { term: 'camilan', count: 2 },
-      { term: 'sampo', count: 2 },
-      { term: 'keripik', count: 1 },
-      { term: 'sarden', count: 1 },
+      { term: 'camilan', label: 'Camilan', count: 2 },
+      { term: 'sampo', label: 'Sampo', count: 2 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sarden', label: 'Sarden', count: 1 },
     ])
 
     // Suggestions are first-page only: an empty non-first cursor page returns
@@ -1316,17 +1316,135 @@ describePg('category filtering and facets (#1082)', () => {
       q: 'zzznomatch',
       category: 'alat-mandi',
     })
-    expect(filteredSuggestions.data.suggestions).toEqual([{ term: 'sampo', count: 1 }])
+    expect(filteredSuggestions.data.suggestions).toEqual([
+      { term: 'sampo', label: 'Sampo', count: 1 },
+    ])
 
     const unfilteredSuggestions = await queryPublicOffers(db.app, {
       ...base,
       q: 'zzznomatch',
     })
     expect(unfilteredSuggestions.data.suggestions).toEqual([
-      { term: 'camilan', count: 1 },
-      { term: 'keripik', count: 1 },
-      { term: 'sampo', count: 1 },
+      { term: 'camilan', label: 'Camilan', count: 1 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sampo', label: 'Sampo', count: 1 },
     ])
+  })
+
+  test('suggestions carry curated labels and are omitted on query-less empty first pages (#1136)', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Shampoo Alpha', categorySlug: 'alat-mandi' },
+      { name: 'Keripik Kentang Pedas', categorySlug: 'snack' },
+    ])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+
+    const miss = await queryPublicOffers(db.app, { ...base, q: 'zzznomatch' })
+    expect(miss.data.items).toEqual([])
+    expect(miss.data.suggestions).toEqual([
+      { term: 'camilan', label: 'Camilan', count: 1 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sampo', label: 'Sampo', count: 1 },
+    ])
+
+    // Filter-only and whitespace-query misses never compute suggestions.
+    const noQuery = await queryPublicOffers(db.app, { ...base, category: 'lainnya' })
+    expect(noQuery.data.items).toEqual([])
+    expect(noQuery.data.suggestions).toBeUndefined()
+
+    const blankQuery = await queryPublicOffers(db.app, {
+      ...base,
+      category: 'lainnya',
+      q: '   ',
+    })
+    expect(blankQuery.data.items).toEqual([])
+    expect(blankQuery.data.suggestions).toBeUndefined()
+  })
+
+  test('suggestionCategories recover categories on a query miss with query and category relaxed (#1136)', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Shampoo Alpha', categorySlug: 'alat-mandi' },
+      {
+        name: 'Keripik Kentang Pedas',
+        categorySlug: 'snack',
+        validDuring: { lower: '2026-11-29', upper: '2026-12-05' },
+      },
+      { name: 'Beras Premium', categorySlug: 'beras' },
+      { name: 'Pasta Gigi Herbal', categorySlug: 'perawatan-mulut' },
+      {
+        name: 'Minyak Goreng Kemasan',
+        categorySlug: 'minyak-goreng',
+        validDuring: { lower: '2026-11-01', upper: '2026-11-15' },
+      },
+      { name: 'Tanpa Kategori', categorySlug: null },
+    ])
+    // Another source/region must not leak into the recovery counts.
+    const other = await makeSource(db)
+    const otherProduct = await makeProduct(db, {
+      name: 'Ikan Beku',
+      categorySlug: 'ikan-seafood',
+    })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: other.storeSourceId,
+      regionId: other.regionId,
+      productId: otherProduct.productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      prices: [{ basis: 'shelf', amount: 15000 }],
+    })
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+
+    // Non-empty first page: no recovery categories.
+    const hit = await queryPublicOffers(db.app, { ...base, q: 'shampoo' })
+    expect(hit.data.items.length).toBeGreaterThan(0)
+    expect(hit.data.suggestionCategories).toBeUndefined()
+
+    // Query + category miss: both relaxed; scope store/date applied and
+    // uncategorised offers excluded.
+    const miss = await queryPublicOffers(db.app, {
+      ...base,
+      q: 'zzznomatch',
+      category: 'ikan-seafood',
+    })
+    expect(miss.data.items).toEqual([])
+    expect(miss.data.suggestionCategories).toEqual([
+      { slug: 'alat-mandi', count: 1 },
+      { slug: 'beras', count: 1 },
+      { slug: 'perawatan-mulut', count: 1 },
+      { slug: 'snack', count: 1 },
+    ])
+
+    // Date scope applies: snack and minyak-goreng expired by this as_of.
+    const later = await queryPublicOffers(db.app, {
+      ...base,
+      asOf: '2026-12-10',
+      q: 'zzznomatch',
+    })
+    expect(later.data.suggestionCategories).toEqual([
+      { slug: 'alat-mandi', count: 1 },
+      { slug: 'beras', count: 1 },
+      { slug: 'perawatan-mulut', count: 1 },
+    ])
+
+    // Region scope applies on its own.
+    const regionScoped = await queryPublicOffers(db.app, {
+      regionId: other.regionId,
+      asOf: '2026-12-03',
+      q: 'zzznomatch',
+    })
+    expect(regionScoped.data.suggestionCategories).toEqual([{ slug: 'ikan-seafood', count: 1 }])
+
+    // A fallback miss carries neither suggestions nor recovery categories.
+    const fallback = await queryPublicOffers(db.app, { ...base, q: 'odol' })
+    expect(fallback.data.items).toEqual([])
+    expect(fallback.data.fallback?.categorySlug).toBe('perawatan-mulut')
+    expect(fallback.data.suggestions).toBeUndefined()
+    expect(fallback.data.suggestionCategories).toBeUndefined()
+
+    // Query-less filter misses never carry recovery categories.
+    const noQuery = await queryPublicOffers(db.app, { ...base, category: 'ikan-seafood' })
+    expect(noQuery.data.items).toEqual([])
+    expect(noQuery.data.suggestionCategories).toBeUndefined()
   })
 
   test('pagination across a category-filtered result set walks every offer once with no duplicate or skip', async () => {

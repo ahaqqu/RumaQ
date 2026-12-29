@@ -2853,17 +2853,39 @@
                           "term": {
                             "type": "string"
                           },
+                          "label": {
+                            "type": "string"
+                          },
                           "count": {
                             "type": "number"
                           }
                         },
                         "required": [
                           "term",
+                          "label",
                           "count"
                         ]
                       }
                     },
                     "categoryCounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "count"
+                        ]
+                      }
+                    },
+                    "suggestionCategories": {
                       "type": "array",
                       "items": {
                         "type": "object",

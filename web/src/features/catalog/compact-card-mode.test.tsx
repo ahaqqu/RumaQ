@@ -158,7 +158,7 @@ describe('compact product card mode (#1105)', () => {
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     await renderCatalogRoute('/promos?fixture=partial-total')
 
-    expect(await screen.findByText('Menampilkan 4 dari 4')).toBeInTheDocument()
+    expect(await screen.findByText('Menampilkan 4 dari 4 promo')).toBeInTheDocument()
     const firstTile = screen.getAllByTestId('offer-tile')[0] as HTMLElement
     const grid = firstTile.parentElement as HTMLElement
     expect(grid).toHaveClass('grid-cols-1', 'gap-2')

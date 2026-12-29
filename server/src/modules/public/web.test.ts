@@ -1538,7 +1538,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         locale: 'id',
         status: 200,
         title: 'Produk Uji — RumaQ',
-        description: 'Detail produk dan penawaran promo terverifikasi.',
+        description: 'Detail barang dan Promo terverifikasi.',
         canonicalPath: `/products/${productId}`,
       },
       {
@@ -1546,7 +1546,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         locale: 'en',
         status: 200,
         title: 'Produk Uji — RumaQ',
-        description: 'Product details and verified promo offers.',
+        description: 'Verified promo details for this product.',
         canonicalPath: `/products/${productId}`,
       },
       {
@@ -1946,7 +1946,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         loader: 'product',
         path: `/products/${productId}`,
         title: 'Produk Uji — RumaQ',
-        description: 'Detail produk dan penawaran promo terverifikasi.',
+        description: 'Detail barang dan Promo terverifikasi.',
         queryKey: (regionId: string | null) => [
           'public',
           'product',
@@ -2143,7 +2143,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       {
         path: `/products/${productId}`,
         title: 'Produk Uji — RumaQ',
-        description: 'Detail produk dan penawaran promo terverifikasi.',
+        description: 'Detail barang dan Promo terverifikasi.',
       },
     ] as const
 
@@ -2744,9 +2744,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       {
         path: `/products/${productId}`,
         idTitle: 'Produk Uji — RumaQ',
-        idDescription: 'Detail produk dan penawaran promo terverifikasi.',
+        idDescription: 'Detail barang dan Promo terverifikasi.',
         enTitle: 'Produk Uji — RumaQ',
-        enDescription: 'Product details and verified promo offers.',
+        enDescription: 'Verified promo details for this product.',
       },
     ] as const
 

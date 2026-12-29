@@ -374,27 +374,30 @@ describe('shared UI primitives', () => {
         <StatePanel state="no-filter-result" query="susu" onResetFilters={onReset} />
       </Wrapper>
     )
-    expect(screen.getByText(/Tidak ada promo cocok untuk "susu"/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Tidak ada promo untuk “susu”. Cek ejaannya atau coba kata kunci lain.')
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reset filter' }))
     expect(onReset).toHaveBeenCalledTimes(1)
 
-    // Suggestion chips stay at a 44px touch height (#1038).
+    // Suggestion chips stay at a 44px touch height (#1038) and show a label + unit pill (#1136).
     const onSelectSuggestion = vi.fn()
     rerender(
       <Wrapper>
         <StatePanel
           state="no-filter-result"
-          query="susu"
-          suggestions={[{ term: 'susu', count: 4 }]}
+          query="zzz"
+          suggestions={[{ term: 'tisue', label: 'Tisu', count: 7 }]}
           onSelectSuggestion={onSelectSuggestion}
           onResetFilters={onReset}
         />
       </Wrapper>
     )
-    const suggestion = screen.getByRole('button', { name: /susu/ })
+    const suggestion = screen.getByRole('button', { name: 'Tisu, 7 promo' })
     expect(suggestion).toHaveClass('min-h-[44px]')
+    expect(screen.getByText('7 promo')).toBeInTheDocument()
     fireEvent.click(suggestion)
-    expect(onSelectSuggestion).toHaveBeenCalledWith('susu')
+    expect(onSelectSuggestion).toHaveBeenCalledWith('tisue')
 
     rerender(
       <Wrapper>
@@ -483,8 +486,8 @@ describe('shared UI primitives', () => {
     const baseProps = {
       state: 'no-filter-result' as const,
       query: 'zzz',
-      note: 'Belum ada promo untuk tanggal ini.',
-      suggestions: [{ term: 'susu', count: 4 }],
+      filtersActive: true,
+      suggestions: [{ term: 'tisue', label: 'Tisu', count: 4 }],
       onSelectSuggestion,
       onResetFilters: onReset,
     }
@@ -493,9 +496,10 @@ describe('shared UI primitives', () => {
         <StatePanel {...baseProps} />
       </Wrapper>
     )
-    expect(screen.getByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
-    expect(screen.getByText('Belum ada promo untuk tanggal ini.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /susu/ })).toHaveClass('min-h-[44px]')
+    expect(
+      screen.getByText('Tidak ada promo cocok untuk “zzz” dengan filter yang dipilih.')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tisu, 4 promo' })).toHaveClass('min-h-[44px]')
     expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
     expect(screen.queryByText(/Terakhir diperiksa/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Belum ada pemeriksaan selesai/)).not.toBeInTheDocument()
@@ -507,9 +511,223 @@ describe('shared UI primitives', () => {
     )
     const lastChecked = screen.getByText('Terakhir diperiksa 1 Des 2026, 09.15 WIB')
     expect(lastChecked).toHaveClass('text-xs', 'font-semibold', 'text-ink-3')
-    expect(screen.getByText('Belum ada promo untuk tanggal ini.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /susu/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tisu, 4 promo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset filter' })).toBeInTheDocument()
+  })
+
+  it('renders the five-case no-filter-result copy matrix from structured props (#1136)', async () => {
+    const Wrapper = await createRouterWrapper('id')
+    const { rerender } = render(
+      <Wrapper>
+        <StatePanel state="no-filter-result" query="  tisue  " />
+      </Wrapper>
+    )
+    // 1. Query only: the query is quoted and no filter claim is made.
+    expect(
+      screen.getByText('Tidak ada promo untuk “tisue”. Cek ejaannya atau coba kata kunci lain.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/filter yang dipilih/)).not.toBeInTheDocument()
+
+    // 2. Filters only, no date.
+    rerender(
+      <Wrapper>
+        <StatePanel state="no-filter-result" filtersActive />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText('Tidak ada promo cocok dengan filter yang dipilih.')
+    ).toBeInTheDocument()
+
+    // 3. Date only, with and without the promo window.
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          when={{ kind: 'single', date: '2026-12-20' }}
+          window={{ from: '2026-11-21', to: '2026-12-16' }}
+        />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText(
+        /Tidak ada promo yang berlaku pada .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./
+      )
+    ).toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <StatePanel state="no-filter-result" when={{ kind: 'single', date: '2026-12-20' }} />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText(/Tidak ada promo yang berlaku pada .* 20 Des 2026\.$/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo berlaku/)).not.toBeInTheDocument()
+
+    // 4. Query + other non-date filters: the query is the only thing quoted.
+    rerender(
+      <Wrapper>
+        <StatePanel state="no-filter-result" query="zzz" filtersActive />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText('Tidak ada promo cocok untuk “zzz” dengan filter yang dipilih.')
+    ).toBeInTheDocument()
+
+    // 5. Query + date: the date stays outside the quotes.
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="zzz"
+          when={{ kind: 'single', date: '2026-12-20' }}
+          filtersActive
+        />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText(/Tidak ada promo untuk “zzz” yang berlaku pada .* 20 Des 2026\./)
+    ).toBeInTheDocument()
+    // Panel remains a polite live region with an h2 under the page h1.
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Tidak ada promo yang cocok'
+    )
+  })
+
+  it('renders the English no-filter-result copy matrix with plural units (#1136)', async () => {
+    const Wrapper = await createRouterWrapper('en')
+    const { rerender } = render(
+      <Wrapper>
+        <StatePanel state="no-filter-result" query="zzz" />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText('No promos for “zzz”. Check the spelling or try another keyword.')
+    ).toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="zzz"
+          when={{ kind: 'single', date: '2026-12-20' }}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText(/No promos for “zzz” running on .* 20 Dec 2026\./)).toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          when={{ kind: 'range', from: '2026-12-28', to: '2027-01-05' }}
+          window={{ from: '2026-11-21', to: '2027-01-16' }}
+        />
+      </Wrapper>
+    )
+    expect(
+      screen.getByText(
+        /No promos run on 28 Dec 2026 – 5 Jan 2027\. Promos run 21 Nov 2026 – 16 Jan 2027\./
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('labels suggestion chips, pluralises counts, caps rows and drops echoing terms (#1136)', async () => {
+    const Wrapper = await createRouterWrapper('en')
+    const onSelectSuggestion = vi.fn()
+    const onSelectCategory = vi.fn()
+    const suggestions = [
+      { term: 'sampo', label: 'Sampo', count: 2 },
+      { term: 'tisue', label: 'Tisu', count: 7 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sarden', label: 'Sarden', count: 3 },
+      { term: 'baterai', label: 'Baterai', count: 5 },
+    ]
+    const { rerender } = render(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="zzz"
+          suggestions={suggestions}
+          onSelectSuggestion={onSelectSuggestion}
+        />
+      </Wrapper>
+    )
+    const keywordGroup = screen.getByRole('group', { name: 'Search suggestions' })
+    expect(within(keywordGroup).getByText('Try another keyword:')).toBeInTheDocument()
+    expect(within(keywordGroup).getAllByRole('button')).toHaveLength(4)
+    const tisu = within(keywordGroup).getByRole('button', { name: 'Tisu, 7 promos' })
+    expect(within(tisu).getByText('Tisu')).toBeInTheDocument()
+    expect(within(tisu).getByText('7 promos')).toBeInTheDocument()
+    expect(
+      within(keywordGroup).getByRole('button', { name: 'Keripik, 1 promo' })
+    ).toBeInTheDocument()
+    expect(within(keywordGroup).queryByRole('button', { name: /Baterai/ })).not.toBeInTheDocument()
+    fireEvent.click(tisu)
+    expect(onSelectSuggestion).toHaveBeenCalledWith('tisue')
+
+    // No echo: a suggestion equal to the normalised query is dropped, and an
+    // empty group renders no label (fallback label uses the term).
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="  SAMPO "
+          suggestions={[
+            { term: 'sampo', label: 'Sampo', count: 2 },
+            { term: 'unlabelled', count: 1 },
+          ]}
+          onSelectSuggestion={onSelectSuggestion}
+        />
+      </Wrapper>
+    )
+    expect(screen.queryByRole('button', { name: /Sampo/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'unlabelled, 1 promo' })).toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="sampo"
+          suggestions={[{ term: 'sampo', label: 'Sampo', count: 2 }]}
+          onSelectSuggestion={onSelectSuggestion}
+        />
+      </Wrapper>
+    )
+    expect(screen.queryByRole('group', { name: 'Search suggestions' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Try another keyword:')).not.toBeInTheDocument()
+
+    // Both groups render: keywords cap at three, categories cap at three.
+    rerender(
+      <Wrapper>
+        <StatePanel
+          state="no-filter-result"
+          query="zzz"
+          suggestions={suggestions}
+          onSelectSuggestion={onSelectSuggestion}
+          categorySuggestions={[
+            { category: 'sembako', label: 'Pantry Staples', count: 12 },
+            { category: 'camilan', label: 'Snacks', count: 9 },
+            { category: 'minuman', label: 'Drinks', count: 5 },
+            { category: 'bayi', label: 'Baby', count: 2 },
+          ]}
+          onSelectCategorySuggestion={onSelectCategory}
+        />
+      </Wrapper>
+    )
+    expect(
+      within(screen.getByRole('group', { name: 'Search suggestions' })).getAllByRole('button')
+    ).toHaveLength(3)
+    const categoryGroup = screen.getByRole('group', { name: 'Category suggestions' })
+    expect(within(categoryGroup).getByText('Or browse a category:')).toBeInTheDocument()
+    expect(within(categoryGroup).getAllByRole('button')).toHaveLength(3)
+    expect(within(categoryGroup).queryByRole('button', { name: /Baby/ })).not.toBeInTheDocument()
+    const sembako = within(categoryGroup).getByRole('button', {
+      name: 'Pantry Staples, 12 promos',
+    })
+    fireEvent.click(sembako)
+    expect(onSelectCategory).toHaveBeenCalledWith('sembako')
   })
 
   it('ModalDialog traps dialog semantics, closes on Escape, and restores trigger focus', () => {
