@@ -191,6 +191,108 @@ describe('web-api start env parsing', () => {
       const started = await handle
       expect((await fetch(`${started.url}/readyz`)).status).toBe(503)
       expect((await fetch(`${started.url}/healthz`)).status).toBe(200)
+      expect((await fetch(`${started.url}/.well-known/assetlinks.json`)).status).toBe(404)
+      await started.stop()
+    } finally {
+      issuer.stop()
+    }
+  })
+
+  test('Android assetlinks env rejects invalid package names and malformed fingerprints', async () => {
+    const validFp =
+      '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00'
+
+    for (const badPackage of ['', 'single', '123.invalid', 'com.ahaqqu.rumaq-dev']) {
+      await expect(
+        start({
+          RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+          RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+          RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+          RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+          RUMAQ_ANDROID_PACKAGE_NAME: badPackage,
+          RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS: validFp,
+        })
+      ).rejects.toThrow('RUMAQ_ANDROID_PACKAGE_NAME')
+    }
+
+    for (const badFingerprints of [
+      '',
+      validFp.toLowerCase(),
+      '11:22:33',
+      `${validFp},`,
+      `${validFp}, ${validFp}`,
+      validFp.replaceAll(':', ''),
+    ]) {
+      await expect(
+        start({
+          RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+          RUMAQ_OIDC_ISSUER: 'https://issuer.example',
+          RUMAQ_OIDC_CLIENT_ID: FAKE_ISSUER_CLIENT_ID,
+          RUMAQ_OIDC_REDIRECT_URI: 'http://localhost:8095/account/callback',
+          RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS: badFingerprints,
+        })
+      ).rejects.toThrow('RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS')
+    }
+  })
+
+  test('Android assetlinks env defaults package_name to com.ahaqqu.rumaq when omitted', async () => {
+    const fp1 =
+      '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00'
+    const [handle, issuer] = await startWithIssuer({
+      RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/postgres',
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+      RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS: fp1,
+    })
+    try {
+      const started = await handle
+      const res = await fetch(`${started.url}/.well-known/assetlinks.json`)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual([
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.ahaqqu.rumaq',
+            sha256_cert_fingerprints: [fp1],
+          },
+        },
+      ])
+      await started.stop()
+    } finally {
+      issuer.stop()
+    }
+  })
+
+  test('Android assetlinks env serves deduplicated fingerprints and custom package name', async () => {
+    const fp1 =
+      '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00'
+    const fp2 =
+      'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'
+    const [handle, issuer] = await startWithIssuer({
+      RUMAQ_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/postgres',
+      RUMAQ_PORT: '0',
+      RUMAQ_LOG_LEVEL: 'error',
+      RUMAQ_ANDROID_PACKAGE_NAME: 'com.ahaqqu.rumaq.staging',
+      RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS: `${fp1},${fp2},${fp1}`,
+    })
+    try {
+      const started = await handle
+      const res = await fetch(`${started.url}/.well-known/assetlinks.json`)
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8')
+      expect(res.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300')
+      expect(res.headers.getSetCookie()).toEqual([])
+      expect(await res.json()).toEqual([
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.ahaqqu.rumaq.staging',
+            sha256_cert_fingerprints: [fp1, fp2],
+          },
+        },
+      ])
       await started.stop()
     } finally {
       issuer.stop()

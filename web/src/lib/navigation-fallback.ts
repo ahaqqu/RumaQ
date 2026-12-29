@@ -11,6 +11,7 @@ export const NAVIGATION_FALLBACK_DENYLIST: RegExp[] = [
   /^\/api\//,
   /^\/account\//,
   /^\/internal\//,
+  /^\/\.well-known\//,
   /^\/healthz$/,
   /^\/readyz$/,
   /^\/admin(\/|$)/,

@@ -63,6 +63,12 @@ describe('isPublicOrStaticPath', () => {
     { label: 'prefix /api/v1/*', path: '/api/v1/meta', expected: true },
     { label: 'prefix /assets/*', path: '/assets/app-abc123.js', expected: true },
     { label: 'prefix /workbox-*', path: '/workbox-abc123.js', expected: true },
+    { label: 'prefix /.well-known/*', path: '/.well-known/assetlinks.json', expected: true },
+    {
+      label: 'prefix /.well-known/acme-challenge/*',
+      path: '/.well-known/acme-challenge/token',
+      expected: true,
+    },
     { label: 'exact /healthz', path: '/healthz', expected: true },
     { label: 'exact /readyz', path: '/readyz', expected: true },
     { label: 'exact /sw.js', path: '/sw.js', expected: true },
