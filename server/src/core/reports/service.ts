@@ -4,11 +4,12 @@ import { withTenant } from '../../platform/db'
 import { insertAuditEvent } from '../audit'
 import { offerExists, offerVersionBelongsToOffer } from '../offers'
 import {
-  countRecentReportsByIp,
   findOfferIssueReportById,
-  hasRecentDuplicateOpenReport,
   insertOfferIssueReport,
   listOfferIssueReports,
+  lockOfferIssueReporter,
+  recentDuplicateOpenReport,
+  recentReportsByIp,
   updateOfferIssueReportStatusTx,
   type AdminOfferIssueReportRow,
   type OfferIssueReason,
@@ -37,11 +38,19 @@ export class OfferVersionInvalidForReportError extends Error {
   }
 }
 
+export type OfferIssueReportRateLimitReason = 'duplicate' | 'ip_rate'
+
 export class OfferIssueReportRateLimitedError extends Error {
   readonly name = 'OfferIssueReportRateLimitedError'
+  readonly reason: OfferIssueReportRateLimitReason
+  readonly retryAfterSeconds: number
 
-  constructor(message: string) {
+  constructor(reason: OfferIssueReportRateLimitReason, message: string, retryAfterSeconds: number) {
     super(message)
+    this.reason = reason
+    this.retryAfterSeconds = Number.isFinite(retryAfterSeconds)
+      ? Math.max(1, Math.ceil(retryAfterSeconds))
+      : 1
   }
 }
 
@@ -69,9 +78,13 @@ export async function createPublicOfferIssueReport(
     reason: OfferIssueReason
     notes?: string | null
     reporterUserId?: string | null
-    clientIp: string | null
+    clientKey: string
   }
 ): Promise<OfferIssueReportRow> {
+  const clientKey = input.clientKey.trim()
+  if (clientKey === '') {
+    throw new TypeError('createPublicOfferIssueReport requires a non-empty clientKey')
+  }
   const exists = await offerExists(sql, input.offerId)
   if (!exists) {
     throw new OfferNotFoundForReportError(input.offerId)
@@ -86,41 +99,43 @@ export async function createPublicOfferIssueReport(
       throw new OfferVersionInvalidForReportError(input.offerId, offerVersionId)
     }
   }
-  const cleanIp = input.clientIp?.trim() || null
-  const reporterIpHash = cleanIp !== null ? sha256Hex(cleanIp) : null
-  if (reporterIpHash !== null) {
-    const [recentCount, isDuplicate] = await Promise.all([
-      countRecentReportsByIp(sql, {
-        reporterIpHash,
-        windowMinutes: IP_RATE_LIMIT_WINDOW_MINUTES,
-      }),
-      hasRecentDuplicateOpenReport(sql, {
-        offerId: input.offerId,
-        reason: input.reason,
-        reporterIpHash,
-        windowMinutes: DUPLICATE_REPORT_WINDOW_MINUTES,
-      }),
-    ])
-    if (isDuplicate) {
-      throw new OfferIssueReportRateLimitedError(
-        'duplicate open report for this offer and reason was already submitted recently'
-      )
-    }
-    if (recentCount >= IP_RATE_LIMIT_MAX_REPORTS) {
-      throw new OfferIssueReportRateLimitedError(
-        'too many issue reports submitted recently; please try again later'
-      )
-    }
-  }
+  const reporterIpHash = sha256Hex(clientKey)
   const cleanNotes = input.notes?.trim() || null
-  return insertOfferIssueReport(sql, {
-    id: newId(),
-    offerId: input.offerId,
-    offerVersionId,
-    reason: input.reason,
-    notes: cleanNotes,
-    reporterUserId: input.reporterUserId ?? null,
-    reporterIpHash,
+  return sql.begin(async (tx) => {
+    await lockOfferIssueReporter(tx, reporterIpHash)
+    const duplicate = await recentDuplicateOpenReport(tx, {
+      offerId: input.offerId,
+      reason: input.reason,
+      reporterIpHash,
+      windowMinutes: DUPLICATE_REPORT_WINDOW_MINUTES,
+    })
+    if (duplicate !== null) {
+      throw new OfferIssueReportRateLimitedError(
+        'duplicate',
+        'duplicate open report for this offer and reason was already submitted recently',
+        duplicate.retryAfterSeconds
+      )
+    }
+    const recent = await recentReportsByIp(tx, {
+      reporterIpHash,
+      windowMinutes: IP_RATE_LIMIT_WINDOW_MINUTES,
+    })
+    if (recent.count >= IP_RATE_LIMIT_MAX_REPORTS) {
+      throw new OfferIssueReportRateLimitedError(
+        'ip_rate',
+        'too many issue reports submitted recently; please try again later',
+        recent.retryAfterSeconds ?? 1
+      )
+    }
+    return insertOfferIssueReport(tx, {
+      id: newId(),
+      offerId: input.offerId,
+      offerVersionId,
+      reason: input.reason,
+      notes: cleanNotes,
+      reporterUserId: input.reporterUserId ?? null,
+      reporterIpHash,
+    })
   })
 }
 

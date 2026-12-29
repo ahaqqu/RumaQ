@@ -97,6 +97,10 @@ export const notFoundErrorSchema = v.object({
   error: v.literal('not_found'),
 })
 
+export const payloadTooLargeErrorSchema = v.object({
+  error: v.literal('payload_too_large'),
+})
+
 export const tooManyRequestsErrorSchema = v.object({
   error: v.literal('too_many_requests'),
   message: v.optional(v.string()),

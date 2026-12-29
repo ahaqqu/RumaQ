@@ -166,7 +166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes client IP with SHA-256. */
+        /** @description Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes the trusted client key with SHA-256; duplicate and per-client limits are enforced atomically in PostgreSQL. Every 429 carries Retry-After. */
         post: operations["postApiV1OffersByOfferIdReport"];
         delete?: never;
         options?: never;
@@ -2400,7 +2400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid offerId, offerVersionId, or request body. */
+            /** @description Invalid offerId, offerVersionId, or request body; or the client address could not be determined. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2427,7 +2427,19 @@ export interface operations {
                     };
                 };
             };
-            /** @description Duplicate open report or IP rate limit exceeded. */
+            /** @description Request body exceeds the JSON size limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "payload_too_large";
+                    };
+                };
+            };
+            /** @description Duplicate open report or client rate limit exceeded; retry after the Retry-After delay. */
             429: {
                 headers: {
                     [name: string]: unknown;

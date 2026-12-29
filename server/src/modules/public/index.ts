@@ -22,9 +22,10 @@ import {
   createPublicOfferIssueReport,
 } from '../../core/reports'
 import type { ReadinessReport } from '../../platform/db/migrate'
-import { noStoreJson } from '../../platform/http'
+import { noStoreJson, tooManyRequests } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { respondCachedJson } from './cache'
+import { createReportPreFilter, type PublicEnv, type ReportPreFilter } from './report-rate-limit'
 import {
   badRequestErrorSchema,
   campaignDetailQuerySchema,
@@ -37,6 +38,7 @@ import {
   notFoundErrorSchema,
   offerIdParamSchema,
   offersQuerySchema,
+  payloadTooLargeErrorSchema,
   productDetailQuerySchema,
   publicCampaignDetailResponseSchema,
   publicCampaignPageOffersResponseSchema,
@@ -93,6 +95,13 @@ function notFoundResponse(description: string) {
   return {
     description,
     content: { 'application/json': { schema: resolver(notFoundErrorSchema) } },
+  }
+}
+
+function payloadTooLargeResponse(description: string) {
+  return {
+    description,
+    content: { 'application/json': { schema: resolver(payloadTooLargeErrorSchema) } },
   }
 }
 
@@ -153,14 +162,17 @@ export function publicRoutes({
   publicEvidenceBaseUrl,
   log = noopLogger,
   androidAssetLinks,
+  reportPreFilter,
 }: {
   ready: () => Promise<ReadinessReport>
   sql?: PublicationSql
   publicEvidenceBaseUrl?: string
   log?: Logger
   androidAssetLinks?: AndroidAssetLinksConfig
-}): Hono {
-  const app = new Hono()
+  reportPreFilter?: ReportPreFilter
+}): Hono<PublicEnv> {
+  const app = new Hono<PublicEnv>()
+  const reportLimiter = reportPreFilter ?? createReportPreFilter({ log })
 
   const fingerprints = androidAssetLinks
     ? Array.from(new Set(androidAssetLinks.sha256CertFingerprints))
@@ -560,7 +572,7 @@ export function publicRoutes({
     '/api/v1/offers/:offerId/report',
     describeRoute({
       description:
-        'Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes client IP with SHA-256.',
+        'Public endpoint to report an issue with a published offer (wrong price, name, image, category, expired/unavailable, wrong condition, or other). Hashes the trusted client key with SHA-256; duplicate and per-client limits are enforced atomically in PostgreSQL. Every 429 carries Retry-After.',
       responses: {
         201: {
           description: 'Offer issue report recorded.',
@@ -568,28 +580,30 @@ export function publicRoutes({
             'application/json': { schema: resolver(reportOfferIssueResponseSchema) },
           },
         },
-        400: badRequestResponse('Invalid offerId, offerVersionId, or request body.'),
+        400: badRequestResponse(
+          'Invalid offerId, offerVersionId, or request body; or the client address could not be determined.'
+        ),
         404: notFoundResponse('Offer not found.'),
-        429: tooManyRequestsResponse('Duplicate open report or IP rate limit exceeded.'),
+        413: payloadTooLargeResponse('Request body exceeds the JSON size limit.'),
+        429: tooManyRequestsResponse(
+          'Duplicate open report or client rate limit exceeded; retry after the Retry-After delay.'
+        ),
       },
     }),
+    reportLimiter.middleware,
     validator('param', offerIdParamSchema, validationHook),
     validator('json', reportOfferIssueBodySchema, validationHook),
     async (c) => {
       const { offerId } = c.req.valid('param')
       const body = c.req.valid('json')
-      const clientIp =
-        c.req.header('x-real-ip')?.trim() ||
-        c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
-        c.req.header('cf-connecting-ip')?.trim() ||
-        null
+      const clientKey = c.get('clientKey')
       try {
         const report = await createPublicOfferIssueReport(requireSql(sql), {
           offerId,
           offerVersionId: body.offerVersionId ?? null,
           reason: body.reason,
           notes: body.notes ?? null,
-          clientIp,
+          clientKey,
         })
         return noStoreJson(
           c,
@@ -609,7 +623,10 @@ export function publicRoutes({
           return noStoreJson(c, { error: 'bad_request', message: error.message }, 400)
         }
         if (error instanceof OfferIssueReportRateLimitedError) {
-          return noStoreJson(c, { error: 'too_many_requests', message: error.message }, 429)
+          return tooManyRequests(c, {
+            message: error.message,
+            retryAfterSeconds: error.retryAfterSeconds,
+          })
         }
         throw error
       }
