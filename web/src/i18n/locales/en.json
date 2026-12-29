@@ -814,6 +814,10 @@
         "label": "Invalid multi-buy quantity",
         "description": "Minimum multi-buy quantity must be at least 2."
       },
+      "multi_buy_exceeds_quantity_limit": {
+        "label": "Multi-buy exceeds quantity limit",
+        "description": "The multi-buy bundle quantity is higher than the printed quantity limit, so the bundle price can never be reached."
+      },
       "unit_price_mismatch": {
         "label": "Unit price mismatch",
         "description": "Calculated unit price differs from the printed text."

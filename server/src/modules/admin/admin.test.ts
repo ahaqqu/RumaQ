@@ -7219,4 +7219,246 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     const p2 = await findProductById(db.app, c2)
     expect([p1?.mergedIntoProductId, p2?.mergedIntoProductId].filter(Boolean)).toHaveLength(1)
   })
+
+  test('bundle-limit guard: quarantine on ingest, reject admin accept/split, and hold auto-publish (#1127)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-bundle-limit-${newId()}`, { admin: true })
+    const tag = newId().slice(0, 6)
+
+    async function seedContradictoryCampaign() {
+      const source = await makeSource(db, {
+        runMode: 'manual_only',
+        publicVisibility: 'public',
+      })
+      const rel = await seedReleaseRun(db, newId().slice(0, 8))
+      const campaign = await registerCampaign(db.app, {
+        storeSourceId: source.storeSourceId,
+        sourceCampaignRef: `bundle-limit-${tag}-${newId().slice(0, 4)}`,
+        revisionManifest: { source: 'bundle-limit', pages: 1, tiles: 1 },
+        discoveredPages: 1,
+        discoveredTiles: 1,
+        title: `Indomie bundle limit ${tag}`,
+        validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      })
+      const page = await capturePage(db.app, storage, {
+        revisionId: campaign.revisionId,
+        pageNo: 1,
+        bytes: syntheticEvidenceBytes(9917),
+        mimeType: 'image/webp',
+        sourceUrl: 'https://example.test/bundle-limit-page-1',
+        attribution: 'Flyer',
+      })
+      const ocrPayload = {
+        printedPageValidity: null,
+        pageType: 'product_grid',
+        regions: {
+          pricedTiles: [
+            {
+              name: `Indomie Mi Goreng ${tag}`,
+              brand: 'Indomie',
+              size: { raw: '85g', value: 85, unit: 'g' },
+              pack: 'pck',
+              form: null,
+              variant: null,
+              priceRoles: [
+                {
+                  basis: 'shelf',
+                  amountIdr: 26320,
+                  literalPriceText: 'Rp 26.320',
+                  perUnitBasis: null,
+                },
+              ],
+              memberPrice: null,
+              originalPrice: {
+                amountIdr: 131600,
+                literalPriceText: '131.600',
+                referenceBasis: 'printed_original',
+              },
+              promoConditions: {
+                promoLabels: ['Beli 5'],
+                multiBuy: {
+                  quantity: 5,
+                  basis: 'total',
+                  amountIdr: 115900,
+                  literalText: 'Beli 5 Rp 115.900',
+                },
+                paymentOrChannelCondition: null,
+                regionalNote: null,
+              },
+              quantityLimit: {
+                maxQty: 4,
+                unit: 'pcs',
+                scope: 'per_transaction',
+                literalText: 'Maks. 4 pcs/transaksi',
+              },
+              validDates: {
+                validFrom: '2026-12-01',
+                validUntilInclusive: '2026-12-19',
+                literalText: '1-19 Des 2026',
+                source: 'tile',
+              },
+              expectedDisposition: 'accepted',
+              expectedReasonCode: null,
+              notes: null,
+            },
+          ],
+          noPriceRegions: [],
+          deliberateOmissions: [],
+        },
+      }
+      const ingested = await ingestPageExtraction(db.app, storage, {
+        runId: rel.runId,
+        revisionId: campaign.revisionId,
+        campaignPageId: page.pageId,
+        promptVersionId: rel.promptVersion.id,
+        modelReleaseId: rel.modelRelease.id,
+        pipelineReleaseId: rel.pipelineRelease.id,
+        rawResponseBytes: JSON.stringify(ocrPayload),
+        providerCall: {
+          status: 'succeeded',
+          inputTokens: 100,
+          outputTokens: 50,
+          latencyMs: 500,
+          estimatedCostUsd: null,
+          pricingVersion: '2026-12-v1',
+        },
+      })
+      return { source, campaign, ingested }
+    }
+
+    // 1. Manual review path: quarantine -> admin accept/split refusal -> fixed accept
+    const manual = await seedContradictoryCampaign()
+    expect(manual.ingested.items[0]?.disposition).toBe('quarantined')
+    expect(manual.ingested.items[0]?.reasonCode).toBe('multi_buy_exceeds_quantity_limit')
+    const queuesRes = await app.request(
+      `${ORIGIN}/api/admin/review/queues?revisionId=${manual.campaign.revisionId}`,
+      { headers: adminHeaders(admin.token) }
+    )
+    expect(queuesRes.status).toBe(200)
+    const queuesBody = (await queuesRes.json()) as {
+      tasks: Array<{
+        id: string
+        queue: string
+        subjectType: string
+        subjectId: string
+        version: number
+      }>
+    }
+    const task = queuesBody.tasks.find(
+      (t) =>
+        t.queue === 'extraction' &&
+        t.subjectType === 'source_tile' &&
+        t.subjectId === manual.ingested.items[0]?.sourceTileId
+    )!
+    expect(task).toBeDefined()
+
+    const acceptRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ decision: 'accept_tile', expectedVersion: task.version }),
+      }
+    )
+    expect(acceptRes.status).toBe(400)
+    const acceptErr = (await acceptRes.json()) as { error: string; message?: string }
+    expect(acceptErr.error).toBe('bad_request')
+    expect(acceptErr.message).toContain('multiBuyQuantity (5)')
+    expect(acceptErr.message).toContain('quantityLimit (4)')
+
+    const splitRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'split_tile',
+          expectedVersion: task.version,
+          lines: [
+            {
+              name: `Indomie Mi Goreng ${tag} split`,
+              prices: [{ basis: 'shelf', amountIdr: 26320 }],
+              multiBuyQuantity: 5,
+              quantityLimit: 4,
+            },
+          ],
+        }),
+      }
+    )
+    expect(splitRes.status).toBe(400)
+    const splitErr = (await splitRes.json()) as { message?: string }
+    expect(splitErr.message).toContain('split line 1: multiBuyQuantity (5)')
+
+    const fixRes = await app.request(
+      `${ORIGIN}/api/admin/review/tasks/${task.id}/extraction-decision`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({
+          decision: 'accept_tile',
+          expectedVersion: task.version,
+          edits: { quantityLimit: 5 },
+        }),
+      }
+    )
+    expect(fixRes.status).toBe(200)
+    const [fixedVer] = await db.readonly`
+      select state::text as state, multi_buy_quantity, quantity_limit
+      from app.offer_versions where id = ${manual.ingested.items[0]!.offerVersionId}::uuid`
+    expect(fixedVer).toEqual({ state: 'pending_review', multi_buy_quantity: 5, quantity_limit: 5 })
+
+    // 2. Auto-publish path: the hard safety floor rejects the unreachable bundle tile.
+    const auto = await seedContradictoryCampaign()
+    const autoRes = await app.request(
+      `${ORIGIN}/api/admin/review/revisions/${auto.campaign.revisionId}/auto-publish`,
+      {
+        method: 'POST',
+        headers: adminHeaders(admin.token, true),
+        body: JSON.stringify({ maxTasks: 100 }),
+      }
+    )
+    expect(autoRes.status).toBe(200)
+    const autoBody = (await autoRes.json()) as {
+      publishedCount: number
+      heldCount: number
+      remainingCount: number
+      revisionCompleted: boolean
+    }
+    expect(autoBody.publishedCount).toBe(0)
+    expect(autoBody.heldCount).toBeGreaterThanOrEqual(1)
+    expect(autoBody.remainingCount).toBe(0)
+    expect(autoBody.revisionCompleted).toBe(true)
+    const [tileRow] = await db.readonly`
+      select disposition::text as disposition, reason_code
+      from app.source_tiles where id = ${auto.ingested.items[0]!.sourceTileId}::uuid`
+    expect(tileRow).toEqual({
+      disposition: 'rejected',
+      reason_code: 'multi_buy_exceeds_quantity_limit',
+    })
+    const [pointerRows] = await db.readonly`
+      select count(*)::int as n from app.published_current
+      where offer_id = ${auto.ingested.items[0]!.offerId}::uuid`
+    expect((pointerRows as { n: number }).n).toBe(0)
+
+    // 3. Live offer edit on a legacy contradictory live version is refused before republishing.
+    const live = await makePublishedOffer(db, storage, {})
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'bundle-limit-test', true)`
+      await tx`
+        update app.offer_versions
+        set multi_buy_quantity = 5, quantity_limit = 4
+        where id = ${live.offerVersionId}::uuid`
+    })
+    const liveEditRes = await app.request(`${ORIGIN}/api/admin/offers/${live.offerId}`, {
+      method: 'PATCH',
+      headers: adminHeaders(admin.token, true),
+      body: JSON.stringify({ prices: [{ basis: 'shelf', amountIdr: 16000 }] }),
+    })
+    expect(liveEditRes.status).toBe(400)
+    const liveEditErr = (await liveEditRes.json()) as { error: string; message?: string }
+    expect(liveEditErr.error).toBe('bad_request')
+    expect(liveEditErr.message).toContain(
+      `offer ${live.offerId}: multiBuyQuantity (5) must not exceed quantityLimit (4)`
+    )
+  })
 })

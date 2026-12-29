@@ -254,6 +254,8 @@ export async function makeAcceptedOfferVersion(
     memberRequired?: boolean
     referenceBasis?: 'printed_original' | 'dated_prior_approved'
     referenceAmount?: number
+    multiBuyQuantity?: number | null
+    quantityLimit?: number | null
   }
 ): Promise<OfferFixture> {
   const actor = opts.actor ?? syntheticActor()
@@ -272,6 +274,8 @@ export async function makeAcceptedOfferVersion(
     memberRequired: opts.memberRequired,
     referenceBasis: opts.referenceBasis,
     referenceAmount: opts.referenceAmount,
+    multiBuyQuantity: opts.multiBuyQuantity,
+    quantityLimit: opts.quantityLimit,
   })
 }
 
@@ -333,6 +337,8 @@ async function buildAcceptedVersion(
     memberRequired?: boolean
     referenceBasis?: 'printed_original' | 'dated_prior_approved'
     referenceAmount?: number
+    multiBuyQuantity?: number | null
+    quantityLimit?: number | null
   }
 ): Promise<OfferFixture> {
   const productId = opts.productId ?? (await makeProduct(db)).productId
@@ -351,6 +357,8 @@ async function buildAcceptedVersion(
     memberRequired: opts.memberRequired,
     referenceBasis: opts.referenceBasis,
     referenceAmount: opts.referenceAmount,
+    multiBuyQuantity: opts.multiBuyQuantity,
+    quantityLimit: opts.quantityLimit,
   })
   const prices = opts.prices ?? [{ basis: 'shelf' as const, amount: 15000 }]
   for (const price of prices) {

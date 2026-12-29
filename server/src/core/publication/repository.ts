@@ -797,6 +797,8 @@ export interface PublishPrecondition {
   coverageState: string
   publicVisibility: string
   runMode: string
+  multiBuyQuantity: number | null
+  quantityLimit: number | null
 }
 
 // The commit's per-item read-only assertion (the lineage join): null when
@@ -809,14 +811,22 @@ export async function findPublishPrecondition(
   offerVersionId: string
 ): Promise<PublishPrecondition | null> {
   const rows = await sql`
-    select ov.state, cr.coverage_state, ss.public_visibility, ss.run_mode
+    select ov.state, cr.coverage_state, ss.public_visibility, ss.run_mode,
+           ov.multi_buy_quantity, ov.quantity_limit
     from app.offer_versions ov
     join app.campaign_revisions cr on cr.id = ov.campaign_revision_id
     join app.campaigns c on c.id = cr.campaign_id
     join app.store_sources ss on ss.id = c.store_source_id
     where ov.id = ${offerVersionId}::uuid`
   const row = rows[0] as
-    | { state: string; coverage_state: string; public_visibility: string; run_mode: string }
+    | {
+        state: string
+        coverage_state: string
+        public_visibility: string
+        run_mode: string
+        multi_buy_quantity: number | null
+        quantity_limit: number | null
+      }
     | undefined
   if (row === undefined) {
     return null
@@ -826,6 +836,8 @@ export async function findPublishPrecondition(
     coverageState: row.coverage_state,
     publicVisibility: row.public_visibility,
     runMode: row.run_mode,
+    multiBuyQuantity: row.multi_buy_quantity === null ? null : Number(row.multi_buy_quantity),
+    quantityLimit: row.quantity_limit === null ? null : Number(row.quantity_limit),
   }
 }
 

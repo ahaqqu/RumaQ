@@ -805,6 +805,10 @@
         "label": "Jumlah beli banyak tidak valid",
         "description": "Jumlah minimum pembelian paket harus minimal 2."
       },
+      "multi_buy_exceeds_quantity_limit": {
+        "label": "Beli banyak melebihi batas jumlah",
+        "description": "Jumlah paket beli banyak lebih besar dari batas jumlah yang tercetak, sehingga harga paket tidak pernah tercapai."
+      },
       "unit_price_mismatch": {
         "label": "Harga per satuan tidak cocok",
         "description": "Perhitungan harga satuan berbeda dari teks yang tercetak."
