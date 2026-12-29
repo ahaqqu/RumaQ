@@ -115,9 +115,11 @@ export function ShoppingItemRow({
       <InfoHint detail={t('shopping.hintStale')} />
     </span>
   )
+  const unreachableBundle = item.status === 'current' && lineResult?.unreachableBundle === true
   const overflowWarning =
     item.status === 'current' &&
     lineResult &&
+    !unreachableBundle &&
     lineResult.limitOverflowQuantity > 0 &&
     item.quantityLimit ? (
       <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
@@ -157,6 +159,7 @@ export function ShoppingItemRow({
   const shortfallWarning =
     item.status === 'current' &&
     lineResult &&
+    !unreachableBundle &&
     lineResult.multiBuyUnpricedQuantity > 0 &&
     item.multiBuyQuantity ? (
       <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
@@ -184,6 +187,26 @@ export function ShoppingItemRow({
                   unit: item.unitLabel ?? 'pcs',
                 })
           }
+        />
+      </span>
+    ) : null
+  const unreachableBundleWarning =
+    unreachableBundle && item.multiBuyQuantity && item.quantityLimit ? (
+      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+        <span>
+          {t('truth.unreachableBundleShort', {
+            qty: item.multiBuyQuantity,
+            limit: item.quantityLimit,
+            unit: item.unitLabel ?? 'pcs',
+          })}
+        </span>
+        <InfoHint
+          detail={t('truth.unreachableBundleDetail', {
+            qty: item.multiBuyQuantity,
+            limit: item.quantityLimit,
+            quantity: item.quantity,
+            unit: item.unitLabel ?? 'pcs',
+          })}
         />
       </span>
     ) : null
@@ -286,13 +309,19 @@ export function ShoppingItemRow({
                   muted={isNonCurrent || item.checked}
                 />
               </div>
-              {isNonCurrent || multiBuyChip || memberChip || overflowWarning || shortfallWarning ? (
+              {isNonCurrent ||
+              multiBuyChip ||
+              memberChip ||
+              overflowWarning ||
+              shortfallWarning ||
+              unreachableBundleWarning ? (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                   {multiBuyChip}
                   {memberChip}
                   {statusLabel}
                   {overflowWarning}
                   {shortfallWarning}
+                  {unreachableBundleWarning}
                 </div>
               ) : null}
             </>

@@ -76,6 +76,13 @@ export function ShoppingSummaryCard({
         </p>
       ) : null}
 
+      {summary.partiallyPricedCount > 0 ? (
+        <p className="flex items-start gap-1.5 font-semibold text-gold-ink">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('shopping.partiallyPricedNote', { count: summary.partiallyPricedCount })}</span>
+        </p>
+      ) : null}
+
       {summary.memberItemCount > 0 ? (
         <p className="flex items-start gap-1.5 font-semibold text-ink-2">
           <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-ink" aria-hidden="true" />
@@ -155,6 +162,31 @@ export function ShoppingSummaryCard({
                     unit: warning.unitLabel ?? 'pcs',
                   })
             }
+          />
+        </p>
+      ))}
+
+      {summary.unreachableBundleWarnings.map((warning) => (
+        <p
+          key={`unreachable-${warning.itemId}`}
+          className="flex items-start gap-1.5 font-semibold text-warn-ink"
+        >
+          <span className="min-w-0 flex-1">
+            {warning.name}:{' '}
+            {t('truth.unreachableBundleShort', {
+              qty: warning.bundleQuantity,
+              limit: warning.quantityLimit,
+              unit: warning.unitLabel ?? 'pcs',
+            })}
+          </span>
+          <InfoHint
+            className="mt-px"
+            detail={t('truth.unreachableBundleDetail', {
+              qty: warning.bundleQuantity,
+              limit: warning.quantityLimit,
+              quantity: warning.quantity,
+              unit: warning.unitLabel ?? 'pcs',
+            })}
           />
         </p>
       ))}

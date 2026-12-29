@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getCatalogFixture } from '../src/fixtures'
-import { OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
+import { OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { gotoWithLocale, seedSignedInHint } from './helpers'
 
 interface MockAccountItem {
@@ -92,6 +92,22 @@ function makeOfferItem(listId: string, id: string): MockAccountItem {
   }
 }
 
+function makeOfferItemFrom(
+  listId: string,
+  id: string,
+  offer: typeof OFFER_SANIA,
+  quantity: number
+): MockAccountItem {
+  return {
+    ...makeOfferItem(listId, id),
+    offerId: offer.offerId,
+    productId: offer.product.id,
+    quantity,
+    offer,
+    currentPrices: offer.prices,
+  }
+}
+
 async function mockAccount(
   page: Page,
   lists: MockAccountList[]
@@ -161,6 +177,35 @@ async function mockAccount(
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({ item: created }),
+      })
+      return
+    }
+    if (method === 'PATCH' && itemId) {
+      const body = request.postDataJSON() as Record<string, unknown>
+      const target = lists.find((list) => list.id === listId)
+      const item = target?.items.find((entry) => entry.id === itemId)
+      if (!item) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'not_found', message: 'not found' } }),
+        })
+        return
+      }
+      if (body.quantity !== undefined) item.quantity = Number(body.quantity)
+      if (body.checked !== undefined) item.checked = Boolean(body.checked)
+      if (body.note !== undefined) item.note = typeof body.note === 'string' ? body.note : null
+      if (body.unitLabel !== undefined) {
+        item.unitLabel = typeof body.unitLabel === 'string' ? body.unitLabel : null
+      }
+      if (body.customLabel !== undefined && body.customLabel !== null) {
+        item.customLabel = String(body.customLabel)
+      }
+      item.version += 1
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ item }),
       })
       return
     }
@@ -460,5 +505,197 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     }
     expect(geometry.chipInlineWithPrice).toBe(false)
     expect(geometry.chip.top).toBeGreaterThanOrEqual(geometry.price.bottom - 1)
+  })
+
+  test('Beli 2 / Maks. 4 at qty 1, 3, and 5 separates fully unpriced, partially priced, and overflow copy (#1126)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const listId = 'list-warning-residual'
+    const bundleOffer = {
+      ...OFFER_MULTI_BUY,
+      offerId: '01930000-0000-7000-8000-000000001071',
+      productId: '01930000-0000-7000-8000-000000002071',
+      product: {
+        ...OFFER_MULTI_BUY.product,
+        id: '01930000-0000-7000-8000-000000002071',
+        name: 'Mi Instan Paket Dua',
+        brand: 'Indomie',
+      },
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+    }
+    const lists = [
+      makeList(listId, 'Belanja', true, [
+        makeOfferItemFrom(listId, 'item-bundle-two', bundleOffer, 1),
+      ]),
+    ]
+    await mockAccount(page, lists)
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 10 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await seedSignedInHint(page)
+    await gotoWithLocale(page, '/shopping', 'id')
+
+    await expect(page.getByText('Indomie Mi Instan Paket Dua').first()).toBeVisible()
+    const summaryToggle = page.getByRole('button', { name: /Perkiraan total terverifikasi/ })
+    const increase = page.getByRole('button', {
+      name: /Tambah jumlah Indomie Mi Instan Paket Dua/,
+    })
+    const shortfallDetail =
+      'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
+    const remainderDetail =
+      'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
+    const overflowDetail =
+      'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 4 pcs yang promo. Harga 1 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
+
+    // qty 1: fully unpriced, shortfall copy only.
+    await expect(page.getByText('Promo untuk beli 2', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: shortfallDetail })).toBeVisible()
+    await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
+    await summaryToggle.click()
+    await expect(
+      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeVisible()
+    await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
+    await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: shortfallDetail })).toHaveCount(2)
+
+    // qty 3: one bundle priced, remainder partially priced.
+    await increase.click()
+    await increase.click()
+    await expect(page.getByText('Rp 30.000').first()).toBeVisible()
+    await expect(
+      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+    ).toBeVisible()
+    await expect(
+      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: remainderDetail })).toHaveCount(2)
+    await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
+    await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
+
+    // qty 5: reachable Beli 2 / Maks. 4 -> overflow only, 4 priced, no shortfall.
+    await increase.click()
+    await increase.click()
+    await expect(page.getByText('Rp 60.000').first()).toBeVisible()
+    await expect(page.getByText('Promo maksimal 4 pcs', { exact: true })).toBeVisible()
+    await expect(page.getByText(/Indomie Mi Instan Paket Dua: Promo maksimal 4 pcs/)).toBeVisible()
+    await expect(page.getByText('Promo untuk beli 2', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: overflowDetail })).toHaveCount(2)
+    await expect(
+      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+    ).toBeVisible()
+    await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
+    await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
+  })
+
+  test('Beli 5 / Maks. 4 at qty 5 shows one unreachable-bundle warning on row, summary, and export (#1126)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const listId = 'list-unreachable-bundle'
+    const unreachableOffer = {
+      ...OFFER_MULTI_BUY,
+      offerId: '01930000-0000-7000-8000-000000001072',
+      productId: '01930000-0000-7000-8000-000000002072',
+      product: {
+        ...OFFER_MULTI_BUY.product,
+        id: '01930000-0000-7000-8000-000000002072',
+        name: 'Mi Instan Paket Lima',
+        brand: 'Indomie',
+      },
+      multiBuyQuantity: 5,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+    }
+    const lists = [
+      makeList(listId, 'Belanja', true, [
+        makeOfferItemFrom(listId, 'item-bundle-five', unreachableOffer, 5),
+      ]),
+    ]
+    await mockAccount(page, lists)
+    await page.route('**/api/v1/offers*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 10 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 0,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        }),
+      })
+    })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            ;(window as unknown as { __copiedText?: string }).__copiedText = text
+          },
+        },
+        configurable: true,
+      })
+    })
+    await seedSignedInHint(page)
+    await gotoWithLocale(page, '/shopping', 'id')
+
+    await expect(page.getByText('Indomie Mi Instan Paket Lima').first()).toBeVisible()
+    const detail =
+      'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.'
+    await expect(page.getByText('Beli 5 · melebihi Maks. 4 pcs', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: detail })).toBeVisible()
+    await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
+
+    await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
+    await expect(
+      page.getByText(/Indomie Mi Instan Paket Lima: Beli 5 · melebihi Maks\. 4 pcs/)
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: detail })).toHaveCount(2)
+    await expect(
+      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeVisible()
+    await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
+    await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
+    await expect(page.getByText(/Promo untuk beli/)).toHaveCount(0)
+    await expect(page.getByText(/Anda beli 5 pcs untuk promo beli 5 pcs/)).toHaveCount(0)
+    await expect(page.getByText(/di luar paket Beli 5/)).toHaveCount(0)
+    await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Salin untuk WhatsApp' }).click()
+    await expect(page.getByRole('button', { name: 'Daftar disalin untuk WhatsApp' })).toBeVisible()
+    const copied = await page.evaluate(
+      () => (window as unknown as { __copiedText?: string }).__copiedText ?? ''
+    )
+    expect(copied).toContain('*Belanja*')
+    expect(copied).toContain('*Superindo*')
+    expect(copied).toContain(
+      '- [ ] Indomie Mi Instan Paket Lima (5) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga belum tersedia)'
+    )
+    expect(copied).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(copied).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    expect(copied).not.toContain('melebihi batas promo')
+    expect(copied).not.toContain('di luar paket')
+    expect(copied).not.toMatch(/Rp\s*0\b/)
   })
 })

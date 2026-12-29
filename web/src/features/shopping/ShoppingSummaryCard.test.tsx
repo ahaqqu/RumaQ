@@ -55,8 +55,11 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
     expect(
-      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+      screen.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
     ).toBeInTheDocument()
+    expect(
+      screen.queryByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
@@ -78,6 +81,10 @@ describe('ShoppingSummaryCard (#1167)', () => {
         name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/barang dihitung sebagian/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -122,6 +129,59 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows one unreachable-bundle warning for Beli 5 / Maks. 4 instead of overflow and shortfall', () => {
+    renderCard([
+      bundleInput({
+        id: 'unreachable',
+        name: 'Indomie Mi Instan Goreng Special 5×85 g',
+        quantity: 5,
+        multiBuyQuantity: 5,
+        quantityLimit: 4,
+      }),
+    ])
+
+    expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Beli 5 · melebihi Maks\. 4 pcs/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/barang dihitung sebagian/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the reachable Beli 2 / Maks. 4 overflow warning at qty 5 with a partial-priced note', () => {
+    renderCard([
+      bundleInput({
+        id: 'reachable',
+        quantity: 5,
+        multiBuyQuantity: 2,
+        quantityLimit: 4,
+      }),
+    ])
+
+    expect(screen.getByText('Rp 60.000')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo maksimal 4 pcs/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/melebihi Maks/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).not.toBeInTheDocument()
+  })
+
   it('collapses the full breakdown behind a compact row when collapsible', () => {
     renderCard([bundleInput({ quantity: 3 })], 'id', true)
 
@@ -147,6 +207,9 @@ describe('ShoppingSummaryCard (#1167)', () => {
       screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo for buying 2/)
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 item partially priced — the rest is not included yet')
+    ).toBeInTheDocument()
     unmount()
 
     renderCard([bundleInput({ quantity: 1 })], 'en')
@@ -154,5 +217,34 @@ describe('ShoppingSummaryCard (#1167)', () => {
       screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Promo for buying 2/)
     ).toBeInTheDocument()
     expect(screen.getByText('Price unavailable')).toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 item without a verified price (not included yet)')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/partially priced/)).not.toBeInTheDocument()
+  })
+
+  it('renders the English unreachable-bundle copy', () => {
+    renderCard(
+      [
+        bundleInput({
+          id: 'unreachable-en',
+          quantity: 5,
+          multiBuyQuantity: 5,
+          quantityLimit: 4,
+        }),
+      ],
+      'en'
+    )
+
+    expect(
+      screen.getByText(/Indomie Mi Instan Goreng Special 5×85 g: Buy 5 · exceeds max 4 pcs/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: "The Buy 5 promo can't be reached because the limit is 4 pcs per transaction. The price of these 5 pcs is unknown and not included in the total.",
+      })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo for buying/)).not.toBeInTheDocument()
   })
 })

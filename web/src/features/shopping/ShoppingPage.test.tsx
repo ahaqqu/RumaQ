@@ -847,6 +847,14 @@ describe('ShoppingPage & WhatsAppExport', () => {
         multiBuyQuantity: 3,
         quantityLimit: 4,
       },
+      {
+        ...bundleBase,
+        id: 'unreachable',
+        name: 'Indomie Unreachable',
+        quantity: 5,
+        multiBuyQuantity: 5,
+        quantityLimit: 4,
+      },
     ]
     const summary = computeShoppingSummary(items)
     const format = (locale: AppLocale) =>
@@ -870,6 +878,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(id).toContain(
       '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
     )
+    expect(id).toContain(
+      '- [ ] Indomie Unreachable (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga belum tersedia)'
+    )
+    expect(id).toContain('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
+    expect(id).toContain('+ 3 barang dihitung sebagian (harga sisanya belum termasuk)')
+    expect(id).not.toContain('di luar paket Beli 5')
     expect(id).not.toMatch(/Rp\s*0\b/)
 
     const en = format('en')
@@ -885,6 +899,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(en).toContain(
       '- [ ] Kopi Bundle (5 pcs) — Rp 30,000 · + 1 pcs over promo limit — non-promo price unknown · + 1 pcs outside the Buy 3 bundle — single-unit price unknown'
     )
+    expect(en).toContain(
+      '- [ ] Indomie Unreachable (5 pcs) — (5 pcs — Buy 5 bundle exceeds max 4, price unavailable)'
+    )
+    expect(en).toContain('+ 2 items without verified price (not included)')
+    expect(en).toContain('+ 3 items partially priced (the rest is not included yet)')
+    expect(en).not.toContain('outside the Buy 5 bundle')
     expect(en).not.toMatch(/Rp\s*0\b/)
   })
 

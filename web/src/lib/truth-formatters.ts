@@ -694,6 +694,16 @@ export interface ShoppingMultiBuyWarning {
   bundleQuantity: number
 }
 
+/** A multi-buy bundle larger than the per-transaction limit can never be reached (#1126 R2). */
+export interface ShoppingUnreachableBundleWarning {
+  itemId: string
+  name: string
+  quantity: number
+  unitLabel: string | null
+  bundleQuantity: number
+  quantityLimit: number
+}
+
 export interface ShoppingSummaryLineResult {
   itemId: string
   lineSubtotalIdr: string | null
@@ -704,17 +714,24 @@ export interface ShoppingSummaryLineResult {
   limitOverflowQuantity: number
   /** Quantity left outside a multi-buy bundle because the single-unit price is unknown (#1167). */
   multiBuyUnpricedQuantity: number
+  /** True when the bundle exceeds the per-transaction limit, so no unit gets the promo price (#1126). */
+  unreachableBundle: boolean
   usedMemberPrice: boolean
 }
 
 export interface ShoppingSummaryResult {
   verifiedSubtotalIdr: string | null
   pricedItemCount: number
+  /** Fully unpriced lines only (`pricedQuantity === 0`) (#1126 R1). */
   unpricedCount: number
+  /** Lines with some priced quantity and some unpriced quantity from promo rules (#1126 R1). */
+  partiallyPricedCount: number
   memberItemCount: number
   /** Quantity-limit overflow only; multi-buy shortfalls live in `multiBuyWarnings` (#1167). */
   overflowWarnings: ShoppingOverflowWarning[]
   multiBuyWarnings: ShoppingMultiBuyWarning[]
+  /** One dedicated warning replacing overflow and shortfall for unreachable bundles (#1126 R2). */
+  unreachableBundleWarnings: ShoppingUnreachableBundleWarning[]
   lines: ShoppingSummaryLineResult[]
 }
 
@@ -726,9 +743,11 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
   let totalIdr = 0
   let pricedItemCount = 0
   let unpricedCount = 0
+  let partiallyPricedCount = 0
   let memberItemCount = 0
   const overflowWarnings: ShoppingOverflowWarning[] = []
   const multiBuyWarnings: ShoppingMultiBuyWarning[] = []
+  const unreachableBundleWarnings: ShoppingUnreachableBundleWarning[] = []
   const lines: ShoppingSummaryLineResult[] = []
 
   for (const item of items) {
@@ -743,6 +762,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         unpricedQuantity: qty,
         limitOverflowQuantity: 0,
         multiBuyUnpricedQuantity: 0,
+        unreachableBundle: false,
         usedMemberPrice: false,
       })
       continue
@@ -764,6 +784,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
         unpricedQuantity: qty,
         limitOverflowQuantity: 0,
         multiBuyUnpricedQuantity: 0,
+        unreachableBundle: false,
         usedMemberPrice: false,
       })
       continue
@@ -776,6 +797,11 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     const cap = item.quantityLimit !== null && item.quantityLimit > 0 ? item.quantityLimit : null
     const eligibleQty = cap !== null ? Math.min(qty, cap) : qty
     const overflowQty = qty - eligibleQty
+    const unreachableBundle =
+      item.multiBuyQuantity !== null &&
+      item.multiBuyQuantity >= 2 &&
+      cap !== null &&
+      item.multiBuyQuantity > cap
 
     let linePricedSubtotal = 0
     let pricedQuantity = 0
@@ -806,36 +832,51 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
       pricedQuantity = eligibleQty
     }
 
-    if (overflowQty > 0 && cap !== null) {
-      overflowWarnings.push({
+    if (unreachableBundle && cap !== null && item.multiBuyQuantity !== null) {
+      // The overflow and shortfall copies are both false when no unit can get
+      // the promo price (#1126 R2), so one dedicated warning replaces both.
+      unreachableBundleWarnings.push({
         itemId: item.id,
         name: item.name,
         quantity: qty,
-        pricedQuantity,
-        overflowQuantity: overflowQty,
-        quantityLimit: cap,
-        unitLabel: item.unitLabel ?? null,
-      })
-    }
-
-    if (multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity !== null) {
-      multiBuyWarnings.push({
-        itemId: item.id,
-        name: item.name,
-        quantity: qty,
-        pricedQuantity,
-        unpricedQuantity: multiBuyUnpricedQuantity,
         unitLabel: item.unitLabel ?? null,
         bundleQuantity: item.multiBuyQuantity,
+        quantityLimit: cap,
       })
+    } else {
+      if (overflowQty > 0 && cap !== null) {
+        overflowWarnings.push({
+          itemId: item.id,
+          name: item.name,
+          quantity: qty,
+          pricedQuantity,
+          overflowQuantity: overflowQty,
+          quantityLimit: cap,
+          unitLabel: item.unitLabel ?? null,
+        })
+      }
+
+      if (multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity !== null) {
+        multiBuyWarnings.push({
+          itemId: item.id,
+          name: item.name,
+          quantity: qty,
+          pricedQuantity,
+          unpricedQuantity: multiBuyUnpricedQuantity,
+          unitLabel: item.unitLabel ?? null,
+          bundleQuantity: item.multiBuyQuantity,
+        })
+      }
     }
 
     const unpricedFromRule = limitOverflowQuantity + multiBuyUnpricedQuantity
     if (pricedQuantity > 0) {
       totalIdr += Math.round(linePricedSubtotal)
       pricedItemCount += 1
-    }
-    if (unpricedFromRule > 0) {
+      if (unpricedFromRule > 0) {
+        partiallyPricedCount += 1
+      }
+    } else {
       unpricedCount += 1
     }
 
@@ -846,6 +887,7 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
       unpricedQuantity: unpricedFromRule,
       limitOverflowQuantity,
       multiBuyUnpricedQuantity,
+      unreachableBundle,
       usedMemberPrice,
     })
   }
@@ -854,9 +896,11 @@ export function computeShoppingSummary(items: ShoppingSummaryInput[]): ShoppingS
     verifiedSubtotalIdr: pricedItemCount > 0 ? String(totalIdr) : null,
     pricedItemCount,
     unpricedCount,
+    partiallyPricedCount,
     memberItemCount,
     overflowWarnings,
     multiBuyWarnings,
+    unreachableBundleWarnings,
     lines,
   }
 }
