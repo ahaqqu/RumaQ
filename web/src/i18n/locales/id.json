@@ -10,6 +10,7 @@
     "mainNavLabel": "Navigasi utama",
     "mobileNavLabel": "Navigasi bawah",
     "searchPlaceholder": "Cari merek atau nama produk…",
+    "searchLandmark": "Pencarian",
     "searchSubmit": "Cari",
     "clearSearch": "Hapus pencarian",
     "regionLabel": "Wilayah toko",
@@ -24,7 +25,7 @@
       "shop": "Belanja",
       "profile": "Profil"
     },
-    "shopBadge": "Daftar belanja: {{count}} belum selesai"
+    "shopBadge": "{{count}} belum selesai"
   },
   "guestDevice": {
     "title": "Tersimpan di perangkat ini",

@@ -31,6 +31,10 @@ export function EspressoSelect({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const listboxId = useId()
   const selected = options.find((option) => option.value === value) ?? options[0]
+  // WCAG 2.5.3 (label-content-name-mismatch): the trigger's visible text is
+  // the selected option, so the accessible name must include it rather than
+  // being only the field label (#1129). The listbox keeps the bare field label.
+  const triggerLabel = selected ? `${ariaLabel}: ${selected.label}` : ariaLabel
 
   useEffect(() => {
     if (!open) {
@@ -66,7 +70,7 @@ export function EspressoSelect({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={ariaLabel}
+        aria-label={triggerLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}

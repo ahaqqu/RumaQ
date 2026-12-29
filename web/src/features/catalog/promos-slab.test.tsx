@@ -130,7 +130,9 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
     const dateTrigger = screen.getByRole('button', { name: 'Pilih tanggal' })
-    const sortTrigger = screen.getByRole('button', { name: 'Urutkan' })
+    const sortTrigger = screen.getByRole('button', {
+      name: 'Urutkan: Berakhir paling cepat',
+    })
     const row = dateTrigger.parentElement as HTMLElement
 
     expect(row).toHaveAttribute('data-testid', 'promos-filter-row')
@@ -212,7 +214,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
       'min-h-[44px]',
       'focus-visible:outline-gold'
     )
-    const sortTrigger = screen.getByRole('button', { name: 'Urutkan' })
+    const sortTrigger = screen.getByRole('button', { name: 'Urutkan: Paling relevan' })
     expect(sortTrigger).toHaveClass(
       'border-a1-gold-line-soft',
       'bg-a1-wash-on-dark',
@@ -235,7 +237,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     // Category dropdown: full-width gold-haired espresso select below the
     // date/sort row, showing the active group without a duplicate removable
     // chip (owner refinement 2026-12-27).
-    const categoryTrigger = screen.getByRole('button', { name: 'Kategori' })
+    const categoryTrigger = screen.getByRole('button', { name: 'Kategori: Sembako' })
     expect(categoryTrigger).toHaveTextContent('Sembako')
     expect(categoryTrigger).toHaveAttribute('aria-haspopup', 'listbox')
     expect(categoryTrigger).not.toHaveAttribute('aria-expanded', 'true')
@@ -324,7 +326,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     // 44px row for the remove hit area.
     expect(queryChipRemove.parentElement?.parentElement).toHaveClass('min-h-[44px]')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Urutkan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Urutkan: Paling relevan' }))
     const options = screen.getAllByRole('option')
     expect(options.length).toBeGreaterThan(0)
     for (const option of options) {
@@ -343,7 +345,7 @@ describe('Promo slab and search-to-hero spacing (#1042)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Semua promo aktif' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Urutkan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Urutkan: Berakhir paling cepat' }))
     fireEvent.click(screen.getByRole('option', { name: 'Harga termurah dulu' }))
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ sort: 'price_asc' })

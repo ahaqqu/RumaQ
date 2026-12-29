@@ -549,8 +549,8 @@ describe('shared UI primitives', () => {
   it('AppShell renders skip link and all 5 authoritative navigation destinations', async () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
-    // Labelled tabs (#997): the visible label is the accessible name; a count
-    // badge announces itself on its own node instead of renaming the link (A4).
+    // Labelled tabs (#997): the visible label is the accessible name when no
+    // unchecked badge is shown (#1129).
     for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
@@ -576,7 +576,7 @@ describe('shared UI primitives', () => {
     expect(header.querySelector('img[src="/logo-rumaq-v3.svg"]')).not.toBeNull()
   })
 
-  it('AppShell keeps the Belanja accessible name and exposes the badge count separately (A4)', async () => {
+  it('AppShell includes the unchecked badge count in the Belanja accessible name without a duplicate image (#1129)', async () => {
     window.localStorage.setItem(
       GUEST_STORE_KEY,
       JSON.stringify({
@@ -605,12 +605,33 @@ describe('shared UI primitives', () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    const belanja = within(nav).getByRole('link', { name: 'Belanja' })
-    expect(belanja).toHaveAttribute('aria-label', 'Belanja')
+    // WCAG 2.5.3: the visible "1" and "Belanja" both appear in the name.
+    const belanja = within(nav).getByRole('link', { name: 'Belanja, 1 belum selesai' })
+    expect(belanja).toHaveAttribute('aria-label', 'Belanja, 1 belum selesai')
     expect(belanja).toHaveTextContent('1')
-    const badge = within(belanja).getByRole('img', { name: 'Daftar belanja: 1 belum selesai' })
-    expect(badge).toHaveTextContent('1')
+    // The badge text is decorative once the link name carries the count, so
+    // assistive tech does not announce it twice.
+    const badge = within(belanja).getByText('1')
+    expect(badge).toHaveAttribute('aria-hidden', 'true')
     expect(badge).toHaveClass('a1-badge', 'text-xs')
+    expect(within(belanja).queryByRole('img')).not.toBeInTheDocument()
+    // Other tabs keep their short visible labels as names.
+    expect(within(nav).getByRole('link', { name: 'Beranda' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Profil' })).toBeInTheDocument()
+  })
+
+  it('AppShell wraps the Home global search in a labelled search landmark outside main (#1129)', async () => {
+    renderWithRouter('/')
+    expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
+    const search = screen.getByRole('search', { name: 'Pencarian' })
+    expect(search).toHaveClass('a1-searchwrap')
+    expect(within(search).getByLabelText('Cari merek atau nama produk…')).toBeInTheDocument()
+    expect(within(search).getByRole('button', { name: 'Cari' })).toBeInTheDocument()
+    // Exactly one main landmark; the search landmark is outside it (the Home
+    // search lives in the shell chrome above <main>).
+    const main = screen.getByRole('main')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(main).not.toContainElement(search)
   })
 
   it("A1 gold fills share the logo mark's brand gold ramp, and the bottom bar pins the colour switch (owner review 2026-12-27)", () => {
@@ -1793,9 +1814,10 @@ describe('shared UI primitives', () => {
         </AppShell>
       </Wrapper>
     )
-    const shoppingNav = await screen.findByRole('link', { name: 'Belanja' })
+    const shoppingNav = await screen.findByRole('link', { name: /^Belanja/ })
     await waitFor(() => {
       expect(shoppingNav).toHaveTextContent('3')
+      expect(shoppingNav).toHaveAttribute('aria-label', 'Belanja, 3 belum selesai')
     })
   })
 
