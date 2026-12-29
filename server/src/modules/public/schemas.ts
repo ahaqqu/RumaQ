@@ -284,6 +284,14 @@ export const publicOffersResponseSchema = v.object({
       })
     )
   ),
+  suggestionCategories: v.optional(
+    v.array(
+      v.object({
+        slug: v.string(),
+        count: v.number(),
+      })
+    )
+  ),
 })
 
 export const publicCampaignsResponseSchema = v.object({

@@ -1672,6 +1672,45 @@ async function readOfferFallback(
   }
 }
 
+async function readOfferCategoryCounts(
+  tx: PublicationTx,
+  opts: {
+    effectiveAsOf: string
+    regionId: string | null
+    storeSourceId: string | null
+    campaignId: string | null
+    productId: string | null
+    memberOnly: boolean
+    categorySlugs?: string[] | null
+    searchLexiconTokens?: ExpandedSearchToken[] | null
+  }
+): Promise<PublicOfferCategoryCount[]> {
+  const where = currentOfferWhereSql(tx, {
+    effectiveAsOf: opts.effectiveAsOf,
+    regionId: opts.regionId,
+    storeSourceId: opts.storeSourceId,
+    campaignId: opts.campaignId,
+    productId: opts.productId,
+    memberOnly: opts.memberOnly,
+    categorySlugs: opts.categorySlugs ?? null,
+    searchLexiconTokens: opts.searchLexiconTokens ?? undefined,
+  })
+  const rows = (await tx`
+    select prod.category_slug as slug, count(distinct pc.offer_id)::int as offer_count
+    ${currentOfferFromSql(tx, true)}
+    where ${where}
+      and prod.category_slug is not null
+    group by prod.category_slug
+    order by offer_count desc, slug asc`) as unknown as Array<{
+    slug: string
+    offer_count: number
+  }>
+  return rows.map((row) => ({
+    slug: row.slug,
+    count: Number(row.offer_count),
+  }))
+}
+
 async function readOfferSuggestions(
   tx: PublicationTx,
   opts: {
@@ -1762,7 +1801,7 @@ export async function queryPublicOffers(
     // first page is empty so the web can offer the other available groups.
     let categoryCounts: PublicOfferCategoryCount[] | undefined
     if (decodedCursor === null) {
-      const facetWhere = currentOfferWhereSql(tx, {
+      categoryCounts = await readOfferCategoryCounts(tx, {
         effectiveAsOf: clock.effectiveAsOf,
         regionId,
         storeSourceId,
@@ -1771,20 +1810,6 @@ export async function queryPublicOffers(
         memberOnly,
         searchLexiconTokens: expandedTokens,
       })
-      const categoryCountRows = (await tx`
-        select prod.category_slug as slug, count(distinct pc.offer_id)::int as offer_count
-        ${currentOfferFromSql(tx, true)}
-        where ${facetWhere}
-          and prod.category_slug is not null
-        group by prod.category_slug
-        order by offer_count desc, slug asc`) as unknown as Array<{
-        slug: string
-        offer_count: number
-      }>
-      categoryCounts = categoryCountRows.map((row) => ({
-        slug: row.slug,
-        count: Number(row.offer_count),
-      }))
     }
 
     let pageRows: Array<{ offer_id: string; sort_key: string; rank?: number }>
@@ -1887,6 +1912,7 @@ export async function queryPublicOffers(
 
     let fallback: PublicOffersFallback | undefined
     let suggestions: PublicOfferSuggestion[] | undefined
+    let suggestionCategories: PublicOfferCategoryCount[] | undefined
     // Fallback and suggestions are for an empty first page only (#1056 B1):
     // an empty later cursor page stays empty with no extra queries.
     if (items.length === 0 && decodedCursor === null) {
@@ -1919,6 +1945,18 @@ export async function queryPublicOffers(
           categorySlugs,
         })
         if (resolvedSuggestions.length > 0) suggestions = resolvedSuggestions
+        // Category recovery (#1136): relax both query and category so a query
+        // miss can still point at categories that have live offers under the
+        // active date/range/store/region scope.
+        const resolvedCategories = await readOfferCategoryCounts(tx, {
+          effectiveAsOf: clock.effectiveAsOf,
+          regionId,
+          storeSourceId,
+          campaignId,
+          productId,
+          memberOnly,
+        })
+        if (resolvedCategories.length > 0) suggestionCategories = resolvedCategories
       }
     }
 
@@ -1935,6 +1973,7 @@ export async function queryPublicOffers(
       ...(fallback !== undefined ? { fallback } : {}),
       ...(suggestions !== undefined ? { suggestions } : {}),
       ...(categoryCounts !== undefined ? { categoryCounts } : {}),
+      ...(suggestionCategories !== undefined ? { suggestionCategories } : {}),
     }
     const etag = computePublicationEtag(
       clock,

@@ -2003,6 +2003,7 @@ describePg('public offers search contract (#999)', () => {
         items: Array<{ product: { categorySlug: string | null } }>
       }
       suggestions?: unknown
+      suggestionCategories?: unknown
     }
     expect(fallbackBody.items).toEqual([])
     expect(fallbackBody.fallback?.categorySlug).toBe('perawatan-mulut')
@@ -2011,6 +2012,7 @@ describePg('public offers search contract (#999)', () => {
       'perawatan-mulut',
     ])
     expect(fallbackBody.suggestions).toBeUndefined()
+    expect(fallbackBody.suggestionCategories).toBeUndefined()
 
     const missRes = await app.request(`${scopeBase}&q=tidakadabarangini`)
     expect(missRes.status).toBe(200)
@@ -2018,21 +2020,28 @@ describePg('public offers search contract (#999)', () => {
       items: unknown[]
       fallback?: unknown
       suggestions?: Array<{ term: string; label: string; count: number }>
+      suggestionCategories?: Array<{ slug: string; count: number }>
     }
     expect(missBody.items).toEqual([])
     expect(missBody.fallback).toBeUndefined()
     const sampoSuggestion = missBody.suggestions?.find((suggestion) => suggestion.term === 'sampo')
     expect(sampoSuggestion).toEqual({ term: 'sampo', label: 'Sampo', count: 1 })
+    expect(missBody.suggestionCategories).toEqual([
+      { slug: 'alat-mandi', count: 1 },
+      { slug: 'perawatan-mulut', count: 1 },
+    ])
 
-    // A query-less filter miss carries no suggestions (#1136).
+    // A query-less filter miss carries no suggestions or recovery categories (#1136).
     const filterOnlyRes = await app.request(`${scopeBase}&category=lainnya`)
     expect(filterOnlyRes.status).toBe(200)
     const filterOnlyBody = (await filterOnlyRes.json()) as {
       items: unknown[]
       suggestions?: unknown
+      suggestionCategories?: unknown
     }
     expect(filterOnlyBody.items).toEqual([])
     expect(filterOnlyBody.suggestions).toBeUndefined()
+    expect(filterOnlyBody.suggestionCategories).toBeUndefined()
 
     const requeryRes = await app.request(`${scopeBase}&q=sampo`)
     const requeryBody = (await requeryRes.json()) as {

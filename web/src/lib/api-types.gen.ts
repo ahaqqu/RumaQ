@@ -1819,6 +1819,10 @@ export interface operations {
                             slug: string;
                             count: number;
                         }[];
+                        suggestionCategories?: {
+                            slug: string;
+                            count: number;
+                        }[];
                     };
                 };
             };
