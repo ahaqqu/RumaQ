@@ -286,9 +286,15 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
 
   // WAI-ARIA APG tabs keyboard model (#1129): Left/Right move between tabs and
   // activate them, Home/End jump to the first/last; roving tabindex keeps one
-  // tab in the page Tab order.
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const currentIndex = tabs.findIndex((tab) => tab.id === event.currentTarget.id)
+  // tab in the page Tab order. The current tab is resolved by its stable
+  // `tab.key`, never the generated DOM `id`: on a direct SSR load React's
+  // hydrated `useId()` values can differ from the server-rendered DOM ids, so
+  // an id lookup returned -1 and left Arrow/Home/End as no-ops (QA-F1).
+  const handleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentKey: CampaignTabKey
+  ) => {
+    const currentIndex = tabs.findIndex((tab) => tab.key === currentKey)
     if (currentIndex < 0) {
       return
     }
@@ -605,7 +611,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               aria-controls={tab.panelId}
               tabIndex={isActive ? 0 : -1}
               onClick={() => selectTab(tab.key)}
-              onKeyDown={handleTabKeyDown}
+              onKeyDown={(event) => handleTabKeyDown(event, tab.key)}
               className={tabButtonClassName(isActive)}
             >
               {tab.label}
