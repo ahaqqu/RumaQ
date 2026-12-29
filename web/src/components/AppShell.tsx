@@ -4,7 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
+import {
+  accountListsQueryOptions,
+  accountMeQueryOptions,
+  accountSettingsQueryOptions,
+} from '../lib/account-queries'
 import { cn } from '../lib/cn'
 import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
@@ -63,6 +67,50 @@ function ShoppingBadgeSync() {
       setUncheckedShoppingCount(null)
     }
   }, [setUncheckedShoppingCount])
+
+  return null
+}
+
+/**
+ * Applies the signed-in account's saved locale/region after hydration or query
+ * load, without writing the guest localStorage store. Guests keep their own
+ * local preferences; signed-in saves still update the shell immediately
+ * through Profile's `setLocale` / `setRegionId` calls.
+ */
+function AccountPreferenceSync() {
+  const { syncAccountPreferences } = useAppShell()
+  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
+
+  const meQuery = useQuery({
+    ...accountMeQueryOptions(),
+    enabled: signedInHint,
+  })
+  const isSignedIn = (meQuery.data ?? null) !== null
+
+  const settingsQuery = useQuery({
+    ...accountSettingsQueryOptions(),
+    enabled: signedInHint && isSignedIn,
+  })
+
+  const settings = settingsQuery.data
+  useEffect(() => {
+    if (!isSignedIn) {
+      syncAccountPreferences(null)
+      return
+    }
+    if (!settings) {
+      return
+    }
+    const locale = settings.locale === 'en' || settings.locale === 'id' ? settings.locale : null
+    if (locale === null) {
+      return
+    }
+    const regionId =
+      typeof settings.retailerRegionId === 'string' && settings.retailerRegionId.length > 0
+        ? settings.retailerRegionId
+        : null
+    syncAccountPreferences({ locale, regionId })
+  }, [isSignedIn, settings, syncAccountPreferences])
 
   return null
 }
@@ -214,6 +262,7 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       {!isAdminRoute ? <ShoppingBadgeSync /> : null}
+      <AccountPreferenceSync />
       {!isAdminRoute ? (
         <nav
           aria-label={t('nav.mobileNavLabel')}

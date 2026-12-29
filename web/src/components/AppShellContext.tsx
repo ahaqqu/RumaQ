@@ -19,6 +19,7 @@ import {
   readGuestStoreSafe,
   writeGuestStoreSafe,
 } from '../lib/guest-contract'
+import { asOptionalUuid } from '../lib/search-params'
 
 export interface ShellSlots {
   pwaPrompt?: ReactNode
@@ -29,7 +30,16 @@ export interface ShellPreferenceOptions {
   persistGuest?: boolean
 }
 
-/** Minimal router surface the shell needs for the explicit `?lang=` lifecycle. */
+/**
+ * Signed-in account preferences resolved from `/account/settings`. They live
+ * only in memory and are never written to the guest localStorage store.
+ */
+export interface AccountPreferences {
+  locale: AppLocale
+  regionId: string | null
+}
+
+/** Minimal router surface the shell needs for the explicit `?lang=` / `?regionId=` lifecycle. */
 export interface AppShellRouter {
   history: Pick<RouterHistory, 'location' | 'subscribe'>
   navigate: (opts: {
@@ -47,6 +57,8 @@ export interface AppShellContextValue {
   setLanguage: (next: AppLocale, opts?: ShellPreferenceOptions) => void
   regionId: string | null
   setRegionId: (next: string | null, opts?: ShellPreferenceOptions) => void
+  /** Applies signed-in account preferences in memory; `null` clears them. */
+  syncAccountPreferences: (next: AccountPreferences | null) => void
   uncheckedShoppingCount: number
   setUncheckedShoppingCount: (count: number | null) => void
   resetSessionState: () => void
@@ -63,6 +75,7 @@ const DEFAULT_CONTEXT: AppShellContextValue = {
   setLanguage: noop,
   regionId: null,
   setRegionId: noop,
+  syncAccountPreferences: noop,
   uncheckedShoppingCount: 0,
   setUncheckedShoppingCount: noop,
   resetSessionState: noop,
@@ -133,6 +146,10 @@ const URL_LOCALE_EVENT = 'rumaq:url-locale-changed'
 function parseExplicitLocale(search: string): AppLocale | null {
   const lang = new URLSearchParams(search).get('lang')
   return lang === 'en' || lang === 'id' ? lang : null
+}
+
+function parseExplicitRegionId(search: string): string | null {
+  return asOptionalUuid(new URLSearchParams(search).get('regionId')) ?? null
 }
 
 /**
@@ -220,11 +237,12 @@ export function AppShellProvider({
   // (e.g. signed-in /profile updates) without causing hydration mismatch.
   const [ephemeralLocale, setEphemeralLocale] = useState<AppLocale | undefined>(undefined)
   const [ephemeralRegionId, setEphemeralRegionId] = useState<string | null | undefined>(undefined)
+  const [accountPreferences, setAccountPreferences] = useState<AccountPreferences | null>(null)
 
   const [overrideCount, setOverrideCount] = useState<number | null>(null)
   const [shellSlots, setShellSlots] = useState<ShellSlots>({})
 
-  const subscribeExplicitUrlLocale = useCallback(
+  const subscribeExplicitUrlParams = useCallback(
     (onStoreChange: () => void) => {
       if (typeof window === 'undefined') {
         return noop
@@ -253,13 +271,28 @@ export function AppShellProvider({
     return router ? parseExplicitLocale(router.history.location.search) : readExplicitUrlLocale()
   }, [router])
 
+  const readExplicitRegionSnapshot = useCallback((): string | null => {
+    if (typeof window === 'undefined') {
+      return null
+    }
+    return router
+      ? parseExplicitRegionId(router.history.location.search)
+      : parseExplicitRegionId(window.location.search)
+  }, [router])
+
   // Returns `null` during SSR/hydration so the first client render matches the server,
-  // which already resolved `initialLocale` from the URL param. Post-hydration it tracks
-  // the live URL, so an explicit `?lang=` keeps winning over the persisted guest locale,
-  // survives resetSessionState/sign-out, and follows navigations adding or removing it.
+  // which already resolved `initialLocale` / `initialRegionId` from the URL params.
+  // Post-hydration these track the live URL, so an explicit `?lang=` / `?regionId=` keeps
+  // winning over account and persisted guest preferences, survives
+  // resetSessionState/sign-out, and follows navigations adding or removing it.
   const explicitUrlLocale = useSyncExternalStore(
-    subscribeExplicitUrlLocale,
+    subscribeExplicitUrlParams,
     readExplicitLocaleSnapshot,
+    () => null
+  )
+  const explicitUrlRegionId = useSyncExternalStore(
+    subscribeExplicitUrlParams,
+    readExplicitRegionSnapshot,
     () => null
   )
 
@@ -276,15 +309,24 @@ export function AppShellProvider({
     () => undefined
   )
 
-  const locale: AppLocale = ephemeralLocale ?? explicitUrlLocale ?? persistedLocale ?? initialLocale
+  const locale: AppLocale =
+    ephemeralLocale ??
+    explicitUrlLocale ??
+    accountPreferences?.locale ??
+    persistedLocale ??
+    initialLocale
   const regionId: string | null =
     ephemeralRegionId !== undefined
       ? ephemeralRegionId
-      : initialRegionId !== null
-        ? initialRegionId
-        : persistedRegionId !== undefined
-          ? persistedRegionId
-          : null
+      : explicitUrlRegionId !== null
+        ? explicitUrlRegionId
+        : accountPreferences !== null
+          ? accountPreferences.regionId
+          : initialRegionId !== null
+            ? initialRegionId
+            : persistedRegionId !== undefined
+              ? persistedRegionId
+              : null
 
   // Sync external i18next & <html lang> side effects whenever resolved locale changes.
   useEffect(() => {
@@ -342,6 +384,18 @@ export function AppShellProvider({
     }
   }, [])
 
+  const syncAccountPreferences = useCallback((next: AccountPreferences | null) => {
+    setAccountPreferences((prev) => {
+      if (next === null) {
+        return prev === null ? prev : null
+      }
+      if (prev !== null && prev.locale === next.locale && prev.regionId === next.regionId) {
+        return prev
+      }
+      return next
+    })
+  }, [])
+
   const setUncheckedShoppingCount = useCallback((count: number | null) => {
     setOverrideCount(count === null ? null : Math.max(0, Math.floor(count)))
   }, [])
@@ -351,6 +405,7 @@ export function AppShellProvider({
     // is derived from the live location and keeps taking precedence after sign-out.
     setEphemeralLocale(undefined)
     setEphemeralRegionId(undefined)
+    setAccountPreferences(null)
     setOverrideCount(null)
   }, [])
 
@@ -361,6 +416,7 @@ export function AppShellProvider({
       setLanguage: setLocale,
       regionId,
       setRegionId,
+      syncAccountPreferences,
       uncheckedShoppingCount: overrideCount ?? guestUncheckedCount,
       setUncheckedShoppingCount,
       resetSessionState,
@@ -377,6 +433,7 @@ export function AppShellProvider({
       resetSessionState,
       setLocale,
       setRegionId,
+      syncAccountPreferences,
       setUncheckedShoppingCount,
       shellSlots,
     ]
