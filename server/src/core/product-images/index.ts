@@ -11,6 +11,7 @@ export {
   ProductMergedForImageError,
   ProductNotFoundForImageError,
   ProductVersionConflictError,
+  clearProductImageForProduct,
   ingestProductImageCandidate,
   recordProductImageCandidate,
   selectProductImageCandidate,

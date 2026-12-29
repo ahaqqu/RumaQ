@@ -388,6 +388,10 @@ export const manualProductImageMetaSchema = v.object({
   sourceBrand: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(120))),
 })
 
+export const clearProductImageBodySchema = v.strictObject({
+  expectedVersion: positiveIntVersionSchema,
+})
+
 // --- Response Schemas (for OpenAPI & typed web client) ---
 
 export const queueCountsSchema = v.object({
@@ -809,6 +813,13 @@ export const manualProductImageResponseSchema = v.object({
   width: v.number(),
   height: v.number(),
   mimeType: v.picklist(['image/jpeg', 'image/png', 'image/webp']),
+})
+
+export const clearProductImageResponseSchema = v.object({
+  decisionId: v.nullable(v.string()),
+  productId: v.string(),
+  productVersion: v.number(),
+  cleared: v.boolean(),
 })
 
 export const categoryDecisionResponseSchema = v.object({
