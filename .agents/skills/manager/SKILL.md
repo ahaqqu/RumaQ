@@ -85,9 +85,7 @@ Research/design/plan docs live in the manager's state directory, or under `docs/
 
 - When an implementation contains UI changes, stop the implementation agent before unit/e2e tests, commits, pushes, or CI gates.
 - Have the agent provide a local preview URL or screenshots of the changed UI, send them to the owner, and wait for explicit owner approval.
-- After approval, resume the normal pipeline: tests, commit/push, PR, review, CI, and merge.
-- Do not re-gate UI the owner already explicitly approved for that PR.
-- Workflow-docs PRs affected by this rule remain owner-merged.
+- After approval, resume the normal pipeline: tests, commit/push, PR, review, CI, and merge if you have permission.
 
 ## Wave execution (bulking steps)
 
