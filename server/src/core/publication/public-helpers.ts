@@ -239,6 +239,10 @@ export function mapHydratedOffer(
           ev.tileSha256Hex === null
             ? null
             : buildEvidenceUrl(publicEvidenceBaseUrl, ev.tileSha256Hex),
+        pageNo:
+          typeof ev.pageNo === 'number' && Number.isInteger(ev.pageNo) && ev.pageNo > 0
+            ? ev.pageNo
+            : null,
       }
     }),
     decidedAt: raw.decided_at ? new Date(raw.decided_at).toISOString() : null,
@@ -275,6 +279,7 @@ export function mapCampaignSummary(
             attribution: row.cover_attribution,
             bbox: null,
             tileUrl: null,
+            pageNo: null,
           }
         : null,
     createdAt: new Date(row.created_at).toISOString(),

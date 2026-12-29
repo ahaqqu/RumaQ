@@ -64,7 +64,11 @@ const page2Offer = {
   ...primaryOffer,
   offerId: '01930000-0000-7000-8000-000000001102',
   offerVersionId: '01930000-0000-7000-8000-000000001102',
-  evidence: primaryOffer.evidence.map((entry) => ({ ...entry, sha256Hex: page2.sha256Hex })),
+  evidence: primaryOffer.evidence.map((entry) => ({
+    ...entry,
+    sha256Hex: page2.sha256Hex,
+    pageNo: 2,
+  })),
 }
 const campaignDetail = {
   ...baseCampaignDetail,

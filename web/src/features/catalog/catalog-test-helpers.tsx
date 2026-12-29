@@ -94,7 +94,12 @@ export function buildPagedCampaign(pageCount: number) {
         name: `Produk Halaman ${page.pageNo}`,
       },
       evidence: [
-        { ...OFFER_SANIA.evidence[0], sha256Hex: page.sha256Hex, bbox: [0.1, 0.2, 0.5, 0.6] },
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: page.sha256Hex,
+          bbox: [0.1, 0.2, 0.5, 0.6],
+          pageNo: page.pageNo,
+        },
       ],
     })
   })

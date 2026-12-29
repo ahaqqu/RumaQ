@@ -1287,7 +1287,8 @@ async function hydrateOffersByIds(
             'sourceUrl', ea.source_url,
             'attribution', ea.attribution,
             'bbox', case when cp.evidence_sha256 = ea.sha256 then to_jsonb(st.evidence_bbox) else null end,
-            'tileSha256Hex', case when cp.evidence_sha256 = ea.sha256 then encode(st.tile_sha256, 'hex') else null end
+            'tileSha256Hex', case when cp.evidence_sha256 = ea.sha256 then encode(st.tile_sha256, 'hex') else null end,
+            'pageNo', case when cp.evidence_sha256 = ea.sha256 then cp.page_no else null end
           )
           order by encode(ea.sha256, 'hex') asc
         )

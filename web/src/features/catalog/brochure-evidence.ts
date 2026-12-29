@@ -2,6 +2,29 @@ import { parseEvidenceBbox, type EvidenceBbox } from '../../components/BrochureC
 import type { PublicCampaignDetailDto, PublicOfferDto } from '../../fixtures/catalog-fixtures'
 
 export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
+export type OfferEvidenceDto = PublicOfferDto['evidence'][number]
+
+/** Returns a positive integer evidence page number, or null for missing/invalid values. */
+export function normalizeEvidencePageNo(pageNo: unknown): number | null {
+  return typeof pageNo === 'number' && Number.isInteger(pageNo) && pageNo >= 1 ? pageNo : null
+}
+
+/**
+ * Selects the evidence row used for the product's brochure proof link: the
+ * first row with a valid campaign page number wins, then the first row with a
+ * public evidence URL, then the first row. This preserves the legacy selection
+ * when an older payload (or fixture) carries no page metadata.
+ */
+export function selectBrochureEvidence(
+  evidence: readonly OfferEvidenceDto[]
+): OfferEvidenceDto | null {
+  return (
+    evidence.find((entry) => normalizeEvidencePageNo(entry.pageNo) !== null) ??
+    evidence.find((entry) => entry.url !== null) ??
+    evidence[0] ??
+    null
+  )
+}
 
 /** Normalises a bbox to the 3-decimal key used for hotspot grouping and highlight matching. */
 export function normalizeBboxKey(bbox: EvidenceBbox): string {
@@ -30,11 +53,19 @@ export function resolveEvidencePageNos(
       pageNoBySha.set(page.sha256Hex, page.pageNo)
     }
   }
+  const pageNos = new Set(pages.map((page) => page.pageNo))
   const matched = new Set<number>()
   for (const offer of offers) {
     for (const evidence of offer.evidence) {
       const evidenceBbox = parseEvidenceBbox(evidence.bbox)
       if (!evidenceBbox || normalizeBboxKey(evidenceBbox) !== targetKey) {
+        continue
+      }
+      // The server-supplied page number is authoritative; keep the sha lookup
+      // as the fallback for older payloads without page metadata (#1119).
+      const explicitPageNo = normalizeEvidencePageNo(evidence.pageNo)
+      if (explicitPageNo !== null && pageNos.has(explicitPageNo)) {
+        matched.add(explicitPageNo)
         continue
       }
       const pageNo = pageNoBySha.get(evidence.sha256Hex)

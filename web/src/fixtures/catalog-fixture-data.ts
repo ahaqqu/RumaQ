@@ -50,7 +50,8 @@ export function makeEvidence(
   shaSuffix: string,
   hasImage = true,
   bbox: [number, number, number, number] | null = null,
-  tileUrl: string | null = null
+  tileUrl: string | null = null,
+  pageNo: number | null = null
 ) {
   return {
     sha256Hex: shaSuffix.padStart(64, '0'),
@@ -60,6 +61,7 @@ export function makeEvidence(
     attribution: 'Superindo Indonesia',
     bbox,
     tileUrl,
+    pageNo,
   }
 }
 
@@ -101,7 +103,7 @@ export function makeOffer(
     pwpMinSpendIdr: overrides.pwpMinSpendIdr ?? null,
     prices: overrides.prices ?? [{ basis: 'shelf', amount: '34900' }],
     regionIds: overrides.regionIds ?? [FIXTURE_REGION_JKT_ID],
-    evidence: overrides.evidence ?? [makeEvidence('a1')],
+    evidence: overrides.evidence ?? [makeEvidence('a1', true, null, null, 1)],
     decidedAt: overrides.decidedAt ?? LAST_CHECKED_AT,
   }
 }
@@ -309,7 +311,9 @@ export const OFFER_EXACT_PACKSHOT_WITH_BBOX = makeOffer({
       kind: 'exact_packshot',
     },
   },
-  evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57], makeSampleTileDataUri('A1 tile'))],
+  evidence: [
+    makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57], makeSampleTileDataUri('A1 tile'), 1),
+  ],
 })
 
 export const OFFER_ILLUSTRATIVE_WITH_BBOX = makeOffer({
