@@ -789,7 +789,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         qc.setQueryData(publicProductQueryKey(withdrawnProduct.product.id), withdrawnProduct)
       },
     })
-    expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+    expect(await screen.findByText(/Promo ini telah ditarik/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
   })
 
@@ -1024,7 +1024,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
     expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { name: 'Penawaran Terverifikasi Saat Ini' })
+      screen.queryByRole('heading', { name: 'Promo Terverifikasi Saat Ini' })
     ).not.toBeInTheDocument()
   })
 
@@ -1579,7 +1579,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         )
       },
     })
-    expect(await screen.findByText(/Penawaran ini telah ditarik/)).toBeInTheDocument()
+    expect(await screen.findByText(/Promo ini telah ditarik/)).toBeInTheDocument()
   })
 
   it('badges only the lowest comparable shelf offer as Termurah across 2+ stores (A1 regression)', async () => {

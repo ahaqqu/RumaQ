@@ -66,7 +66,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     expect(partialEn).toContain(
       '- [ ] 365 Facial Tissue (3 pcs) — Rp 36,990 · + 1 pcs outside the Buy 2 bundle — single-unit price unknown'
     )
-    expect(partialEn).toContain('+ 1 items partially priced (the rest is not included yet)')
+    expect(partialEn).toContain('+ 1 item partially priced (the rest is not included yet)')
     expect(partialEn).not.toContain('items without verified price')
 
     const fullyUnpricedId = formatItems([bundleItem({ quantity: 1 })], 'id')
@@ -80,7 +80,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     expect(fullyUnpricedEn).toContain(
       '- [ ] 365 Facial Tissue (1 pcs) — (1 pcs outside the Buy 2 bundle — single-unit price unknown)'
     )
-    expect(fullyUnpricedEn).toContain('+ 1 items without verified price (not included)')
+    expect(fullyUnpricedEn).toContain('+ 1 item without verified price (not included)')
     expect(fullyUnpricedEn).not.toContain('partially priced')
 
     const mixed = formatItems(
@@ -145,7 +145,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
       '- [ ] Indomie Mi Instan Goreng Special 5×85 g (5 pcs) — (5 pcs — Buy 5 bundle exceeds max 4, price unavailable)'
     )
     expect(en).toContain('Verified estimated subtotal: Price unavailable')
-    expect(en).toContain('+ 1 items without verified price (not included)')
+    expect(en).toContain('+ 1 item without verified price (not included)')
     expect(en).not.toContain('over promo limit')
     expect(en).not.toContain('outside the Buy 5 bundle')
     expect(en).not.toContain("You're buying 5")
@@ -298,5 +298,120 @@ describe('formatShoppingListForWhatsApp (#1133)', () => {
     expect(mixed.indexOf('Termasuk 2 barang harga member')).toBeGreaterThan(
       mixed.indexOf('+ 1 barang tanpa harga terverifikasi')
     )
+  })
+})
+
+describe('formatShoppingListForWhatsApp copy consistency (#1138)', () => {
+  it('uses singular/plural counted nouns consistently in English footer notes', () => {
+    const memberBasis = (id: string, name: string): ShoppingSummaryInput =>
+      bundleItem({
+        id,
+        name,
+        quantity: 1,
+        unitLabel: null,
+        shelfAmount: null,
+        memberAmount: '12500',
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+      })
+
+    const one = formatItems(
+      [
+        bundleItem({ id: 'partial', quantity: 3 }),
+        bundleItem({ id: 'full', name: 'Indomie', quantity: 1 }),
+        memberBasis('member', 'Susu'),
+      ],
+      'en'
+    )
+    expect(one).toContain('+ 1 item partially priced (the rest is not included yet)')
+    expect(one).toContain('+ 1 item without verified price (not included)')
+    expect(one).toContain('Includes 1 item at member price')
+    expect(one).not.toMatch(/\b1 items\b/)
+
+    const many = formatItems(
+      [
+        bundleItem({ id: 'partial-a', quantity: 3 }),
+        bundleItem({ id: 'partial-b', name: 'Kopi', quantity: 3 }),
+        bundleItem({ id: 'full-a', name: 'Indomie', quantity: 1 }),
+        bundleItem({ id: 'full-b', name: 'Mie', quantity: 1 }),
+        memberBasis('member-a', 'Susu'),
+        memberBasis('member-b', 'Yogurt'),
+      ],
+      'en'
+    )
+    expect(many).toContain('+ 2 items partially priced (the rest is not included yet)')
+    expect(many).toContain('+ 2 items without verified price (not included)')
+    expect(many).toContain('Includes 2 items at member price')
+
+    const excludedMany = formatItems(
+      [
+        bundleItem({
+          id: 'member-one',
+          name: 'Nata De Coco 365',
+          quantity: 2,
+          unitLabel: null,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+        bundleItem({
+          id: 'member-two',
+          name: 'Susu Kental Manis',
+          quantity: 2,
+          unitLabel: null,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'en',
+      false
+    )
+    expect(excludedMany).toContain('Member only: Rp 59,600 (2 items) — not included')
+  })
+
+  it('keeps Indonesian export copy free of item/penawaran/offer and uses promo when withdrawn', () => {
+    const withdrawn = bundleItem({
+      id: 'withdrawn',
+      name: 'Nata De Coco 365',
+      quantity: 2,
+      unitLabel: null,
+      shelfAmount: null,
+      memberAmount: null,
+      status: 'withdrawn',
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+    })
+    const mixed = [
+      bundleItem({ id: 'partial', quantity: 3 }),
+      bundleItem({
+        id: 'member',
+        name: 'Susu',
+        quantity: 1,
+        unitLabel: null,
+        shelfAmount: null,
+        memberAmount: '12500',
+        memberRequired: false,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+      }),
+      withdrawn,
+    ]
+
+    const idText = formatItems(mixed, 'id')
+    expect(idText).toContain('(harga belum tersedia — promo ditarik)')
+    expect(idText).toContain('Termasuk 1 barang harga member')
+    expect(idText).not.toMatch(/\bitem\b/i)
+    expect(idText).not.toMatch(/penawaran/i)
+    expect(idText).not.toMatch(/\boffer\b/i)
+
+    const enText = formatItems([withdrawn], 'en')
+    expect(enText).toContain('(price unavailable — promo withdrawn)')
+    expect(enText).not.toMatch(/\boffer\b/i)
   })
 })

@@ -348,6 +348,7 @@ The `/promos` page uses the A1 dark stage/canvas (`a1-page-outer text-a1-cream` 
 - **No double headers (no uppercase eyebrows)**: Every view and bottom sheet uses ONE consistent header anatomy: `<h1>`/`<h2>` title + single concise `<p>` subtitle. Never stack redundant uppercase eyebrow labels (`FILTER TANGGAL` above `Pilih tanggal`, `KABAR HEMAT` above `Notifikasi harga`, etc.).
 - **Page subtitles describe purpose, not how-to**: Explain _what_ the screen is (e.g., `"Catatan belanjamu, otomatis disusun per supermarket termurah."`), NEVER UI mechanics (`"begitu dicentang otomatis turun ke bawah"`).
 - **Honest ranking copy**: A section label must describe the ranking actually used (`Diskon terbesar` for a discount sort). Never claim popularity without a real signal, and never hardcode alert thresholds (`"turun ≥10%"`).
+- **Glossary terminology** (enforced by `web/src/i18n/glossary.test.ts` and `web/src/features/shopping/WhatsAppExport.test.ts`): Undo = `Urungkan`, Cancel = `Batal` (distinct words); Daftar Belanja entries = `barang` (never `item` in id copy, including hard-coded WhatsApp export strings); public promo copy = `Promo` in both locales (no `Penawaran` in id, no `offer` in en; `admin.*` internal vocabulary is exempt). Full table in [GLOSSARY.md](GLOSSARY.md).
 - **Do / Don't Table**:
 
 | Avoid (Cringe / Inaccurate / Verbose / Brittle) | Use Instead                                                       |

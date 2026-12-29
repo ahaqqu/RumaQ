@@ -8,8 +8,8 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
 | Istilah (id)          | English            | Arti                                                                                                                               | Dipakai di                                                                          |
 | --------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | **Produk**            | Product            | Identitas barang katalog: merek, nama, ukuran, kemasan. Bisa muncul di banyak promo.                                               | Kartu promo, pencarian, detail produk, "Produk dipantau", daftar produk pada brosur |
-| **Barang**            | Item               | Satu baris di Daftar Belanja: produk yang akan dibeli, beserta jumlah dan status centangnya.                                       | Daftar Belanja, impor data lokal, ringkasan belanja                                 |
-| **Promo**             | Promo / Offer      | Penawaran terverifikasi dari brosur: harga, toko, periode berlaku.                                                                 | Beranda, Promo, detail produk                                                       |
+| **Barang**            | Item               | Satu baris di Daftar Belanja: produk yang akan dibeli, beserta jumlah dan status centangnya.                                       | Daftar Belanja, impor data lokal, ringkasan belanja, ekspor WhatsApp                |
+| **Promo**             | Promo              | Promo terverifikasi dari brosur: harga, toko, periode berlaku.                                                                     | Beranda, Promo, detail produk, riwayat, laporan, ekspor WhatsApp                    |
 | **Brosur / Katalog**  | Brochure / Catalog | Halaman brosur resmi yang menjadi bukti promo.                                                                                     | Brosur Aktif, detail kampanye                                                       |
 | **Pantau / Pantauan** | Watch              | Menyimpan produk atau kata kunci agar kecocokannya muncul di Favorit.                                                              | Favorit & Pantauan, tombol Pantau                                                   |
 | **Harga umum**        | General price      | Harga tanpa syarat keanggotaan.                                                                                                    | Kartu produk (mode non-member)                                                      |
@@ -22,13 +22,16 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
 | **Toko**              | Store              | Cabang supermarket penerbit promo.                                                                                                 | Filter toko, label toko di kartu                                                    |
 | **Wilayah**           | Region             | Cakupan promo (mis. Jabodetabek–Palembang).                                                                                        | Preferensi, filter wilayah                                                          |
 | **Login / Logout**    | Log in / Log out   | Tindakan masuk/keluar akun.                                                                                                        | Tombol akun, Favorit, Privasi                                                       |
+| **Urungkan**          | Undo               | Tindakan membatalkan penghapusan sementara dari toast (mis. "Pantauan dihapus — Urungkan").                                        | Toast undo Favorit                                                                  |
+| **Batal**             | Cancel             | Menutup dialog atau membatalkan tindakan sebelum disimpan; tidak pernah berarti undo.                                              | Tombol batal pada dialog dan modal                                                  |
 
 ## Rules
 
 1. **Katalog = produk.** Jangan pakai "barang" atau "item" untuk entitas katalog
    (kartu promo, pencarian, jumlah produk pada brosur, daftar produk, pantauan produk).
 2. **Daftar Belanja = barang.** "Item" hanya boleh muncul di copy Inggris untuk
-   Daftar Belanja; versi Indonesia memakai "barang".
+   Daftar Belanja; versi Indonesia memakai "barang", termasuk string ekspor
+   WhatsApp yang ditulis langsung (hard-coded) dan tidak melewati i18n.
 3. **Auth = Login / Logout.** Jangan memakai "Masuk" atau "Keluar" sebagai CTA
    autentikasi. "Masuk" hanya boleh bermakna fisik (mis. "masuk ke akun" → ganti
    dengan "login ke akun").
@@ -40,6 +43,14 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
    "Daftar Belanja", "Kampanye & Brosur", "Cari & Filter Promo".
 7. **Hindari sinonim ganda** dalam satu layar: pilih satu istilah kanonik, jangan
    campur "item/produk/barang" pada konteks yang sama.
+8. **Urungkan ≠ Batal.** Urungkan = Undo (membatalkan penghapusan); Batal = Cancel
+   (menutup dialog/membatalkan tindakan). Keduanya tidak boleh memakai kata yang
+   sama dalam satu locale.
+9. **Promo di copy publik.** Copy publik berbahasa Indonesia memakai **Promo**
+   (bukan "penawaran"); copy publik Inggris memakai **promo** (satu istilah, bukan
+   "offer"). Kosakata internal `admin.*` dikecualikan.
+10. **Ekspor WhatsApp** (string hard-coded) mengikuti aturan glosarium yang sama;
+    `web/src/i18n/glossary.test.ts` dan `WhatsAppExport.test.ts` menjaga hasilnya.
 
 ## What "Produk dipantau" means
 

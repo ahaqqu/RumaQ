@@ -311,12 +311,12 @@ describe('WatchlistPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    // Delete shows undo toast and Undo restores the keyword
+    // Delete shows undo toast with Urungkan (Undo) and restores the keyword
     fireEvent.click(screen.getByRole('button', { name: /Hapus Sania/i }))
     await waitFor(() => {
       expect(screen.getByText('Pantauan dihapus')).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('button', { name: /Batal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Urungkan/i }))
     await waitFor(() => {
       expect(screen.getByText('Sania')).toBeInTheDocument()
     })

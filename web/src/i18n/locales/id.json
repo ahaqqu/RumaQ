@@ -39,7 +39,7 @@
     "confirm": "Konfirmasi",
     "save": "Simpan",
     "delete": "Hapus",
-    "undo": "Batal",
+    "undo": "Urungkan",
     "resetFilters": "Reset filter",
     "loadMore": "Muat lebih banyak",
     "showingCount": "Menampilkan {{shown}} dari {{total}}",
@@ -124,14 +124,14 @@
     },
     "withdrawn": {
       "badge": "Ditarik",
-      "banner": "Penawaran ini telah ditarik karena koreksi verifikasi dan tidak berlaku lagi.",
-      "shoppingBadge": "Penawaran ditarik"
+      "banner": "Promo ini telah ditarik karena koreksi verifikasi dan tidak berlaku lagi.",
+      "shoppingBadge": "Promo ditarik"
     }
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
     "onlyVerifiedShown": "Hanya produk yang lolos pemeriksaan ditampilkan",
-    "campaignCoverage": "{{count}} penawaran terverifikasi · Hanya produk yang lolos pemeriksaan ditampilkan",
+    "campaignCoverage": "{{count}} promo terverifikasi · Hanya produk yang lolos pemeriksaan ditampilkan",
     "neverChecked": "Belum ada pemeriksaan selesai",
     "lastChecked": "Terakhir diperiksa {{checkedAt}}",
     "validRange": "Berlaku {{dateRange}}",
@@ -168,7 +168,7 @@
     "quantityOverflowUnpriced": "Anda beli {{quantity}} {{unit}} yang melebihi promo maksimal {{limit}} {{unit}}. Harga {{over}} {{unit}} yang melebihi batas tidak diketahui dan tidak termasuk dalam perkiraan total."
   },
   "home": {
-    "verifiedOffersCount": "{{count}} penawaran terverifikasi",
+    "verifiedOffersCount": "{{count}} promo terverifikasi",
     "seeAllPromos": "Lihat semua promo",
     "endingSoon": "Segera Berakhir",
     "newlyApproved": "Terbaru",
@@ -273,8 +273,8 @@
     "notFoundBody": "Kampanye ini tidak tersedia atau belum pernah dipublikasikan."
   },
   "product": {
-    "offersSectionTitle": "Penawaran Terverifikasi Saat Ini",
-    "historicalSectionTitle": "Ringkasan Penawaran Sebelumnya",
+    "offersSectionTitle": "Promo Terverifikasi Saat Ini",
+    "historicalSectionTitle": "Ringkasan Promo Sebelumnya",
     "chooseStore": "Pilih toko",
     "viewBrochureEvidence": "Lihat brosur (Halaman {{page}})",
     "brochureProofTitle": "Bukti brosur",
@@ -307,7 +307,7 @@
     "submitButton": "Kirim laporan",
     "submitting": "Mengirim…",
     "successTitle": "Terima kasih, laporan diterima",
-    "successBody": "Admin akan segera memeriksa penawaran ini berdasarkan brosur resmi.",
+    "successBody": "Admin akan segera memeriksa promo ini berdasarkan brosur resmi.",
     "errorRateLimit": "Terlalu banyak laporan dalam waktu singkat. Coba lagi nanti.",
     "errorGeneric": "Gagal mengirim laporan. Silakan coba lagi."
   },
@@ -386,7 +386,7 @@
     "doneGroup": "Selesai",
     "hintExpired": "Harga yang ditampilkan adalah harga terakhir sebelum promo berakhir (jika tersedia). Harga ini tidak termasuk dalam perkiraan total karena harga terkini di toko tidak diketahui.",
     "hintStale": "Harga yang ditampilkan adalah harga terakhir sebelum data kedaluwarsa (jika tersedia). Harga terkini di toko tidak diketahui dan tidak termasuk dalam perkiraan total.",
-    "hintWithdrawn": "Harga yang ditampilkan adalah harga terakhir sebelum penawaran ditarik karena koreksi verifikasi (jika tersedia). Harga ini tidak berlaku dan tidak termasuk dalam perkiraan total.",
+    "hintWithdrawn": "Harga yang ditampilkan adalah harga terakhir sebelum promo ditarik karena koreksi verifikasi (jika tersedia). Harga ini tidak berlaku dan tidak termasuk dalam perkiraan total.",
     "quantityLabel": "Jumlah",
     "decreaseQty": "Kurangi jumlah",
     "increaseQty": "Tambah jumlah",
@@ -996,7 +996,7 @@
     "title": "Kredit & Atribusi",
     "subtitle": "Sumber materi promo resmi dan perangkat lunak sumber terbuka di balik RumaQ.",
     "retailerHeading": "Sumber Brosur Resmi",
-    "retailerBody": "Seluruh penawaran promo merujuk pada publikasi resmi peritel terkait (seperti Superindo). RumaQ adalah pendamping perbandingan independen dan tidak berafiliasi dengan peritel.",
+    "retailerBody": "Seluruh promo yang ditampilkan merujuk pada publikasi resmi peritel terkait (seperti Superindo). RumaQ adalah pendamping perbandingan independen dan tidak berafiliasi dengan peritel.",
     "ossHeading": "Tipografi & Ikon Sumber Terbuka",
     "ossBody": "Menggunakan Fraunces dan Plus Jakarta Sans (SIL OFL) yang di-host mandiri serta ikon Lucide (lisensi ISC/MIT)."
   },
