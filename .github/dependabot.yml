@@ -1,3 +1,9 @@
+# Patch version updates are grouped so dependabot/fetch-metadata reports
+# version-update:semver-patch and the auto-merge workflow arms. Minor updates
+# stay ungrouped so they open individual PRs and wait for the owner. Do not add
+# a match-all minor/major group: while any group with update-types has an open
+# PR, Dependabot marks every dependency it matches as handled and suppresses
+# the other groups (dependabot-core#14202 / #16113).
 version: 2
 updates:
   - package-ecosystem: bun
@@ -20,10 +26,6 @@ updates:
         applies-to: version-updates
         update-types:
           - patch
-      minor:
-        applies-to: version-updates
-        update-types:
-          - minor
 
   # v2 is a standalone package with its own lockfile: its bumps are
   # `server/**`-only pull requests — no v1 deploy, no v1 suites.
@@ -47,10 +49,6 @@ updates:
         applies-to: version-updates
         update-types:
           - patch
-      minor:
-        applies-to: version-updates
-        update-types:
-          - minor
 
   # v2 web is a standalone package with its own lockfile: its bumps are
   # `web/**`-only pull requests — no v1 deploy, no v1 suites.
@@ -81,10 +79,6 @@ updates:
         applies-to: version-updates
         update-types:
           - patch
-      minor:
-        applies-to: version-updates
-        update-types:
-          - minor
 
   - package-ecosystem: github-actions
     directory: /
