@@ -99,7 +99,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
     const safeState = serializeSsrState(input.dehydratedState ?? null)
     const isNotFoundMatch =
       router.state.matches.every((match) => match.routeId === '__root__') ||
-      router.state.matches.some((match) => match.status === 'notFound')
+      router.state.matches.some((match) => match.status === 'notFound' || match._notFound)
     const status = input.status ?? (isNotFoundMatch ? 404 : 200)
     const normalizedOrigin = input.publicOrigin ? normalizeOrigin(input.publicOrigin) : ''
     const canonicalPath = input.head.canonicalPath.startsWith('/')

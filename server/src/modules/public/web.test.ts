@@ -183,7 +183,7 @@ function createTempWebDist(): string {
       '  const title = esc(input.head.title);',
       '  const description = esc(input.head.description);',
       '  const nonceAttr = input.cspNonce ? ` nonce="${esc(input.cspNonce)}"` : "";',
-      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${title}</title><meta name="description" content="${description}" /><link rel="canonical" href="${canonicalHref}" /><link rel="alternate" hreflang="id" href="${defaultHref}" /><link rel="alternate" hreflang="en" href="${englishHref}" /><link rel="alternate" hreflang="x-default" href="${defaultHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}">SSR</div><script${nonceAttr}>$RC("B:0","S:0")</script><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
+      '  const html = `<!doctype html><html lang="${input.locale}"><head><title>${title}</title><meta name="description" content="${description}" /><link rel="canonical" href="${canonicalHref}" /><link rel="alternate" hreflang="id" href="${defaultHref}" /><link rel="alternate" hreflang="en" href="${englishHref}" /><link rel="alternate" hreflang="x-default" href="${defaultHref}" /><meta property="og:type" content="website" /><meta property="og:site_name" content="RumaQ" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta property="og:url" content="${canonicalHref}" /><link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" /><link rel="manifest" href="/manifest.webmanifest" /><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head><body><div id="root" data-url="${input.url}" data-status="${input.status ?? 200}">SSR</div><script${nonceAttr}>$RC("B:0","S:0")</script><script id="__RUMAQ_SSR_STATE__" type="application/json">${json}</script></body></html>`;',
       '  return { html, status: input.status ?? 200 };',
       '}',
     ].join('\n')
@@ -731,6 +731,231 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(await ignoredRegionQuery.text()).toContain('data-url="/"')
   })
 
+  test('unknown web paths render the localized SSR 404 with no data, cookies or cache (#1122)', async () => {
+    const loaderCalls: string[] = []
+    const unreachableLoaders: WebSsrLoaders = {
+      getMeta: async () => {
+        loaderCalls.push('meta')
+        throw new Error('unexpected meta load for unknown route')
+      },
+      getHome: async () => {
+        loaderCalls.push('home')
+        throw new Error('unexpected home load for unknown route')
+      },
+      queryCampaigns: async () => {
+        loaderCalls.push('campaigns')
+        throw new Error('unexpected campaigns load for unknown route')
+      },
+      getCampaignById: async () => {
+        loaderCalls.push('campaign')
+        throw new Error('unexpected campaign load for unknown route')
+      },
+      getProductById: async () => {
+        loaderCalls.push('product')
+        throw new Error('unexpected product load for unknown route')
+      },
+    }
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: unreachableLoaders,
+    })
+
+    const unknownPaths = [
+      '/zzzz',
+      '/foo/bar',
+      '/promos/foo',
+      '/products/foo/bar',
+      '/watchlist/extra',
+      '/login',
+    ]
+    for (const path of unknownPaths) {
+      const res = await app.request(`http://rumaq.test${path}`, {
+        headers: {
+          cookie: '__Host-rumaq_v2_session=secret-session',
+          authorization: 'Bearer secret-token',
+          'if-none-match': '*',
+        },
+      })
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('text/html')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(res.headers.get('etag'), path).toBeNull()
+      expect(res.headers.getSetCookie(), path).toEqual([])
+      const html = await res.text()
+      expect(html, path).not.toContain('secret-session')
+      expect(html, path).not.toContain('secret-token')
+      expect(html, path).toContain(`data-url="${path}"`)
+      expect(html, path).toContain('data-status="404"')
+      expect(html, path).toContain(
+        '<script id="__RUMAQ_SSR_STATE__" type="application/json">null</script>'
+      )
+      expectHeadMetadata(html, {
+        locale: 'id',
+        title: 'Halaman Tidak Ditemukan — RumaQ',
+        description: 'Halaman tidak ditemukan.',
+        canonicalHref: path,
+        defaultHref: path,
+        englishHref: `${path}?lang=en`,
+      })
+    }
+    expect(loaderCalls).toEqual([])
+
+    // The actual request search reaches the renderer for hydration, while the
+    // canonical head stays pathname-only (+ lang=en for the English locale).
+    const enRes = await app.request('http://rumaq.test/foo/bar?lang=en&fixture=one&regionId=123')
+    expect(enRes.status).toBe(404)
+    expect(enRes.headers.get('cache-control')).toBe('no-store')
+    const enHtml = await enRes.text()
+    expect(enHtml).toContain('data-url="/foo/bar?lang=en&fixture=one&regionId=123"')
+    expectHeadMetadata(enHtml, {
+      locale: 'en',
+      title: 'Page Not Found — RumaQ',
+      description: 'Page not found.',
+      canonicalHref: '/foo/bar?lang=en',
+      defaultHref: '/foo/bar',
+      englishHref: '/foo/bar?lang=en',
+    })
+
+    const invalidLang = await app.request('http://rumaq.test/zzzz?lang=fr')
+    expect(invalidLang.status).toBe(400)
+    expect(invalidLang.headers.get('content-type')).toContain('text/plain')
+    expect(invalidLang.headers.get('cache-control')).toBe('no-store')
+    expect(await invalidLang.text()).toBe('Bad Request')
+    expect(loaderCalls).toEqual([])
+  })
+
+  test('trailing-slash unknown paths serve a localized CSR shell at 404 without loading the SSR renderer (#1122)', async () => {
+    const slashDist = createTempWebDist()
+    try {
+      // A throwing SSR bundle proves the trailing-slash shell never loads the renderer.
+      writeFileSync(
+        join(slashDist, 'ssr', 'entry-server.js'),
+        'export async function renderPublicPage() { throw new Error("renderer must not run for trailing-slash 404") }'
+      )
+      const app = webRoutes({
+        sql: dummySql,
+        webDistDir: slashDist,
+        loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+      })
+
+      for (const path of ['/promos/', '/profile/', '/campaigns/', '/zzzz/']) {
+        const res = await app.request(`http://rumaq.test${path}`, {
+          headers: { cookie: '__Host-rumaq_v2_session=legacy-session-token' },
+        })
+        expect(res.status, path).toBe(404)
+        expect(res.headers.get('content-type'), path).toContain('text/html')
+        expect(res.headers.get('cache-control'), path).toBe('no-store')
+        expect(res.headers.get('etag'), path).toBeNull()
+        expect(res.headers.getSetCookie(), path).toEqual([])
+        const html = await res.text()
+        expect(html, path).toContain('<html lang="id">')
+        expect(html, path).toContain('<div id="root"></div>')
+        expect(html, path).not.toContain('data-url=')
+        expect(html, path).not.toContain('Halaman Tidak Ditemukan')
+
+        const enRes = await app.request(`http://rumaq.test${path}?lang=en`)
+        expect(enRes.status, `${path}?lang=en`).toBe(404)
+        expect(enRes.headers.get('cache-control'), path).toBe('no-store')
+        const enHtml = await enRes.text()
+        expect(enHtml, path).toContain('<html lang="en">')
+        expect(enHtml, path).not.toContain('<html lang="id">')
+
+        const invalidLang = await app.request(`http://rumaq.test${path}?lang=fr`)
+        expect(invalidLang.status, `${path}?lang=fr`).toBe(400)
+        expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+      }
+    } finally {
+      rmSync(slashDist, { recursive: true, force: true })
+    }
+  })
+
+  test('HEAD unknown web paths mirror the 404 HTML headers with an empty body (#1122)', async () => {
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+    })
+    for (const path of ['/zzzz', '/zzzz/']) {
+      const res = await app.request(`http://rumaq.test${path}`, { method: 'HEAD' })
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('text/html')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(await res.text(), path).toBe('')
+    }
+  })
+
+  test('reserved namespaces and missing assets keep non-HTML behavior and bypass the web catch-all (#1122)', async () => {
+    const loaderCalls: string[] = []
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      loaders: {
+        getMeta: async () => {
+          loaderCalls.push('meta')
+          throw new Error('unexpected meta load for reserved path')
+        },
+        getHome: async () => {
+          loaderCalls.push('home')
+          throw new Error('unexpected home load for reserved path')
+        },
+        queryCampaigns: async () => {
+          loaderCalls.push('campaigns')
+          throw new Error('unexpected campaigns load for reserved path')
+        },
+        getCampaignById: async () => {
+          loaderCalls.push('campaign')
+          throw new Error('unexpected campaign load for reserved path')
+        },
+        getProductById: async () => {
+          loaderCalls.push('product')
+          throw new Error('unexpected product load for reserved path')
+        },
+      },
+    })
+
+    const missingAsset = await app.request('http://rumaq.test/assets/missing-abc123.js')
+    expect(missingAsset.status).toBe(404)
+    expect(missingAsset.headers.get('cache-control')).toBe('no-store')
+    expect(missingAsset.headers.get('content-type')).toContain('text/plain')
+    expect(await missingAsset.text()).toBe('Not Found')
+
+    const assetsExact = await app.request('http://rumaq.test/assets')
+    expect(assetsExact.status).toBe(404)
+    expect(assetsExact.headers.get('cache-control')).toBe('no-store')
+    expect(assetsExact.headers.get('content-type')).not.toContain('text/html')
+    expect(await assetsExact.text()).toBe('Not Found')
+
+    for (const path of [
+      '/api',
+      '/api/nope',
+      '/api/v1/nope',
+      '/internal/nope',
+      '/account/nope',
+      '/healthz/extra',
+      '/readyz/extra',
+      '/.well-known/nope',
+    ]) {
+      const res = await app.request(`http://rumaq.test${path}`)
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(res.headers.get('content-type'), path).toContain('text/plain')
+      expect(await res.text(), path).toBe('Not Found')
+    }
+
+    // Reserved paths skip locale validation too: existing handlers answer first.
+    const reservedInvalidLang = await app.request('http://rumaq.test/api/v1/nope?lang=fr')
+    expect(reservedInvalidLang.status).toBe(404)
+    expect(await reservedInvalidLang.text()).toBe('Not Found')
+
+    // Boundary matching keeps similar-prefix web paths in the SSR 404 path.
+    const apiary = await app.request('http://rumaq.test/apiary')
+    expect(apiary.status).toBe(404)
+    expect(apiary.headers.get('content-type')).toContain('text/html')
+    expect(await apiary.text()).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+    expect(loaderCalls).toEqual([])
+  })
+
   test('SSR routes carry a fresh matching CSP nonce while static and CSR routes keep the static policy (#1116)', async () => {
     const campaignId = newId()
     const productId = newId()
@@ -752,6 +977,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       { path: `/campaigns/${newId()}`, status: 404 },
       { path: '/campaigns/not-a-uuid-probe', status: 404 },
       { path: '/products/not-a-uuid-probe', status: 404 },
+      { path: '/zzzz', status: 404 },
+      { path: '/products/foo/bar?lang=en', status: 404 },
     ] as const
 
     for (const testCase of ssrCases) {
@@ -792,6 +1019,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         expect(revalidated.status, testCase.path).toBe(304)
         expect(revalidated.headers.get('etag'), testCase.path).toBe(firstEtag)
         expect(revalidated.headers.get('content-security-policy'), testCase.path).toBeNull()
+      } else {
+        expect(first.headers.get('etag'), testCase.path).toBeNull()
+        expect(second.headers.get('etag'), testCase.path).toBeNull()
       }
     }
 
@@ -811,6 +1041,18 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         path: staticPath,
       })
       expect(executableInlineScriptNonces(html), staticPath).toEqual([])
+    }
+
+    // Trailing-slash 404s serve the nonce-less CSR shell.
+    for (const slashPath of ['/zzzz/', '/promos/']) {
+      const res = await app.request(`http://rumaq.test${slashPath}`)
+      expect(res.status, slashPath).toBe(404)
+      expect(res.headers.get('cache-control'), slashPath).toBe('no-store')
+      expectStrictCsp(res.headers.get('content-security-policy'), {
+        expectNonce: false,
+        path: slashPath,
+      })
+      expect(executableInlineScriptNonces(await res.text()), slashPath).toEqual([])
     }
   })
 
@@ -1222,6 +1464,22 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         description: 'Product not found.',
         canonicalPath: '/products',
       },
+      {
+        url: '/zzzz',
+        locale: 'id',
+        status: 404,
+        title: 'Halaman Tidak Ditemukan — RumaQ',
+        description: 'Halaman tidak ditemukan.',
+        canonicalPath: '/zzzz',
+      },
+      {
+        url: '/zzzz?lang=en',
+        locale: 'en',
+        status: 404,
+        title: 'Page Not Found — RumaQ',
+        description: 'Page not found.',
+        canonicalPath: '/zzzz',
+      },
     ] as const
 
     for (const testCase of cases) {
@@ -1505,6 +1763,37 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(res404Err.status).toBe(500)
       expect(res404Err.headers.get('cache-control')).toBe('no-store')
       expect(errorCalls.length).toBe(2)
+
+      // An unknown web path through the catch-all follows the same render-error
+      // path: plain-text 500 with no-store and no ETag/HTML.
+      const unknownErr = await errApp.request('http://rumaq.test/zzzz')
+      expect(unknownErr.status).toBe(500)
+      expect(unknownErr.headers.get('cache-control')).toBe('no-store')
+      expect(unknownErr.headers.get('etag')).toBeNull()
+      expect(await unknownErr.text()).toBe('Internal Server Error')
+      expect(errorCalls.length).toBe(3)
+
+      // A renderer bundle load failure behaves the same way.
+      const loadErrDist = createTempWebDist()
+      try {
+        writeFileSync(
+          join(loadErrDist, 'ssr', 'entry-server.js'),
+          'export const missingRenderPublicPage = true'
+        )
+        const loadErrApp = webRoutes({
+          sql: dummySql,
+          webDistDir: loadErrDist,
+          log: spyLog,
+          loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
+        })
+        const loadErr = await loadErrApp.request('http://rumaq.test/zzzz')
+        expect(loadErr.status).toBe(500)
+        expect(loadErr.headers.get('cache-control')).toBe('no-store')
+        expect(await loadErr.text()).toBe('Internal Server Error')
+        expect(errorCalls.length).toBe(4)
+      } finally {
+        rmSync(loadErrDist, { recursive: true, force: true })
+      }
     } finally {
       rmSync(errDist, { recursive: true, force: true })
     }

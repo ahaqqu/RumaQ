@@ -53,8 +53,9 @@ function createTempWebDist(): string {
     join(dir, 'ssr', 'entry-server.js'),
     [
       'export async function renderPublicPage(input) {',
+      '  const nonceAttr = input.cspNonce ? ` nonce="${input.cspNonce}"` : "";',
       '  return {',
-      '    html: `<!doctype html><html lang="${input.locale}"><head><title>${input.head.title}</title></head><body><div id="root">SSR</div></body></html>`,',
+      '    html: `<!doctype html><html lang="${input.locale}"><head><title>${input.head.title}</title><meta name="description" content="${input.head.description}" /><link rel="canonical" href="${input.head.canonicalPath}" /></head><body><div id="root" data-url="${input.url}" data-status="${input.status ?? 200}">${input.locale}:${input.head.title}</div><script${nonceAttr}>$RC("B:0","S:0")</script></body></html>`,',
       '    status: input.status ?? 200,',
       '  };',
       '}',
@@ -295,5 +296,199 @@ describe('web-api legacy session hint re-plant (#1048 B1, #1150)', () => {
     expect(res.status).toBe(200)
     expect(res.headers.getSetCookie()).toEqual([sessionHintCookie(true)])
     expect(sessionHintCookie(true)).toContain('Secure')
+  })
+})
+
+describe('web-api unknown route 404 (#1122)', () => {
+  let tempDist: string
+
+  beforeAll(() => {
+    tempDist = createTempWebDist()
+  })
+
+  afterAll(() => {
+    rmSync(tempDist, { recursive: true, force: true })
+  })
+
+  function makeApp(): ReturnType<typeof buildWebApiApp> {
+    return buildWebApiApp({
+      log: noopLogger,
+      ready: async () => ({
+        ok: true,
+        checks: {
+          database: true,
+          privileges: true,
+          migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+        },
+      }),
+      sql: undefined as unknown as Parameters<typeof buildWebApiApp>[0]['sql'],
+      provider: stubProvider,
+      redirectUri: `${ORIGIN}/account/callback`,
+      webDistDir: tempDist,
+      webLoaders: stubLoaders,
+    })
+  }
+
+  test('issue paths return the localized SSR 404 with CSP nonce and no hint cookie', async () => {
+    const app = makeApp()
+    const legacyCookie = `${SESSION_COOKIE}=legacy-session-token`
+    const paths = [
+      '/zzzz',
+      '/foo/bar',
+      '/promos/foo',
+      '/products/foo/bar',
+      '/watchlist/extra',
+      '/login',
+    ]
+
+    for (const path of paths) {
+      const res = await app.request(`${ORIGIN}${path}`, {
+        headers: { cookie: legacyCookie },
+      })
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('text/html')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(res.headers.get('etag'), path).toBeNull()
+      expect(res.headers.getSetCookie(), path).toEqual([])
+      const csp = res.headers.get('content-security-policy') ?? ''
+      const nonce = /'nonce-([A-Za-z0-9_-]{22})'/.exec(csp)?.[1]
+      expect(nonce, path).toBeTruthy()
+      const html = await res.text()
+      expect(html, path).toContain('<html lang="id">')
+      expect(html, path).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+      expect(html, path).toContain(`data-url="${path}"`)
+      expect(html, path).toContain('data-status="404"')
+      expect(html, path).toContain('id:Halaman Tidak Ditemukan — RumaQ')
+      expect(html, path).toContain(`nonce="${nonce as string}"`)
+    }
+
+    const enRes = await app.request(`${ORIGIN}/foo/bar?lang=en&fixture=one`, {
+      headers: { cookie: legacyCookie },
+    })
+    expect(enRes.status).toBe(404)
+    expect(enRes.headers.get('cache-control')).toBe('no-store')
+    expect(enRes.headers.getSetCookie()).toEqual([])
+    const enHtml = await enRes.text()
+    expect(enHtml).toContain('<html lang="en">')
+    expect(enHtml).toContain('<title>Page Not Found — RumaQ</title>')
+    expect(enHtml).toContain('en:Page Not Found — RumaQ')
+    expect(enHtml).toContain('data-url="/foo/bar?lang=en&fixture=one"')
+
+    const invalidLang = await app.request(`${ORIGIN}/zzzz?lang=fr`)
+    expect(invalidLang.status).toBe(400)
+    expect(invalidLang.headers.get('content-type')).toContain('text/plain')
+    expect(invalidLang.headers.get('cache-control')).toBe('no-store')
+    expect(await invalidLang.text()).toBe('Bad Request')
+  })
+
+  test('reserved namespaces keep JSON/static/auth responses and never SSR HTML', async () => {
+    const app = makeApp()
+    for (const path of [
+      '/api/v1/does-not-exist',
+      '/api/does-not-exist',
+      '/healthz/extra',
+      '/readyz/extra',
+      '/internal/nope',
+      '/.well-known/nope',
+    ]) {
+      const res = await app.request(`${ORIGIN}${path}`)
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('application/json')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(await res.json(), path).toEqual({ error: 'not_found' })
+      expect(res.headers.get('content-security-policy') ?? '', path).not.toContain('nonce-')
+    }
+
+    const account = await app.request(`${ORIGIN}/account/does-not-exist`)
+    expect(account.status).toBe(401)
+    expect(account.headers.get('content-type')).toContain('application/json')
+    expect(account.headers.get('cache-control')).toBe('no-store')
+    expect(await account.json()).toEqual({ error: 'unauthorized' })
+
+    const asset = await app.request(`${ORIGIN}/assets/missing-abc123.js`)
+    expect(asset.status).toBe(404)
+    expect(asset.headers.get('content-type')).toContain('text/plain')
+    expect(asset.headers.get('cache-control')).toBe('no-store')
+    expect(await asset.text()).toBe('Not Found')
+
+    const assetsExact = await app.request(`${ORIGIN}/assets`)
+    expect(assetsExact.status).toBe(404)
+    expect(assetsExact.headers.get('cache-control')).toBe('no-store')
+    expect(assetsExact.headers.get('content-type')).not.toContain('text/html')
+
+    const health = await app.request(`${ORIGIN}/healthz`)
+    expect(health.status).toBe(200)
+
+    // Boundary matching: a web path sharing the /api prefix letters still renders HTML.
+    const apiary = await app.request(`${ORIGIN}/apiary`)
+    expect(apiary.status).toBe(404)
+    expect(apiary.headers.get('content-type')).toContain('text/html')
+    expect(await apiary.text()).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+  })
+
+  test('non-GET unknown paths stay JSON with same-origin 404 and cross-origin 403', async () => {
+    const app = makeApp()
+    for (const [method, path] of [
+      ['POST', '/zzzz'],
+      ['PUT', '/anything'],
+    ] as const) {
+      const sameOrigin = await app.request(`${ORIGIN}${path}`, {
+        method,
+        headers: { origin: ORIGIN },
+      })
+      expect(sameOrigin.status, `${method} ${path}`).toBe(404)
+      expect(sameOrigin.headers.get('content-type'), `${method} ${path}`).toContain(
+        'application/json'
+      )
+      expect(sameOrigin.headers.get('cache-control'), `${method} ${path}`).toBe('no-store')
+      expect(await sameOrigin.json(), `${method} ${path}`).toEqual({ error: 'not_found' })
+
+      const crossOrigin = await app.request(`${ORIGIN}${path}`, {
+        method,
+        headers: { origin: 'https://evil.example' },
+      })
+      expect(crossOrigin.status, `${method} ${path} cross-origin`).toBe(403)
+      expect(crossOrigin.headers.get('content-type'), `${method} ${path}`).toContain(
+        'application/json'
+      )
+      expect(await crossOrigin.json(), `${method} ${path}`).toEqual({ error: 'cross_origin' })
+    }
+  })
+
+  test('HEAD unknown web paths keep 404 HTML headers with an empty body', async () => {
+    const app = makeApp()
+    for (const path of ['/zzzz', '/zzzz/']) {
+      const res = await app.request(`${ORIGIN}${path}`, { method: 'HEAD' })
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('text/html')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(await res.text(), path).toBe('')
+    }
+  })
+
+  test('trailing-slash paths return the localized CSR shell at 404 without JSON or hint cookies', async () => {
+    const app = makeApp()
+    const legacyCookie = `${SESSION_COOKIE}=legacy-session-token`
+    for (const path of ['/promos/', '/profile/', '/campaigns/', '/zzzz/']) {
+      const res = await app.request(`${ORIGIN}${path}`, { headers: { cookie: legacyCookie } })
+      expect(res.status, path).toBe(404)
+      expect(res.headers.get('content-type'), path).toContain('text/html')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+      expect(res.headers.getSetCookie(), path).toEqual([])
+      const html = await res.text()
+      expect(html, path).toContain('<html lang="id">')
+      expect(html, path).toContain('<div id="root"></div>')
+      expect(html, path).not.toContain('data-url=')
+      expect(html, path).not.toContain('Halaman Tidak Ditemukan')
+
+      const enRes = await app.request(`${ORIGIN}${path}?lang=en`)
+      expect(enRes.status, path).toBe(404)
+      expect(enRes.headers.get('cache-control'), path).toBe('no-store')
+      expect(await enRes.text(), path).toContain('<html lang="en">')
+
+      const invalidLang = await app.request(`${ORIGIN}${path}?lang=fr`)
+      expect(invalidLang.status, `${path}?lang=fr`).toBe(400)
+      expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+    }
   })
 })

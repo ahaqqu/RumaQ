@@ -23,6 +23,8 @@ interface DomSnapshot {
   hiddenSuspenseContents: number
   pendingTemplates: number
   activeTab: string | null
+  activeNavTab: string | null
+  navTabCount: number
 }
 
 let serverProcess: ChildProcessWithoutNullStreams | null = null
@@ -103,7 +105,12 @@ test.afterAll(async () => {
   }
 })
 
-function monitorPage(page: Page): BrowserErrors {
+interface MonitorPageOptions {
+  allowHttpError?: (response: Response) => boolean
+  allowConsoleError?: (text: string) => boolean
+}
+
+function monitorPage(page: Page, options: MonitorPageOptions = {}): BrowserErrors {
   const errors: BrowserErrors = { consoleErrors: [], pageErrors: [], httpErrors: [] }
   page.on('pageerror', (error) => {
     errors.pageErrors.push(String(error?.message ?? error))
@@ -114,14 +121,32 @@ function monitorPage(page: Page): BrowserErrors {
     // Playwright headless blocks service worker registration; keep that
     // tooling notice from masking real app/CSP errors.
     if (/Service Worker registration blocked by Playwright/i.test(text)) return
+    if (options.allowConsoleError?.(text)) return
     errors.consoleErrors.push(text)
   })
   page.on('response', (response) => {
-    if (response.status() >= 400) {
+    if (response.status() >= 400 && !options.allowHttpError?.(response)) {
       errors.httpErrors.push(`${response.status()} ${response.url()}`)
     }
   })
   return errors
+}
+
+// The #1122/#1249 unknown-route tests navigate directly to a page that must
+// answer 404, so permit only that main-document 404 (never any other error
+// response) and Chromium's matching generic failed-resource console line.
+// Existing tests keep monitorPage's strict default.
+function monitorExpectedDocument404(page: Page, expectedPath: string): BrowserErrors {
+  return monitorPage(page, {
+    allowHttpError: (response) =>
+      response.status() === 404 &&
+      response.request().resourceType() === 'document' &&
+      new URL(response.url()).pathname === expectedPath,
+    allowConsoleError: (text) =>
+      /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/.test(
+        text
+      ),
+  })
 }
 
 async function cspHeaderValues(response: Response | APIResponse): Promise<string[]> {
@@ -231,6 +256,7 @@ async function snapshotDom(page: Page): Promise<DomSnapshot> {
       hidden: heading.closest('[hidden],template') !== null,
     }))
     const activeTab = document.querySelector('[role="tab"][aria-selected="true"]')
+    const activeNavTab = document.querySelector('nav a[aria-current="page"]')
     return {
       mainTextLength: (main?.textContent ?? '').trim().length,
       mainH1: (main?.querySelector('h1')?.textContent ?? '').trim(),
@@ -238,6 +264,8 @@ async function snapshotDom(page: Page): Promise<DomSnapshot> {
       hiddenSuspenseContents: document.querySelectorAll('div[hidden][id^="S:"]').length,
       pendingTemplates: document.querySelectorAll('template[id^="B:"]').length,
       activeTab: activeTab?.textContent?.trim() ?? null,
+      activeNavTab: activeNavTab?.textContent?.trim() ?? null,
+      navTabCount: document.querySelectorAll('nav a').length,
     }
   })
 }
@@ -419,6 +447,208 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
     expect(after.mainTextLength).toBeGreaterThan(1_000_000)
     expectNoBrowserErrors(errors, path)
   })
+})
+
+const UNKNOWN_ROUTE_COPY = {
+  id: {
+    title: 'Halaman Tidak Ditemukan — RumaQ',
+    heading: 'Halaman tidak ditemukan',
+    body: 'Tautan yang kamu buka tidak tersedia atau sudah tidak dipublikasikan.',
+    backHome: 'Kembali ke Beranda',
+    tabs: ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil'],
+  },
+  en: {
+    title: 'Page Not Found — RumaQ',
+    heading: 'Page not found',
+    body: 'The link you opened is unavailable or has not been published.',
+    backHome: 'Back to Home',
+    tabs: ['Home', 'Promos', 'Flyers', 'Shop', 'Profile'],
+  },
+} as const
+
+const UNKNOWN_ROUTE_CASES = [
+  { path: '/zzzz', activeTab: null },
+  { path: '/foo/bar', activeTab: null },
+  { path: '/promos/foo', activeTab: { index: 1, href: '/promos' } },
+  { path: '/products/foo/bar', activeTab: { index: 1, href: '/promos' } },
+  { path: '/watchlist/extra', activeTab: { index: 3, href: '/shopping' } },
+  { path: '/login', activeTab: null },
+] as const
+
+const TRAILING_SLASH_PATHS = ['/promos/', '/profile/', '/campaigns/', '/zzzz/'] as const
+
+function rawNavHtml(html: string): string {
+  return /<nav\b[\s\S]*?<\/nav>/i.exec(html)?.[0] ?? ''
+}
+
+function expectRawNav(
+  html: string,
+  locale: 'id' | 'en',
+  activeTab: { index: number; href: string } | null,
+  label: string
+): void {
+  const navHtml = rawNavHtml(html)
+  expect(navHtml, label).not.toBe('')
+  expect(navHtml.match(/<a\b/g) ?? [], label).toHaveLength(5)
+  const activeTags = [...navHtml.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(
+    (match) => match[0]
+  )
+  if (activeTab === null) {
+    expect(activeTags, label).toHaveLength(0)
+    return
+  }
+  expect(activeTags, label).toHaveLength(1)
+  expect(activeTags[0], label).toContain(`href="${activeTab.href}"`)
+  expect(activeTags[0], label).toContain(
+    `aria-label="${UNKNOWN_ROUTE_COPY[locale].tabs[activeTab.index]}"`
+  )
+}
+
+test.describe('unknown-route 404 pages (#1122)', () => {
+  for (const locale of ['id', 'en'] as const) {
+    for (const route of UNKNOWN_ROUTE_CASES) {
+      const expected = UNKNOWN_ROUTE_COPY[locale]
+      const label = `${route.path} (${locale})`
+
+      test(`${label} serves a localized SSR 404 and hydrates cleanly`, async ({ page }) => {
+        const errors = monitorExpectedDocument404(page, route.path)
+        const search = locale === 'en' ? '?lang=en' : ''
+        const response = await page.goto(`${baseUrl}${route.path}${search}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        expect(response?.status(), label).toBe(404)
+        const headers = await response!.allHeaders()
+        expect(headers['content-type'] ?? '', label).toMatch(/text\/html;\s*charset=utf-8/i)
+        expect(headers['cache-control'], label).toBe('no-store')
+        expect(headers['set-cookie'], label).toBeUndefined()
+        const nonce = await expectStrictProductionCsp(response!, {
+          expectNonce: true,
+          route: label,
+        })
+        const rawHtml = await response!.text()
+        const inlineNonces = executableInlineScriptNonces(rawHtml)
+        expect(
+          inlineNonces.every((scriptNonce) => scriptNonce === nonce),
+          `${label} inline script nonces: ${inlineNonces.join(', ')}`
+        ).toBe(true)
+        expect(rawHtml, label).toContain(`<html lang="${locale}">`)
+        expect(rawHtml, label).toContain(`<title>${expected.title}</title>`)
+        expect(rawHtml, label).not.toContain('id="S:0"')
+        expect(rawHtml, label).not.toContain('<template id="B:0">')
+        expectRawNav(rawHtml, locale, route.activeTab, label)
+        const serverMainText = rawMainText(rawHtml)
+        expect(serverMainText, label).toContain(expected.heading)
+        expect(serverMainText, label).toContain(expected.body)
+        expect(serverMainText, label).toContain(expected.backHome)
+
+        const atDcl = await snapshotDom(page)
+        expect(atDcl.hiddenSuspenseContents, label).toBe(0)
+        expect(atDcl.pendingTemplates, label).toBe(0)
+        expect(atDcl.h1s, label).toHaveLength(1)
+        expect(atDcl.h1s[0]?.hidden, label).toBe(false)
+        expect(atDcl.mainH1, label).toBe(expected.heading)
+        expect(atDcl.navTabCount, label).toBe(5)
+        expect(atDcl.activeNavTab, label).toBe(
+          route.activeTab === null ? null : expected.tabs[route.activeTab.index]
+        )
+
+        await waitForHydration(page)
+        const after = await snapshotDom(page)
+        expect(after.hiddenSuspenseContents, label).toBe(0)
+        expect(after.pendingTemplates, label).toBe(0)
+        expect(after.h1s, label).toHaveLength(1)
+        expect(after.h1s[0]?.hidden, label).toBe(false)
+        expect(after.mainH1, label).toBe(expected.heading)
+        expect(after.navTabCount, label).toBe(5)
+        expect(after.activeNavTab, label).toBe(
+          route.activeTab === null ? null : expected.tabs[route.activeTab.index]
+        )
+
+        const backHome = page.locator('main a', { hasText: expected.backHome })
+        await expect(backHome, label).toHaveAttribute('href', locale === 'en' ? '/?lang=en' : '/')
+        await backHome.click()
+        await page.waitForURL(
+          (url) =>
+            url.pathname === '/' && (locale === 'id' || url.searchParams.get('lang') === 'en')
+        )
+        await waitForHydration(page)
+        await expect
+          .poll(async () => (await snapshotDom(page)).mainH1)
+          .toMatch(locale === 'en' ? /\b\d+ promos\b/ : /\b\d+ promo\b/)
+        expectNoBrowserErrors(errors, label)
+      })
+    }
+  }
+
+  test('reserved API, asset, probe and fixture account responses stay unchanged (#1122)', async ({
+    request,
+  }) => {
+    for (const path of ['/api/v1/does-not-exist', '/api/does-not-exist']) {
+      const api = await request.get(`${baseUrl}${path}`)
+      expect(api.status(), path).toBe(404)
+      expect(api.headers()['content-type'] ?? '', path).toContain('application/json')
+      expect(api.headers()['cache-control'], path).toBe('no-store')
+      expect(await api.json(), path).toEqual({ error: 'not_found' })
+      await expectStrictProductionCsp(api, { expectNonce: false, route: path })
+    }
+
+    const asset = await request.get(`${baseUrl}/assets/missing-abc123.js`)
+    expect(asset.status()).toBe(404)
+    expect(asset.headers()['content-type'] ?? '').toContain('text/plain')
+    expect(asset.headers()['cache-control']).toBe('no-store')
+    expect(await asset.text()).toBe('Not Found')
+
+    const health = await request.get(`${baseUrl}/healthz`)
+    expect(health.status()).toBe(200)
+
+    const account = await request.get(`${baseUrl}/account/does-not-exist`)
+    expect(account.status()).toBe(401)
+    expect(account.headers()['content-type'] ?? '').toContain('application/json')
+    expect(await account.json()).toEqual({ error: 'unauthorized', message: 'Not authenticated' })
+  })
+
+  for (const locale of ['id', 'en'] as const) {
+    for (const path of TRAILING_SLASH_PATHS) {
+      const expected = UNKNOWN_ROUTE_COPY[locale]
+      const label = `${path} (${locale})`
+
+      test(`${label} keeps the trailing-slash 404 policy with the localized CSR shell`, async ({
+        page,
+      }) => {
+        const errors = monitorExpectedDocument404(page, path)
+        const search = locale === 'en' ? '?lang=en' : ''
+        const response = await page.goto(`${baseUrl}${path}${search}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        expect(response?.status(), label).toBe(404)
+        const headers = await response!.allHeaders()
+        expect(headers['content-type'] ?? '', label).toMatch(/text\/html;\s*charset=utf-8/i)
+        expect(headers['cache-control'], label).toBe('no-store')
+        expect(headers['set-cookie'], label).toBeUndefined()
+        await expectStrictProductionCsp(response!, { expectNonce: false, route: label })
+        const rawHtml = await response!.text()
+        expect(rawHtml, label).toContain(`<html lang="${locale}">`)
+        expect(rawHtml, label).toContain('<div id="root"></div>')
+        expect(executableInlineScriptNonces(rawHtml), label).toEqual([])
+        // The trailing-slash CSR shell intentionally carries no SSR RootNotFound
+        // markup; the client router resolves the matched route or renders 404.
+        expect(rawHtml, label).not.toContain(expected.heading)
+
+        await waitForHydration(page)
+        const after = await snapshotDom(page)
+        expect(after.hiddenSuspenseContents, label).toBe(0)
+        expect(after.pendingTemplates, label).toBe(0)
+        if (path === '/zzzz/') {
+          expect(after.h1s, label).toHaveLength(1)
+          expect(after.mainH1, label).toBe(expected.heading)
+        } else {
+          expect(after.mainH1.length, label).toBeGreaterThan(0)
+          expect(after.mainH1, label).not.toBe(expected.heading)
+        }
+        expectNoBrowserErrors(errors, label)
+      })
+    }
+  }
 })
 
 const STATIC_ROUTES = [
