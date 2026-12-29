@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="id">
+    <string name="app_name" translatable="false">RumaQ</string>
+    <string name="launcher_name" translatable="false">RumaQ</string>
+    <string name="launch_url" translatable="false">https://rumaq.ahaqqu.com/</string>
+    <string name="asset_statements" translatable="false">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://rumaq.ahaqqu.com\"
+            }
+        }]
+    </string>
+
+    <string name="shortcut_promos_short">Promo</string>
+    <string name="shortcut_promos_long">Cari Promo</string>
+    <string name="shortcut_campaigns_short">Brosur</string>
+    <string name="shortcut_campaigns_long">Lihat Brosur</string>
+    <string name="shortcut_shopping_short">Belanja</string>
+    <string name="shortcut_shopping_long">Daftar Belanja</string>
+</resources>
