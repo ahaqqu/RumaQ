@@ -1,8 +1,9 @@
 // Curated top-level category groups for the /promos filter chips (#1082).
 // The 12 groups cover all 49 sealed v0.4 taxonomy buckets exactly once
-// (`contract/src/index.ts` TAXONOMY_BUCKETS). Web does not import the
-// contract package, so `category-groups.test.ts` pins the v0.4 slug list —
-// a taxonomy bump must fail that test loudly and update this map with it.
+// (seeded in `server/migrations/20261212001001_phase5_extraction_matching_review.sql`,
+// `app.categories`). Web has no runtime dependency on server internals, so
+// `category-groups.test.ts` pins the v0.4 slug list — a taxonomy bump must
+// fail that test loudly and update this map with it.
 // The URL vocabulary is the group key (`?category=sembako`); the API
 // vocabulary stays the taxonomy slug (`?category=beras,saus-kecap`).
 

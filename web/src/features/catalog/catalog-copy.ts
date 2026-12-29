@@ -109,12 +109,13 @@ export function getCatalogCopy(locale: AppLocale) {
   return CATALOG_COPY[locale]
 }
 
-// English display labels for the sealed v0.4 taxonomy buckets
-// (`contract/src/index.ts` TAXONOMY_BUCKETS). Copied rather than imported
-// because web does not depend on the contract package; an unknown slug (a
-// future taxonomy bucket or legacy fixture slug) falls back to the humanised
-// slug so the label is never blank or broken. Indonesian keeps the humanised
-// slug, which is already the display copy for that locale.
+// English display labels for the sealed v0.4 taxonomy buckets seeded in
+// `server/migrations/20261212001001_phase5_extraction_matching_review.sql`
+// (`app.categories`). Copied rather than imported because web has no runtime
+// dependency on server internals; an unknown slug (a future taxonomy bucket or
+// legacy fixture slug) falls back to the humanised slug so the label is never
+// blank or broken. Indonesian keeps the humanised slug, which is already the
+// display copy for that locale.
 export const CATEGORY_LABELS_EN: Readonly<Record<string, string>> = {
   sayuran: 'Vegetables',
   buah: 'Fruits',

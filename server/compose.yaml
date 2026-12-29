@@ -1,6 +1,5 @@
 # The test PostgreSQL for `./scripts/test.sh unit server` — and nothing else.
-# Started and stopped by scripts/test/server-pg.sh; never a service of
-# automation/docker-compose.yml (the v1 harness is untouched).
+# Started and stopped by scripts/test/server-pg.sh.
 #
 # pgvector/pgvector:0.8.0-pg17-trixie matches the production host: PostgreSQL
 # 17 on Debian 13, pgvector 0.8.0 from apt (manager decision, 2026-11-28). The

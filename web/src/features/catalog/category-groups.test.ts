@@ -7,9 +7,10 @@ import {
   resolveCategoryGroup,
 } from './category-groups'
 
-// The sealed v0.4 taxonomy buckets, copied from contract/src/index.ts
-// TAXONOMY_BUCKETS (49 slugs). A taxonomy bump must fail these tests loudly
-// and update category-groups.ts with the new mapping.
+// The sealed v0.4 taxonomy buckets (49 slugs), copied from
+// `server/migrations/20261212001001_phase5_extraction_matching_review.sql`
+// (`app.categories`). A taxonomy bump must fail these tests loudly and update
+// category-groups.ts with the new mapping.
 const V04_TAXONOMY_SLUGS = [
   'sayuran',
   'buah',

@@ -18,12 +18,6 @@ export default defineConfig({
       'web/dist/**',
       // Approved A1 Home mockup copied verbatim from the owner's decision (#1161).
       'docs/design/**',
-      // Legacy v1 trees still on disk until removal — removed in Phase 10 Slice 3b.
-      'backend/**',
-      'frontend/**',
-      'contract/**',
-      'tools/codegen/**',
-      'automation/**',
     ],
     semi: false,
     singleQuote: true,
@@ -41,12 +35,6 @@ export default defineConfig({
       'web/src/routeTree.gen.ts',
       'web/src/lib/api-types.gen.ts',
       'web/dist/**',
-      // Legacy v1 trees still on disk until removal — removed in Phase 10 Slice 3b.
-      'backend/**',
-      'frontend/**',
-      'contract/**',
-      'tools/codegen/**',
-      'automation/**',
     ],
     options: {
       // typeAware + typeCheck make `vp check` the single static-check pass:

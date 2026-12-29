@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { CATEGORY_LABELS_EN, formatCategorySlugLabel } from './catalog-copy'
 
-// Snapshot of the sealed v0.4 taxonomy buckets (`contract/src/index.ts`
-// TAXONOMY_BUCKETS), copied here because web does not depend on the contract
-// package. A taxonomy version bump is a coordinated contract change, so update
+// Snapshot of the sealed v0.4 taxonomy buckets seeded in
+// `server/migrations/20261212001001_phase5_extraction_matching_review.sql`
+// (`app.categories`), copied here because web has no runtime dependency on
+// server internals. A taxonomy version bump is a coordinated change, so update
 // this list (and CATEGORY_LABELS_EN) with it; the test below pins exact parity
 // so a missing English label fails loudly.
 const TAXONOMY_BUCKETS = [
