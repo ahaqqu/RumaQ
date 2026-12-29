@@ -277,6 +277,13 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       return buildStandardSet({
         offers: [OFFER_MEMBER_DUAL, OFFER_MEMBER_ONLY, OFFER_BUNDLE_MEMBER_ONLY],
         campaigns: [CAMPAIGN_CURRENT],
+        productDetail: {
+          status: 'current',
+          product: OFFER_MEMBER_ONLY.product,
+          currentOffers: [OFFER_MEMBER_ONLY],
+          lastKnownValidUntilInclusive: OFFER_MEMBER_ONLY.validUntilInclusive,
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
         shoppingItems: [
           {
             id: 'member-1',

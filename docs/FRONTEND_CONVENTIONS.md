@@ -14,8 +14,9 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 ## Components and structure
 
 - Use TypeScript (`.ts` / `.tsx`) throughout `web/src/`.
-- Group domain UI under `web/src/features/<feature>/` (`catalog`, `shopping`, `watchlist`, `pantry`, `profile`, `auth`, `pwa`, `admin-review`, `admin-concept`) and shared primitives under `web/src/components/`.
+- Group domain UI under `web/src/features/<feature>/` (`catalog`, `shopping`, `watchlist`, `pantry`, `profile`, `auth`, `pwa`, `share`, `admin-review`, `admin-concept`) and shared primitives under `web/src/components/`.
 - Use `lucide-react` for icons.
+- Share actions for public detail pages live in `web/src/features/share/`: `share-payload.ts` holds the pure id/en payload builders (member-basis prices qualified as `Harga member` / `Member price`, matching the Belanja WhatsApp export, and an unknown basis never presented as regular), the `?lang=en`-only-for-English share URL rule and the encoded `wa.me` URL; `use-share.ts` calls `navigator.share`/`canShare` synchronously in the click handler (user activation preserved), treats `AbortError`/`InvalidStateError` and repeat taps while a native share is pending as no-ops and opens the fallback sheet otherwise; `ShareButton.tsx` is the 44px `Share2` trigger on the product top row and campaign header; `ShareSheet.tsx` is the `ModalDialog tone="a1"` fallback (WhatsApp link, copy link with `role="status"` confirmation, read-only URL). Keep share UI copy on `share.*` and clipboard failures on `common.clipboardFailed`; Belanja's checklist copy stays unchanged.
 - Keep accessible names aligned with visible text (WCAG 2.5.3): form/select triggers include their selected value (`Label: value`), the bottom-nav badge count belongs to the link name (badge `aria-hidden`), page search sits in a `role="search"` landmark, steppers are labelled `role="group"`s, and tabs follow the WAI-ARIA APG pattern (roving `tabindex`, ArrowLeft/Right/Home/End, `role="tabpanel"` + `aria-labelledby`).
 - Never hand-edit `web/src/lib/api-types.gen.ts` or `web/src/routeTree.gen.ts`. Regenerate API types with `bun run --cwd web api:types` (or `./scripts/docs.sh` from root).
 
@@ -45,7 +46,7 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 ## Testing
 
 - Unit tests use `vp test` (Vitest + jsdom + Testing Library), colocated alongside source files (`*.test.ts` / `*.test.tsx`).
-- End-to-end tests live in `web/e2e/*.spec.ts` (Playwright + `@axe-core/playwright`). They cover SSR, CSP nonces, hydration, WCAG 2.2 AA (zero critical/serious violations), PWA privacy, responsive viewports (`320`–`1440`), A1 flows, and Pantry Gate C6 checks.
+- End-to-end tests live in `web/e2e/*.spec.ts` (Playwright + `@axe-core/playwright`). They cover SSR, CSP nonces, hydration, WCAG 2.2 AA (zero critical/serious violations), PWA privacy, responsive viewports (`320`–`1440`), A1 flows, and Pantry Gate C6 checks. Share flows are covered by `web/e2e/product-share.spec.ts` (stubbed `navigator.share`, fallback sheet, `wa.me` href, clipboard copy + status, 360/390 id/en, axe).
 - Run unit tests via `./scripts/test.sh unit web` and verify the full production build (`client + SSR + prerender`) via `./scripts/build.sh`.
 
 ## Quick-start checklist for new web changes
