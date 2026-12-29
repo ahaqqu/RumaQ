@@ -66,10 +66,28 @@ export function buildSafeReturnTo(rawHref: string | null | undefined): string {
   return normalized
 }
 
+export interface AutqSignInUrlOptions {
+  /**
+   * OIDC prompt forwarded to the provider. 'select_account' makes the
+   * provider offer its account picker even when an AutQ session already
+   * exists, which is what Profile's "Ganti akun" entry needs (#1218).
+   */
+  prompt?: 'select_account'
+}
+
 /**
  * Builds the AutQ OIDC sign-in navigation URL with an encoded safe relative return_to.
+ * Without options the URL shape is unchanged; `prompt` appends the OIDC prompt
+ * parameter for the switch-account entry.
  */
-export function buildAutqSignInUrl(returnTo: string | null | undefined): string {
+export function buildAutqSignInUrl(
+  returnTo: string | null | undefined,
+  options?: AutqSignInUrlOptions
+): string {
   const safe = buildSafeReturnTo(returnTo)
-  return `/account/signin?return_to=${encodeURIComponent(safe)}`
+  let url = `/account/signin?return_to=${encodeURIComponent(safe)}`
+  if (options?.prompt !== undefined) {
+    url += `&prompt=${encodeURIComponent(options.prompt)}`
+  }
+  return url
 }

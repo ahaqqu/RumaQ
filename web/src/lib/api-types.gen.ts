@@ -215,7 +215,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce, and optional sanitized returnTo) and redirects to the provider's authorization endpoint. No session required. */
+        /** @description Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce, and optional sanitized returnTo) and redirects to the provider's authorization endpoint. The optional prompt=select_account (Profile's switch-account entry) asks the provider for its account picker over an existing SSO session. No session required. */
         get: operations["getAccountSignin"];
         put?: never;
         post?: never;
@@ -2492,6 +2492,7 @@ export interface operations {
         parameters: {
             query?: {
                 return_to?: string;
+                prompt?: "select_account";
             };
             header?: never;
             path?: never;

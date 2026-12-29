@@ -248,6 +248,8 @@ describe('ProfilePage', () => {
       'href',
       '/account/signin?return_to=%2Fprofile'
     )
+    // The switch-account entry only exists on the signed-in card (#1218).
+    expect(screen.queryByRole('link', { name: 'Ganti akun' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(router.state.location.pathname).toBe('/profile')
@@ -577,6 +579,55 @@ describe('ProfilePage', () => {
     expect(readGuestStore().watchlistItems).toHaveLength(1)
 
     window.removeEventListener(GUEST_IMPORT_TRIGGER_EVENT, importSpy)
+  })
+
+  it('offers Switch account on the signed-in card without logging out first (#1218)', async () => {
+    setSignedInHint()
+    const meta = getCatalogFixture('one').meta
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-switch', email: 'switch@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({
+          locale: 'id',
+          retailerRegionId: null,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile()
+    await waitFor(() => {
+      expect(screen.getByText('switch@rumaq.test')).toBeInTheDocument()
+    })
+
+    // The switch entry targets the sign-in flow with prompt=select_account and
+    // a /profile return: the provider shows its account picker and the
+    // completed flow lands back here. A cancelled chooser never reaches RumaQ's
+    // callback (it handles code returns alone), so the session is simply left
+    // untouched; the cancel landing itself belongs to the provider.
+    const switchLink = screen.getByRole('link', { name: 'Ganti akun' })
+    expect(switchLink).toHaveAttribute(
+      'href',
+      '/account/signin?return_to=%2Fprofile&prompt=select_account'
+    )
+    // Gold A1 primary control, matching the shared primary CTA.
+    expect(switchLink).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
+    // It is a plain navigation link: no logout request is fired on the page,
+    // so the current session is never dropped before the provider hop.
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/account/logout'))).toBe(
+      false
+    )
   })
 
   it('hides admin entry for standard non-admin accounts', async () => {

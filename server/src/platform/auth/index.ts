@@ -17,7 +17,17 @@ export type OidcIdentity = {
 // is generated per sign-in, carried in the authorization URL, echoed
 // back in the id_token and validated by exchangeCode.
 export interface ProviderPort {
-  authorizationUrl(redirectUri: string, state: string, nonce: string, codeChallenge: string): string
+  // prompt is the OIDC authorization-request prompt, accepted only as
+  // 'select_account': Profile's switch-account entry (#1218) asks the
+  // provider for its account picker over an existing SSO session without
+  // ending the RumaQ session first. Absent for the plain sign-in entry.
+  authorizationUrl(
+    redirectUri: string,
+    state: string,
+    nonce: string,
+    codeChallenge: string,
+    prompt?: 'select_account'
+  ): string
   exchangeCode(
     code: string,
     redirectUri: string,

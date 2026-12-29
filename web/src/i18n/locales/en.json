@@ -391,6 +391,7 @@
     "guestCardTitle": "Guest Mode (Local)",
     "guestCardBody": "Your Watchlist and Shopping List are saved only on this device.",
     "syncedCardTitle": "Synced to your account",
+    "switchAccount": "Switch account",
     "signOut": "Log out",
     "signOutClearLocal": "Sign out & clear this device's local data",
     "signOutClearLocalTitle": "Sign out and clear local data?",

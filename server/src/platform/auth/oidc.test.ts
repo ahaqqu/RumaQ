@@ -71,6 +71,30 @@ describe('the openid-client adapter', () => {
     }
   })
 
+  test('the switch-account prompt rides along only when the caller passes it (#1218)', async () => {
+    const issuer = await startFakeOidcIssuer()
+    try {
+      const provider = await createOidcProvider({
+        issuer: issuer.url,
+        clientId: FAKE_ISSUER_CLIENT_ID,
+      })
+      const challenge = await pkceS256('verifier-prompt')
+      // Profile's switch-account entry asks the provider for its account
+      // picker over an existing SSO session.
+      const url = new URL(
+        provider.authorizationUrl(REDIRECT_URI, 'state-p', 'nonce-p', challenge, 'select_account')
+      )
+      expect(url.searchParams.get('prompt')).toBe('select_account')
+      // The plain sign-in request stays byte-identical: no prompt parameter.
+      const plain = new URL(
+        provider.authorizationUrl(REDIRECT_URI, 'state-p', 'nonce-p', challenge)
+      )
+      expect(plain.searchParams.get('prompt')).toBeNull()
+    } finally {
+      issuer.stop()
+    }
+  })
+
   test('the full code flow resolves the identity through a JWKS-verified id_token', async () => {
     const issuer = await startFakeOidcIssuer()
     try {

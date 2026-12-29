@@ -186,6 +186,21 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(OIDC_TX_COOKIE).toBe('__Host-rumaq_v2_oidc_tx')
   })
 
+  test('signin forwards prompt=select_account to the provider and refuses other prompts (#1218)', async () => {
+    // Profile's switch-account entry: the provider must show its account
+    // picker over an existing SSO session.
+    const signin = await app.request(`${ORIGIN}/account/signin?prompt=select_account`)
+    expect(signin.status).toBe(302)
+    expect(signin.headers.get('cache-control')).toBe('no-store')
+    const authorize = new URL(signin.headers.get('location') ?? '')
+    expect(authorize.searchParams.get('prompt')).toBe('select_account')
+
+    // Any other prompt spelling is rejected before any cookie is planted.
+    const foreign = await app.request(`${ORIGIN}/account/signin?prompt=login`)
+    expect(foreign.status).toBe(400)
+    expect(foreign.headers.get('set-cookie')).toBeNull()
+  })
+
   test('a legacy session (session cookie, no hint) is re-planted once and logout clears without re-planting (#1048 B1)', async () => {
     const db = pgDb()
     const user = await signInTestUser(db, 'legacy-hint-replant-user')

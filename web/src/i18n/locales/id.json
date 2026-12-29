@@ -384,6 +384,7 @@
     "guestCardTitle": "Mode Tamu (Lokal)",
     "guestCardBody": "Favorit dan Daftar Belanjamu tersimpan hanya di perangkat ini.",
     "syncedCardTitle": "Tersinkron di akun",
+    "switchAccount": "Ganti akun",
     "signOut": "Logout",
     "signOutClearLocal": "Keluar & hapus data perangkat ini",
     "signOutClearLocalTitle": "Keluar dan hapus data lokal perangkat ini?",

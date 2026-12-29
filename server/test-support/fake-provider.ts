@@ -7,13 +7,14 @@ import type { OidcIdentity, ProviderPort } from '../src/platform/auth'
 export function fakeProvider(identity: OidcIdentity): ProviderPort {
   let issuedNonce: string | null = null
   return {
-    authorizationUrl(redirectUri, state, nonce, codeChallenge) {
+    authorizationUrl(redirectUri, state, nonce, codeChallenge, prompt) {
       issuedNonce = nonce
       const url = new URL('https://fake-idp.test/authorize')
       url.searchParams.set('redirect_uri', redirectUri)
       url.searchParams.set('state', state)
       url.searchParams.set('nonce', nonce)
       url.searchParams.set('code_challenge', codeChallenge)
+      if (prompt !== undefined) url.searchParams.set('prompt', prompt)
       return String(url)
     },
     async exchangeCode(code, _redirectUri, _codeVerifier, nonce) {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  ArrowLeftRight,
   CheckCircle2,
   CircleHelp,
   Download,
@@ -29,7 +30,7 @@ import { setCardMode, useCardMode } from '../../lib/card-mode'
 import { setMemberPreference, useIsMember } from '../../lib/member-preference'
 import { GUEST_IMPORT_TRIGGER_EVENT, clearGuestStore, useGuestStore } from '../../lib/guest-store'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
-import { SignInEntryCard, performClientSignOut } from '../auth'
+import { SignInEntryCard, buildAutqSignInUrl, performClientSignOut } from '../auth'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
 
 export interface ProfilePageProps {
@@ -283,6 +284,21 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               </div>
 
               <div className="flex flex-wrap gap-2.5">
+                {/* Switch account (#1218): the gold A1 primary control opens the
+                    sign-in flow with prompt=select_account so the provider shows
+                    its account picker. It is a plain navigation link, so no
+                    logout runs first and the current RumaQ session stays as it
+                    is until the callback replaces it. return_to=/profile is the
+                    completed-flow landing only: a cancelled Google chooser
+                    never reaches RumaQ's callback (it handles code returns
+                    alone), so where a cancel lands is the provider's call. */}
+                <a
+                  href={buildAutqSignInUrl('/profile', { prompt: 'select_account' })}
+                  className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
+                >
+                  <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('profile.switchAccount')}</span>
+                </a>
                 {/* Logout wears the shared dark secondary control (espresso +
                     gold hairline + cream), like the admin entry below, instead
                     of the off-theme white outline (owner refinement
