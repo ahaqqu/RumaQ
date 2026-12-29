@@ -323,16 +323,16 @@ The `/promos` page uses the A1 dark stage/canvas (`a1-page-outer text-a1-cream` 
 ## 6. Iconography Governance
 
 1. **One concept = one icon**:
-   - **Heart (`Heart`)** = Favorit and Pantau everywhere (owner decision 2026-12-27, #1163): the Home hero Favorit CTA and section heading, the Watchlist keyword field, the product-detail watch button (`Favorit produk ini` / `Produk favorit`, visible label `Favorit`) and the selected-product watch toggle in the brochure viewer. Never show a static keyword count as a badge.
+   - **Heart (`Heart`)** = Favorit and Pantau everywhere (owner decision 2026-12-27, #1163): the Home hero Favorit CTA and section heading, the PersonalSegment Favorit link (#1250), the Watchlist keyword field, the product-detail watch button (`Favorit produk ini` / `Produk favorit`, visible label `Favorit`) and the selected-product watch toggle in the brochure viewer. Never show a static keyword count as a badge.
    - **`Bookmark` is retired from public Favorit/Pantau actions** (no public action uses it after wave 4); do not introduce new Bookmark watch icons.
    - **Bell (`Bell`)** is reserved for future account-only alerts. Do not use it for guest surfaces.
    - **Home (`Home`)** = Beranda · **Tag (`Tag`)** = Promo · **User (`User`)** = Profil.
    - **Book (`BookOpen`)** = Brosur tab, Katalog Brosur & Lihat Brosur.
-   - **Bag (`ShoppingBag`)** = the Belanja bottom-nav tab only (#1218: the simpler glyph replaced the tab's basket; it is not an add action).
+   - **Bag (`ShoppingBag`)** = the Belanja bottom-nav tab and the Belanja segment link (#1218, #1250: the simpler glyph replaced the tab's basket; it is not an add action).
    - **Basket (`ShoppingBasket`)** = add to Daftar Belanja: the A1 offer-card add icon in its icon-only add button (#1161), the labelled product-detail and sticky-bar `Belanja` toggle, and the swipe add tray. It is no longer the tab glyph.
 
    - **Plus / Check (`plus` / `check`)** = Tambah/Sudah di Daftar on labelled actions; A1 offer cards pair `ShoppingBasket` / `Check` in the icon-only slot (#1161).
-   - **List check (`ListChecks`)** = moving an offer between Belanja lists (toast action and picker rows); **Search (`Search`)** leads the Belanja catalog-search input; **Package (`Package`)** is the catalog result image fallback.
+   - **List check (`ListChecks`)** = moving an offer between Belanja lists (toast action and picker rows); **Search (`Search`)** leads the Belanja catalog-search input; **Package (`Package`)** is the catalog result image fallback and the Stok segment link (#1250).
 2. **Library**: `lucide-react` only.
 3. **Stroke consistency**: Uniform `24×24` viewBox, `stroke-width: 2`, `stroke-linecap: round`, `stroke-linejoin: round`.
 

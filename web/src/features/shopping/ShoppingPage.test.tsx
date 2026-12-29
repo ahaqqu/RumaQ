@@ -53,7 +53,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect(icon, `${label} icon`).not.toBeNull()
       expect(icon).toHaveAttribute('aria-hidden', 'true')
       expect(icon).toHaveClass('h-3.5', 'w-3.5', 'shrink-0')
-      expect(icon?.nextElementSibling).toHaveClass('truncate')
+      expect(icon?.nextElementSibling).toHaveClass('min-w-0', 'truncate')
       expect(icon?.nextElementSibling).toHaveTextContent(label)
     }
     // The segment is a group of links, so no tablist exists on this page.

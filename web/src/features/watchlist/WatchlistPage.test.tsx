@@ -1389,7 +1389,7 @@ describe('WatchlistPage', () => {
     const watchSections = container.querySelectorAll(
       'section[aria-labelledby="watch-products-heading"], section[aria-labelledby="watch-keywords-heading"]'
     )
-    expect(watchSections.length).toBeGreaterThan(0)
+    expect(watchSections).toHaveLength(2)
     for (const section of watchSections) {
       expect(section.querySelector('svg.lucide-package')).toBeNull()
     }

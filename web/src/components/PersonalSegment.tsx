@@ -1,7 +1,21 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Heart, Package, ShoppingBag } from 'lucide-react'
+import { Heart, Package, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
+import { resolvePersonalTabRoute, type PersonalTabRoute } from './nav-tabs'
+
+interface PersonalSegmentDefinition {
+  to: PersonalTabRoute
+  labelKey: 'shopping.segmentShopping' | 'shopping.segmentFavorites' | 'shopping.segmentPantry'
+  Icon: LucideIcon
+}
+
+/** The three Belanja segments in display order. */
+const PERSONAL_SEGMENTS: readonly PersonalSegmentDefinition[] = [
+  { to: '/shopping', labelKey: 'shopping.segmentShopping', Icon: ShoppingBag },
+  { to: '/watchlist', labelKey: 'shopping.segmentFavorites', Icon: Heart },
+  { to: '/household/pantry', labelKey: 'shopping.segmentPantry', Icon: Package },
+]
 
 /**
  * `Belanja | Favorit | Stok` segmented control at the top of the personal tab
@@ -18,19 +32,19 @@ import { cn } from '../lib/cn'
 export function PersonalSegment() {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const favoritesActive = pathname === '/watchlist' || pathname.startsWith('/watchlist/')
-  const pantryActive = pathname === '/household/pantry' || pathname.startsWith('/household/pantry/')
+  // PersonalSegment renders on the three personal routes only; default to
+  // Belanja for any unexpected path so the group always has a selected cell.
+  const activeRoute = resolvePersonalTabRoute(pathname) ?? '/shopping'
 
   const segmentClass = (selected: boolean) =>
     cn(
-      // px-1.5 + gap-1 + a 14px icon keeps "Favorites" unclipped in a 320px
-      // cell; min-w-0/truncate on the label preserves ellipsis on longer copy.
+      // px-1.5 + gap-1 + a 14px icon keeps "Favorites" unclipped at a 320px
+      // viewport; min-w-0/truncate on the label preserves ellipsis on longer copy.
       'inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 text-xs font-bold',
       selected
         ? 'a1-berry-cta text-white'
         : 'text-a1-muted transition-colors hover:bg-a1-wash-on-dark hover:text-a1-cream'
     )
-  const iconClass = 'h-3.5 w-3.5 shrink-0'
 
   return (
     <div
@@ -38,30 +52,20 @@ export function PersonalSegment() {
       aria-label={t('shopping.segmentGroupLabel')}
       className="grid grid-cols-3 gap-2 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark p-1.5 shadow-[var(--a1-shadow-card)]"
     >
-      <Link
-        to="/shopping"
-        aria-current={favoritesActive || pantryActive ? undefined : 'page'}
-        className={segmentClass(!favoritesActive && !pantryActive)}
-      >
-        <ShoppingBag className={iconClass} aria-hidden="true" />
-        <span className="min-w-0 truncate">{t('shopping.segmentShopping')}</span>
-      </Link>
-      <Link
-        to="/watchlist"
-        aria-current={favoritesActive ? 'page' : undefined}
-        className={segmentClass(favoritesActive)}
-      >
-        <Heart className={iconClass} aria-hidden="true" />
-        <span className="min-w-0 truncate">{t('shopping.segmentFavorites')}</span>
-      </Link>
-      <Link
-        to="/household/pantry"
-        aria-current={pantryActive ? 'page' : undefined}
-        className={segmentClass(pantryActive)}
-      >
-        <Package className={iconClass} aria-hidden="true" />
-        <span className="min-w-0 truncate">{t('shopping.segmentPantry')}</span>
-      </Link>
+      {PERSONAL_SEGMENTS.map(({ to, labelKey, Icon }) => {
+        const selected = activeRoute === to
+        return (
+          <Link
+            key={to}
+            to={to}
+            aria-current={selected ? 'page' : undefined}
+            className={segmentClass(selected)}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">{t(labelKey)}</span>
+          </Link>
+        )
+      })}
     </div>
   )
 }
