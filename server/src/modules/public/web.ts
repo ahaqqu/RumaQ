@@ -4,9 +4,10 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
-import { allocateCspNonce, markSessionHintPrivate, parseOrigin } from '../../platform/http'
+import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
+import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -142,7 +143,6 @@ export async function preloadWebRenderer(webDistDir: string): Promise<void> {
 }
 
 const uuidSchema = v.pipe(v.string(), v.uuid())
-const localeSchema = v.optional(v.picklist(['id', 'en']), 'id')
 
 export function computePublicTtlSeconds(
   nextTransitionAt: string,
@@ -265,33 +265,6 @@ function buildDehydratedQueryState(
       },
     })),
   }
-}
-
-function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok: false } {
-  const langParsed = v.safeParse(localeSchema, c.req.query('lang'))
-  if (!langParsed.success) {
-    return { ok: false }
-  }
-  return { ok: true, locale: langParsed.output }
-}
-
-// Namespaces owned by API, auth, probe, well-known and static surfaces. A
-// boundary check keeps a web path such as `/apiary` out of the reserved set
-// while `/api` and `/api/...` fall through to their existing handlers (#1122).
-const RESERVED_NON_WEB_PREFIXES = [
-  '/api',
-  '/internal',
-  '/account',
-  '/healthz',
-  '/readyz',
-  '/.well-known',
-  '/assets',
-] as const
-
-function isReservedNonWebPath(pathname: string): boolean {
-  return RESERVED_NON_WEB_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  )
 }
 
 /**
@@ -640,40 +613,9 @@ export function webRoutes({
     app.get(`${prerenderRoute}/index.html`, servePrerenderedPage)
   }
 
-  // CSR app shell — no-store; never read cookies for SSR. /index.html is the
-  // build artifact the generated Workbox manifest precaches for every
-  // navigation fallback; a 404 there fails install() just like the prerender
-  // aliases above. The client reads <html lang> at startup, so the shell is
-  // localized per request to carry ?lang=en into the first client render.
-  const serveCsrShell = (c: Context, opts: { status?: 200 | 404; markPrivate?: boolean } = {}) => {
-    const status = opts.status ?? 200
-    // The 200 CSR shell is a private surface; a 404 trailing-slash shell must
-    // stay no-store without the legacy session-hint re-plant (#1122, #1150).
-    const markPrivate = opts.markPrivate ?? status === 200
-    const localeParsed = parseLocaleQuery(c)
-    if (!localeParsed.ok) {
-      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-    }
-    if (!existsSync(csrShellPath)) {
-      return c.text('Not Found', 404, { 'cache-control': 'no-store' })
-    }
-    const html = readFileSync(csrShellPath, 'utf8').replace(
-      /<html\s+lang="[^"]*"/i,
-      `<html lang="${localeParsed.locale}"`
-    )
-    if (markPrivate) {
-      // The CSR shell is a private surface: allow the legacy session-hint
-      // bridge to re-plant the presence cookie on this response (#1048, #1150).
-      markSessionHintPrivate(c)
-    }
-    return new Response(html, {
-      status,
-      headers: {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': markPrivate ? 'private, no-store' : 'no-store',
-      },
-    })
-  }
+  // CSR app shell — no-store; the 200 shell is private while a 404 shell stays
+  // plain no-store (see createCsrShellResponder).
+  const serveCsrShell = createCsrShellResponder({ csrShellPath })
   app.get('/index.html', (c) => serveCsrShell(c))
   for (const csrPath of [
     '/watchlist',
@@ -1023,7 +965,9 @@ export function webRoutes({
     const url = new URL(c.req.url)
     const { pathname } = url
 
-    if (isReservedNonWebPath(pathname)) {
+    // Classify with Hono's decoded request path so an encoded reserved prefix
+    // (e.g. `/%61pi/...`) hits the same handler as `/api/...`.
+    if (isReservedNonWebPath(c.req.path)) {
       return next()
     }
 
@@ -1033,7 +977,7 @@ export function webRoutes({
     }
 
     if (pathname.length > 1 && pathname.endsWith('/')) {
-      return serveCsrShell(c, { status: 404, markPrivate: false })
+      return serveCsrShell(c, { status: 404 })
     }
 
     return renderNotFoundSsr(c, {

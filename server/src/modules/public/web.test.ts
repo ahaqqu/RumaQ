@@ -953,6 +953,19 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(apiary.status).toBe(404)
     expect(apiary.headers.get('content-type')).toContain('text/html')
     expect(await apiary.text()).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+
+    // Hono matches routes on the decoded path; the reserved guard must agree
+    // so an encoded reserved prefix bypasses the HTML catch-all too.
+    const encodedReserved = await app.request('http://rumaq.test/%61pi/v1/nope')
+    expect(encodedReserved.status).toBe(404)
+    expect(encodedReserved.headers.get('cache-control')).toBe('no-store')
+    expect(encodedReserved.headers.get('content-type')).toContain('text/plain')
+    expect(await encodedReserved.text()).toBe('Not Found')
+
+    const encodedApiary = await app.request('http://rumaq.test/%61piary')
+    expect(encodedApiary.status).toBe(404)
+    expect(encodedApiary.headers.get('content-type')).toContain('text/html')
+    expect(await encodedApiary.text()).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
     expect(loaderCalls).toEqual([])
   })
 

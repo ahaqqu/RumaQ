@@ -424,6 +424,13 @@ describe('web-api unknown route 404 (#1122)', () => {
     expect(apiary.status).toBe(404)
     expect(apiary.headers.get('content-type')).toContain('text/html')
     expect(await apiary.text()).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+
+    // Hono routes on the decoded path; an encoded reserved prefix keeps JSON.
+    const encodedApi = await app.request(`${ORIGIN}/%61pi/v1/does-not-exist`)
+    expect(encodedApi.status).toBe(404)
+    expect(encodedApi.headers.get('content-type')).toContain('application/json')
+    expect(encodedApi.headers.get('cache-control')).toBe('no-store')
+    expect(await encodedApi.json()).toEqual({ error: 'not_found' })
   })
 
   test('non-GET unknown paths stay JSON with same-origin 404 and cross-origin 403', async () => {
