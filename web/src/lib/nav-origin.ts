@@ -47,6 +47,21 @@ export function getNavOrigin(locationKey: string | null | undefined): string | n
   return locationKey ? (origins.get(locationKey) ?? null) : null
 }
 
+/**
+ * Location key of the current history entry. Subscribing to it (not only the
+ * pathname) keeps hooks in step with each pushed entry.
+ */
+function useLocationKey(): string | null {
+  return useRouterState({
+    select: (state) => readLocationKey(state.location.state),
+  })
+}
+
+/** Origin pathname of the current history entry, or null on a direct load/reload. */
+export function useNavOrigin(): string | null {
+  return getNavOrigin(useLocationKey())
+}
+
 /** Bottom-tab label of the tab that owns `pathname`, or null outside the five families. */
 export function resolveNavTabLabelKey(pathname: string): NavTab['labelKey'] | null {
   const tab = resolveActiveTab(pathname)
@@ -64,9 +79,7 @@ export type NavBackAction =
  */
 export function useNavBack(): NavBackAction {
   const router = useRouter()
-  const locationKey = useRouterState({
-    select: (state) => readLocationKey(state.location.state),
-  })
+  const locationKey = useLocationKey()
   // History depth is client-only: answer like the server during hydration, then
   // like the client, so a direct load's first paint matches its markup.
   const mounted = useSyncExternalStore(subscribeToNothing, isClient, isServer)

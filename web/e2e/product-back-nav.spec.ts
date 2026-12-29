@@ -1,16 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { getCatalogFixture } from '../src/fixtures'
-import { gotoWithLocale } from './helpers'
+import { FIXTURE_REGION_JKT_ID, fixtureCategoryCounts, getCatalogFixture } from '../src/fixtures'
+import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 // OFFER_TILE_ONLY: no packshot, one brochure tile (catalog-fixture-data.ts).
 const PRODUCT_TILE_ONLY_ID = '01930000-0000-7000-8000-000000002013'
 
 const fixture = getCatalogFixture('partial-total')
+const fixtureOffers =
+  fixture.offersByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.offersByRegion)[0]
+const fixtureHome =
+  fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
 
 /**
  * In-app navigation drops the `?fixture=` search param (it is a preview-only
- * hook), so the product route then asks the API. Answer with the same fixture
- * payload the Home page just showed.
+ * hook), so the product route and bottom Promo tab then ask the API. Answer
+ * with the same fixture payload the origin page just showed.
  */
 async function stubFixtureApi(page: Page): Promise<void> {
   await page.route('**/api/v1/meta*', async (route) => {
@@ -18,6 +22,23 @@ async function stubFixtureApi(page: Page): Promise<void> {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(fixture.meta),
+    })
+  })
+  await page.route('**/api/v1/home*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(fixtureHome),
+    })
+  })
+  await page.route('**/api/v1/offers*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...fixtureOffers,
+        categoryCounts: fixtureCategoryCounts(fixtureOffers.items),
+      }),
     })
   })
   await page.route('**/api/v1/products/*', async (route) => {
@@ -81,11 +102,21 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const backButton = main.getByRole('button', { name: 'Beranda' })
     await expect(backButton).toBeVisible()
     await expect(main.getByRole('link', { name: 'Promo' })).toHaveCount(0)
+
+    // The detail belongs to Home: Beranda is selected and the Promo tab still
+    // points at the Promo list, not the open detail (#1243).
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const homeLink = nav.getByRole('link', { name: 'Beranda' })
+    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    await expect(homeLink).toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', '/promos')
     await backButton.click()
 
     await expect(page).toHaveURL(/fixture=partial-total/)
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
+    await expect(promoLink).toHaveAttribute('href', '/promos')
     await expect
       .poll(async () => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 })
       .toBe(savedY)
@@ -113,6 +144,15 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const backButton = main.getByRole('button', { name: 'Promo' })
     await expect(backButton).toBeVisible()
     await expect(main.getByRole('link', { name: 'Promo' })).toHaveCount(0)
+
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    await expect(promoLink).toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', /^\/promos/)
+    await expect(nav.getByRole('link', { name: 'Beranda' })).not.toHaveAttribute(
+      'aria-current',
+      'page'
+    )
     await backButton.click()
 
     await expect(page).toHaveURL(/\/promos\?fixture=partial-total/)
@@ -122,12 +162,12 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(tiles.last()).toBeInViewport()
   })
 
-  test('retains the open product detail when leaving and returning to the Promo tab', async ({
+  test('opens the Promo list (never the detail) when Promo is tapped after a Home detail (#1243)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 393, height: 852 })
     await stubFixtureApi(page)
-    await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
+    await gotoWithLocale(page, '/?fixture=partial-total', 'id')
 
     const tiles = page.getByTestId('offer-tile')
     await expect(tiles.first()).toBeVisible()
@@ -138,22 +178,137 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
     const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const homeLink = nav.getByRole('link', { name: 'Beranda' })
     const promoLink = nav.getByRole('link', { name: 'Promo' })
-    // While on the detail the Promo tab stays active and links back to the list.
+    await expect(homeLink).toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', '/promos')
+
+    // Back returns to Home and leaves Promo pointing at its list.
+    await main.getByRole('button', { name: 'Beranda' }).click()
+    await expect(page).toHaveURL(/fixture=partial-total/)
+    expect(new URL(page.url()).pathname).toBe('/')
+    await expect(page.getByTestId('home-hero-count')).toBeVisible()
+    await expect(promoLink).toHaveAttribute('href', '/promos')
+    await expect(promoLink).not.toHaveAttribute('href', productPath)
+
+    // Tapping Promo opens the Promo list, not the product detail.
+    await promoLink.click()
+    await expect(page).toHaveURL(/\/promos(?:\?|$)/)
+    await expect(page.getByRole('button', { name: 'Kategori' })).toBeVisible()
+    await expect(tiles.first()).toBeVisible()
+    await expect(promoLink).toHaveAttribute('aria-current', 'page')
+
+    // From a Promo-originated detail, tapping the already-active Promo tab
+    // escapes to the Promo list as well.
+    await tiles.first().locator('a').first().click()
+    await expect(page).toHaveURL(/\/products\/[0-9a-f-]+/)
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(promoLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', /^\/promos/)
-
-    await nav.getByRole('link', { name: 'Beranda' }).click()
-    await expect(page).toHaveURL(/\/$/)
-    await expect(promoLink).toHaveAttribute('href', productPath)
-
     await promoLink.click()
-    await expect(page).toHaveURL(new RegExp(`${productPath}$`))
+    await expect(page).toHaveURL(/\/promos(?:\?|$)/)
+    await expect(page.getByRole('button', { name: 'Kategori' })).toBeVisible()
+  })
+
+  test('keeps Brosur selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 640 })
+    await stubFixtureApi(page)
+    await gotoWithLocale(
+      page,
+      `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=items&page=1`,
+      'id'
+    )
+    await expect(page.locator('main h1')).toHaveText('Katalog Mingguan Superindo')
+
+    const tiles = page.getByTestId('offer-tile')
+    await expect(tiles.first()).toBeVisible()
+    const target = tiles.last()
+    const savedY = await scrollToTile(page, target)
+    expect(savedY).toBeGreaterThan(60)
+    await expect(target).toBeInViewport()
+
+    await target.locator('a').first().click()
+    await expect(page).toHaveURL(/\/products\/[0-9a-f-]+/)
+    const main = page.locator('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
-    // Tapping the already-active Promo tab returns to the Promo list.
-    await nav.getByRole('link', { name: 'Promo' }).click()
-    await expect(page).toHaveURL(/\/promos/)
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const brosurLink = nav.getByRole('link', { name: 'Brosur' })
+    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    await expect(brosurLink).toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', '/promos')
+
+    const backButton = main.getByRole('button', { name: 'Brosur' })
+    await expect(backButton).toBeVisible()
+    await backButton.click()
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
+    const restored = new URL(page.url())
+    expect(restored.searchParams.get('view')).toBe('items')
+    expect(restored.searchParams.get('page')).toBe('1')
+    expect(restored.searchParams.get('fixture')).toBe('partial-total')
+    await expect(page.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
+    await expect(brosurLink).toHaveAttribute('aria-current', 'page')
+    await expect(brosurLink).toHaveAttribute('href', '/campaigns')
+    await expect
+      .poll(async () => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 })
+      .toBe(savedY)
+    await expect(target).toBeInViewport()
+  })
+
+  test('keeps Belanja selected on a product opened from Watchlist and returns to Watchlist (#1243)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await stubFixtureApi(page)
+    await page.addInitScript(
+      ({ key }) => {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 1,
+            locale: 'id',
+            retailerRegionId: null,
+            watchlistItems: [
+              {
+                localId: 'watch-promo',
+                kind: 'keyword',
+                keyword: 'promo',
+                keywordNormalized: 'promo',
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+            shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+          })
+        )
+      },
+      { key: GUEST_STORE_KEY }
+    )
+    await gotoWithLocale(page, '/watchlist', 'id')
+
+    const productLink = page.locator('main#main-content a[href^="/products/"]').first()
+    await expect(productLink).toBeVisible()
+    await productLink.click()
+    await expect(page).toHaveURL(/\/products\/[0-9a-f-]+/)
+    const main = page.locator('main')
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
+
+    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const belanjaLink = nav.getByRole('link', { name: 'Belanja' })
+    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    await expect(belanjaLink).toHaveAttribute('aria-current', 'page')
+    await expect(belanjaLink).toHaveAttribute('href', '/watchlist')
+    await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    await expect(promoLink).toHaveAttribute('href', '/promos')
+
+    const backButton = main.locator('button:has(svg.lucide-arrow-left)')
+    await expect(backButton).toHaveText('Belanja')
+    await backButton.click()
+    await expect(page).toHaveURL(/\/watchlist$/)
+    await expect(belanjaLink).toHaveAttribute('aria-current', 'page')
   })
 
   test('uses a generic Kembali back after a reload and links to Promo on a direct load', async ({

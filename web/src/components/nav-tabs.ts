@@ -42,19 +42,21 @@ export const NAV_TABS: readonly NavTab[] = [
   { to: '/profile', labelKey: 'nav.tabs.profile', Icon: User },
 ]
 
+/** True for the product-detail route family (`/products/:productId`). */
+export function isProductDetailPath(pathname: string): boolean {
+  return pathname === '/products' || pathname.startsWith('/products/')
+}
+
 /**
  * Explicit route-to-tab branches (design §2), one per row of the mapping
  * table, so a detail route can never leak onto a neighbouring tab. Anything
  * outside the five families (privacy, credits, admin, unknown) has no tab.
  */
-export function resolveActiveTab(pathname: string): NavTabRoute | null {
+function resolvePathTab(pathname: string): NavTabRoute | null {
   if (pathname === '/') {
     return '/'
   }
   if (pathname === '/promos' || pathname.startsWith('/promos/')) {
-    return '/promos'
-  }
-  if (pathname === '/products' || pathname.startsWith('/products/')) {
     return '/promos'
   }
   if (pathname === '/campaigns' || pathname.startsWith('/campaigns/')) {
@@ -78,4 +80,22 @@ export function resolveActiveTab(pathname: string): NavTabRoute | null {
     return '/profile'
   }
   return null
+}
+
+/**
+ * Maps the current pathname to its bottom tab. Product detail belongs to the
+ * tab of the page it was opened from: `originPathname` is the pathname of the
+ * in-app page that pushed this history entry (see `getNavOrigin` in
+ * `web/src/lib/nav-origin.ts`). A known origin outside the five tab families
+ * selects no tab; only a direct load/reload with no known origin keeps the
+ * Promo fallback.
+ */
+export function resolveActiveTab(
+  pathname: string,
+  originPathname?: string | null
+): NavTabRoute | null {
+  if (isProductDetailPath(pathname)) {
+    return originPathname == null ? '/promos' : resolvePathTab(originPathname)
+  }
+  return resolvePathTab(pathname)
 }

@@ -2,6 +2,7 @@ import { QueryClient, infiniteQueryOptions, queryOptions, useMutation } from '@t
 import { useTranslation } from 'react-i18next'
 import {
   FIXTURE_REGION_JKT_ID,
+  fixtureCategoryCounts,
   getCatalogFixture,
   type CatalogFixtureSet,
   type PublicCampaignDetailDto,
@@ -242,19 +243,6 @@ function filterFixtureOffers(items: PublicOfferDto[], params: OffersQueryParams)
     })
   }
   return result
-}
-
-/** First-page category facet for fixtures: ignores the category filter, excludes null categories. */
-function fixtureCategoryCounts(items: PublicOfferDto[]): Array<{ slug: string; count: number }> {
-  const counts = new Map<string, number>()
-  for (const item of items) {
-    const slug = item.product.categorySlug
-    if (slug === null) continue
-    counts.set(slug, (counts.get(slug) ?? 0) + 1)
-  }
-  return [...counts.entries()]
-    .map(([slug, count]) => ({ slug, count }))
-    .sort((a, b) => b.count - a.count || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
 }
 
 /**

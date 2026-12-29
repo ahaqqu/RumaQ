@@ -195,6 +195,36 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     )
   })
 
+  it('keeps Promo selected on a product detail opened from Promo and reopens the filtered list (#1243)', async () => {
+    const { router } = await renderRoute('/promos?fixture=partial-total&category=sembako&q=s')
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        JSON.parse(window.localStorage.getItem('rumaq:last-promo-search') ?? '{}')
+      ).toMatchObject({ category: 'sembako', q: 's' })
+    })
+
+    const firstTile = screen.getAllByTestId('offer-tile')[0] as HTMLElement
+    fireEvent.click(within(firstTile).getAllByRole('link')[0])
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/products\//))
+
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    const promoLink = within(nav).getByRole('link', { name: 'Promo' })
+    expect(promoLink).toHaveAttribute('aria-current', 'page')
+    const href = new URL(promoLink.getAttribute('href') ?? '', 'http://x')
+    expect(href.pathname).toBe('/promos')
+    expect(href.searchParams.get('category')).toBe('sembako')
+    expect(href.searchParams.get('q')).toBe('s')
+
+    fireEvent.click(promoLink)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/promos')
+      expect(router.state.location.search).toMatchObject({ category: 'sembako', q: 's' })
+    })
+    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(screen.getAllByTestId('offer-tile').length).toBeGreaterThan(0)
+  })
+
   it('preserves category on q submit and clears category + q through Hapus semua while keeping region', async () => {
     const { router } = await renderRoute(
       `/promos?fixture=partial-total&region=${FIXTURE_REGION_JKT_ID}&category=sembako`
