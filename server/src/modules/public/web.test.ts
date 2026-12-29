@@ -986,7 +986,15 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
 
     const campaignCases = [
       { query: '?view="brochure"&page="2"', renderSearch: 'view=brochure&page=2' },
+      { query: '?view=all', renderSearch: 'view=all' },
+      { query: '?view=items', renderSearch: 'view=items' },
+      { query: '?view="all"&page="2"', renderSearch: 'view=all&page=2' },
+      {
+        query: '?view=all&page=2&bbox=0.1,0.2,0.5,0.6',
+        renderSearch: 'view=all&page=2&bbox=0.1%2C0.2%2C0.5%2C0.6',
+      },
       { query: '?view=brochure&view=items', renderSearch: '' },
+      { query: '?view=all&view=brochure', renderSearch: '' },
       { query: '?page=2.0', renderSearch: 'page=2' },
       { query: '?page=%202', renderSearch: 'page=2' },
       { query: '?page=1e1', renderSearch: 'page=10' },
@@ -1064,6 +1072,19 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     )
     expect(page2Revalidated.status).toBe(304)
     expect(page2Revalidated.headers.get('etag')).toBe(page2Etag)
+
+    const allView = await app.request(`http://rumaq.test/campaigns/${campaignId}?view=all`)
+    expect(allView.status).toBe(200)
+    const allViewEtag = allView.headers.get('etag')
+    expect(allViewEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(allViewEtag).not.toBe(page1Etag)
+    expect(allViewEtag).not.toBe(page2Etag)
+    const allViewRevalidated = await app.request(
+      `http://rumaq.test/campaigns/${campaignId}?view=all`,
+      { headers: { 'if-none-match': allViewEtag as string } }
+    )
+    expect(allViewRevalidated.status).toBe(304)
+    expect(allViewRevalidated.headers.get('etag')).toBe(allViewEtag)
 
     // Invalid search normalizes to the same representation as the bare path.
     const invalidView = await app.request(`http://rumaq.test/campaigns/${campaignId}?view=wat`)
