@@ -2618,20 +2618,133 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const productMain = screen.getByRole('main')
     expect(within(productMain).queryByRole('link', { name: 'Promo' })).not.toBeInTheDocument()
 
+    // The detail belongs to Home: Beranda is selected and Promo still links the list (#1243).
+    const homeNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(homeNav).getByRole('link', { name: 'Beranda' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    const homePromo = within(homeNav).getByRole('link', { name: 'Promo' })
+    expect(homePromo).not.toHaveAttribute('aria-current', 'page')
+    expect(homePromo).toHaveAttribute('href', '/promos')
+
     fireEvent.click(homeBack)
     await waitFor(() => expect(home.router.state.location.pathname).toBe('/'))
     expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
       1
     )
+
+    // Tapping Promo from Home opens the Promo list, never the detail again.
+    const backHomeNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    const backHomePromo = within(backHomeNav).getByRole('link', { name: 'Promo' })
+    expect(backHomePromo).toHaveAttribute('href', '/promos')
+    fireEvent.click(backHomePromo)
+    await waitFor(() => expect(home.router.state.location.pathname).toBe('/promos'))
+    expect(await screen.findByText('Cari & Filter Promo')).toBeInTheDocument()
     home.unmount()
 
     const promos = await renderCatalogRoute('/promos?fixture=one', { seedQueryClient: seedProduct })
     const promosTile = (await screen.findAllByTestId('offer-tile'))[0] as HTMLElement
     fireEvent.click(within(promosTile).getByRole('link', { name: /Sania Minyak Goreng Pouch/ }))
 
+    const promosNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    const promosPromo = within(promosNav).getByRole('link', { name: 'Promo' })
+    expect(promosPromo).toHaveAttribute('aria-current', 'page')
+    expect(promosPromo.getAttribute('href')).toMatch(/^\/promos/)
+    expect(within(promosNav).getByRole('link', { name: 'Beranda' })).not.toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+
     const promosBack = await screen.findByRole('button', { name: 'Promo' })
     fireEvent.click(promosBack)
     await waitFor(() => expect(promos.router.state.location.pathname).toBe('/promos'))
+  })
+
+  it('keeps Brosur selected on a product opened from a campaign and returns to the campaign state (#1243)', async () => {
+    const base = getCatalogFixture('partial-total')
+    const campaignId = base.campaignDetail.campaign.campaignId
+    const campaign = await renderCatalogRoute(
+      `/campaigns/${campaignId}?fixture=partial-total&view=items`
+    )
+    const campaignTile = (await screen.findAllByTestId('offer-tile'))[0] as HTMLElement
+    fireEvent.click(within(campaignTile).getAllByRole('link')[0])
+    await waitFor(() => expect(campaign.router.state.location.pathname).toMatch(/^\/products\//))
+
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(nav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    const promoLink = within(nav).getByRole('link', { name: 'Promo' })
+    expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    expect(promoLink).toHaveAttribute('href', '/promos')
+
+    const back = await screen.findByRole('button', { name: 'Brosur' })
+    fireEvent.click(back)
+    await waitFor(() =>
+      expect(campaign.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
+    )
+    expect(campaign.router.state.location.search).toMatchObject({ view: 'items' })
+    expect(await screen.findByRole('tab', { name: 'Produk' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    const restoredNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(restoredNav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(within(restoredNav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+      'href',
+      '/campaigns'
+    )
+  })
+
+  it('keeps Belanja selected on a product opened from Watchlist and returns to Watchlist (#1243)', async () => {
+    writeGuestStoreSafe({
+      schemaVersion: 1,
+      locale: 'id',
+      retailerRegionId: null,
+      watchlistItems: [
+        {
+          localId: 'guest-watch-product',
+          kind: 'product',
+          productId: OFFER_SANIA.product.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+    })
+    const watchlist = await renderCatalogRoute('/watchlist?fixture=partial-total')
+    const productLink = await screen.findByRole('link', { name: /Sania Minyak Goreng Pouch/ })
+    fireEvent.click(productLink)
+    await waitFor(() => expect(watchlist.router.state.location.pathname).toMatch(/^\/products\//))
+
+    const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(nav).getByRole('link', { name: 'Belanja' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    const promoLink = within(nav).getByRole('link', { name: 'Promo' })
+    expect(promoLink).not.toHaveAttribute('aria-current', 'page')
+    expect(promoLink).toHaveAttribute('href', '/promos')
+
+    const back = (await screen.findAllByRole('button', { name: 'Belanja' })).find((button) =>
+      button.querySelector('svg.lucide-arrow-left')
+    )
+    expect(back).toBeDefined()
+    fireEvent.click(back as HTMLElement)
+    await waitFor(() => expect(watchlist.router.state.location.pathname).toBe('/watchlist'))
+    const restoredNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
+    expect(within(restoredNav).getByRole('link', { name: 'Belanja' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(within(restoredNav).getByRole('link', { name: 'Belanja' })).toHaveAttribute(
+      'href',
+      '/watchlist'
+    )
   })
 
   it('offers a generic history back after a reload and a Promo link on a direct load', async () => {

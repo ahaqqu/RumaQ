@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { accountListsQueryOptions, accountMeQueryOptions } from '../lib/account-queries'
 import { cn } from '../lib/cn'
 import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
-import { rememberPromoRoute, useLastPromoProductId } from '../lib/last-promo-route'
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
+import { useNavOrigin } from '../lib/nav-origin'
 import { hasPromoSearch, type PromosSearchState } from '../lib/promo-search'
 import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
 import { useAppShell } from './AppShellContext'
@@ -82,6 +82,7 @@ export function AppShell({ children }: AppShellProps) {
   preload('/logo-rumaq-v3.svg', { as: 'image' })
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const originPathname = useNavOrigin()
   const promoRouteSearch = useRouterState({
     select: (s) =>
       s.location.pathname === '/promos' ? (s.location.search as Record<string, unknown>) : null,
@@ -92,15 +93,13 @@ export function AppShell({ children }: AppShellProps) {
   // among them) cover the rest.
   const isHomeTab = pathname === '/'
   const isA1Route = isA1DarkRoute(pathname)
-  const activeTab = resolveActiveTab(pathname)
+  const activeTab = resolveActiveTab(pathname, originPathname)
   const lastPersonalTabRoute = useLastPersonalTabRoute()
   const lastPromoSearch = useLastPromoSearch()
-  const lastPromoProductId = useLastPromoProductId()
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
   useEffect(() => {
     rememberPersonalTabRoute(pathname)
-    rememberPromoRoute(pathname)
   }, [pathname])
 
   useEffect(() => {
@@ -266,23 +265,6 @@ export function AppShell({ children }: AppShellProps) {
                   </span>
                 </>
               )
-              // Returning to Promo resumes its open product detail (the tab
-              // remembers its last route); tapping Promo while already in a
-              // Promo detail links back to the list with its saved filters.
-              if (key === '/promos' && lastPromoProductId && activeTab !== '/promos') {
-                return (
-                  <Link
-                    key={key}
-                    to="/products/$productId"
-                    params={{ productId: lastPromoProductId }}
-                    aria-label={label}
-                    aria-current={active ? 'page' : undefined}
-                    className={linkClassName}
-                  >
-                    {content}
-                  </Link>
-                )
-              }
               return (
                 <Link
                   key={key}

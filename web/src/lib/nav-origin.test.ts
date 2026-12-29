@@ -2,6 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createWebQueryClient } from './public-queries'
 import { getNavOrigin, resolveNavTabLabelKey } from './nav-origin'
+import { resolveActiveTab } from '../components/nav-tabs'
 import { createAppRouter } from '../router'
 
 function jsonResponse(body: unknown, status = 200) {
@@ -96,5 +97,36 @@ describe('nav origin tracking', () => {
     expect(resolveNavTabLabelKey('/watchlist')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/household/pantry')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/privacy')).toBeNull()
+  })
+
+  it('resolves a product detail to the tab of the recorded origin, with a Promo fallback on direct load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'not_found' }, 404))
+    )
+    const sources: ReadonlyArray<[source: string, expected: string | null]> = [
+      ['/', '/'],
+      ['/promos', '/promos'],
+      ['/campaigns/c1', '/campaigns'],
+      ['/shopping', '/shopping'],
+      ['/watchlist', '/shopping'],
+      ['/household/pantry', '/shopping'],
+      ['/profile', '/profile'],
+      ['/privacy', null],
+    ]
+
+    for (const [source, expected] of sources) {
+      const { router } = await createLoadedRouter([source])
+      await router.navigate({ to: '/products/$productId', params: { productId: 'p1' } })
+      const origin = getNavOrigin(currentKey(router))
+      expect(origin, source).toBe(source)
+      expect(resolveActiveTab('/products/p1', origin), source).toBe(expected)
+    }
+
+    // A direct load of a product detail has no recorded origin.
+    const direct = await createLoadedRouter(['/products/p1'])
+    const directKey = currentKey(direct.router)
+    expect(getNavOrigin(directKey)).toBeNull()
+    expect(resolveActiveTab('/products/p1', getNavOrigin(directKey))).toBe('/promos')
   })
 })

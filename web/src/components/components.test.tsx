@@ -1723,12 +1723,19 @@ describe('shared UI primitives', () => {
     expect(url.searchParams.get('sort')).toBe('price_asc')
   })
 
-  it('AppShell points the inactive Promo tab at a remembered product detail', async () => {
+  it('AppShell ignores a stale remembered product detail and keeps Promo on the list', async () => {
     window.localStorage.setItem('rumaq:last-promo-route', '/products/prod-detail-1')
+    window.localStorage.setItem(
+      'rumaq:last-promo-search',
+      JSON.stringify({ category: 'sembako', q: 'sania' })
+    )
     renderWithRouter('/')
     const nav = await screen.findByRole('navigation', { name: 'Navigasi bawah' })
     const promoLink = within(nav).getByRole('link', { name: 'Promo' })
-    expect(promoLink).toHaveAttribute('href', '/products/prod-detail-1')
+    const url = new URL(promoLink.getAttribute('href') ?? '', 'http://x')
+    expect(url.pathname).toBe('/promos')
+    expect(url.searchParams.get('category')).toBe('sembako')
+    expect(url.searchParams.get('q')).toBe('sania')
     expect(promoLink).not.toHaveAttribute('aria-current', 'page')
   })
 

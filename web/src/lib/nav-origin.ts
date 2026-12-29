@@ -47,6 +47,18 @@ export function getNavOrigin(locationKey: string | null | undefined): string | n
   return locationKey ? (origins.get(locationKey) ?? null) : null
 }
 
+/**
+ * Origin pathname of the current history entry, or null on a direct load/reload.
+ * Subscribing to the location key (not only the pathname) keeps `AppShell`'s
+ * active tab in step with each pushed entry.
+ */
+export function useNavOrigin(): string | null {
+  const locationKey = useRouterState({
+    select: (state) => readLocationKey(state.location.state),
+  })
+  return getNavOrigin(locationKey)
+}
+
 /** Bottom-tab label of the tab that owns `pathname`, or null outside the five families. */
 export function resolveNavTabLabelKey(pathname: string): NavTab['labelKey'] | null {
   const tab = resolveActiveTab(pathname)
