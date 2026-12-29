@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
-import { OFFER_ILLUSTRATIVE_WITH_BBOX } from '../src/fixtures/catalog-fixtures'
+import {
+  OFFER_ILLUSTRATIVE_WITH_BBOX,
+  OFFER_MEMBER_DUAL,
+  OFFER_SANIA,
+} from '../src/fixtures/catalog-fixtures'
 import {
   LONG_SELECTED_DATES,
   expectH1SingleLine,
@@ -352,6 +356,101 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
         expect(geometry.watchGridColumns).toBe(geometry.newlyGridColumns)
         expect(geometry.discountGridColumns).toBe(geometry.newlyGridColumns)
         expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth)
+      })
+    }
+  }
+
+  for (const width of [360, 390] as const) {
+    for (const locale of ['id', 'en'] as const) {
+      test(`Home Favorit shows guest product and keyword watch matches outside the Home rails at ${width}px (${locale}) (#1120)`, async ({
+        page,
+      }) => {
+        const fixture = getCatalogFixture('two-region')
+        const home =
+          fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
+        expect(home).toBeDefined()
+        const homePayload = {
+          ...home!,
+          topDiscount: [],
+          endingSoon: [OFFER_MEMBER_DUAL],
+          newlyApproved: [],
+          campaigns: [],
+        }
+        await page.route('**/api/v1/meta*', async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(fixture.meta),
+          })
+        })
+        await page.route('**/api/v1/home*', async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(homePayload),
+          })
+        })
+        await page.route('**/api/v1/offers*', async (route) => {
+          const requestUrl = new URL(route.request().url())
+          const matchesProduct = requestUrl.searchParams.get('productId') === OFFER_SANIA.product.id
+          const matchesKeyword = requestUrl.searchParams.get('q') === 'minyak goreng'
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ...fixture.offersByRegion[FIXTURE_REGION_JKT_ID],
+              items: matchesProduct || matchesKeyword ? [OFFER_SANIA] : [],
+            }),
+          })
+        })
+
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/', locale)
+        await page.evaluate(
+          ({ key, productId }) => {
+            const raw = window.localStorage.getItem(key)
+            const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+            parsed.schemaVersion = 1
+            parsed.watchlistItems = [
+              {
+                localId: 'e2e-watch-product',
+                kind: 'product',
+                productId,
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+              {
+                localId: 'e2e-watch-keyword',
+                kind: 'keyword',
+                keyword: 'minyak goreng',
+                keywordNormalized: 'minyak goreng',
+                addedAt: '2026-12-01T00:00:01.000Z',
+              },
+            ]
+            parsed.shoppingList = parsed.shoppingList ?? {
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              items: [],
+            }
+            window.localStorage.setItem(key, JSON.stringify(parsed))
+            window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
+          },
+          { key: GUEST_STORE_KEY, productId: OFFER_SANIA.product.id }
+        )
+
+        const watchTitle = locale === 'id' ? 'Favorit' : 'Watchlist'
+        await expect(page.getByRole('heading', { name: watchTitle })).toBeVisible()
+        const watchSection = page.locator('section[aria-labelledby="home-watchlist-heading"]')
+        await expect(watchSection.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
+        await expect(
+          watchSection.getByText(
+            locale === 'id'
+              ? 'Belum ada promo cocok untuk favoritmu saat ini.'
+              : 'No active promos match your watchlist right now.'
+          )
+        ).toHaveCount(0)
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+        expect(overflow).toBeLessThanOrEqual(0)
       })
     }
   }

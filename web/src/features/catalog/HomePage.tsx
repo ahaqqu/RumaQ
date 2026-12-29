@@ -44,7 +44,6 @@ import {
 } from '../../lib/public-queries'
 import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
 import { useHydrated } from '../../lib/use-hydrated'
-import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { cn } from '../../lib/cn'
 import {
   accountWatchItems,
@@ -59,6 +58,8 @@ import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
 import { getCatalogCopy } from './catalog-copy'
 import {
+  collectHomeOffers,
+  dedupeOffers,
   getRetryAfterSeconds,
   isCheapestComparableOffer,
   resolveRegionName,
@@ -100,17 +101,6 @@ function getGuestWatchSnapshot(): readonly GuestWatchItem[] {
   } catch {
     return EMPTY_WATCHLIST
   }
-}
-
-function dedupeOffers(offers: PublicOfferDto[]): PublicOfferDto[] {
-  const seen = new Set<string>()
-  return offers.filter((offer) => {
-    if (seen.has(offer.offerId)) {
-      return false
-    }
-    seen.add(offer.offerId)
-    return true
-  })
 }
 
 const SECTION_LINK_CLASS =
@@ -284,9 +274,10 @@ export function HomePage({ search = {} }: HomePageProps) {
       ? accountWatchItems(accountWatchlistsQuery.data?.watchlists)
       : guestWatchlistItems
 
-  const allHomeOffers = homeQuery.data
-    ? dedupeOffers([...homeQuery.data.endingSoon, ...homeQuery.data.newlyApproved])
-    : []
+  // Every offer the Home payload carries — the top-discount rail as well as
+  // ending-soon and newly-approved — so local watch matching and Termurah
+  // comparison never ignore an offer outside the two rails (#1120).
+  const allHomeOffers = collectHomeOffers(homeQuery.data)
 
   const navigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false
   const isWatchOffline =
