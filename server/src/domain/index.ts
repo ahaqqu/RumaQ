@@ -86,6 +86,7 @@ export {
   isSafeToAutoSplit,
   isStrictCalendarDate,
   isValidIdrAmount,
+  multiBuyExceedsQuantityLimit,
   parseExtractionResponse,
   resolveValidDates,
   validateEvidenceBbox,

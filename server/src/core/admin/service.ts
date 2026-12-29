@@ -3,6 +3,7 @@ import {
   formatCanonicalSizeLabel,
   isSafeToAutoSplit,
   isValidIdrAmount,
+  multiBuyExceedsQuantityLimit,
   newId,
   normalizeBrand,
   normalizeForm,
@@ -945,6 +946,18 @@ function resolveValidDuringForEdit(
   return { lower: from, upper: addOneDayIso(until) }
 }
 
+function assertMultiBuyReachable(
+  multiBuyQuantity: number | null | undefined,
+  quantityLimit: number | null | undefined,
+  labelPrefix = ''
+): void {
+  if (!multiBuyExceedsQuantityLimit(multiBuyQuantity, quantityLimit)) return
+  const prefix = labelPrefix ? `${labelPrefix}: ` : ''
+  throw new InvalidAdminInputError(
+    `${prefix}multiBuyQuantity (${multiBuyQuantity}) must not exceed quantityLimit (${quantityLimit})`
+  )
+}
+
 export interface CreatedSplitOffer {
   offerId: string
   offerVersionId: string
@@ -1112,6 +1125,7 @@ async function splitSourceTileTx(
       if (line.prices.length === 0) {
         throw new InvalidAdminInputError(`split line ${i + 1} requires at least one price`)
       }
+      assertMultiBuyReachable(line.multiBuyQuantity, line.quantityLimit, `split line ${i + 1}`)
 
       const validDuring = resolveValidDuringForEdit(
         line.validFrom,
@@ -1538,6 +1552,15 @@ export async function decideExtractionTask(
           tileNo: tile.tileNo,
         }),
       ])
+
+      if (pendingOffer !== null) {
+        assertMultiBuyReachable(
+          edits?.multiBuyQuantity !== undefined
+            ? edits.multiBuyQuantity
+            : pendingOffer.multiBuyQuantity,
+          edits?.quantityLimit !== undefined ? edits.quantityLimit : pendingOffer.quantityLimit
+        )
+      }
 
       await decideReviewTaskTx(tx2, {
         taskId: input.taskId,
@@ -5334,6 +5357,7 @@ const HARD_SAFETY_BLOCKER_CODES = new Set([
   'price_missing',
   'price_out_of_bounds',
   'unit_basis_conflict',
+  'multi_buy_exceeds_quantity_limit',
 ])
 
 function detectHardBlockerForTile(input: {
@@ -6479,6 +6503,11 @@ export async function editLiveOfferAdmin(
       if (current === null) {
         throw new OfferNotFoundError(input.offerId)
       }
+      assertMultiBuyReachable(
+        current.multiBuyQuantity,
+        current.quantityLimit,
+        `offer ${input.offerId}`
+      )
 
       const nextPrices: PriceEditInput[] =
         body.prices !== undefined

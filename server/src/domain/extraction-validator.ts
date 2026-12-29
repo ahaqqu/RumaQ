@@ -235,6 +235,31 @@ export function isValidIdrAmount(amount: unknown): amount is number {
 }
 
 /**
+ * True when a valid multi-buy minimum quantity exceeds a valid purchase cap,
+ * making the bundle unreachable (`min(qty, limit)` can never reach the bundle).
+ * Applies to every quantity-limit scope: per_transaction, per_day, and
+ * unspecified caps all bound the units obtainable in one transaction/day.
+ */
+export function multiBuyExceedsQuantityLimit(
+  multiBuyQuantity: number | null | undefined,
+  quantityLimit: number | null | undefined
+): boolean {
+  if (
+    typeof multiBuyQuantity !== 'number' ||
+    !Number.isInteger(multiBuyQuantity) ||
+    multiBuyQuantity < 2 ||
+    multiBuyQuantity > INT32_MAX ||
+    typeof quantityLimit !== 'number' ||
+    !Number.isInteger(quantityLimit) ||
+    quantityLimit < 1 ||
+    quantityLimit > INT32_MAX
+  ) {
+    return false
+  }
+  return multiBuyQuantity > quantityLimit
+}
+
+/**
  * Validates normalized `[x1, y1, x2, y2]` bounding box in `[0, 1]`.
  * Rejects non-arrays, non-4-tuples, null/NaN/Infinity elements, and degenerate boxes.
  */
@@ -785,6 +810,12 @@ export function validateExtractedTile(
     forceQuarantine(
       'invalid_quantity_limit',
       reasonCode !== null && reasonCode !== 'invalid_quantity_limit'
+    )
+  }
+  if (multiBuyExceedsQuantityLimit(multiBuy?.quantity, tile.quantityLimit?.maxQty)) {
+    forceQuarantine(
+      'multi_buy_exceeds_quantity_limit',
+      reasonCode !== null && reasonCode !== 'multi_buy_exceeds_quantity_limit'
     )
   }
 

@@ -496,6 +496,60 @@ describePg('the publication commit, the withdrawal and the kill switch', () => {
     expect(await batchState(db, batch.batchId)).toBe('approved')
   })
 
+  test('the commit refuses a version whose multi-buy quantity exceeds its quantity limit (Beli 5 vs Maks 4)', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    const campaignFixture = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const offer = await makeAcceptedOfferVersion(db, storage, {
+      campaignFixture,
+      regionId,
+      multiBuyQuantity: 5,
+      quantityLimit: 4,
+    })
+    const batch = await makeApprovedBatch(db, {
+      items: [{ offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' }],
+    })
+    const error = await commitPublicationBatch(db.app, {
+      batchId: batch.batchId,
+      expectedManifestHashHex: batch.manifestHashHex,
+    }).catch((e) => e)
+    expect(error).toBeInstanceOf(VersionNotAcceptableError)
+    expect((error as Error).message).toContain('multi-buy quantity 5')
+    expect((error as Error).message).toContain('quantity limit 4')
+    expect(await countItems(db, batch.batchId)).toBe(0)
+    expect(await countPointers(db, offer.offerId)).toBe(0)
+    expect(await countEvents(db, batch.batchId)).toBe(0)
+    expect(await batchState(db, batch.batchId)).toBe('approved')
+  })
+
+  test('the commit publishes reachable bundles: equality and either-null combinations', async () => {
+    const db = pgDb()
+    const { storeSourceId, regionId } = await makeSource(db)
+    for (const combo of [
+      { multiBuyQuantity: 5, quantityLimit: 5 },
+      { multiBuyQuantity: 5, quantityLimit: null },
+      { multiBuyQuantity: null, quantityLimit: 4 },
+    ]) {
+      const campaignFixture = await makeCompleteCampaign(db, storage, { storeSourceId })
+      const offer = await makeAcceptedOfferVersion(db, storage, {
+        campaignFixture,
+        regionId,
+        ...combo,
+      })
+      const batch = await makeApprovedBatch(db, {
+        items: [
+          { offerId: offer.offerId, offerVersionId: offer.offerVersionId, action: 'publish' },
+        ],
+      })
+      const result = await commitPublicationBatch(db.app, {
+        batchId: batch.batchId,
+        expectedManifestHashHex: batch.manifestHashHex,
+      })
+      expect(result.published).toEqual([offer.offerId])
+      expect(await countPointers(db, offer.offerId)).toBe(1)
+    }
+  })
+
   test('withdrawal happens only through a compensating publication', async () => {
     const db = pgDb()
     const { storeSourceId, regionId } = await makeSource(db)

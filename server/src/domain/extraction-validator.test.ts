@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   box2dToEvidenceBbox,
   isSafeToAutoSplit,
+  multiBuyExceedsQuantityLimit,
   parseExtractionResponse,
   resolveValidDates,
   validateEvidenceBbox,
@@ -532,6 +533,201 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     )
     expect(floatQty.disposition).toBe('quarantined')
     expect(floatQty.reasonCode).toBe('invalid_multi_buy_quantity')
+  })
+
+  test('quarantines unreachable multiBuy when quantity > quantityLimit (Indomie Beli 5 vs Maks 4)', () => {
+    const beli5Maks4 = validateExtractedTile(
+      baseTile({
+        name: 'Indomie Mi Goreng',
+        priceRoles: [
+          { basis: 'shelf', amountIdr: 26320, literalPriceText: 'Rp 26.320', perUnitBasis: null },
+        ],
+        promoConditions: {
+          promoLabels: ['Beli 5'],
+          multiBuy: {
+            quantity: 5,
+            basis: 'total',
+            amountIdr: 115900,
+            literalText: 'Beli 5 Rp 115.900',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: {
+          maxQty: 4,
+          unit: 'pcs',
+          scope: 'per_transaction',
+          literalText: 'Maks. 4 pcs/transaksi',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(beli5Maks4.disposition).toBe('quarantined')
+    expect(beli5Maks4.reasonCode).toBe('multi_buy_exceeds_quantity_limit')
+
+    // Equality is reachable: bundle minimum 5 with a cap of 5 stays accepted.
+    const equalBoundary = validateExtractedTile(
+      baseTile({
+        priceRoles: [
+          { basis: 'shelf', amountIdr: 26320, literalPriceText: 'Rp 26.320', perUnitBasis: null },
+        ],
+        promoConditions: {
+          promoLabels: ['Beli 5'],
+          multiBuy: {
+            quantity: 5,
+            basis: 'total',
+            amountIdr: 115900,
+            literalText: 'Beli 5 Rp 115.900',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: {
+          maxQty: 5,
+          unit: 'pcs',
+          scope: 'per_transaction',
+          literalText: 'Maks. 5 pcs/transaksi',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(equalBoundary.disposition).toBe('accepted')
+    expect(equalBoundary.reasonCode).toBeNull()
+    expect(equalBoundary.warnings).not.toContain('multi_buy_exceeds_quantity_limit')
+
+    // Either field missing removes the contradiction.
+    const multiBuyOnly = validateExtractedTile(
+      baseTile({
+        priceRoles: [
+          { basis: 'shelf', amountIdr: 26320, literalPriceText: 'Rp 26.320', perUnitBasis: null },
+        ],
+        promoConditions: {
+          promoLabels: ['Beli 5'],
+          multiBuy: {
+            quantity: 5,
+            basis: 'total',
+            amountIdr: 115900,
+            literalText: 'Beli 5 Rp 115.900',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: null,
+      }),
+      { printedPageValidity: null }
+    )
+    expect(multiBuyOnly.disposition).toBe('accepted')
+
+    const limitOnly = validateExtractedTile(
+      baseTile({
+        quantityLimit: {
+          maxQty: 4,
+          unit: 'pcs',
+          scope: 'per_transaction',
+          literalText: 'Maks. 4 pcs/transaksi',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(limitOnly.disposition).toBe('accepted')
+  })
+
+  test('applies multi_buy_exceeds_quantity_limit to every quantityLimit scope', () => {
+    for (const scope of ['per_transaction', 'per_day', 'unspecified'] as const) {
+      const res = validateExtractedTile(
+        baseTile({
+          priceRoles: [
+            { basis: 'shelf', amountIdr: 26320, literalPriceText: 'Rp 26.320', perUnitBasis: null },
+          ],
+          promoConditions: {
+            promoLabels: ['Beli 5'],
+            multiBuy: {
+              quantity: 5,
+              basis: 'total',
+              amountIdr: 115900,
+              literalText: 'Beli 5 Rp 115.900',
+            },
+            paymentOrChannelCondition: null,
+            regionalNote: null,
+          },
+          quantityLimit: {
+            maxQty: 4,
+            unit: 'pcs',
+            scope,
+            literalText: 'Maks. 4 pcs',
+          },
+        }),
+        { printedPageValidity: null }
+      )
+      expect(res.disposition).toBe('quarantined')
+      expect(res.reasonCode).toBe('multi_buy_exceeds_quantity_limit')
+    }
+  })
+
+  test('multi-buy reachability helper ignores null and invalid values', () => {
+    expect(multiBuyExceedsQuantityLimit(5, 4)).toBe(true)
+    expect(multiBuyExceedsQuantityLimit(5, 5)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(4, 5)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(null, 4)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(5, null)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(undefined, undefined)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(2.5, 1)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(1, 0)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(5, 0)).toBe(false)
+    expect(multiBuyExceedsQuantityLimit(Number.NaN, 4)).toBe(false)
+
+    // Invalid values keep their existing invalid_* reason codes without the unreachable warning.
+    const invalidQty = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: [],
+          multiBuy: {
+            quantity: 2.5,
+            basis: 'per_unit',
+            amountIdr: 30000,
+            literalText: '2.5x',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: {
+          maxQty: 4,
+          unit: 'pcs',
+          scope: 'unspecified',
+          literalText: 'maks 4',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(invalidQty.disposition).toBe('quarantined')
+    expect(invalidQty.reasonCode).toBe('invalid_multi_buy_quantity')
+    expect(invalidQty.warnings).not.toContain('multi_buy_exceeds_quantity_limit')
+
+    const invalidLimit = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: [],
+          multiBuy: {
+            quantity: 5,
+            basis: 'per_unit',
+            amountIdr: 30000,
+            literalText: 'Beli 5',
+          },
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+        quantityLimit: {
+          maxQty: 0,
+          unit: 'pcs',
+          scope: 'unspecified',
+          literalText: 'maks 0',
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(invalidLimit.disposition).toBe('quarantined')
+    expect(invalidLimit.reasonCode).toBe('invalid_quantity_limit')
+    expect(invalidLimit.warnings).not.toContain('multi_buy_exceeds_quantity_limit')
   })
 
   test('recognizes PWP / Tebus Murah promos, parses minSpendIdr, and avoids false member_basis_unverified', () => {

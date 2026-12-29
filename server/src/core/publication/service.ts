@@ -1,5 +1,5 @@
 import { array, nullable, parse, picklist, pipe, strictObject, string, uuid } from 'valibot'
-import { newId } from '../../domain'
+import { multiBuyExceedsQuantityLimit, newId } from '../../domain'
 import { canonicalJson, digestsEqual, sha256Hex } from '../../platform/crypto'
 import {
   CLIENT_ID_PIPELINE,
@@ -202,6 +202,12 @@ export async function commitPublicationBatchTx(
       }
       if (precondition.publicVisibility !== 'public') {
         throw new VersionNotAcceptableError(item.offerId, 'its store source is hidden')
+      }
+      if (multiBuyExceedsQuantityLimit(precondition.multiBuyQuantity, precondition.quantityLimit)) {
+        throw new VersionNotAcceptableError(
+          item.offerId,
+          `version ${item.offerVersionId} has multi-buy quantity ${precondition.multiBuyQuantity} exceeding its quantity limit ${precondition.quantityLimit}`
+        )
       }
     } else {
       const pointer = await getPublishedPointer(tx, item.offerId)
