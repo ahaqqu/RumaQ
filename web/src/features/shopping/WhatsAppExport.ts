@@ -85,7 +85,11 @@ export function formatShoppingListForWhatsApp(input: {
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine?.lineSubtotalIdr) {
         const formatted = formatIdr(summaryLine.lineSubtotalIdr, locale)
         const parts: string[] = [`Rp ${formatted}`]
-        if (summaryLine.usedMemberPrice) {
+        if (summaryLine.pricedStatus === 'excluded-member-only') {
+          parts.push(
+            locale === 'en' ? 'Member only (not included)' : 'Khusus member (belum termasuk)'
+          )
+        } else if (summaryLine.usedMemberPrice) {
           parts.push(locale === 'en' ? 'Member price' : 'Harga member')
         }
         for (const reason of ruleReasons) {
@@ -132,6 +136,20 @@ export function formatShoppingListForWhatsApp(input: {
     )
   }
 
+  if (summary.memberOnlyExcludedCount > 0 && summary.memberOnlyExcludedTotalIdr !== null) {
+    const excludedFmt = formatIdr(summary.memberOnlyExcludedTotalIdr, locale)
+    if (locale === 'en') {
+      const noun = summary.memberOnlyExcludedCount === 1 ? 'item' : 'items'
+      lines.push(
+        `Member only: Rp ${excludedFmt} (${summary.memberOnlyExcludedCount} ${noun}) — not included`
+      )
+    } else {
+      lines.push(
+        `Khusus member: Rp ${excludedFmt} (${summary.memberOnlyExcludedCount} barang) — belum termasuk`
+      )
+    }
+  }
+
   if (summary.unpricedCount > 0) {
     lines.push(
       locale === 'en'
@@ -151,8 +169,8 @@ export function formatShoppingListForWhatsApp(input: {
   if (summary.memberItemCount > 0) {
     lines.push(
       locale === 'en'
-        ? `Includes ${summary.memberItemCount} member-only priced items`
-        : `Termasuk ${summary.memberItemCount} item harga khusus member`
+        ? `Includes ${summary.memberItemCount} ${summary.memberItemCount === 1 ? 'item' : 'items'} at member price`
+        : `Termasuk ${summary.memberItemCount} barang harga member`
     )
   }
 

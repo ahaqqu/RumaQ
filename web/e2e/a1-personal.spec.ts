@@ -244,8 +244,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const continueText = locale === 'id' ? 'Lanjut tanpa login' : 'Continue without logging in'
         const memberHint =
           locale === 'id'
-            ? 'Pilih harga yang ditampilkan di kartu produk.'
-            : 'Choose which price is shown on product cards.'
+            ? 'Pilih harga yang ditampilkan di kartu produk dan Daftar Belanja.'
+            : 'Choose which price is shown on product cards and in your shopping list.'
         const cardModeHint =
           locale === 'id' ? 'Berlaku di perangkat ini.' : 'Applies on this device.'
         const memberHelpName = locale === 'id' ? 'Informasi tipe harga' : 'Price type information'

@@ -23,8 +23,13 @@ function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSum
   }
 }
 
-function renderCard(items: ShoppingSummaryInput[], locale: AppLocale = 'id', collapsible = false) {
-  const summary = computeShoppingSummary(items)
+function renderCard(
+  items: ShoppingSummaryInput[],
+  locale: AppLocale = 'id',
+  collapsible = false,
+  isMember = true
+) {
+  const summary = computeShoppingSummary(items, { isMember })
   return render(
     <I18nextProvider i18n={createI18nInstance(locale)}>
       <ShoppingSummaryCard
@@ -270,5 +275,160 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Promo for buying/)).not.toBeInTheDocument()
+  })
+
+  it('separates excluded member-only lines from the Non-member subtotal (#1133)', () => {
+    renderCard(
+      [
+        bundleInput({
+          id: 'regular',
+          name: 'Tisu 365',
+          quantity: 1,
+          shelfAmount: '10000',
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+        bundleInput({
+          id: 'member-only',
+          name: 'Nata De Coco 365',
+          quantity: 2,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'id',
+      false,
+      false
+    )
+
+    expect(screen.getByText('Rp 10.000')).toBeInTheDocument()
+    const excludedLine = screen.getByText('Khusus member: Rp 29.800 (1 barang) — belum termasuk')
+    expect(excludedLine.closest('p')).toHaveClass('text-ink-2', 'tabular-nums')
+    expect(excludedLine.closest('p')).not.toHaveClass('text-berry-deep')
+    expect(screen.queryByText(/Termasuk 1 barang harga member/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
+  it('shows Harga belum tersedia plus the excluded line when only member-only items exist', () => {
+    renderCard(
+      [
+        bundleInput({
+          id: 'member-only',
+          name: 'Kraft Keju Cheddar Olahan 165 g',
+          quantity: 1,
+          shelfAmount: null,
+          memberAmount: '29900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'id',
+      false,
+      false
+    )
+
+    expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
+    expect(
+      screen.getByText('Khusus member: Rp 29.900 (1 barang) — belum termasuk')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Termasuk/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
+  it('keeps Member totals unchanged and uses the reworded included note', () => {
+    renderCard(
+      [
+        bundleInput({
+          id: 'regular',
+          name: 'Tisu 365',
+          quantity: 1,
+          shelfAmount: '10000',
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+        bundleInput({
+          id: 'member-only',
+          name: 'Nata De Coco 365',
+          quantity: 2,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'id',
+      false,
+      true
+    )
+
+    expect(screen.getByText('Rp 39.800')).toBeInTheDocument()
+    expect(screen.getByText('Termasuk 1 barang harga member')).toBeInTheDocument()
+    expect(screen.queryByText(/Khusus member:/)).not.toBeInTheDocument()
+  })
+
+  it('renders the English excluded member-only line with singular and plural counts', () => {
+    const { unmount } = renderCard(
+      [
+        bundleInput({
+          id: 'regular',
+          name: 'Tisu 365',
+          quantity: 1,
+          shelfAmount: '10000',
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+        bundleInput({
+          id: 'member-only',
+          name: 'Nata De Coco 365',
+          quantity: 2,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'en',
+      false,
+      false
+    )
+    expect(screen.getByText('Member only: Rp 29,800 (1 item) — not included')).toBeInTheDocument()
+    expect(screen.queryByText(/Includes 1 item/)).not.toBeInTheDocument()
+    unmount()
+
+    renderCard(
+      [
+        bundleInput({
+          id: 'member-only-1',
+          name: 'Nata De Coco 365',
+          quantity: 2,
+          shelfAmount: null,
+          memberAmount: '14900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+        bundleInput({
+          id: 'member-only-2',
+          name: 'Kraft Keju 165 g',
+          quantity: 1,
+          shelfAmount: null,
+          memberAmount: '9900',
+          memberRequired: true,
+          multiBuyQuantity: null,
+          multiBuyTotal: null,
+        }),
+      ],
+      'en',
+      false,
+      false
+    )
+    expect(screen.getByText('Member only: Rp 39,700 (2 items) — not included')).toBeInTheDocument()
+    expect(screen.getByText('Price unavailable')).toBeInTheDocument()
   })
 })

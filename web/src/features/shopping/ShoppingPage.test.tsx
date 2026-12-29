@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { OFFER_MULTI_BUY, OFFER_SANIA } from '../../fixtures/catalog-fixtures'
 import { buildOffersDto, makeOffer } from '../../fixtures/catalog-fixture-data'
 import type { AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
+import { setMemberPreference } from '../../lib/member-preference'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
 import { computeShoppingSummary } from '../../lib/truth-formatters'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
@@ -219,7 +220,62 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping?fixture=member')
     expect(screen.getAllByText('Rp 29.900').length).toBeGreaterThanOrEqual(1)
     expandSummary()
-    expect(screen.getByText('Termasuk 1 barang harga khusus member')).toBeInTheDocument()
+    expect(screen.getByText('Termasuk 1 barang harga member')).toBeInTheDocument()
+  })
+
+  it('excludes member-only lines and updates live for a Non-member shopper (#1133)', async () => {
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    await renderShopping('/shopping?fixture=member')
+    const row = screen.getByText('Kraft Keju Cheddar Olahan 165 g').closest('li') as HTMLElement
+    expect(within(row).getByText('Khusus member')).toBeInTheDocument()
+    expect(within(row).getByText('Belum termasuk dalam total')).toBeInTheDocument()
+    const price = within(row).getByText('29.900')
+    expect(price.parentElement).toHaveClass('text-ink-2')
+    expect(price.parentElement).not.toHaveClass('text-berry-deep')
+    expect(screen.getAllByText('Harga belum tersedia').length).toBeGreaterThanOrEqual(1)
+
+    expandSummary()
+    expect(
+      screen.getByText('Khusus member: Rp 29.900 (1 barang) — belum termasuk')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Termasuk 1 barang harga member/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tambah jumlah Kraft Keju Cheddar Olahan 165 g' })
+    )
+    await waitFor(() => {
+      expect(within(row).getByText('59.800').parentElement).toHaveClass('text-ink-2')
+    })
+    expect(
+      screen.getByText('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Salin untuk WhatsApp/i }))
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const exported = String(writeText.mock.calls[0]?.[0] ?? '')
+    expect(exported).toContain(
+      '- [ ] Kraft Keju Cheddar Olahan 165 g (2 pcs) — Rp 59.800 · Khusus member (belum termasuk)'
+    )
+    expect(exported).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(exported).toContain('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
+    expect(exported).not.toContain('Harga member')
+    expect(exported).not.toMatch(/Rp\s*0\b/)
+
+    act(() => {
+      setMemberPreference(true)
+    })
+    expect(screen.queryByText('Belum termasuk dalam total')).not.toBeInTheDocument()
+    expect(screen.getByText('Termasuk 1 barang harga member')).toBeInTheDocument()
+    expect(screen.getAllByText('Rp 59.800').length).toBeGreaterThanOrEqual(1)
   })
 
   it('renders English singular and plural item notes for 1 and 2 items (#1128)', async () => {
@@ -242,8 +298,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await renderShopping('/shopping?fixture=member', 'en')
     expandSummary()
-    expect(screen.getByText('Includes 1 item with member pricing')).toBeInTheDocument()
-    expect(screen.queryByText('Includes 1 items with member pricing')).not.toBeInTheDocument()
+    expect(screen.getByText('Includes 1 item at member price')).toBeInTheDocument()
+    expect(screen.queryByText('Includes 1 items at member price')).not.toBeInTheDocument()
   })
 
   it('keeps Indonesian singular item notes unchanged (#1128)', async () => {

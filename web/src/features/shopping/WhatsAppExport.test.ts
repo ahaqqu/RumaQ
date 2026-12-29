@@ -41,14 +41,14 @@ function toExportItem(input: ShoppingSummaryInput): WhatsAppShoppingItem {
   }
 }
 
-function formatItems(items: ShoppingSummaryInput[], locale: AppLocale): string {
+function formatItems(items: ShoppingSummaryInput[], locale: AppLocale, isMember = true): string {
   const groups: WhatsAppStoreGroup[] = [
     { storeLabel: 'Superindo', items: items.map((item) => toExportItem(item)) },
   ]
   return formatShoppingListForWhatsApp({
     listTitle: 'Daftar Belanja',
     groups,
-    summary: computeShoppingSummary(items),
+    summary: computeShoppingSummary(items, { isMember }),
     locale,
   })
 }
@@ -190,5 +190,113 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     )
     expect(bothEn).not.toContain('exceeds max')
     expect(bothEn).not.toMatch(/Rp\s*0\b/)
+  })
+})
+
+describe('formatShoppingListForWhatsApp (#1133)', () => {
+  const regular = bundleItem({
+    id: 'regular',
+    name: 'Tisu 365',
+    quantity: 2,
+    unitLabel: null,
+    shelfAmount: '5000',
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+  })
+
+  const memberOnly = bundleItem({
+    id: 'member-only',
+    name: 'Nata De Coco 365',
+    quantity: 2,
+    unitLabel: null,
+    shelfAmount: null,
+    memberAmount: '14900',
+    memberRequired: true,
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+  })
+
+  it('matches the Non-member line and footer wording in Indonesian', () => {
+    const text = formatItems([regular, memberOnly], 'id', false)
+
+    expect(text).toContain('- [ ] Tisu 365 (2) — Rp 10.000')
+    expect(text).toContain(
+      '- [ ] Nata De Coco 365 (2) — Rp 29.800 · Khusus member (belum termasuk)'
+    )
+    expect(text).toContain('Perkiraan total terverifikasi: Rp 10.000')
+    expect(text).toContain('Khusus member: Rp 29.800 (1 barang) — belum termasuk')
+    expect(text).not.toContain('Termasuk')
+    expect(text).not.toContain('Harga member')
+    expect(text).not.toMatch(/Rp\s*0\b/)
+  })
+
+  it('matches the Non-member line and footer wording in English', () => {
+    const text = formatItems([regular, memberOnly], 'en', false)
+
+    expect(text).toContain('- [ ] Tisu 365 (2) — Rp 10,000')
+    expect(text).toContain('- [ ] Nata De Coco 365 (2) — Rp 29,800 · Member only (not included)')
+    expect(text).toContain('Verified estimated subtotal: Rp 10,000')
+    expect(text).toContain('Member only: Rp 29,800 (1 item) — not included')
+    expect(text).not.toContain('Includes')
+    expect(text).not.toContain('Member price')
+    expect(text).not.toMatch(/Rp\s*0\b/)
+  })
+
+  it('shows the excluded line with Price unavailable when only member-only items exist', () => {
+    const text = formatItems([memberOnly], 'id', false)
+
+    expect(text).toContain(
+      '- [ ] Nata De Coco 365 (2) — Rp 29.800 · Khusus member (belum termasuk)'
+    )
+    expect(text).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(text).toContain('Khusus member: Rp 29.800 (1 barang) — belum termasuk')
+    expect(text).not.toMatch(/Rp\s*0\b/)
+  })
+
+  it('keeps Member lines and footer wording, with the reworded included note', () => {
+    const id = formatItems([regular, memberOnly], 'id')
+    expect(id).toContain('Perkiraan total terverifikasi: Rp 39.800')
+    expect(id).toContain('- [ ] Nata De Coco 365 (2) — Rp 29.800 · Harga member')
+    expect(id).toContain('Termasuk 1 barang harga member')
+    expect(id).not.toContain('Khusus member')
+
+    const en = formatItems([regular, memberOnly], 'en')
+    expect(en).toContain('Verified estimated subtotal: Rp 39,800')
+    expect(en).toContain('- [ ] Nata De Coco 365 (2) — Rp 29,800 · Member price')
+    expect(en).toContain('Includes 1 item at member price')
+    expect(en).not.toContain('Member only')
+  })
+
+  it('orders footer notes as total, member-only excluded, unpriced, then included member', () => {
+    const custom = bundleItem({
+      id: 'custom',
+      name: 'Garam Halus',
+      kind: 'custom',
+      quantity: 1,
+      unitLabel: null,
+      shelfAmount: null,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+    })
+    const nonMember = formatItems([memberOnly, custom], 'id', false)
+    expect(nonMember.indexOf('Khusus member:')).toBeLessThan(
+      nonMember.indexOf('+ 1 barang tanpa harga terverifikasi')
+    )
+
+    const memberBasisOnly = bundleItem({
+      id: 'member-basis-only',
+      name: 'Susu Member',
+      quantity: 1,
+      unitLabel: null,
+      shelfAmount: null,
+      memberAmount: '12500',
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+    })
+    const mixed = formatItems([memberOnly, custom, memberBasisOnly], 'id')
+    expect(mixed.indexOf('Termasuk 2 barang harga member')).toBeGreaterThan(
+      mixed.indexOf('+ 1 barang tanpa harga terverifikasi')
+    )
   })
 })

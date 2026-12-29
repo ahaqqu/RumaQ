@@ -169,6 +169,7 @@ describe('computeShoppingSummary', () => {
       multiBuyUnpricedQuantity: 1,
       unreachableBundle: false,
       usedMemberPrice: false,
+      pricedStatus: 'unpriced',
     })
 
     // qty 3 of Beli 2: one bundle is priced, the single remainder is unpriced.
@@ -471,6 +472,7 @@ describe('computeShoppingSummary', () => {
       multiBuyUnpricedQuantity: 4,
       unreachableBundle: true,
       usedMemberPrice: false,
+      pricedStatus: 'unpriced',
     })
 
     // Even below the limit the bundle is unreachable; still one R2 warning,

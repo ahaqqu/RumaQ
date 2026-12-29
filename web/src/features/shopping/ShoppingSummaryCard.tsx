@@ -69,6 +69,18 @@ export function ShoppingSummaryCard({
 
   const notes = (
     <div className="space-y-1.5 text-xs">
+      {summary.memberOnlyExcludedCount > 0 && summary.memberOnlyExcludedTotalIdr !== null ? (
+        <p className="flex items-start gap-1.5 font-semibold text-ink-2 tabular-nums">
+          <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-ink" aria-hidden="true" />
+          <span>
+            {t('shopping.memberOnlyExcluded', {
+              amount: formatIdr(summary.memberOnlyExcludedTotalIdr, locale),
+              count: summary.memberOnlyExcludedCount,
+            })}
+          </span>
+        </p>
+      ) : null}
+
       {summary.unpricedCount > 0 ? (
         <p className="flex items-start gap-1.5 font-semibold text-gold-ink">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
