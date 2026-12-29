@@ -504,6 +504,118 @@ function expectRawNav(
   )
 }
 
+// QA-F1 (#1292, #1129): a direct SSR load rendered the tabs with server-side
+// useId() DOM ids, while the hydrated client component compared the keydown
+// against its own client useId() values in `tabs[].id`, so the lookup returned
+// -1 and Arrow/Home/End were no-ops. These tests navigate directly to the
+// campaign route on the SSR server in a fresh context (never via SPA
+// navigation from /campaigns) and assert the APG tab keyboard model works
+// after hydration at the QA widths and locales.
+const DIRECT_SSR_TAB_COPY = {
+  id: { all: 'Semua', products: 'Produk', brochure: 'Brosur' },
+  en: { all: 'All', products: 'Products', brochure: 'Brochure' },
+} as const
+
+async function pressTabKeyAndExpectDefaultPrevented(
+  page: Page,
+  key: 'ArrowRight' | 'ArrowLeft' | 'Home' | 'End'
+): Promise<void> {
+  await page.evaluate(() => {
+    const holder = window as Window & { __lastTabKeyDefaultPrevented?: boolean }
+    holder.__lastTabKeyDefaultPrevented = undefined
+    const record = (event: KeyboardEvent) => {
+      holder.__lastTabKeyDefaultPrevented = event.defaultPrevented
+      document.removeEventListener('keydown', record)
+    }
+    // Bubble phase on document runs after React's root-delegated handler, so
+    // the flag reflects whether the tab keydown called preventDefault().
+    document.addEventListener('keydown', record)
+  })
+  await page.keyboard.press(key)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as Window & { __lastTabKeyDefaultPrevented?: boolean })
+            .__lastTabKeyDefaultPrevented
+      )
+    )
+    .toBe(true)
+}
+
+test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  for (const locale of ['id', 'en'] as const) {
+    for (const width of [360, 390, 1440] as const) {
+      test(`direct SSR campaign load activates tabs with Arrow/Home/End at ${width}px (${locale})`, async ({
+        page,
+      }) => {
+        const errors = monitorPage(page)
+        const label = `direct SSR campaign ${width}px (${locale})`
+        const copy = DIRECT_SSR_TAB_COPY[locale]
+        await page.setViewportSize({ width, height: width >= 1440 ? 900 : 844 })
+
+        const search = locale === 'en' ? '?lang=en' : ''
+        const url = `${baseUrl}/campaigns/${SSR_CSP_CAMPAIGN_ID}${search}`
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded' })
+        expect(response?.status(), label).toBe(200)
+        const rawHtml = await response!.text()
+        expect(rawHtml, label).toMatch(/role="tab"/)
+
+        await waitForHydration(page)
+
+        const allTab = page.getByRole('tab', { name: copy.all, exact: true })
+        const productsTab = page.getByRole('tab', { name: copy.products, exact: true })
+        const brochureTab = page.getByRole('tab', { name: copy.brochure, exact: true })
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(productsTab, label).toHaveAttribute('tabindex', '0')
+        await expect(allTab, label).toHaveAttribute('tabindex', '-1')
+        await expect(page.getByRole('tabpanel', { name: copy.products }), label).toBeVisible()
+
+        await productsTab.focus()
+        await expect(productsTab, label).toBeFocused()
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
+        await expect(brochureTab, label).toBeFocused()
+        await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(brochureTab, label).toHaveAttribute('tabindex', '0')
+        await expect(productsTab, label).toHaveAttribute('tabindex', '-1')
+        await expect(page, label).toHaveURL(/[?&]view=brochure(?:&|$)/)
+        await expect(page.getByRole('tabpanel', { name: copy.brochure }), label).toBeVisible()
+
+        // Home jumps to the first tab, End to the last.
+        await pressTabKeyAndExpectDefaultPrevented(page, 'Home')
+        await expect(allTab, label).toBeFocused()
+        await expect(allTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).toHaveURL(/[?&]view=all(?:&|$)/)
+        await expect(page.getByRole('tabpanel', { name: copy.all }), label).toBeVisible()
+
+        await pressTabKeyAndExpectDefaultPrevented(page, 'End')
+        await expect(brochureTab, label).toBeFocused()
+        await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
+
+        // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back
+        // and steps to the previous tab.
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
+        await expect(allTab, label).toBeFocused()
+        await expect(allTab, label).toHaveAttribute('aria-selected', 'true')
+
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
+        await expect(brochureTab, label).toBeFocused()
+        await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
+
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
+        await expect(productsTab, label).toBeFocused()
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).not.toHaveURL(/[?&]view=/)
+        await expect(page.getByRole('tabpanel', { name: copy.products }), label).toBeVisible()
+
+        expectNoBrowserErrors(errors, label)
+      })
+    }
+  }
+})
+
 test.describe('unknown-route 404 pages (#1122)', () => {
   for (const locale of ['id', 'en'] as const) {
     for (const route of UNKNOWN_ROUTE_CASES) {

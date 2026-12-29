@@ -787,6 +787,60 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     view.unmount()
   })
 
+  it('keys the keyboard handler by tab key when DOM ids differ from hydrated ids (direct SSR load)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
+    ).toBeInTheDocument()
+
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
+    // Reproduce QA-F1 (#1292): on a direct SSR load the server-rendered DOM
+    // tab ids differ from the hydrated client useId() values carried by the
+    // tabs array. The handler must resolve the current tab by tab.key, not id.
+    const ssrDomIds = ['_R_5qj6_', '_R_5qj6H1_', '_R_5qj6H2_']
+    tabs.forEach((tab, index) => {
+      tab.setAttribute('id', ssrDomIds[index]!)
+    })
+    const semua = screen.getByRole('tab', { name: 'Semua' })
+    const produk = screen.getByRole('tab', { name: 'Produk' })
+    const brosur = screen.getByRole('tab', { name: 'Brosur' })
+    expect(produk).toHaveAttribute('id', '_R_5qj6H1_')
+
+    // ArrowRight moves to Brosur, activates it, and prevents the default.
+    produk.focus()
+    expect(fireEvent.keyDown(produk, { key: 'ArrowRight' })).toBe(false)
+    await waitFor(() => expect(brosur).toHaveFocus())
+    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
+    expect(brosur).toHaveAttribute('tabindex', '0')
+    expect(produk).toHaveAttribute('tabindex', '-1')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
+    )
+
+    // Home/End/ArrowLeft keep resolving the tab by key after the hydrate-like
+    // re-render with mismatched DOM ids.
+    expect(fireEvent.keyDown(brosur, { key: 'Home' })).toBe(false)
+    await waitFor(() => expect(semua).toHaveFocus())
+    await waitFor(() => expect(semua).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(view.router.state.location.search).toMatchObject({ view: 'all' }))
+
+    expect(fireEvent.keyDown(semua, { key: 'End' })).toBe(false)
+    await waitFor(() => expect(brosur).toHaveFocus())
+    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
+    )
+
+    expect(fireEvent.keyDown(brosur, { key: 'ArrowLeft' })).toBe(false)
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(view.router.state.location.search).not.toHaveProperty('view')
+    view.unmount()
+  })
+
   it('wraps between Produk and Brosur on a single-page campaign without a Semua tab', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(1)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
