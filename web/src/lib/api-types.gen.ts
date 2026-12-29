@@ -1812,6 +1812,7 @@ export interface operations {
                         };
                         suggestions?: {
                             term: string;
+                            label: string;
                             count: number;
                         }[];
                         categoryCounts?: {

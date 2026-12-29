@@ -2017,12 +2017,22 @@ describePg('public offers search contract (#999)', () => {
     const missBody = (await missRes.json()) as {
       items: unknown[]
       fallback?: unknown
-      suggestions?: Array<{ term: string; count: number }>
+      suggestions?: Array<{ term: string; label: string; count: number }>
     }
     expect(missBody.items).toEqual([])
     expect(missBody.fallback).toBeUndefined()
     const sampoSuggestion = missBody.suggestions?.find((suggestion) => suggestion.term === 'sampo')
-    expect(sampoSuggestion).toEqual({ term: 'sampo', count: 1 })
+    expect(sampoSuggestion).toEqual({ term: 'sampo', label: 'Sampo', count: 1 })
+
+    // A query-less filter miss carries no suggestions (#1136).
+    const filterOnlyRes = await app.request(`${scopeBase}&category=lainnya`)
+    expect(filterOnlyRes.status).toBe(200)
+    const filterOnlyBody = (await filterOnlyRes.json()) as {
+      items: unknown[]
+      suggestions?: unknown
+    }
+    expect(filterOnlyBody.items).toEqual([])
+    expect(filterOnlyBody.suggestions).toBeUndefined()
 
     const requeryRes = await app.request(`${scopeBase}&q=sampo`)
     const requeryBody = (await requeryRes.json()) as {

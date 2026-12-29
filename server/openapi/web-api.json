@@ -2853,12 +2853,16 @@
                           "term": {
                             "type": "string"
                           },
+                          "label": {
+                            "type": "string"
+                          },
                           "count": {
                             "type": "number"
                           }
                         },
                         "required": [
                           "term",
+                          "label",
                           "count"
                         ]
                       }

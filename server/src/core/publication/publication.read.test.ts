@@ -1107,10 +1107,10 @@ describePg('public offer search relevance, lexicon, fallback and suggestions (#9
     expect(miss.data.items).toEqual([])
     expect(miss.data.fallback).toBeUndefined()
     expect(miss.data.suggestions).toEqual([
-      { term: 'camilan', count: 2 },
-      { term: 'sampo', count: 2 },
-      { term: 'keripik', count: 1 },
-      { term: 'sarden', count: 1 },
+      { term: 'camilan', label: 'Camilan', count: 2 },
+      { term: 'sampo', label: 'Sampo', count: 2 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sarden', label: 'Sarden', count: 1 },
     ])
 
     // Suggestions are first-page only: an empty non-first cursor page returns
@@ -1316,17 +1316,49 @@ describePg('category filtering and facets (#1082)', () => {
       q: 'zzznomatch',
       category: 'alat-mandi',
     })
-    expect(filteredSuggestions.data.suggestions).toEqual([{ term: 'sampo', count: 1 }])
+    expect(filteredSuggestions.data.suggestions).toEqual([
+      { term: 'sampo', label: 'Sampo', count: 1 },
+    ])
 
     const unfilteredSuggestions = await queryPublicOffers(db.app, {
       ...base,
       q: 'zzznomatch',
     })
     expect(unfilteredSuggestions.data.suggestions).toEqual([
-      { term: 'camilan', count: 1 },
-      { term: 'keripik', count: 1 },
-      { term: 'sampo', count: 1 },
+      { term: 'camilan', label: 'Camilan', count: 1 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sampo', label: 'Sampo', count: 1 },
     ])
+  })
+
+  test('suggestions carry curated labels and are omitted on query-less empty first pages (#1136)', async () => {
+    const db = pgDb()
+    const { source } = await publishSearchFixtures(db, [
+      { name: 'Shampoo Alpha', categorySlug: 'alat-mandi' },
+      { name: 'Keripik Kentang Pedas', categorySlug: 'snack' },
+    ])
+    const base = { storeSourceId: source.storeSourceId, asOf: '2026-12-03' }
+
+    const miss = await queryPublicOffers(db.app, { ...base, q: 'zzznomatch' })
+    expect(miss.data.items).toEqual([])
+    expect(miss.data.suggestions).toEqual([
+      { term: 'camilan', label: 'Camilan', count: 1 },
+      { term: 'keripik', label: 'Keripik', count: 1 },
+      { term: 'sampo', label: 'Sampo', count: 1 },
+    ])
+
+    // Filter-only and whitespace-query misses never compute suggestions.
+    const noQuery = await queryPublicOffers(db.app, { ...base, category: 'lainnya' })
+    expect(noQuery.data.items).toEqual([])
+    expect(noQuery.data.suggestions).toBeUndefined()
+
+    const blankQuery = await queryPublicOffers(db.app, {
+      ...base,
+      category: 'lainnya',
+      q: '   ',
+    })
+    expect(blankQuery.data.items).toEqual([])
+    expect(blankQuery.data.suggestions).toBeUndefined()
   })
 
   test('pagination across a category-filtered result set walks every offer once with no duplicate or skip', async () => {

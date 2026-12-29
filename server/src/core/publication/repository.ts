@@ -18,6 +18,7 @@ import {
   fallbackCategoryForQuery,
   lexiconSearchTerms,
   normalizeSearchTerm,
+  searchTermLabel,
   type ExpandedSearchToken,
 } from './search-lexicon'
 import type {
@@ -1700,7 +1701,7 @@ async function readOfferSuggestions(
       ${currentOfferFromSql(tx, true)}
       where ${where}`
     const count = Number((countRow as { total: number }).total)
-    if (count > 0) matches.push({ term, count })
+    if (count > 0) matches.push({ term, label: searchTermLabel(term), count })
   }
   // Code-unit tie-break, not localeCompare: ICU collation differs across
   // runtimes and the 5-term cut must be deterministic.
@@ -1904,7 +1905,10 @@ export async function queryPublicOffers(
         })
         if (resolvedFallback !== null) fallback = resolvedFallback
       }
-      if (fallback === undefined) {
+      // Suggestions only answer a query miss (#1136): a filter-only empty
+      // scope already has zero live lexicon terms, so skipping the ten counts
+      // avoids pointless queries and keeps suggestions off query-less misses.
+      if (fallback === undefined && trimmedQuery.length > 0) {
         const resolvedSuggestions = await readOfferSuggestions(tx, {
           effectiveAsOf: clock.effectiveAsOf,
           regionId,

@@ -176,7 +176,10 @@ export interface PublicOffersFallback {
 }
 
 export interface PublicOfferSuggestion {
+  /** Lexicon query key; selecting the suggestion searches for this term. */
   term: string
+  /** Curated human label shown in the suggestion chip (#1136). */
+  label: string
   count: number
 }
 
