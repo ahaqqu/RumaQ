@@ -83,6 +83,7 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                   'credits/index.html',
                   'manifest.webmanifest',
                   'icon-*.png',
+                  'apple-touch-icon.png',
                   'logo-rumaq-v3.svg',
                 ],
                 // vite-plugin-pwa only derives these from `autoUpdate` when

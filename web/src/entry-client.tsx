@@ -5,6 +5,7 @@ import { QueryClientProvider, hydrate } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { I18nextProvider } from 'react-i18next'
 import { AppShellProvider, readExplicitUrlLocale } from './components/AppShellContext'
+import { initPwaInstallPrompt } from './features/pwa/use-install-prompt'
 import { createI18nInstance, type AppLocale } from './i18n'
 import { readGuestStoreSafe } from './lib/guest-contract'
 import { createWebQueryClient } from './lib/public-queries'
@@ -18,6 +19,10 @@ export async function mount(rootElement?: HTMLElement | null): Promise<() => voi
   if (!targetRoot) {
     throw new Error('Root element #root not found')
   }
+
+  // Capture beforeinstallprompt early (before hydration) and count this
+  // document load once, so a returning visitor can see the install hint.
+  initPwaInstallPrompt()
 
   const queryClient = createWebQueryClient()
   const ssrState = readSsrStateFromDocument(document)

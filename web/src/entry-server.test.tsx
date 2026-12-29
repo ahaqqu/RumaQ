@@ -37,6 +37,9 @@ function expectHeadMetaAndLinks(doc: Document): void {
   expect(doc.head.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
     '/logo-rumaq-v3.svg'
   )
+  expect(doc.head.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href')).toBe(
+    '/apple-touch-icon.png'
+  )
   expect(doc.head.querySelector('link[rel="manifest"]')?.getAttribute('href')).toBe(
     '/manifest.webmanifest'
   )

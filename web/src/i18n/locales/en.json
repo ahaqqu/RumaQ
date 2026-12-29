@@ -1043,7 +1043,21 @@
     "ossBody": "Uses self-hosted Fraunces and Plus Jakarta Sans (SIL OFL) alongside Lucide icons (ISC/MIT license)."
   },
   "pwa": {
-    "updateReloading": "A new version is available. Reloading…"
+    "updateReloading": "A new version is available. Reloading…",
+    "install": {
+      "regionLabel": "Install app",
+      "title": "Add RumaQ to your Home Screen",
+      "body": "Open faster and keep viewing saved promos when the signal drops.",
+      "cta": "Install",
+      "dismiss": "Not now",
+      "hiddenStatus": "Install suggestion hidden.",
+      "ios": {
+        "title": "How to add on iPhone",
+        "step1": "In Safari, tap the Share button.",
+        "step2": "Choose “Add to Home Screen”, then tap “Add”.",
+        "done": "Got it"
+      }
+    }
   },
   "household": {
     "title": "Household Modules (Optional)",

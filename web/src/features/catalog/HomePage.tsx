@@ -56,6 +56,7 @@ import {
 } from '../watchlist/watch-offer-preview'
 import { CampaignCard } from './CampaignCard'
 import { DatePickerModal } from './DatePickerModal'
+import { InstallPrompt } from '../pwa'
 import { getCatalogCopy } from './catalog-copy'
 import {
   collectHomeOffers,
@@ -712,6 +713,10 @@ export function HomePage({ search = {} }: HomePageProps) {
               </div>
             </section>
           ) : null}
+
+          {/* Install hint lives at the end of the feed, in-flow, never fixed
+              (owner decision #1142; invariant 1 keeps above-the-fold pure). */}
+          <InstallPrompt surface="home" />
         </div>
       ) : null}
 

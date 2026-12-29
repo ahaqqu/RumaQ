@@ -4,6 +4,11 @@ import { clearGuestStore } from './guest-store'
 import { LAST_PROMO_SEARCH_STORAGE_KEY, clearLastPromoSearch } from './last-promo-search'
 import { LAST_PERSONAL_TAB_STORAGE_KEY, clearLastPersonalTabRoute } from './last-personal-tab'
 import { MEMBER_PREFERENCE_STORAGE_KEY, clearMemberPreference } from './member-preference'
+import {
+  PWA_INSTALL_DISMISSED_STORAGE_KEY,
+  PWA_VISITS_STORAGE_KEY,
+  clearPwaInstallState,
+} from './pwa-install'
 
 /**
  * Legacy key written before #1243 removed remembered Promo detail routes.
@@ -22,6 +27,8 @@ export const LOCAL_DEVICE_STORAGE_KEYS = [
   LAST_PERSONAL_TAB_STORAGE_KEY,
   CARD_MODE_STORAGE_KEY,
   MEMBER_PREFERENCE_STORAGE_KEY,
+  PWA_VISITS_STORAGE_KEY,
+  PWA_INSTALL_DISMISSED_STORAGE_KEY,
   LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY,
 ] as const
 
@@ -39,6 +46,7 @@ export function clearLocalDeviceData(): void {
   clearLastPersonalTabRoute()
   clearCardMode()
   clearMemberPreference()
+  clearPwaInstallState()
   // The allowlist is the single source of truth: also remove every registered
   // key best-effort, so a newly registered key can never keep stale storage.
   for (const key of LOCAL_DEVICE_STORAGE_KEYS) {

@@ -159,6 +159,7 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
           <meta property="og:description" content={input.head.description} />
           <meta property="og:url" content={canonicalHref} />
           <link rel="icon" type="image/svg+xml" href="/logo-rumaq-v3.svg" />
+          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
           <link rel="manifest" href="/manifest.webmanifest" />
           <title>{input.head.title}</title>
           {(entry?.css ?? []).map((cssFile) => (

@@ -566,6 +566,7 @@ export function webRoutes({
     '/icon-192x192.png': 'image/png',
     '/icon-512x512.png': 'image/png',
     '/icon-maskable-512x512.png': 'image/png',
+    '/apple-touch-icon.png': 'image/png',
   }
   for (const [routePath, contentType] of Object.entries(staticRootFiles)) {
     app.get(routePath, (c) => {

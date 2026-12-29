@@ -32,6 +32,7 @@ import { GUEST_IMPORT_TRIGGER_EVENT, useGuestStore } from '../../lib/guest-store
 import { clearLocalDeviceData } from '../../lib/local-device-data'
 import { publicMetaQueryOptions } from '../../lib/public-queries'
 import { SignInEntryCard, buildAutqSignInUrl, performClientSignOut } from '../auth'
+import { InstallPrompt } from '../pwa'
 import { HouseholdModulesCard, triggerJsonDownload } from './HouseholdModulesCard'
 
 export interface ProfilePageProps {
@@ -360,19 +361,27 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               </div>
             </section>
           ) : null}
+
+          {/* Install hint below the signed-in account card (#1142). */}
+          <InstallPrompt surface="profile" />
         </>
       ) : (
         /* Merged Guest Mode + AutQ sign-in card (owner refinement 2026-12-27):
            one porcelain .a1-panel combining the local-device summary and the
            sign-in block, with no "continue without login" detour on Profile. */
-        <SignInEntryCard
-          tone="a1"
-          showContinueGuest={false}
-          guestModeSummary={{
-            title: t('profile.guestCardTitle'),
-            body: t('profile.guestCardBody'),
-          }}
-        />
+        <>
+          {/* Guest install hint sits between the header/offline banner and the
+              guest card (#1142). */}
+          <InstallPrompt surface="profile" />
+          <SignInEntryCard
+            tone="a1"
+            showContinueGuest={false}
+            guestModeSummary={{
+              title: t('profile.guestCardTitle'),
+              body: t('profile.guestCardBody'),
+            }}
+          />
+        </>
       )}
 
       {/* Preferences (Region, Language, Price type & Card view) */}
