@@ -1,4 +1,4 @@
-import { readFixtureFromLocation } from '../../../lib/fixture-mode'
+import { readFixtureFromLocation } from '../fixture-mode'
 import {
   clearPublicSnapshotProvenance,
   getPublicSnapshotGeneration,
@@ -7,6 +7,7 @@ import {
   readFreshPublicSnapshotSlice,
   readPublicSnapshotSavedAt,
   snapshotProvenanceKey,
+  snapshotRequestAsOf,
   writePublicSnapshotSlice,
   type PublicSnapshotSliceName,
 } from './public-snapshot'
@@ -25,7 +26,10 @@ export interface PublicSnapshotFallbackOptions {
   slice: PublicSnapshotSliceName
   /** Request region for home/offers matching; omitted for the region-agnostic meta slice. */
   regionId?: string | null
+  /** Request date anchor; combined with `asOfTo` for exact snapshot matching. */
   asOf?: string
+  /** Inclusive request range end; combined with `asOf` for exact snapshot matching. */
+  asOfTo?: string
   /** Query key of the owning query; also used as the provenance key. */
   queryKey: readonly unknown[] | string
   /** Injectable clock (ms since epoch) for tests. */
@@ -40,9 +44,13 @@ export interface PublicSnapshotFallbackOptions {
 /**
  * Runs a public query, persisting successful payloads to the device snapshot
  * and serving a fresh matching slice when the network is offline. Aged
- * slices or region/shape mismatches rethrow so the page shows its offline
- * StatePanel instead of stale tiles. Fixture mode and SSR bypass the snapshot
- * entirely (no read, no write).
+ * slices, region mismatches or request date/range mismatches rethrow so the
+ * page shows its offline StatePanel instead of stale/wrong-day tiles. Fixture
+ * mode and SSR bypass the snapshot entirely (no read, no write).
+ *
+ * The shared `meta` slice is only persisted from scope-less reads: a
+ * date/range-filtered Promos meta response must never overwrite the default
+ * meta used by the default view and picker reference date.
  */
 export async function withPublicSnapshotFallback<T>(
   options: PublicSnapshotFallbackOptions,
@@ -54,16 +62,21 @@ export async function withPublicSnapshotFallback<T>(
 
   const provenanceKey = snapshotProvenanceKey(options.queryKey)
   const generation = getPublicSnapshotGeneration()
+  const requestAsOf = snapshotRequestAsOf(options.asOf, options.asOfTo)
+  const persistSnapshot =
+    options.persistSnapshot !== false && (options.slice !== 'meta' || requestAsOf === null)
   try {
     const data = await run()
     // A clear-local-data during flight wins: never repopulate the just-cleared snapshot.
     if (getPublicSnapshotGeneration() === generation) {
       const nowMs = options.now ?? Date.now()
-      if (options.persistSnapshot === false) {
+      if (!persistSnapshot) {
         markPublicSnapshotLive(provenanceKey, null)
       } else {
         const savedAt = writePublicSnapshotSlice(options.slice, data, {
           regionId: options.regionId,
+          asOf: options.asOf,
+          asOfTo: options.asOfTo,
           now: nowMs,
         })
         markPublicSnapshotLive(provenanceKey, savedAt ?? new Date(nowMs).toISOString())
@@ -75,6 +88,7 @@ export async function withPublicSnapshotFallback<T>(
       const stored = readFreshPublicSnapshotSlice<T>(options.slice, {
         regionId: options.regionId,
         asOf: options.asOf,
+        asOfTo: options.asOfTo,
         now: options.now,
       })
       if (stored) {
@@ -93,7 +107,7 @@ export async function withPublicSnapshotFallback<T>(
  */
 export function readOfflineSnapshotSavedAt(
   slice: PublicSnapshotSliceName,
-  options: { regionId?: string | null; asOf?: string } = {}
+  options: { regionId?: string | null; asOf?: string; asOfTo?: string } = {}
 ): string | null {
   if (!isPublicSnapshotEnabled()) {
     return null

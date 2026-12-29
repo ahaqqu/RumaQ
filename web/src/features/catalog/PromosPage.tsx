@@ -23,13 +23,7 @@ import {
   usePromoWindow,
   type OfferSort,
 } from '../../lib/public-queries'
-import {
-  OfflineSnapshotBanner,
-  readOfflineSnapshotSavedAt,
-  snapshotProvenanceKey,
-  useOfflineStatus,
-  usePublicSnapshotProvenance,
-} from '../pwa/offline-snapshot'
+import { OfflineSnapshotBanner, useOfflineSnapshotBanner } from '../pwa/offline-snapshot'
 import {
   normalizePromoDateFilter,
   promoDateFilterAsOf,
@@ -128,7 +122,9 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const sort: OfferSort = typeof search.sort === 'string' ? search.sort : defaultSort
 
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(offerAsOf),
+    ...publicMetaQueryOptions(offerAsOf, {
+      asOfTo: dateFilter?.kind === 'range' ? dateFilter.to : undefined,
+    }),
     staleTime: activeFixture ? 0 : 60_000,
     enabled: hydrated,
   })
@@ -150,20 +146,32 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     staleTime: activeFixture ? 0 : 30_000,
     enabled: hydrated,
   })
-  const offersSnapshotProvenance = usePublicSnapshotProvenance(
-    snapshotProvenanceKey(publicOffersQueryKey(offersParams))
-  )
-  const offersOfflineConnectivity = useOfflineStatus(
-    offersQuery.isError ? offersQuery.error : undefined
-  )
   const isDefaultOffersView = isDefaultOffersSnapshotParams(offersParams)
-  const offersOfflineSavedAt = readOfflineSnapshotSavedAt('offers', {
+  const firstPage = offersQuery.data?.pages[0]
+  // Snapshot tiles/banner are only for the default unfiltered Promos view;
+  // offline with active filters (or a non-default view) keeps the offline panel.
+  const {
+    bannerSavedAt: offersBannerSavedAt,
+    showBanner: showOfflineSnapshotBanner,
+    offlineSavedAt: offersOfflineSavedAt,
+    offlineFilteredView,
+    hideLoadMore,
+    retrying: promosSnapshotRetrying,
+    retry: retryPromosSnapshot,
+  } = useOfflineSnapshotBanner({
+    slice: 'offers',
+    queryKey: publicOffersQueryKey(offersParams),
     regionId: rawSelectedRegion,
+    asOf: offersParams.asOf,
+    asOfTo: offersParams.asOfTo,
+    data: firstPage,
+    dataUpdatedAt: offersQuery.dataUpdatedAt,
+    error: offersQuery.isError ? offersQuery.error : undefined,
+    isFetching: offersQuery.isFetching || metaQuery.isFetching,
+    allowSnapshot: isDefaultOffersView,
+    refetch: () => offersQuery.refetch(),
+    metaRefetch: () => metaQuery.refetch(),
   })
-  const retryPromosSnapshot = () => {
-    void offersQuery.refetch()
-    void metaQuery.refetch()
-  }
 
   const personal = usePersonalActions(effectiveRegionId)
 
@@ -210,7 +218,6 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     () => offersQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [offersQuery.data]
   )
-  const firstPage = offersQuery.data?.pages[0]
   const firstMeta = firstPage?.meta
   const fallback = firstPage && firstPage.items.length === 0 ? firstPage.fallback : undefined
   const suggestions =
@@ -247,22 +254,6 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   }, [activeFixture, allLoadedItems, search.date, search.dateTo, sort])
 
   const hasActiveFilters = Boolean(hasQuery || store || dateFilter || category)
-
-  // Snapshot tiles are only for the default unfiltered Promos view; offline
-  // with active filters (or a non-default view) keeps the existing offline
-  // StatePanel and never shows snapshot tiles.
-  const offlineFilteredView = offersOfflineConnectivity && !isDefaultOffersView
-  const servingOffersSnapshot = offersSnapshotProvenance.provenance === 'snapshot'
-  const offersBannerSavedAt =
-    firstPage !== undefined
-      ? (offersSnapshotProvenance.servedSavedAt ??
-        (offersQuery.dataUpdatedAt > 0 ? new Date(offersQuery.dataUpdatedAt).toISOString() : null))
-      : null
-  const showOfflineSnapshotBanner =
-    offersBannerSavedAt !== null &&
-    !offlineFilteredView &&
-    (servingOffersSnapshot || offersOfflineConnectivity)
-  const hideLoadMore = servingOffersSnapshot || offersOfflineConnectivity
 
   // The category dropdown: sum per-slug first-page facets into curated groups,
   // show groups with offers, and always keep an active deep-link group
@@ -379,7 +370,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
         <OfflineSnapshotBanner
           savedAt={offersBannerSavedAt}
           onRetry={retryPromosSnapshot}
-          retrying={offersQuery.isFetching || metaQuery.isFetching}
+          retrying={promosSnapshotRetrying}
         />
       ) : null}
 

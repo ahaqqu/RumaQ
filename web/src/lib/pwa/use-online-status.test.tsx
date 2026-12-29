@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { ApiError } from '../../../lib/api-client'
+import { ApiError } from '../api-client'
 import { isNavigatorOffline, isNetworkOfflineError, useOfflineStatus } from './use-online-status'
 
 function setNavigatorOnLine(value: boolean) {

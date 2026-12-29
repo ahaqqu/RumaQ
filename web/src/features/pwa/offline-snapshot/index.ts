@@ -11,22 +11,28 @@ export {
   readPublicSnapshotRecord,
   readPublicSnapshotSavedAt,
   snapshotProvenanceKey,
+  snapshotRequestAsOf,
   usePublicSnapshotProvenance,
   writePublicSnapshotSlice,
   type PublicSnapshotRecord,
   type PublicSnapshotSliceName,
   type SnapshotProvenance,
   type SnapshotSlice,
-} from './public-snapshot'
+} from '../../../lib/pwa/public-snapshot'
 export {
   isNetworkOfflineError,
   isNavigatorOffline,
   useNavigatorOffline,
   useOfflineStatus,
-} from './use-online-status'
+} from '../../../lib/pwa/use-online-status'
 export {
   isPublicSnapshotEnabled,
   readOfflineSnapshotSavedAt,
   withPublicSnapshotFallback,
   type PublicSnapshotFallbackOptions,
-} from './with-snapshot-fallback'
+} from '../../../lib/pwa/with-snapshot-fallback'
+export {
+  useOfflineSnapshotBanner,
+  type OfflineSnapshotBannerState,
+  type UseOfflineSnapshotBannerOptions,
+} from './use-offline-snapshot-banner'

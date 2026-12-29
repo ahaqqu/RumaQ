@@ -20,7 +20,7 @@ import {
   type JsonSuccessResponse,
   type QueryParams,
 } from './api-client'
-import { withPublicSnapshotFallback } from '../features/pwa/offline-snapshot/with-snapshot-fallback'
+import { withPublicSnapshotFallback } from './pwa/with-snapshot-fallback'
 import { readFixtureErrorSubMode, readFixtureFromLocation } from './fixture-mode'
 
 export type {
@@ -94,7 +94,10 @@ export function publicMetaQueryKey(asOf?: string) {
   return ['public', 'meta', { asOf: asOf ?? null }] as const
 }
 
-export function publicMetaQueryOptions(asOf?: string, options: { persistSnapshot?: boolean } = {}) {
+export function publicMetaQueryOptions(
+  asOf?: string,
+  options: { persistSnapshot?: boolean; asOfTo?: string } = {}
+) {
   return queryOptions<PublicMetaDto>({
     queryKey: publicMetaQueryKey(asOf),
     // Always attempt the public read even while offline so a live-offline drop
@@ -105,6 +108,7 @@ export function publicMetaQueryOptions(asOf?: string, options: { persistSnapshot
         {
           slice: 'meta',
           asOf,
+          asOfTo: options.asOfTo,
           queryKey,
           persistSnapshot: options.persistSnapshot,
         },
@@ -368,6 +372,7 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
           slice: 'offers',
           regionId: params.regionId ?? null,
           asOf: params.asOf,
+          asOfTo: params.asOfTo,
           queryKey,
         },
         run

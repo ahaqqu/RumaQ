@@ -5,7 +5,7 @@ import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
   getCatalogFixture,
-} from '../../../fixtures/catalog-fixtures'
+} from '../../fixtures/catalog-fixtures'
 import {
   PUBLIC_SNAPSHOT_MAX_BYTES,
   PUBLIC_SNAPSHOT_STORAGE_KEY,
@@ -20,6 +20,7 @@ import {
   readPublicSnapshotRecord,
   readPublicSnapshotSavedAt,
   snapshotProvenanceKey,
+  snapshotRequestAsOf,
   usePublicSnapshotProvenance,
   writePublicSnapshotSlice,
   type PublicSnapshotRecord,
@@ -103,7 +104,7 @@ describe('snapshot freshness window (#1130, #1141)', () => {
 })
 
 describe('snapshot record shape validation and size cap', () => {
-  it('writes a v1 record with per-slice savedAt/freshUntil/data', () => {
+  it('writes a v1 record with per-slice savedAt/freshUntil/requestAsOf/data', () => {
     const { home, meta, offers } = fixtureSliceSet()
     writePublicSnapshotSlice('meta', meta, { now: SAVED_AT_MS })
     writePublicSnapshotSlice('home', home, {
@@ -121,6 +122,9 @@ describe('snapshot record shape validation and size cap', () => {
     expect(record?.regionId).toBe(FIXTURE_REGION_JKT_ID)
     expect(record?.meta?.savedAt).toBe('2026-12-01T02:15:00.000Z')
     expect(record?.meta?.freshUntil).toBe('2026-12-01T17:00:00.000Z')
+    expect(record?.meta?.requestAsOf).toBeNull()
+    expect(record?.home?.requestAsOf).toBeNull()
+    expect(record?.offers?.requestAsOf).toBeNull()
     expect(record?.home?.data).toEqual(home)
     expect(record?.offers?.data).toEqual(offers)
   })
@@ -158,7 +162,29 @@ describe('snapshot record shape validation and size cap', () => {
       JSON.stringify({
         v: 1,
         regionId: null,
-        home: { savedAt: 'not-a-date', freshUntil: '2026-12-01T17:00:00.000Z', data: home },
+        home: {
+          savedAt: 'not-a-date',
+          freshUntil: '2026-12-01T17:00:00.000Z',
+          requestAsOf: null,
+          data: home,
+        },
+        meta: null,
+        offers: null,
+      })
+    )
+    expect(readPublicSnapshotRecord()).toBeNull()
+
+    // Records written before `requestAsOf` existed cannot be matched safely.
+    window.localStorage.setItem(
+      PUBLIC_SNAPSHOT_STORAGE_KEY,
+      JSON.stringify({
+        v: 1,
+        regionId: null,
+        home: {
+          savedAt: '2026-12-01T02:15:00.000Z',
+          freshUntil: '2026-12-01T17:00:00.000Z',
+          data: home,
+        },
         meta: null,
         offers: null,
       })
@@ -271,6 +297,192 @@ describe('snapshot region matching', () => {
         now: SAVED_AT_MS + 3000,
       })
     ).toBeNull()
+  })
+})
+
+describe('snapshot request date/range identity (#1130 review A1)', () => {
+  it('canonicalizes scope-less, single-date and range identities', () => {
+    expect(snapshotRequestAsOf()).toBeNull()
+    expect(snapshotRequestAsOf('')).toBeNull()
+    expect(snapshotRequestAsOf('2026-12-01')).toBe('2026-12-01')
+    expect(snapshotRequestAsOf('2026-12-01', '')).toBe('2026-12-01')
+    expect(snapshotRequestAsOf('2026-12-01', '2026-12-05')).toBe('2026-12-01..2026-12-05')
+    expect(snapshotRequestAsOf('2026-12-01', '2026-12-01')).toBe('2026-12-01')
+  })
+
+  it('persists requestAsOf and only serves the exact date/range request', () => {
+    const { home, meta, offers } = fixtureSliceSet()
+    const datedHome = { ...home, scope: { ...home.scope, asOf: '2026-12-01' } }
+    writePublicSnapshotSlice('home', datedHome, {
+      regionId: FIXTURE_REGION_JKT_ID,
+      asOf: '2026-12-01',
+      now: SAVED_AT_MS,
+    })
+    expect(readPublicSnapshotRecord()?.home?.requestAsOf).toBe('2026-12-01')
+    // The default no-date view must never serve a date-filtered slice.
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(readPublicSnapshotSavedAt('home', { regionId: FIXTURE_REGION_JKT_ID })).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-02',
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        asOfTo: '2026-12-05',
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        now: SAVED_AT_MS + 1000,
+      })?.data
+    ).toEqual(datedHome)
+
+    // Meta carries the same exact identity gate (region-agnostic).
+    const datedMeta = { ...meta, asOf: '2026-12-01' }
+    writePublicSnapshotSlice('meta', datedMeta, { asOf: '2026-12-01', now: SAVED_AT_MS })
+    expect(readPublicSnapshotRecord()?.meta?.requestAsOf).toBe('2026-12-01')
+    expect(
+      readFreshPublicSnapshotSlice('meta', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('meta', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        now: SAVED_AT_MS + 1000,
+      })?.data
+    ).toEqual(datedMeta)
+
+    // A range identity is distinct from a single date with the same start.
+    writePublicSnapshotSlice('offers', offers, {
+      regionId: FIXTURE_REGION_JKT_ID,
+      asOf: '2026-12-01',
+      asOfTo: '2026-12-05',
+      now: SAVED_AT_MS,
+    })
+    expect(readPublicSnapshotRecord()?.offers?.requestAsOf).toBe('2026-12-01..2026-12-05')
+    expect(
+      readFreshPublicSnapshotSlice('offers', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('offers', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('offers', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        asOfTo: '2026-12-05',
+        now: SAVED_AT_MS + 1000,
+      })?.data
+    ).toEqual(offers)
+  })
+
+  it('saves and reads a scope-less default slice only for scope-less requests', () => {
+    const { home } = fixtureSliceSet()
+    writePublicSnapshotSlice('home', home, {
+      regionId: FIXTURE_REGION_JKT_ID,
+      now: SAVED_AT_MS,
+    })
+    expect(readPublicSnapshotRecord()?.home?.requestAsOf).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        now: SAVED_AT_MS + 1000,
+      })?.data
+    ).toEqual(home)
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+    expect(
+      readFreshPublicSnapshotSlice('home', {
+        regionId: FIXTURE_REGION_JKT_ID,
+        asOf: '2026-12-01',
+        asOfTo: '2026-12-05',
+        now: SAVED_AT_MS + 1000,
+      })
+    ).toBeNull()
+  })
+})
+
+describe('snapshot parse/validate cache (#1130 review B3)', () => {
+  function validRecordRaw(savedAt = '2026-12-01T02:15:00.000Z'): string {
+    const { home } = fixtureSliceSet()
+    return JSON.stringify({
+      v: PUBLIC_SNAPSHOT_VERSION,
+      regionId: FIXTURE_REGION_JKT_ID,
+      home: {
+        savedAt,
+        freshUntil: '2026-12-01T17:00:00.000Z',
+        requestAsOf: null,
+        data: home,
+      },
+      meta: null,
+      offers: null,
+    })
+  }
+
+  it('reuses the parsed record while the raw localStorage string is unchanged', () => {
+    const raw = validRecordRaw()
+    const changedRaw = validRecordRaw('2026-12-01T03:00:00.000Z')
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, raw)
+    const parseSpy = vi.spyOn(JSON, 'parse')
+
+    const first = readPublicSnapshotRecord()
+    expect(first?.home?.savedAt).toBe('2026-12-01T02:15:00.000Z')
+    expect(readPublicSnapshotSavedAt('home', { regionId: FIXTURE_REGION_JKT_ID })).toBe(
+      '2026-12-01T02:15:00.000Z'
+    )
+    expect(readPublicSnapshotRecord()).toBe(first)
+    expect(parseSpy).toHaveBeenCalledTimes(1)
+
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, changedRaw)
+    expect(readPublicSnapshotRecord()?.home?.savedAt).toBe('2026-12-01T03:00:00.000Z')
+    expect(parseSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('caches corrupt raw results and revalidates after clear or raw changes', () => {
+    const raw = validRecordRaw()
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, '{not json')
+    const parseSpy = vi.spyOn(JSON, 'parse')
+
+    expect(readPublicSnapshotRecord()).toBeNull()
+    expect(readPublicSnapshotRecord()).toBeNull()
+    expect(parseSpy).toHaveBeenCalledTimes(1)
+
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, raw)
+    expect(readPublicSnapshotRecord()?.home?.savedAt).toBe('2026-12-01T02:15:00.000Z')
+    expect(parseSpy).toHaveBeenCalledTimes(2)
+
+    clearPublicSnapshot()
+    window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, raw)
+    expect(readPublicSnapshotRecord()?.home?.savedAt).toBe('2026-12-01T02:15:00.000Z')
+    expect(parseSpy).toHaveBeenCalledTimes(3)
   })
 })
 

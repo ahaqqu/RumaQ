@@ -3,10 +3,7 @@ import { resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
-import {
-  PUBLIC_SNAPSHOT_STORAGE_KEY,
-  nextWibMidnightAfter,
-} from '../src/features/pwa/offline-snapshot/public-snapshot'
+import { PUBLIC_SNAPSHOT_STORAGE_KEY, nextWibMidnightAfter } from '../src/lib/pwa/public-snapshot'
 import { formatWibShortDateTime } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { gotoWithLocale, type E2ELocale } from './helpers'
@@ -25,17 +22,27 @@ const AGED_SAVED_AT = '2026-12-01T02:15:00.000Z'
 const AGED_FRESH_UNTIL = '2026-12-01T17:00:00.000Z'
 const FIXED_CLOCK_ISO = '2026-12-30T03:00:00.000Z'
 const FUTURE_TRANSITION_ISO = '2026-12-30T03:30:00.000Z'
+const DATED_HOME_OFFER_NAME = 'Dated Home Offer'
+const DATED_PROMO_OFFER_NAME = 'Dated Promo Offer'
 
 type ApiMode = 'online' | 'abort' | 'delayed'
+
+interface PublicApiRequest {
+  path: string
+  asOf: string | null
+  asOfTo: string | null
+}
 
 interface PublicApiController {
   setMode(mode: ApiMode): void
   releaseDelayed(): void
+  requests: PublicApiRequest[]
 }
 
 interface SnapshotSliceLike {
   savedAt: string
   freshUntil: string
+  requestAsOf: string | null
   data: unknown
 }
 
@@ -68,9 +75,16 @@ async function stubPublicApi(
   let mode: ApiMode = 'online'
   let nextTransitionAt = options.nextTransitionAt
   let delayedResolvers: Array<() => void> = []
+  const requests: PublicApiRequest[] = []
 
   const applyTransition = <T extends { nextTransitionAt: string }>(payload: T): T =>
     nextTransitionAt ? { ...payload, nextTransitionAt } : payload
+
+  const requestInfo = (url: URL): PublicApiRequest => ({
+    path: url.pathname,
+    asOf: url.searchParams.get('asOf'),
+    asOfTo: url.searchParams.get('asOfTo'),
+  })
 
   const handle = async (route: Route, payload: () => unknown) => {
     if (mode === 'delayed') {
@@ -91,19 +105,55 @@ async function stubPublicApi(
     })
   }
 
-  await page.route('**/api/v1/meta*', (route) =>
-    handle(route, () => applyTransition({ ...fixture.meta }))
-  )
-  await page.route('**/api/v1/home*', (route) =>
-    handle(route, () => ({
-      ...home,
-      scope: applyTransition({ ...home.scope }),
-    }))
-  )
-  await page.route('**/api/v1/offers*', (route) => {
+  await page.route('**/api/v1/meta*', async (route) => {
+    const info = requestInfo(new URL(route.request().url()))
+    await handle(route, () =>
+      applyTransition(
+        info.asOf
+          ? {
+              ...fixture.meta,
+              asOf: info.asOf,
+              promoRange: { from: '2026-12-01', to: '2026-12-31' },
+              enabledPublicStoreCount: fixture.meta.enabledPublicStoreCount + 1,
+            }
+          : { ...fixture.meta }
+      )
+    )
+    requests.push(info)
+  })
+  await page.route('**/api/v1/home*', async (route) => {
+    const info = requestInfo(new URL(route.request().url()))
+    await handle(route, () => {
+      if (!info.asOf) {
+        return {
+          ...home,
+          scope: applyTransition({ ...home.scope }),
+        }
+      }
+      const renameOffer = (offer: (typeof home.topDiscount)[number]) => ({
+        ...offer,
+        product: { ...offer.product, name: DATED_HOME_OFFER_NAME },
+      })
+      return {
+        ...home,
+        scope: applyTransition({
+          ...home.scope,
+          asOf: info.asOf,
+          verifiedOfferCount: home.scope.verifiedOfferCount + 1,
+          productCount: home.scope.productCount + 1,
+        }),
+        topDiscount: home.topDiscount.map(renameOffer),
+        endingSoon: home.endingSoon.map(renameOffer),
+        newlyApproved: home.newlyApproved.map(renameOffer),
+      }
+    })
+    requests.push(info)
+  })
+  await page.route('**/api/v1/offers*', async (route) => {
     const url = new URL(route.request().url())
+    const info = requestInfo(url)
     const isNextPage = url.searchParams.has('cursor')
-    return handle(route, () => {
+    await handle(route, () => {
       if (isNextPage) {
         return {
           ...offers,
@@ -112,11 +162,27 @@ async function stubPublicApi(
           meta: applyTransition({ ...offers.meta }),
         }
       }
+      if (info.asOf) {
+        return {
+          ...offers,
+          items: offers.items.map((offer) => ({
+            ...offer,
+            product: { ...offer.product, name: DATED_PROMO_OFFER_NAME },
+          })),
+          pageInfo: { ...offers.pageInfo, hasMore: false, nextCursor: null },
+          meta: applyTransition({
+            ...offers.meta,
+            asOf: info.asOf,
+            totalVerifiedInScope: offers.items.length,
+          }),
+        }
+      }
       return {
         ...offers,
         meta: applyTransition({ ...offers.meta }),
       }
     })
+    requests.push(info)
   })
 
   return {
@@ -128,6 +194,7 @@ async function stubPublicApi(
       delayedResolvers = []
       for (const release of pending) release()
     },
+    requests,
   }
 }
 
@@ -147,9 +214,24 @@ function buildSnapshotRecord(options: {
   return {
     v: 1,
     regionId: options.regionId ?? null,
-    meta: { savedAt: options.savedAt, freshUntil: options.freshUntil, data: fixture.meta },
-    home: { savedAt: options.savedAt, freshUntil: options.freshUntil, data: home },
-    offers: { savedAt: options.savedAt, freshUntil: options.freshUntil, data: offersData },
+    meta: {
+      savedAt: options.savedAt,
+      freshUntil: options.freshUntil,
+      requestAsOf: null,
+      data: fixture.meta,
+    },
+    home: {
+      savedAt: options.savedAt,
+      freshUntil: options.freshUntil,
+      requestAsOf: null,
+      data: home,
+    },
+    offers: {
+      savedAt: options.savedAt,
+      freshUntil: options.freshUntil,
+      requestAsOf: null,
+      data: offersData,
+    },
   }
 }
 
@@ -389,6 +471,7 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
     for (const slice of [record!.meta, record!.home, record!.offers]) {
       expect(slice).not.toBeNull()
       expect(slice!.savedAt).toBe(FIXED_CLOCK_ISO)
+      expect(slice!.requestAsOf).toBeNull()
       // The future server transition (30 min after the fixed save) is earlier
       // than the first WIB midnight (17:00Z), so it bounds freshness.
       expect(slice!.freshUntil).toBe(FUTURE_TRANSITION_ISO)
@@ -553,6 +636,135 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
         `fixture success must not write a snapshot (${path})`
       ).toBeNull()
     }
+  })
+
+  test('date-filtered Home snapshots are not served for the default view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const controller = await stubPublicApi(page)
+    const date = '2026-12-05'
+
+    // Save a default Home snapshot first.
+    await gotoWithLocale(page, '/', 'id')
+    await expect(page.getByTestId('offer-tile').first()).toBeVisible()
+    await expect
+      .poll(async () => (await readSnapshotRecord(page))?.home?.savedAt ?? null)
+      .not.toBeNull()
+    expect((await readSnapshotRecord(page))!.home!.requestAsOf).toBeNull()
+
+    // Viewing a dated Home overwrites the single home slot with that date's identity.
+    await gotoWithLocale(page, `/?date=${date}`, 'id')
+    await expect(page.getByText(DATED_HOME_OFFER_NAME).first()).toBeVisible()
+    await expect
+      .poll(async () => {
+        const slice = (await readSnapshotRecord(page))?.home
+        return slice ? slice.requestAsOf : 'missing'
+      })
+      .toBe(date)
+    const datedRecord = await readSnapshotRecord(page)
+    expect((datedRecord!.home!.data as { scope: { asOf: string } }).scope.asOf).toBe(date)
+
+    // Offline default view must not serve the dated slice (wrong day's tiles/counts).
+    controller.setMode('abort')
+    await gotoWithLocale(page, '/', 'id')
+    const panel = page.locator('section[role="status"]').first()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('heading', { level: 2 })).toHaveText(COPY.id.offlineTitle)
+    await expect(page.getByTestId('offline-snapshot-banner')).toHaveCount(0)
+    await expect(page.getByTestId('offer-tile')).toHaveCount(0)
+    await expect(page.getByTestId('offline-last-saved')).toContainText(COPY.id.neverSaved)
+    await expect(page.getByText(DATED_HOME_OFFER_NAME)).toHaveCount(0)
+
+    // The exact dated view still serves its own matching snapshot offline.
+    await gotoWithLocale(page, `/?date=${date}`, 'id')
+    await expect(page.getByTestId('offline-snapshot-banner')).toBeVisible()
+    await expect(page.getByText(DATED_HOME_OFFER_NAME).first()).toBeVisible()
+  })
+
+  test('date-filtered Promos meta and offers are not persisted or served for the default view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const controller = await stubPublicApi(page)
+    const date = '2026-12-05'
+    const rangeTo = '2026-12-08'
+
+    // Default Promos saves shared meta + offers with scope-less identity.
+    await gotoWithLocale(page, '/promos', 'id')
+    await expect(page.getByTestId('offer-tile').first()).toBeVisible()
+    await expect
+      .poll(async () => (await readSnapshotRecord(page))?.offers?.savedAt ?? null)
+      .not.toBeNull()
+    await expect
+      .poll(async () => (await readSnapshotRecord(page))?.meta?.savedAt ?? null)
+      .not.toBeNull()
+    await expect
+      .poll(() =>
+        controller.requests.some(
+          (request) => request.path === '/api/v1/meta' && request.asOf === null
+        )
+      )
+      .toBe(true)
+    const baseline = await readSnapshotRecord(page)
+    expect(baseline!.meta!.requestAsOf).toBeNull()
+    expect(baseline!.offers!.requestAsOf).toBeNull()
+
+    // Single-date Promos fetches date-specific meta/offers; meta persistence is
+    // gated to scope-less reads so the shared slices must stay untouched.
+    await gotoWithLocale(page, `/promos?date=${date}`, 'id')
+    await expect(page.getByText(DATED_PROMO_OFFER_NAME).first()).toBeVisible()
+    await expect
+      .poll(() =>
+        controller.requests.some(
+          (request) => request.path === '/api/v1/meta' && request.asOf === date
+        )
+      )
+      .toBe(true)
+    const afterDate = await readSnapshotRecord(page)
+    expect(afterDate!.meta).toEqual(baseline!.meta)
+    expect(afterDate!.offers).toEqual(baseline!.offers)
+
+    // Range-filtered Promos follows the same gate and leaves the record untouched.
+    const datedMetaRequests = controller.requests.filter(
+      (request) => request.path === '/api/v1/meta' && request.asOf === date
+    ).length
+    await gotoWithLocale(page, `/promos?date=${date}&dateTo=${rangeTo}`, 'id')
+    await expect(page.getByText(DATED_PROMO_OFFER_NAME).first()).toBeVisible()
+    await expect
+      .poll(() =>
+        controller.requests.some(
+          (request) =>
+            request.path === '/api/v1/offers' && request.asOf === date && request.asOfTo === rangeTo
+        )
+      )
+      .toBe(true)
+    await expect
+      .poll(
+        () =>
+          controller.requests.filter(
+            (request) => request.path === '/api/v1/meta' && request.asOf === date
+          ).length
+      )
+      .toBeGreaterThan(datedMetaRequests)
+    const afterRange = await readSnapshotRecord(page)
+    expect(afterRange!.meta).toEqual(baseline!.meta)
+    expect(afterRange!.offers).toEqual(baseline!.offers)
+
+    // Offline default Promos serves only the default snapshot, never dated meta.
+    controller.setMode('abort')
+    await gotoWithLocale(page, '/promos', 'id')
+    await expect(page.getByTestId('offline-snapshot-banner')).toBeVisible()
+    await expect(page.getByTestId('offer-tile').first()).toBeVisible()
+    await expect(page.getByText(DATED_PROMO_OFFER_NAME)).toHaveCount(0)
+
+    // Offline date-filtered Promos keeps the offline panel without snapshot tiles,
+    // banner or last-saved line.
+    await gotoWithLocale(page, `/promos?date=${date}`, 'id')
+    const panel = page.locator('section[role="status"]').first()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('heading', { level: 2 })).toHaveText(COPY.id.offlineTitle)
+    await expect(page.getByTestId('offline-snapshot-banner')).toHaveCount(0)
+    await expect(page.getByTestId('offer-tile')).toHaveCount(0)
+    await expect(page.getByTestId('offline-last-saved')).toHaveCount(0)
   })
 
   for (const viewport of VIEWPORTS) {

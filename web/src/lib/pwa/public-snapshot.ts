@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { PublicHomeDto, PublicMetaDto, PublicOffersDto } from '../../../lib/public-queries'
+import type { PublicHomeDto, PublicMetaDto, PublicOffersDto } from '../../fixtures'
 
 /** Device-local key for the deliberate public promo snapshot (#1130, #1141). */
 export const PUBLIC_SNAPSHOT_STORAGE_KEY = 'rumaq:pwa:public-snapshot:v1'
@@ -20,6 +20,12 @@ export interface SnapshotSlice<T> {
   savedAt: string
   /** First WIB-midnight transition (capped at 24h) after `savedAt`. */
   freshUntil: string
+  /**
+   * Request date/range identity: `null` for a scope-less request (no date),
+   * an ISO date (`YYYY-MM-DD`) for a single date, or `from..to` for an
+   * inclusive range. A slice only matches the exact request identity.
+   */
+  requestAsOf: string | null
   data: T
 }
 
@@ -38,6 +44,17 @@ export interface SnapshotProvenance {
    * when serving a stored slice, or the successful fetch's save time while live.
    */
   servedSavedAt: string | null
+}
+
+/**
+ * Canonical date/range identity persisted on a snapshot slice. Scope-less
+ * requests map to `null`, a single date to itself, and a range to
+ * `from..to`, so a default view never matches a date-filtered snapshot.
+ */
+export function snapshotRequestAsOf(asOf?: string | null, asOfTo?: string | null): string | null {
+  if (typeof asOf !== 'string' || asOf.length === 0) return null
+  if (typeof asOfTo !== 'string' || asOfTo.length === 0 || asOfTo === asOf) return asOf
+  return `${asOf}..${asOfTo}`
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,16 +163,22 @@ function sliceDataValidator(slice: PublicSnapshotSliceName): (data: unknown) => 
   }
 }
 
+function isNullableRequestAsOf(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && value.length > 0)
+}
+
 function parseSlice<T>(
   raw: unknown,
   validateData: (data: unknown) => boolean
 ): SnapshotSlice<T> | null {
   if (!isRecord(raw)) return null
   if (!isIsoTimestamp(raw.savedAt) || !isIsoTimestamp(raw.freshUntil)) return null
+  if (!isNullableRequestAsOf(raw.requestAsOf)) return null
   if (!validateData(raw.data)) return null
   return {
     savedAt: raw.savedAt,
     freshUntil: raw.freshUntil,
+    requestAsOf: raw.requestAsOf,
     data: raw.data as T,
   }
 }
@@ -235,22 +258,47 @@ function extractNextTransitionAt(slice: PublicSnapshotSliceName, data: unknown):
   return isRecord(meta) && typeof meta.nextTransitionAt === 'string' ? meta.nextTransitionAt : null
 }
 
+// Raw-string-keyed cache: online renders read the same serialized record over
+// and over; comparing the stored raw string skips JSON.parse and deep shape
+// validation until the stored value actually changes (#1130, #1141 review B3).
+let cachedRaw: string | null | undefined
+let cachedRecord: PublicSnapshotRecord | null = null
+
+function resetSnapshotCache(): void {
+  cachedRaw = undefined
+  cachedRecord = null
+}
+
 /** Reads and validates the stored record; corrupt, oversized or unavailable data reads as null. */
 export function readPublicSnapshotRecord(): PublicSnapshotRecord | null {
   if (typeof window === 'undefined') return null
+  let raw: string | null
   try {
-    const raw = window.localStorage.getItem(PUBLIC_SNAPSHOT_STORAGE_KEY)
-    if (raw === null || raw.length === 0) return null
-    if (byteLength(raw) > PUBLIC_SNAPSHOT_MAX_BYTES) return null
-    return parseRecord(JSON.parse(raw) as unknown)
+    raw = window.localStorage.getItem(PUBLIC_SNAPSHOT_STORAGE_KEY)
   } catch {
     return null
   }
+  if (raw === cachedRaw) return cachedRecord
+  cachedRaw = raw
+  if (raw === null || raw.length === 0 || byteLength(raw) > PUBLIC_SNAPSHOT_MAX_BYTES) {
+    cachedRecord = null
+    return null
+  }
+  try {
+    cachedRecord = parseRecord(JSON.parse(raw) as unknown)
+  } catch {
+    cachedRecord = null
+  }
+  return cachedRecord
 }
 
 export interface SnapshotWriteOptions {
   /** Request region for `home` / `offers`; ignored for the region-agnostic `meta` slice. */
   regionId?: string | null
+  /** Request date anchor; combined with `asOfTo` into the persisted `requestAsOf` identity. */
+  asOf?: string
+  /** Inclusive request range end; combined with `asOf` into `requestAsOf`. */
+  asOfTo?: string
   /** Injectable device clock (ms since epoch) for deterministic tests. */
   now?: number
 }
@@ -273,7 +321,8 @@ export function writePublicSnapshotSlice(
   if (!Number.isFinite(nowMs)) return null
   const savedAt = new Date(nowMs).toISOString()
   const freshUntil = computeSnapshotFreshUntil(nowMs, extractNextTransitionAt(slice, data))
-  const nextSlice = { savedAt, freshUntil, data } as SnapshotSlice<unknown>
+  const requestAsOf = snapshotRequestAsOf(options.asOf, options.asOfTo)
+  const nextSlice = { savedAt, freshUntil, requestAsOf, data } as SnapshotSlice<unknown>
   const existing = readPublicSnapshotRecord()
   const requestedRegion = slice === 'meta' ? undefined : (options.regionId ?? null)
 
@@ -312,6 +361,8 @@ export function writePublicSnapshotSlice(
       return null
     }
     window.localStorage.setItem(PUBLIC_SNAPSHOT_STORAGE_KEY, serialized)
+    cachedRaw = serialized
+    cachedRecord = nextRecord
     return savedAt
   } catch {
     return null
@@ -328,40 +379,34 @@ function sliceMatchesRegion(
   return record.regionId === (regionId ?? null)
 }
 
-function sliceDataAsOf(slice: PublicSnapshotSliceName, data: unknown): string | null {
-  if (!isRecord(data)) return null
-  if (slice === 'meta') return typeof data.asOf === 'string' ? data.asOf : null
-  if (slice === 'home') {
-    const scope = data.scope
-    return isRecord(scope) && typeof scope.asOf === 'string' ? scope.asOf : null
-  }
-  const meta = data.meta
-  return isRecord(meta) && typeof meta.asOf === 'string' ? meta.asOf : null
+export interface SnapshotReadOptions {
+  regionId?: string | null
+  asOf?: string
+  asOfTo?: string
+  now?: number
 }
 
 function readSlice<T>(
   slice: PublicSnapshotSliceName,
-  options: { regionId?: string | null; asOf?: string }
+  options: SnapshotReadOptions
 ): SnapshotSlice<T> | null {
   const record = readPublicSnapshotRecord()
   if (!record) return null
   if (!sliceMatchesRegion(record, slice, options.regionId)) return null
   const raw = record[slice] as SnapshotSlice<T> | null
   if (!raw) return null
-  if (options.asOf !== undefined && sliceDataAsOf(slice, raw.data) !== options.asOf) {
-    return null
-  }
+  if (raw.requestAsOf !== snapshotRequestAsOf(options.asOf, options.asOfTo)) return null
   return raw
 }
 
 /**
- * Returns a still-fresh stored slice for a matching region and public shape.
- * Aged slices (past `freshUntil`) never match; callers must fall back to the
- * offline panel instead of rendering stale tiles.
+ * Returns a still-fresh stored slice for a matching region, request date/range
+ * identity and public shape. Aged slices (past `freshUntil`) never match;
+ * callers must fall back to the offline panel instead of rendering stale tiles.
  */
 export function readFreshPublicSnapshotSlice<T>(
   slice: PublicSnapshotSliceName,
-  options: { regionId?: string | null; asOf?: string; now?: number } = {}
+  options: SnapshotReadOptions = {}
 ): SnapshotSlice<T> | null {
   const stored = readSlice<T>(slice, options)
   if (!stored) return null
@@ -378,7 +423,7 @@ export function readFreshPublicSnapshotSlice<T>(
  */
 export function readPublicSnapshotSavedAt(
   slice: PublicSnapshotSliceName,
-  options: { regionId?: string | null; asOf?: string } = {}
+  options: SnapshotReadOptions = {}
 ): string | null {
   return readSlice(slice, options)?.savedAt ?? null
 }
@@ -477,11 +522,13 @@ export function usePublicSnapshotProvenance(key: string): SnapshotProvenance {
 export function clearPublicSnapshot(): void {
   snapshotGeneration += 1
   provenanceByKey.clear()
-  notifyProvenanceListeners()
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(PUBLIC_SNAPSHOT_STORAGE_KEY)
-  } catch {
-    // Best-effort: storage may be unavailable.
+  resetSnapshotCache()
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(PUBLIC_SNAPSHOT_STORAGE_KEY)
+    } catch {
+      // Best-effort: storage may be unavailable.
+    }
   }
+  notifyProvenanceListeners()
 }

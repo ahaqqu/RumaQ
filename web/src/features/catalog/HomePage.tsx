@@ -43,13 +43,7 @@ import {
   publicMetaQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
-import {
-  OfflineSnapshotBanner,
-  readOfflineSnapshotSavedAt,
-  snapshotProvenanceKey,
-  useOfflineStatus,
-  usePublicSnapshotProvenance,
-} from '../pwa/offline-snapshot'
+import { OfflineSnapshotBanner, useOfflineSnapshotBanner } from '../pwa/offline-snapshot'
 import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
 import { useHydrated } from '../../lib/use-hydrated'
 import { cn } from '../../lib/cn'
@@ -237,26 +231,24 @@ export function HomePage({ search = {} }: HomePageProps) {
     ...publicHomeQueryOptions({ regionId, asOf: activeDate }),
     staleTime: activeFixture ? 0 : 30_000,
   })
-  const homeSnapshotProvenance = usePublicSnapshotProvenance(
-    snapshotProvenanceKey(publicHomeQueryKey(regionId, activeDate))
-  )
-  const isOfflineConnectivity = useOfflineStatus(homeQuery.isError ? homeQuery.error : undefined)
-  const snapshotBannerSavedAt =
-    homeQuery.data !== undefined
-      ? (homeSnapshotProvenance.servedSavedAt ??
-        (homeQuery.dataUpdatedAt > 0 ? new Date(homeQuery.dataUpdatedAt).toISOString() : null))
-      : null
-  const showOfflineSnapshotBanner =
-    snapshotBannerSavedAt !== null &&
-    (homeSnapshotProvenance.provenance === 'snapshot' || isOfflineConnectivity)
-  const homeOfflineSavedAt = readOfflineSnapshotSavedAt('home', {
+  const {
+    bannerSavedAt: snapshotBannerSavedAt,
+    showBanner: showOfflineSnapshotBanner,
+    offlineSavedAt: homeOfflineSavedAt,
+    retrying: homeSnapshotRetrying,
+    retry: retryHomeSnapshot,
+  } = useOfflineSnapshotBanner({
+    slice: 'home',
+    queryKey: publicHomeQueryKey(regionId, activeDate),
     regionId,
     asOf: activeDate,
+    data: homeQuery.data,
+    dataUpdatedAt: homeQuery.dataUpdatedAt,
+    error: homeQuery.isError ? homeQuery.error : undefined,
+    isFetching: homeQuery.isFetching || metaQuery.isFetching,
+    refetch: () => homeQuery.refetch(),
+    metaRefetch: () => metaQuery.refetch(),
   })
-  const retryHomeSnapshot = () => {
-    void homeQuery.refetch()
-    void metaQuery.refetch()
-  }
 
   // An empty promo window (meta loaded, promoRange null) closes the picker
   // instead of offering days that cannot have promos.
@@ -560,7 +552,7 @@ export function HomePage({ search = {} }: HomePageProps) {
         <OfflineSnapshotBanner
           savedAt={snapshotBannerSavedAt}
           onRetry={retryHomeSnapshot}
-          retrying={homeQuery.isFetching || metaQuery.isFetching}
+          retrying={homeSnapshotRetrying}
         />
       ) : null}
 

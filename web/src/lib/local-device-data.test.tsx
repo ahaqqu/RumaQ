@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { PUBLIC_SNAPSHOT_STORAGE_KEY } from '../features/pwa/offline-snapshot/public-snapshot'
+import { PUBLIC_SNAPSHOT_STORAGE_KEY } from './pwa/public-snapshot'
 import { CARD_MODE_STORAGE_KEY, setCardMode, useCardMode } from './card-mode'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { addGuestKeywordWatch, readGuestStore } from './guest-store'

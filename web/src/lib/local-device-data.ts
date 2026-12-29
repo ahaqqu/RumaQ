@@ -1,8 +1,5 @@
-import {
-  PUBLIC_SNAPSHOT_STORAGE_KEY,
-  clearPublicSnapshot,
-} from '../features/pwa/offline-snapshot/public-snapshot'
 import { CARD_MODE_STORAGE_KEY, clearCardMode } from './card-mode'
+import { PUBLIC_SNAPSHOT_STORAGE_KEY, clearPublicSnapshot } from './pwa/public-snapshot'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { clearGuestStore } from './guest-store'
 import { LAST_PROMO_SEARCH_STORAGE_KEY, clearLastPromoSearch } from './last-promo-search'
