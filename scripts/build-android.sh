@@ -40,7 +40,7 @@ run_gradle() {
 error: neither an executable android/gradlew (with gradle-wrapper.jar) nor a system 'gradle' binary was found.
 
 To build or test the Android TWA locally:
-  1. Install JDK 17, Android SDK (platform 35 / build-tools 35.0.0), and Gradle 8.10.2.
+  1. Install JDK 17, Android SDK (platform 36 / build-tools 35.0.0), and Gradle 8.11.1.
   2. Or push your branch and let GitHub Actions (.github/workflows/android.yml) run the Android build.
 EOF
     exit 1

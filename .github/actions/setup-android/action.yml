@@ -1,0 +1,53 @@
+name: Setup Android TWA toolchain
+description: Configures JDK 17, Gradle (matching gradle-wrapper.properties), and Android SDK 36 for RumaQ Android TWA jobs.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Gradle version from wrapper properties
+      id: gradle-version
+      shell: bash
+      run: |
+        set -euo pipefail
+        props="android/gradle/wrapper/gradle-wrapper.properties"
+        gradle_version="$(sed -nE 's|^distributionUrl=.*gradle-([0-9]+\.[0-9]+(\.[0-9]+)?)-(bin\|all)\.zip$|\1|p' "$props" | head -n 1)"
+        if [[ -z "$gradle_version" ]]; then
+          echo "error: failed to parse Gradle version from $props" >&2
+          exit 1
+        fi
+        echo "version=$gradle_version" >> "$GITHUB_OUTPUT"
+        echo "Resolved Gradle version $gradle_version from $props"
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - uses: gradle/actions/setup-gradle@v5
+      with:
+        gradle-version: ${{ steps.gradle-version.outputs.version }}
+        validate-wrappers: false
+
+    - name: Ensure Android SDK 36 is installed
+      shell: bash
+      run: |
+        set -euo pipefail
+        sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+        {
+          echo "ANDROID_HOME=$sdk_root"
+          echo "ANDROID_SDK_ROOT=$sdk_root"
+        } >> "$GITHUB_ENV"
+        export ANDROID_HOME="$sdk_root"
+        export ANDROID_SDK_ROOT="$sdk_root"
+        sdkmanager_bin="$(command -v sdkmanager || true)"
+        if [[ -z "$sdkmanager_bin" && -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
+          sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+        fi
+        if [[ ! -d "$sdk_root/platforms/android-36" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
+          if [[ -z "$sdkmanager_bin" ]]; then
+            echo "error: sdkmanager not found under $sdk_root" >&2
+            exit 1
+          fi
+          (yes || true) | "$sdkmanager_bin" --licenses >/dev/null
+          "$sdkmanager_bin" --install "platforms;android-36" "build-tools;35.0.0"
+        fi

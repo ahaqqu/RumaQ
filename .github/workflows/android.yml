@@ -11,13 +11,14 @@ on:
       - "android/**"
       - "scripts/build-android.sh"
       - ".github/workflows/android.yml"
+      - ".github/actions/setup-android/**"
   push:
     tags:
       - "android-v*"
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Positive integer Android versionCode (e.g. 1)"
+        description: "Positive integer Android versionCode (1..2100000000, e.g. 1)"
         required: true
         type: string
       version_name:
@@ -45,34 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11.1"
-          validate-wrappers: false
-
-      - name: Ensure Android SDK 36 is installed
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          export ANDROID_HOME="$sdk_root"
-          export ANDROID_SDK_ROOT="$sdk_root"
-          sdkmanager_bin="$(command -v sdkmanager || true)"
-          if [[ -z "$sdkmanager_bin" && -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
-            sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-          fi
-          if [[ ! -d "$sdk_root/platforms/android-36" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
-            if [[ -z "$sdkmanager_bin" ]]; then
-              echo "error: sdkmanager not found under $sdk_root" >&2
-              exit 1
-            fi
-            (yes || true) | "$sdkmanager_bin" --licenses >/dev/null
-            "$sdkmanager_bin" --install "platforms;android-36" "build-tools;35.0.0"
-          fi
+      - uses: ./.github/actions/setup-android
 
       - name: Run Android unit tests and lint
         run: bash ./scripts/build-android.sh check
@@ -98,7 +72,7 @@ jobs:
           if-no-files-found: ignore
 
   android-release:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/android-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: rumaq-android-release
@@ -129,11 +103,11 @@ jobs:
             fi
           fi
 
-          if [[ ! "$version_code" =~ ^[1-9][0-9]*$ ]]; then
-            echo "error: version_code must match ^[1-9][0-9]*$ (got: '$version_code')" >&2
+          if [[ ! "$version_code" =~ ^[1-9][0-9]{0,9}$ ]] || (( 10#$version_code < 1 || 10#$version_code > 2100000000 )); then
+            echo "error: version_code must be an integer in 1..2100000000 (got: '$version_code')" >&2
             exit 1
           fi
-          if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "error: version_name must be valid semver (got: '$version_name')" >&2
             exit 1
           fi
@@ -144,34 +118,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Resolved Android release: versionName=$version_name versionCode=$version_code"
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11.1"
-          validate-wrappers: false
-
-      - name: Ensure Android SDK 36 is installed
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          export ANDROID_HOME="$sdk_root"
-          export ANDROID_SDK_ROOT="$sdk_root"
-          sdkmanager_bin="$(command -v sdkmanager || true)"
-          if [[ -z "$sdkmanager_bin" && -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
-            sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-          fi
-          if [[ ! -d "$sdk_root/platforms/android-36" || ! -d "$sdk_root/build-tools/35.0.0" ]]; then
-            if [[ -z "$sdkmanager_bin" ]]; then
-              echo "error: sdkmanager not found under $sdk_root" >&2
-              exit 1
-            fi
-            (yes || true) | "$sdkmanager_bin" --licenses >/dev/null
-            "$sdkmanager_bin" --install "platforms;android-36" "build-tools;35.0.0"
-          fi
+      - uses: ./.github/actions/setup-android
 
       - name: Run Android unit tests and lint before signing
         env:
@@ -199,7 +146,7 @@ jobs:
 
           umask 077
           keystore_path="${RUNNER_TEMP}/rumaq-upload-keystore.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$keystore_path"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore_path"
           chmod 600 "$keystore_path"
           if [[ ! -s "$keystore_path" ]]; then
             echo "error: decoded release keystore is empty" >&2
@@ -241,6 +188,14 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      - name: Upload R8 release mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: rumaq-android-release-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 30
+          if-no-files-found: error
+
       - name: Check Google Play internal track upload eligibility
         id: play-gate
         env:
@@ -248,11 +203,20 @@ jobs:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
-          requested=false
-          if [[ "$GITHUB_REF" == refs/tags/android-v* || "${INPUT_PUBLISH_INTERNAL:-false}" == "true" ]]; then
-            requested=true
+          explicit_request=false
+          tag_request=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${INPUT_PUBLISH_INTERNAL:-false}" == "true" ]]; then
+            explicit_request=true
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            tag_request=true
           fi
-          if [[ "$requested" == "true" && -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
+
+          if [[ "$explicit_request" == "true" && -z "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
+            echo "error: publish_internal=true was requested, but GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not configured" >&2
+            exit 1
+          fi
+
+          if [[ ( "$explicit_request" == "true" || "$tag_request" == "true" ) && -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
             echo "Google Play internal track upload enabled."
           else
@@ -261,15 +225,16 @@ jobs:
               secret_present=true
             fi
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping Google Play internal track upload (requested=$requested, secret_present=$secret_present)."
+            echo "Skipping Google Play internal track upload (explicit_request=$explicit_request, tag_request=$tag_request, secret_present=$secret_present)."
           fi
 
       - name: Upload AAB to Google Play (internal track)
         if: steps.play-gate.outputs.publish == 'true'
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.ahaqqu.rumaq
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
           track: internal
           status: completed
