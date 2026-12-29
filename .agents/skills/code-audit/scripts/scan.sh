@@ -12,7 +12,7 @@ cap=${2:-160}
 # order grep drops the include filter and matches every file.
 common_dirs=( --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=target
   --exclude-dir=dist --exclude-dir=coverage --exclude-dir=test-results
-  --exclude-dir=playwright-report --exclude-dir=.wrangler )
+  --exclude-dir=playwright-report )
 source_dirs=( "${common_dirs[@]}" --exclude-dir=__tests__ --exclude-dir=tests )
 code=( --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs'
   --include='*.rs' --include='*.sh' --include='*.sql' --include='*.py'

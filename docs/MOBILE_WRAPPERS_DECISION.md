@@ -35,7 +35,7 @@ If a native store wrapper is ever needed, the recommended choice is **Capacitor*
 ## Migration path to Capacitor (future)
 
 1. Add `@capacitor/core` and platform packages (`@capacitor/ios`, `@capacitor/android`).
-2. Run `npx cap init` with the existing `frontend/dist` as the webDir.
+2. Run `npx cap init` with the existing `web/dist` as the webDir.
 3. Replace web-only APIs with Capacitor plugins where needed (camera, push, native storage).
 4. Keep the web app as the primary build; native projects are thin wrappers.
 

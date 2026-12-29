@@ -50,7 +50,7 @@ Do **not** dispatch subagents or launch any background agents — the entire rev
 ## Comment body template (per item)
 
 ```markdown
-**[A1]** (High) `backend/src/apps/api.ts:1277`
+**[A1]** (High) `server/src/modules/public/index.ts:127`
 
 <One-sentence finding statement.>
 
@@ -66,10 +66,10 @@ Do **not** dispatch subagents or launch any background agents — the entire rev
 
 **Recommendation:** <approve | request-changes | escalate>
 
-| ID  | Priority | File                                        | Finding       |
-| --- | -------- | ------------------------------------------- | ------------- |
-| A1  | High     | `backend/src/apps/api.ts:1277`              | <short title> |
-| B1  | Medium   | `frontend/src/components/Assistant.jsx:118` | <short title> |
+| ID  | Priority | File                                         | Finding       |
+| --- | -------- | -------------------------------------------- | ------------- |
+| A1  | High     | `server/src/modules/public/index.ts:127`     | <short title> |
+| B1  | Medium   | `web/src/features/catalog/OfferCard.tsx:118` | <short title> |
 
 ### Per-item recommendations
 

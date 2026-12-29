@@ -1,331 +1,104 @@
 # RumaQ — Full-Stack Architecture
 
-This document describes the production architecture for RumaQ on Cloudflare's free tier. The data model is multi-household: users can belong to several households (issue #331 adds the member-management endpoints), while inventory, plans, purchases, and history scope to the active household.
+RumaQ v2 is an Indonesian-first supermarket promo comparison, brochure evidence viewer, shopping-list, and optional household Pantry companion served from `https://rumaq.ahaqqu.com`.
 
-> **Testing strategy has moved** → [`docs/TEST_STRATEGY.md`](TEST_STRATEGY.md)
+> **Testing strategy** → [`docs/TEST_STRATEGY.md`](TEST_STRATEGY.md) · **Backend rules** → [`docs/BACKEND_CONVENTIONS.md`](BACKEND_CONVENTIONS.md) · **Frontend rules** → [`docs/FRONTEND_CONVENTIONS.md`](FRONTEND_CONVENTIONS.md) · **Security summary** → [`docs/SECURITY.md`](SECURITY.md)
 
-## 1. Goals & constraints
+## 1. Goals & invariants
 
-- **Low friction.** Users photograph receipts; the system infers stock. Manual logging is a fallback, never the default.
-- **Cheap to run.** Everything sits on Cloudflare's free tier (Workers with static assets, D1, R2).
-- **Privacy first.** Users bring their own AI key. The backend stores it encrypted and only uses it on their behalf.
-- **Fast and local-feeling.** The API edge is close to users; the UI stays optimistic and shows loading states that name the work.
+- **Evidence-first public truth.** Every published offer links back to its original brochure page and bounding box. Unverified or held tiles never publish silently.
+- **Guest-first UX.** Home, Promo Explorer, Brochure Viewer, Watchlist, and Shopping List work immediately without signing in. Personal cloud sync and optional household modules (starting with Pantry) require explicit opt-in via AutQ OIDC.
+- **Strict isolation.** Public catalog reads run under a read-only PostgreSQL role with zero access to `private.*`. Personal and household tables enforce Row-Level Security (RLS) inside PostgreSQL.
+- **Manual deploys & declarative host config.** Host configuration lives exclusively in [`ahaqqu/vps`](https://github.com/ahaqqu/vps) under `rumaq/`. Server deploys are manually dispatched (`confirm=rumaq-app`).
 
 ## 2. High-level stack
 
-| Layer          | Service                                | Role                                            | Free-tier limit                     |
-| -------------- | -------------------------------------- | ----------------------------------------------- | ----------------------------------- |
-| Frontend       | Cloudflare Worker (static assets)      | Hosts the React + Vite SPA on the Worker origin | Bundled with the Worker deploy      |
-| API            | Cloudflare Workers                     | Hono HTTP API, auth, AI proxy                   | 100,000 requests/day                |
-| Database       | Cloudflare D1                          | Relational SQLite database                      | 500 MB storage, 100,000 queries/day |
-| Files          | Cloudflare R2                          | Receipt image + document vault storage          | 10 GB storage, 10 M reads/mo        |
-| Cache/metadata | Cloudflare KV (optional)               | Rate-limit counters, AI usage windows           | 1 GB, 100,000 reads/day             |
-| Auth           | Google OAuth 2.0                       | SSO login, managed inside the Worker            | Free                                |
-| AI             | OpenAI / Gemini / Anthropic / OpenCode | External LLM calls proxied through the Worker   | User's own billing                  |
+| Layer    | Service / Technology                                                            | Role                                                                                     |
+| -------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Edge     | Cloudflare orange-cloud proxy (Full Strict TLS)                                 | TLS termination, CDN edge, Web Analytics, private-route cache bypass                     |
+| Web      | React 19 + TypeScript + TanStack Router (selective SSR + prerender + PWA)       | Guest-first public explorer, brochure viewer, personal lists, Pantry, and Admin UI       |
+| API      | Bun 1.4.0 + Hono 5 + Valibot (`rumaq-web-api`)                                  | Public `/api/v1/*`, authenticated `/account/*`, `/admin/*`, loopback `/internal/v1/*`    |
+| Worker   | Bun 1.4.0 (`rumaq-worker`)                                                      | Durable outbox processing, retention sweeps, and background tasks                        |
+| Migrator | Bun 1.4.0 one-shot (`rumaq-migrate`)                                            | Applies append-only SQL migrations with checksum verification before service restart     |
+| Database | PostgreSQL 17 + `pgvector` + `pg_trgm`                                          | Catalog, evidence lineage, publication pointers, and RLS-protected private tables        |
+| Storage  | Cloudflare R2 (public media domain `https://media.rumaq.ahaqqu.com` + private)  | Evidence pages, approved product images, and encrypted nightly `restic` backups          |
+| Auth     | AutQ OIDC (Authorization Code + PKCE + RFC 9207 `iss` validation)               | Federated sign-in and server-side session cookies (`HttpOnly`, `SameSite=Lax`, `Secure`) |
+| Pipeline | Private [`RumaQ-pipeline`](https://github.com/ahaqqu/RumaQ-pipeline) (separate) | Store discovery, Gemini extraction/categorization, image enrichment, scheduled runs      |
 
 ## 3. Repository layout
 
 ```
-rumaq/
-├── frontend/               # React + Vite SPA
+RumaQ/
+├── server/                     # Standalone Bun package (own bun.lock)
+│   ├── compose.yaml            # PG17 + pgvector + pg_trgm test database
+│   ├── migrations/             # Append-only PostgreSQL migrations (checksum-verified)
+│   ├── openapi/                # Generated OpenAPI specs (web-api.json, internal.json)
+│   ├── scripts/                # Operational setup helpers
 │   ├── src/
-│   │   ├── routes/         # File-based routes (TanStack Router)
-│   │   ├── pages/          # Home, Inventory, Plan, History, Settings
-│   │   ├── components/     # AppShell, Assistant, UI primitives
-│   │   ├── lib/            # API client, persona engine, query hooks, helpers
-│   │   ├── context/        # React contexts (AppContext, PersonaContext)
-│   │   ├── plugins/        # Frontend plugin catalog: per-plugin entries
-│   │   │                   #   (nav, route gate) + the enablement context
-│   │   │                   #   fed by /api/me's enabledPlugins (#436)
-│   │   ├── styles/         # Legacy CSS (being migrated to Tailwind)
-│   │   ├── styles.css      # Tailwind v4 + Kumo theme + legacy imports
-│   │   └── routeTree.gen.ts  # Auto-generated by @tanstack/router-plugin
-│   ├── public/             # Static assets (icons)
-│   ├── package.json
-│   └── vite.config.js
-├── backend/                # Cloudflare Workers backend
-│   ├── src/
-│   │   ├── index.ts        # Re-exports gateway + CachedApi entrypoint
-│   │   ├── gateway.ts      # Default fetch: routes auth→authApp, core apps,
-│   │   │                   #   plugins (via the registry), then CachedApi
-│   │   ├── entrypoints.ts  # Named CachedApi WorkerEntrypoint class
-│   │   ├── types.ts        # Env bindings, AuthProps types
-│   │   ├── auth.ts         # JWT sign/verify, password hashing, propsAuthMiddleware
-│   │   ├── cors.ts         # Shared CORS helper
-│   │   ├── apps/           # One Hono app per domain
-│   │   │   ├── auth.ts     # Auth route handlers (login, callback, logout, email-login)
-│   │   │   ├── households.ts # Household member management domain app
-│   │   │   ├── tasks.ts      # Household tasks domain app
-│   │   │   ├── calendar.ts   # Household calendar domain app
-│   │   │   ├── plugins.ts    # Plugin settings catalog domain app (#437):
-│   │   │   │                 #   /api/plugins + owner-only enablement toggle
-│   │   │   └── api.ts      # Single Hono app for cached routes (/api/*)
-│   │   ├── plugins/        # Plugin core (ahaqqu/RumaQ#435): manifest types,
-│   │   │                   #   registry + dispatch (factories composed per
-│   │   │                   #   env with injected ports), enablement gate (404
-│   │   │                   #   fail-closed), deployment flags (fail-open),
-│   │   │                   #   port/factory contracts — plugins/documents/
-│   │   │                   #   holds the document vault (T4 #438: app.ts
-│   │   │                   #   factory, lib.ts, keys.ts, manifest.ts)
-│   │   ├── ports/          # Typed port contracts core owns and plugins
-│   │   │                   #   consume (§4.2): ports/storage/ = the
-│   │   │                   #   StorageAdapter interface + private-R2 adapter
-│   │   │                   #   (port #1, injected by the registry)
-│   │   └── __tests__/      # Backend tests
-│   ├── migrations/         # D1 schema migrations
-│   └── cloudflare.config.ts # Single Worker config (env-driven; used by the
-│                            #   Cloudflare Vite plugin and the cf CLI)
-├── scripts/                # Setup, deployment, and smoke-trigger scripts
-│   ├── build.sh            # Worker + frontend build
-│   ├── ci/                 # CI-only node checks
-│   │   ├── bundle-budget.mjs        # gzipped JS budget (350 KB, #580)
-│   │   └── worker-boot-harness.mjs  # Boots the Worker bundle in the pinned harness workerd
-│   ├── deploy/             # Deploy helper scripts
-│   │   ├── deploy-cf.js    # Cloudflare deploy helper: d1-setup, r2-ensure, put-secrets, pages-bindings
-│   │   └── setup-db.js     # D1 database setup
-│   ├── deploy.sh           # Single entrypoint for all deployments
-│   ├── docs.sh             # API documentation generator
-│   ├── github/             # CI helper scripts (not for local use)
-│   │   ├── ci.sh
-│   │   ├── cleanup-branch.sh
-│   │   ├── smoke.sh
-│   │   ├── smoke-v2.sh           # Fail-closed v2 live smoke checks (apex origin)
-│   │   ├── check-price-freshness.sh  # Smoke gate: stale prices + consecutive failed runs
-│   │   ├── test-automation.sh
-│   │   ├── worker-boot-smoke.sh  # Boots the built Worker in workerd + /api/health (CI gate)
-│   │   └── trigger-smoke.sh
-│   ├── style.sh            # Code formatting
-│   ├── test/               # Test runner scripts
-│   │   ├── automation-live.sh
-│   │   ├── automation-local.sh
-│   │   ├── deploy-secrets.sh
-│   │   ├── price-freshness.sh  # Offline guard for the freshness probe (#536)
-│   │   └── unit.sh
-│   └── test.sh             # Single entrypoint for all tests
-├── automation/             # All test automation
-│   ├── tests/              # Feature files, step definitions, fixtures
-│   │   ├── local/          # Local stack tests (API + E2E)
-│   │   │   ├── api/        # API BDD feature files + steps
-│   │   │   └── e2e/        # Playwright BDD feature files + steps
-│   │   ├── live/           # Production smoke tests
-│   │   │   └── health/     # Health-check feature + steps
-│   │   ├── fixtures/       # seed.sql, reset.sql
-│   │   └── support/        # worker-server.mjs, auth.js, db.js helpers
-│   ├── docker/             # Toolchain-only Dockerfiles, entrypoints, nginx configs
-│   ├── scripts/            # Test runner and report scripts
-│   │   ├── lib/stack.sh            # Project identity, digest, probe + sweep rules (#356)
-│   │   ├── test-local.sh           # Full Docker test suite orchestrator
-│   │   ├── run-smoke-tests.sh      # Production smoke runner (CI)
-│   │   └── generate-test-report.js # HTML report from vitest JSON
-│   ├── docker-compose.yml  # Per-invocation stack: read-only source mounts + digest tags
-│   └── playwright.config.js
-├── server/                # v2 (Phase 2): a standalone Bun package with its own lockfile
-│   ├── package.json
-│   ├── bun.lock
-│   ├── tsconfig.json
-│   ├── compose.yaml       # The test PostgreSQL for `./scripts/test.sh unit server`
-│   ├── openapi/           # Generated OpenAPI documents (committed, drift-checked)
-│   ├── src/
-│   │   ├── contract/      # The vocabulary kernel: pure TypeScript + Valibot
-│   │   ├── domain/        # Domain types
-│   │   ├── platform/      # log, config, db, http
-│   │   ├── core/          # One directory per feature
-│   │   ├── modules/       # Route modules (public, internal)
-│   │   ├── entrypoints/   # web-api, worker, migrate — each exports start(env)
-│   │   └── architecture.test.ts  # The layer rules, R0–R12
-│   └── test-support/      # The PostgreSQL test harness
-├── .github/
-│   ├── dependabot.yml                # Daily dependency version bumps
-│   └── workflows/
-│       ├── audit.yml                 # Daily vulnerability scan + auto PR
-│       ├── auto-merge-dependabot.yml  # Auto-merge patch-level and security Dependabot PRs after CI (Phase 2: minor/major wait for approval)
-│       ├── ci.yml                    # Unit tests + lint + audit
-│       ├── cleanup-branch.yml        # Deletes branch Worker on PR close
-│       ├── pr-e2e-smoke.yml          # PR critical-path E2E smoke (GHCR images, fail-open)
-│       ├── publish-test-images.yml   # Pushes digest-keyed toolchain images to GHCR on main
-│       ├── smoke.yml                 # Scheduled production smoke
-│       └── test-automation.yml       # Integration + E2E via Docker
-└── docs/
-    ├── API.md              # REST API contract
-    ├── ARCHITECTURE.md     # this file
-    ├── BACKEND_CONVENTIONS.md  # Backend coding conventions
-    ├── FRONTEND_CONVENTIONS.md # Frontend coding conventions
-    ├── TEST_STRATEGY.md    # Testing approach and acceptance criteria
-    └── plan/               # Implementation and design plans
+│   │   ├── contract/           # Pure TS + Valibot vocabulary/wire schemas (synced to pipeline)
+│   │   ├── domain/             # Pure TS domain types and invariants
+│   │   ├── platform/           # auth, config, crypto, db, http, log, storage
+│   │   ├── core/               # Feature domains (accounts, catalog/offers, publication, pantry, ...)
+│   │   ├── modules/            # Hono route modules (account, admin, internal, public, worker)
+│   │   ├── entrypoints/        # web-api, worker, migrate, restore-verify, admin-role, live-r2-check
+│   │   └── architecture.test.ts # Enforced layer and boundary rules (R0–R16)
+│   └── test-support/           # Real PG17 test harness
+├── web/                        # Standalone Bun package (own bun.lock)
+│   ├── codegen/                # Generates web/src/lib/api-types.gen.ts from server/openapi/web-api.json
+│   ├── e2e/                    # Playwright + axe-core E2E specs (SSR, CSP, WCAG, PWA, Pantry, A1)
+│   ├── public/                 # Static assets and logo mark
+│   ├── scripts/                # Build-time prerender script
+│   └── src/
+│       ├── components/         # Shared UI primitives
+│       ├── features/           # catalog, shopping, watchlist, pantry, profile, auth, pwa, admin-review
+│       ├── i18n/locales/       # id.json and en.json (react-i18next)
+│       ├── lib/                # API client, generated api-types.gen.ts, query helpers
+│       ├── routes/             # TanStack Router file-based routes
+│       └── styles/tokens.css   # Editorial light tokens (/admin*) + A1 "Roast & Ember" tokens
+├── scripts/                    # Developer, deploy, docgen, test, and CI helper entrypoints
+│   ├── deploy.sh               # Single deploy entrypoint (`server vps [--dry-run|--rollback]`)
+│   ├── test.sh                 # Single test entrypoint (`unit`, `migrations`, `deploy-vps`, guards)
+│   ├── docs.sh                 # Regenerates server/openapi/* and web/src/lib/api-types.gen.ts
+│   ├── check.sh                # Pre-push generated-artifact drift check
+│   ├── build.sh                # Runs `bun run --cwd web build`
+│   ├── style.sh                # Runs `vp check` (format + lint + typecheck)
+│   ├── admin-review.sh         # Scoped Bearer CLI for admin review and pipeline health
+│   ├── deploy/                 # server-vps.sh
+│   ├── github/                 # CI-only scripts (ci.sh, smoke-v2.sh, scope gates)
+│   └── test/                   # Test runners and offline CI guards
+├── .github/workflows/          # ci, deploy, smoke, restore-drill-v2, audit, auto-merge-dependabot
+└── docs/                       # Architecture, conventions, UX system, security, QA, plans
 ```
 
-**v2 (`server/`, Phase 2).** `server/` is a standalone Bun package with its own
-`bun.lock` — not a root workspace member — living beside the frozen v1
-(`backend/`, `frontend/`, `contract/`) until Phase 10. Its dependencies point
-one way only, `entrypoints → modules → core → platform → domain → contract`, enforced
-by `server/src/architecture.test.ts`, and `import/no-cycle` is a lint error for
-`server/**/*.ts`. The root `bun install` installs the package through the root
-`postinstall`. `./scripts/test.sh unit server` runs its suite on a real PostgreSQL
-17 with pgvector and pg_trgm.
+## 4. Request flow & runtime surfaces
 
-## 4. Request flow
+All public traffic arrives via Cloudflare proxy → VPS nginx → `rumaq-web-api`:
 
-```
-User browser
-    │
-    ▼
-App + API on one origin — Cloudflare Worker with static assets
-(rumaq.ahaqqu.com or rumaq-api-{branch}.rumaq.workers.dev)
-    │
-    ├── /api/* ──► gateway (same origin, no CORS)
-                            │
-                            ▼
-                    [default entrypoint — gateway]
-                            │
-                    ┌───────┴──────────┐
-                    ▼                  ▼
-              /api/auth/*        /api/* (all others)
-              (handled directly   │
-               in gateway,        │
-               never enters       │
-               CachedApi)         │
-                    │             │
-                    ▼             ▼
-                    [CachedApi entrypoint]
-                    ┌─────────────┼──────────────┐
-                    ▼             ▼              ▼
-              public GET    public GET      authenticated
-              /api/health   /api/auth/      /api/me
-                            email-status    /api/stock
-              (Cache-Control:  (Cache-Control:  (Cache-Control:
-               public,          public,          private,
-               max-age=60)      max-age=60)      no-cache)
-```
+- **Public SSR & API (`/` , `/promos`, `/campaigns/*`, `/products/*`, `/api/v1/*`)**: Selective React 19 SSR with per-response CSP nonces, deterministic prerendered shells, and ETag-validated public JSON reads powered by the read-only PostgreSQL role.
+- **Static assets (`/assets/*`)**: Serves only content-hashed allowlisted extensions (JS, CSS, fonts, images). Source maps are omitted from the build, and `.map` / unknown files return `404` with `no-store`.
+- **Authenticated user & household surfaces (`/account/*`, `/watchlist`, `/shopping`, `/household/*`, `/profile`)**: Requires valid AutQ OIDC session cookie; returns `Cache-Control: private, no-store` and bypasses Cloudflare/Workbox caching.
+- **Admin surfaces (`/admin`, `/admin/review`, `/api/admin/*`)**: Role-gated operator workflows (review queue, held tiles, product merge, source certification, `run_mode` switch, pipeline health). Scoped Bearer CLI (`./scripts/admin-review.sh`) supports non-destructive review and diagnostics without reading secrets directly.
+- **Internal ingest surface (`/internal/v1/*`)**: Loopback-only, bearer-authenticated channel consumed by `RumaQ-pipeline` on the same VPS. Blocked at nginx from the public internet.
+- **Health endpoints (`/healthz`, `/readyz`)**: Liveness and migration-head readiness checks used by deploy health gates and `smoke-v2.sh`.
 
-### Auth routes
+## 5. Authentication & authorization
 
-Auth paths (`/api/auth/login`, `/api/auth/callback`, `/api/auth/logout`, `/api/auth/email-login`) are handled directly in the gateway via `authApp.fetch()`. They never enter the cached entrypoint.
+- Sign-in uses **AutQ OIDC** (Authorization Code + PKCE, RFC 9207 `iss` validation) via `openid-client`, isolated strictly to `server/src/platform/auth/`.
+- Sessions are stored server-side in `private.sessions` (accessible only via `src/core/accounts/repository.ts`, enforced by `R13`) and referenced by an `HttpOnly`, `SameSite=Lax`, `Secure` cookie.
+- Cross-origin state-changing requests are rejected; sign-out clears server and client caches so shared devices never leak previous-account state.
+- Admin roles are managed fail-closed via `bun run --cwd server admin-role` (see [`docs/RUNBOOK_ADMIN_ROLES.md`](RUNBOOK_ADMIN_ROLES.md)).
 
-### Plugin dispatch and enablement (ahaqqu/RumaQ#435)
+## 6. Database & migrations
 
-Optional features are plugins (plugin architecture: `docs/plan/plugin-architecture.md`), currently only the document vault. The gateway dispatches plugin prefixes through the registry (`backend/src/plugins/registry.ts`) with boundary-aware matching (`path === p || path.startsWith(p + '/')`) — path-only, exactly like the hand-wired core apps. Because the household is unknown until `propsAuthMiddleware` has resolved it, the household-aware **enablement gate installs after auth inside each plugin app**: a disabled (or deployment-off) plugin answers `404 {"error":"Not found"}` for every route in its prefix, fail-closed, with `Cache-Control: private, no-cache`. Two resolution layers with deliberate, opposite failure postures (never unify them):
+PostgreSQL 17 with `pgvector` and `pg_trgm` separates public and private data:
 
-- **Household enablement** — `household_plugins` rows (migration 0028), one per (household, plugin); an absent row resolves to the manifest's `defaultEnabled`. Read per request (one indexed PK seek), **fails closed** on a read error (privacy posture). Explicit rows always win; there is no grandfathering backfill.
-- **Deployment availability** — `deployment_flags` rows (migration 0029), the ops kill-switch (`plugin.<id>.available` = `off`), read once per isolate with a ≤30 s cache, **fails open** on a read error (availability posture — a flags outage must not take the vault down). Flipping it is an UPDATE, not a deploy.
+- **`app.*` schema**: Public catalog, stores, campaigns, evidence metadata, offers, `published_current` pointer table (queried strictly in `src/core/publication/repository.ts`, enforced by `R15`), migration ledger (`app.migrations`), and aggregate public search-term stats.
+- **`private.*` schema**: Users, auth identities, sessions, roles, personal watchlists/shopping lists, household modules, and Pantry items. Protected by RLS policies with zero grants to the read-only role.
+- **Append-only migrations**: Numbered SQL files under `server/migrations/` (`YYYYMMDDNNNNNN_description.sql`). Applied migrations are never edited, deleted, or renamed (`./scripts/test.sh migrations` enforces this); `rumaq-migrate` verifies checksums on every deploy before restarting services.
 
-`/api/me` carries an additive `enabledPlugins` array (ids only, keyed to the ACTIVE household). **An absent field means "all catalog plugins enabled"** — legacy clients, a rolled-back deploy, and a failed enablement read all land on that safe default. Advertisement fails open while the route gate still fails closed, so a client can never gain access it lacks. On the frontend (#436), `frontend/src/plugins/` holds the static catalog (one entry per plugin, parity-tested against the server manifests) and the enablement context filters it: a disabled plugin loses its nav entry in the sidebar and mobile drawer, while the page-title lookup is deliberately unfiltered (#466 — a disabled plugin's route still shows its real page title behind the gate); its route renders the disabled empty state instead of the page — it never fetches the gate's 404s. Refetch rides the existing household-switch cache sweep (`useActivateHousehold` invalidates everything, `['me']` refetches, the catalog re-derives).
+### Public search-term log (#1011)
 
-The settings catalog itself (#437) is a CORE surface, not a plugin: `apps/plugins.ts` (dispatched for `/api/plugins*` ahead of the registry's prefix matching — it must answer even when every plugin is disabled, since it is the thing that re-enables them; the core prefixes the gateway hand-wires — auth, households, tasks, calendar, `/api/plugins` — are reserved in `backend/src/plugins/core-prefixes.ts`, and `validatePluginManifests` rejects any manifest claiming one at build time) serves `GET /api/plugins` — every registered manifest in registry order with each posture layer reported separately (`deployment_available`, `plan_entitled`, `enabled` + `source`, and the §3.3 conjunction as `available`) — and `PUT /api/plugins/{pluginId}/enablement`, the owner-only toggle (`requireOwner`, non-owners get the typed 403). The toggle writes the `household_plugins` row and a `plugin_enabled`/`plugin_disabled` receipt into `household_plugin_audit` (migration 0032 — FK-less, the audit is a receipt, not a child of the household) in ONE batch; setting the state a plugin already resolves to is an idempotent no-op (no row rewrite, no synthetic audit event). In the UI the section lives on the household-admin screen (`plugins/PluginFeatures.jsx`, en "Features" / id "Fitur" — the §8.3 naming): per-plugin copy and capability chips from the static catalog entries, the honest posture line (ops kill-switch, paywall, or the §3.4 retention promise on a disabled plugin), and an owner-only `role="switch"`; members get a read-only state chip. The toggle's mutation updates both the `['plugin-catalog']` and `['me']` caches optimistically (rollback on failure, invalidate on settle), so the nav gating reacts without a reload.
-
-The purge lifecycle (ticket 5, #439) is a JOB, never a request (plan §3.4): `POST /api/plugins/{pluginId}/purge` is the owner-only initiation — a TYPED confirmation (`confirm` must equal the manifest name exactly; a checkbox is a misclick away) that only MARKS the enablement row's `purge_state` (`pending`/`purge_requested_by`, migration 0035) — and the nightly cron's chunk driver (`lib/plugin-purge.ts`, riding the same `scheduled` tick as the #353/#426 sweeps) drains one budgeted chunk per invocation: 40 storage deletes per tick, sized so the free plan's 50-subrequest cap holds (a 200-document vault takes ~5 nightly ticks; the JSON cursor on the enablement row makes tick n+1 resume exactly where n stopped). The chunk reads the keys from `document_files` BEFORE any row goes — the storage port has no `list` by design, so those rows are the only record of where the bytes live — deletes every object through the injected port first, then deletes the document rows + advances the cursor in one guarded batch: bytes-before-rows, idempotent per document, pinned by a detector test that throws if any delete ever fires for an already-erased row. Completion writes ONE `plugin_purged` receipt (0032's CHECK admitted it from day one) with the initiating owner as actor, and the drain clears the plugin's `document_audit` rows. While a drain is pending/running the vault REFUSES uploads (409 write gate, fail-closed) — and the gate is enforced TWICE: once before the 10 MB body is read, and again IN the create/addFile INSERT statements (a body already in flight when the drain started lands nothing). The completion's `drained` verdict is derived from the batch's own `meta.changes`, never from the keyset read — a document the cursor can never reach (an escaped in-flight commit or a same-second smaller-id commit) defeats the guard, reports `drained: false` and clears the cursor for a re-seek, so a `complete` dissolution can never coexist with live bytes. The driver never hands a chunk below the plugin's declared budget floor (`purgeBudgetFloor` — a chunk deletes whole documents), and one failing household is isolated: it logs, retries next night, and the healthy households behind it still drain. The owner's CANCEL lever (`DELETE /api/plugins/{pluginId}/purge`, audited-by-state not by-receipt — the cancel moves no bytes) releases a drain that can never complete (one corrupted `r2_key` throws on every chunk forever), returning the row to the never-requested resting state and lifting the write gate immediately; documents the drain already finished stay gone. Household dissolution is ordered, not cascaded: `drainPluginPurgesForHousehold` is the callable precondition any future delete-household flow must run BEFORE `DELETE FROM households` (the cascade would otherwise erase the only key records and orphan every object — pinned by a test both ways). The grace decision: purge runs IMMEDIATE — DokumenQ's amendment 1 (§9.1.9) set the vault app's `gc_grace_days` to 0 because #388 promises hard delete removes object AND metadata; the `pending` state keeps a future grace window additive (plan §8 Q4). The catalog entry carries the purge slice (`state`/`requested_at`/`completed_at`), the UI adds the owner-only danger action behind the typed-confirmation dialog, and the drain window hides the action while showing the uploads-paused line.
-
-The export capability (ticket 6, #440) is its read-only mirror: `GET /api/plugins/{pluginId}/export` (owner-only, the same `requireOwner` posture — the archive IS the whole household's data in one exfiltration-sized payload, and §3.4 routes delete through export-first in the same owner-only lifecycle UI). It is NOT gated with purge — reads stay open while a drain runs, and exporting what the drain has not reached yet is exactly the point. Core owns WHEN/authz (the capability check, the owner gate, `EXPORT_ARCHIVE_FILE_BUDGET` = 40 files per archive — the free plan's 50-subrequest cap holds: ≤5 D1 statements + 40 storage reads, counting the auth middleware's active-household lookup); the plugin owns HOW through the `PluginExportJob` registration seam (`plugins/documents/export.ts`, the `PluginPurgeJob` split). The archive is a stored (uncompressed) ZIP written by `lib/zip.ts` — dependency-free by the ticket's acceptance criterion (fflate exists only as @vitest/ui's transitive devDependency; importing it would ADD a third-party dependency) — streaming with lazy per-file loaders: each R2 get happens as the body drains, peak memory is the largest single file (≤10 MB), never the vault. It carries the bytes at `files/<document>/<sort>-<name>`, `documents.csv` + `files.csv` (RFC 4180, UTF-8 + BOM, the #422 free-text names, user-controlled cells prefixed against spreadsheet formula execution, no `r2_key` — an internal handle the client must not learn; `archive_path` replaces it) and a trailing `manifest.json` whose counts report what the stream DELIVERED (a 0-byte entry where `files.csv` reports `size_bytes > 0` marks bytes unavailable at export time — missing object or namespace-guarded key, the skip-with-note state so a half-dead vault still exports; audit rows are internal receipts and are NOT included). Whole documents only (the purge chunk's discipline, including its zero-trim refusal), so a vault over the 40-file budget chains sequential downloads via the `X-Export-Next-Cursor` header — the cursor is base64url JSON bound to the issuing household (a foreign one is a 400, never a silently wrong slice) with the same (created_at, id) keyset the purge cursor uses. The chain is keyset-paginated, not a frozen snapshot: a document uploaded mid-chain joins a later archive unless it commits in the same second as the cursor with a smaller id (the purge driver's known same-second class, which export does not re-seek for — a re-request is a fresh snapshot). Every archive writes ONE `plugin_exported` receipt into `household_plugin_audit` (migration 0036 widened the CHECK — the 0025 table-rebuild precedent) with the owner as actor.
-
-Plugin-declared cron tasks (ticket 7, #441) were removed (audit 2026-11-16 L14): no manifest ever declared one, so the dedicated `43 3 * * *` invocation ran `lib/plugin-cron.ts`'s driver against zero tasks every night, and the whole seam — the driver, its trigger, the manifest's `cronTasks`/`cronTaskHandlers` fields, their validation, and the enabled-set resolver — is deleted. It returns with the first real scheduled task, on its OWN trigger as the ticket prescribed (the core tick's worst case is 48/50 with one purge-capable plugin — the purge accounting above — and a declared task must not compete for that budget). The Worker carries TWO `triggers.scheduled` entries (the strings live in `backend/src/cron-schedules.ts`, one source shared by `cloudflare.config.ts` and the dispatch): the core nightly tick (`17 3 * * *`) and the AI review sweep #484 (`*/30 * * * *` — every 30 minutes, auto mode only, ≤20 pending review items per tick through the same provider-agnostic AI layer, so its provider calls never eat the core tick's budget). `gateway.scheduled` tells them apart via `ScheduledController.cron`: the review schedule runs ONLY `lib/review-ai.ts`'s sweep (which is itself the mode gate: a manual/assist tick makes zero provider calls); anything else (including no cron at all) falls through to the core tick — the safe default.
-
-### Caching
-
-- **Public routes** (`/api/health`, `/api/auth/email-status`): `Cache-Control: public, max-age=60`
-- **Authenticated routes** (`/api/me`, `/api/stock`, etc.): `Cache-Control: private, no-cache` — never cached at the edge, every request runs through the Worker to verify auth.
-- **Error responses**: `Cache-Control: private, no-cache`
-
-Receipt images stream through the Worker proxy; no signed URLs.
-
-## 5. Authentication
-
-Google OAuth 2.0 is implemented inside the Worker using the [Authorization Code flow](https://developers.google.com/identity/protocols/oauth2/web-server) with PKCE.
-
-1. `GET /api/auth/login`
-   - Generates a `state` nonce and PKCE `code_verifier`.
-   - Stores the verifier in a short-lived signed cookie.
-   - Redirects the browser to Google's authorization endpoint.
-
-2. `GET /api/auth/callback`
-   - Validates the `state` parameter.
-   - Exchanges the authorization code for an access token.
-   - Fetches user info (`email`, `name`, `picture`, `sub`) from Google's userinfo endpoint.
-   - Upserts the user in D1.
-   - Issues a long-lived signed JWT in an `HttpOnly`, `SameSite=Lax` cookie named `rumaq_session` (`Secure` on HTTPS). `Lax`, never `None`: the SPA and API share one origin in production and previews, and local dev is same-site (#528).
-
-3. `POST /api/auth/logout` (the SPA) and `GET /api/auth/logout` (legacy link/navigation)
-   - Both clear the session cookie; the GET also redirects to the app origin.
-   - Only the **POST** bumps the user's session epoch, revoking every token on every device (#405). The GET is a navigation: the CSRF guard leaves `GET` alone, and a top-level cross-site GET still carries the `sameSite=Lax` cookie, so a link or redirect to it must not be able to force-log-out every device (#528 review A1).
-
-4. Protected-route middleware
-   - The **gateway** (`backend/src/gateway.ts`) routes `/api/*` non-auth requests to the `CachedApi` entrypoint (which wraps `apiApp`).
-   - Inside `apiApp` (`backend/src/apps/api.ts`), the `propsAuthMiddleware` first checks `c.env.props` (fast path when props are provided), then falls back to reading the `rumaq_session` cookie, verifying the JWT, and resolving the active household: `user_settings.active_household_id` wins only while the user is still a member of that household (a stale pointer after a removal must not grant access), otherwise the oldest `household_members` row. It sets Hono `Variables` (`userId`, `householdId`) for downstream route handlers. Routes that require authentication register this middleware; public routes skip it entirely.
-   - Household member management (issue #331) is a separate domain app (`backend/src/apps/households.ts` + `backend/src/lib/households.ts`) the gateway dispatches for `/api/households*` before the `apiApp` fallthrough — same CORS/per-IP rate-limit/auth stack, plus owner/last-owner rules and expiring invite codes in `household_invites` (migration 0020). Members come in two modes (issue #388, migration 0021): linked to a user account, or profile-only (`user_id` NULL — no account, forced role `member`, owner-managed, never authenticates); every member row carries a surrogate `id` that member-addressed endpoints (`PATCH`/`DELETE .../members/{memberId}`, profile-only creation via `POST .../members`) and the future document vault key on. Link-later (issue #397, migration 0023): an invite can carry `target_member_id` marking one profile-only member; redeeming it attaches the redeemer's `user_id` to that row (`UPDATE ... WHERE user_id IS NULL` + pre-check/guard so races report typed 4xx, never a partial-unique-index 500) instead of inserting a new member — the row's id and profile fields survive, so vault documents stay attached. The invite CASCADE-deletes with its target member (transient data).
-
-**Why not Cloudflare Access?** Access is simpler, but in-app OAuth keeps the API self-contained, lets us store the user record in D1 for personalization, and makes local development straightforward with the Cloudflare Vite plugin.
-
-### Email/password auth (testing mode)
-
-A second auth method is available for testing, gated behind the `EMAIL_AUTH_ENABLED` env variable. Google OAuth remains the primary production path.
-
-1. `GET /api/auth/email-status`
-   - Public endpoint returning `{ enabled: boolean }` so the frontend can decide whether to render the email form.
-
-2. `POST /api/auth/email-login`
-   - Enabled only when `EMAIL_AUTH_ENABLED === 'true'` (otherwise returns 403).
-   - Validates `email` + `password` against the `password_hash` column on the `users` table (PBKDF2-SHA256, 100k iterations).
-   - Onboards a new user with the same household/seed logic as the Google callback.
-   - Issues the same `rumaq_session` JWT cookie.
-
-Seed test users are inserted by migration `0002_email_auth.sql`. All five share the password `password123`:
-
-| Email               | Name          |
-| ------------------- | ------------- |
-| `test@rumaq.dev`    | Test User One |
-| `alice@rumaq.dev`   | Alice         |
-| `bob@rumaq.dev`     | Bob           |
-| `charlie@rumaq.dev` | Charlie       |
-| `diana@rumaq.dev`   | Diana         |
-
-### Admin access
-
-Operator-only surfaces (`/api/admin/*`: the price monitor, Scrape Now queue, match review) are gated by the `requireAdmin` middleware, which reads `users.is_admin` (migration 0014) — the flag is the single source of truth and there is no environment fallback. `/api/me` exposes it as `isAdmin`.
-
-Grant or revoke with a one-statement SQL runbook against the production D1 database; no redeploy is needed because the flag is read per-request. Matching folds case (`lower(email)`) because the OAuth callback stores the Google-provided email verbatim:
-
-```bash
-# grant
-cf d1 execute rumaq --remote --command "UPDATE users SET is_admin = 1 WHERE lower(email) = lower('…');"
-# revoke
-cf d1 execute rumaq --remote --command "UPDATE users SET is_admin = 0 WHERE lower(email) = lower('…');"
-```
-
-One-time cleanup after this ships: the former `ADMIN_EMAILS` Worker secret stops being read but `scripts/deploy.sh` never deletes secrets — remove it manually with `cf workers secrets delete ADMIN_EMAILS`.
-
-## 6. Database
-
-Cloudflare D1 runs SQLite at the edge. The schema is relational and normalized so the same Worker can serve a single household today and multiple households later without rewrites.
-
-See [`backend/migrations/0001_schema.sql`](../backend/migrations/0001_schema.sql) for the full DDL.
-
-Core entities:
-
-- `users` — Google-authenticated accounts.
-- `households` + `household_members` — one or more households per user.
-- `locations`, `stores` — household-scoped lookup lists.
-- `items` — canonical product catalog inside a household.
-- `stock` — current on-hand quantity, expiry, run-out estimate.
-- `purchases` + `purchase_items` — receipt history; the substrate for all estimates.
-- `plans` + `plan_items` — AI-generated shopping trips.
-- `user_settings` — AI provider/key, motion preference, currency, and persona roles.
-- `documents` + `document_files` + `document_audit` — the household document vault (ahaqqu/RumaQ#388, reworked by #422 / migration 0025, expiry metadata by #426 / migration 0026): free-text document names, one document holding up to 20 files (each its own private R2 object with an optional label), files optionally attached to a member (both modes — linked accounts and profile-only members from 0021), optional expiry metadata (`expires_on` ISO date + `remind_days_before` window — the 30 default is app-level, applied when an expiry is set without one; `days_until_expiry` is computed at read time on the household calendar (pinned UTC+7/WIB — the Indonesia-first audience; one helper feeds the chip, the expiring_within horizon and the nightly sweep), never stored), and a per-action audit trail that outlives the document it records. The daily cron piggybacks the renewal-reminder sweep (issue #426): it computes the per-household due set — documents whose distance has entered their own window — and logs the summary; v1 renders it in-app only (no new notification channel).
-- `household_calendar_events` + `household_calendar_event_members` + `household_calendar_event_audit` — the shared family calendar (ahaqqu/RumaQ#430, migration 0031): a core domain app (`backend/src/apps/calendar.ts`, dispatched for `/api/calendar*` like tasks — not a plugin), free-text titled events with an optional HH:MM time and per-member visibility (`all`, or `members` = the listed members plus the creator, with the household owner always reading/managing — the manageability fallback that keeps creator-less or self-excluding events administrable). The endpoint serves a UNION: stored events joined with deadline entries **derived on read** from `documents.expires_on` (#426) — no stored copy to drift, an expiry edit shows on the next read, and `remind_days_before` drives each entry's `due_soon` flag. Indonesian moments (school enrollment, mudik prep, annual tax, birthdays) are quick-add templates in the UI that pre-fill the create form, not schema rows. Mutations are guarded with an in-batch gated audit (the vault/tasks discipline); the audit trail outlives the deleted event.
-- `ai_usage_events` — one row per completed AI call (provider, model, input/output/cached tokens, key source); auto-deleted after one year by the daily retention cron.
-- `review_ai_verdicts` + `app_settings` — the AI review layer (ahaqqu/RumaQ#484, migration 0038): one cached verdict per flagged pair (verdict, confidence, reason, and the provider/model that produced it, the mode, and the human's `human_agreement`; the verdict dies with its pair via ON DELETE CASCADE) and the operator's runtime key/value switches (`review_mode` `manual`/`assist`/`auto`, `review_ai_user_id` for the auto cron) — changing the mode is data, not a deploy.
-- `household_plugins` — per-household plugin enablement rows (ahaqqu/RumaQ#435, migration 0028): one row per (household, plugin) with `status` enabled/disabled and a small non-secret `config_json`; an absent row resolves to the plugin manifest's `defaultEnabled`. Read by the plugin gate (fail-closed); written by the owner-only toggle (#437 — the catalog PUT, which batches the row with its lifecycle audit receipt). Migration 0035 (#439) appended the purge state machine to the SAME row — `purge_state` (`pending`/`running`/`done`), the JSON `purge_cursor`, and the requested/completed timestamps — plus a PARTIAL index (`idx_household_plugins_purging`, rows only while a drain is in flight) so the nightly work-set seek never scans the table.
-- `household_plugin_audit` — the core plugin-lifecycle receipt table (ahaqqu/RumaQ#437, migration 0032): `plugin_enabled` / `plugin_disabled` rows from the settings catalog's toggle (ticket 5's purge adds `plugin_purged`, already admitted by the CHECK). Household and actor are PLAIN handles with no FK — deleting a household cascades `household_plugins` but can never erase the record that a plugin was toggled (an audit row is a receipt, not a child of the household, plan §3.4).
-- `deployment_flags` — the ops kill-switch key/value table (ahaqqu/RumaQ#435, migration 0029): `plugin.<id>.available` = `on`/`off`, read once per isolate with a ≤30 s cache, fail-open (availability posture — the deliberate opposite of household enablement's fail-closed privacy posture).
-
-### Migrations
-
-Schema lives in numbered SQL files under [`backend/migrations/`](../backend/migrations/) — `NNNN_description.sql`, applied in filename order. D1 tracks which files it has already applied (its `d1_migrations` table), so deploys only run the new files.
-
-- **When they run:** automatically on every deploy — `scripts/deploy.sh` runs `cf d1 migrations apply` against the local dev D1 (`--local --persist-to backend/.cloudflare/state`), the production database, and the shared `rumaq-preview` database for branch previews.
-- **Writing one:** take the next free number and never edit an applied migration (the recipe is in [`docs/BACKEND_CONVENTIONS.md`](BACKEND_CONVENTIONS.md)). Prefer additive changes (new table/column/index); there are no down migrations — a bad migration is reverted by a forward fix.
-- **Testing:** `backend/src/__tests__/migrations.test.ts` applies the full chain to a real SQLite engine (`node:sqlite` — D1 is SQLite); rebuild-style migrations (0021) carry before/after assertions there, and the restore drill (below) round-trips the whole chain through a dump.
-
-### Public search-term log (v2, #1011)
-
-The v2 public route (`GET /api/v1/offers?q=`, `server/`) records aggregate search terms in the PostgreSQL table `app.public_search_term_daily`: one row per `(term, day)` with `term`, the Asia/Jakarta `day`, `searches`, `zero_result_searches`, and `last_result_count`. Terms are NFKC-normalised, lowercased, whitespace-collapsed, trimmed, and cut at 80 characters. Terms that are empty after normalisation, have four or more tokens, are digits only, contain `@`, or contain a run of ten or more digits are not recorded. There is no column for an IP address, account, device, or session — the table is readable by SQL only, with no API or admin view; the owner reads it through the database access on the VPS.
+The public route (`GET /api/v1/offers?q=`) records aggregate search terms in `app.public_search_term_daily`: one row per `(term, day)` with `term`, the Asia/Jakarta `day`, `searches`, `zero_result_searches`, and `last_result_count`. Terms are NFKC-normalised, lowercased, whitespace-collapsed, trimmed, and cut at 80 characters. Terms that are empty after normalisation, have four or more tokens, are digits only, contain `@`, or contain a run of ten or more digits are not recorded. There is no column for an IP address, account, device, or session — the table is readable by SQL only, with no API or admin view.
 
 Rows older than 400 days are deleted automatically: each server process runs `delete from app.public_search_term_daily where day < current_date - 400` at most once a day. The write is best-effort and detached from the response (errors are caught and logged at warning level), and it runs on every validated request carrying `q`, including an ETag 304 hit.
 
@@ -337,337 +110,21 @@ group by term
 order by zero_result_searches desc, searches desc;
 ```
 
-## 7. AI integration
+## 7. Data pipeline integration (`RumaQ-pipeline`)
 
-Each household configures its own AI providers and assigns one provider + model to each of three capabilities: `decision`, `reasoning`, and `vision` (ahaqqu/RumaQ#523). A provider's key is sealed with `WORKER_ENCRYPTION_KEY` (AES-GCM via Web Crypto) before it is stored in D1; the Worker decrypts it only when making a call the household assigned. Every call site routes by the capability it needs, so a scan never reaches the text model (the P4 fix):
+All store discovery, scraping, Gemini OCR/extraction, categorization, and image enrichment live in the private [`RumaQ-pipeline`](https://github.com/ahaqqu/RumaQ-pipeline) repository (`./scripts/deploy.sh groceries vps` there). Rule `R16` (`server/src/architecture.test.ts`) forbids the Google GenAI SDK and `GEMINI_API_KEY` inside `server/`.
 
-AI lanes (MVP):
+- **Shared contract**: Canonical schemas live in `server/src/contract/` here. When changing a pipeline-consumed schema, merge the RumaQ PR first, then run `./scripts/sync-contract.sh <sha>` in `RumaQ-pipeline` to update `contract-v2/`.
+- **Scheduling**: Certified stores configured as `run_mode='scheduled'` run unattended on the VPS timer (`rumaq-v2-scheduled.timer` in `ahaqqu/vps`) with hard USD spend caps and kill-switch support in `/admin/review`.
 
-1. **Receipt → stock.** Image uploaded to R2; Worker sends the image + prompt to the household's **vision** capability and returns parsed line items for confirmation.
-2. **Plan a trip.** Worker asks the **reasoning** capability to build a shopping plan from low stock + expiry + history.
-3. **Chat assistant.** The Worker proxies a chat request to the **reasoning** capability; the system prompt includes the user's persona setting.
-   > **Tech debt:** Streaming is deferred. The current implementation returns the full response body. See `backend/src/lib/chat.ts` — `sendChatMessage` calls `completeText` (completion, not streaming). The persona system prompt is EN-only (single locale); see `backend/src/lib/persona.ts`.
-4. **Document expiry OCR (vault).** An explicit per-file action sends a document IMAGE to the household's **vision** capability. The answer is a SUGGESTION that prefills the expiry editor — only the user-confirmed PATCH writes metadata. See `backend/src/lib/document-ocr.ts` and the `extract-expiry` route in the vault plugin (`backend/src/plugins/documents/ocr.ts`, issue #433).
-5. **Match-review verdicts.** Pending flagged pairs are judged by the **decision** capability through the door's `decide()`: the pair's display fields + flag reason ride the ask's `state`, the rubric (identity rules + an explicit ignore-embedded-instructions boundary) rides its `criteria`, and the closed choice is `same`/`different` (ahaqqu/RumaQ#523 P4; the reviewer parses no JSON of its own any more). `manual` never calls a provider; `assist` (default) caches a verdict the human agrees/disagrees with; `auto` applies a verdict at/above the 0.8 confidence floor. The provider/model come from the acting admin's household `decision` assignment (the stored admin's, for the cron); an unconfigured household evaluates nothing. A typed (`questions`) decision provider answers choice + confidence only, so its cached `reason` is NULL. See `backend/src/lib/review-ai.ts` and migration 0038.
+## 8. Deployment, smoke checks & backups
 
-6. **Persona copy rewrite.** Settings → Apply asks `POST /api/ai/generate/persona` to rewrite the app's interface strings in the user's declared roles — a **reasoning** call behind the door, with a usage row like any other (#523 P5). The browser sends only the two role names, the language and the built-in strings; the prompt lives in `backend/src/lib/persona.ts`, and both inputs are carried as JSON data blocks with an explicit "this is content, not instructions" rule, so a role that impersonates an instruction is rewritten as copy. Without a usable reasoning assignment the route answers 402 and the UI keeps its built-in copy (the persona itself still applies).
+- **Deploy**: Manual dispatch of `.github/workflows/deploy.yml` with `confirm=rumaq-app` (`mode=deploy|rollback`), or locally via `./scripts/deploy.sh server vps [--dry-run|--rollback]`. `rumaq-migrate` runs before service restart, and a failed migration or readiness check triggers rollback.
+- **Host configuration**: Defined solely in [`ahaqqu/vps`](https://github.com/ahaqqu/vps) under `rumaq/` (nginx, systemd units, env templates, sudoers, `ops/doctor.sh`, backup timer). Never edit the server directly.
+- **Production smoke**: `.github/workflows/smoke.yml` runs every 6 hours using `scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com`. Failures auto-open a `smoke-failure` issue.
+- **Backups & DR restore drill**: Nightly encrypted `restic` PostgreSQL 17 dumps upload to R2 via `rumaq-backup.timer` (`ahaqqu/vps`). Every Sunday at `05:15 UTC` (or manually), `.github/workflows/restore-drill-v2.yml` checks snapshot freshness (≤ 48h), restores into a throwaway PG17 scratch DB, runs Stage 1 read-only ledger verification (`ledger-only`), Stage 2 scratch forward-migration (`migrate up`), and Stage 3 strict full verification (`full`) as `rumaq_readonly`.
 
-### The one door (ahaqqu/RumaQ#523)
+## 9. Vulnerability management
 
-Every provider request is dispatched by `backend/src/lib/ai/index.ts` — the door. Its public surface is
-`resolveAccess(ctx, capability)` → `completeText` / `vision` / `decide` / `structured`, plus the usage
-statement builders and `AiError`. A capability assignment (decision / reasoning / vision) is resolved
-ONCE per request or sweep into an opaque `AiAccessHandle`; the decrypted key, the endpoint and the
-thinking level are held in module-private state inside the door, so the handle exposes no key and no
-accessor for one. Resolve-once matters: the review sweep's 50-subrequest budget cannot afford a
-capability read per item.
-
-Provider transport lives behind one `AiAdapter` interface in `backend/src/lib/ai/adapters/`, one
-implementation per **wire protocol** — `openai-compatible` (OpenAI, OpenCode, Ollama Cloud,
-OpenRouter and any custom base URL), `anthropic`, `gemini`, and `questions` (OpenRouter's typed
-`POST /api/alpha/decisions` → `answers.<name>.{choice, confidence}`). A vendor is data
-(`ai_providers.preset` + `kind`), never a fifth kind and never a class. Adapters own request/response shaping, auth (401/403), 429, 5xx, empty
-content, aborts and the provider's token fields; they know nothing about households, funding or
-prompts. The typed wire's reported usage is deliberately not metered yet, so those calls record
-zeroes and are distinguished by `provider = 'questions'` (plan §9.2).
-
-**The boundary rule is a security control.** Outside `backend/src/lib/ai/**`, a module may build
-prompts, validate the model's answer, write usage rows through the door's statement builder, and map
-`AiError` to HTTP. It may **not** import an adapter, import `credentials.ts` or `key-material.ts` (the
-module that returns the decrypted key for a handle), hold an API key, contain
-a provider hostname, or `fetch` a model endpoint — a single fetch outside the door silently ignores
-the household's capability assignment, and a second writer would break "what did this household
-spend". `backend/src/__tests__/ai-boundary.test.ts` enforces the rule over the tree and fails on any
-new violation (it follows the plugin-boundary test's design; since P4 deleted the last shim it has
-**no exemption lists at all** — every rule holds over the whole tree, and the deleted `lib/ai.ts`,
-`lib/ai-access.ts` and `lib/ai/legacy.ts` must stay deleted). The frontend keeps the same boundary and
-now enforces it the same way: `frontend/src/lib/frontend-ai-boundary.test.js` bans a provider hostname,
-a key header, an absolute `fetch` and the retired `/api/ai-key/test` path anywhere in
-`frontend/src/**`, and pins the deleted `lib/aiProviders.js` (the "keep in sync" vendor defaults) as
-gone. P5 moved the last two browser-side provider paths behind the door — the persona rewrite is
-`POST /api/ai/generate/persona` and the key test is `POST /api/ai/providers/:id/test` — so no key and
-no provider endpoint exists in page memory any more.
-
-**Call sites route by capability (P4).** `chat` and `plans/generate` resolve `reasoning`; the receipt
-scan and the vault's expiry OCR resolve `vision`; the review evaluate route and the review cron sweep
-resolve `decision` and pass the handle to every item (ONE capability read per run — the sweep's
-50-subrequest budget depends on it, and its per-attempt usage rows ride one `db.batch`). A route
-resolves its capability once, writes the call's own dimensions to `ai_usage_events` (`user_id` = the
-acting member, `household_id` = who pays, `capability`, `funding`), and answers 402 when it resolves
-nothing. Prompts and answer validation stay with the features: `lib/receipt-scan.ts` owns the receipt
-prompt + parser, `lib/document-ocr.ts` the expiry prompt + date gate, `lib/plans.ts` the plan prompt +
-schema, `lib/review-ai.ts` the review ask.
-
-**Keys are bound to their row (D10).** `ai_providers.encrypted_key` is AES-GCM sealed with the
-`ai_provider:<row id>` additional authenticated data (`v2:` envelope), so a ciphertext copied onto
-another provider row fails the authentication tag instead of decrypting — the one way a
-database-level attacker could redirect a household's key to their own endpoint. Rows written before
-P2 (`v1:`, no AAD) still decrypt and are re-sealed to `v2:` lazily on their first read with a
-compare-and-set UPDATE; a failed re-seal is logged, never fails the call, and is retried on the next
-read. `credentials.ts` is the only reader/writer of that column, and an undecryptable key is "not
-configured" (402), never a 500. The ciphertext change is forward-only: reverted code decodes only
-`v1:`, so a full rollback would require re-entering keys for rows already rewritten.
-
-`backend/src/lib/ai.ts` (the P2 legacy AI surface), `backend/src/lib/ai-access.ts` (the P1 resolution
-bridge) and `lib/ai/legacy.ts` (the P2 bridge inside the door) are **deleted** in P4: every feature
-imports `lib/ai/index.js` directly, and no module outside `lib/ai/**` holds a key, a provider hostname
-or an adapter import.
-
-Every completed AI call is recorded as one row in `ai_usage_events` (per-call granularity — what the 24h/7d/30d admin analytics and per-user cache hit rates need), stamped with the capability served, the household that paid and the funding source (#523 P4). `GET /api/ai/usage` reports the acting member's today totals broken down by capability plus the household total; `GET /api/admin/ai/usage` adds per-capability (with a typed-call count that is not token-billed) and per-household cuts over the range. Usage never caps a call: BYOK is the norm, and no rate limit is ever applied (issue #353; the owner reaffirmed this for the AI gateway, #523). Retention: a daily cron (`gateway.scheduled`, `cloudflare.config.ts`) deletes events older than 365 days. The effective model is the household's capability assignment — `ai_capabilities.model ?? ai_providers.default_model`, both owner-typed (#523); a capability with neither is not configured (402). The old per-user `ai_provider` / `encrypted_ai_key` / `ai_base_url` / `ai_model` / `ai_vision_model` / `ai_thinking_level` columns are **gone** (migration 0042, P3): the backfill carried their values into the capability rows once (`ai_vision_model ?? ai_model` for vision), and a household edits its providers and assignments through `GET/POST/PATCH/DELETE /api/ai/providers`, `POST /api/ai/providers/:id/test`, and `GET/PUT/DELETE /api/ai/capabilities[/:capability]`, all owner-only for writes and member-readable. `GET /api/settings` no longer carries AI fields beyond the additive `ai_providers` / `ai_capabilities` / `ai_status` block; `PATCH /api/settings` rejects the retired AI keys (400).
-
-## 8. Deployment
-
-### Price data pipeline (external, RumaQ-pipeline)
-
-Grocery scraping moved to the private [RumaQ-pipeline](https://github.com/ahaqqu/RumaQ-pipeline) repo (moved from this repo 2026-11-03, ahaqqu/RumaQ#376): per-store plugins scrape brochure pages and catalogs on the VPS, OCR/match them, and publish here on the nightly timer (23:00 UTC = 06:00 WIB).
-
-RumaQ exposes only the authenticated ingest surface — `/api/internal/*` (`backend/src/lib/ingest.ts`, bearer `HAQITA_INGEST_SECRET`): price ingest, run reports, the Scrape Now command queue, and `GET /api/internal/prices/status` (the freshness gate reads it: latest observation age plus the consecutive failed-run streak from `price_runs`, issue #536). The publish contract is the shared Valibot schema in the `@rumaq/contract` workspace (`contract/src/index.ts`); the pipeline repo vendors a pinned copy and syncs it via `./scripts/sync-contract.sh <sha>` there. Each observation carries the shelf price in `price` and, when a retailer prints one, the optional member/app price in `member_price` (migration 0047, contract field `memberPrice`); readers compare on `MIN(COALESCE(member_price, effective_unit_price, price), COALESCE(effective_unit_price, price))` — the member price is payable when lower but never raises it above the shelf/promo basis — and keep `effective_unit_price` as the shelf/promo reference. Member-only tiles (no shelf price printed) remain a part-2 representation decision: `price` is still required, so a producer with only a member price maps it into `price` until then. The product-level explanation is [PRODUCT_METADATA.md](PRODUCT_METADATA.md); the implementation plan is [pipeline-contract.md](plan/pipeline-contract.md). No source-specific techniques, URLs or proxies are documented here.
-
-Host configuration (units, timer, deploy contract, root-only env file) lives in [`ahaqqu/vps`](https://github.com/ahaqqu/vps) `rumaq/`; the pipeline repo builds and ships the box artifact (`./scripts/deploy.sh groceries vps` there). The monitor, Scrape Now queue, price explorer and smoke/freshness checks are app-side in this repo and unchanged.
-
-### Prerequisites
-
-- Node.js 20+
-- A Cloudflare account
-- A Google Cloud project with OAuth 2.0 credentials
-- cf CLI authenticated (`cf login` or `export CLOUDFLARE_API_TOKEN=...`; installed via devDependencies)
-
-### Production deployments
-
-Production deploys to `main` are **commit-based**: `.github/workflows/deploy.yml` triggers on every push to `main` (and on demand from the Actions tab for redeploys). Its first job runs the same CI gate as PRs (`scripts/github/ci.sh`), and the `deploy` job — gated by `needs: ci` — invokes the same `./scripts/deploy.sh cloudflare` used locally. Because both jobs live in a push-triggered workflow, CI and deploy status are visible on the commit itself. Pull requests use `.github/workflows/ci.yml` instead, which has no deploy job, so PR checks never show a deploy entry.
-
-The `ci` gate (`scripts/github/ci.sh`, run by both the PR `ci` job and the main-push `ci` job) also boots the **real bundled Worker in workerd** and asserts `GET /api/health` (#534): `scripts/github/worker-boot-smoke.sh` builds the bundle with `vp build backend` and boots it twice — through the plugin's preview server (`vp preview backend`, what dev and previews serve through) and through the repo's pinned `miniflare` (`scripts/ci/worker-boot-harness.mjs`, the runtime the nightly Docker harness boots). Deploys build the same bundle through the same plugin, so the boot check exercises the deploy artifact without running the preview server. Both runtimes are needed because the two workerd versions disagree on global-scope restrictions: the plugin's newer one accepts the module-scope `new AbortController()` that #533 broke the nightly with, so a preview-only gate would stay green and let the same break reach the nightly again. Unit tests call `app.request()` on the Hono app in Node — they never evaluate a Worker bundle — and the Docker automation stack that does boot one runs nightly. The check needs no secrets, no D1 migrations and no Docker.
-
-Rapid merges queue on the `deploy-main` concurrency group and deploy sequentially. When the changes since the **last successful deploy** only touch deploy-irrelevant files (Markdown, `docs/`, `.github/`, license/attribute files), `scripts/github/needs-deploy.sh` skips the deploy — a deliberate, visible skip; anything else deploys. Basing the skip decision on the last deployed commit (queried via the GitHub API) rather than the previous push means docs-only pushes and dropped queued runs can never hide a pending code change: the next deploy's diff still contains them. Production deploys always use the `rumaq` D1 database configured by `CLOUDFLARE_DATABASE_ID`.
-
-The Deploy production step's env carries only the Cloudflare credentials and the four gateway secrets. `HAQITA_INGEST_SECRET` is deliberately **not** passed and never written by CI (#456): it is set and rotated out-of-band by the operator, so a deploy can never clobber the rotated Worker value. `scripts/test/deploy-secrets.sh` (run by `scripts/github/ci.sh`) fails on drift.
-
-### Branch deployments
-
-When not on `main`, `./scripts/deploy.sh cloudflare` deploys to a **branch-specific Worker** (`rumaq-api-{sanitized-branch}`) that serves both the SPA (static assets) and the API. This gives a branch its own real preview environment at a single URL, backed by a real Worker, rather than pointing the preview frontend at the production Worker. Previews are deployed **on demand** via `workflow_dispatch` — not every PR gets one automatically.
-
-Pull request previews use a dedicated **staging D1 database** (`rumaq-preview`) so preview data never touches production. The preview database is created once and shared across all PR previews. Production deploys continue to use the `rumaq` database configured by `CLOUDFLARE_DATABASE_ID`.
-
-Branch Workers are cleaned up automatically via `.github/workflows/cleanup-branch.yml` when the PR is closed. `scripts/cleanup-preview-workers.sh` deletes all `rumaq-api-*` preview Workers at once if orphans ever accumulate.
-
-`.github/workflows/preview.yml` runs only on `workflow_dispatch`. It deploys the branch Worker and comments the preview URL on the PR when one is open for the branch.
-
-### Custom domain
-
-`https://rumaq.ahaqqu.com` routes to the v2 VPS origin. The legacy v1 Worker (`api`, declared in `backend/cloudflare.config.ts`) attaches only `https://rumaq-v1.ahaqqu.com` as a **Worker Custom Domain** (`cf deploy` creates the DNS record and certificate automatically on production deploys) so future v1 deploys cannot reclaim the apex domain. It serves the existing v1 D1/R2 data and deployment artifact with separate origin-scoped cookies, PWA caches, and service workers. Attaching a custom domain disables the Worker's `*.workers.dev` route — `api.rumaq.workers.dev` no longer serves traffic, and nothing references it in docs, smoke tests, or the scraper ingest config.
-
-The v1 hostname requires its own Google OAuth authorized redirect URI, `https://rumaq-v1.ahaqqu.com/api/auth/callback`, so Google sign-in continues working there until the separately gated legacy-retirement phase.
-
-One-time cutover steps (already performed):
-
-1. **Migrate the zone**: add `ahaqqu.com` to the Cloudflare account and switch its nameservers away from the registrar — Worker Custom Domains require the hostname's zone to be a Cloudflare zone in the deploying account. The `kajianq.ahaqqu.com` A record was re-created as DNS-only after the import missed it.
-2. **Cloudflare dashboard**: detach `rumaq.ahaqqu.com` from the legacy Pages project `rumaq` (Custom domains → remove). A hostname claimed by another project makes the Worker Custom Domain attach fail with a DNS overlap error.
-3. **Deploy `main`**: `./scripts/deploy.sh cloudflare` attaches the domain to the `api` Worker.
-4. **Google Cloud Console**: add `https://rumaq.ahaqqu.com/api/auth/callback` to the OAuth client's authorized redirect URIs — the callback `redirect_uri` is derived from the request origin, so Google sign-in only works for hosts registered there.
-
-The legacy Pages project was deleted after the cutover; `rumaq.pages.dev` no longer resolves.
-
-### One-time setup
-
-1. Set the Cloudflare account ID:
-
-   ```bash
-   export CLOUDFLARE_ACCOUNT_ID=your-account-id
-   ```
-
-   Wrangler reads `CLOUDFLARE_ACCOUNT_ID` automatically. You can also put it in `.env` (gitignored) at the project root; `scripts/deploy.sh` sources `.env` if it exists.
-
-2. Create the D1 database:
-
-   ```bash
-   node scripts/deploy/deploy-cf.js d1-setup
-   ```
-
-   Copy the returned UUID and export it:
-
-   ```bash
-   export CLOUDFLARE_DATABASE_ID=the-returned-uuid
-   ```
-
-   `backend/cloudflare.config.ts` reads `CLOUDFLARE_DATABASE_ID` from the environment at deploy time; never commit a real database ID.
-
-   **Where to find the ID later:**
-   - Cloudflare dashboard: Workers & Pages > D1 > `rumaq` > Database ID
-   - cf CLI: `cf d1 list`
-   - API: `GET /client/v4/accounts/{account_id}/d1/database`
-
-3. Create the R2 bucket:
-
-   ```bash
-   ./scripts/deploy.sh cloudflare
-   ```
-
-   The deploy script creates the buckets if missing.
-
-   The buckets are private by default. Verify privacy in the Cloudflare dashboard under R2 > `rumaq-receipts` and R2 > `rumaq-brochures` > Settings: "Object access" should be "Private". Receipts are keep-forever user documents; brochures (issue #293) are rotating marketing images swept once no current observation references them and the object is past a one-year review-evidence grace (BROCHURE_GRACE_DAYS), served only through the authenticated Worker proxy `GET /api/brochures/*`.
-
-4. Set Worker secrets:
-
-   ```bash
-   ./scripts/deploy.sh cloudflare
-   ```
-
-   The deploy script uploads the four gateway secrets before deploying the Worker so a startup secrets check never fails. `HAQITA_INGEST_SECRET` is **not** among them: it is set and rotated out-of-band by the operator (ahaqqu/RumaQ#456), because a CI-written copy silently clobbered the rotated Worker value once and 401'd every internal endpoint.
-
-### Environment variables
-
-| Variable                      | Where          | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`            | Worker secret  | Google OAuth client ID                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `GOOGLE_CLIENT_SECRET`        | Worker secret  | Google OAuth client secret                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `WORKER_JWT_SECRET`           | Worker secret  | HMAC key for session JWT                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `WORKER_ENCRYPTION_KEY`       | Worker secret  | AES-GCM key for AI keys                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `HAQITA_INGEST_SECRET`        | Worker secret  | Bearer secret for the internal price-ingest endpoint (`POST /api/internal/ingest/prices`). **Set/rotated out-of-band; the CI deploy never writes it (#456).** Optional: unset → 503                                                                                                                                                                                                                                                               |
-| `DOKUMENQ_BASE_URL`           | Worker var     | DokumenQ file-service base URL (ahaqqu/RumaQ#442): the public hostname `https://dokumenq.ahaqqu.com`, declared in `backend/cloudflare.config.ts`. Half of the storage-cutover pair — inert until the app secret below exists                                                                                                                                                                                                                      |
-| `DOKUMENQ_APP_SECRET`         | Worker secret  | DokumenQ app secret (bearer for `POST /v1/authorize` + documents CRUD, issued once by the DokumenQ admin registration for the RumaQ app). **Set/rotated out-of-band on the `api` Worker only** (`cf workers secrets update`); never declared in `cloudflare.config.ts`. THE cutover switch: set → the storage port swaps to the DokumenQ Mode A adapter (`ports/storage/select.ts`) for the vault AND receipts; unset → R2. Never enters the repo |
-| `CLOUDFLARE_ACCOUNT_ID`       | Build/deploy   | Cloudflare account ID; used by Wrangler and the deploy script                                                                                                                                                                                                                                                                                                                                                                                     |
-| `CLOUDFLARE_DATABASE_ID`      | Build/deploy   | D1 database UUID; read by `cloudflare.config.ts` at deploy time instead of being committed                                                                                                                                                                                                                                                                                                                                                        |
-| `CLOUDFLARE_API_TOKEN`        | Build/deploy   | Optional API token for CI/automated deploys. If absent, `cf login` is used interactively                                                                                                                                                                                                                                                                                                                                                          |
-| `BACKUP_CLOUDFLARE_API_TOKEN` | Actions secret | Optional scoped token the D1 backup workflow prefers over `CLOUDFLARE_API_TOKEN` (docs/plan/d1-backup.md §9)                                                                                                                                                                                                                                                                                                                                      |
-| `EMAIL_AUTH_ENABLED`          | Worker var     | Set to `"true"` or `"false"` to enable or disable email/password testing auth                                                                                                                                                                                                                                                                                                                                                                     |
-| `RUN_SECRETS_CHECK`           | Worker var     | Set to `"true"` to enable missing-secrets check on startup (recommended for production); off by default                                                                                                                                                                                                                                                                                                                                           |
-| `WORKER_URL`                  | Build env      | URL of the deployed Worker (default `https://rumaq-v1.ahaqqu.com` on `main`); used at build time as `VITE_API_BASE`                                                                                                                                                                                                                                                                                                                               |
-| `D1_DATABASE_NAME`            | Deploy         | D1 database name (default: `rumaq`)                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `R2_BUCKET_NAME`              | Deploy         | R2 bucket name for receipt images (default: `rumaq-receipts`)                                                                                                                                                                                                                                                                                                                                                                                     |
-| `R2_BROCHURES_BUCKET_NAME`    | Deploy         | R2 bucket name for brochure images (default: `rumaq-brochures`)                                                                                                                                                                                                                                                                                                                                                                                   |
-| — (no new var)                | —              | The document vault (ahaqqu/RumaQ#388) binds `DOCUMENTS` to the SAME private bucket as `RECEIPTS` under a dedicated name; its keys carry the `documents/` prefix, so no new bucket or variable is needed                                                                                                                                                                                                                                           |
-
-### Secrets management
-
-Generate strong secrets locally:
-
-```bash
-openssl rand -hex 32   # WORKER_JWT_SECRET
-openssl rand -hex 32   # WORKER_ENCRYPTION_KEY
-openssl rand -hex 32   # HAQITA_INGEST_SECRET
-```
-
-For local development, copy `backend/.dev.vars.example` to `backend/.dev.vars` and fill in all values. `backend/.dev.vars` is gitignored and must never be committed.
-
-To set or rotate a secret in production:
-
-```bash
-# interactive
-cf workers secrets update WORKER_JWT_SECRET --worker api --text <value> --type secret_text
-
-# or use the deploy script, which reads secrets from the environment
-export WORKER_JWT_SECRET=...
-export WORKER_ENCRYPTION_KEY=...
-./scripts/deploy.sh cloudflare
-```
-
-`HAQITA_INGEST_SECRET` is never part of that path — set and rotate it out-of-band only. Three copies must move in the same window, and CI updates none of them:
-
-1. **the Worker secret** (the authority) — `cf workers secrets update`, below;
-2. **the pipeline box's env** (`RUMAQ_INGEST_SECRET` in the private pipeline repo);
-3. **the GitHub repo secret of the same name** — read-only, used only by the 6-hourly Production Smoke freshness check (`scripts/github/check-price-freshness.sh`). Leave it stale and that step fails 401 on every run and opens a `Smoke test failure` issue a day; update it with the rotation, or delete it to disarm the staleness alert.
-
-An ordinary deploy preserves the Worker secret: the deploy uploads only the gateway secrets, and Cloudflare merges them into the existing set (`PATCH …/workers/scripts/<worker>/secrets-bulk` with `application/merge-patch+json`), so an unlisted secret is never deleted. A Worker _recreated_ from scratch — deleted, or renamed — does come back without it, and CI will never restore it; re-run the command below, and until then the ingest surface answers 503 `Ingest endpoint not configured` rather than 401.
-
-```bash
-cf workers secrets update HAQITA_INGEST_SECRET --worker api --text <value> --type secret_text
-```
-
-For a rotation that does not 401 the nightly at all, use the successor secret the ingest middleware already accepts — in this order:
-
-```bash
-cf workers secrets update HAQITA_INGEST_SECRET_NEXT --worker api --text <new> --type secret_text   # 1. Worker accepts both
-# 2. point the box at <new> and let one nightly run succeed
-cf workers secrets update HAQITA_INGEST_SECRET      --worker api --text <new> --type secret_text   # 3. promote
-cf workers secrets delete HAQITA_INGEST_SECRET_NEXT --worker api                                   # 4. close the window
-```
-
-`requireIngestSecret` (`backend/src/apps/api.ts`) accepts every non-empty candidate while both exist, so no step has a mismatched window. Nothing promotes `_NEXT` automatically: the deploy writes neither secret, so every step is the operator's.
-
-**Important:** Rotating `WORKER_ENCRYPTION_KEY` invalidates every stored AI API key because they are encrypted with the old key. After rotation, all users must re-enter their AI key in Settings. Rotating `WORKER_JWT_SECRET` only invalidates active sessions; users simply log in again.
-
-| Secret                  | Local | Test | Production     | Rotation impact                                                                                                       |
-| ----------------------- | ----- | ---- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`      | yes   | no   | yes            | OAuth login only                                                                                                      |
-| `GOOGLE_CLIENT_SECRET`  | yes   | no   | yes            | OAuth login only                                                                                                      |
-| `WORKER_JWT_SECRET`     | yes   | yes  | yes            | Active sessions invalidated                                                                                           |
-| `WORKER_ENCRYPTION_KEY` | yes   | yes  | yes            | Stored AI keys must be re-entered                                                                                     |
-| `HAQITA_INGEST_SECRET`  | yes   | yes  | yes            | Scraper pushes rejected until its env is rotated                                                                      |
-| `DOKUMENQ_APP_SECRET`   | no    | no   | yes (api only) | Storage cutover: bytes fail until re-set with the rotated secret (DokumenQ rotation is immediate — no overlap window) |
-
-`HAQITA_INGEST_SECRET` is the exception to deploy-managed rotation: it is set and rotated out-of-band (`cf workers secrets update`, above) and the CI deploy deliberately never writes it (#456). It is also absent from `backend/cloudflare.config.ts`'s declared bindings for the same reason. `DOKUMENQ_APP_SECRET` (#442) follows the same discipline — out-of-band on the `api` Worker, absent from the declared bindings, never in the repo — with one behavioral edge: its EXISTENCE is the storage cutover switch (`ports/storage/select.ts`). While it is set, every vault and receipt byte goes to DokumenQ; clearing it (after rotating data back, if ever) returns the port to R2. Rotating the DokumenQ app secret means minting the new secret in DokumenQ's admin surface (`POST /v1/internal/admin/apps/{app_id}/rotate` — the response is shown once) and immediately writing it to the Worker; DokumenQ rotation invalidates the old secret instantly, so there is no overlap window — do it in one step, never set-revoke-retry.
-
-### Database backups & restore
-
-Nightly automated backup (ahaqqu/RumaQ#342): the scheduled **D1 backup** workflow (`.github/workflows/backup.yml`, 20:07 UTC = 03:07 WIB, plus manual dispatch) exports the production D1 database via the REST API and uploads the dump into the private `rumaq-receipts` bucket under `backups/<db>/<WIB-date>/dump.sql` — a keyspace no Worker binding can read. Retention keeps the newest 14 daily and 4 weekly (Sunday) dumps, pruned by `scripts/backup/export-d1.sh` on the success path only — a failed backup never deletes the previous ones. A failed run opens a `backup-failure` issue; the next green run closes it (the smoke-test pattern).
-
-Before any dump may be imported back into production it must pass the **restore drill**: `./scripts/backup/restore-drill.sh <dump.sql>` rebuilds the file in scratch SQLite and asserts `integrity_check`, `foreign_key_check`, and the canary tables (users, households, household_members, stock, purchases, documents). The drill engine is tested against the real migration chain in `backend/src/__tests__/d1-restore.test.ts`; run the drill monthly against the newest R2 dump so restore-rot is caught while the backup is still in its Time Travel window.
-
-The full runbook — Time Travel for recent accidents (Scenario A), dump → drill → fresh DB → cutover for older disasters (Scenario B) — plus the owner actions if the API token's grants turn out to be incomplete, live in [`docs/plan/d1-backup.md`](plan/d1-backup.md). The workflow reuses the deploy credential trio (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_DATABASE_ID`); a scoped `BACKUP_CLOUDFLARE_API_TOKEN` is preferred when present.
-
-## 9. Free-tier headroom
-
-With ~10 active users and daily use:
-
-- **Workers:** 100k/day ≈ 69 req/min — plenty.
-- **D1:** 100k queries/day; a typical session issues ~20 queries.
-- **R2:** receipt images are small JPEGs/HEICs; 10 GB holds years of photos.
-- **AI cost:** borne by the user, not the platform.
-
-If usage grows, the first upgrade is Workers Paid ($5/mo) for higher request and D1 limits.
-
-## 10. Security checklist
-
-- [x] Session JWT is `HttpOnly`, `Secure` (on HTTPS), `SameSite=Lax`, and signed; cookie-authenticated writes also pass a server-side Origin/Referer guard (#528, `backend/src/lib/csrf.ts`, enforced in the gateway before any handler).
-- [x] AI API keys are encrypted at rest (AES-GCM) and only decrypted in the Worker.
-- [x] Google OAuth `state` and PKCE verifier prevent CSRF/replay.
-- [x] R2 objects are private; frontend receives receipt images through `GET /api/purchases/:id/receipt` (proxy stream). R2 signed URLs are out of current scope (open security item).
-- [x] Document vault bytes stream only through the household-scoped, per-file `GET /api/documents/{id}/files/{fileId}/content` (#422 — a document holds up to 20 files; auth + `household_id` in the SQL predicate, and the file must belong to the named document; foreign ids answer 404 with no existence leak). Uploads are capped at 10 MB per file (Content-Length pre-check + post-parse), magic-byte sniffed (declared-vs-actual mismatch = 415), and audited; no public or presigned URLs exist for documents.
-- [x] Storage credentials live only in the Worker (#442, `ports/storage/index.ts` trust model): the vault/receipts port consumes private R2 bindings or (after the DokumenQ cutover) the private DokumenQ service via the app secret — the browser and the DokumenQ offline engine never hold tokens, credentials, or pre-signed URLs. Mode A keeps every byte transfer server-side: the short-TTL signed URL minted by `POST /v1/authorize` lives inside one adapter call, never reaches a client. Mode B (browser-direct signed URLs) is a future port-V2 follow-up and would be a reviewed invariant change, not a drift.
-- [x] Plugin enablement is enforced server-side (#435): the household-aware gate sits after auth inside each plugin app and answers 404 fail-closed on a disabled household (privacy posture) or an enablement read error, while the deployment flag (`deployment_flags`) fails open on a read error (availability posture). The two postures are documented in `backend/src/plugins/` and never unified. `/api/me`'s `enabledPlugins` is advertisement only — enforcement never rides it.
-- [x] The plugin import boundary is test-enforced (`plugin-boundary.test.ts`, #435): plugin code imports core's published API (the `plugins/` root modules), its own module, and `env.DB` — nothing else; the allow-list is per-plugin (a `pluginId → imports` map — a new plugin starts empty and inherits nothing) and the documents entry names exactly the core surface the vault consumes (empty until ticket 4 #438 re-homed the vault, which is the reviewed decision that filled it) and every rule demonstrably fires in the test.
-- [x] D1 queries are parameterized; no string concatenation.
-- [x] Every D1 query that reads or writes household-scoped data filters by `household_id` or `user_id`.
-- [x] Same-origin app + API: no cross-origin API calls in production. CORS keeps localhost dev origins allowed and defaults to the canonical `rumaq.ahaqqu.com` origin (`PAGES_ORIGIN` overrides it); unknown origins are rejected.
-- [x] AI prompts never expose another user's data and avoid internal DB IDs where possible (`backend/src/__tests__/prompt-isolation.test.ts`).
-- [x] General API rate limiting returns 429 with `Retry-After`.
-
-Security summary and runbook: [`docs/SECURITY.md`](SECURITY.md). CORS origin behavior is unit-tested in `backend/src/__tests__/cors.test.ts`.
-
-## 11. Testing
-
-See [`docs/TEST_STRATEGY.md`](TEST_STRATEGY.md) for the full testing strategy, including:
-
-- **Unit tests** (Vitest) for frontend and backend
-- **API integration tests** (Vitest BDD via Miniflare in Docker)
-- **Web E2E tests** (Playwright BDD in Docker)
-- **Production smoke tests** (scheduled GitHub Actions workflow hitting the app origin)
-- **Acceptance criteria** for new features
-
-## 12. Vulnerability management
-
-Two automated mechanisms keep dependencies secure:
-
-| Mechanism                                          | Trigger         | Action                                                                                                                                                                                                                                                                                            |
-| -------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dependabot** (`.github/dependabot.yml`)          | Daily 06:00 JKT | Opens PRs for available version bumps, grouped by minor/patch                                                                                                                                                                                                                                     |
-| **Audit workflow** (`.github/workflows/audit.yml`) | Daily 07:00 JKT | Runs `bun audit`, attempts a within-range `bun update` and opens a PR when that resolves everything; closes previous `security` issues when the audit is fully clean. When nothing is fixable the run stays silent — unresolved findings surface through the CI audit gates and Dependabot alerts |
-
-- Production dependencies (`bun audit --omit=dev`) are checked separately and treated as urgent.
-- Vulnerabilities that require breaking changes create a GitHub issue (labelled `security`) instead of an auto-PR; the issue is auto-closed once a later audit run passes.
-- Transitive packages pinned to vulnerable exact versions by upstreams (`sharp`, `undici`, `uuid`, `zod` under miniflare / `@cloudflare/config`) are held at fixed versions via `overrides` in the root `package.json`.
-- Dev-tooling advisories without an in-range upstream fix are held there too: `deepmerge` 4.1.2 is a deliberate downgrade (no patched release exists for GHSA-gcqx-w48m-w2h4, so 4.1.2 is the highest release outside the vulnerable range; its sole consumer, `@rollup/plugin-node-resolve`, only performs a plain two-object merge), while `glob` 14.0.3 and `minimatch` 11.0.4 force the upstream fix releases across the majors consumers declare (GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249). `js-yaml` 4.3.2 overrides `@hey-api/json-schema-ref-parser`'s exact 4.2.0 pin (reachable only through the `tools/codegen` workspace): 4.3.2 is the highest 4.x release and clears all three YAML merge-key CPU advisories (GHSA-52cp-r559-cp3m, GHSA-5p4m-2wfm-xmqj, GHSA-2883-xcg3-v3hh).
-- Test tooling (`@cucumber/*`, `jest-cucumber`) is kept in `devDependencies` so transitive vulns in those packages never affect production audits.
-
-## 13. Tech debt & deferred scope
-
-The following items are acknowledged as tech debt and left out of the current deployment scope:
-
-| Item                       | Reason                                                                                                                                                                  | Tracking                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| AI streaming               | `sendChatMessage` uses `completeText` (non-streaming). Streaming would require SSE from Worker → Hono → client.                                                         | `backend/src/lib/chat.ts`      |
-| Persona chat locale        | `buildSystemPrompt` (the CHAT system prompt) is EN-only. The persona COPY rewrite prompt is EN/ID (`COPY_INSTRUCTIONS`); the chat prompt would need the same treatment. | `backend/src/lib/persona.ts`   |
-| Usage analytics rollups    | Usage events live in D1 (`ai_usage_events`) and are aggregated by query. Pre-aggregated rollups would matter only at much higher volume.                                | Left out of deployment scope   |
-| Cache routes config        | `exports.CachedApi` and cache directives are set up but route-level cache profiles are not finalised.                                                                   | `backend/cloudflare.config.ts` |
-| R2 presigned URLs          | Receipts are served through the Worker proxy (`GET /api/purchases/:id/receipt`) instead of time-limited signed URLs.                                                    | `backend/src/apps/api.ts:1277` |
-| Bulk run-out recalibration | `computeRunOutDays` extends in-place; no admin endpoint for full recalibration.                                                                                         | `backend/src/lib/stock.ts`     |
+- **Dependabot** (`.github/dependabot.yml`) keeps `/`, `/server`, `/web`, and `github-actions` dependencies up to date; `.github/workflows/auto-merge-dependabot.yml` handles eligible patch/security bumps after CI passes (VPS deploys remain manual).
+- **Daily audit** (`.github/workflows/audit.yml`, `07:00 UTC`) runs `bun audit` across lockfiles and opens PRs/issues when actionable vulnerabilities are found.

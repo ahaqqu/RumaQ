@@ -14,7 +14,7 @@ description: |
 1. Check current state: `git status`, `git log --oneline -5`, and check if a PR already exists for the branch (`gh pr list --head <branch>`).
 2. If not exist, create a new branch from `main`. If the branch already exists, ensure it is up to date with `main` and resolve any conflicts.
 3. Triage the change set once with `git diff --name-only origin/main...HEAD` plus `git status --porcelain`:
-   - **Docs/non-code set** — every changed path is `docs/**` (except generated `docs/API.md`), `.agents/**`, Markdown (`*.md`), `LICENSE` or `.gitignore`. Take the **Docs / non-code fast path** below.
+   - **Docs/non-code set** — every changed path is `docs/**`, `.agents/**`, Markdown (`*.md`), `LICENSE` or `.gitignore`. Take the **Docs / non-code fast path** below.
    - **Code set** — anything else; continue with steps 4–6.
 4. Analyze the security and performance implications of the actual changes.
 5. Read only the docs that describe the changed behaviour (and docs the changed code references); update whichever side is out of sync. Do not sweep every file under `docs/`.
@@ -26,7 +26,7 @@ description: |
 
 ## Docs / non-code fast path
 
-Use this when every changed path is docs, `.agents/**`, Markdown, `LICENSE` or `.gitignore` (and `docs/API.md` is untouched — generated files are not a docs-only change):
+Use this when every changed path is docs, `.agents/**`, Markdown, `LICENSE` or `.gitignore`:
 
 - Read only the changed files and the files/commands/symbols they directly reference; verify links, paths and commands still exist. Do not read or audit the whole `docs/` tree and do not validate unrelated docs against code.
 - Skip security/performance analysis: write `None — documentation only.` in both body sections.

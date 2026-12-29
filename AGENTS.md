@@ -3,20 +3,18 @@
 - When chat to me, always start by "Ryōkai Mas-sama"
 - Never ask user to run CLI commands, except shell scripts under `scripts/`.
 - Do not read or display the contents of `.env` files.
-- `scripts/deploy.sh` is the single entrypoint for all deployments. Deploy to Cloudflare via `./scripts/deploy.sh cloudflare`; VPS scraper deploys live in the private RumaQ-pipeline repo (`./scripts/deploy.sh groceries vps` there).
-  - Preview deployments for PR branches are run on demand from the GitHub Actions "Preview deployment" workflow — they deploy a branch-specific Worker (`rumaq-api-{branch}`) serving both app and API. Production is never touched.
-  - Branch Workers are cleaned up automatically via `scripts/github/cleanup-branch.sh` when the PR is closed.
+- `scripts/deploy.sh` is the single entrypoint for all deployments. Deploy the v2 server to the VPS via `./scripts/deploy.sh server vps [--dry-run|--rollback]` (manual-only; CI runs via `.github/workflows/deploy.yml` with `confirm=rumaq-app`); VPS scraper deploys live in the private RumaQ-pipeline repo (`./scripts/deploy.sh groceries vps` there).
   - When changing host configuration (nginx, units, env path, sudoers), change it in [ahaqqu/vps](https://github.com/ahaqqu/vps) under `rumaq/`; never edit the box directly or add a second bootstrap/apply path here.
-- When the request is scraper or data-pipeline work (store plugins, scraping, OCR, matching, publish, groceries), execute it in /home/ahaqqu/Projects/RumaQ-pipeline under that repo's AGENTS.md; RumaQ remains the conversation home and the publish backend.
+- When the request is scraper or data-pipeline work (store plugins, discovery, extraction, enrichment, publish, groceries), execute it in /home/ahaqqu/Projects/RumaQ-pipeline under that repo's AGENTS.md; RumaQ remains the conversation home and the ingest backend.
 - When the request concerns DokumenQ, AutQ, or ahaqqu/vps, execute it in that repo under its `AGENTS.md`; RumaQ remains the conversation home. When work is orchestrated by the manager, follow `.agents/skills/manager/SKILL.md`.
 - When dispatching subagents or swarm workers, use the first available model for the task: `gemini-4-neon-high` or `glm-5.4-high` for design, research/audit, and code review; `gemini-helium-high`, `glm-5.3-flash-max`, or `deepseek-v4.1-flash-max` for implementation, fixes, and QA.
-- When a change touches both sides (contract/ here + pipeline consumption), ship the RumaQ PR first, then `./scripts/sync-contract.sh <sha>` in a pipeline PR.
-- When writing automation (automation-local/live), target the app only — the scraper has no harness in this repo.
-- `scripts/test.sh` is the single entrypoint for all tests: the dev suites (unit, automation-local, automation-live) plus the offline CI guards (deploy, deploy-scope, freshness, smoke-scope, lighthouse-scope, unit-test-scope, automation-stack, e2e-smoke, e2e-smoke-scope, changed-paths, reaches). Run `./scripts/test.sh unit frontend` etc.
+- When a change touches both sides (`server/src/contract/` here + pipeline consumption), ship the RumaQ PR first, then `./scripts/sync-contract.sh <sha>` in a pipeline PR (`contract-v2/` in `RumaQ-pipeline`).
+- When writing automated tests, add PG17 integration/unit tests under `server/`, frontend unit tests under `web/src/`, and Playwright E2E specs under `web/e2e/`.
+- `scripts/test.sh` is the single entrypoint for all tests: the dev suites (`unit server`, `unit web`, `unit scripts`, `unit all`) plus the offline CI guards (`deploy-vps`, `migrations`, `unit-test-scope`, `ci-scope`, `changed-paths`, `reaches`). Run `./scripts/test.sh unit server` or `./scripts/test.sh unit web` etc.
 - When installing dependencies in a worktree or fresh clone, run `bun install` — never `npm install` or `npm ci`: bun hardlinks from its global cache, so sibling worktrees share inodes instead of copying.
-- `scripts/docs.sh` generates API documentation.
+- `scripts/docs.sh` generates the v2 OpenAPI specs (`server/openapi/`) and typed web client (`web/src/lib/api-types.gen.ts`).
 - `scripts/github/` contains scripts used only by GitHub Actions, not for local developer use.
-- Consider to use public trusted library when working with external product (e.g. cloudflare) or commonly used logic (e.g. parsing json, authentication)
+- Consider to use public trusted library when working with external product (e.g. `postgres`, `openid-client`, `@aws-sdk/client-s3`) or commonly used logic (e.g. `valibot`, parsing json, authentication).
 - The plan is intents, direction, and guidelines, not strictly must be followed, you are allowed to be critical, verify, or provide better alternatives. Confirm to me first before deviate from plan.
 - When asking the owner for a decision, use the harness question tool with a self-contained question (one that needs no issue reading) that states the impact on the end user and on development.
 - Never commit and push directly to main branch, always use PR, except I asked it explicitly.
