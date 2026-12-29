@@ -6,7 +6,7 @@
       "name": "@rumaq/web",
       "dependencies": {
         "@fontsource-variable/fraunces": "5.3.2",
-        "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+        "@fontsource-variable/plus-jakarta-sans": "6.0.0",
         "@tanstack/react-query": "5.108.10",
         "@tanstack/react-router": "1.171.0",
         "clsx": "2.1.1",
@@ -238,7 +238,7 @@
 
     "@fontsource-variable/fraunces": ["@fontsource-variable/fraunces@5.3.2", "", {}, "sha512-OGyiJOTaae2Wf6PO26LGuXTAgZTV11gb0vqs+F6xpmk5OkUvnCArlIT//2yV78XgYGvrgDPUJzC4Gq9jdso7DQ=="],
 
-    "@fontsource-variable/plus-jakarta-sans": ["@fontsource-variable/plus-jakarta-sans@5.3.1", "", {}, "sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg=="],
+    "@fontsource-variable/plus-jakarta-sans": ["@fontsource-variable/plus-jakarta-sans@6.0.0", "", {}, "sha512-DTvsg1u5zdHWhaUXXbdY2dtzK4hszGD9bJZj6HIZj+zhrNTU0Vsvfcnqly+v8jiYTHZTu7V0aKBA9FPhMQr8Nw=="],
 
     "@isaacs/cliui": ["@isaacs/cliui@9.0.0", "", {}, "sha512-AokJm4tuBHillT+FpMtxQ60n8ObyXBatq7jD2/JA9dxbDDokKQm8KMht5ibGzLVU9IJDIKK4TPKgMHEYMn3lMg=="],
 
