@@ -24,11 +24,14 @@ export function isNotFoundError(error: unknown): boolean {
     return error.status === 404
   }
   // SSR not-found detail pages hydrate the API 404 as a plain serialized
-  // query error (JSON drops the ApiError prototype); recognize its shape
-  // so the first client render matches the server markup (#1124).
+  // query error (JSON drops the ApiError prototype); recognize the exact
+  // `buildNotFoundQueryError` shape so the first client render matches the
+  // server markup (#1124). Both fields are required so no other error shape
+  // (e.g. a non-404 status carrying a `not_found`-like code) renders as
+  // not-found.
   if (typeof error === 'object' && error !== null) {
     const candidate = error as { status?: unknown; code?: unknown }
-    return candidate.status === 404 || candidate.code === 'not_found'
+    return candidate.status === 404 && candidate.code === 'not_found'
   }
   return false
 }

@@ -92,6 +92,10 @@ describe('detail route not-found handling (#1124)', () => {
 
   it('recognizes a serialized SSR 404 query error as not-found', () => {
     expect(isNotFoundError({ name: 'ApiError', status: 404, code: 'not_found' })).toBe(true)
+    // Both fields are required: a `not_found`-like code on a non-404 status
+    // (or a bare 404 without the code) must not render as not-found.
+    expect(isNotFoundError({ status: 410, code: 'not_found' })).toBe(false)
+    expect(isNotFoundError({ status: 404 })).toBe(false)
     expect(isNotFoundError({ status: 500 })).toBe(false)
     expect(isNotFoundError(null)).toBe(false)
   })
