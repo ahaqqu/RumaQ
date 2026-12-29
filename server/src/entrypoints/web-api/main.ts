@@ -44,6 +44,16 @@ export const webApiEnv = v.strictObject({
   // Optional base URL for public brochure/offer evidence assets. When
   // absent, public DTOs return evidence[].url = null and web-api boots cleanly.
   RUMAQ_PUBLIC_EVIDENCE_BASE_URL: v.optional(v.pipe(v.string(), v.url())),
+  // Optional Android Digital Asset Links configuration for
+  // /.well-known/assetlinks.json (#1222). Package name defaults to the
+  // production Android ID; absent fingerprints leave the endpoint at 404.
+  RUMAQ_ANDROID_PACKAGE_NAME: v.optional(
+    v.pipe(v.string(), v.regex(/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/)),
+    'com.ahaqqu.rumaq'
+  ),
+  RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS: v.optional(
+    v.pipe(v.string(), v.regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}(,([0-9A-F]{2}:){31}[0-9A-F]{2})*$/))
+  ),
 })
 
 const R2_KEYS = [
@@ -149,6 +159,15 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
     adminAgentTokenHash: parsed.RUMAQ_ADMIN_AGENT_TOKEN_HASH,
     storage,
     webDistDir,
+    androidAssetLinks:
+      parsed.RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS !== undefined
+        ? {
+            packageName: parsed.RUMAQ_ANDROID_PACKAGE_NAME ?? 'com.ahaqqu.rumaq',
+            sha256CertFingerprints: Array.from(
+              new Set(parsed.RUMAQ_ANDROID_SHA256_CERT_FINGERPRINTS.split(','))
+            ),
+          }
+        : undefined,
   })
   const server = serveHttp(app, { port: Number(port) })
   let resolveDone!: () => void

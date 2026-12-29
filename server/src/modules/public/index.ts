@@ -142,18 +142,55 @@ function recordPublicSearchTermBestEffort(
   maybeRunPublicSearchTermRetention(sql, log)
 }
 
+export interface AndroidAssetLinksConfig {
+  readonly packageName: string
+  readonly sha256CertFingerprints: readonly string[]
+}
+
 export function publicRoutes({
   ready,
   sql,
   publicEvidenceBaseUrl,
   log = noopLogger,
+  androidAssetLinks,
 }: {
   ready: () => Promise<ReadinessReport>
   sql?: PublicationSql
   publicEvidenceBaseUrl?: string
   log?: Logger
+  androidAssetLinks?: AndroidAssetLinksConfig
 }): Hono {
   const app = new Hono()
+
+  const fingerprints = androidAssetLinks
+    ? Array.from(new Set(androidAssetLinks.sha256CertFingerprints))
+    : []
+  const assetLinksBody =
+    androidAssetLinks !== undefined && fingerprints.length > 0
+      ? JSON.stringify([
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
+              namespace: 'android_app',
+              package_name: androidAssetLinks.packageName,
+              sha256_cert_fingerprints: fingerprints,
+            },
+          },
+        ])
+      : null
+
+  app.get('/.well-known/assetlinks.json', describeRoute({ hide: true }), (c) => {
+    if (assetLinksBody === null) {
+      return noStoreJson(c, { error: 'not_found' }, 404)
+    }
+    return new Response(assetLinksBody, {
+      status: 200,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'public, max-age=300, s-maxage=300',
+      },
+    })
+  })
 
   app.get(
     '/healthz',

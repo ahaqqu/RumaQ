@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { internalRoutes } from '../../modules/internal'
-import { publicRoutes } from '../../modules/public'
+import { publicRoutes, type AndroidAssetLinksConfig } from '../../modules/public'
 import { hasWebDist, webRoutes, type WebSsrLoaders } from '../../modules/public/web'
 import { accountRoutes } from '../../modules/account'
 import { adminRoutes } from '../../modules/admin'
@@ -12,6 +12,8 @@ import type { StoragePort } from '../../platform/storage/port'
 import type { Sql } from '../../core/accounts'
 import type { HouseholdModuleRegistry } from '../../core/households'
 import { legacySessionHintBridge } from './session-hint'
+
+export type { AndroidAssetLinksConfig }
 
 export interface WebApiInternal {
   readonly tokenHash: string
@@ -33,6 +35,7 @@ export function buildWebApiApp({
   webDistDir,
   webLoaders,
   householdModuleRegistry,
+  androidAssetLinks,
 }: {
   log: Logger
   ready: () => Promise<ReadinessReport>
@@ -52,6 +55,7 @@ export function buildWebApiApp({
   // SSR data loaders (tests inject stubs; production reads PostgreSQL).
   webLoaders?: WebSsrLoaders
   householdModuleRegistry?: HouseholdModuleRegistry
+  androidAssetLinks?: AndroidAssetLinksConfig
 }): Hono {
   const normalizedPublicOrigin = parseOrigin(publicOrigin)
   const normalizedEvidenceOrigin = parseOrigin(publicEvidenceBaseUrl)
@@ -90,7 +94,7 @@ export function buildWebApiApp({
       allowBearerAdmin: adminAgentTokenHash !== undefined,
     })
   )
-  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl, log }))
+  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl, log, androidAssetLinks }))
   app.route(
     '/',
     accountRoutes({

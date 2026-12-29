@@ -11,7 +11,7 @@ import { isSessionHintPrivate } from '../../platform/http'
 // even when they answer no-store (service worker, probes, public API
 // mutations). The #1150 fix is primarily the private-surface marker in
 // platform/http; this path classification stays as defense-in-depth.
-const PUBLIC_STATIC_PATH_PREFIXES = ['/api/v1/', '/assets/', '/workbox-'] as const
+const PUBLIC_STATIC_PATH_PREFIXES = ['/api/v1/', '/assets/', '/workbox-', '/.well-known/'] as const
 const PUBLIC_STATIC_PATHS: ReadonlySet<string> = new Set([
   '/healthz',
   '/readyz',

@@ -38,6 +38,7 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                 theme_color: '#1A1513',
                 background_color: '#1A1513',
                 display: 'standalone',
+                orientation: 'any',
                 start_url: '/',
                 categories: ['shopping', 'productivity', 'utilities'],
                 icons: [
@@ -48,6 +49,29 @@ export default defineConfig(({ isSsrBuild, mode }): UserConfig => {
                     sizes: '512x512',
                     type: 'image/png',
                     purpose: 'maskable',
+                  },
+                ],
+                shortcuts: [
+                  {
+                    name: 'Cari Promo',
+                    short_name: 'Promo',
+                    description: 'Cari dan filter promo terverifikasi',
+                    url: '/promos',
+                    icons: [{ src: '/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
+                  },
+                  {
+                    name: 'Lihat Brosur',
+                    short_name: 'Brosur',
+                    description: 'Telusuri brosur resmi yang sedang berlaku',
+                    url: '/campaigns',
+                    icons: [{ src: '/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
+                  },
+                  {
+                    name: 'Daftar Belanja',
+                    short_name: 'Belanja',
+                    description: 'Buka daftar belanja dan favoritmu',
+                    url: '/shopping',
+                    icons: [{ src: '/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
                   },
                 ],
               },

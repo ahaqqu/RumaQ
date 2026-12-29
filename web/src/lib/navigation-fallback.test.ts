@@ -25,6 +25,8 @@ describe('service worker navigation fallback denylist (#1058)', () => {
     '/api/v1/meta',
     '/account/me',
     '/internal/status',
+    '/.well-known/assetlinks.json',
+    '/.well-known/acme-challenge/token',
     '/healthz',
     '/readyz',
     '/admin',
