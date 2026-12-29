@@ -4,9 +4,15 @@ import type { PublicOfferDto } from '../fixtures/catalog-fixtures'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
 import { useIsMember } from '../lib/member-preference'
+import {
+  deriveOfferConditionChips,
+  deriveOfferConditionFacts,
+  type OfferConditionChip,
+} from '../lib/offer-conditions'
 import { computeOfferDiscountPercent, daysLeftUntil } from '../lib/truth-formatters'
 import { ExpiryBadge } from './ExpiryBadge'
 import { FACT_CHIP_CLASS } from './fact-chip'
+import { OfferConditionChips } from './OfferConditionChip'
 import { PriceDisplay } from './PriceDisplay'
 import { StoreBadge } from './StoreBadge'
 
@@ -154,8 +160,9 @@ export function resolveCompactOfferPricing(
 
 export interface CompactOfferFactsProps {
   offer: PublicOfferDto
-  isMember: boolean
   showMemberTag: boolean
+  /** Derived additive condition chips in fixed order (see offer-conditions.ts). */
+  conditionChips: readonly OfferConditionChip[]
   asOf?: string | null
   showStore?: boolean
   /** Cheapest chip copy from the surface (Home `Termurah`, Favorit `Termurah dari N toko`). */
@@ -164,23 +171,20 @@ export interface CompactOfferFactsProps {
 
 /**
  * Shared compact fact row in one order for both Home and Favorit: store chip,
- * Member tag, multi-buy/member-only condition, expiry badge, then cheapest last.
+ * Member tag, additive condition chips (`Beli N` + quiet per-unit or
+ * `Min. beli N`, `Khusus member`, optional `Maks. N`), expiry badge, then
+ * cheapest last.
  */
 export function CompactOfferFacts({
   offer,
-  isMember,
   showMemberTag,
+  conditionChips,
   asOf = null,
   showStore = true,
   cheapestLabel = null,
 }: CompactOfferFactsProps) {
   const { t } = useTranslation()
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
-  const conditionLabel = offer.multiBuyQuantity
-    ? t('home.multiBuyChip', { qty: offer.multiBuyQuantity })
-    : offer.memberRequired && !isMember
-      ? t('truth.memberOnly')
-      : null
 
   return (
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
@@ -192,7 +196,7 @@ export function CompactOfferFacts({
         />
       ) : null}
       {showMemberTag ? <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span> : null}
-      {conditionLabel ? <span className={FACT_CHIP_CLASS}>{conditionLabel}</span> : null}
+      <OfferConditionChips chips={conditionChips} />
       {daysLeft !== null ? (
         <ExpiryBadge
           daysLeft={daysLeft}
@@ -216,13 +220,16 @@ export interface CompactOfferContentProps {
   locale: AppLocale
   asOf?: string | null
   showStore?: boolean
+  /** Include `Maks. N pcs` on surfaces that plan quantities (Favorit, #1121). */
+  showQuantityLimit?: boolean
   cheapestLabel?: string | null
 }
 
 /**
  * Shared compact Home/Favorit row body: title + descriptor, fact chips and the
  * 88px price aside. One component so chip, pricing and spacing changes reach
- * both surfaces together.
+ * both surfaces together. Per-unit text stays in the left fact row and never
+ * enters the 88px aside.
  */
 export function CompactOfferContent({
   offer,
@@ -231,10 +238,15 @@ export function CompactOfferContent({
   locale,
   asOf = null,
   showStore = true,
+  showQuantityLimit = false,
   cheapestLabel = null,
 }: CompactOfferContentProps) {
   const isMember = useIsMember()
   const pricing = resolveCompactOfferPricing(offer, isMember)
+  const conditionChips = deriveOfferConditionChips(
+    deriveOfferConditionFacts(offer, pricing.amount),
+    { isMember, includeQuantityLimit: showQuantityLimit }
+  )
 
   return (
     <>
@@ -243,8 +255,8 @@ export function CompactOfferContent({
         <div className="mt-auto">
           <CompactOfferFacts
             offer={offer}
-            isMember={isMember}
             showMemberTag={pricing.showMemberTag}
+            conditionChips={conditionChips}
             asOf={asOf}
             showStore={showStore}
             cheapestLabel={cheapestLabel}

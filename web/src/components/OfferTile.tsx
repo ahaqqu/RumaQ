@@ -8,7 +8,13 @@ import { cn } from '../lib/cn'
 import { CompactOfferContent, resolveCompactOfferPricing } from './CompactOfferParts'
 import { ExpiryBadge } from './ExpiryBadge'
 import { FACT_CHIP_CLASS } from './fact-chip'
+import { OfferConditionChips } from './OfferConditionChip'
 import { PriceDisplay } from './PriceDisplay'
+import {
+  deriveOfferConditionChips,
+  deriveOfferConditionFacts,
+  type OfferConditionChip,
+} from '../lib/offer-conditions'
 import { StoreBadge } from './StoreBadge'
 import { SwipeAction } from './SwipeAction'
 import { useIsMember } from '../lib/member-preference'
@@ -126,18 +132,24 @@ function ConditionBadges({
   discount,
   showCheapest,
   daysLeft,
-  conditionLabel,
+  conditionChips,
   className,
 }: {
   showMemberTag: boolean
   discount: number | null
   showCheapest: boolean
   daysLeft: number | null
-  conditionLabel: string | null
+  conditionChips: readonly OfferConditionChip[]
   className?: string
 }) {
   const { t } = useTranslation()
-  if (!showMemberTag && !discount && !showCheapest && daysLeft === null && !conditionLabel) {
+  if (
+    !showMemberTag &&
+    !discount &&
+    !showCheapest &&
+    daysLeft === null &&
+    conditionChips.length === 0
+  ) {
     return null
   }
   // Secondary facts share the brochure card's quiet fact chip and expiry
@@ -153,7 +165,7 @@ function ConditionBadges({
       ) : null}
       {showCheapest ? <CheapestBadge /> : null}
       {showMemberTag ? <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span> : null}
-      {conditionLabel ? <span className={FACT_CHIP_CLASS}>{conditionLabel}</span> : null}
+      <OfferConditionChips chips={conditionChips} />
       {daysLeft !== null ? (
         <ExpiryBadge
           daysLeft={daysLeft}
@@ -178,9 +190,11 @@ function ConditionBadges({
  * Under the price, one badge row carries the secondary facts in priority
  * order: discount pill first (closest chip after the price), then the
  * Termurah pill (when the offer is cheapest across multiple enabled stores),
- * then the member tag, `Beli N`/member condition and short expiry badge,
- * all in the brochure card's quiet style so berry stays
- * reserved for the price (owner refinement 2026-12-27). Combined Brand +
+ * then the member tag, additive condition chips (`Beli N` followed by quiet
+ * per-unit text for bundle totals, `Min. beli N` for per-unit promos, and
+ * `Khusus member` for non-members) and short expiry badge, all in the brochure
+ * card's quiet style so berry stays reserved for the price (owner refinement
+ * 2026-12-27). Combined Brand +
  * Product title (clamped to two lines, size/format on its own line) and
  * approved reference struck through. Shared across all public A1 surfaces;
  * dark ink on porcelain keeps it readable on the dark canvas.
@@ -239,15 +253,14 @@ export function OfferTile({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
   })
-  // Member-only pricing is already covered by the inline "Member" tag; keep the
-  // member note only for non-members, and always surface multi-buy conditions.
-  // Quantity-limit and PWP detail stay on the product page (ConditionBadges).
-  const isMemberCondition = !offer.multiBuyQuantity && offer.memberRequired && !isMember
-  const conditionLabel = offer.multiBuyQuantity
-    ? t('home.multiBuyChip', { qty: offer.multiBuyQuantity })
-    : isMemberCondition
-      ? t('truth.memberOnly')
-      : null
+  // Conditions are additive (bundle/min-buy + per-unit, Khusus member, and
+  // Maks. N only where the surface opts in). Quantity-limit and PWP detail
+  // stay on the product page (ConditionBadges); Favorit rows enable the limit
+  // chip through CompactOfferContent's showQuantityLimit option (#1121).
+  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer, amount), {
+    isMember,
+    includeQuantityLimit: false,
+  })
   const mediaTone = mediaToneFor(offer.offerId)
   const showStore = showStoreFooter && enabledPublicStoreCount >= 2
   const priceUnavailable = t('common.priceUnavailable')
@@ -415,7 +428,7 @@ export function OfferTile({
             discount={discount}
             showCheapest={showStore && isCheapestAcrossStores}
             daysLeft={daysLeft}
-            conditionLabel={conditionLabel}
+            conditionChips={conditionChips}
             className="mt-[7px]"
           />
         </div>

@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { makeOffer } from '../fixtures/catalog-fixture-data'
 import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
@@ -2755,5 +2756,161 @@ describe('shared UI primitives', () => {
     expect(berry).toHaveLength(1)
     expect(berry[0]?.textContent).toMatch(/Rp /)
     assertNoSub12pxText(container)
+  })
+
+  it('OfferTile shows bundle per-unit text right after Beli N with quiet 12px suffix and spoken form', async () => {
+    const Wrapper = await createRouterWrapper()
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={OFFER_MULTI_BUY} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    const bundle = within(tile).getByText('Beli 2')
+    const perUnit = within(tile).getByTestId('offer-per-unit')
+    const expiry = within(tile).getByTestId('expiry-badge')
+    expect(perUnit).toHaveTextContent('Rp 15.000')
+    expect(perUnit).toHaveClass('text-xs', 'font-semibold', 'text-ink-2', 'flex-wrap')
+    expect(within(perUnit).getByText('Rp 15.000')).toHaveClass('sr-only')
+    expect(within(perUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(perUnit).getByText('per pcs')).toHaveClass('sr-only')
+    expect(bundle.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(perUnit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(perUnit.querySelector('.text-berry-deep')).toBeNull()
+    assertNoSub12pxText(container)
+  })
+
+  it('OfferTile shows Khusus member additively with Beli N and per-unit for non-members', async () => {
+    const Wrapper = await createRouterWrapper()
+    const factChipClasses = FACT_CHIP_CLASS.split(' ')
+    const offer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001061',
+      productId: '01930000-0000-7000-8000-000000002061',
+      memberRequired: true,
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+      prices: [{ basis: 'member', amount: '36990' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={offer} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    const tile = screen.getByTestId('offer-tile')
+    const bundle = within(tile).getByText('Beli 2')
+    const perUnit = within(tile).getByTestId('offer-per-unit')
+    const memberOnly = within(tile).getByText('Khusus member')
+    expect(perUnit).toHaveTextContent('Rp 18.495')
+    expect(bundle.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(memberOnly).toHaveClass(...factChipClasses)
+    // Home/Promos cards never show Maks. N by default (Q2).
+    expect(within(tile).queryByText(/Maks\./)).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+  })
+
+  it('OfferTile renders Min. beli N for per-unit promos and Beli N only for unknown basis', async () => {
+    const Wrapper = await createRouterWrapper()
+    const minBuy = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001062',
+      productId: '01930000-0000-7000-8000-000000002062',
+      multiBuyQuantity: 2,
+      multiBuyTotal: false,
+      prices: [{ basis: 'shelf', amount: '15000' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const first = render(
+      <Wrapper>
+        <OfferTile offer={minBuy} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Min. beli 2')).toBeInTheDocument()
+    expect(screen.queryByText('Beli 2')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    assertNoSub12pxText(first.container)
+    first.unmount()
+
+    const unknown = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001063',
+      productId: '01930000-0000-7000-8000-000000002063',
+      multiBuyQuantity: 2,
+      multiBuyTotal: null,
+      prices: [{ basis: 'shelf', amount: '30000' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const second = render(
+      <Wrapper>
+        <OfferTile offer={unknown} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Beli 2')).toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    assertNoSub12pxText(second.container)
+  })
+
+  it('OfferTile suppresses per-unit for an unreachable bundle and never shows Maks. N on cards', async () => {
+    const Wrapper = await createRouterWrapper()
+    const unreachable = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001064',
+      productId: '01930000-0000-7000-8000-000000002064',
+      multiBuyQuantity: 5,
+      multiBuyTotal: true,
+      quantityLimit: 4,
+      prices: [{ basis: 'shelf', amount: '15000' }],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={unreachable} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Beli 5')).toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+  })
+
+  it('OfferTile derives the per-unit from the displayed member price for members and shelf price for non-members', async () => {
+    const Wrapper = await createRouterWrapper()
+    const dualBundle = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001065',
+      productId: '01930000-0000-7000-8000-000000002065',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      prices: [
+        { basis: 'shelf', amount: '40000' },
+        { basis: 'member', amount: '30000' },
+      ],
+      referenceBasis: null,
+      referenceAmount: null,
+    })
+    const memberRender = render(
+      <Wrapper>
+        <OfferTile offer={dualBundle} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(screen.getByText('Member')).toBeInTheDocument()
+    expect(screen.getByTestId('offer-per-unit')).toHaveTextContent('Rp 15.000')
+    assertNoSub12pxText(memberRender.container)
+    memberRender.unmount()
+
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    const guestRender = render(
+      <Wrapper>
+        <OfferTile offer={dualBundle} asOf="2026-12-01" />
+      </Wrapper>
+    )
+    expect(screen.queryByText('Member')).not.toBeInTheDocument()
+    expect(screen.getByTestId('offer-per-unit')).toHaveTextContent('Rp 20.000')
+    assertNoSub12pxText(guestRender.container)
   })
 })
