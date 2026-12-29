@@ -5,12 +5,16 @@ import { markSessionHintPrivate } from '../../platform/http'
 
 const localeSchema = v.optional(v.picklist(['id', 'en']), 'id')
 
-export function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok: false } {
+/**
+ * Normalises an optional `lang` query value (#1151) like the client's
+ * `parseExplicitLocale`: only the supported locales `id` and `en` match
+ * exactly, while empty, whitespace-only or unknown values are ignored so an
+ * invalid `?lang=` behaves like an absent one and falls back to the default
+ * locale `id` instead of returning a plain-text 400.
+ */
+export function parseLocaleQuery(c: Context): 'id' | 'en' {
   const langParsed = v.safeParse(localeSchema, c.req.query('lang'))
-  if (!langParsed.success) {
-    return { ok: false }
-  }
-  return { ok: true, locale: langParsed.output }
+  return langParsed.success ? langParsed.output : 'id'
 }
 
 // Namespaces owned by API, auth, probe, well-known and static surfaces. A
@@ -49,16 +53,13 @@ export function createCsrShellResponder({ csrShellPath }: { csrShellPath: string
   return (c: Context, opts: { status?: 200 | 404 } = {}): Response => {
     const status = opts.status ?? 200
     const markPrivate = status === 200
-    const localeParsed = parseLocaleQuery(c)
-    if (!localeParsed.ok) {
-      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-    }
+    const locale = parseLocaleQuery(c)
     if (!existsSync(csrShellPath)) {
       return c.text('Not Found', 404, { 'cache-control': 'no-store' })
     }
     const html = readFileSync(csrShellPath, 'utf8').replace(
       /<html\s+lang="[^"]*"/i,
-      `<html lang="${localeParsed.locale}"`
+      `<html lang="${locale}"`
     )
     if (markPrivate) {
       // The CSR shell is a private surface: allow the legacy session-hint

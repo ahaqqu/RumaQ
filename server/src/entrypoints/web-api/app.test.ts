@@ -374,11 +374,16 @@ describe('web-api unknown route 404 (#1122)', () => {
     expect(enHtml).toContain('en:Page Not Found — RumaQ')
     expect(enHtml).toContain('data-url="/foo/bar?lang=en&fixture=one"')
 
+    // An invalid ?lang= is ignored like an absent one (#1151): the default
+    // Indonesian SSR 404 renders instead of a plain-text 400.
     const invalidLang = await app.request(`${ORIGIN}/zzzz?lang=fr`)
-    expect(invalidLang.status).toBe(400)
-    expect(invalidLang.headers.get('content-type')).toContain('text/plain')
+    expect(invalidLang.status).toBe(404)
+    expect(invalidLang.headers.get('content-type')).toContain('text/html')
     expect(invalidLang.headers.get('cache-control')).toBe('no-store')
-    expect(await invalidLang.text()).toBe('Bad Request')
+    const invalidLangHtml = await invalidLang.text()
+    expect(invalidLangHtml).toContain('<html lang="id">')
+    expect(invalidLangHtml).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+    expect(invalidLangHtml).toContain('data-url="/zzzz?lang=fr"')
   })
 
   test('reserved namespaces keep JSON/static/auth responses and never SSR HTML', async () => {
@@ -493,9 +498,12 @@ describe('web-api unknown route 404 (#1122)', () => {
       expect(enRes.headers.get('cache-control'), path).toBe('no-store')
       expect(await enRes.text(), path).toContain('<html lang="en">')
 
-      const invalidLang = await app.request(`${ORIGIN}${path}?lang=fr`)
-      expect(invalidLang.status, `${path}?lang=fr`).toBe(400)
-      expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+      for (const lang of ['fr', '', '   ']) {
+        const invalidLang = await app.request(`${ORIGIN}${path}?lang=${encodeURIComponent(lang)}`)
+        expect(invalidLang.status, `${path}?lang=${lang}`).toBe(404)
+        expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+        expect(await invalidLang.text(), path).toContain('<html lang="id">')
+      }
     }
   })
 })

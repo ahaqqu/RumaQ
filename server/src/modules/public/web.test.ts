@@ -704,8 +704,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const campaignBadIdInvalidLang = await app.request(
       'http://rumaq.test/campaigns/not-a-uuid-probe?lang=fr'
     )
-    expect(campaignBadIdInvalidLang.status).toBe(400)
+    expect(campaignBadIdInvalidLang.status).toBe(404)
     expect(campaignBadIdInvalidLang.headers.get('cache-control')).toBe('no-store')
+    expect(await campaignBadIdInvalidLang.text()).toContain('<html lang="id">')
 
     const enHome = await app.request('http://rumaq.test/?lang=en')
     expect(enHome.status).toBe(200)
@@ -719,8 +720,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const productBadIdInvalidLang = await app.request(
       'http://rumaq.test/products/not-a-uuid-probe?lang=fr'
     )
-    expect(productBadIdInvalidLang.status).toBe(400)
+    expect(productBadIdInvalidLang.status).toBe(404)
     expect(productBadIdInvalidLang.headers.get('cache-control')).toBe('no-store')
+    expect(await productBadIdInvalidLang.text()).toContain('<html lang="id">')
     const productMissing = await app.request(`http://rumaq.test/products/${newId()}`)
     expect(productMissing.status).toBe(404)
     expect(productMissing.headers.get('cache-control')).toBe('no-store')
@@ -817,11 +819,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       englishHref: '/foo/bar?lang=en',
     })
 
+    // An invalid ?lang= is ignored like an absent one (#1151): the default
+    // Indonesian SSR 404 renders with pathname-only canonical metadata.
     const invalidLang = await app.request('http://rumaq.test/zzzz?lang=fr')
-    expect(invalidLang.status).toBe(400)
-    expect(invalidLang.headers.get('content-type')).toContain('text/plain')
+    expect(invalidLang.status).toBe(404)
+    expect(invalidLang.headers.get('content-type')).toContain('text/html')
     expect(invalidLang.headers.get('cache-control')).toBe('no-store')
-    expect(await invalidLang.text()).toBe('Bad Request')
+    const invalidLangHtml = await invalidLang.text()
+    expect(invalidLangHtml).toContain('<html lang="id">')
+    expect(invalidLangHtml).toContain('<title>Halaman Tidak Ditemukan — RumaQ</title>')
+    expect(invalidLangHtml).toContain('data-url="/zzzz?lang=fr"')
     expect(loaderCalls).toEqual([])
   })
 
@@ -861,9 +868,14 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         expect(enHtml, path).toContain('<html lang="en">')
         expect(enHtml, path).not.toContain('<html lang="id">')
 
-        const invalidLang = await app.request(`http://rumaq.test${path}?lang=fr`)
-        expect(invalidLang.status, `${path}?lang=fr`).toBe(400)
-        expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+        for (const lang of ['fr', '', '   ']) {
+          const invalidLang = await app.request(
+            `http://rumaq.test${path}?lang=${encodeURIComponent(lang)}`
+          )
+          expect(invalidLang.status, `${path}?lang=${lang}`).toBe(404)
+          expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
+          expect(await invalidLang.text(), path).toContain('<html lang="id">')
+        }
       }
     } finally {
       rmSync(slashDist, { recursive: true, force: true })
@@ -1702,17 +1714,31 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       }
     }
 
-    // Invalid lang still fails fast even when regionId is invalid; a valid lang
-    // pairs with an ignored regionId and keeps the rendered URL canonical
-    // without the dropped regionId.
+    // Invalid lang and invalid regionId are ignored together, falling back to
+    // the default locale `id` with canonical metadata; a valid lang pairs with
+    // an ignored regionId and keeps the rendered URL canonical without the
+    // dropped regionId.
     loaderCalls.length = 0
     const badLang = await app.request(
       `http://rumaq.test/campaigns/${campaignId}?regionId=123&lang=fr`
     )
-    expect(badLang.status).toBe(400)
-    expect(badLang.headers.get('cache-control')).toBe('no-store')
-    expect(loaderCalls).toEqual([])
+    expect(badLang.status).toBe(200)
+    expect(badLang.headers.get('cache-control')).toBe('public, max-age=45, s-maxage=45')
+    expect(loaderCalls).toEqual([{ loader: 'campaign', regionId: null }])
+    const badLangHtml = await badLang.text()
+    expect(badLangHtml).toContain(`data-url="/campaigns/${campaignId}"`)
+    expect(badLangHtml).not.toContain('lang=fr')
+    expect(badLangHtml).not.toContain('regionId=')
+    expectHeadMetadata(badLangHtml, {
+      locale: 'id',
+      title: `Kampanye ${campaignId} — RumaQ`,
+      description: 'Detail kampanye promo terverifikasi.',
+      canonicalHref: `/campaigns/${campaignId}`,
+      defaultHref: `/campaigns/${campaignId}`,
+      englishHref: `/campaigns/${campaignId}?lang=en`,
+    })
 
+    loaderCalls.length = 0
     const enIgnored = await app.request(
       `http://rumaq.test/campaigns/${campaignId}?regionId=123&lang=en`
     )
@@ -1730,6 +1756,131 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       defaultHref: `/campaigns/${campaignId}`,
       englishHref: `/campaigns/${campaignId}?lang=en`,
     })
+  })
+
+  test('ignores invalid, empty and whitespace ?lang= on all SSR routes and keeps valid id/en locales', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const fixedNow = new Date('2026-12-01T16:59:15.000Z')
+    const app = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      now: () => fixedNow,
+      loaders: createStubLoaders({
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+        campaignId,
+        productId,
+      }),
+    })
+
+    const cases = [
+      {
+        path: '/',
+        title: 'RumaQ — Promo Terverifikasi',
+        description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
+      },
+      {
+        path: '/campaigns',
+        title: 'Katalog & Kampanye — RumaQ',
+        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+      },
+      {
+        path: `/campaigns/${campaignId}`,
+        title: `Kampanye ${campaignId} — RumaQ`,
+        description: 'Detail kampanye promo terverifikasi.',
+      },
+      {
+        path: `/products/${productId}`,
+        title: `Produk ${productId} — RumaQ`,
+        description: 'Detail produk dan penawaran promo terverifikasi.',
+      },
+    ] as const
+
+    // Supported locales match exactly; anything else is treated as absent and
+    // falls back to the default `id` locale (#1151), mirroring the client's
+    // `parseExplicitLocale`.
+    const invalidLangs = ['xx', 'fr', '', '   ', 'EN', ' en ']
+
+    for (const testCase of cases) {
+      const baseRes = await app.request(`http://rumaq.test${testCase.path}`)
+      expect(baseRes.status, testCase.path).toBe(200)
+      const baseEtag = baseRes.headers.get('etag')
+      expect(baseEtag, testCase.path).toMatch(/^W\/"[0-9a-f]{24}"$/)
+
+      for (const invalidLang of invalidLangs) {
+        const url = `${testCase.path}?lang=${encodeURIComponent(invalidLang)}`
+        const res = await app.request(`http://rumaq.test${url}`)
+        expect(res.status, url).toBe(200)
+        expect(res.headers.get('content-type'), url).toContain('text/html')
+        expect(res.headers.get('cache-control'), url).toBe('public, max-age=45, s-maxage=45')
+        expect(res.headers.get('etag'), url).toBe(baseEtag)
+        const html = await res.text()
+        expect(html, url).toContain('<html lang="id">')
+        expect(html, url).toContain(`data-url="${testCase.path}"`)
+        expectHeadMetadata(html, {
+          locale: 'id',
+          title: testCase.title,
+          description: testCase.description,
+          canonicalHref: testCase.path,
+          defaultHref: testCase.path,
+          englishHref: `${testCase.path}?lang=en`,
+        })
+
+        const notModified = await app.request(`http://rumaq.test${url}`, {
+          headers: { 'if-none-match': baseEtag as string },
+        })
+        expect(notModified.status, url).toBe(304)
+        expect(notModified.headers.get('etag'), url).toBe(baseEtag)
+      }
+
+      // Valid ?lang=id keeps the Indonesian representation; valid ?lang=en
+      // keeps its English metadata and cacheable ETag.
+      const idUrl = `${testCase.path}?lang=id`
+      const idRes = await app.request(`http://rumaq.test${idUrl}`)
+      expect(idRes.status, idUrl).toBe(200)
+      expect(idRes.headers.get('etag'), idUrl).toBe(baseEtag)
+      const idHtml = await idRes.text()
+      expect(idHtml, idUrl).toContain('<html lang="id">')
+      expect(idHtml, idUrl).toContain(`data-url="${testCase.path}"`)
+
+      const enUrl = `${testCase.path}?lang=en`
+      const enRes = await app.request(`http://rumaq.test${enUrl}`)
+      expect(enRes.status, enUrl).toBe(200)
+      expect(enRes.headers.get('cache-control'), enUrl).toBe('public, max-age=45, s-maxage=45')
+      expect(enRes.headers.get('etag'), enUrl).not.toBe(baseEtag)
+      const enHtml = await enRes.text()
+      expect(enHtml, enUrl).toContain('<html lang="en">')
+      expect(enHtml, enUrl).toContain(`data-url="${testCase.path}?lang=en"`)
+
+      // Duplicate `lang` params resolve like the client's `URLSearchParams.get`:
+      // the first value wins, so `?lang=en&lang=fr` stays English while
+      // `?lang=fr&lang=en` falls back to `id` like an absent param (#1151).
+      const dupValidFirst = await app.request(`http://rumaq.test${testCase.path}?lang=en&lang=fr`)
+      expect(dupValidFirst.status, enUrl).toBe(200)
+      expect(dupValidFirst.headers.get('etag'), enUrl).toBe(enRes.headers.get('etag'))
+      expect(await dupValidFirst.text(), enUrl).toContain('<html lang="en">')
+
+      const dupInvalidFirstUrl = `${testCase.path}?lang=fr&lang=en`
+      const dupInvalidFirst = await app.request(`http://rumaq.test${dupInvalidFirstUrl}`)
+      expect(dupInvalidFirst.status, dupInvalidFirstUrl).toBe(200)
+      expect(dupInvalidFirst.headers.get('etag'), dupInvalidFirstUrl).toBe(baseEtag)
+      const dupInvalidFirstHtml = await dupInvalidFirst.text()
+      expect(dupInvalidFirstHtml, dupInvalidFirstUrl).toContain('<html lang="id">')
+      expect(dupInvalidFirstHtml, dupInvalidFirstUrl).not.toContain('<html lang="en">')
+    }
+
+    // Invalid-id routes also fall back to the Indonesian 404 page instead of
+    // returning a plain-text 400.
+    for (const invalidIdPath of ['/campaigns/not-a-uuid-probe', '/products/not-a-uuid-probe']) {
+      for (const invalidLang of invalidLangs) {
+        const url = `${invalidIdPath}?lang=${encodeURIComponent(invalidLang)}`
+        const res = await app.request(`http://rumaq.test${url}`)
+        expect(res.status, url).toBe(404)
+        expect(res.headers.get('content-type'), url).toContain('text/html')
+        expect(res.headers.get('cache-control'), url).toBe('no-store')
+        expect(await res.text(), url).toContain('<html lang="id">')
+      }
+    }
   })
 
   test('serves zero-second TTL at WIB midnight and 500 no-store on SSR throw', async () => {
@@ -1935,7 +2086,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(sw.headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate')
   })
 
-  test('prerendered pages select the locale file by ?lang and reject invalid languages', async () => {
+  test('prerendered pages select the locale file by ?lang and fall back to id for invalid languages', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
@@ -1974,14 +2125,25 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         })
         expect(en304.status).toBe(304)
 
-        const invalidRes = await app.request(`http://rumaq.test${staticRoute}?lang=fr`)
-        expect(invalidRes.status).toBe(400)
-        expect(invalidRes.headers.get('cache-control')).toBe('no-store')
+        for (const invalidLang of ['fr', '', '   ', 'EN']) {
+          const invalidRes = await app.request(
+            `http://rumaq.test${staticRoute}?lang=${encodeURIComponent(invalidLang)}`
+          )
+          expect(invalidRes.status, invalidLang).toBe(200)
+          expect(invalidRes.headers.get('cache-control'), invalidLang).toBe(
+            'public, max-age=300, s-maxage=300'
+          )
+          expect(invalidRes.headers.get('etag'), invalidLang).toBe(idRes.headers.get('etag'))
+          const invalidHtml = await invalidRes.text()
+          expect(invalidHtml, invalidLang).toContain('<html lang="id">')
+          expect(invalidHtml, invalidLang).toContain(`${label} Static`)
+          expect(invalidHtml, invalidLang).not.toContain(`${label} Static EN`)
+        }
       }
     }
   })
 
-  test('CSR shell routes set <html lang> from ?lang and reject invalid languages', async () => {
+  test('CSR shell routes set <html lang> from ?lang and fall back to id for invalid languages', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
@@ -2013,9 +2175,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(enHtml).toContain('<div id="root"></div>')
       expect(enHtml).not.toContain('<html lang="id">')
 
-      const invalidRes = await app.request(`http://rumaq.test${csrRoute}?lang=fr`)
-      expect(invalidRes.status).toBe(400)
-      expect(invalidRes.headers.get('cache-control')).toBe('no-store')
+      for (const invalidLang of ['fr', '', '   ', 'EN']) {
+        const invalidRes = await app.request(
+          `http://rumaq.test${csrRoute}?lang=${encodeURIComponent(invalidLang)}`
+        )
+        expect(invalidRes.status, invalidLang).toBe(200)
+        expect(invalidRes.headers.get('cache-control'), invalidLang).toBe('private, no-store')
+        const invalidHtml = await invalidRes.text()
+        expect(invalidHtml, invalidLang).toContain('<html lang="id">')
+        expect(invalidHtml, invalidLang).not.toContain('<html lang="en">')
+      }
     }
   })
 
