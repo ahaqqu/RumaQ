@@ -36,7 +36,7 @@ export async function createOidcProvider({
     isLoopbackHttp(issuerUrl) ? { execute: [client.allowInsecureRequests] } : undefined
   )
   return {
-    authorizationUrl(redirectUri, state, nonce, codeChallenge) {
+    authorizationUrl(redirectUri, state, nonce, codeChallenge, prompt) {
       return client.buildAuthorizationUrl(config, {
         redirect_uri: redirectUri,
         scope: 'openid',
@@ -44,6 +44,9 @@ export async function createOidcProvider({
         nonce,
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
+        // Switch account (#1218): forward the OIDC prompt only when asked, so
+        // the plain sign-in request stays byte-identical.
+        ...(prompt !== undefined ? { prompt } : {}),
       }).href
     },
     async exchangeCode(code, redirectUri, codeVerifier, nonce, iss) {

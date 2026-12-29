@@ -156,7 +156,7 @@ export function accountRoutes({
     '/account/signin',
     describeRoute({
       description:
-        "Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce, and optional sanitized returnTo) and redirects to the provider's authorization endpoint. No session required.",
+        "Begins the OIDC authorization-code flow: plants the short-lived transaction cookie (state, PKCE verifier, nonce, and optional sanitized returnTo) and redirects to the provider's authorization endpoint. The optional prompt=select_account (Profile's switch-account entry) asks the provider for its account picker over an existing SSO session. No session required.",
       responses: {
         302: { description: 'The redirect to the provider authorization endpoint.' },
       },
@@ -172,7 +172,8 @@ export function accountRoutes({
         redirectUri,
         state,
         nonce,
-        await pkceS256Challenge(verifier)
+        await pkceS256Challenge(verifier),
+        query.prompt
       )
       const tx: OidcTx =
         returnTo !== null ? { state, verifier, nonce, returnTo } : { state, verifier, nonce }

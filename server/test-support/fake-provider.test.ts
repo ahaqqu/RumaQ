@@ -21,6 +21,17 @@ describe('the fake provider port', () => {
     expect(parsed.searchParams.get('state')).toBe('state-7')
     expect(parsed.searchParams.get('nonce')).toBe('nonce-7')
     expect(parsed.searchParams.get('code_challenge')).toBe('challenge-7')
+    // No prompt on the plain sign-in entry; the switch-account prompt (#1218)
+    // rides along only when the caller passes it.
+    expect(parsed.searchParams.get('prompt')).toBeNull()
+    const withPrompt = fakeProvider(identity).authorizationUrl(
+      'http://rumaq.test/account/callback',
+      'state-7',
+      'nonce-7',
+      'challenge-7',
+      'select_account'
+    )
+    expect(new URL(withPrompt).searchParams.get('prompt')).toBe('select_account')
   })
 
   it('the one code with the issued nonce resolves to the identity, anything else throws', async () => {

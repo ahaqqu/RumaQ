@@ -10,6 +10,10 @@ export const strictDateSchema = v.pipe(
 
 export const signinQuerySchema = v.object({
   return_to: v.optional(v.string()),
+  // Profile's switch-account entry (#1218): the only accepted prompt spelling,
+  // forwarded so the provider shows its account picker over an existing SSO
+  // session. Any other value fails validation.
+  prompt: v.optional(v.picklist(['select_account'])),
 })
 
 export const hydrationQuerySchema = v.object({
