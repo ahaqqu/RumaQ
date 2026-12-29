@@ -1523,7 +1523,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
     expect(
-      screen.getByText('Penawaran tidak aktif (tidak dapat ditambahkan ke Belanja)')
+      screen.getByText('Promo tidak aktif (tidak dapat ditambahkan ke Belanja)')
     ).toBeInTheDocument()
   })
 
@@ -3638,12 +3638,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByText('Belum ada penawaran aktif yang ditampilkan untuk kampanye ini.')
+      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Produk halaman 1/2 (0)' })).toBeInTheDocument()
     expect(
       screen.queryByText(
-        'Kampanye ini tidak sedang aktif sehingga penawaran tidak ditayangkan sebagai promo berlaku.'
+        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).not.toBeInTheDocument()
     currentView.unmount()
@@ -3664,11 +3664,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(
       await screen.findByText(
-        'Kampanye ini tidak sedang aktif sehingga penawaran tidak ditayangkan sebagai promo berlaku.'
+        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).toBeInTheDocument()
     expect(
-      screen.queryByText('Belum ada penawaran aktif yang ditampilkan untuk kampanye ini.')
+      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
     ).not.toBeInTheDocument()
     archivedView.unmount()
   })
