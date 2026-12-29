@@ -51,24 +51,33 @@ export function formatShoppingListForWhatsApp(input: {
       const qtyText = item.unitLabel ? `${item.quantity} ${item.unitLabel}` : `${item.quantity}`
       const summaryLine = lineById.get(item.id)
 
-      // Reason-aware unpriced quantities (#1167): quantity-limit overflow and
-      // multi-buy shortfall/remainder use distinct, honest copy, never a price.
+      // Reason-aware unpriced quantities (#1167, #1126): quantity-limit
+      // overflow, multi-buy shortfall/remainder, and unreachable bundles use
+      // distinct, honest copy, never a price.
       const unit = item.unitLabel ?? 'pcs'
       const ruleReasons: string[] = []
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine) {
-        if (summaryLine.limitOverflowQuantity > 0) {
+        if (summaryLine.unreachableBundle && item.multiBuyQuantity && item.quantityLimit) {
           ruleReasons.push(
             locale === 'en'
-              ? `${summaryLine.limitOverflowQuantity} ${unit} over promo limit — non-promo price unknown`
-              : `${summaryLine.limitOverflowQuantity} ${unit} melebihi batas promo — harga di luar promo tidak diketahui`
+              ? `${item.quantity} ${unit} — Buy ${item.multiBuyQuantity} bundle exceeds max ${item.quantityLimit}, price unavailable`
+              : `${item.quantity} ${unit} — paket Beli ${item.multiBuyQuantity} melebihi Maks. ${item.quantityLimit}, harga belum tersedia`
           )
-        }
-        if (summaryLine.multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity) {
-          ruleReasons.push(
-            locale === 'en'
-              ? `${summaryLine.multiBuyUnpricedQuantity} ${unit} outside the Buy ${item.multiBuyQuantity} bundle — single-unit price unknown`
-              : `${summaryLine.multiBuyUnpricedQuantity} ${unit} di luar paket Beli ${item.multiBuyQuantity} — harga satuan tidak diketahui`
-          )
+        } else {
+          if (summaryLine.limitOverflowQuantity > 0) {
+            ruleReasons.push(
+              locale === 'en'
+                ? `${summaryLine.limitOverflowQuantity} ${unit} over promo limit — non-promo price unknown`
+                : `${summaryLine.limitOverflowQuantity} ${unit} melebihi batas promo — harga di luar promo tidak diketahui`
+            )
+          }
+          if (summaryLine.multiBuyUnpricedQuantity > 0 && item.multiBuyQuantity) {
+            ruleReasons.push(
+              locale === 'en'
+                ? `${summaryLine.multiBuyUnpricedQuantity} ${unit} outside the Buy ${item.multiBuyQuantity} bundle — single-unit price unknown`
+                : `${summaryLine.multiBuyUnpricedQuantity} ${unit} di luar paket Beli ${item.multiBuyQuantity} — harga satuan tidak diketahui`
+            )
+          }
         }
       }
 
@@ -128,6 +137,14 @@ export function formatShoppingListForWhatsApp(input: {
       locale === 'en'
         ? `+ ${summary.unpricedCount} items without verified price (not included)`
         : `+ ${summary.unpricedCount} barang tanpa harga terverifikasi (belum termasuk)`
+    )
+  }
+
+  if (summary.partiallyPricedCount > 0) {
+    lines.push(
+      locale === 'en'
+        ? `+ ${summary.partiallyPricedCount} items partially priced (the rest is not included yet)`
+        : `+ ${summary.partiallyPricedCount} barang dihitung sebagian (harga sisanya belum termasuk)`
     )
   }
 

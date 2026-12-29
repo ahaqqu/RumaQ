@@ -378,4 +378,58 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
     english.unmount()
   })
+
+  it('shows one unreachable-bundle warning for Beli 5 / Maks. 4 instead of overflow and shortfall (#1126)', async () => {
+    const unreachableItem = offerItem({
+      name: 'Indomie Mi Instan Goreng Special 5×85 g',
+      shelfAmount: '30000',
+      multiBuyQuantity: 5,
+      multiBuyTotal: true,
+      quantity: 5,
+      quantityLimit: 4,
+    })
+    const unreachable = await renderRow(unreachableItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(unreachableItem)]).lines[0],
+    })
+    expect(screen.getByText('Beli 5 · melebihi Maks. 4 pcs')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.',
+      })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+    unreachable.unmount()
+
+    const english = await renderRow(unreachableItem, 'en', {
+      lineResult: computeShoppingSummary([toSummaryInput(unreachableItem)]).lines[0],
+    })
+    expect(screen.getByText('Buy 5 · exceeds max 4 pcs')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: "The Buy 5 promo can't be reached because the limit is 4 pcs per transaction. The price of these 5 pcs is unknown and not included in the total.",
+      })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo for buying/)).not.toBeInTheDocument()
+    english.unmount()
+
+    const reachableItem = offerItem({
+      name: '365 Facial Tissue',
+      shelfAmount: '36990',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+      quantity: 5,
+      quantityLimit: 4,
+    })
+    await renderRow(reachableItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(reachableItem)]).lines[0],
+    })
+    expect(screen.getByText('Promo maksimal 4 pcs')).toBeInTheDocument()
+    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/melebihi Maks/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Rp\s*73\.980/).length).toBeGreaterThanOrEqual(1)
+  })
 })
