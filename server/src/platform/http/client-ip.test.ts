@@ -106,6 +106,44 @@ describe('resolveClientKey', () => {
     ).toEqual({ key: '2001:db8:abcd:1234::/64', source: 'peer' })
   })
 
+  it('normalizes decorated and IPv4-mapped socket peers', () => {
+    // Leading/trailing whitespace and the IPv4-mapped form unwrap to dotted
+    // IPv4, and a non-loopback mapped peer still wins over proxy headers.
+    expect(resolveClientKey({ peerIp: ' ::ffff:203.0.113.5 ', headers: headers() })).toEqual({
+      key: '203.0.113.5',
+      source: 'peer',
+    })
+    expect(
+      resolveClientKey({
+        peerIp: ' ::ffff:203.0.113.5 ',
+        headers: headers({ 'x-forwarded-proto': 'https', 'x-real-ip': '198.51.100.20' }),
+      })
+    ).toEqual({ key: '203.0.113.5', source: 'peer' })
+
+    // Mapped and bracketed loopback peers are still loopback: a direct local
+    // call keeps the stripped peer key, a proxied call trusts x-real-ip.
+    expect(resolveClientKey({ peerIp: '::ffff:127.0.0.1', headers: headers() })).toEqual({
+      key: '::ffff:127.0.0.1',
+      source: 'peer',
+    })
+    expect(
+      resolveClientKey({
+        peerIp: '::ffff:127.0.0.1',
+        headers: headers({ 'x-forwarded-proto': 'https', 'x-real-ip': '198.51.100.21' }),
+      })
+    ).toEqual({ key: '198.51.100.21', source: 'proxy' })
+    expect(resolveClientKey({ peerIp: '[::1]', headers: headers() })).toEqual({
+      key: '::1',
+      source: 'peer',
+    })
+    expect(
+      resolveClientKey({
+        peerIp: '[::1]',
+        headers: headers({ 'x-forwarded-proto': 'https', 'x-real-ip': '198.51.100.22' }),
+      })
+    ).toEqual({ key: '198.51.100.22', source: 'proxy' })
+  })
+
   it('trusts x-real-ip only from a loopback peer carrying x-forwarded-proto', () => {
     const proxied = resolveClientKey({
       peerIp: '127.0.0.1',
