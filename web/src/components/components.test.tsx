@@ -7,6 +7,8 @@ import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
+  FIXTURE_REGION_JKT_ID,
+  FIXTURE_REGION_SBY_ID,
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_MEMBER_DUAL,
@@ -23,7 +25,7 @@ import {
 import { createI18nInstance } from '../i18n'
 import { GUEST_STORE_KEY, readGuestStoreSafe } from '../lib/guest-contract'
 import { createWebQueryClient } from '../lib/public-queries'
-import { SESSION_HINT_COOKIE_NAME, clearSignedInHint } from '../lib/session-hint'
+import { SESSION_HINT_COOKIE_NAME, clearSignedInHint, setSignedInHint } from '../lib/session-hint'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
 import { AppShell, isA1DarkRoute } from './AppShell'
@@ -74,13 +76,13 @@ async function createRouterWrapper(locale: 'id' | 'en' = 'id') {
   }
 }
 
-function seedStoredLocale(locale: 'id' | 'en') {
+function seedStoredLocale(locale: 'id' | 'en', retailerRegionId: string | null = null) {
   window.localStorage.setItem(
     GUEST_STORE_KEY,
     JSON.stringify({
       schemaVersion: 1,
       locale,
-      retailerRegionId: null,
+      retailerRegionId,
       watchlistItems: [],
       shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
     })
@@ -1248,6 +1250,101 @@ describe('shared UI primitives', () => {
     expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBe(storedBefore)
   })
 
+  it('guest setRegionId clears a stale regionId param and beats the initial URL scope (#1246)', () => {
+    window.history.replaceState(
+      { __TSR_index: 2, marker: 'keep' },
+      '',
+      `/profile?regionId=${FIXTURE_REGION_JKT_ID}&tab=prefs#wilayah`
+    )
+    seedStoredLocale('id', FIXTURE_REGION_JKT_ID)
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { regionId, setRegionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="shell-region">{regionId ?? 'none'}</span>
+          <button type="button" onClick={() => setRegionId(FIXTURE_REGION_SBY_ID)}>
+            Switch to Surabaya
+          </button>
+          <button type="button" onClick={() => setRegionId(null)}>
+            Clear region
+          </button>
+        </div>
+      )
+    }
+
+    const first = render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" initialRegionId={FIXTURE_REGION_JKT_ID}>
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_JKT_ID)
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Surabaya' }))
+
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/profile')
+    expect(url.searchParams.get('regionId')).toBeNull()
+    expect(url.searchParams.get('tab')).toBe('prefs')
+    expect(url.hash).toBe('#wilayah')
+    expect(window.history.state.marker).toBe('keep')
+    expect(readGuestStoreSafe().retailerRegionId).toBe(FIXTURE_REGION_SBY_ID)
+
+    // Clearing the choice to "all regions" must not resurrect the stale
+    // initial URL scope either.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear region' }))
+    expect(screen.getByTestId('shell-region')).toHaveTextContent('none')
+    expect(readGuestStoreSafe().retailerRegionId).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Surabaya' }))
+
+    // Reloading the cleaned URL resolves the persisted guest region.
+    first.unmount()
+    window.history.replaceState(null, '', '/profile?tab=prefs#wilayah')
+    render(
+      <I18nextProvider i18n={createI18nInstance('id')}>
+        <AppShellProvider initialLocale="id">
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+  })
+
+  it('lets a persisted guest all-regions null beat the stale initial URL scope after navigation (#1246)', () => {
+    window.history.replaceState(null, '', `/promos?regionId=${FIXTURE_REGION_JKT_ID}`)
+    seedStoredLocale('id', null)
+    const i18n = createI18nInstance('id')
+
+    function ShellHarness() {
+      const { regionId } = useAppShell()
+      return <span data-testid="shell-region">{regionId ?? 'none'}</span>
+    }
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShellProvider initialLocale="id" initialRegionId={FIXTURE_REGION_JKT_ID}>
+          <ShellHarness />
+        </AppShellProvider>
+      </I18nextProvider>
+    )
+
+    // The explicit URL scope wins while it is present.
+    expect(screen.getByTestId('shell-region')).toHaveTextContent(FIXTURE_REGION_JKT_ID)
+
+    // Once the URL param is gone, the guest's persisted all-regions choice must
+    // win over the stale initial/SSR region fallback.
+    act(() => {
+      window.history.replaceState(null, '', '/promos')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.getByTestId('shell-region')).toHaveTextContent('none')
+    expect(readGuestStoreSafe().retailerRegionId).toBeNull()
+  })
+
   it('re-derives the explicit URL override on popstate back/forward without a router history (#1093)', () => {
     window.history.replaceState(null, '', '/promos')
     seedStoredLocale('id')
@@ -1757,6 +1854,332 @@ describe('shared UI primitives', () => {
       String(input).includes('/account/')
     )
     expect(accountCalls).toHaveLength(0)
+  })
+
+  it('AppShell applies signed-in account locale/region on mount and re-initialization without writing guest storage (S2)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: FIXTURE_REGION_JKT_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-sync', email: 'sync@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: FIXTURE_REGION_SBY_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="account-sync-locale">{locale}</span>
+          <span data-testid="account-sync-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const renderShell = async () => {
+      const Wrapper = await createRouterWrapper()
+      return render(
+        <Wrapper>
+          <AppShell>
+            <div>Content</div>
+          </AppShell>
+          <PreferenceProbe />
+        </Wrapper>
+      )
+    }
+
+    const first = await renderShell()
+    await waitFor(() => {
+      expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
+      expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    })
+    expect(document.documentElement.lang).toBe('en')
+    expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/account/settings')).toBe(true)
+    expect(readGuestStoreSafe()).toMatchObject({
+      locale: 'id',
+      retailerRegionId: FIXTURE_REGION_JKT_ID,
+    })
+
+    // Re-initialize the shell with a fresh query client, router, and i18n
+    // instance, matching a reload/new tab that starts from the SSR `id` default.
+    first.unmount()
+    document.documentElement.lang = 'id'
+
+    const second = await renderShell()
+    await waitFor(() => {
+      expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
+      expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    })
+    expect(document.documentElement.lang).toBe('en')
+    expect(readGuestStoreSafe()).toMatchObject({
+      locale: 'id',
+      retailerRegionId: FIXTURE_REGION_JKT_ID,
+    })
+    second.unmount()
+  })
+
+  it('ignores a saved signed-in account region that is not a valid UUID (#1246)', async () => {
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-invalid-region', email: 'badregion@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: 'not-a-uuid',
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="invalid-region-locale">{locale}</span>
+          <span data-testid="invalid-region-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('invalid-region-locale')).toHaveTextContent('en')
+    })
+    expect(screen.getByTestId('invalid-region-region')).toHaveTextContent('none')
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('not-a-uuid'))).toBe(false)
+  })
+
+  it('keeps an explicit URL ?lang= over the saved signed-in account locale (S2)', async () => {
+    window.history.replaceState(null, '', '/promos?lang=id')
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-lang', email: 'lang@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: FIXTURE_REGION_SBY_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="url-override-locale">{locale}</span>
+          <span data-testid="url-override-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    // Wait until the saved account region has been applied; the URL ?lang=id
+    // must still win over the account locale `en`.
+    await waitFor(() => {
+      expect(screen.getByTestId('url-override-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    })
+    expect(screen.getByTestId('url-override-locale')).toHaveTextContent('id')
+    expect(document.documentElement.lang).toBe('id')
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('keeps an explicit URL ?regionId= over the saved signed-in account region (S2)', async () => {
+    window.history.replaceState(null, '', `/?regionId=${FIXTURE_REGION_JKT_ID}`)
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-region', email: 'region@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: FIXTURE_REGION_SBY_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="url-region-locale">{locale}</span>
+          <span data-testid="url-region-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    // The saved account locale applies once settings resolve; the explicit
+    // URL ?regionId= still wins over the saved account region.
+    await waitFor(() => {
+      expect(screen.getByTestId('url-region-locale')).toHaveTextContent('en')
+    })
+    expect(screen.getByTestId('url-region-region')).toHaveTextContent(FIXTURE_REGION_JKT_ID)
+    expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
+  })
+
+  it('clears signed-in account preferences when the session hint clears without touching guest storage (S2)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'id',
+        retailerRegionId: FIXTURE_REGION_JKT_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-signout', email: 'signout@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({
+          locale: 'en',
+          retailerRegionId: FIXTURE_REGION_SBY_ID,
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="hint-clear-locale">{locale}</span>
+          <span data-testid="hint-clear-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper()
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('hint-clear-locale')).toHaveTextContent('en')
+      expect(screen.getByTestId('hint-clear-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    })
+
+    act(() => {
+      clearSignedInHint()
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('hint-clear-locale')).toHaveTextContent('id')
+      expect(screen.getByTestId('hint-clear-region')).toHaveTextContent(FIXTURE_REGION_JKT_ID)
+    })
+    expect(document.documentElement.lang).toBe('id')
+    expect(readGuestStoreSafe()).toMatchObject({
+      locale: 'id',
+      retailerRegionId: FIXTURE_REGION_JKT_ID,
+    })
   })
 
   it('OfferTile clamps names, keeps size untruncated, floors text at 12px, and pins media framing (issue #1000)', async () => {
