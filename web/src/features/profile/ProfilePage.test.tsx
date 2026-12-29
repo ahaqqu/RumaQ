@@ -612,8 +612,10 @@ describe('ProfilePage', () => {
     })
 
     // The switch entry targets the sign-in flow with prompt=select_account and
-    // a /profile return, so the provider shows its account picker and a
-    // cancelled Google flow lands back here with the session intact.
+    // a /profile return: the provider shows its account picker and the
+    // completed flow lands back here. A cancelled chooser never reaches RumaQ's
+    // callback (it handles code returns alone), so the session is simply left
+    // untouched; the cancel landing itself belongs to the provider.
     const switchLink = screen.getByRole('link', { name: 'Ganti akun' })
     expect(switchLink).toHaveAttribute(
       'href',

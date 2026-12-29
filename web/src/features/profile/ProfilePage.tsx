@@ -286,9 +286,12 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               <div className="flex flex-wrap gap-2.5">
                 {/* Switch account (#1218): the gold A1 primary control opens the
                     sign-in flow with prompt=select_account so the provider shows
-                    its account picker without ending the current session — no
-                    logout first, and a cancelled Google flow keeps this session
-                    alive and lands back on /profile. */}
+                    its account picker. It is a plain navigation link, so no
+                    logout runs first and the current RumaQ session stays as it
+                    is until the callback replaces it. return_to=/profile is the
+                    completed-flow landing only: a cancelled Google chooser
+                    never reaches RumaQ's callback (it handles code returns
+                    alone), so where a cancel lands is the provider's call. */}
                 <a
                   href={buildAutqSignInUrl('/profile', { prompt: 'select_account' })}
                   className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
