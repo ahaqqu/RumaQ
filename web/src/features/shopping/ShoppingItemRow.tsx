@@ -81,6 +81,113 @@ export function ShoppingItemRow({
         )
       : null
 
+  // Row chips and status labels share one wrap line below the price (#1226).
+  // Building each chip once here keeps the shared-line gate and the rendered
+  // children in lockstep: the line renders exactly when a chip exists.
+  const multiBuyChip =
+    item.status === 'current' && multiBuy && item.multiBuyQuantity ? (
+      <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
+        {t('truth.multiBuy', {
+          qty: item.multiBuyQuantity,
+          total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
+        })}
+      </span>
+    ) : null
+  const memberChip =
+    item.status === 'current' && item.memberRequired ? (
+      <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
+        {t('truth.memberOnly')}
+      </span>
+    ) : null
+  const statusLabel = !isNonCurrent ? null : item.status === 'expired' ? (
+    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+      <span>{t('states.expired.shoppingBadge')}</span>
+      <InfoHint detail={t('shopping.hintExpired')} />
+    </span>
+  ) : item.status === 'withdrawn' ? (
+    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
+      <span>{t('states.withdrawn.shoppingBadge')}</span>
+      <InfoHint detail={t('shopping.hintWithdrawn')} />
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+      <span>{t('states.stale.badge')}</span>
+      <InfoHint detail={t('shopping.hintStale')} />
+    </span>
+  )
+  const overflowWarning =
+    item.status === 'current' &&
+    lineResult &&
+    lineResult.limitOverflowQuantity > 0 &&
+    item.quantityLimit ? (
+      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+        <span>
+          {t('truth.quantityOverflowShort', {
+            limit: item.quantityLimit,
+            unit: item.unitLabel ?? 'pcs',
+          })}
+        </span>
+        <InfoHint
+          detail={
+            lineResult.pricedQuantity >= item.quantityLimit
+              ? t('truth.quantityOverflow', {
+                  quantity: item.quantity,
+                  limit: item.quantityLimit,
+                  over: lineResult.limitOverflowQuantity,
+                  unit: item.unitLabel ?? 'pcs',
+                })
+              : lineResult.pricedQuantity > 0
+                ? t('truth.quantityOverflowPartial', {
+                    quantity: item.quantity,
+                    limit: item.quantityLimit,
+                    pricedQuantity: lineResult.pricedQuantity,
+                    over: lineResult.limitOverflowQuantity,
+                    unit: item.unitLabel ?? 'pcs',
+                  })
+                : t('truth.quantityOverflowUnpriced', {
+                    quantity: item.quantity,
+                    limit: item.quantityLimit,
+                    over: lineResult.limitOverflowQuantity,
+                    unit: item.unitLabel ?? 'pcs',
+                  })
+          }
+        />
+      </span>
+    ) : null
+  const shortfallWarning =
+    item.status === 'current' &&
+    lineResult &&
+    lineResult.multiBuyUnpricedQuantity > 0 &&
+    item.multiBuyQuantity ? (
+      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+        <span>
+          {t('truth.multiBuyShortfallShort', {
+            over: lineResult.multiBuyUnpricedQuantity,
+            unit: item.unitLabel ?? 'pcs',
+            qty: item.multiBuyQuantity,
+          })}
+        </span>
+        <InfoHint
+          detail={
+            lineResult.pricedQuantity > 0
+              ? t('truth.multiBuyShortfallDetailPartial', {
+                  quantity: item.quantity,
+                  qty: item.multiBuyQuantity,
+                  pricedQuantity: lineResult.pricedQuantity,
+                  over: lineResult.multiBuyUnpricedQuantity,
+                  unit: item.unitLabel ?? 'pcs',
+                })
+              : t('truth.multiBuyShortfallDetailNone', {
+                  quantity: item.quantity,
+                  qty: item.multiBuyQuantity,
+                  over: lineResult.multiBuyUnpricedQuantity,
+                  unit: item.unitLabel ?? 'pcs',
+                })
+          }
+        />
+      </span>
+    ) : null
+
   const trimmedUnit = item.unitLabel?.trim() || null
   const quantityNumeric = `${item.quantity}`
   const quantityWithUnit = trimmedUnit ? `${quantityNumeric} ${trimmedUnit}` : quantityNumeric
@@ -166,133 +273,26 @@ export function ShoppingItemRow({
           {item.kind !== 'custom' ? (
             <>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
-                {isNonCurrent ? (
-                  item.lastSeenPrice ? (
-                    <PriceDisplay amount={item.lastSeenPrice} locale={locale} size="lg" muted />
-                  ) : (
-                    <span className="text-sm font-semibold text-ink-2">
-                      {t('common.priceUnavailable')}
-                    </span>
-                  )
-                ) : item.status === 'current' ? (
-                  <>
-                    {lineResult?.lineSubtotalIdr ? (
-                      <PriceDisplay
-                        amount={lineResult.lineSubtotalIdr}
-                        locale={locale}
-                        size="lg"
-                        muted={item.checked}
-                      />
-                    ) : (
-                      <span className="text-sm font-semibold text-ink-2">
-                        {t('common.priceUnavailable')}
-                      </span>
-                    )}
-                    {multiBuy && item.multiBuyQuantity ? (
-                      <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
-                        {t('truth.multiBuy', {
-                          qty: item.multiBuyQuantity,
-                          total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
-                        })}
-                      </span>
-                    ) : null}
-                    {lineResult && lineResult.limitOverflowQuantity > 0 && item.quantityLimit ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>
-                          {t('truth.quantityOverflowShort', {
-                            limit: item.quantityLimit,
-                            unit: item.unitLabel ?? 'pcs',
-                          })}
-                        </span>
-                        <InfoHint
-                          detail={
-                            lineResult.pricedQuantity >= item.quantityLimit
-                              ? t('truth.quantityOverflow', {
-                                  quantity: item.quantity,
-                                  limit: item.quantityLimit,
-                                  over: lineResult.limitOverflowQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                              : lineResult.pricedQuantity > 0
-                                ? t('truth.quantityOverflowPartial', {
-                                    quantity: item.quantity,
-                                    limit: item.quantityLimit,
-                                    pricedQuantity: lineResult.pricedQuantity,
-                                    over: lineResult.limitOverflowQuantity,
-                                    unit: item.unitLabel ?? 'pcs',
-                                  })
-                                : t('truth.quantityOverflowUnpriced', {
-                                    quantity: item.quantity,
-                                    limit: item.quantityLimit,
-                                    over: lineResult.limitOverflowQuantity,
-                                    unit: item.unitLabel ?? 'pcs',
-                                  })
-                          }
-                        />
-                      </span>
-                    ) : null}
-                    {lineResult &&
-                    lineResult.multiBuyUnpricedQuantity > 0 &&
-                    item.multiBuyQuantity ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                        <span>
-                          {t('truth.multiBuyShortfallShort', {
-                            over: lineResult.multiBuyUnpricedQuantity,
-                            unit: item.unitLabel ?? 'pcs',
-                            qty: item.multiBuyQuantity,
-                          })}
-                        </span>
-                        <InfoHint
-                          detail={
-                            lineResult.pricedQuantity > 0
-                              ? t('truth.multiBuyShortfallDetailPartial', {
-                                  quantity: item.quantity,
-                                  qty: item.multiBuyQuantity,
-                                  pricedQuantity: lineResult.pricedQuantity,
-                                  over: lineResult.multiBuyUnpricedQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                              : t('truth.multiBuyShortfallDetailNone', {
-                                  quantity: item.quantity,
-                                  qty: item.multiBuyQuantity,
-                                  over: lineResult.multiBuyUnpricedQuantity,
-                                  unit: item.unitLabel ?? 'pcs',
-                                })
-                          }
-                        />
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className="text-sm font-semibold text-ink-2">
-                    {t('common.priceUnavailable')}
-                  </span>
-                )}
+                <PriceDisplay
+                  amount={
+                    isNonCurrent
+                      ? item.lastSeenPrice
+                      : item.status === 'current'
+                        ? lineResult?.lineSubtotalIdr
+                        : null
+                  }
+                  locale={locale}
+                  size="lg"
+                  muted={isNonCurrent || item.checked}
+                />
               </div>
-              {isNonCurrent ? (
-                <div className="mt-1 flex">
-                  {item.status === 'expired' ? (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                      <span>{t('states.expired.shoppingBadge')}</span>
-                      <InfoHint detail={t('shopping.hintExpired')} />
-                    </span>
-                  ) : item.status === 'withdrawn' ? (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
-                      <span>{t('states.withdrawn.shoppingBadge')}</span>
-                      <InfoHint detail={t('shopping.hintWithdrawn')} />
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
-                      <span>{t('states.stale.badge')}</span>
-                      <InfoHint detail={t('shopping.hintStale')} />
-                    </span>
-                  )}
-                </div>
-              ) : item.status === 'current' && item.memberRequired ? (
-                <div className="mt-1 flex">
-                  <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
-                    {t('truth.memberOnly')}
-                  </span>
+              {isNonCurrent || multiBuyChip || memberChip || overflowWarning || shortfallWarning ? (
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                  {multiBuyChip}
+                  {memberChip}
+                  {statusLabel}
+                  {overflowWarning}
+                  {shortfallWarning}
                 </div>
               ) : null}
             </>

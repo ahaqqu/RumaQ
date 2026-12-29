@@ -212,6 +212,55 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(memberChip).toHaveClass('bg-berry-soft', 'text-berry-deep')
   })
 
+  it('places the Sedaap multi-buy chip on a new line below the price, like Khusus member', async () => {
+    const item = offerItem({
+      name: 'Sedaap Mi Instant',
+      sizeLabel: '71 g · Pack',
+      shelfAmount: '8500',
+      quantity: 3,
+      multiBuyQuantity: 3,
+      multiBuyTotal: true,
+      memberRequired: true,
+    })
+    await renderRow(item, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(item)]).lines[0],
+    })
+
+    const price = screen.getByText('8.500')
+    const priceRow = price.parentElement?.parentElement as HTMLElement
+    const multiBuyChip = screen.getByText('Beli 3 · Rp 8.500')
+    const memberChip = screen.getByText('Khusus member')
+    const chipLine = multiBuyChip.parentElement as HTMLElement
+
+    expect(priceRow).toContainElement(price)
+    expect(priceRow).not.toContainElement(multiBuyChip)
+    expect(priceRow).not.toContainElement(memberChip)
+    expect(multiBuyChip).toHaveClass('rounded-full', 'bg-surface-2', 'text-ink-2')
+    expect(chipLine).toHaveClass('mt-1', 'flex', 'flex-wrap')
+    expect(chipLine).toContainElement(memberChip)
+    expect(chipLine.parentElement).toBe(priceRow.parentElement)
+  })
+
+  it('keeps multi-buy warning labels on the meta line below the price too', async () => {
+    const item = offerItem({
+      name: 'Sedaap Mi Instant',
+      shelfAmount: '8500',
+      quantity: 4,
+      quantityLimit: 2,
+    })
+    await renderRow(item, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(item)]).lines[0],
+    })
+
+    const price = document.querySelector('.text-berry-deep') as HTMLElement
+    const priceRow = price.parentElement as HTMLElement
+    const warning = screen.getByText('Promo maksimal 2 pcs')
+    expect(priceRow).toContainElement(price)
+    expect(priceRow).toHaveClass('mt-0.5', 'flex', 'flex-wrap')
+    expect(priceRow).not.toContainElement(warning)
+    expect(warning.parentElement?.parentElement).toHaveClass('mt-1', 'flex', 'flex-wrap')
+  })
+
   it('keeps the product name and size in a baseline wrap row with a nowrap size', async () => {
     await renderRow(offerItem({ name: 'Sirloin Meltique', sizeLabel: '200 g' }))
 

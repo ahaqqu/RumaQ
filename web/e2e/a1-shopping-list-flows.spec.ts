@@ -384,6 +384,46 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(secondPicker).toHaveCount(0)
   })
 
+  test('Beli N multi-buy chip sits on its own line below the price in Belanja at 393px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 852 })
+    await gotoWithLocale(page, '/shopping?fixture=multi-buy', 'id')
+
+    const row = page.locator('main li').filter({ hasText: 'Beli 2 · Rp 30.000' }).first()
+    const chip = row.getByText('Beli 2 · Rp 30.000')
+    const price = row.locator('.text-berry-deep').first()
+    await expect(chip).toBeVisible()
+    await expect(price).toBeVisible()
+
+    const geometry = await row.evaluate((el) => {
+      const chipEl = Array.from(el.querySelectorAll('span')).find(
+        (node) => node.textContent?.trim() === 'Beli 2 · Rp 30.000'
+      )
+      const priceEl = el.querySelector('.text-berry-deep')
+      if (!chipEl || !priceEl) {
+        return null
+      }
+      const rect = (node: Element) => {
+        const box = node.getBoundingClientRect()
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+      }
+      return {
+        chip: rect(chipEl),
+        price: rect(priceEl),
+        chipInlineWithPrice:
+          chipEl.parentElement?.parentElement === priceEl.parentElement ||
+          priceEl.parentElement?.contains(chipEl) === true,
+      }
+    })
+    expect(geometry, 'multi-buy chip geometry missing').not.toBeNull()
+    if (!geometry) {
+      return
+    }
+    expect(geometry.chipInlineWithPrice).toBe(false)
+    expect(geometry.chip.top).toBeGreaterThanOrEqual(geometry.price.bottom - 1)
+  })
+
   test('Khusus member chip sits on its own line below the price in Belanja', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/shopping?fixture=member', 'id')
