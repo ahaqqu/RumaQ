@@ -135,10 +135,9 @@ Owner actions ahead (not design decisions):
 - **The v2 deploy key and its Actions secret** — before R10, with `ahaqqu/vps` V4.
 - **Approving R1 and R2 as a pair** — wave A.
 
-Closed since the review copy, by the research:
+Closed since the review copy:
 
 - **The `DEPENDABOT_ALERT_LOOKUP_TOKEN` repository secret** — created 2026-12-29; Dependabot security updates above patch level are unblocked.
-
 - **Worker rollback path** — recorded in §7.
 - **AutQ client creation and instance** — AutQ, the identity provider, needs no change for R5: RumaQ is a public client of its authorization-code flow. Creating the RumaQ client is one owner step on the host per instance, staging first. Loopback redirect URIs are accepted, so R5's real-provider run needs no v2 hostname. Sessions, revocation, expiry and roles are entirely RumaQ's, and logout is RumaQ-local.
 - **`pg_trgm` on the host** — it is installed and trusted; `vector` is installed but not trusted (§2).
