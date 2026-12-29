@@ -39,9 +39,13 @@ export function clearLocalDeviceData(): void {
   clearLastPersonalTabRoute()
   clearCardMode()
   clearMemberPreference()
-  try {
-    window.localStorage.removeItem(LEGACY_LAST_PROMO_ROUTE_STORAGE_KEY)
-  } catch {
-    // Best-effort stale-key cleanup when storage is unavailable.
+  // The allowlist is the single source of truth: also remove every registered
+  // key best-effort, so a newly registered key can never keep stale storage.
+  for (const key of LOCAL_DEVICE_STORAGE_KEYS) {
+    try {
+      window.localStorage.removeItem(key)
+    } catch {
+      // Best-effort stale-key cleanup when storage is unavailable.
+    }
   }
 }
