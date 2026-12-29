@@ -16,6 +16,7 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 - Use TypeScript (`.ts` / `.tsx`) throughout `web/src/`.
 - Group domain UI under `web/src/features/<feature>/` (`catalog`, `shopping`, `watchlist`, `pantry`, `profile`, `auth`, `pwa`, `admin-review`, `admin-concept`) and shared primitives under `web/src/components/`.
 - Use `lucide-react` for icons.
+- Keep accessible names aligned with visible text (WCAG 2.5.3): form/select triggers include their selected value (`Label: value`), the bottom-nav badge count belongs to the link name (badge `aria-hidden`), page search sits in a `role="search"` landmark, steppers are labelled `role="group"`s, and tabs follow the WAI-ARIA APG pattern (roving `tabindex`, ArrowLeft/Right/Home/End, `role="tabpanel"` + `aria-labelledby`).
 - Never hand-edit `web/src/lib/api-types.gen.ts` or `web/src/routeTree.gen.ts`. Regenerate API types with `bun run --cwd web api:types` (or `./scripts/docs.sh` from root).
 
 ## Routing, SSR, and hydration

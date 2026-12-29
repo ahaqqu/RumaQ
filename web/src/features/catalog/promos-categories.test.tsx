@@ -64,7 +64,8 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
     await screen.findByText('Ultra Milk Susu UHT Full Cream')
 
-    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    // WCAG 2.5.3 (#1129): the select trigger's name includes its visible text.
+    const trigger = screen.getByRole('button', { name: 'Kategori: Semua kategori' })
     expect(trigger).toHaveTextContent('Semua kategori')
     expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
     expect(trigger).not.toHaveAttribute('aria-expanded', 'true')
@@ -107,7 +108,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(screen.getByText('Menampilkan 3 dari 3')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
 
-    const activeTrigger = screen.getByRole('button', { name: 'Kategori' })
+    const activeTrigger = screen.getByRole('button', { name: /^Kategori: / })
     expect(activeTrigger).toHaveTextContent('Sembako')
     expect(activeTrigger).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(activeTrigger)
@@ -129,7 +130,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Kategori: / }))
     fireEvent.click(
       within(screen.getByRole('listbox', { name: 'Kategori' })).getByRole('option', {
         name: 'Semua kategori',
@@ -146,14 +147,14 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
     })
     expect(screen.getByText('Menampilkan 4 dari 4')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Semua kategori')
+    expect(screen.getByRole('button', { name: /^Kategori: / })).toHaveTextContent('Semua kategori')
   })
 
   it('remembers the active Promo filters and search and restores them on the bottom Promo tab', async () => {
     const { router } = await renderRoute('/promos?fixture=partial-total')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Kategori: / }))
     fireEvent.click(
       within(screen.getByRole('listbox', { name: 'Kategori' })).getByRole('option', {
         name: 'Sembako',
@@ -202,7 +203,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
         q: 's',
       })
     })
-    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(await screen.findByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
     expect((screen.getByLabelText('Cari merek atau nama produk…') as HTMLInputElement).value).toBe(
       's'
     )
@@ -240,7 +241,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
         q: 's',
       })
     })
-    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(await screen.findByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
     expect(screen.getAllByTestId('offer-tile').length).toBeGreaterThan(0)
   })
 
@@ -262,7 +263,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     })
     expect(screen.getByRole('button', { name: 'Hapus filter sania' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(await screen.findByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
     expect(screen.getByRole('button', { name: 'Hapus semua' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus semua' }))
@@ -320,7 +321,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(initialOfferRequest).toBeDefined()
     expect(new URL(initialOfferRequest!, 'http://x').searchParams.get('category')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kategori' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Kategori: / }))
     const listbox = screen.getByRole('listbox', { name: 'Kategori' })
     expect(
       within(listbox)
@@ -355,7 +356,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(
       screen.getAllByRole('button', { name: /^(Hapus filter|Hapus semua|Reset filter)/ })
     ).toHaveLength(1)
-    const categoryTrigger = screen.getByRole('button', { name: 'Kategori' })
+    const categoryTrigger = screen.getByRole('button', { name: /^Kategori: / })
     expect(categoryTrigger).toHaveTextContent('Lainnya')
     fireEvent.click(categoryTrigger)
     const missListbox = screen.getByRole('listbox', { name: 'Kategori' })
@@ -393,7 +394,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     await renderRoute('/promos?category=sembako&date=2026-12-20')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
     expect(screen.queryByText(/Belum ada promo untuk/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(screen.getByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
@@ -407,23 +408,23 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
   it('hides the select for one-group fixtures and keeps an active zero-count group visible and selected', async () => {
     const one = await renderRoute('/promos?fixture=one')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Kategori: / })).not.toBeInTheDocument()
     one.unmount()
 
     const nullCategory = await renderRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Kategori: / })).not.toBeInTheDocument()
     nullCategory.unmount()
 
     const empty = await renderRoute('/promos?fixture=empty')
     expect(await screen.findByText('Belum ada promo terverifikasi saat ini')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Kategori' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Kategori: / })).not.toBeInTheDocument()
     empty.unmount()
 
     // `one` has only Sembako counts; Lainnya has 0 matches but stays visible selected.
     await renderRoute('/promos?fixture=one&category=lainnya')
     expect(await screen.findByText('Tidak ada promo yang cocok')).toBeInTheDocument()
-    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    const trigger = screen.getByRole('button', { name: /^Kategori: / })
     expect(trigger).toHaveTextContent('Lainnya')
     fireEvent.click(trigger)
     const listbox = screen.getByRole('listbox', { name: 'Kategori' })
@@ -439,7 +440,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
   it('meets the 44px target, 12px type floor, full-width select classes, keyboard controls and en labels', async () => {
     const idRender = await renderRoute('/promos?fixture=partial-total')
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    const trigger = screen.getByRole('button', { name: 'Kategori' })
+    const trigger = screen.getByRole('button', { name: /^Kategori: / })
     expect(trigger).toHaveClass(
       'min-h-[44px]',
       'w-full',
@@ -478,10 +479,10 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(3)
     })
     expect(screen.queryByRole('button', { name: 'Hapus filter Sembako' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
+    expect(screen.getByRole('button', { name: /^Kategori: / })).toHaveTextContent('Sembako')
 
     // Keyboard: ArrowDown opens the listbox, Escape closes it and returns focus.
-    const activeTrigger = screen.getByRole('button', { name: 'Kategori' })
+    const activeTrigger = screen.getByRole('button', { name: /^Kategori: / })
     activeTrigger.focus()
     fireEvent.keyDown(activeTrigger, { key: 'ArrowDown' })
     expect(activeTrigger).toHaveAttribute('aria-expanded', 'true')
@@ -496,7 +497,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
 
     await renderRoute('/promos?fixture=partial-total&lang=en', { locale: 'en' })
     expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    const enTrigger = screen.getByRole('button', { name: 'Category' })
+    const enTrigger = screen.getByRole('button', { name: 'Category: All categories' })
     expect(enTrigger).toHaveTextContent('All categories')
     fireEvent.click(enTrigger)
     const enListbox = screen.getByRole('listbox', { name: 'Category' })
@@ -516,6 +517,6 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     expect(
       screen.queryByRole('button', { name: 'Remove filter Pantry Staples' })
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Category' })).toHaveTextContent('Pantry Staples')
+    expect(screen.getByRole('button', { name: /^Category: / })).toHaveTextContent('Pantry Staples')
   })
 })

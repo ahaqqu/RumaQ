@@ -51,6 +51,145 @@ async function expectZeroCriticalOrSerious(page: Page, label: string): Promise<v
   ).toEqual([])
 }
 
+const A11Y_1129_RULES = [
+  'label-content-name-mismatch',
+  'aria-allowed-attr',
+  'aria-required-attr',
+  'aria-required-children',
+  'aria-required-parent',
+  'aria-valid-attr-value',
+]
+
+async function expectNoRuleViolations(page: Page, ruleIds: string[], label: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).withRules(ruleIds).analyze()
+  expect(
+    results.violations,
+    `Expected 0 ${ruleIds.join('/')} axe violations on ${label}, found:\n${JSON.stringify(results.violations, null, 2)}`
+  ).toEqual([])
+}
+
+const GUEST_ITEM_WITH_UNCHECKED = {
+  schemaVersion: 1,
+  locale: 'id',
+  retailerRegionId: null,
+  watchlistItems: [],
+  shoppingList: {
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    items: [
+      {
+        localId: 'a11y-seed-1',
+        kind: 'custom',
+        customLabel: 'Gula',
+        quantity: 1,
+        unitLabel: null,
+        checked: false,
+        note: null,
+        addedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+  },
+}
+
+for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+  test.describe(`#1129 accessibility regression checks (${locale})`, () => {
+    test(`labels, landmarks, tabs and qty group stay accessible (${locale})`, async ({ page }) => {
+      // 1. Home: the global search sits in a labelled search landmark and
+      // every element is inside a landmark (axe region).
+      await gotoWithLocale(page, '/?fixture=partial-total', locale)
+      await expect(
+        page.getByRole('search', { name: locale === 'id' ? 'Pencarian' : 'Search' })
+      ).toBeVisible()
+      const homeViolations = await new AxeBuilder({ page }).withRules(['region']).analyze()
+      expect(homeViolations.violations, `Expected 0 region violations on Home [${locale}]`).toEqual(
+        []
+      )
+
+      // 2. Promos: every EspressoSelect trigger's accessible name includes its
+      // visible selected label (WCAG 2.5.3).
+      await gotoWithLocale(page, '/promos?fixture=partial-total', locale)
+      const triggers = await page
+        .locator('.a1-slab button[aria-haspopup="listbox"]')
+        .evaluateAll((els) =>
+          els.map((el) => ({
+            name: el.getAttribute('aria-label') ?? '',
+            text: (el.textContent ?? '').trim(),
+          }))
+        )
+      expect(triggers.length).toBeGreaterThan(0)
+      for (const trigger of triggers) {
+        expect(trigger.text.length).toBeGreaterThan(0)
+        expect(trigger.name, `accessible name for "${trigger.text}" [${locale}]`).toContain(
+          trigger.text
+        )
+      }
+      await expect(
+        page.getByRole('button', { name: locale === 'id' ? /^Urutkan: / : /^Sort by: / })
+      ).toBeVisible()
+      await expectNoRuleViolations(
+        page,
+        ['label-content-name-mismatch'],
+        `promos filters [${locale}]`
+      )
+
+      // 3. Campaign tabs: complete tabs pattern (roving tabindex, tabpanels
+      // named by their tabs, valid ARIA references).
+      await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, locale)
+      const tabStates = await page
+        .getByRole('tablist')
+        .getByRole('tab')
+        .evaluateAll((els) =>
+          els.map((el) => ({
+            id: el.id,
+            controls: el.getAttribute('aria-controls'),
+            selected: el.getAttribute('aria-selected'),
+            tabIndex: el.getAttribute('tabindex'),
+          }))
+        )
+      expect(tabStates).toHaveLength(3)
+      expect(tabStates.filter((tab) => tab.selected === 'true')).toHaveLength(1)
+      expect(tabStates.filter((tab) => tab.tabIndex === '0')).toHaveLength(1)
+      for (const tab of tabStates) {
+        expect(tab.controls, `aria-controls for ${tab.id}`).toBeTruthy()
+        expect(tab.tabIndex).toBe(tab.selected === 'true' ? '0' : '-1')
+        const panel = page.locator(`[id="${tab.controls}"]`)
+        await expect(panel).toHaveAttribute('role', 'tabpanel')
+        await expect(panel).toHaveAttribute('aria-labelledby', tab.id)
+        if (tab.selected === 'true') {
+          await expect(panel).toBeVisible()
+        } else {
+          await expect(panel).toBeHidden()
+        }
+      }
+      await expectNoRuleViolations(page, A11Y_1129_RULES, `campaign tabs [${locale}]`)
+
+      // 4. Shopping with an unchecked item: the nav link name includes the
+      // visible count, the badge is not announced twice, and the quantity group
+      // is an exposed role=group.
+      await page.addInitScript(
+        ({ key, seed }) => {
+          window.localStorage.setItem(key, JSON.stringify(seed))
+        },
+        { key: GUEST_STORE_KEY, seed: { ...GUEST_ITEM_WITH_UNCHECKED, locale } }
+      )
+      await gotoWithLocale(page, '/shopping?fixture=partial-total', locale)
+      const nav = page.getByRole('navigation', {
+        name: locale === 'id' ? 'Navigasi bawah' : 'Bottom navigation',
+      })
+      const shopLink = nav.getByRole('link', {
+        name: locale === 'id' ? 'Belanja, 1 belum selesai' : 'Shop, 1 unchecked',
+        exact: true,
+      })
+      await expect(shopLink).toBeVisible()
+      await expect(shopLink.locator('.a1-badge')).toHaveAttribute('aria-hidden', 'true')
+      await expect(
+        page.getByRole('group', { name: locale === 'id' ? 'Jumlah 1' : 'Quantity 1' })
+      ).toBeVisible()
+      await expectZeroCriticalOrSerious(page, `shopping with unchecked badge [${locale}]`)
+      await expectNoRuleViolations(page, A11Y_1129_RULES, `shopping with badge [${locale}]`)
+    })
+  })
+}
+
 for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
   test.describe(`WCAG 2.2 AA axe-core audit (${locale})`, () => {
     for (const routeCase of ROUTE_CASES) {

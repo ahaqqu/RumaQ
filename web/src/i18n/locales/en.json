@@ -10,6 +10,7 @@
     "mainNavLabel": "Main navigation",
     "mobileNavLabel": "Bottom navigation",
     "searchPlaceholder": "Search brand or product name…",
+    "searchLandmark": "Search",
     "searchSubmit": "Search",
     "clearSearch": "Clear search",
     "regionLabel": "Store region",
@@ -24,7 +25,7 @@
       "shop": "Shop",
       "profile": "Profile"
     },
-    "shopBadge": "Shopping list: {{count}} unchecked"
+    "shopBadge": "{{count}} unchecked"
   },
   "guestDevice": {
     "title": "Saved on this device",

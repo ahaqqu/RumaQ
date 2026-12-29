@@ -238,7 +238,13 @@ export function AppShell({ children }: AppShellProps) {
         ) : null}
 
         {isHomeTab ? (
-          <div className="a1-searchwrap sticky top-0 z-30 px-4 pb-2.5 pt-2">
+          // The Home search sits outside <main>; the search landmark keeps the
+          // form and its label inside a landmark (axe region, #1129).
+          <div
+            role="search"
+            aria-label={t('nav.searchLandmark')}
+            className="a1-searchwrap sticky top-0 z-30 px-4 pb-2.5 pt-2"
+          >
             <GlobalSearchBar />
           </div>
         ) : null}
@@ -282,29 +288,24 @@ export function AppShell({ children }: AppShellProps) {
             {navDestinations.map(({ key, to, search, label, Icon }) => {
               const active = activeTab === key
               const showBadge = key === '/shopping' && uncheckedShoppingCount > 0
+              // Visible text of the Belanja link includes the badge count, so
+              // the accessible name has to include it (WCAG 2.5.3, #1129).
+              const badgeText = showBadge
+                ? t('nav.shopBadge', { count: uncheckedShoppingCount })
+                : null
+              const linkLabel = badgeText ? `${label}, ${badgeText}` : label
               const linkClassName = cn(
                 // 64px cell + the nav's 1px top border = the 65px labelled
                 // bar (#997). Each link fills its grid cell, so the tap
                 // target stays above 44x44 even at 320px.
-                'a1-tab flex min-h-[64px] flex-col items-center justify-center gap-[2px] rounded-[14px] px-0.5 py-1.5 transition-colors',
+                // flex-col-reverse keeps the icon above the label while the
+                // label stays first in DOM order so the visible-text order
+                // matches the accessible name (WCAG 2.5.3, #1129).
+                'a1-tab flex min-h-[64px] flex-col-reverse items-center justify-center gap-[2px] rounded-[14px] px-0.5 py-1.5 transition-colors',
                 active ? 'a1-tab-active text-a1-espresso' : 'text-a1-muted hover:text-a1-cream'
               )
               const content = (
                 <>
-                  <span className="relative inline-flex">
-                    <Icon className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
-                    {showBadge ? (
-                      // A4: the link keeps its label as the accessible name;
-                      // the count is exposed on the badge node itself.
-                      <span
-                        role="img"
-                        aria-label={t('nav.shopBadge', { count: uncheckedShoppingCount })}
-                        className="a1-badge tabular-nums absolute -right-2.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-extrabold leading-none"
-                      >
-                        {uncheckedShoppingCount}
-                      </span>
-                    ) : null}
-                  </span>
                   {/* 12px floor label; active doubles the weight while the gold
                       cell and aria-current carry the selected state (#1218). */}
                   <span
@@ -315,6 +316,22 @@ export function AppShell({ children }: AppShellProps) {
                   >
                     {label}
                   </span>
+                  {/* Whitespace-only text in a flex container is not rendered
+                      (no visual/gap change) but keeps the visible text tokens
+                      separated for WCAG 2.5.3 name matching (#1129). */}{' '}
+                  <span className="relative inline-flex">
+                    <Icon className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
+                    {showBadge ? (
+                      // #1129: the count lives in the link's accessible name;
+                      // the badge is decorative so it is not read twice.
+                      <span
+                        aria-hidden="true"
+                        className="a1-badge tabular-nums absolute -right-2.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-extrabold leading-none"
+                      >
+                        {uncheckedShoppingCount}
+                      </span>
+                    ) : null}
+                  </span>
                 </>
               )
               return (
@@ -322,7 +339,7 @@ export function AppShell({ children }: AppShellProps) {
                   key={key}
                   to={to}
                   search={search}
-                  aria-label={label}
+                  aria-label={linkLabel}
                   aria-current={active ? 'page' : undefined}
                   className={linkClassName}
                 >

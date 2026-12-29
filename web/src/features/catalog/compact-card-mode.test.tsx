@@ -165,7 +165,9 @@ describe('compact product card mode (#1105)', () => {
     expect(grid).not.toHaveClass('grid-cols-2')
     expectCompactTiles(grid, 4)
     expect(screen.getByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Urutkan' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Urutkan: Berakhir paling cepat' })
+    ).toBeInTheDocument()
     assertNoSub12pxText(document.body)
   })
 

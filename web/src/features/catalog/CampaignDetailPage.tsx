@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
@@ -46,6 +46,8 @@ export interface CampaignDetailSearch {
   page?: number
   bbox?: string
 }
+
+type CampaignTabKey = 'all' | 'items' | 'brochure'
 
 export interface CampaignDetailPageProps {
   campaignId: string
@@ -142,8 +144,22 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   // One page-count source for tab visibility, pager bounds and the item headings.
   const pageCount = campaignPages.length
   const showAllTab = pageCount > 1
-  const activeTab: 'items' | 'all' | 'brochure' =
+  const activeTab: CampaignTabKey =
     search.view === 'brochure' ? 'brochure' : search.view === 'all' && showAllTab ? 'all' : 'items'
+  // Roving-focus refs for the WAI-ARIA tabs pattern (#1129).
+  const tabRefs = useRef<Partial<Record<CampaignTabKey, HTMLButtonElement | null>>>({})
+  const tabs: Array<{ key: CampaignTabKey; id: string; panelId: string; label: string }> = [
+    ...(showAllTab
+      ? [{ key: 'all' as const, id: allTabId, panelId: allPanelId, label: t('campaigns.tabAll') }]
+      : []),
+    { key: 'items', id: itemsTabId, panelId: itemsPanelId, label: t('campaigns.tabProducts') },
+    {
+      key: 'brochure',
+      id: brochureTabId,
+      panelId: brochurePanelId,
+      label: t('campaigns.tabBrochureNav'),
+    },
+  ]
   const clampedActivePage =
     campaignPages[clampPageIndex(activePageNo, campaignPages.length)] ?? null
   const effectivePageNo = clampedActivePage?.pageNo ?? 1
@@ -257,6 +273,47 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       search: (prev: CampaignDetailSearch & Record<string, unknown>) =>
         withPreservedQueryParams(prev, owned),
     })
+  }
+
+  const selectTab = (key: CampaignTabKey) => {
+    if (key === activeTab) {
+      return
+    }
+    updateViewSearch({ view: key, page: activePageNo })
+  }
+
+  // WAI-ARIA APG tabs keyboard model (#1129): Left/Right move between tabs and
+  // activate them, Home/End jump to the first/last; roving tabindex keeps one
+  // tab in the page Tab order.
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const currentIndex = tabs.findIndex((tab) => tab.id === event.currentTarget.id)
+    if (currentIndex < 0) {
+      return
+    }
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % tabs.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = tabs.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = tabs[nextIndex]
+    if (!nextTab) {
+      return
+    }
+    selectTab(nextTab.key)
+    tabRefs.current[nextTab.key]?.focus()
   }
 
   const notFoundView = (
@@ -514,41 +571,28 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           showAllTab ? 'grid-cols-3' : 'grid-cols-2'
         )}
       >
-        {showAllTab ? (
-          <button
-            id={allTabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'all'}
-            aria-controls={allPanelId}
-            onClick={() => updateViewSearch({ view: 'all', page: activePageNo })}
-            className={tabButtonClassName(activeTab === 'all')}
-          >
-            {t('campaigns.tabAll')}
-          </button>
-        ) : null}
-        <button
-          id={itemsTabId}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'items'}
-          aria-controls={itemsPanelId}
-          onClick={() => updateViewSearch({ view: 'items', page: activePageNo })}
-          className={tabButtonClassName(activeTab === 'items')}
-        >
-          {t('campaigns.tabProducts')}
-        </button>
-        <button
-          id={brochureTabId}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'brochure'}
-          aria-controls={brochurePanelId}
-          onClick={() => updateViewSearch({ view: 'brochure', page: activePageNo })}
-          className={tabButtonClassName(activeTab === 'brochure')}
-        >
-          {t('campaigns.tabBrochureNav')}
-        </button>
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              ref={(node) => {
+                tabRefs.current[tab.key] = node
+              }}
+              id={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={tab.panelId}
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => selectTab(tab.key)}
+              onKeyDown={handleTabKeyDown}
+              className={tabButtonClassName(isActive)}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
       </div>
 
       {/* Workspace: the active tab panel gets the full column width at every
@@ -556,9 +600,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       <div className="space-y-6">
         <div
           id={itemsPanelId}
-          role="region"
+          role="tabpanel"
           aria-labelledby={itemsTabId}
-          className={cn('space-y-4', activeTab !== 'items' && 'hidden')}
+          hidden={activeTab !== 'items'}
+          className="space-y-4"
         >
           {activeTab === 'items' ? (
             <>
@@ -601,9 +646,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
         {showAllTab ? (
           <div
             id={allPanelId}
-            role="region"
+            role="tabpanel"
             aria-labelledby={allTabId}
-            className={cn('space-y-4', activeTab !== 'all' && 'hidden')}
+            hidden={activeTab !== 'all'}
+            className="space-y-4"
           >
             {activeTab === 'all' ? (
               <>
@@ -638,9 +684,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
 
         <div
           id={brochurePanelId}
-          role="region"
+          role="tabpanel"
           aria-labelledby={brochureTabId}
-          className={cn('space-y-3', activeTab !== 'brochure' && 'hidden')}
+          hidden={activeTab !== 'brochure'}
+          className="space-y-3"
         >
           {activeTab === 'brochure' ? (
             <>

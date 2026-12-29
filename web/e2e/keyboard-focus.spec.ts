@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, contrastRatio, gotoWithLocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, contrastRatio, gotoWithLocale } from './helpers'
 
 test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochure arrow keys', () => {
   test('Skip link jumps to #main-content and :focus-visible outline renders', async ({ page }) => {
@@ -365,5 +365,111 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
     await expect(brochureHeading).toHaveText(/2\/2/)
     await page.keyboard.press('ArrowLeft')
     await expect(brochureHeading).toHaveText(/1\/2/)
+  })
+
+  test('Campaign tabs follow the WAI-ARIA tabs keyboard pattern at 390px in id and en (#1129)', async ({
+    page,
+  }) => {
+    for (const locale of ['id', 'en'] as const) {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, locale)
+      const allLabel = locale === 'id' ? 'Semua' : 'All'
+      const productsLabel = locale === 'id' ? 'Produk' : 'Products'
+      const brochureLabel = locale === 'id' ? 'Brosur' : 'Brochure'
+
+      const allTab = page.getByRole('tab', { name: allLabel })
+      const productsTab = page.getByRole('tab', { name: productsLabel })
+      const brochureTab = page.getByRole('tab', { name: brochureLabel })
+      await expect(allTab).toHaveAttribute('tabindex', '-1')
+      await expect(productsTab).toHaveAttribute('tabindex', '0')
+      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: productsLabel })).toBeVisible()
+
+      await productsTab.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(brochureTab).toBeFocused()
+      await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+      await expect(brochureTab).toHaveAttribute('tabindex', '0')
+      await expect(productsTab).toHaveAttribute('tabindex', '-1')
+      await expect(page).toHaveURL(/view=brochure/)
+      await expect(page.getByRole('tabpanel', { name: brochureLabel })).toBeVisible()
+
+      await page.keyboard.press('Home')
+      await expect(allTab).toBeFocused()
+      await expect(allTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: allLabel })).toBeVisible()
+
+      await page.keyboard.press('End')
+      await expect(brochureTab).toBeFocused()
+      await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+
+      // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back.
+      await page.keyboard.press('ArrowRight')
+      await expect(allTab).toBeFocused()
+      await expect(allTab).toHaveAttribute('aria-selected', 'true')
+      await page.keyboard.press('ArrowLeft')
+      await expect(brochureTab).toBeFocused()
+      await page.keyboard.press('ArrowLeft')
+      await expect(productsTab).toBeFocused()
+      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: productsLabel })).toBeVisible()
+    }
+  })
+
+  test('Shopping quantity group is a labelled role=group and its steppers work from the keyboard (#1129)', async ({
+    page,
+  }) => {
+    for (const locale of ['id', 'en'] as const) {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.addInitScript(
+        ({ key, lang }) => {
+          window.localStorage.setItem(
+            key,
+            JSON.stringify({
+              schemaVersion: 1,
+              locale: lang,
+              retailerRegionId: null,
+              watchlistItems: [],
+              shoppingList: {
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                items: [
+                  {
+                    localId: 'a11y-qty-1',
+                    kind: 'custom',
+                    customLabel: 'Gula',
+                    quantity: 1,
+                    unitLabel: null,
+                    checked: false,
+                    note: null,
+                    addedAt: '2026-12-01T00:00:00.000Z',
+                  },
+                ],
+              },
+            })
+          )
+        },
+        { key: GUEST_STORE_KEY, lang: locale }
+      )
+      await gotoWithLocale(page, '/shopping?fixture=partial-total', locale)
+
+      const quantityLabel = locale === 'id' ? 'Jumlah' : 'Quantity'
+      const qtyGroup = page.getByRole('group', { name: `${quantityLabel} 1` })
+      await expect(qtyGroup).toBeVisible()
+      const increase = page.getByRole('button', {
+        name: locale === 'id' ? 'Tambah jumlah Gula' : 'Increase quantity Gula',
+      })
+      const decrease = page.getByRole('button', {
+        name: locale === 'id' ? 'Kurangi jumlah Gula' : 'Decrease quantity Gula',
+      })
+      await expect(decrease).toBeDisabled()
+
+      await increase.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('group', { name: `${quantityLabel} 2` })).toBeVisible()
+
+      await decrease.focus()
+      await page.keyboard.press('Space')
+      await expect(page.getByRole('group', { name: `${quantityLabel} 1` })).toBeVisible()
+    }
   })
 })

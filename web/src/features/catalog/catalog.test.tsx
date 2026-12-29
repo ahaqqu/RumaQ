@@ -4653,7 +4653,7 @@ describe('search relevance UI (#999)', () => {
   it('offers Paling relevan first and selected by default only when q is set', async () => {
     const noQuery = await renderCatalogRoute('/promos?fixture=null-category')
     expect(await screen.findByText('365 Tisu Wajah Lembut')).toBeInTheDocument()
-    const noQuerySort = screen.getByRole('button', { name: 'Urutkan' })
+    const noQuerySort = screen.getByRole('button', { name: 'Urutkan: Berakhir paling cepat' })
     expect(noQuerySort).toHaveTextContent('Berakhir paling cepat')
     fireEvent.click(noQuerySort)
     expect(screen.queryByRole('option', { name: 'Paling relevan' })).not.toBeInTheDocument()
@@ -4665,7 +4665,7 @@ describe('search relevance UI (#999)', () => {
 
     const withQuery = await renderCatalogRoute('/promos?fixture=null-category&q=zzz')
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
-    const withQuerySort = screen.getByRole('button', { name: 'Urutkan' })
+    const withQuerySort = screen.getByRole('button', { name: 'Urutkan: Paling relevan' })
     expect(withQuerySort).toHaveTextContent('Paling relevan')
     fireEvent.click(withQuerySort)
     expect(screen.getByRole('option', { name: 'Paling relevan' })).toHaveAttribute(
@@ -4688,7 +4688,7 @@ describe('search relevance UI (#999)', () => {
     )
     expect(await screen.findByText(/Tidak ada promo cocok untuk "zzz"/)).toBeInTheDocument()
     expect(router.state.location.search).toMatchObject({ q: 'zzz', sort: 'ending_soon' })
-    const sortButton = screen.getByRole('button', { name: 'Urutkan' })
+    const sortButton = screen.getByRole('button', { name: 'Urutkan: Berakhir paling cepat' })
     expect(sortButton).toHaveTextContent('Berakhir paling cepat')
     fireEvent.click(sortButton)
     fireEvent.click(screen.getByRole('option', { name: 'Paling relevan' }))

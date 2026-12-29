@@ -146,7 +146,8 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
           const categoryText = locale === 'id' ? 'Semua kategori' : 'All categories'
           const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
           expect(metrics.categoryTrigger.text, `category label at ${label}`).toBe(categoryText)
-          expect(metrics.categoryTrigger.ariaLabel).toBe(categoryLabel)
+          // WCAG 2.5.3 (#1129): the trigger's name includes its visible text.
+          expect(metrics.categoryTrigger.ariaLabel).toBe(`${categoryLabel}: ${categoryText}`)
           expect(metrics.categoryTrigger.ariaHaspopup).toBe('listbox')
           expect(metrics.categoryTrigger.ariaExpanded).toBe('false')
           expect(metrics.categoryTrigger.color).toBe('rgb(255, 249, 242)')
@@ -396,7 +397,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
         // active value in the trigger) with no duplicate category chip.
         expect(controls.oldCategoryRail).toBe(false)
         expect(controls.categoryText).toBe(categoryText)
-        expect(controls.categoryAriaLabel).toBe(categoryLabel)
+        expect(controls.categoryAriaLabel).toBe(`${categoryLabel}: ${categoryText}`)
         expect(controls.categoryColor).toBe('rgb(255, 249, 242)')
         expect(controls.categoryBg).toBe('rgba(255, 255, 255, 0.08)')
         expect(controls.categoryBorder).toBe('rgba(245, 166, 23, 0.34)')
