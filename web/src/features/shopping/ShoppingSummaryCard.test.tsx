@@ -88,6 +88,30 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
+  it('renders the fully unpriced and partially priced notes together for a mixed list', () => {
+    renderCard([
+      bundleInput({ id: 'partial', quantity: 3 }),
+      bundleInput({
+        id: 'custom',
+        kind: 'custom',
+        name: 'Gula pasir',
+        quantity: 1,
+        shelfAmount: null,
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+      }),
+    ])
+
+    expect(screen.getByText('Rp 30.000')).toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
+  })
+
   it('keeps quantity-limit overflow and multi-buy reasons as separate warnings', () => {
     renderCard([
       bundleInput({
