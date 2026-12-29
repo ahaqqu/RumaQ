@@ -4474,6 +4474,52 @@ describe('promos date-range mode (#1140)', () => {
       expect(search.dateTo).toBeUndefined()
     })
   })
+
+  it('emits canonical param order on category/sort and modal apply updates (#1140)', async () => {
+    const ownedOrder = (search: string) =>
+      [...new URLSearchParams(search).keys()].filter((key) =>
+        ['q', 'region', 'store', 'date', 'dateTo', 'sort', 'category'].includes(key)
+      )
+
+    const categoryView = await renderCatalogRoute(
+      '/promos?fixture=partial-total&date=2026-11-28&dateTo=2026-12-04&sort=price_asc'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kategori: Semua kategori' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Sembako' }))
+    await waitFor(() => {
+      const search = categoryView.router.state.location.search as Record<string, unknown>
+      expect(search.category).toBe('sembako')
+      expect(search.sort).toBe('price_asc')
+    })
+    expect(ownedOrder(categoryView.history.location.search)).toEqual([
+      'date',
+      'dateTo',
+      'sort',
+      'category',
+    ])
+    categoryView.unmount()
+
+    const modalView = await renderCatalogRoute(
+      '/promos?fixture=partial-total&q=sania&date=2026-11-28&dateTo=2026-12-04&sort=price_asc&category=sembako'
+    )
+    expect(await screen.findByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '28 Nov – 4 Des' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Terapkan rentang' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(ownedOrder(modalView.history.location.search)).toEqual([
+        'q',
+        'date',
+        'dateTo',
+        'sort',
+        'category',
+      ])
+    })
+  })
 })
 
 describe('Home Diskon terbesar section (#1002)', () => {

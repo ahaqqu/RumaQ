@@ -158,12 +158,14 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     )
     if (mergedDate.date) clean.date = mergedDate.date
     if (mergedDate.dateTo) clean.dateTo = mergedDate.dateTo
-    const mergedCategory = resolveCategoryGroup(merged.category)
-    if (mergedCategory) clean.category = mergedCategory
     const mergedHasQuery = mergedQ.length > 0
     const mergedDefaultSort: OfferSort = mergedHasQuery ? 'relevance' : 'ending_soon'
     if (typeof merged.sort === 'string' && merged.sort !== mergedDefaultSort)
       clean.sort = merged.sort
+    // Keep the canonical param order (q, region, store, date, dateTo, sort,
+    // category): TanStack serializes keys in insertion order (#1140).
+    const mergedCategory = resolveCategoryGroup(merged.category)
+    if (mergedCategory) clean.category = mergedCategory
 
     void navigate({
       to: '/promos',
@@ -458,13 +460,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
             <StatePanel
               state="no-filter-result"
               query={q}
-              when={
-                dateFilter
-                  ? dateFilter.kind === 'range'
-                    ? { kind: 'range', from: dateFilter.from, to: dateFilter.to }
-                    : { kind: 'single', date: dateFilter.date }
-                  : undefined
-              }
+              when={dateFilter}
               filtersActive={Boolean(store || category)}
               window={promoRange}
               lastCheckedAt={lastCheckedAt}
