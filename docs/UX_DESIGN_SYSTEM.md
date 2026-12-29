@@ -3,7 +3,7 @@
 > **Audience**: AI coding/design agents and human reviewers building RumaQ UI.
 > **Purpose**: Single source of truth for UX philosophy, visual tokens, information architecture, component contracts, copywriting, iconography, and AI mascot behavior. Follow these rules on every frontend PR unless the owner explicitly approves a deviation.
 > **Precedence (owner decision D1, 2026-12-24)**: [v2-design.md](plan/v2-design.md) §2, §9, §10 and [v2-phase3-design-addendum.md](plan/v2-phase3-design-addendum.md) override this guide wherever they differ — five labelled destinations (Beranda, Promo, Brosur, Belanja, Profil: Brosur keeps a tab and Favorit is a segment inside Belanja, per the owner decision of 2026-12-24 in §4.2), adaptive desktop, 44×44 targets, a 12px type floor, and no popularity framing. This guide keeps the palette, typography, logo, card craft, and copy voice. See [the consolidated UI/UX review](reviews/2026-12-24-ui-ux-consolidated-review.md).
-> **Reference Prototype** (visual reference only, not a layout contract): [`frontend/public/prototypes/v3/v1-editorial-hangat.html`](../frontend/public/prototypes/v3/v1-editorial-hangat.html) · **Logo**: [`web/public/logo-rumaq-v3.svg`](../web/public/logo-rumaq-v3.svg) (live asset; the v3 prototype copy keeps the original outlined mark with the 4-point sparkle).
+> **Logo**: [`web/public/logo-rumaq-v3.svg`](../web/public/logo-rumaq-v3.svg) (live asset).
 
 ---
 

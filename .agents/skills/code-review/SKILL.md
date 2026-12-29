@@ -10,7 +10,7 @@ Use this skill when reviewing a pull request after it has been created. It is th
 ## Review depth (determined by the change, not negotiated)
 
 - **Normal** — this skill's philosophy and guardrail review only. Allowed when the PR touches **no durable code**: docs, skills, agent-instruction files, plans/ADRs, specs, and similar non-runtime surfaces, **or** temporary, one-off, or disposable code/tasks (e.g., export wrappers, benchmark scripts, one-off migration/cleanup helpers).
-- **Thermos (mandatory for durable code)** — if the diff touches any durable runtime, product, or infrastructure code (`frontend/`, `backend/`, `automation/`, `scripts/`, `backend/migrations/`, `.github/workflows/`) outside the temporary/one-off/disposable exemption above, run `.agents/skills/thermos-with-comments/SKILL.md`: run both thermo-nuclear passes (security/correctness + maintainability) yourself in the same session — no subagents — and post the itemized findings as PR comments. This is not optional and not a recommendation — a PR that changes durable code is always reviewed at thermos depth.
+- **Thermos (mandatory for durable code)** — if the diff touches any durable runtime, product, or infrastructure code (`server/`, `web/`, `scripts/`, `server/migrations/`, `.github/workflows/`) outside the temporary/one-off/disposable exemption above, run `.agents/skills/thermos-with-comments/SKILL.md`: run both thermo-nuclear passes (security/correctness + maintainability) yourself in the same session — no subagents — and post the itemized findings as PR comments. This is not optional and not a recommendation — a PR that changes durable code is always reviewed at thermos depth.
 
 There is no third depth. If a PR mixes durable code and docs (or temporary helpers), thermos applies to the whole PR.
 
@@ -25,44 +25,43 @@ Findings land on the PR as itemized comments via `thermos-with-comments`. Per `A
 
 ## Philosophy alignment
 
-RumaQ's goals and constraints are defined in `docs/ARCHITECTURE.md` §1. For each, check if the PR upholds or violates it:
+RumaQ's goals and invariants are defined in `docs/ARCHITECTURE.md` §1. For each, check if the PR upholds or violates it:
 
-- **Low friction**: Does the PR make the photo → stock flow harder? Does it promote manual logging from fallback to default? Does it add steps to the happy path?
-- **Cheap to run**: Does the PR risk the Cloudflare free-tier limits (Workers 100k req/day, D1 500 MB / 100k queries/day, R2 10 GB, Pages 500 builds/mo)? Does it add paid services or paid dependencies?
-- **Privacy first**: Could the PR expose the user's AI key or personal data? Do AI prompts avoid other users' data and internal DB IDs? Do receipt images still flow only through the Worker proxy (no direct R2 access from the frontend)?
-- **Fast and local-feeling**: Does the PR keep the UI optimistic with loading states that name the work? Are cache directives correct — `public, max-age=60` only for public GETs, `private, no-cache` for anything authenticated? Does it block the UI on network where it needn't?
+- **Evidence-first public truth**: Does every published offer keep its brochure page and bounding-box proof? Could unverified or held tiles publish silently?
+- **Guest-first UX**: Do public routes, local Watchlist, and Shopping List keep working without signing in? Are zero `/account/*` fetches issued for guests?
+- **Strict isolation**: Do public reads stay on `rumaq_readonly` with zero access to `private.*`? Do private/household tables enforce RLS and return `404` on foreign IDs?
+- **Manual deploys & declarative host config**: Does the PR avoid ad-hoc host edits or second deploy/apply paths outside `ahaqqu/vps` and `scripts/deploy.sh`?
 
 ## Guardrail compliance
 
-For each changed file, verify against `AGENTS.md`, the conventions docs, and the architecture security checklist:
+For each changed file, verify against `AGENTS.md`, the conventions docs, and the architecture rules:
 
 Backend (`docs/BACKEND_CONVENTIONS.md`):
 
-- Valibot validates all route inputs (params, query, body) with consistent validation error shapes.
-- New domain apps follow the gateway wiring; route handlers stay HTTP-focused with business logic extracted into services or helpers.
-- D1 is accessed through the bound environment; queries are parameterized; related writes batch in a single transaction; query results are typed, not loosely cast.
-- Auth goes through the existing session/JWT middleware and auth helpers — never re-implemented; the OAuth PKCE flow and `state` validation stay intact; email/password auth stays behind `EMAIL_AUTH_ENABLED`.
-- Cache headers go through shared helpers; public routes cacheable, authenticated routes `private, no-cache`.
-- Errors use the consistent error shape and shared handler; raw internal error messages are never exposed to clients in production.
-- Route changes are annotated with `describeRoute` (hono-openapi) and `docs/API.md` is regenerated via `./scripts/docs.sh` — never hand-edited.
-- CORS allows only known origins; cookies stay `httpOnly`, `secure`, with an appropriate `sameSite`; auth and sensitive endpoints keep rate limiting; production responses carry security headers.
-- Every household-scoped D1 query filters by `household_id` or `user_id`.
+- Layer and boundary rules (`R0`–`R16` in `server/src/architecture.test.ts`) hold — no upward imports, no cycles, SQL only in `repository.ts` / `platform/db/`, `openid-client` only in `platform/auth/`, `@aws-sdk/*` only in `platform/storage/`, no GenAI SDK or `GEMINI_API_KEY` (`R16`).
+- Valibot validates all route inputs (params, query, body) via `@hono/standard-validator`.
+- Queries use parameterized `postgres.js` tagged templates; private/household tables enforce RLS with zero `rumaq_readonly` grants; concurrent transitions lock explicitly (`FOR UPDATE` / `FOR NO KEY UPDATE`) inside one transaction.
+- Migrations under `server/migrations/` are strictly append-only (`./scripts/test.sh migrations`).
+- Auth uses existing AutQ OIDC / session helpers; cookies stay `HttpOnly`, `SameSite=Lax`, `Secure`; cache headers use shared helpers (`private, no-store` on private/household/admin routes).
+- CSP is mounted once in `createBaseApp` (`script-src` free of `'unsafe-inline'`, fresh per-response SSR nonce).
+- Route changes carry `describeRoute` annotations and regenerate `server/openapi/{web-api,internal}.json` + `web/src/lib/api-types.gen.ts` via `./scripts/docs.sh` (`./scripts/check.sh`).
+- Errors never leak raw internal messages or stack traces; structured logs never include tokens, cookies, or secrets.
 
 Frontend (`docs/FRONTEND_CONVENTIONS.md`):
 
-- Styling uses Tailwind v4 utilities, the project's design tokens, and the conditional class helper — no ad-hoc styling or runtime CSS-in-JS.
-- Project UI components and shared icon exports are preferred over custom HTML primitives.
-- Navigation uses file-based routing and the router's navigation primitives — no native links or manual URL manipulation.
-- Data flows through the project's server-state hooks; server state is invalidated after successful mutations; optimistic updates use snapshot/rollback; shared contexts only for cross-cutting client state.
-- Auth relies on the existing auth query/mechanism; PWA updates use the existing update prompt — no custom service worker logic.
+- Styling uses Tailwind v4 utilities, semantic tokens in `web/src/styles/tokens.css`, and the A1 "Roast & Ember" palette on public routes (`/admin*` stays light editorial).
+- `44×44px` touch targets, `12px` text floor, `16px` mobile inputs, `Rp` scaled smaller with `tabular-nums`, destructive actions never hidden behind `:hover`.
+- Navigation uses TanStack Router file-based routes and primitives; SSR render paths remain deterministic.
+- Data flows through TanStack Query; no guest `/account/*` fetches; no silent guest/account merge; render-phase mirror instead of `setState`-in-effect.
+- Private/household routes stay excluded from Workbox runtime caching (`runtimeCaching: []` and denylist); no source maps emitted.
 
 Cross-cutting:
 
-- User-facing strings live in `frontend/src/i18n/locales/en.json` and `id.json` (react-i18next) — no hardcoded copy.
-- Secrets stay in Worker secrets or gitignored `backend/.dev.vars`; nothing committed; `.env` files are never read or displayed.
-- Deploys go through `scripts/deploy.sh` and tests through `scripts/test.sh`; new shell scripts are added to `.gitattributes` with `mode=755`.
-- Dependencies are public, trusted libraries and free-tier compatible; heavy dependencies are avoided where a small helper or built-in Web API suffices.
-- Changes come through PRs (never directly to `main`), the CI gate (`scripts/github/ci.sh`) is green before merge, and new endpoints/UI flows have automation scenarios per `docs/TEST_STRATEGY.md`.
+- User-facing strings live in `web/src/i18n/locales/id.json` and `en.json` (`react-i18next`) in parity — no hardcoded copy.
+- `.env` files are never read or displayed; no secrets, IPs, host paths, or server account names committed.
+- Deploys go through `scripts/deploy.sh` and tests through `scripts/test.sh`; new shell scripts are added to `.gitattributes` with `mode=755` and executable bit.
+- Dependencies are public, trusted libraries; `server/src/contract/` changes consumed by `RumaQ-pipeline` ship here first, then sync via `./scripts/sync-contract.sh <sha>` (`contract-v2/`).
+- Changes come through PRs (never directly to `main`), CI is green before merge, and new endpoints/UI flows have tests under `server/` and `web/e2e/` per `docs/TEST_STRATEGY.md`.
 
 ## Posting contract (any PR comment, incl. thermos findings)
 

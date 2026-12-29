@@ -1,53 +1,55 @@
-# Frontend Conventions
+# Frontend Conventions (`web/`)
 
-High-level objectives and defaults for frontend work. Prefer these over one-off custom solutions unless there is a clear reason to deviate.
+Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack Router (selective SSR + prerender + PWA), TanStack Query, Tailwind v4, and the A1 "Roast & Ember" design system.
 
-## Styling
+## Styling and design system
 
-- Use Tailwind v4 utility classes.
-- Use the project's conditional class helper for dynamic classes.
-- Use the project's design tokens for colors, surfaces, and borders.
+- Follow [`docs/UX_DESIGN_SYSTEM.md`](UX_DESIGN_SYSTEM.md) for visual tokens, typography (`Fraunces` + `Plus Jakarta Sans`), card craft, Indonesian-first copy voice, and UX invariants.
+- Use Tailwind v4 utility classes and the semantic tokens in `web/src/styles/tokens.css`.
+- Public routes use the **A1 "Roast & Ember"** dark espresso/berry/gold palette (`.a1-page-outer` / `.a1-canvas`). Only `/admin*` remains on the light editorial tokens.
+- Render `Rp` smaller than the digits with `font-variant-numeric: tabular-nums`.
+- Keep touch targets at least `44×44px`, strict `12px` text floor, and `16px` mobile inputs. Never hide destructive actions behind `:hover`.
+- Never hardcode user-facing copy — add strings to `web/src/i18n/locales/id.json` and `en.json` (`react-i18next`), keeping both locales in parity.
 
-## Components
+## Components and structure
 
-- Prefer the project's UI components over custom HTML primitives.
-- Keep components self-contained and colocated with their routes or pages when possible.
+- Use TypeScript (`.ts` / `.tsx`) throughout `web/src/`.
+- Group domain UI under `web/src/features/<feature>/` (`catalog`, `shopping`, `watchlist`, `pantry`, `profile`, `auth`, `pwa`, `admin-review`, `admin-concept`) and shared primitives under `web/src/components/`.
+- Use `lucide-react` for icons.
+- Never hand-edit `web/src/lib/api-types.gen.ts` or `web/src/routeTree.gen.ts`. Regenerate API types with `bun run --cwd web api:types` (or `./scripts/docs.sh` from root).
 
-## Icons
+## Routing, SSR, and hydration
 
-- Use the project's icon set through the shared icon exports.
+- Routes are file-based under `web/src/routes/` (TanStack Router).
+- Use TanStack Router navigation primitives (`<Link>`, `useNavigate`) rather than raw anchors or manual `window.location` mutation.
+- Keep SSR and client rendering deterministic: never branch on `window`, `Date.now()`, or `localStorage` during the initial render pass of SSR routes.
+- Route search params that affect rendering must be parsed consistently on server and client (see `docs/BACKEND_CONVENTIONS.md` → **CSP and SSR HTML**).
 
-## Routing and navigation
+## State, privacy, and PWA
 
-- Use the project's file-based routing convention.
-- Use the router's navigation primitives for links, redirects, and route matching instead of native links or manual URL manipulation.
-
-## State
-
-- Use the project's server-state hooks for data fetching and mutations.
-- Use shared contexts only for cross-cutting client state that does not belong in server cache.
-- Invalidate server state after successful mutations.
-- Prefer optimistic updates (snapshot/rollback) for high-frequency mutations; reconcile by invalidating on settle.
-- To sync this component's own state with a new server payload, use the render-phase mirror — a guarded `if (payload !== mirrored)` during render that sets both the mirror and the draft — not a setState-in-effect cascade (`react/set-state-in-effect` is an error). Reference implementations: `PersonaContext.jsx` (seed sync), `Settings.jsx` (persona draft), `AiSettingsSection.jsx` (capability drafts).
-- Keep writes to external systems (other providers, i18next, the DOM) in effects; the render-phase mirror is only for the component's own state.
+- Use TanStack Query for server state; invalidate affected queries after mutations, and use optimistic snapshot/rollback only where helpful.
+- Never fetch `/account/*` endpoints for unauthenticated guests.
+- Guest state (watchlist, shopping list) stays local until explicit user-triggered import after sign-in — never silently merge guest and account data.
+- To sync a component's own draft state with a new server payload, use a guarded render-phase mirror rather than a `setState`-in-effect cascade (`react/set-state-in-effect` is an error). Keep effects for external systems (`i18next`, DOM, storage).
+- Private/household routes (`/household`, `/profile`, `/admin*`) must stay excluded from Workbox runtime caching (`runtimeCaching: []` and denylist rules). Never cache private HTML or JSON in the service worker.
+- Ship no source maps in production client builds.
 
 ## Auth
 
-- Rely on the existing auth query/mechanism; do not re-implement session checks.
-
-## PWA
-
-- Use the existing PWA update notice; do not add custom service worker logic.
+- Rely on the existing AutQ OIDC session hooks and server-side auth state; never store auth tokens in `localStorage`.
+- On sign-out, clear client caches and persisted state via the shared sign-out helper so shared devices never leak previous-account data.
 
 ## Testing
 
-- Providers are mocked globally in `src/test-setup.js`; call `render()` directly.
-- Keep tests close to the code they test.
+- Unit tests use `vp test` (Vitest + jsdom + Testing Library), colocated alongside source files (`*.test.ts` / `*.test.tsx`).
+- End-to-end tests live in `web/e2e/*.spec.ts` (Playwright + `@axe-core/playwright`). They cover SSR, CSP nonces, hydration, WCAG 2.2 AA (zero critical/serious violations), PWA privacy, responsive viewports (`320`–`1440`), A1 flows, and Pantry Gate C6 checks.
+- Run unit tests via `./scripts/test.sh unit web` and verify the full production build (`client + SSR + prerender`) via `./scripts/build.sh`.
 
-## Quick-start checklist for new frontend changes
+## Quick-start checklist for new web changes
 
-1. Add the route file under `frontend/src/routes/` and the page under `frontend/src/pages/` (file-based routing).
-2. Add API functions to `frontend/src/lib/api.ts` and TanStack Query hooks under `frontend/src/lib/queries/`; add user-facing strings to `frontend/src/i18n/` (id + en).
-3. Follow the styling/state conventions above; use existing UI components and icons.
-4. Add unit tests next to the code; for new UI flows add an E2E scenario in `automation/tests/local/e2e/`.
-5. Run `./scripts/style.sh --check` and `./scripts/test.sh unit frontend`.
+1. If backend schemas changed, run `./scripts/docs.sh` to regenerate `web/src/lib/api-types.gen.ts`.
+2. Add or update routes under `web/src/routes/` and feature code under `web/src/features/<feature>/`.
+3. Add both `id` and `en` copy in `web/src/i18n/locales/`.
+4. Keep A1 tokens, `44×44px` targets, SSR determinism, and zero guest `/account/*` fetches intact.
+5. Add unit tests (`*.test.tsx`) and, for new UI flows or accessibility-sensitive screens, a Playwright spec in `web/e2e/`.
+6. Run `./scripts/style.sh --check`, `./scripts/test.sh unit web`, and `./scripts/build.sh`.

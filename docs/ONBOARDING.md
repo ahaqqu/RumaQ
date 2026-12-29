@@ -1,68 +1,55 @@
-# Onboarding — first-time setup
+# Onboarding — First-Time Setup
 
-A walkthrough from clean clone to running app. For the test strategy see [`TEST_STRATEGY.md`](TEST_STRATEGY.md).
+A walkthrough from a clean clone to running tests and local dev servers for RumaQ v2. For the testing details see [`TEST_STRATEGY.md`](TEST_STRATEGY.md).
 
-## 1. Install prerequisites
+## 1. Prerequisites
 
-- [Bun](https://bun.sh) — package manager and runtime (`bun --version` should match `packageManager` in `package.json`)
-- Google OAuth credentials (client ID + secret) from Google Cloud Console
-- Docker only if you plan to run the local automation suite (the first run builds the toolchain images; later runs reuse them and pick up source edits without rebuilding)
+- [Bun](https://bun.sh) matching `packageManager` in `package.json` (`1.4.0`).
+- Docker (required for `./scripts/test.sh unit server`, which spins up a real PostgreSQL 17 + `pgvector` + `pg_trgm` database from `server/compose.yaml`).
 
-## 2. Configure local secrets
-
-```bash
-cp backend/.dev.vars.example backend/.dev.vars
-```
-
-Fill in:
-
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth credentials; the authorized redirect URI for local dev is the Vite/Worker dev origin shown when you start dev servers.
-- `WORKER_JWT_SECRET` / `WORKER_ENCRYPTION_KEY` — generate with `openssl rand -hex 32`.
-- `EMAIL_AUTH_ENABLED=true` — email/password login for local testing without a real Google app.
-
-`backend/.dev.vars` is gitignored; never commit it and never paste its contents anywhere.
-
-## 3. Run the app
+## 2. Install dependencies
 
 ```bash
 bun install
-./scripts/deploy.sh
 ```
 
-The script is idempotent: it prepares config, dependencies, and the local D1 database, builds, then starts:
+Never use `npm install` or `npm ci`. Root `bun install` installs both standalone packages (`server/` and `web/`) via `postinstall`, hardlinking shared packages from Bun's global cache.
 
-- Frontend: `http://localhost:5173`
-- API/Worker: `http://localhost:8787` (Vite proxies `/api`)
-
-Default seed data (locations + stores) is created with the first household on sign-up. Log in with email auth locally, or Google if configured.
-
-## 4. Verify your setup
+## 3. Verify your checkout
 
 ```bash
-./scripts/test.sh unit backend    # or: unit frontend, unit server, unit
-./scripts/style.sh --check        # format + lint + typecheck
+./scripts/style.sh --check       # formatting, lint, and typecheck (vp check)
+./scripts/test.sh unit scripts   # root CLI tests
+./scripts/test.sh unit server    # Bun + real PG17 (Docker)
+./scripts/test.sh unit web       # Vitest + jsdom
+./scripts/build.sh               # web client + SSR + prerender build
 ```
+
+## 4. Local dev servers
+
+- **Web dev server**: `bun run --cwd web dev` (Vite dev server)
+- **Server web-api**: `bun run --cwd server dev:web-api` (requires local PostgreSQL 17 and strict `RUMAQ_*` environment variables — see `server/src/entrypoints/web-api/` and `.env.example`)
+- **Server worker**: `bun run --cwd server dev:worker`
+
+Do not commit `.env` files or real credentials, and never read/display `.env` contents in agent sessions.
 
 ## 5. Where things live
 
-| Path                           | What                                                                                                                                                                                                 |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frontend/src/`                | React SPA (routes, pages, queries, i18n)                                                                                                                                                             |
-| `backend/src/`                 | Hono Worker (apps per domain in `apps/`, logic in `lib/`)                                                                                                                                            |
-| `backend/migrations/`          | D1 migrations, applied by deploy / setup-db                                                                                                                                                          |
-| `server/`                      | v2 backend (Phase 2): a standalone Bun package with its own `bun.lock`; the root `bun install` installs it through `postinstall`; `./scripts/test.sh unit server` needs Docker for its test database |
-| `automation/`                  | Docker-based API/E2E test harness                                                                                                                                                                    |
-| `scripts/`                     | `deploy.sh`, `test.sh`, `docs.sh`, `style.sh` entrypoints                                                                                                                                            |
-| `tools/codegen/`               | hey-api typed API client codegen, pinned to the TS 5 compiler API                                                                                                                                    |
-| `frontend/src/lib/api-client/` | generated typed client — never hand-edit; change `src/lib/api.ts` or the backend route                                                                                                               |
-| `docs/plan/`                   | Implementation plans; GitHub Issues + Delivery Kanban for status                                                                                                                                     |
+| Path                   | What                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `server/`              | Standalone Bun + Hono + PG17 backend (own `bun.lock`)                                    |
+| `server/migrations/`   | Append-only PostgreSQL migrations (`YYYYMMDDNNNNNN_description.sql`)                     |
+| `server/openapi/`      | Generated OpenAPI documents (`web-api.json`, `internal.json`)                            |
+| `server/src/contract/` | Pure TS + Valibot schemas synced to `RumaQ-pipeline` (`contract-v2/`)                    |
+| `web/`                 | Standalone React 19 + TanStack Router SSR + PWA frontend (own `bun.lock`)                |
+| `web/e2e/`             | Playwright + axe-core E2E specs                                                          |
+| `scripts/`             | `deploy.sh`, `test.sh`, `docs.sh`, `check.sh`, `build.sh`, `style.sh`, `admin-review.sh` |
+| `docs/plan/`           | v2 design, architecture, and program-state docs                                          |
 
 ## Common issues
 
-- **Port already in use** — stop leftover dev servers (`pkill -f "vp dev"`), or the previous `./scripts/deploy.sh` run is still attached.
-- **401 on every API call** — `backend/.dev.vars` missing or `WORKER_JWT_SECRET` changed (old cookies are invalid; sign in again).
-- **Google login redirects fail** — the redirect URI registered in Google Cloud Console must exactly match the local origin; or use `EMAIL_AUTH_ENABLED=true`.
-- **Migration errors on startup** — delete local dev state and re-run `./scripts/deploy.sh` (local D1 is disposable; never do this against production).
-- **CI fails with `Permission denied` on a new script** — add it to `.gitattributes` with `mode=755`.
-- **Lint/type failures** — run `./scripts/style.sh` to autofix before committing. The husky pre-commit hook does this automatically on every commit (and blocks unfixable style errors).
-- **Local types disagree with CI** — a stale workspace `node_modules` copy from an older lockfile wins over the root one (e.g. `backend/node_modules/typescript`); `rm -rf node_modules */node_modules && bun install --frozen-lockfile`.
+- **Docker unreachable during `unit server`** — start Docker, or point `RUMAQ_TEST_PG_ADMIN_URL` at a local PG17 + `pgvector` + `pg_trgm` instance.
+- **Generated API drift in CI** — run `./scripts/docs.sh` and commit updated `server/openapi/` and `web/src/lib/api-types.gen.ts`.
+- **CI fails with `Permission denied` on a new script** — add it to `.gitattributes` with `mode=755` and run `git update-index --chmod=+x <script>`.
+- **Style/lint failures** — run `./scripts/style.sh` to autofix (husky runs formatting checks on commit).
+- **Stale `node_modules` after branch switches** — `rm -rf node_modules server/node_modules web/node_modules && bun install`.

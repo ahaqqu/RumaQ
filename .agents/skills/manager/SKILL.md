@@ -35,7 +35,7 @@ Never use a model outside these lists unless explicitly instructed by the owner.
 - Every work unit in every repo runs the same loop: issue → research/design/plan → implement → review → merge → verify → state. Each repo's `AGENTS.md` wins on repo-specific rules (PR flow, entrypoints, secrets).
 - File scraper-specific technique issues in the pipeline repo, not RumaQ.
 - One owner-level Delivery Kanban may hold issues from any repo in the portfolio; record the board/field/option IDs once in the state file.
-- When a change touches both sides (contract/ in RumaQ + pipeline consumption), ship the RumaQ PR first, then `./scripts/sync-contract.sh <sha>` in a pipeline PR.
+- When a change touches both sides (`server/src/contract/` in RumaQ + pipeline consumption), ship the RumaQ PR first, then `./scripts/sync-contract.sh <sha>` in a pipeline PR (`contract-v2/` in `RumaQ-pipeline`).
 - Keep each manager session's state under `~/.agents/manager/<Project>/<manager-id>/` and list conversation-home projects in `~/.agents/manager/INDEX.md`.
 - Keep the canonical skills copy in `ahaqqu/RumaQ/.agents/skills/`; other repos reference it (absolute local path + GitHub link), never copy it.
 
@@ -76,7 +76,7 @@ Run each work unit through these 9 steps; skip only steps recorded as pre-comple
 5. **Implement** — spawn implementation subagent(s) (background) instructed to: follow the `guided-implementation` skill on the plan doc; obey repo `AGENTS.md` + conventions docs; work in a dedicated git worktree + branch (never `main`); run the repo test entrypoints (`scripts/test.sh`); open the PR per the `pr-creation` skill at the end. Split large plans into sequential phases on the same branch to bound agent context.
 6. **Review** — spawn a review subagent to run the `code-review` skill on the PR (docs/skill-only changes and temporary/one-off/disposable code/tasks → normal depth; durable code → whatever code-review mandates). It then fixes ALL findings it reported, pushes, and reports finding→resolution pairs.
 7. **Merge or re-review** — the manager evaluates. Substantial findings / failed checks → fresh review agent (back to step 6). Clean → verify CI green (`gh pr checks`) → squash-merge matching repo history — only under Full autonomy; under the other AFK levels hold and report.
-8. **Verify** — spawn a verification subagent: deploy via the repo's deploy entrypoints (`scripts/deploy.sh`) and verify on the LIVE URL (browser automation where possible; note evidence in the issue). Limits: admin-only surfaces need the user's admin login → verify via automation/e2e and flag for user spot-check; operator/root steps are surfaced as blocked items, never skipped silently.
+8. **Verify** — spawn a verification subagent: deploy via the repo's deploy entrypoints (`scripts/deploy.sh`) and verify on the LIVE URL (browser automation where possible; note evidence in the issue). Limits: admin-only surfaces need the user's admin login → verify via `web/e2e/` and flag for user spot-check; operator/root steps are surfaced as blocked items, never skipped silently.
 9. **Complete** — anything discovered that needs implementing becomes a new GitHub issue (entry step judged per Entry-point judgment) and the loop runs on it. Then `gh issue close` the original with a completion comment.
 
 Research/design/plan docs live in the manager's state directory, or under `docs/plan/` when they belong in-repo; always link or inline them from the issue.
@@ -105,8 +105,8 @@ A WAVE is one step run once over several tickets. Use one when two or more ticke
 
 ## Deploy and test discipline
 
-- CI auto-deploys every merge to main. Before any manual deploy or post-deploy probing, check the latest CI deploy run; must not re-deploy what CI already deployed.
-- `./scripts/test.sh automation-local` must run solo (no concurrent test/ci process) and with `--build` after any code change — Docker images bake code into the images.
+- VPS app deploys are manual (`deploy.yml` with `confirm=rumaq-app`). Before any manual deploy or post-deploy probing, check the latest deploy run; never re-deploy what is already live.
+- `./scripts/test.sh unit server` requires Docker for PG17 unless `RUMAQ_TEST_PG_ADMIN_URL` is set; run `./scripts/test.sh unit web` and `bun run --cwd web e2e` for UI/E2E verification.
 
 ## Subagent termination and recovery
 

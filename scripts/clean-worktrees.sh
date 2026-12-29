@@ -23,8 +23,8 @@
 #      is an ancestor of its own origin/main; empty remnants are removed;
 #      anything else is reported. Directories that hold registered worktrees
 #      are never treated as orphans.
-#   3. ROOT-OWNED remnants (the E2E runner writes automation/test-results
-#      under Docker as root): unremovable unprivileged, so they park the
+#   3. ROOT-OWNED remnants (left over from historical Docker runs or other
+#      root-owned artifacts): unremovable unprivileged, so they park the
 #      containing directory in the sudo class. The single documented owner
 #      invocation removes them:  sudo scripts/clean-worktrees.sh
 #

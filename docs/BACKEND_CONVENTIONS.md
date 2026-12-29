@@ -1,60 +1,61 @@
-# Backend Conventions
+# Backend Conventions (`server/`)
 
-High-level objectives and defaults for backend work. Prefer these over one-off custom solutions unless there is a clear reason to deviate.
+Conventions and enforced architecture rules for the RumaQ v2 backend (`server/`). `server/src/architecture.test.ts` enforces the layer and boundary rules (`R0`–`R16`) on every test run.
 
-## Structure and routing
+## Layer structure and import matrix
 
-- Keep the Hono app structure: one app per domain, wired through the gateway.
-- Add new domain apps alongside the existing ones and route them in the gateway.
-- Keep route handlers focused on HTTP concerns; extract business logic and repeated data access into services or helpers.
+Dependencies flow one way only:
 
-## Validation
+```
+entrypoints → modules → core → platform → domain → contract
+```
 
-- Use Valibot for all request inputs: params, query, and body.
-- Return consistent validation error shapes.
-- Validate environment variables at startup to fail fast on missing configuration.
+- `contract` — pure TypeScript + Valibot only (`R2`). Shared vocabulary and wire schemas synced to `RumaQ-pipeline` (`contract-v2/`).
+- `domain` — pure TypeScript only (`R2`). Domain types and rules with no external dependencies.
+- `platform` — `config`, `crypto`, `db`, `http`, `log`, `storage`, `auth`. Owns external SDKs and env parsing.
+- `core/<feature>/` — business logic and repositories. Other layers import a feature through `src/core/<feature>/index.ts` only (`R11`).
+- `modules/{account,admin,internal,public,worker}/` — Hono route modules and request/response HTTP mapping.
+- `entrypoints/{web-api,worker,migrate,restore-verify,admin-role,live-r2-check}/` — process entrypoints and strict per-unit env parsing.
 
-## Database
+Enforced boundaries (`server/src/architecture.test.ts`):
 
-- Access D1 through the bound environment.
-- Use parameterized queries with placeholders and binding to avoid SQL injection.
-- Batch multiple writes in a single transaction when they belong together.
-- Prefer typed query results over loose casting.
+- **R0**: Every source file lives in a layer directory.
+- **R1**: Strictly obey the layer import matrix above (no upward imports; no cycles — `import/no-cycle` is a lint error).
+- **R2**: `contract` and `domain` stay pure (only `valibot` allowed in `contract`).
+- **R3**: Tagged `sql` templates and `postgres` imports live only in `src/core/*/repository.ts` and `src/platform/db/`.
+- **R4 / R5**: `@aws-sdk/*` lives only in `src/platform/storage/`; object deletion lives only in `src/platform/storage/retention.ts` (invoked from `entrypoints/worker/`).
+- **R6**: `hono`, `hono-openapi`, and `@hono/*` live only in `src/platform/http/`, `src/modules/`, and `src/entrypoints/`.
+- **R7**: `Bun.env` / `process.env` reads live only in `src/platform/config/`. Each entrypoint validates its own strict schema with `parseEnv` so unexpected `RUMAQ_*` keys fail fast.
+- **R8**: No ad-hoc random UUID calls (`randomUUID()` / `gen_random_uuid()`); use the project's deterministic/UUIDv7 ID helpers.
+- **R9**: `server/` never imports outside `src/` and `test-support/`.
+- **R11**: Cross-feature imports into `src/core/<feature>/` go through `index.ts`.
+- **R13**: Exempt auth tables (`private.auth_identities`, `private.sessions`, `private.user_roles`) are accessed only in `src/core/accounts/repository.ts`.
+- **R14**: `openid-client` lives only in `src/platform/auth/`.
+- **R15**: The current-offer pointer table (`published_current`) is queried only in `src/core/publication/repository.ts`.
+- **R16**: Google GenAI SDK and `GEMINI_API_KEY` are strictly banned from `server/` (AI extraction runs in `RumaQ-pipeline` only).
 
-## Auth
+## Validation and contracts
 
-- Rely on the existing session/JWT middleware and auth helpers; do not re-implement auth checks.
-- Keep the OAuth PKCE flow and state validation intact.
-- Gate email/password auth behind the feature flag.
+- Validate all route inputs (params, query, body) with Valibot via `@hono/standard-validator`.
+- Annotate routes with `describeRoute` from `hono-openapi` so `server/openapi/{web-api,internal}.json` stays accurate.
+- When changing `server/src/contract/` in a way consumed by the scraper pipeline, ship the RumaQ PR first, then run `./scripts/sync-contract.sh <sha>` in `RumaQ-pipeline`.
+- Keep changes to `server/openapi/` and `web/src/lib/api-types.gen.ts` in sync via `./scripts/docs.sh` (verified by `./scripts/check.sh`).
 
-## Caching
+## Database and migrations
 
-- Set cache headers through shared helpers for public, private, and error responses.
-- Public routes are cacheable; authenticated routes are private, no-cache.
+- Use `postgres.js` parameterized tagged template queries (`sql\`...\``) — never concatenate user input.
+- Private tenant/personal/household tables enforce PostgreSQL Row-Level Security (RLS) and carry zero `rumaq_readonly` grants.
+- Public reads execute under the read-only role and query the single current-offer primitive in `src/core/publication/repository.ts`.
+- Migrations live in `server/migrations/YYYYMMDDNNNNNN_description.sql` and are **append-only**: never edit, rename, or delete an applied migration (`./scripts/test.sh migrations` enforces this). Checksums are verified by the migration runner (`rumaq-migrate`).
+- Use explicit locking (`FOR UPDATE` / `FOR NO KEY UPDATE`) on concurrent state transitions and keep related writes inside one transaction (`sql.begin(...)`).
 
-## Errors
+## Auth, caching, and errors
 
-- Use a consistent error shape and a shared error handler across apps.
-- Do not expose raw internal error messages to clients in production.
-
-## Testing
-
-- Write route-level tests with Vitest and Hono's request helper.
-- Use a shared mock environment factory to reduce test boilerplate.
-- Keep tests close to the code they test.
-
-## Security
-
-- Restrict CORS to known origins.
-- Keep cookies `httpOnly`, `secure`, and with an appropriate `sameSite` policy.
-- Do not read or expose `.env` files.
-- Parameterize all SQL queries.
-- Add rate limiting on auth and sensitive endpoints.
-- Add security headers middleware for production responses.
-- AI calls go through the one door, `backend/src/lib/ai/index.ts` (`resolveAccess` once, then
-  `completeText`/`vision`/`decide`). Do not import `lib/ai/adapters/**`, `lib/ai/credentials.ts` or
-  `lib/ai/key-material.ts`, hold a provider key, or fetch a model endpoint from a route or feature:
-  `ai-boundary.test.ts` fails the build on it.
+- Rely on existing AutQ OIDC / session middleware (`src/platform/auth/` and `src/modules/account/`); never re-implement session checks.
+- Keep cookies `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS.
+- Set `Cache-Control` via shared helpers: public catalog GETs are cacheable with ETags; `/account/*`, `/admin/*`, `/household/*`, and errors return `private, no-store` / `no-cache`.
+- Return structured, consistent error shapes; never leak stack traces or raw database errors to clients.
+- Log structured JSON via `src/platform/log/`; never log tokens, cookies, or secrets.
 
 ## CSP and SSR HTML
 
@@ -62,24 +63,20 @@ High-level objectives and defaults for backend work. Prefer these over one-off c
 - Static, prerendered, CSR-shell, and JSON/API responses use the nonce-less static policy. Build-time prerender calls `renderPublicPage` without a nonce so output remains deterministic and contains no executable inline scripts.
 - Every React SSR document (including 404 and invalid-id pages) allocates a fresh per-response nonce with `allocateCspNonce(c)`, passes it through `PublicSsrInput.cspNonce` / `SsrRenderInput.cspNonce` into React 19 `renderToReadableStream(..., { nonce })`, and lets `contentSecurityPolicy()` echo the same value as `script-src 'nonce-…'`. Do not reuse or cache nonces.
 - SSR ETags derive from the renderer, data, meta, head, and normalized render-search seeds — never the nonce — so distinct representations on one canonical path keep distinct validators. A 304 omits CSP so the cached HTML keeps the policy that matches its stored inline scripts.
-- Include route search that changes rendering (`?date=`, `?view=`, `?page=`, `?bbox=`) in the SSR render URL, parse it with the same qss/JSON normalization as TanStack Router (duplicate keys dropped, quoted JSON strings and numeric forms normalized) and use TanStack Query's canonical sorted-key hashes for dehydrated state; otherwise hydrated HTML mismatches the client router (#418). `web/e2e/ssr-csp.spec.ts` guards the production CSP header, nonce matching, streaming reveal execution, and clean hydration.
+- Include route search that changes rendering (`?date=`, `?view=`, `?page=`, `?bbox=`) in the SSR render URL, parse it with the same qss/JSON normalization as TanStack Router (duplicate keys dropped, quoted JSON strings and numeric forms normalized) and use TanStack Query's canonical sorted-key hashes for dehydrated state; otherwise hydrated HTML mismatches the client router. `web/e2e/ssr-csp.spec.ts` guards the production CSP header, nonce matching, streaming reveal execution, and clean hydration.
 
-## API documentation
+## Testing
 
-- `docs/API.md` is auto-generated from route definitions via `./scripts/docs.sh`.
-- Do not edit `docs/API.md` manually — regenerate it after adding, removing, or changing routes.
-- Use `describeRoute` from `hono-openapi` to annotate each handler with a description, response schemas, and security requirements so the generated doc is accurate.
-- Run `./scripts/docs.sh` before committing backend route changes that affect the public API surface.
+- Write tests with `bun:test` colocated alongside the code (`*.test.ts`).
+- Database tests run against a real PostgreSQL 17 + `pgvector` + `pg_trgm` database via `./scripts/test.sh unit server` (started from `server/compose.yaml` when `RUMAQ_TEST_PG_ADMIN_URL` is unset).
+- Tests fail rather than silently skip when PostgreSQL is unreachable.
+- Remember that `server/src/platform/{http,crypto,log}/`, `server/src/core/publication/`, `server/src/modules/public/web.ts`, and `server/openapi/web-api.json` also trigger the `web` unit and `web-qa` E2E suites because `web/e2e/ssr-csp-server.ts` imports them directly.
 
-## Dependencies
+## Quick-start checklist for new server changes
 
-- Prefer public, trusted libraries for external integrations and common logic (e.g., JWT, SQL type safety).
-- Avoid introducing heavy dependencies on the Workers runtime where a small helper or built-in Web API suffices.
-
-## Quick-start checklist for new backend changes
-
-1. Schema changes: add `backend/migrations/NNNN_description.sql` (next free number); never edit applied migrations.
-2. Declare new bindings/env vars in `backend/src/types.ts` and `backend/cloudflare.config.ts`.
-3. Add routes in the domain app under `backend/src/apps/`, annotate with `describeRoute`, validate inputs with Valibot, keep every D1 query household-scoped.
-4. Extract logic into `backend/src/lib/`; write route-level tests in `backend/src/__tests__/` and an automation scenario in `automation/tests/local/api/`.
-5. Run `./scripts/docs.sh` and commit the regenerated `docs/API.md`; then `./scripts/style.sh --check` and `./scripts/test.sh unit backend`.
+1. Schema changes: append `server/migrations/YYYYMMDDNNNNNN_description.sql`; never edit applied migrations.
+2. Add or update contract schemas in `server/src/contract/` and domain types in `server/src/domain/`.
+3. Implement SQL strictly in `server/src/core/<feature>/repository.ts` and expose the feature through `server/src/core/<feature>/index.ts`.
+4. Add Hono routes in `server/src/modules/<surface>/`, validate with Valibot, and annotate with `describeRoute`.
+5. Run `./scripts/docs.sh` and commit updated `server/openapi/` and `web/src/lib/api-types.gen.ts` (verify with `./scripts/check.sh`).
+6. Run `./scripts/style.sh --check` and `./scripts/test.sh unit server`.
