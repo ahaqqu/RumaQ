@@ -572,6 +572,32 @@ describe('computeShoppingSummary non-member subtotal (#1133)', () => {
     })
   })
 
+  it('counts only included member-basis lines in the included member note (#1133 re-scope)', () => {
+    // Under the default Member type, a member-only bundle below its minimum is
+    // fully unpriced, so it must stay out of `memberItemCount` — the note
+    // counts included lines only, never lines whose price is not in the total.
+    const belowMinimum = {
+      ...memberOnly,
+      id: 'member-shortfall-member',
+      quantity: 1,
+      memberAmount: '15000',
+      multiBuyQuantity: 2,
+      multiBuyTotal: true,
+    }
+
+    const summary = computeShoppingSummary([belowMinimum])
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.pricedItemCount).toBe(0)
+    expect(summary.unpricedCount).toBe(1)
+    expect(summary.memberItemCount).toBe(0)
+    expect(summary.memberOnlyExcludedCount).toBe(0)
+    expect(summary.lines[0]).toMatchObject({
+      pricedStatus: 'unpriced',
+      usedMemberPrice: true,
+    })
+  })
+
   it('treats a member-only line without a computable amount as fully unpriced', () => {
     const summary = computeShoppingSummary(
       [{ ...memberOnly, shelfAmount: null, memberAmount: null }],
