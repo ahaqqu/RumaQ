@@ -818,3 +818,142 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     view.unmount()
   })
 })
+
+describe('CampaignDetailPage panel heading regression (#1135)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps short static tab labels and informative visible panel headings (id)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+    })
+
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Semua', 'Produk', 'Brosur'])
+    // #1135: the tab bar carries only the short static labels — never the old
+    // dynamic "Produk hal. 1/17 (14)" / "Brosur asli (17 hal.)" copy that the
+    // panel heading repeated.
+    for (const tab of tabs) {
+      expect(tab.textContent ?? '').not.toMatch(/\d|halaman|hal\./i)
+    }
+
+    // Produk (default): the informative heading stays visible at every width
+    // (no sr-only/hidden regression) and accessible inside its tabpanel.
+    const itemsHeading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Produk halaman 1/3 (1)',
+    })
+    expect(itemsHeading).toBeVisible()
+    expect(itemsHeading).not.toHaveClass('sr-only')
+    expect(itemsHeading).not.toHaveClass('hidden')
+    expect(itemsHeading).not.toHaveAttribute('aria-hidden')
+    const itemsTab = screen.getByRole('tab', { name: 'Produk' })
+    const itemsPanel = screen.getByRole('tabpanel', { name: 'Produk' })
+    expect(itemsPanel).toHaveAttribute('aria-labelledby', itemsTab.id)
+    expect(itemsPanel).toContainElement(itemsHeading)
+    // The old duplicate pattern repeated the tab label verbatim as the h2.
+    expect(itemsHeading.textContent).not.toBe(itemsTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^Produk$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+
+    // Semua: the heading keeps the total offer count.
+    fireEvent.click(screen.getByRole('tab', { name: 'Semua' }))
+    const allHeading = await screen.findByRole('heading', { level: 2, name: 'Semua produk (3)' })
+    expect(allHeading).toBeVisible()
+    expect(allHeading).not.toHaveClass('sr-only')
+    expect(allHeading).not.toHaveClass('hidden')
+    expect(allHeading).not.toHaveAttribute('aria-hidden')
+    const allTab = screen.getByRole('tab', { name: 'Semua' })
+    const allPanel = screen.getByRole('tabpanel', { name: 'Semua' })
+    expect(allPanel).toHaveAttribute('aria-labelledby', allTab.id)
+    expect(allPanel).toContainElement(allHeading)
+    expect(allHeading.textContent).not.toBe(allTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^Semua$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+
+    // Brosur: the heading keeps the page position.
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur' }))
+    const brochureHeading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Brosur asli halaman 1/3',
+    })
+    expect(brochureHeading).toBeVisible()
+    expect(brochureHeading).not.toHaveClass('sr-only')
+    expect(brochureHeading).not.toHaveClass('hidden')
+    expect(brochureHeading).not.toHaveAttribute('aria-hidden')
+    const brochureTab = screen.getByRole('tab', { name: 'Brosur' })
+    const brochurePanel = screen.getByRole('tabpanel', { name: 'Brosur' })
+    expect(brochurePanel).toHaveAttribute('aria-labelledby', brochureTab.id)
+    expect(brochurePanel).toContainElement(brochureHeading)
+    expect(brochureHeading.textContent).not.toBe(brochureTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^Brosur$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    view.unmount()
+  })
+
+  it('keeps the same static tabs and informative visible panel headings (en)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(2)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      locale: 'en',
+      seedQueryClient: seedCampaign,
+    })
+
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['All', 'Products', 'Brochure'])
+    for (const tab of tabs) {
+      expect(tab.textContent ?? '').not.toMatch(/\d|page|hal\./i)
+    }
+
+    const productsHeading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Products page 1/2 (1)',
+    })
+    expect(productsHeading).toBeVisible()
+    expect(productsHeading).not.toHaveClass('sr-only')
+    expect(productsHeading).not.toHaveClass('hidden')
+    expect(productsHeading).not.toHaveAttribute('aria-hidden')
+    const productsTab = screen.getByRole('tab', { name: 'Products' })
+    const productsPanel = screen.getByRole('tabpanel', { name: 'Products' })
+    expect(productsPanel).toHaveAttribute('aria-labelledby', productsTab.id)
+    expect(productsPanel).toContainElement(productsHeading)
+    expect(productsHeading.textContent).not.toBe(productsTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^Products$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
+    const allHeading = await screen.findByRole('heading', { level: 2, name: 'All products (2)' })
+    expect(allHeading).toBeVisible()
+    expect(allHeading).not.toHaveClass('sr-only')
+    expect(allHeading).not.toHaveClass('hidden')
+    const allTab = screen.getByRole('tab', { name: 'All' })
+    const allPanel = screen.getByRole('tabpanel', { name: 'All' })
+    expect(allPanel).toHaveAttribute('aria-labelledby', allTab.id)
+    expect(allPanel).toContainElement(allHeading)
+    expect(allHeading.textContent).not.toBe(allTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^All$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Brochure' }))
+    const brochureHeading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Original brochure page 1/2',
+    })
+    expect(brochureHeading).toBeVisible()
+    expect(brochureHeading).not.toHaveClass('sr-only')
+    expect(brochureHeading).not.toHaveClass('hidden')
+    const brochureTab = screen.getByRole('tab', { name: 'Brochure' })
+    const brochurePanel = screen.getByRole('tabpanel', { name: 'Brochure' })
+    expect(brochurePanel).toHaveAttribute('aria-labelledby', brochureTab.id)
+    expect(brochurePanel).toContainElement(brochureHeading)
+    expect(brochureHeading.textContent).not.toBe(brochureTab.textContent)
+    expect(screen.queryByRole('heading', { level: 2, name: /^Brochure$/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    view.unmount()
+  })
+})
