@@ -507,6 +507,49 @@ describe('CampaignDetailPage route state (#1247)', () => {
     view.unmount()
   })
 
+  it('suppresses a paginated bbox highlight when a per-page evidence request fails', async () => {
+    const { campaignId, offers, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(2)
+    const page2Bbox: [number, number, number, number] = [0.2, 0.3, 0.6, 0.7]
+    const paginatedDetail = {
+      ...detail,
+      offers: [offers[0]],
+      pageInfo: { hasMore: true, nextCursor: 'cursor-page-2', limit: 1 },
+    }
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes(`/campaigns/${campaignId}/pages/2/offers`)) {
+        return Promise.resolve(new Response('{}', { status: 500 }))
+      }
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const view = await renderCatalogRoute(
+      `/campaigns/${campaignId}?view=brochure&page=1&bbox=${page2Bbox.join(',')}`,
+      {
+        seedQueryClient: (qc) => {
+          seedDetail(qc, paginatedDetail)
+          qc.setQueryData(
+            publicCampaignPageOffersQueryKey(campaignId, 1),
+            pageOffersPayload(1, [offers[0]])
+          )
+        },
+      }
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        view.queryClient.getQueryState(publicCampaignPageOffersQueryKey(campaignId, 2))?.status
+      ).toBe('error')
+    )
+    expect(fetchSpy).toHaveBeenCalled()
+    // A failed evidence lookup must not fall back to painting the bbox on page 1.
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
+    view.unmount()
+  })
+
   it('offers origin-aware Back: product detail returns to the product, list reload and direct load fall back safely', async () => {
     const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
     const productId = getCatalogFixture('paged').productDetail.product.id

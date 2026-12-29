@@ -162,7 +162,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           }))
         : [],
   })
-  const evidencePageOffersPending = evidencePageOfferQueries.some((query) => query.isPending)
+  const evidencePageOffersUnresolved = evidencePageOfferQueries.some(
+    (query) => query.isPending || query.isError
+  )
   const allOffersByOfferId = new Map<string, PublicOfferDto>()
   for (const query of allPageOfferQueries) {
     for (const offer of query.data?.offers ?? []) {
@@ -308,12 +310,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   // aim the highlight at the first evidence page so the viewer suppresses it
   // here. A manual bbox with no matching offer evidence stays on the current
   // page. While paginated detail offers are still resolving against per-page
-  // offers, suppress the highlight rather than risk painting the wrong page.
+  // offers (or a per-page request failed), suppress the highlight rather than
+  // risk painting the wrong page.
   const highlightPageNos = parsedHighlightBbox
     ? resolveEvidencePageNos(displayPages, evidenceOffers, parsedHighlightBbox)
     : []
   const highlightPageNo: number | null | undefined = parsedHighlightBbox
-    ? evidencePageOffersPending && highlightPageNos.length === 0
+    ? evidencePageOffersUnresolved && highlightPageNos.length === 0
       ? null
       : highlightPageNos.length === 0
         ? effectivePageNo
