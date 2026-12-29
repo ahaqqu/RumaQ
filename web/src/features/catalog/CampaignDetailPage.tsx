@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
@@ -10,7 +11,9 @@ import { StatePanel, StatusBanner, classifyApiError } from '../../components/Sta
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { useCardMode } from '../../lib/card-mode'
+import { useNavBack } from '../../lib/nav-origin'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { withPreservedQueryParams } from '../../lib/query-params'
 import {
   publicCampaignPageOffersQueryOptions,
   publicCampaignQueryOptions,
@@ -24,6 +27,7 @@ import {
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
 import { BrochurePager, clampPageIndex } from './BrochurePager'
+import { resolveEvidencePageNos } from './brochure-evidence'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
 import { getCatalogCopy } from './catalog-copy'
@@ -78,6 +82,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const navigate = useNavigate()
   const { regionId, activeFixture } = useAppShell()
   const isCompactCards = useCardMode() === 'compact'
+  const navBack = useNavBack({ fallbackTo: '/campaigns', fallbackLabel: copy.backToCampaigns })
 
   const itemsTabId = useId()
   const allTabId = useId()
@@ -141,6 +146,25 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   })
   const allOffersFailedQuery = allPageOfferQueries.find((query) => query.isError)
   const allOffersPending = allPageOfferQueries.some((query) => query.isPending)
+  // The campaign detail endpoint returns only the first offer page when a
+  // campaign has more offers. A `?bbox=` from a tile beyond that page needs
+  // the per-page offers to resolve its evidence page without painting the
+  // highlight on the wrong brochure page.
+  const evidencePageOfferQueries = useQueries({
+    queries:
+      activeTab === 'brochure' &&
+      parsedHighlightBbox !== null &&
+      campaignQuery.data?.pageInfo.hasMore === true &&
+      campaignPages.length > 0
+        ? campaignPages.map((page) => ({
+            ...publicCampaignPageOffersQueryOptions(campaignId, page.pageNo, { regionId }),
+            staleTime: activeFixture ? 0 : 30_000,
+          }))
+        : [],
+  })
+  const evidencePageOffersUnresolved = evidencePageOfferQueries.some(
+    (query) => query.isPending || query.isError
+  )
   const allOffersByOfferId = new Map<string, PublicOfferDto>()
   for (const query of allPageOfferQueries) {
     for (const offer of query.data?.offers ?? []) {
@@ -194,18 +218,19 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   ])
 
   const updateViewSearch = (next: CampaignDetailSearch) => {
+    // Build owned search from the requested view only: a tab or pager change
+    // clears any stale `?bbox=` unless the caller explicitly supplies one
+    // (#1247). Ambient params are preserved by the helper.
+    const owned: CampaignDetailSearch = {
+      view: next.view === 'brochure' ? 'brochure' : next.view === 'all' ? 'all' : undefined,
+      page: next.page && next.page > 1 ? next.page : undefined,
+      bbox: next.bbox,
+    }
     void navigate({
       to: '/campaigns/$campaignId',
       params: { campaignId },
-      search: {
-        ...(next.view === 'brochure'
-          ? { view: 'brochure' as const }
-          : next.view === 'all'
-            ? { view: 'all' as const }
-            : {}),
-        ...(next.page && next.page > 1 ? { page: next.page } : {}),
-        ...((next.bbox ?? bbox) ? { bbox: next.bbox ?? bbox } : {}),
-      },
+      search: (prev: CampaignDetailSearch & Record<string, unknown>) =>
+        withPreservedQueryParams(prev, owned),
     })
   }
 
@@ -259,6 +284,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   }
 
   const { campaign, pages, offers, status } = detail
+  const evidenceOffersByOfferId = new Map<string, PublicOfferDto>()
+  for (const offer of offers) evidenceOffersByOfferId.set(offer.offerId, offer)
+  for (const query of evidencePageOfferQueries) {
+    for (const offer of query.data?.offers ?? []) {
+      evidenceOffersByOfferId.set(offer.offerId, offer)
+    }
+  }
+  const evidenceOffers = Array.from(evidenceOffersByOfferId.values())
   const regionName = resolveCampaignRegionName(metaQuery.data, campaign, effectiveRegionId)
   const offerAsOf = detail.meta?.asOf ?? null
   const officialSourceUrl =
@@ -272,6 +305,25 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     demoPages.length > 0
       ? pages.map((page, index) => ({ ...page, url: demoPages[index] ?? page.url }))
       : pages
+  // Scope the `?bbox=` highlight to the page its evidence belongs to: when the
+  // current page is one of the evidence pages keep highlighting it, otherwise
+  // aim the highlight at the first evidence page so the viewer suppresses it
+  // here. A manual bbox with no matching offer evidence stays on the current
+  // page. While paginated detail offers are still resolving against per-page
+  // offers (or a per-page request failed), suppress the highlight rather than
+  // risk painting the wrong page.
+  const highlightPageNos = parsedHighlightBbox
+    ? resolveEvidencePageNos(displayPages, evidenceOffers, parsedHighlightBbox)
+    : []
+  const highlightPageNo: number | null | undefined = parsedHighlightBbox
+    ? evidencePageOffersUnresolved && highlightPageNos.length === 0
+      ? null
+      : highlightPageNos.length === 0
+        ? effectivePageNo
+        : highlightPageNos.includes(effectivePageNo)
+          ? effectivePageNo
+          : highlightPageNos[0]
+    : undefined
   const isNonCurrent = status !== 'current' || isStaleFixture
   // Label keeps "page 1/1" for a campaign with no embedded pages; the pager hides.
   const labelPageCount = pageCount > 0 ? pageCount : 1
@@ -345,13 +397,24 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to="/campaigns"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
-        >
-          <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-          <span>{copy.backToCampaigns}</span>
-        </Link>
+        {navBack.kind === 'history' ? (
+          <button
+            type="button"
+            onClick={navBack.go}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+          >
+            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+            <span>{t(navBack.labelKey)}</span>
+          </button>
+        ) : (
+          <Link
+            to={navBack.to}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+          >
+            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+            <span>{navBack.label ?? t(navBack.labelKey)}</span>
+          </Link>
+        )}
       </div>
 
       {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
@@ -591,6 +654,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                   updateViewSearch({ view: 'brochure', page: nextPageNo })
                 }
                 highlightBbox={parsedHighlightBbox}
+                highlightPageNo={highlightPageNo}
                 pageOffers={activePageOffers}
                 personal={personal}
                 muted={isNonCurrent}

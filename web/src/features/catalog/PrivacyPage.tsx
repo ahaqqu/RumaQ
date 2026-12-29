@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import { ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AppLocale } from '../../i18n'

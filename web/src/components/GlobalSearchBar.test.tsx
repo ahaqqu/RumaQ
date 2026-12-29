@@ -122,6 +122,42 @@ describe('GlobalSearchBar URL-backed search (#998)', () => {
     const search = new URLSearchParams(history.location.search)
     expect(search.get('q')).toBe('sania')
     expect(search.get('category')).toBeNull()
+    expect(search.get('fixture')).toBe('one')
+  })
+
+  it('preserves ambient params on /promos submit and clear (#1247)', async () => {
+    const regionId = '01930000-0000-7000-8000-000000000101'
+    const { history } = renderPromos(
+      `/promos?fixture=partial-total&lang=en&regionId=${regionId}&utm_source=preview&q=old`
+    )
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'sania' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    let search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('sania')
+    expect(search.get('fixture')).toBe('partial-total')
+    expect(search.get('lang')).toBe('en')
+    expect(search.get('regionId')).toBe(regionId)
+    expect(search.get('utm_source')).toBe('preview')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pencarian' }))
+    search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBeNull()
+    expect(search.get('fixture')).toBe('partial-total')
+    expect(search.get('lang')).toBe('en')
+    expect(search.get('regionId')).toBe(regionId)
+    expect(search.get('utm_source')).toBe('preview')
+  })
+
+  it('ignores an invalid calendar date when submitting a query (#1247)', async () => {
+    const { history } = renderPromos('/promos?fixture=one&date=2026-02-31&q=chips')
+    const input = await searchInput()
+    fireEvent.change(input, { target: { value: 'susu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cari' }))
+    const search = new URLSearchParams(history.location.search)
+    expect(search.get('q')).toBe('susu')
+    expect(search.get('date')).toBeNull()
+    expect(search.get('fixture')).toBe('one')
   })
 
   it('the in-bar × clears a draft on a non-promos page without navigating', async () => {

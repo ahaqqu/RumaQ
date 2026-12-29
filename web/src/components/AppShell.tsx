@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from './SearchPreservingLink'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {

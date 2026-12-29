@@ -1,7 +1,7 @@
 import { createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createWebQueryClient } from './public-queries'
-import { getNavOrigin, resolveNavTabLabelKey } from './nav-origin'
+import { getNavOrigin, resolveNavTabLabelKey, resolveOriginLabelKey } from './nav-origin'
 import { resolveActiveTab } from '../components/nav-tabs'
 import { createAppRouter } from '../router'
 
@@ -97,6 +97,15 @@ describe('nav origin tracking', () => {
     expect(resolveNavTabLabelKey('/watchlist')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/household/pantry')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/privacy')).toBeNull()
+  })
+
+  it('labels product and non-tab origins as a generic Back and campaign origins as Flyers', () => {
+    expect(resolveOriginLabelKey('/products/p1')).toBe('common.back')
+    expect(resolveOriginLabelKey('/privacy')).toBe('common.back')
+    expect(resolveOriginLabelKey('/campaigns/c1')).toBe('nav.tabs.flyers')
+    expect(resolveOriginLabelKey('/campaigns')).toBe('nav.tabs.flyers')
+    expect(resolveOriginLabelKey('/promos')).toBe('nav.tabs.promos')
+    expect(resolveOriginLabelKey('/')).toBe('nav.tabs.home')
   })
 
   it('resolves a product detail to the tab of the recorded origin, with a Promo fallback on direct load', async () => {

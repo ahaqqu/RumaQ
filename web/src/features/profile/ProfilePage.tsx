@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import {
   ArrowLeftRight,
   CheckCircle2,

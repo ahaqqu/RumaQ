@@ -14,11 +14,11 @@ export function parseFixtureKey(raw: string | null | undefined): FixtureKey | nu
     : null
 }
 
-export function readFixtureFromLocation(): FixtureKey | null {
-  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+export function parseFixtureFromSearch(search: string): FixtureKey | null {
+  if (!search || !isFixturesEnabled()) {
     return null
   }
-  const params = new URLSearchParams(window.location.search)
+  const params = new URLSearchParams(search)
   const raw = params.get('fixture')
   if (raw === 'error-429' || raw === 'error-500') {
     return 'error'
@@ -26,15 +26,29 @@ export function readFixtureFromLocation(): FixtureKey | null {
   return parseFixtureKey(raw)
 }
 
-export function readFixtureErrorSubMode(): FixtureErrorSubMode {
+export function readFixtureFromLocation(): FixtureKey | null {
   if (typeof window === 'undefined' || !isFixturesEnabled()) {
+    return null
+  }
+  return parseFixtureFromSearch(window.location.search)
+}
+
+export function parseFixtureErrorSubMode(search: string): FixtureErrorSubMode {
+  if (!search || !isFixturesEnabled()) {
     return '500'
   }
-  const params = new URLSearchParams(window.location.search)
+  const params = new URLSearchParams(search)
   const rawFixture = params.get('fixture')
   const rawSub = params.get('fixtureError') ?? params.get('errorMode')
   if (rawFixture === 'error-429' || rawSub === '429') {
     return '429'
   }
   return '500'
+}
+
+export function readFixtureErrorSubMode(): FixtureErrorSubMode {
+  if (typeof window === 'undefined' || !isFixturesEnabled()) {
+    return '500'
+  }
+  return parseFixtureErrorSubMode(window.location.search)
 }

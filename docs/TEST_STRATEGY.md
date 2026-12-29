@@ -28,7 +28,7 @@ Playwright + `@axe-core/playwright` specs live under `web/e2e/` and run in CI's 
 - **WCAG 2.2 AA & keyboard focus** (`a11y-wcag.spec.ts`, `keyboard-focus.spec.ts`) — fails on critical or serious axe-core violations.
 - **PWA privacy & offline behavior** (`pwa-privacy-offline.spec.ts`) — private/household routes never cached.
 - **Responsive layout matrix** (`responsive-matrix.spec.ts`) — zero horizontal overflow from `320px` to `1440px`.
-- **Feature & design-system flows** (`a1-home`, `a1-promos`, `a1-campaigns`, `a1-personal`, `a1-shopping-list-flows`, `admin-review-live`, `pantry-gate-c6`, `card-mode-compact`, `product-back-nav`, `product-sticky-bar`, `campaign-page-url`, `shopping-custom-unit`, `fixtures-17`).
+- **Feature & design-system flows** (`a1-home`, `a1-promos`, `a1-campaigns`, `a1-personal`, `a1-shopping-list-flows`, `admin-review-live`, `pantry-gate-c6`, `card-mode-compact`, `product-back-nav`, `product-sticky-bar`, `campaign-page-url`, `shopping-custom-unit`, `route-state`, `fixtures-17`).
 
 Run locally after building `web/` (`./scripts/build.sh`):
 

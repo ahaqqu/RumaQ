@@ -38,6 +38,19 @@ describe('Promo search state normalization', () => {
     expect(hasPromoSearch(normalizePromoSearch({ date: 'bad', category: 'snack' }))).toBe(false)
   })
 
+  it('rejects impossible calendar dates and keeps valid/leap dates (#1247)', () => {
+    expect(normalizePromoSearch({ date: '2026-02-31' }).date).toBeUndefined()
+    expect(normalizePromoSearch({ date: '2026-02-29' }).date).toBeUndefined()
+    expect(normalizePromoSearch({ date: '2026-04-31' }).date).toBeUndefined()
+    expect(normalizePromoSearch({ date: '2026-13-01' }).date).toBeUndefined()
+    expect(normalizePromoSearch({ date: '2026-12-01' }).date).toBe('2026-12-01')
+    expect(normalizePromoSearch({ date: '2028-02-29' }).date).toBe('2028-02-29')
+    const normalized = normalizePromoSearch({ date: '2026-02-31', fixture: 'one', lang: 'en' })
+    expect(normalized.date).toBeUndefined()
+    expect(normalized).not.toHaveProperty('fixture')
+    expect(normalized).not.toHaveProperty('lang')
+  })
+
   it('builds one canonical scroll key per filter/search state', () => {
     const key = promoScrollRestorationKey({ category: 'sembako', q: 'sania', sort: 'price_asc' })
     expect(key).toBe('/promos?q=sania&sort=price_asc&category=sembako')

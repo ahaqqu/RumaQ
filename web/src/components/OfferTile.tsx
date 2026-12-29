@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from './SearchPreservingLink'
 import { Check, Package, ShoppingBasket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PublicOfferDto } from '../fixtures/catalog-fixtures'

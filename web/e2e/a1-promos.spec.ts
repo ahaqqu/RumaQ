@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { FIXTURE_REGION_JKT_ID, fixtureCategoryCounts, getCatalogFixture } from '../src/fixtures'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
 import { contrastRatio, gotoWithLocale } from './helpers'
 import { readUndersizedTouchTargets } from './a1-helpers'
@@ -527,56 +527,6 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
   test('Promo filter, search and scroll position survive leaving for Home and returning via the Promo tab', async ({
     page,
   }) => {
-    const fixture = getCatalogFixture('partial-total')
-    const baseOffers = fixture.offersByRegion[FIXTURE_REGION_JKT_ID]
-    const home =
-      fixture.homeByRegion[FIXTURE_REGION_JKT_ID] ?? Object.values(fixture.homeByRegion)[0]
-    expect(home).toBeDefined()
-    const categoryCounts = fixtureCategoryCounts(baseOffers.items)
-
-    await page.route('**/api/v1/meta*', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(fixture.meta),
-      })
-    )
-    await page.route('**/api/v1/home*', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(home),
-      })
-    )
-    await page.route('**/api/v1/offers*', (route) => {
-      const url = new URL(route.request().url())
-      const category = url.searchParams.get('category')
-      const q = url.searchParams.get('q')?.trim().toLowerCase()
-      const allowedSlugs = category ? new Set(category.split(',')) : null
-      let items = baseOffers.items.filter(
-        (offer) =>
-          !allowedSlugs ||
-          (offer.product.categorySlug !== null && allowedSlugs.has(offer.product.categorySlug))
-      )
-      if (q) {
-        items = items.filter((offer) =>
-          `${offer.product.brand ?? ''} ${offer.product.name} ${offer.product.variant ?? ''} ${offer.product.sizeLabel ?? ''}`
-            .toLowerCase()
-            .includes(q)
-        )
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ...baseOffers,
-          items,
-          meta: { ...baseOffers.meta, totalVerifiedInScope: items.length },
-          categoryCounts,
-        }),
-      })
-    })
-
     await page.setViewportSize({ width: 390, height: 420 })
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
@@ -604,13 +554,19 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
     const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
 
     await nav.getByRole('link', { name: 'Beranda' }).click()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/\?fixture=partial-total$/)
+    const homeUrl = new URL(page.url())
+    expect(homeUrl.pathname).toBe('/')
+    // Fixture mode stays active across in-app navigation so Home renders its
+    // fixture data instead of falling back to the API (#1247).
+    expect(homeUrl.searchParams.get('fixture')).toBe('partial-total')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50)
 
     await nav.getByRole('link', { name: 'Promo' }).click()
     await expect(page).toHaveURL(/\/promos\?/)
     const restoredUrl = new URL(page.url())
+    expect(restoredUrl.searchParams.get('fixture')).toBe('partial-total')
     expect(restoredUrl.searchParams.get('category')).toBe('sembako')
     expect(restoredUrl.searchParams.get('q')).toBe('goreng')
     await expect(page.getByRole('button', { name: 'Kategori' })).toContainText('Sembako')

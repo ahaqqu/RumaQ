@@ -1,0 +1,47 @@
+import { parseEvidenceBbox, type EvidenceBbox } from '../../components/BrochureCropPreview'
+import type { PublicCampaignDetailDto, PublicOfferDto } from '../../fixtures/catalog-fixtures'
+
+export type BrochurePageDto = PublicCampaignDetailDto['pages'][number]
+
+/** Normalises a bbox to the 3-decimal key used for hotspot grouping and highlight matching. */
+export function normalizeBboxKey(bbox: EvidenceBbox): string {
+  return bbox.map((value) => value.toFixed(3)).join(',')
+}
+
+/**
+ * Returns the campaign page numbers whose evidence matches `bbox` (rounded to
+ * 3 decimals) for an offer referencing that page's sha256. The viewer uses
+ * this to keep a `?bbox=` highlight on the page the product tile actually came
+ * from — a highlight must not be painted over a different page (#1247).
+ */
+export function resolveEvidencePageNos(
+  pages: readonly BrochurePageDto[],
+  offers: readonly PublicOfferDto[],
+  bbox: readonly number[] | null | undefined
+): number[] {
+  const validBbox = parseEvidenceBbox(bbox)
+  if (!validBbox || pages.length === 0 || offers.length === 0) {
+    return []
+  }
+  const targetKey = normalizeBboxKey(validBbox)
+  const pageNoBySha = new Map<string, number>()
+  for (const page of pages) {
+    if (page.sha256Hex && !pageNoBySha.has(page.sha256Hex)) {
+      pageNoBySha.set(page.sha256Hex, page.pageNo)
+    }
+  }
+  const matched = new Set<number>()
+  for (const offer of offers) {
+    for (const evidence of offer.evidence) {
+      const evidenceBbox = parseEvidenceBbox(evidence.bbox)
+      if (!evidenceBbox || normalizeBboxKey(evidenceBbox) !== targetKey) {
+        continue
+      }
+      const pageNo = pageNoBySha.get(evidence.sha256Hex)
+      if (pageNo !== undefined) {
+        matched.add(pageNo)
+      }
+    }
+  }
+  return Array.from(matched).sort((a, b) => a - b)
+}

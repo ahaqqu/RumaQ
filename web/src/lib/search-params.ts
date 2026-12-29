@@ -36,3 +36,35 @@ export function asOptionalUuid(value: unknown): string | undefined {
   const text = asOptionalSearchString(value)
   return text !== undefined && UUID_PATTERN.test(text) ? text : undefined
 }
+
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Strict calendar date validation mirroring the server's `isStrictIsoDate`
+ * (`server/src/core/publication/public-helpers.ts`): `YYYY-MM-DD` shape,
+ * year 1..9999, month 1..12, day 1..31, and a UTC round-trip that rejects
+ * impossible dates such as `2026-02-31` (#1247).
+ */
+export function isStrictIsoDate(value: string): boolean {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return false
+  }
+  const [yearStr, monthStr, dayStr] = value.split('-')
+  const year = Number(yearStr)
+  const month = Number(monthStr)
+  const day = Number(dayStr)
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false
+  }
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  )
+}
+
+/** Normalises an optional strict ISO calendar date search param. */
+export function asOptionalStrictIsoDate(value: unknown): string | undefined {
+  const text = asOptionalSearchString(value)
+  return text !== undefined && isStrictIsoDate(text) ? text : undefined
+}

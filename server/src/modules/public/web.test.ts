@@ -504,7 +504,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       })
     ).not.toBe(ssrEtag)
     // Normalized search distinguishes representations that share a path.
-    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'date=2026-02-31' })).not.toBe(ssrEtag)
+    expect(computeSsrEtag({ ...ssrInput, renderSearch: 'date=2026-12-26' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, renderSearch: 'view=brochure&page=2' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, dataEtag: 'W/"campaigns-2"' })).not.toBe(ssrEtag)
     expect(computeSsrEtag({ ...ssrInput, metaEtag: 'W/"meta-2"' })).not.toBe(ssrEtag)
@@ -918,12 +918,17 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     ])
     expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
 
-    // The client route validator accepts the regex shape even when the
-    // calendar date cannot reach PostgreSQL; keep state key parity and skip
-    // the invalid asOf in the loader.
+    // An impossible calendar date is rejected by the same strict ISO validator
+    // as the client route, so SSR renders the root URL and skips asOf.
     const invalidCalendar = await app.request('http://rumaq.test/?date=2026-02-31')
     expect(invalidCalendar.status).toBe(200)
-    expect(await invalidCalendar.text()).toContain('data-url="/?date=2026-02-31"')
+    const invalidCalendarHtml = await invalidCalendar.text()
+    expect(invalidCalendarHtml).toContain('data-url="/"')
+    expect(readStubSsrState(invalidCalendarHtml).queries[1]?.queryKey).toEqual([
+      'public',
+      'home',
+      { regionId: null, asOf: null },
+    ])
     expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
 
     const brochure = await app.request(
@@ -969,7 +974,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       { query: '?date=%202026-12-26', date: '2026-12-26' },
       { query: '?date=123', date: null },
       { query: '?from=2026-12-25&to=2026-12-26', date: '2026-12-26' },
-      { query: '?date=2026-02-31', date: '2026-02-31' },
+      { query: '?date=2026-02-31', date: null },
     ] as const
     for (const testCase of homeCases) {
       const res = await app.request(`http://rumaq.test/${testCase.query}`)
@@ -1037,7 +1042,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     })
 
     const root = await app.request('http://rumaq.test/')
-    const dated = await app.request('http://rumaq.test/?date=2026-02-31')
+    const dated = await app.request('http://rumaq.test/?date=2026-12-26')
     expect(root.status).toBe(200)
     expect(dated.status).toBe(200)
     const rootEtag = root.headers.get('etag')
@@ -1046,16 +1051,22 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(datedEtag).toMatch(/^W\/"[0-9a-f]{24}"$/)
     expect(datedEtag).not.toBe(rootEtag)
 
-    const datedRevalidated = await app.request('http://rumaq.test/?date=2026-02-31', {
+    const datedRevalidated = await app.request('http://rumaq.test/?date=2026-12-26', {
       headers: { 'if-none-match': datedEtag as string },
     })
     expect(datedRevalidated.status).toBe(304)
     expect(datedRevalidated.headers.get('etag')).toBe(datedEtag)
     expect(datedRevalidated.headers.get('content-security-policy')).toBeNull()
-    const wrongRepresentation = await app.request('http://rumaq.test/?date=2026-02-31', {
+    const wrongRepresentation = await app.request('http://rumaq.test/?date=2026-12-26', {
       headers: { 'if-none-match': rootEtag as string },
     })
     expect(wrongRepresentation.status).toBe(200)
+
+    // An impossible calendar date normalizes to the root representation.
+    const invalidCalendar = await app.request('http://rumaq.test/?date=2026-02-31')
+    expect(invalidCalendar.status).toBe(200)
+    expect(await invalidCalendar.text()).toContain('data-url="/"')
+    expect(invalidCalendar.headers.get('etag')).toBe(rootEtag)
 
     const page1 = await app.request(`http://rumaq.test/campaigns/${campaignId}`)
     const page2 = await app.request(

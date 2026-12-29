@@ -22,6 +22,7 @@ import {
   type OfferSort,
 } from '../../lib/public-queries'
 import type { PromosSearchState } from '../../lib/promo-search'
+import { withPreservedQueryParams } from '../../lib/query-params'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { DatePickerModal } from './DatePickerModal'
 import {
@@ -155,14 +156,16 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
 
     void navigate({
       to: '/promos',
-      search: clean,
+      search: (prev: PromosSearchState & Record<string, unknown>) =>
+        withPreservedQueryParams(prev, clean),
     })
   }
 
   const handleResetFilters = () => {
     void navigate({
       to: '/promos',
-      search: region ? { region } : {},
+      search: (prev: PromosSearchState & Record<string, unknown>) =>
+        withPreservedQueryParams(prev, region ? { region } : {}),
     })
   }
 

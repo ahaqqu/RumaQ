@@ -200,8 +200,8 @@ export async function readHeroActionsGeometry(page: Page) {
     // No Belanja pill in the hero (owner review 2026-12-27): the bottom tab
     // carries the count, so Favorit (and Stok, when the pantry module is on)
     // are the only pills.
-    const shopping = actionsRow?.querySelector('a[href="/shopping"]') ?? null
-    const watch = actionsRow?.querySelector('a[href="/watchlist"]') ?? null
+    const shopping = actionsRow?.querySelector('a[href^="/shopping"]') ?? null
+    const watch = actionsRow?.querySelector('a[href^="/watchlist"]') ?? null
     const group = watch?.parentElement ?? null
     if (
       !hero ||
@@ -231,7 +231,9 @@ export async function readHeroActionsGeometry(page: Page) {
       watchIconClass: watch.querySelector('svg')?.getAttribute('class') ?? '',
       shoppingInHero: shopping !== null,
       groupParentIsActionsRow: group.parentElement === actionsRow,
-      order: Array.from(group.children).map((child) => child.getAttribute('href')),
+      order: Array.from(group.children).map(
+        (child) => new URL(child.getAttribute('href') ?? '', window.location.origin).pathname
+      ),
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }

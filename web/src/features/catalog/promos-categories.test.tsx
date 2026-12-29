@@ -95,6 +95,7 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     fireEvent.click(within(listbox).getByRole('option', { name: 'Sembako' }))
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({
+        fixture: 'partial-total',
         region: FIXTURE_REGION_JKT_ID,
         category: 'sembako',
       })
@@ -137,6 +138,10 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     await waitFor(() => {
       expect(router.state.location.search).not.toHaveProperty('category')
     })
+    expect(router.state.location.search).toMatchObject({
+      fixture: 'partial-total',
+      region: FIXTURE_REGION_JKT_ID,
+    })
     await waitFor(() => {
       expect(screen.getAllByTestId('offer-tile')).toHaveLength(4)
     })
@@ -174,11 +179,15 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
     const promoLink = within(nav).getByRole('link', { name: 'Promo' })
     const promoParams = new URL(promoLink.getAttribute('href') ?? '', 'http://x').searchParams
+    expect(promoParams.get('fixture')).toBe('partial-total')
     expect(promoParams.get('category')).toBe('sembako')
     expect(promoParams.get('q')).toBe('s')
 
     fireEvent.click(within(nav).getByRole('link', { name: 'Beranda' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(router.state.location.search).toMatchObject({ fixture: 'partial-total' })
+    expect(router.state.location.search).not.toHaveProperty('category')
+    expect(router.state.location.search).not.toHaveProperty('q')
 
     fireEvent.click(
       within(screen.getByRole('navigation', { name: 'Navigasi bawah' })).getByRole('link', {
@@ -187,7 +196,11 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     )
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/promos')
-      expect(router.state.location.search).toMatchObject({ category: 'sembako', q: 's' })
+      expect(router.state.location.search).toMatchObject({
+        fixture: 'partial-total',
+        category: 'sembako',
+        q: 's',
+      })
     })
     expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
     expect((screen.getByLabelText('Cari merek atau nama produk…') as HTMLInputElement).value).toBe(
@@ -207,19 +220,25 @@ describe('Promo Explorer category dropdown (#1082, owner refinement 2026-12-27)'
     const firstTile = screen.getAllByTestId('offer-tile')[0] as HTMLElement
     fireEvent.click(within(firstTile).getAllByRole('link')[0])
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/products\//))
+    expect(router.state.location.search).toMatchObject({ fixture: 'partial-total' })
 
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
     const promoLink = within(nav).getByRole('link', { name: 'Promo' })
     expect(promoLink).toHaveAttribute('aria-current', 'page')
     const href = new URL(promoLink.getAttribute('href') ?? '', 'http://x')
     expect(href.pathname).toBe('/promos')
+    expect(href.searchParams.get('fixture')).toBe('partial-total')
     expect(href.searchParams.get('category')).toBe('sembako')
     expect(href.searchParams.get('q')).toBe('s')
 
     fireEvent.click(promoLink)
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/promos')
-      expect(router.state.location.search).toMatchObject({ category: 'sembako', q: 's' })
+      expect(router.state.location.search).toMatchObject({
+        fixture: 'partial-total',
+        category: 'sembako',
+        q: 's',
+      })
     })
     expect(await screen.findByRole('button', { name: 'Kategori' })).toHaveTextContent('Sembako')
     expect(screen.getAllByTestId('offer-tile').length).toBeGreaterThan(0)

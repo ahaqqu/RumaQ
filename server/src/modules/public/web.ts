@@ -180,7 +180,7 @@ export function computeSsrEtag(input: SsrEtagInput): string {
   // SSR bundle, so fingerprint it alongside the renderer version. A copy-only
   // deploy must not let a 304 preserve the previous title/description. The
   // normalized render search (without any nonce) distinguishes representations
-  // sharing a canonical path, e.g. `/` vs `/?date=2026-02-31` or brochure page
+  // sharing a canonical path, e.g. `/` vs `/?date=2026-12-26` or brochure page
   // 2 vs the default campaign view.
   const headHash = sha256Hex(
     JSON.stringify([input.head.title, input.head.description, input.head.canonicalPath])
@@ -280,8 +280,6 @@ function parseOptionalRegionId(raw: string | undefined): string | undefined {
   return parsed.success ? parsed.output : undefined
 }
 
-const SSR_ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-
 // TanStack Router's default search parser uses qss decoding followed by
 // JSON.parse on JSON-looking values. Mirror it before applying the same
 // validators as the client routes so duplicate keys, quoted strings, leading
@@ -330,8 +328,9 @@ function parseRouteSearch(c: Context): Record<string, unknown> {
 function parseHomeSearch(c: Context): { date?: string } {
   const search = parseRouteSearch(c)
   const read = (value: unknown): string | undefined => {
-    const text = typeof value === 'string' ? value.trim() : ''
-    return SSR_ISO_DATE.test(text) ? text : undefined
+    if (typeof value !== 'string') return undefined
+    const text = value.trim()
+    return text.length > 0 && isStrictIsoDate(text) ? text : undefined
   }
   const date = read(search.date) ?? read(search.to) ?? read(search.from)
   return date === undefined ? {} : { date }
@@ -742,9 +741,9 @@ export function webRoutes({
         loadWebRenderer(rootDir),
         opts.load({
           regionId: params.regionId,
-          // Only a real calendar date may reach PostgreSQL `::date`; the
-          // route still keys state by the client-validated string above so
-          // hydration matches even for a malformed calendar date.
+          // Route search validation already rejects impossible calendar dates
+          // (`isStrictIsoDate`); keep the defensive guard so future route
+          // wiring cannot pass a non-calendar string to PostgreSQL `::date`.
           asOf: asOf !== undefined && isStrictIsoDate(asOf) ? asOf : undefined,
           now: currentNow,
         }),

@@ -559,17 +559,17 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const campaignsRender = await renderCatalogRoute('/campaigns?fixture=empty')
     const campaignsHeading = await screen.findByText('Belum ada promo terverifikasi saat ini')
     const campaignsPanel = campaignsHeading.closest('section') as HTMLElement
-    expect(campaignsPanel.querySelector('a[href="/campaigns"]')).toBeNull()
+    expect(campaignsPanel.querySelector('a[href^="/campaigns"]')).toBeNull()
     expect(
       within(campaignsPanel).queryByRole('link', { name: 'Lihat arsip brosur' })
     ).not.toBeInTheDocument()
     expect(within(campaignsPanel).getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute(
       'href',
-      '/watchlist'
+      '/watchlist?fixture=empty'
     )
     expect(
       within(campaignsPanel).getByRole('link', { name: 'Buka Daftar Belanja' })
-    ).toHaveAttribute('href', '/shopping')
+    ).toHaveAttribute('href', '/shopping?fixture=empty')
     campaignsRender.unmount()
 
     const homeRender = await renderCatalogRoute('/?fixture=empty')
@@ -577,15 +577,15 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const homePanel = homeHeading.closest('section') as HTMLElement
     expect(within(homePanel).getByRole('link', { name: 'Lihat arsip brosur' })).toHaveAttribute(
       'href',
-      '/campaigns'
+      '/campaigns?fixture=empty'
     )
     expect(within(homePanel).getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute(
       'href',
-      '/watchlist'
+      '/watchlist?fixture=empty'
     )
     expect(within(homePanel).getByRole('link', { name: 'Buka Daftar Belanja' })).toHaveAttribute(
       'href',
-      '/shopping'
+      '/shopping?fixture=empty'
     )
     homeRender.unmount()
   })
@@ -773,7 +773,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(within(main).queryByRole('link', { name: 'RumaQ' })).not.toBeInTheDocument()
     // A direct load has no page to go back to: the control links to Promo.
     const backLink = within(main).getByRole('link', { name: 'Promo' })
-    expect(backLink).toHaveAttribute('href', '/promos')
+    expect(backLink).toHaveAttribute('href', '/promos?fixture=null-category')
     expect(backLink).toHaveClass('min-h-[44px]')
     nullCatRender.unmount()
 
@@ -2628,7 +2628,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     const homePromo = within(homeNav).getByRole('link', { name: 'Promo' })
     expect(homePromo).not.toHaveAttribute('aria-current', 'page')
-    expect(homePromo).toHaveAttribute('href', '/promos')
+    expect(homePromo).toHaveAttribute('href', '/promos?fixture=one')
 
     fireEvent.click(homeBack)
     await waitFor(() => expect(home.router.state.location.pathname).toBe('/'))
@@ -2639,7 +2639,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Tapping Promo from Home opens the Promo list, never the detail again.
     const backHomeNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
     const backHomePromo = within(backHomeNav).getByRole('link', { name: 'Promo' })
-    expect(backHomePromo).toHaveAttribute('href', '/promos')
+    expect(backHomePromo).toHaveAttribute('href', '/promos?fixture=one')
     fireEvent.click(backHomePromo)
     await waitFor(() => expect(home.router.state.location.pathname).toBe('/promos'))
     expect(await screen.findByText('Cari & Filter Promo')).toBeInTheDocument()
@@ -2680,7 +2680,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     const promoLink = within(nav).getByRole('link', { name: 'Promo' })
     expect(promoLink).not.toHaveAttribute('aria-current', 'page')
-    expect(promoLink).toHaveAttribute('href', '/promos')
+    expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
     const back = await screen.findByRole('button', { name: 'Brosur' })
     fireEvent.click(back)
@@ -2699,7 +2699,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     expect(within(restoredNav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
       'href',
-      '/campaigns'
+      '/campaigns?fixture=partial-total'
     )
   })
 
@@ -2730,7 +2730,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     const promoLink = within(nav).getByRole('link', { name: 'Promo' })
     expect(promoLink).not.toHaveAttribute('aria-current', 'page')
-    expect(promoLink).toHaveAttribute('href', '/promos')
+    expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
     const back = (await screen.findAllByRole('button', { name: 'Belanja' })).find((button) =>
       button.querySelector('svg.lucide-arrow-left')
@@ -2745,7 +2745,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
     expect(within(restoredNav).getByRole('link', { name: 'Belanja' })).toHaveAttribute(
       'href',
-      '/watchlist'
+      '/watchlist?fixture=partial-total'
     )
   })
 
@@ -2820,6 +2820,48 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       />
     )
     expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+  })
+
+  it('suppresses a prop-only highlight when highlightPageNo does not match the visible page (#1247)', () => {
+    const makePage = (pageNo: number) => ({
+      pageId: `p${pageNo}`,
+      pageNo,
+      sha256Hex: String(pageNo).padStart(64, '0'),
+      url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      mimeType: 'image/svg+xml',
+      sourceUrl: 'https://www.superindo.co.id/promosi',
+      attribution: 'Superindo',
+    })
+
+    const { rerender } = render(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={[makePage(1), makePage(2)]}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={2}
+        onPageChange={vi.fn()}
+        highlightBbox={[0.1, 0.2, 0.5, 0.6]}
+        highlightPageNo={1}
+      />
+    )
+    expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
+
+    rerender(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={[makePage(1), makePage(2)]}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={2}
+        onPageChange={vi.fn()}
+        highlightBbox={[0.1, 0.2, 0.5, 0.6]}
+        highlightPageNo={2}
+      />
+    )
+    expect(screen.getByTestId('brochure-tile-highlight')).toBeInTheDocument()
   })
 
   it('displays PWP badge with and without minSpendIdr and supports public issue report dialog including 429 handling', async () => {
@@ -3978,7 +4020,7 @@ describe('compact Home hero (#996)', () => {
 
     await renderCatalogRoute('/?fixture=one')
     const cta = await screen.findByRole('link', { name: 'Favorit (2)' })
-    expect(cta).toHaveAttribute('href', '/watchlist')
+    expect(cta).toHaveAttribute('href', '/watchlist?fixture=one')
     expect(cta).toHaveClass(
       'a1-gold-cta',
       'inline-flex',
@@ -4026,7 +4068,7 @@ describe('compact Home hero (#996)', () => {
     await renderCatalogRoute('/?fixture=one&lang=en', { locale: 'en' })
     expect(await screen.findByRole('link', { name: 'Favorites (1)' })).toHaveAttribute(
       'href',
-      '/watchlist'
+      '/watchlist?fixture=one&lang=en'
     )
   })
 
@@ -4113,14 +4155,14 @@ describe('compact Home hero (#996)', () => {
     // No Belanja pill (owner review 2026-12-27): the bottom tab carries the
     // count, so only Favorit sits in the hero group.
     expect(within(actionsRow).queryByRole('link', { name: /Belanja \(\d+\)/ })).toBeNull()
-    expect(actionsRow.querySelector('a[href="/shopping"]')).toBeNull()
+    expect(actionsRow.querySelector('a[href^="/shopping"]')).toBeNull()
     const watchLink = within(actionsRow).getByRole('link', { name: 'Favorit (2)' })
     const group = watchLink.parentElement as HTMLElement
     expect(group).toHaveClass('flex', 'shrink-0', 'items-center', 'gap-1.5')
     expect(group.parentElement).toBe(actionsRow)
     expect(Array.from(group.children)).toEqual([watchLink])
     expect(datePill.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(watchLink).toHaveAttribute('href', '/watchlist')
+    expect(watchLink).toHaveAttribute('href', '/watchlist?fixture=one')
     expect(watchLink.querySelector('svg')).toHaveClass('lucide-heart')
   })
 
@@ -4514,10 +4556,17 @@ describe('numeric and non-string search params (#1080)', () => {
     )
     dateRender.unmount()
 
-    await renderCatalogRoute('/?fixture=one&to=456&from=123')
+    const legacy = await renderCatalogRoute('/?fixture=one&to=456&from=123')
     expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
       1
     )
+    await waitFor(() => {
+      const url = new URL(legacy.history.location.href, 'http://localhost')
+      expect(url.searchParams.get('fixture')).toBe('one')
+      expect(url.searchParams.get('to')).toBeNull()
+      expect(url.searchParams.get('from')).toBeNull()
+    })
+    legacy.unmount()
   })
 
   it('drops a numeric bbox on campaign detail instead of crashing', async () => {
@@ -4533,11 +4582,16 @@ describe('numeric and non-string search params (#1080)', () => {
       { search: '?date=%202026-12-26', date: '2026-12-26' },
       { search: '?date=123', date: undefined },
       { search: '?from=2026-12-25&to=2026-12-26', date: '2026-12-26' },
-      { search: '?date=2026-02-31', date: '2026-02-31' },
+      { search: '?date=2026-02-31', date: undefined },
+      { search: '?date=2026-02-29', date: undefined },
+      { search: '?date=2028-02-29', date: '2028-02-29' },
+      { search: '?date=2026-04-31', date: undefined },
     ] as const
     for (const testCase of homeCases) {
       expect(validateHomeSearch(defaultParseSearch(testCase.search)), testCase.search).toEqual({
         date: testCase.date,
+        from: undefined,
+        to: undefined,
       })
     }
 

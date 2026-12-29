@@ -464,6 +464,72 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       }
     }
 
+    case 'paged': {
+      // Two-page brochure with a bbox-backed offer on each page: exercises
+      // campaign pager/tab bbox clearing and page-scoped highlights (#1247).
+      const page1Offer = makeOffer({
+        offerId: '01930000-0000-7000-8000-000000001090',
+        productId: '01930000-0000-7000-8000-000000002090',
+        product: {
+          id: '01930000-0000-7000-8000-000000002090',
+          name: 'Minyak Goreng Pouch',
+          brand: 'Sania',
+          sizeLabel: '2 L',
+          packLabel: 'Pouch',
+          variant: null,
+          categorySlug: 'minyak-goreng',
+          image: null,
+        },
+        evidence: [makeEvidence('a1', true, [0.08, 0.25, 0.92, 0.57])],
+      })
+      const page2Offer = makeOffer({
+        offerId: '01930000-0000-7000-8000-000000001091',
+        productId: '01930000-0000-7000-8000-000000002091',
+        product: {
+          id: '01930000-0000-7000-8000-000000002091',
+          name: 'Susu UHT Full Cream',
+          brand: 'Ultra Milk',
+          sizeLabel: '1 L',
+          packLabel: 'Kotak',
+          variant: 'Plain',
+          categorySlug: 'susu-uht',
+          image: null,
+        },
+        evidence: [makeEvidence('d4', true, [0.1, 0.2, 0.5, 0.6])],
+      })
+      const pagedOffers = [page1Offer, page2Offer]
+      return buildStandardSet({
+        offers: pagedOffers,
+        campaigns: [CAMPAIGN_CURRENT],
+        campaignDetail: {
+          status: 'current',
+          campaign: CAMPAIGN_CURRENT,
+          pages: [
+            {
+              pageId: '01930000-0000-7000-8000-000000009010',
+              pageNo: 1,
+              ...makeEvidence('a1', true),
+            },
+            {
+              pageId: '01930000-0000-7000-8000-000000009011',
+              pageNo: 2,
+              ...makeEvidence('d4', true),
+            },
+          ],
+          offers: pagedOffers,
+          pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
+        },
+        productDetail: {
+          status: 'current',
+          product: page1Offer.product,
+          currentOffers: [page1Offer],
+          lastKnownValidUntilInclusive: page1Offer.validUntilInclusive,
+          meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
+        },
+      })
+    }
+
     case 'tile-proof':
       // Owner refinement 2026-12-27: no packshot — the offer's brochure tile is
       // both the product-page hero and the Bukti Brosur image.

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { Link, Outlet, createRootRouteWithContext } from '@tanstack/react-router'
+import { Outlet, createRootRouteWithContext } from '@tanstack/react-router'
+import { SearchPreservingLink as Link } from '../components/SearchPreservingLink'
 import { useTranslation } from 'react-i18next'
 import { AppShell } from '../components/AppShell'
 import { ImportPreviewHost } from '../features/auth'
