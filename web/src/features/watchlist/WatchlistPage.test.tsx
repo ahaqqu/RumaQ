@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import {
+  OFFER_BUNDLE_MEMBER_ONLY,
   OFFER_MEMBER_DUAL,
   OFFER_MEMBER_ONLY,
   OFFER_MULTI_BUY,
@@ -886,6 +887,75 @@ describe('WatchlistPage', () => {
     })
     expect(within(productSection).queryByText('Member')).not.toBeInTheDocument()
     expect(within(productSection).getByText('29.900')).toBeInTheDocument()
+  })
+
+  it('shows Beli N, per-unit, Khusus member and Maks. N chips in order on Favorit product and keyword preview rows (#1121)', async () => {
+    window.localStorage.setItem('rumaq:is-member', 'false')
+    addGuestProductWatch({
+      productId: OFFER_BUNDLE_MEMBER_ONLY.product.id,
+      displaySnapshot: {
+        brand: OFFER_BUNDLE_MEMBER_ONLY.product.brand,
+        name: OFFER_BUNDLE_MEMBER_ONLY.product.name,
+        sizeLabel: OFFER_BUNDLE_MEMBER_ONLY.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('promo')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/offers') {
+        const limit = url.searchParams.get('productId') ? 5 : 3
+        return jsonResponse({
+          items: [OFFER_BUNDLE_MEMBER_ONLY],
+          pageInfo: { hasMore: false, nextCursor: null, limit },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    vi.setSystemTime(new Date('2026-12-03T03:00:00Z'))
+    await renderWatchlist()
+
+    const productSection = (
+      await screen.findByRole('heading', { name: 'Produk dipantau' })
+    ).closest('section') as HTMLElement
+    const keywordSection = screen
+      .getByRole('heading', { name: 'Kata kunci dipantau' })
+      .closest('section') as HTMLElement
+
+    for (const section of [productSection, keywordSection]) {
+      await waitFor(() => {
+        expect(within(section).getByText('Beli 2')).toBeInTheDocument()
+      })
+      const beli = within(section).getByText('Beli 2')
+      const perUnit = within(section).getByTestId('offer-per-unit')
+      const memberOnly = within(section).getByText('Khusus member')
+      const limit = within(section).getByText('Maks. 4 pcs')
+      const expiry = within(section).getByTestId('expiry-badge')
+
+      // Bundle total Rp 36.990 / 2 = Rp 18.495 per pack; member price stays the headline.
+      expect(within(section).getByText('36.990')).toBeInTheDocument()
+      expect(perUnit).toHaveTextContent('Rp 18.495')
+      expect(perUnit).toHaveTextContent('/pcs')
+      expect(expiry).toHaveTextContent('Besok')
+      expect(within(section).getAllByText('Maks. 4 pcs')).toHaveLength(1)
+
+      // Fixed additive order: Beli N → per-unit → Khusus member → Maks. N → expiry.
+      expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(
+        perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+      expect(
+        memberOnly.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+      expect(limit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 
   it('truncates long supermarket chips to 10 characters and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-28)', async () => {

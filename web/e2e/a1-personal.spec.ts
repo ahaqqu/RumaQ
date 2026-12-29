@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
+import {
+  OFFER_BUNDLE_MEMBER_ONLY,
+  OFFER_MEMBER_DUAL,
+  OFFER_MULTI_BUY,
+  OFFER_SANIA,
+} from '../src/fixtures/catalog-fixtures'
 import { readDeviceLineGeometry, readPersonalHeaderGeometry } from './a1-helpers'
 import { GUEST_STORE_KEY, gotoWithLocale, seedSignedInHint } from './helpers'
 
@@ -107,6 +112,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
 
   test('long supermarket chip and Besok expiry stay on one line at 320', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
+    // #1121 adds Maks. N to Favorit rows; keep this guard about long store labels.
     const longStoreOffer = {
       ...OFFER_SANIA,
       offerId: '01930000-0000-7000-8000-000000009001',
@@ -117,6 +123,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       prices: [{ basis: 'shelf', amount: '32900' }],
       referenceAmount: '48900',
       validUntilInclusive: '2026-12-04',
+      quantityLimit: null,
     }
     const secondStoreOffer = {
       ...OFFER_SANIA,
@@ -128,6 +135,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       prices: [{ basis: 'shelf', amount: '33900' }],
       referenceAmount: '45900',
       validUntilInclusive: '2026-12-04',
+      quantityLimit: null,
     }
     await page.route('**/api/v1/offers*', async (route) => {
       await route.fulfill({
@@ -1001,16 +1009,17 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  test('Favorit product and keyword rows show Home member, condition and multi-buy chips without overflow', async ({
+  test('Favorit product and keyword rows show Home member, condition and multi-buy chips without overflow (#1121)', async ({
     page,
   }) => {
+    await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
     await page.route('**/api/v1/offers*', async (route) => {
       const url = new URL(route.request().url())
       const productId = url.searchParams.get('productId')
       const items =
-        productId === OFFER_MEMBER_DUAL.product.id
-          ? [OFFER_MEMBER_DUAL]
-          : [OFFER_MEMBER_DUAL, OFFER_MULTI_BUY]
+        productId === OFFER_BUNDLE_MEMBER_ONLY.product.id
+          ? [OFFER_BUNDLE_MEMBER_ONLY]
+          : [OFFER_MEMBER_DUAL, OFFER_MULTI_BUY, OFFER_BUNDLE_MEMBER_ONLY]
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1041,9 +1050,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
                 kind: 'product',
                 productId,
                 displaySnapshot: {
-                  brand: 'Ultra Milk',
-                  name: 'Susu UHT Full Cream',
-                  sizeLabel: '1 L',
+                  brand: 'Segitiga Biru',
+                  name: 'Tepung Terigu Serbaguna',
+                  sizeLabel: '1 kg',
                 },
                 addedAt: '2026-12-01T00:00:00.000Z',
               },
@@ -1059,21 +1068,84 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           })
         )
       },
-      { key: GUEST_STORE_KEY, productId: OFFER_MEMBER_DUAL.product.id }
+      { key: GUEST_STORE_KEY, productId: OFFER_BUNDLE_MEMBER_ONLY.product.id }
     )
 
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 })
-      await gotoWithLocale(page, '/watchlist', 'id')
-      await expect(page.getByText('Member').first()).toBeVisible()
-      await expect(page.getByText('Beli 2')).toBeVisible()
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      }))
-      expect(overflow.scrollWidth, `overflow at ${width}px`).toBeLessThanOrEqual(
-        overflow.innerWidth
+    const readOrder = (el: HTMLElement) => {
+      const chipByText = (text: string) =>
+        Array.from(el.querySelectorAll('span')).find((node) => node.textContent?.trim() === text) ??
+        null
+      const beli = chipByText('Beli 2')
+      const perUnit = el.querySelector('[data-testid="offer-per-unit"]')
+      const memberOnly = chipByText('Khusus member')
+      const memberTag = chipByText('Member')
+      const limit = chipByText('Maks. 4 pcs')
+      const expiry = el.querySelector('[data-testid="expiry-badge"]')
+      const follows = (a: Node | null, b: Node | null) =>
+        a !== null &&
+        b !== null &&
+        (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      const sequence = [memberTag, beli, perUnit, memberOnly, limit, expiry].filter(
+        (node): node is Element => node !== null
       )
+      return {
+        found: Boolean(beli && perUnit && limit && expiry),
+        memberOnly: Boolean(memberOnly),
+        memberTag: Boolean(memberTag),
+        ordered: sequence.every((node, index) => index === 0 || follows(sequence[index - 1], node)),
+        perUnitText: perUnit?.textContent ?? '',
+        expiryText: expiry?.textContent ?? '',
+      }
+    }
+
+    for (const isMember of [false, true]) {
+      await page.addInitScript(
+        ({ key, value }) => window.localStorage.setItem(key, String(value)),
+        { key: 'rumaq:is-member', value: isMember }
+      )
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await gotoWithLocale(page, '/watchlist', 'id')
+
+        const productSection = page.locator('section', {
+          has: page.getByRole('heading', { name: 'Produk dipantau' }),
+        })
+        const keywordSection = page.locator('section', {
+          has: page.getByRole('heading', { name: 'Kata kunci dipantau' }),
+        })
+        const productRow = productSection.locator('article')
+        await expect(productRow).toHaveCount(1)
+        const keywordRow = keywordSection.locator('a[href^="/products/"]', {
+          hasText: 'Tepung Terigu Serbaguna',
+        })
+        await expect(keywordRow).toHaveCount(1)
+        await expect(keywordRow).toBeVisible()
+        await expect(page.getByText('Beli 2').first()).toBeVisible()
+        await expect(page.getByTestId('offer-per-unit').first()).toBeVisible()
+        await expect(page.getByText('Maks. 4 pcs').first()).toBeVisible()
+
+        for (const [label, row] of [
+          ['product', productRow],
+          ['keyword', keywordRow],
+        ] as const) {
+          const metrics = await row.evaluate(readOrder)
+          expect(metrics.found, `${label} row missing chips at ${width}px`).toBe(true)
+          expect(metrics.ordered, `${label} chip order at ${width}px`).toBe(true)
+          expect(metrics.perUnitText, `${label} per-unit at ${width}px`).toContain('Rp 18.495')
+          expect(metrics.perUnitText, `${label} per-unit suffix at ${width}px`).toContain('/pcs')
+          expect(metrics.expiryText, `${label} expiry at ${width}px`).toContain('Besok')
+          expect(metrics.memberOnly, `${label} Khusus member at ${width}px`).toBe(!isMember)
+          expect(metrics.memberTag, `${label} Member tag at ${width}px`).toBe(isMember)
+        }
+
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }))
+        expect(overflow.scrollWidth, `overflow at ${width}px`).toBeLessThanOrEqual(
+          overflow.innerWidth
+        )
+      }
     }
   })
 
