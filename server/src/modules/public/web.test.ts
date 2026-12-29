@@ -1851,6 +1851,22 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       const enHtml = await enRes.text()
       expect(enHtml, enUrl).toContain('<html lang="en">')
       expect(enHtml, enUrl).toContain(`data-url="${testCase.path}?lang=en"`)
+
+      // Duplicate `lang` params resolve like the client's `URLSearchParams.get`:
+      // the first value wins, so `?lang=en&lang=fr` stays English while
+      // `?lang=fr&lang=en` falls back to `id` like an absent param (#1151).
+      const dupValidFirst = await app.request(`http://rumaq.test${testCase.path}?lang=en&lang=fr`)
+      expect(dupValidFirst.status, enUrl).toBe(200)
+      expect(dupValidFirst.headers.get('etag'), enUrl).toBe(enRes.headers.get('etag'))
+      expect(await dupValidFirst.text(), enUrl).toContain('<html lang="en">')
+
+      const dupInvalidFirstUrl = `${testCase.path}?lang=fr&lang=en`
+      const dupInvalidFirst = await app.request(`http://rumaq.test${dupInvalidFirstUrl}`)
+      expect(dupInvalidFirst.status, dupInvalidFirstUrl).toBe(200)
+      expect(dupInvalidFirst.headers.get('etag'), dupInvalidFirstUrl).toBe(baseEtag)
+      const dupInvalidFirstHtml = await dupInvalidFirst.text()
+      expect(dupInvalidFirstHtml, dupInvalidFirstUrl).toContain('<html lang="id">')
+      expect(dupInvalidFirstHtml, dupInvalidFirstUrl).not.toContain('<html lang="en">')
     }
 
     // Invalid-id routes also fall back to the Indonesian 404 page instead of
