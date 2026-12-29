@@ -43,6 +43,19 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(stok.getAttribute('href')).toBe('/household/pantry')
     expect(within(segment).getAllByRole('link')).toHaveLength(3)
     expect(segment).toHaveClass('grid', 'grid-cols-3')
+    // Decorative icons lead each label without changing accessible names (#1250).
+    for (const [link, iconClass, label] of [
+      [belanja, 'lucide-shopping-bag', 'Belanja'],
+      [favorit, 'lucide-heart', 'Favorit'],
+      [stok, 'lucide-package', 'Stok'],
+    ] as const) {
+      const icon = link.querySelector(`svg.${iconClass}`)
+      expect(icon, `${label} icon`).not.toBeNull()
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+      expect(icon).toHaveClass('h-3.5', 'w-3.5', 'shrink-0')
+      expect(icon?.nextElementSibling).toHaveClass('min-w-0', 'truncate')
+      expect(icon?.nextElementSibling).toHaveTextContent(label)
+    }
     // The segment is a group of links, so no tablist exists on this page.
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
