@@ -16,11 +16,14 @@ updates:
       prefix-development: chore
       include: scope
     groups:
-      minor-patch:
+      patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+      minor:
         applies-to: version-updates
         update-types:
           - minor
-          - patch
 
   # v2 is a standalone package with its own lockfile: its bumps are
   # `server/**`-only pull requests — no v1 deploy, no v1 suites.
@@ -40,11 +43,14 @@ updates:
       prefix-development: chore
       include: scope
     groups:
-      minor-patch:
+      patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+      minor:
         applies-to: version-updates
         update-types:
           - minor
-          - patch
 
   # v2 web is a standalone package with its own lockfile: its bumps are
   # `web/**`-only pull requests — no v1 deploy, no v1 suites.
@@ -71,11 +77,14 @@ updates:
       prefix-development: chore
       include: scope
     groups:
-      minor-patch:
+      patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+      minor:
         applies-to: version-updates
         update-types:
           - minor
-          - patch
 
   - package-ecosystem: github-actions
     directory: /
