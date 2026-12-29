@@ -9,3 +9,7 @@ scripts/test/*.sh text eol=lf mode=755
 
 # Server operator helper scripts run directly.
 server/scripts/*.sh text eol=lf mode=755
+
+# Android Gradle wrapper scripts (LF + executable on POSIX; CRLF on Windows).
+android/gradlew text eol=lf mode=755
+android/gradlew.bat text eol=crlf

@@ -25,6 +25,7 @@ unit/server skip    ^frontend/
 unit/server skip    ^contract/
 unit/server skip    ^tools/
 unit/server skip    ^web/
+unit/server skip    ^android/
 
 # unit-test-scope — the v2 web suite runs `vp test` from web/ (and web-qa e2e);
 # server/openapi/web-api.json feeds web/ typegen, so changes to it run web tests.
@@ -47,12 +48,15 @@ unit/web skip  ^frontend/
 unit/web skip  ^contract/
 unit/web skip  ^tools/
 unit/web skip  ^server/
+unit/web skip  ^android/
 
-# ci-scope — docs/non-code fast path in scripts/github/ci.sh: only docs,
-# skills, Markdown and license/ignore meta skip every code gate; the style
-# check still runs because vp check formats Markdown and skill files too.
+# ci-scope — docs/non-code fast path in scripts/github/ci.sh: docs, skills,
+# Markdown, license/ignore meta, and android/** (verified separately by
+# .github/workflows/android.yml) skip server/web code gates; the style check
+# still runs because vp check formats Markdown and skill files too.
 ci skip  ^docs/
 ci skip  ^\.agents/
 ci skip  \.md$
 ci skip  ^LICENSE$
 ci skip  ^\.gitignore$
+ci skip  ^android/

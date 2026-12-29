@@ -65,6 +65,9 @@ expect 'gitignore skips'        skip .gitignore
 expect 'issue template skips'   skip .github/ISSUE_TEMPLATE/bug_report.md
 expect 'pr template skips'      skip .github/PULL_REQUEST_TEMPLATE.md
 expect 'docs-only set skips'    skip docs/QA.md docs/TEST_STRATEGY.md README.md
+expect 'android manifest skips' skip android/app/src/main/AndroidManifest.xml
+expect 'android gradle skips'   skip android/app/build.gradle.kts
+expect 'android-only set skips' skip android/app/src/main/AndroidManifest.xml android/app/build.gradle.kts
 
 expect 'server runs'            run  server/src/index.ts
 expect 'web runs'               run  web/src/App.tsx
@@ -74,6 +77,8 @@ expect 'workflow runs'          run  .github/workflows/ci.yml
 expect 'gitattributes runs'     run  .gitattributes
 expect 'unknown path runs'      run  some/new/dir/file.xyz
 expect 'docs beside code runs'  run  docs/QA.md server/src/index.ts
+expect 'android beside server runs' run android/app/build.gradle.kts server/src/index.ts
+expect 'android beside build script runs' run android/app/build.gradle.kts scripts/build-android.sh
 expect 'empty set runs'         run  ''
 
 # --- the verdict protocol itself (audit M1) ---
