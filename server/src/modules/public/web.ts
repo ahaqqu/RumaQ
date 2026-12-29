@@ -9,6 +9,7 @@ import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
 import { buildDehydratedQueryState, buildNotFoundQueryError } from './web-ssr-state'
 import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
+import { PUBLIC_TITLES, formatPublicDetailTitle, resolveCsrShellTitle } from './web-titles'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -54,11 +55,11 @@ function resolvePublicHead(
 // in the app's common.notFound* i18n keys.
 const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
   id: {
-    title: 'Halaman Tidak Ditemukan — RumaQ',
+    title: PUBLIC_TITLES.notFound.id,
     description: 'Halaman tidak ditemukan.',
   },
   en: {
-    title: 'Page Not Found — RumaQ',
+    title: PUBLIC_TITLES.notFound.en,
     description: 'Page not found.',
   },
 }
@@ -68,24 +69,60 @@ const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
 // 404 never exposes the raw UUID in its title and both paths localize alike.
 const CAMPAIGN_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
   id: {
-    title: 'Kampanye Tidak Ditemukan — RumaQ',
+    title: PUBLIC_TITLES.campaignNotFound.id,
     description: 'Kampanye tidak ditemukan.',
   },
   en: {
-    title: 'Campaign Not Found — RumaQ',
+    title: PUBLIC_TITLES.campaignNotFound.en,
     description: 'Campaign not found.',
   },
 }
 
 const PRODUCT_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
   id: {
-    title: 'Produk Tidak Ditemukan — RumaQ',
+    title: PUBLIC_TITLES.productNotFound.id,
     description: 'Produk tidak ditemukan.',
   },
   en: {
-    title: 'Product Not Found — RumaQ',
+    title: PUBLIC_TITLES.productNotFound.en,
     description: 'Product not found.',
   },
+}
+
+// Detail-page base heads (#1134): the title is replaced with the loaded
+// product/campaign name via `headFromData`, or the localized not-found copy on
+// 404 (#1124). The fallback title is used only if a loaded record has an empty
+// or UUID-like name, so no raw ID ever appears in the document title.
+const CAMPAIGN_DETAIL_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: PUBLIC_TITLES.campaignFallback.id,
+    description: 'Detail kampanye promo terverifikasi.',
+  },
+  en: {
+    title: PUBLIC_TITLES.campaignFallback.en,
+    description: 'Verified promo campaign details.',
+  },
+}
+
+const PRODUCT_DETAIL_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: PUBLIC_TITLES.productFallback.id,
+    description: 'Detail produk dan penawaran promo terverifikasi.',
+  },
+  en: {
+    title: PUBLIC_TITLES.productFallback.en,
+    description: 'Product details and verified promo offers.',
+  },
+}
+
+function detailHeadWithName(
+  base: LocalizedPublicSsrHead,
+  name: string | null | undefined
+): LocalizedPublicSsrHead {
+  return {
+    id: { ...base.id, title: formatPublicDetailTitle(name, base.id.title) },
+    en: { ...base.en, title: formatPublicDetailTitle(name, base.en.title) },
+  }
 }
 
 export interface PublicSsrInput {
@@ -582,7 +619,10 @@ export function webRoutes({
 
   // CSR app shell — no-store; the 200 shell is private while a 404 shell stays
   // plain no-store (see createCsrShellResponder).
-  const serveCsrShell = createCsrShellResponder({ csrShellPath })
+  const serveCsrShell = createCsrShellResponder({
+    csrShellPath,
+    resolveTitle: resolveCsrShellTitle,
+  })
   app.get('/index.html', (c) => serveCsrShell(c))
   for (const csrPath of [
     '/watchlist',
@@ -680,6 +720,9 @@ export function webRoutes({
     opts: {
       canonicalPath: string
       head: LocalizedPublicSsrHead
+      // Resolves localized head copy from the loaded record (product/campaign
+      // name in the title, #1134). Skipped on 404 where `notFoundHead` wins.
+      headFromData?: (data: T) => LocalizedPublicSsrHead
       // Head copy when the loader returns null (valid ID, no published detail).
       // Defaults to `head` for routes that never signal a missing resource.
       notFoundHead?: LocalizedPublicSsrHead
@@ -693,7 +736,6 @@ export function webRoutes({
     }
   ): Promise<Response> {
     const params = parsePublicQueryParams(c)
-    const head = resolvePublicHead(opts.canonicalPath, opts.head, params.locale)
     const routeSearch = opts.routeSearch?.(c)
     const asOf = routeSearch?.asOf
     const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null)
@@ -765,6 +807,8 @@ export function webRoutes({
       )
     }
 
+    const localizedHead = opts.headFromData ? opts.headFromData(envelope.data) : opts.head
+    const head = resolvePublicHead(opts.canonicalPath, localizedHead, params.locale)
     const etag = computeSsrEtag({
       manifestHash: renderer.manifestHash,
       ssrBundleHash: renderer.ssrBundleHash,
@@ -811,11 +855,11 @@ export function webRoutes({
       canonicalPath: '/',
       head: {
         id: {
-          title: 'RumaQ — Promo Terverifikasi',
+          title: PUBLIC_TITLES.home.id,
           description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
         },
         en: {
-          title: 'RumaQ — Verified Promos',
+          title: PUBLIC_TITLES.home.en,
           description: 'List of verified supermarket promos from official publications.',
         },
       },
@@ -833,11 +877,11 @@ export function webRoutes({
       canonicalPath: '/campaigns',
       head: {
         id: {
-          title: 'Katalog & Kampanye — RumaQ',
+          title: PUBLIC_TITLES.campaigns.id,
           description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
         },
         en: {
-          title: 'Catalog & Campaigns — RumaQ',
+          title: PUBLIC_TITLES.campaigns.en,
           description: 'List of current supermarket campaigns and brochures.',
         },
       },
@@ -861,18 +905,10 @@ export function webRoutes({
         locale
       )
     }
-    return handlePublicSsr(c, {
+    return handlePublicSsr<PublicCampaignDetailResponse>(c, {
       canonicalPath: `/campaigns/${id}`,
-      head: {
-        id: {
-          title: `Kampanye ${id} — RumaQ`,
-          description: 'Detail kampanye promo terverifikasi.',
-        },
-        en: {
-          title: `Campaign ${id} — RumaQ`,
-          description: 'Verified promo campaign details.',
-        },
-      },
+      head: CAMPAIGN_DETAIL_HEAD,
+      headFromData: (data) => detailHeadWithName(CAMPAIGN_DETAIL_HEAD, data.campaign.title),
       notFoundHead: CAMPAIGN_NOT_FOUND_HEAD,
       routeSearch: (ctx) => ({ renderParams: parseCampaignDetailSearch(ctx) }),
       queryKey: (regionId) => ['public', 'campaign', id, { regionId, asOf: null }],
@@ -891,18 +927,10 @@ export function webRoutes({
         locale
       )
     }
-    return handlePublicSsr(c, {
+    return handlePublicSsr<PublicProductDetailResponse>(c, {
       canonicalPath: `/products/${id}`,
-      head: {
-        id: {
-          title: `Produk ${id} — RumaQ`,
-          description: 'Detail produk dan penawaran promo terverifikasi.',
-        },
-        en: {
-          title: `Product ${id} — RumaQ`,
-          description: 'Product details and verified promo offers.',
-        },
-      },
+      head: PRODUCT_DETAIL_HEAD,
+      headFromData: (data) => detailHeadWithName(PRODUCT_DETAIL_HEAD, data.product.name),
       notFoundHead: PRODUCT_NOT_FOUND_HEAD,
       queryKey: (regionId) => ['public', 'product', id, { regionId, asOf: null }],
       load: (opts) => loadProductById({ productId: id, ...opts }),

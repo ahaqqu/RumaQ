@@ -12,6 +12,7 @@ import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { useCardMode } from '../../lib/card-mode'
 import { useNavBack } from '../../lib/nav-origin'
+import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { withPreservedQueryParams } from '../../lib/query-params'
 import { isUuid } from '../../lib/search-params'
@@ -113,6 +114,16 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     // TanStack's default retry-on-mount behavior.
     retryOnMount: (query) => !isNotFoundError(query.state.error),
   })
+
+  // Human page title from the loaded campaign name (#1134); never the raw UUID.
+  const campaignTitleName = normalizeDetailTitleName(campaignQuery.data?.campaign.title)
+  const campaignPageTitle =
+    !hasValidId || (campaignQuery.isError && isNotFoundError(campaignQuery.error))
+      ? t('pageTitles.campaignNotFound')
+      : campaignTitleName
+        ? t('pageTitles.withName', { name: campaignTitleName })
+        : t('pageTitles.campaign')
+  useDocumentTitle(campaignPageTitle)
 
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
   const personal = usePersonalActions(effectiveRegionId)

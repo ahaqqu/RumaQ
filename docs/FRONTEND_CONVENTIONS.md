@@ -24,6 +24,7 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 - Use TanStack Router navigation primitives (`<Link>`, `useNavigate`) rather than raw anchors or manual `window.location` mutation.
 - Keep SSR and client rendering deterministic: never branch on `window`, `Date.now()`, or `localStorage` during the initial render pass of SSR routes.
 - Route search params that affect rendering must be parsed consistently on server and client (see `docs/BACKEND_CONVENTIONS.md` → **CSP and SSR HTML**).
+- Page titles are route-owned and localized: static/not-found routes resolve `pageTitles.*` keys through `resolveStaticPageTitleKey` (`web/src/lib/page-titles.ts`) in `RouteTitleSync`; product/campaign detail pages call `useDocumentTitle` with the loaded name via `normalizeDetailTitleName`. Never render generic `RumaQ` or raw UUIDs in `<title>`; keep `id.json`/`en.json` in parity and mirror `server/src/modules/public/web-titles.ts`.
 
 ## State, privacy, and PWA
 

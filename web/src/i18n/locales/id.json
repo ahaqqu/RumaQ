@@ -57,6 +57,25 @@
     "uncategorized": "Tanpa kategori",
     "allCategories": "Semua"
   },
+  "pageTitles": {
+    "home": "RumaQ — Promo Terverifikasi",
+    "promos": "Cari & Filter Promo — RumaQ",
+    "campaigns": "Katalog & Kampanye — RumaQ",
+    "watchlist": "Favorit & Pantauan — RumaQ",
+    "shopping": "Daftar Belanja — RumaQ",
+    "profile": "Profil — RumaQ",
+    "privacy": "Kebijakan Privasi — RumaQ",
+    "credits": "Kredit & Atribusi — RumaQ",
+    "household": "Modul Rumah Tangga — RumaQ",
+    "pantry": "Stok Dapur — RumaQ",
+    "admin": "Tinjauan Publikasi Admin — RumaQ",
+    "notFound": "Halaman Tidak Ditemukan — RumaQ",
+    "productNotFound": "Produk Tidak Ditemukan — RumaQ",
+    "campaignNotFound": "Kampanye Tidak Ditemukan — RumaQ",
+    "product": "Produk — RumaQ",
+    "campaign": "Kampanye — RumaQ",
+    "withName": "{{name}} — RumaQ"
+  },
   "states": {
     "loading": {
       "label": "Memuat data promo…"

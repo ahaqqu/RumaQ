@@ -249,6 +249,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Local watchlist & shopping remain readable and editable offline
     await page.goto('/watchlist', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Minyak Sania')).toBeVisible()
+    await expect(page).toHaveTitle('Favorit & Pantauan — RumaQ')
     await page.getByRole('button', { name: 'Tambah pantauan' }).click()
     const watchDialog = page.getByRole('dialog')
     await watchDialog.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
@@ -257,6 +258,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
+    await expect(page).toHaveTitle('Daftar Belanja — RumaQ')
     await page.getByRole('button', { name: 'Tambah barang' }).click()
     const addDialog = page.getByRole('dialog', { name: 'Tambah barang' })
     await addDialog.getByPlaceholder(/Cari merek, nama produk/i).fill('Garam Dapur')
@@ -266,13 +268,16 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Static prerendered /privacy and /credits load offline via SW
     await page.goto('/privacy', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: /Kebijakan Privasi/i })).toBeVisible()
+    await expect(page).toHaveTitle('Kebijakan Privasi — RumaQ')
     await page.goto('/credits', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: /Kredit & Atribusi/i })).toBeVisible()
+    await expect(page).toHaveTitle('Kredit & Atribusi — RumaQ')
 
     // Public home offline shows honest offline banner and ZERO resurrected offers from SW cache
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Kamu sedang offline').first()).toBeVisible()
     await expect(page.getByText('Minyak Goreng Pouch')).toHaveCount(0)
+    await expect(page).toHaveTitle('RumaQ — Promo Terverifikasi')
 
     await context.setOffline(false)
   })

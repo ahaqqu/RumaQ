@@ -26,6 +26,7 @@ import type { AppLocale } from '../../i18n'
 import { resolveProductHeroImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
 import { useNavBack } from '../../lib/nav-origin'
+import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { isUuid } from '../../lib/search-params'
 import { showShoppingAssignmentToast } from '../../lib/shopping-toast'
@@ -148,6 +149,16 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     // TanStack's default retry-on-mount behavior.
     retryOnMount: (query) => !isNotFoundError(query.state.error),
   })
+
+  // Human page title from the loaded product name (#1134); never the raw UUID.
+  const productTitleName = normalizeDetailTitleName(productQuery.data?.product.name)
+  const productPageTitle =
+    !hasValidId || (productQuery.isError && isNotFoundError(productQuery.error))
+      ? t('pageTitles.productNotFound')
+      : productTitleName
+        ? t('pageTitles.withName', { name: productTitleName })
+        : t('pageTitles.product')
+  useDocumentTitle(productPageTitle)
 
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
   const lastCheckedAt = resolveLastCheckedAt(metaQuery.data, effectiveRegionId)

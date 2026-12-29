@@ -57,6 +57,25 @@
     "uncategorized": "Uncategorized",
     "allCategories": "All"
   },
+  "pageTitles": {
+    "home": "RumaQ — Verified Promos",
+    "promos": "Search & Filter Promos — RumaQ",
+    "campaigns": "Catalog & Campaigns — RumaQ",
+    "watchlist": "Favorites & Watchlist — RumaQ",
+    "shopping": "Shopping List — RumaQ",
+    "profile": "Profile — RumaQ",
+    "privacy": "Privacy & Data Transparency — RumaQ",
+    "credits": "Credits & Attribution — RumaQ",
+    "household": "Household Modules — RumaQ",
+    "pantry": "Pantry — RumaQ",
+    "admin": "Admin Publication Review — RumaQ",
+    "notFound": "Page Not Found — RumaQ",
+    "productNotFound": "Product Not Found — RumaQ",
+    "campaignNotFound": "Campaign Not Found — RumaQ",
+    "product": "Product — RumaQ",
+    "campaign": "Campaign — RumaQ",
+    "withName": "{{name}} — RumaQ"
+  },
   "states": {
     "loading": {
       "label": "Loading promos…"

@@ -1481,7 +1481,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         url: `/campaigns/${campaignId}`,
         locale: 'id',
         status: 200,
-        title: `Kampanye ${campaignId} — RumaQ`,
+        title: 'Katalog Mingguan — RumaQ',
         description: 'Detail kampanye promo terverifikasi.',
         canonicalPath: `/campaigns/${campaignId}`,
       },
@@ -1489,7 +1489,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         url: `/campaigns/${campaignId}?lang=en`,
         locale: 'en',
         status: 200,
-        title: `Campaign ${campaignId} — RumaQ`,
+        title: 'Katalog Mingguan — RumaQ',
         description: 'Verified promo campaign details.',
         canonicalPath: `/campaigns/${campaignId}`,
       },
@@ -1537,7 +1537,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         url: `/products/${productId}`,
         locale: 'id',
         status: 200,
-        title: `Produk ${productId} — RumaQ`,
+        title: 'Produk Uji — RumaQ',
         description: 'Detail produk dan penawaran promo terverifikasi.',
         canonicalPath: `/products/${productId}`,
       },
@@ -1545,7 +1545,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         url: `/products/${productId}?lang=en`,
         locale: 'en',
         status: 200,
-        title: `Product ${productId} — RumaQ`,
+        title: 'Produk Uji — RumaQ',
         description: 'Product details and verified promo offers.',
         canonicalPath: `/products/${productId}`,
       },
@@ -1616,6 +1616,170 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     }
   })
 
+  test('product/campaign detail heads use the loaded name and never leak ids (#1134)', async () => {
+    const campaignId = newId()
+    const productId = newId()
+    const blankProductId = newId()
+    const uuidTitledCampaignId = newId()
+    const makeDetail = <T>(id: string, detail: T) => ({
+      data: detail,
+      etag: `W/"detail-${id}"`,
+      nextTransitionAt: '2026-12-01T17:00:00.000Z',
+    })
+    const detailLoaders: WebSsrLoaders = {
+      getMeta: async () => ({
+        data: {
+          asOf: '2026-12-01',
+          nextTransitionAt: '2026-12-01T17:00:00.000Z',
+          enabledPublicStoreCount: 1,
+          promoRange: null,
+          retailers: [],
+        },
+        etag: 'W/"meta-1"',
+        nextTransitionAt: '2026-12-01T17:00:00.000Z',
+      }),
+      getCampaignById: async ({ campaignId: requestedId }) => {
+        if (requestedId === campaignId) {
+          return makeDetail(requestedId, {
+            status: 'current',
+            campaign: {
+              campaignId,
+              campaignRevisionId: newId(),
+              storeSourceId: newId(),
+              storeName: 'Superindo',
+              retailerId: newId(),
+              retailerSlug: 'superindo',
+              retailerName: 'Superindo',
+              sourceCampaignRef: 'ref-1',
+              title: '  Katalog   Mingguan\nSuperindo  ',
+              validFrom: '2026-12-01',
+              validUntil: '2026-12-10',
+              validUntilInclusive: '2026-12-09',
+              status: 'current',
+              pageCount: 1,
+              verifiedOfferCount: 0,
+              coverEvidence: null,
+              createdAt: '2026-12-01T00:00:00.000Z',
+            },
+            pages: [],
+            offers: [],
+            pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+            meta: { asOf: '2026-12-01', nextTransitionAt: '2026-12-01T17:00:00.000Z' },
+          })
+        }
+        if (requestedId === uuidTitledCampaignId) {
+          return makeDetail(requestedId, {
+            status: 'current',
+            campaign: {
+              campaignId: requestedId,
+              campaignRevisionId: newId(),
+              storeSourceId: newId(),
+              storeName: 'Superindo',
+              retailerId: newId(),
+              retailerSlug: 'superindo',
+              retailerName: 'Superindo',
+              sourceCampaignRef: 'ref-2',
+              title: requestedId,
+              validFrom: '2026-12-01',
+              validUntil: '2026-12-10',
+              validUntilInclusive: '2026-12-09',
+              status: 'current',
+              pageCount: 1,
+              verifiedOfferCount: 0,
+              coverEvidence: null,
+              createdAt: '2026-12-01T00:00:00.000Z',
+            },
+            pages: [],
+            offers: [],
+            pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
+            meta: { asOf: '2026-12-01', nextTransitionAt: '2026-12-01T17:00:00.000Z' },
+          })
+        }
+        return null
+      },
+      getProductById: async ({ productId: requestedId }) => {
+        if (requestedId === productId) {
+          return makeDetail(requestedId, {
+            status: 'current',
+            product: {
+              id: productId,
+              name: '  Minyak\tGoreng  2L ',
+              brand: 'Sania',
+              sizeLabel: '2 L',
+              packLabel: null,
+              variant: null,
+              categorySlug: null,
+              image: null,
+            },
+            currentOffers: [],
+            lastKnownValidUntilInclusive: null,
+            meta: {
+              asOf: '2026-12-01',
+              nextTransitionAt: '2026-12-01T17:00:00.000Z',
+              enabledPublicStoreCount: 1,
+            },
+          })
+        }
+        if (requestedId === blankProductId) {
+          return makeDetail(requestedId, {
+            status: 'current',
+            product: {
+              id: requestedId,
+              name: '   ',
+              brand: null,
+              sizeLabel: null,
+              packLabel: null,
+              variant: null,
+              categorySlug: null,
+              image: null,
+            },
+            currentOffers: [],
+            lastKnownValidUntilInclusive: null,
+            meta: {
+              asOf: '2026-12-01',
+              nextTransitionAt: '2026-12-01T17:00:00.000Z',
+              enabledPublicStoreCount: 1,
+            },
+          })
+        }
+        return null
+      },
+    }
+    const app = webRoutes({ sql: dummySql, webDistDir: tempDist, loaders: detailLoaders })
+
+    const campaignIdHtml = await (
+      await app.request(`http://rumaq.test/campaigns/${campaignId}`)
+    ).text()
+    expect(campaignIdHtml).toContain('<title>Katalog Mingguan Superindo — RumaQ</title>')
+    expect(campaignIdHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
+    const campaignIdEnHtml = await (
+      await app.request(`http://rumaq.test/campaigns/${campaignId}?lang=en`)
+    ).text()
+    expect(campaignIdEnHtml).toContain('<title>Katalog Mingguan Superindo — RumaQ</title>')
+
+    const productHtml = await (await app.request(`http://rumaq.test/products/${productId}`)).text()
+    expect(productHtml).toContain('<title>Minyak Goreng 2L — RumaQ</title>')
+    expect(productHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
+    const productEnHtml = await (
+      await app.request(`http://rumaq.test/products/${productId}?lang=en`)
+    ).text()
+    expect(productEnHtml).toContain('<title>Minyak Goreng 2L — RumaQ</title>')
+
+    // Empty or UUID-like loaded names fall back to the localized noun title.
+    const blankProductHtml = await (
+      await app.request(`http://rumaq.test/products/${blankProductId}`)
+    ).text()
+    expect(blankProductHtml).toContain('<title>Produk — RumaQ</title>')
+    expect(blankProductHtml).toContain(`data-url="/products/${blankProductId}"`)
+    expect(blankProductHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
+
+    const uuidCampaignHtml = await (
+      await app.request(`http://rumaq.test/campaigns/${uuidTitledCampaignId}`)
+    ).text()
+    expect(uuidCampaignHtml).toContain('<title>Kampanye — RumaQ</title>')
+    expect(uuidCampaignHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
+  })
+
   test('ignores invalid ?regionId= on all SSR routes and keeps valid UUID filtering', async () => {
     const campaignId = newId()
     const productId = newId()
@@ -1674,7 +1838,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       {
         loader: 'campaign',
         path: `/campaigns/${campaignId}`,
-        title: `Kampanye ${campaignId} — RumaQ`,
+        title: 'Katalog Mingguan — RumaQ',
         description: 'Detail kampanye promo terverifikasi.',
         queryKey: (regionId: string | null) => [
           'public',
@@ -1686,7 +1850,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       {
         loader: 'product',
         path: `/products/${productId}`,
-        title: `Produk ${productId} — RumaQ`,
+        title: 'Produk Uji — RumaQ',
         description: 'Detail produk dan penawaran promo terverifikasi.',
         queryKey: (regionId: string | null) => [
           'public',
@@ -1823,7 +1987,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(badLangHtml).not.toContain('regionId=')
     expectHeadMetadata(badLangHtml, {
       locale: 'id',
-      title: `Kampanye ${campaignId} — RumaQ`,
+      title: 'Katalog Mingguan — RumaQ',
       description: 'Detail kampanye promo terverifikasi.',
       canonicalHref: `/campaigns/${campaignId}`,
       defaultHref: `/campaigns/${campaignId}`,
@@ -1842,7 +2006,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(enHtml).not.toContain('regionId=')
     expectHeadMetadata(enHtml, {
       locale: 'en',
-      title: `Campaign ${campaignId} — RumaQ`,
+      title: 'Katalog Mingguan — RumaQ',
       description: 'Verified promo campaign details.',
       canonicalHref: `/campaigns/${campaignId}?lang=en`,
       defaultHref: `/campaigns/${campaignId}`,
@@ -1878,12 +2042,12 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       },
       {
         path: `/campaigns/${campaignId}`,
-        title: `Kampanye ${campaignId} — RumaQ`,
+        title: 'Katalog Mingguan — RumaQ',
         description: 'Detail kampanye promo terverifikasi.',
       },
       {
         path: `/products/${productId}`,
-        title: `Produk ${productId} — RumaQ`,
+        title: 'Produk Uji — RumaQ',
         description: 'Detail produk dan penawaran promo terverifikasi.',
       },
     ] as const
@@ -2235,29 +2399,58 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     }
   })
 
-  test('CSR shell routes set <html lang> from ?lang and fall back to id for invalid languages', async () => {
+  test('CSR shell routes set localized human titles and <html lang> from ?lang and fall back to id for invalid languages (#1134)', async () => {
     const app = webRoutes({
       sql: dummySql,
       webDistDir: tempDist,
       loaders: createStubLoaders({ nextTransitionAt: '2026-12-01T17:00:00.000Z' }),
     })
 
-    for (const csrRoute of [
-      '/index.html',
-      '/watchlist',
-      '/shopping',
-      '/profile',
-      '/household',
-      '/household/pantry',
-      '/admin',
-      '/admin/review',
-    ]) {
+    const csrRoutes = [
+      {
+        route: '/index.html',
+        idTitle: 'RumaQ — Promo Terverifikasi',
+        enTitle: 'RumaQ — Verified Promos',
+      },
+      {
+        route: '/watchlist',
+        idTitle: 'Favorit & Pantauan — RumaQ',
+        enTitle: 'Favorites & Watchlist — RumaQ',
+      },
+      {
+        route: '/shopping',
+        idTitle: 'Daftar Belanja — RumaQ',
+        enTitle: 'Shopping List — RumaQ',
+      },
+      { route: '/profile', idTitle: 'Profil — RumaQ', enTitle: 'Profile — RumaQ' },
+      {
+        route: '/household',
+        idTitle: 'Modul Rumah Tangga — RumaQ',
+        enTitle: 'Household Modules — RumaQ',
+      },
+      { route: '/household/pantry', idTitle: 'Stok Dapur — RumaQ', enTitle: 'Pantry — RumaQ' },
+      {
+        route: '/admin',
+        idTitle: 'Tinjauan Publikasi Admin — RumaQ',
+        enTitle: 'Admin Publication Review — RumaQ',
+      },
+      {
+        route: '/admin/review',
+        idTitle: 'Tinjauan Publikasi Admin — RumaQ',
+        enTitle: 'Admin Publication Review — RumaQ',
+      },
+    ] as const
+
+    const escapeTitleHtml = (title: string) => title.replaceAll('&', '&amp;')
+
+    for (const { route: csrRoute, idTitle, enTitle } of csrRoutes) {
       const idRes = await app.request(`http://rumaq.test${csrRoute}`)
       expect(idRes.status).toBe(200)
       expect(idRes.headers.get('cache-control')).toBe('private, no-store')
       const idHtml = await idRes.text()
       expect(idHtml).toContain('<html lang="id">')
       expect(idHtml).toContain('<div id="root"></div>')
+      expect(idHtml, csrRoute).toContain(`<title>${escapeTitleHtml(idTitle)}</title>`)
 
       const enRes = await app.request(`http://rumaq.test${csrRoute}?lang=en`)
       expect(enRes.status).toBe(200)
@@ -2266,6 +2459,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(enHtml).toContain('<html lang="en">')
       expect(enHtml).toContain('<div id="root"></div>')
       expect(enHtml).not.toContain('<html lang="id">')
+      expect(enHtml, csrRoute).toContain(`<title>${escapeTitleHtml(enTitle)}</title>`)
+      expect(enHtml, csrRoute).not.toContain(`<title>${escapeTitleHtml(idTitle)}</title>`)
 
       for (const invalidLang of ['fr', '', '   ', 'EN']) {
         const invalidRes = await app.request(
@@ -2276,6 +2471,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         const invalidHtml = await invalidRes.text()
         expect(invalidHtml, invalidLang).toContain('<html lang="id">')
         expect(invalidHtml, invalidLang).not.toContain('<html lang="en">')
+        expect(invalidHtml, invalidLang).toContain(`<title>${escapeTitleHtml(idTitle)}</title>`)
       }
     }
   })
@@ -2445,16 +2641,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       },
       {
         path: `/campaigns/${campaignId}`,
-        idTitle: `Kampanye ${campaignId} — RumaQ`,
+        idTitle: 'Katalog Mingguan — RumaQ',
         idDescription: 'Detail kampanye promo terverifikasi.',
-        enTitle: `Campaign ${campaignId} — RumaQ`,
+        enTitle: 'Katalog Mingguan — RumaQ',
         enDescription: 'Verified promo campaign details.',
       },
       {
         path: `/products/${productId}`,
-        idTitle: `Produk ${productId} — RumaQ`,
+        idTitle: 'Produk Uji — RumaQ',
         idDescription: 'Detail produk dan penawaran promo terverifikasi.',
-        enTitle: `Product ${productId} — RumaQ`,
+        enTitle: 'Produk Uji — RumaQ',
         enDescription: 'Product details and verified promo offers.',
       },
     ] as const
