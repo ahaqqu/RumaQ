@@ -97,9 +97,12 @@ export async function renderPublicPage(input: SsrRenderInput): Promise<SsrRender
 
     const entry = resolveClientEntry(input.manifest)
     const safeState = serializeSsrState(input.dehydratedState ?? null)
+    // An unmatched path can still fuzzy-match a route prefix; TanStack keeps
+    // those matches at status 'success' and flags the chosen not-found
+    // boundary with `_notFound`, so both signals are needed (#1122).
     const isNotFoundMatch =
       router.state.matches.every((match) => match.routeId === '__root__') ||
-      router.state.matches.some((match) => match.status === 'notFound')
+      router.state.matches.some((match) => match.status === 'notFound' || match._notFound)
     const status = input.status ?? (isNotFoundMatch ? 404 : 200)
     const normalizedOrigin = input.publicOrigin ? normalizeOrigin(input.publicOrigin) : ''
     const canonicalPath = input.head.canonicalPath.startsWith('/')

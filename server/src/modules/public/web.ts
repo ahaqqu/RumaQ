@@ -4,9 +4,10 @@ import { pathToFileURL } from 'node:url'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { sha256Hex } from '../../platform/crypto'
-import { allocateCspNonce, markSessionHintPrivate, parseOrigin } from '../../platform/http'
+import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
+import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -46,6 +47,19 @@ function resolvePublicHead(
 ): PublicSsrHead {
   const copy = head[locale]
   return { title: copy.title, description: copy.description, canonicalPath }
+}
+
+// Generic head for unmatched web paths (#1122); the visible body copy lives
+// in the app's common.notFound* i18n keys.
+const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: 'Halaman Tidak Ditemukan — RumaQ',
+    description: 'Halaman tidak ditemukan.',
+  },
+  en: {
+    title: 'Page Not Found — RumaQ',
+    description: 'Page not found.',
+  },
 }
 
 export interface PublicSsrInput {
@@ -129,7 +143,6 @@ export async function preloadWebRenderer(webDistDir: string): Promise<void> {
 }
 
 const uuidSchema = v.pipe(v.string(), v.uuid())
-const localeSchema = v.optional(v.picklist(['id', 'en']), 'id')
 
 export function computePublicTtlSeconds(
   nextTransitionAt: string,
@@ -252,14 +265,6 @@ function buildDehydratedQueryState(
       },
     })),
   }
-}
-
-function parseLocaleQuery(c: Context): { ok: true; locale: 'id' | 'en' } | { ok: false } {
-  const langParsed = v.safeParse(localeSchema, c.req.query('lang'))
-  if (!langParsed.success) {
-    return { ok: false }
-  }
-  return { ok: true, locale: langParsed.output }
 }
 
 /**
@@ -608,35 +613,10 @@ export function webRoutes({
     app.get(`${prerenderRoute}/index.html`, servePrerenderedPage)
   }
 
-  // CSR app shell — no-store; never read cookies for SSR. /index.html is the
-  // build artifact the generated Workbox manifest precaches for every
-  // navigation fallback; a 404 there fails install() just like the prerender
-  // aliases above. The client reads <html lang> at startup, so the shell is
-  // localized per request to carry ?lang=en into the first client render.
-  const serveCsrShell = (c: Context) => {
-    const localeParsed = parseLocaleQuery(c)
-    if (!localeParsed.ok) {
-      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
-    }
-    if (!existsSync(csrShellPath)) {
-      return c.text('Not Found', 404, { 'cache-control': 'no-store' })
-    }
-    const html = readFileSync(csrShellPath, 'utf8').replace(
-      /<html\s+lang="[^"]*"/i,
-      `<html lang="${localeParsed.locale}"`
-    )
-    // The CSR shell is a private surface: allow the legacy session-hint
-    // bridge to re-plant the presence cookie on this response (#1048, #1150).
-    markSessionHintPrivate(c)
-    return new Response(html, {
-      status: 200,
-      headers: {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'private, no-store',
-      },
-    })
-  }
-  app.get('/index.html', serveCsrShell)
+  // CSR app shell — no-store; the 200 shell is private while a 404 shell stays
+  // plain no-store (see createCsrShellResponder).
+  const serveCsrShell = createCsrShellResponder({ csrShellPath })
+  app.get('/index.html', (c) => serveCsrShell(c))
   for (const csrPath of [
     '/watchlist',
     '/shopping',
@@ -646,7 +626,7 @@ export function webRoutes({
     '/admin',
     '/admin/*',
   ]) {
-    app.get(csrPath, serveCsrShell)
+    app.get(csrPath, (c) => serveCsrShell(c))
   }
 
   async function renderSsrResponse(
@@ -678,10 +658,13 @@ export function webRoutes({
     }
   }
 
-  async function renderInvalidIdNotFound(
+  // Renders a localized not-found document with no loaders, SQL or cookies.
+  // Invalid-id 404s keep the canonical `/404` render URL; unmatched web paths
+  // pass the requested pathname + search so client hydration resolves the same
+  // location (#1122).
+  async function renderNotFoundSsr(
     c: Context,
-    head: PublicSsrHead,
-    locale: 'id' | 'en'
+    opts: { url: string; head: PublicSsrHead; locale: 'id' | 'en' }
   ): Promise<Response> {
     try {
       const renderer = await loadWebRenderer(rootDir)
@@ -689,10 +672,10 @@ export function webRoutes({
         c,
         renderer,
         {
-          url: '/404',
-          locale,
+          url: opts.url,
+          locale: opts.locale,
           dehydratedState: null,
-          head,
+          head: opts.head,
           manifest: renderer.manifest,
           publicOrigin: normalizedPublicOrigin,
         },
@@ -701,11 +684,19 @@ export function webRoutes({
       )
     } catch (error) {
       log.error('public SSR renderer load failed', {
-        path: head.canonicalPath,
+        path: opts.head.canonicalPath,
         error: error instanceof Error ? error.message : String(error),
       })
       return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
     }
+  }
+
+  async function renderInvalidIdNotFound(
+    c: Context,
+    head: PublicSsrHead,
+    locale: 'id' | 'en'
+  ): Promise<Response> {
+    return renderNotFoundSsr(c, { url: '/404', head, locale })
   }
 
   // Helper for single-hop public SSR routes aligned to /api/v1/* DTOs (zero cookies read)
@@ -963,6 +954,41 @@ export function webRoutes({
     })
   })
 
+  // Late GET/HEAD catch-all for unmatched non-reserved web paths (#1122).
+  // Hono merges a sub-app's routes into the parent but does not copy its
+  // notFound handler, so without this the assembled app answers unknown GETs
+  // with the base JSON 404. Reserved namespaces call next() to preserve their
+  // existing JSON/static/auth responses; trailing-slash paths keep the #1249
+  // exact-match 404 policy with the localized CSR shell; other unknown paths
+  // render the localized SSR RootNotFound inside the app shell.
+  app.get('*', async (c, next) => {
+    const url = new URL(c.req.url)
+    const { pathname } = url
+
+    // Classify with Hono's decoded request path so an encoded reserved prefix
+    // (e.g. `/%61pi/...`) hits the same handler as `/api/...`.
+    if (isReservedNonWebPath(c.req.path)) {
+      return next()
+    }
+
+    const localeParsed = parseLocaleQuery(c)
+    if (!localeParsed.ok) {
+      return c.text('Bad Request', 400, { 'cache-control': 'no-store' })
+    }
+
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      return serveCsrShell(c, { status: 404 })
+    }
+
+    return renderNotFoundSsr(c, {
+      url: `${pathname}${url.search}`,
+      head: resolvePublicHead(pathname, UNKNOWN_ROUTE_HEAD, localeParsed.locale),
+      locale: localeParsed.locale,
+    })
+  })
+
+  // Standalone/non-GET fallback; assembled apps serve unmatched GETs from the
+  // catch-all above because app.route() does not propagate notFound.
   app.notFound((c) => c.text('Not Found', 404, { 'cache-control': 'no-store' }))
 
   return app

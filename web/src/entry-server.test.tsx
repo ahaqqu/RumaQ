@@ -508,3 +508,96 @@ describe('renderPublicPage SSR', () => {
     }
   })
 })
+
+describe('unknown-route SSR 404 (#1122)', () => {
+  const copy = {
+    id: {
+      title: 'Halaman Tidak Ditemukan — RumaQ',
+      description: 'Halaman tidak ditemukan.',
+      heading: 'Halaman tidak ditemukan',
+      body: 'Tautan yang kamu buka tidak tersedia atau sudah tidak dipublikasikan.',
+      backHome: 'Kembali ke Beranda',
+      tabs: ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil'],
+    },
+    en: {
+      title: 'Page Not Found — RumaQ',
+      description: 'Page not found.',
+      heading: 'Page not found',
+      body: 'The link you opened is unavailable or has not been published.',
+      backHome: 'Back to Home',
+      tabs: ['Home', 'Promos', 'Flyers', 'Shop', 'Profile'],
+    },
+  } as const
+
+  const routes = [
+    { path: '/zzzz', activeTabIndex: null },
+    { path: '/foo/bar', activeTabIndex: null },
+    { path: '/promos/foo', activeTabIndex: 1 },
+    { path: '/products/foo/bar', activeTabIndex: 1 },
+    { path: '/watchlist/extra', activeTabIndex: 3 },
+    { path: '/login', activeTabIndex: null },
+  ] as const
+
+  for (const locale of ['id', 'en'] as const) {
+    for (const route of routes) {
+      it(`renders ${route.path} (${locale}) as a localized app 404 with navigation`, async () => {
+        const url = locale === 'en' ? `${route.path}?lang=en` : route.path
+        const result = await renderPublicPage({
+          url,
+          locale,
+          dehydratedState: null,
+          head: {
+            title: copy[locale].title,
+            description: copy[locale].description,
+            canonicalPath: route.path,
+          },
+          manifest: TEST_MANIFEST,
+        })
+
+        expect(result.status).toBe(404)
+        const doc = parseSsrHtml(result.html)
+        expect(doc.documentElement.lang).toBe(locale)
+        expect(doc.title).toBe(copy[locale].title)
+        expect(metaContent(doc, 'meta[name="description"]')).toBe(copy[locale].description)
+        const expectedCanonical = locale === 'en' ? `${route.path}?lang=en` : route.path
+        expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+          expectedCanonical
+        )
+        expect(alternateHref(doc, 'id')).toBe(route.path)
+        expect(alternateHref(doc, 'en')).toBe(`${route.path}?lang=en`)
+        expect(alternateHref(doc, 'x-default')).toBe(route.path)
+        expect(metaContent(doc, 'meta[property="og:url"]')).toBe(expectedCanonical)
+        expectHeadMetaAndLinks(doc)
+
+        const main = doc.querySelector('main#main-content')
+        expect(main).not.toBeNull()
+        expect(main?.querySelector('h1')?.textContent?.trim()).toBe(copy[locale].heading)
+        expect(doc.querySelectorAll('h1')).toHaveLength(1)
+        expect(main?.textContent).toContain(copy[locale].body)
+        expect(main?.querySelector('a[href="/"]')?.textContent?.trim()).toBe(copy[locale].backHome)
+
+        const nav = doc.querySelector('nav')
+        expect(nav).not.toBeNull()
+        const tabs = [...(nav?.querySelectorAll('a') ?? [])]
+        expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([...copy[locale].tabs])
+        const activeTabs = tabs.filter((tab) => tab.getAttribute('aria-current') === 'page')
+        if (route.activeTabIndex === null) {
+          expect(activeTabs).toHaveLength(0)
+        } else {
+          expect(activeTabs).toHaveLength(1)
+          expect(activeTabs[0]?.getAttribute('aria-label')).toBe(
+            copy[locale].tabs[route.activeTabIndex]
+          )
+        }
+
+        expect(doc.getElementById('root')?.textContent?.trim().length ?? 0).toBeGreaterThan(0)
+        expect(result.html).not.toContain('id="S:0"')
+        expect(result.html).not.toContain('<template id="B:0">')
+        expect(result.html).not.toContain('$RC(')
+        expect(doc.querySelector('#root div[hidden][id^="S:"]')).toBeNull()
+        expect(doc.querySelector('#root template[id^="B:"]')).toBeNull()
+        expectLogoPreloadInHeadOnly(doc)
+      })
+    }
+  }
+})

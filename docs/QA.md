@@ -43,6 +43,7 @@ Negative (each probe needs an expected response named up front):
 - Unauthenticated: `/account/*` and `/api/admin/*` → `401` with `no-store`; `/internal/v1/*` externally → `404`.
 - Authorization: cross-household / cross-resource probes with random IDs on GET and write methods — expect `404` with generic bodies (no existence leak); admin API with non-admin session → `403`.
 - Static assets: `/assets/nonexistent.map` → `404` with `no-store`.
+- Unknown web routes: direct GET `/zzzz`, `/foo/bar`, `/promos/foo`, `/products/foo/bar`, `/watchlist/extra`, `/login` → `404` localized HTML app 404 with nav/back-home and `no-store`; `/api/v1/unknown` → `404` JSON `{"error":"not_found"}` with `no-store`; `/assets/nonexistent.map` → plain-text `404` with `no-store`; check `id`/`en` and `?lang=fr` → `400` with `no-store`.
 - CSP & headers: single CSP header without `'unsafe-inline'` in `script-src`, fresh per-response nonce on SSR routes, `X-Frame-Options: DENY`.
 - Console sweep: collect page console errors for the whole run; unexpected frontend console errors are findings (`S3`/`S4`).
 
