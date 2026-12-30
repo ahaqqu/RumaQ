@@ -6,15 +6,19 @@ set -euo pipefail
 #
 # Contract: a changed web path selects the specs whose cover it matches; a
 # changed web path matching no cover selects the FULL PR lane (fail safe);
-# non-web paths, web/src unit tests and i18n locale JSON files select nothing;
-# a nightly-only spec file selects nothing; a PR-lane spec file selects
-# itself; an empty/unknown change set selects the FULL lane.
+# web/src unit tests and i18n locale JSON files select nothing; a nightly-only
+# spec file selects nothing; a PR-lane spec file selects itself; a path
+# outside web/ selects nothing when the web gate's skippable-paths table says
+# it cannot reach web-qa, and the FULL lane when it can (server CSP/SSR
+# paths, scripts/, root manifests); an empty/unknown change set selects the
+# FULL lane. A broken map or table exits non-zero with no verdict.
 #
 # Offline only: exercised through --from-stdin, no git, no network.
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SCOPE="$ROOT_DIR/scripts/github/e2e-scope.sh"
 MAP="$ROOT_DIR/scripts/github/e2e-spec-map.txt"
+TABLE="$ROOT_DIR/scripts/github/skippable-paths.txt"
 failures=0
 
 pass() { printf '  ok    %s\n' "$1"; }
@@ -46,6 +50,20 @@ expect_selection() {
   fi
 }
 
+# expect_error <name> [extra-arg...] — stdin carries a change set that would
+# otherwise select a spec; the gate must exit non-zero and print no verdict.
+expect_error() {
+  local name=$1 out code=0
+  shift
+  out="$(printf 'web/src/features/shopping/ShoppingPage.tsx\n' |
+    bash "$SCOPE" --from-stdin "$@" 2>/dev/null)" || code=$?
+  if [ "$code" -ne 0 ] && [ -z "$out" ]; then
+    pass "$name"
+  else
+    fail "$name (exit $code, stdout: ${out:-<empty>})"
+  fi
+}
+
 full_specs() {
   grep -vE '^[[:space:]]*(#|$)' "$MAP" | awk '{print "e2e/"$1}' | sort | paste -sd, -
 }
@@ -58,6 +76,15 @@ expect_selection 'e2e helpers run full lane'         run "$FULL" web/e2e/helpers
 expect_selection 'playwright config runs full lane'  run "$FULL" web/playwright.config.ts
 expect_selection 'empty change set runs full lane'   run "$FULL" ''
 expect_selection 'unknown web root file runs full lane' run "$FULL" web/package.json
+
+# Non-web paths the web gate runs on (skippable-paths.txt, unit/web run rows
+# and unmatched paths): no cover can describe them, so they widen.
+expect_selection 'server CSP HTTP source runs full lane' run "$FULL" server/src/platform/http/index.ts
+expect_selection 'server public SSR source runs full lane' run "$FULL" server/src/modules/public/web.ts
+expect_selection 'web-api spec runs full lane'           run "$FULL" server/openapi/web-api.json
+expect_selection 'test runner script runs full lane'     run "$FULL" scripts/test/unit.sh
+expect_selection 'root manifest runs full lane'          run "$FULL" package.json
+expect_selection 'docs beside SSR source run full lane'  run "$FULL" docs/QA.md server/src/modules/public/web.ts
 
 # --- narrow selection ---
 expect_selection 'shopping feature selects shopping specs' run \
@@ -83,11 +110,15 @@ expect_selection 'union across features' run \
 expect_selection 'nightly-only spec selects nothing' skip - web/e2e/a1-home.spec.ts
 expect_selection 'web unit test selects nothing'     skip - web/src/features/shopping/ShoppingItemRow.test.tsx
 expect_selection 'locale JSON selects nothing'       skip - web/src/i18n/locales/id.json
+# Paths the web gate's table says cannot reach web-qa (unit/web skip rows).
 expect_selection 'docs select nothing'               skip - docs/TEST_STRATEGY.md
 expect_selection 'server code selects nothing'       skip - server/src/index.ts
+expect_selection 'root markdown selects nothing'     skip - README.md
+expect_selection 'android manifest selects nothing'  skip - android/app/src/main/AndroidManifest.xml
 expect_selection 'mixed docs + locale JSON skip'     skip - docs/QA.md web/src/i18n/locales/en.json
+expect_selection 'docs beside server code skip'      skip - docs/QA.md server/src/index.ts
 
-# --- bad usage errors, never a verdict ---
+# --- errors: non-zero exit and no verdict, so the caller fails the job ---
 code=0
 out="$(bash "$SCOPE" --bogus 2>/dev/null </dev/null)" || code=$?
 if [ "$code" -ne 0 ] && [ -z "$out" ]; then
@@ -95,6 +126,43 @@ if [ "$code" -ne 0 ] && [ -z "$out" ]; then
 else
   fail "bad argument errors (exit $code, stdout: ${out:-<empty>})"
 fi
+expect_error 'extra argument errors' --bogus
+
+# An unreadable skippable table must fail the gate, never fall back to a skip
+# or a run: the gate cannot decide without the table.
+mv "$TABLE" "$TABLE.offline-guard"
+trap 'mv "$TABLE.offline-guard" "$TABLE"' EXIT
+code=0
+out="$(printf 'docs/QA.md\n' | bash "$SCOPE" --from-stdin 2>/dev/null)" || code=$?
+mv "$TABLE.offline-guard" "$TABLE"
+trap - EXIT
+if [ "$code" -ne 0 ] && [ -z "$out" ]; then
+  pass 'unreadable skippable table errors'
+else
+  fail "unreadable skippable table errors (exit $code, stdout: ${out:-<empty>})"
+fi
+
+# A broken spec map (missing spec, malformed row, duplicate, empty, absent)
+# holds the same contract: no verdict, non-zero exit. The map is restored by
+# the EXIT trap even if a case aborts the script.
+map_backup="$MAP.offline-guard"
+cp "$MAP" "$map_backup"
+trap 'cp "$map_backup" "$MAP"; rm -f "$map_backup"' EXIT
+
+{ cat "$map_backup"; printf 'ghost.spec.ts src/foo\n'; } >"$MAP"
+expect_error 'map row with a missing spec errors'
+{ cat "$map_backup"; printf 'only-a-spec-name\n'; } >"$MAP"
+expect_error 'malformed map row errors'
+{ cat "$map_backup"; grep -vE '^[[:space:]]*(#|$)' "$map_backup" | head -1; } >"$MAP"
+expect_error 'duplicate spec row errors'
+printf '# nothing here\n' >"$MAP"
+expect_error 'empty map errors'
+rm "$MAP"
+expect_error 'missing map errors'
+
+cp "$map_backup" "$MAP"
+rm -f "$map_backup"
+trap - EXIT
 
 # --- map integrity ---
 if [ -z "$FULL" ]; then
@@ -126,13 +194,17 @@ while IFS= read -r cover; do
 done < <(grep -vE '^[[:space:]]*(#|$)' "$MAP" | awk '{for (i=2; i<=NF; i++) print $i}' | sort -u)
 
 # A map row without covers cannot select anything — reject typos.
+row_without_cover=0
 while IFS= read -r row; do
   [ -z "$row" ] && continue
   if [ "$(printf '%s\n' "$row" | wc -w)" -lt 2 ]; then
     fail "map row has no covers: $row"
+    row_without_cover=$((row_without_cover + 1))
   fi
 done < <(grep -vE '^[[:space:]]*(#|$)' "$MAP")
-pass 'every map row has at least one cover'
+if [ "$row_without_cover" -eq 0 ]; then
+  pass 'every map row has at least one cover'
+fi
 
 if [ "$failures" -eq 0 ]; then
   echo 'e2e-scope: ok'

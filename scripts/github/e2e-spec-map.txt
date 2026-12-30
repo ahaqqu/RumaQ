@@ -16,15 +16,20 @@
 #   feature surfaces a spec owns, not an exhaustive dependency manifest.
 #
 # Skipped change classes (never select a spec):
-#   - non-web/ paths (docs, server, scripts, CI)
 #   - web/src unit tests (*.test.ts, *.test.tsx)
-#   - web/src/i18n/locales/*.json — e2e assertions resolve copy from these
-#     files at runtime (web/e2e/i18n.ts) and key parity is unit-tested
-#     (i18n/parity.test.ts), so wording edits cannot drift from assertions
+#   - web/src/i18n/locales/*.json — PR-lane e2e assertions resolve copy from
+#     these files at runtime (web/e2e/i18n.ts) and key parity is unit-tested
+#     (i18n/parity.test.ts), so wording edits cannot drift from assertions.
+#     Nightly-only specs still pin copy; a wording edit may redden the nightly.
 #   - web/e2e/*.spec.ts files that are NOT rows here (nightly-only specs:
 #     a11y-wcag, responsive-matrix, keyboard-focus, c1-screenshots, a1-*,
-#     shopping-custom-unit, ssr-* helpers are covered by the fail-safe full
-#     lane through their paths)
+#     shopping-custom-unit)
+#   - paths outside web/ that the web-qa gate's skippable-paths table
+#     (scripts/github/skippable-paths.txt, target unit/web) says cannot reach
+#     web-qa: docs, Markdown, skills, the rest of server/, android
+#   Any other path outside web/ — the server CSP/SSR paths imported by
+#   web/e2e/ssr-csp-server.ts, scripts/, root manifests, unknown paths — runs
+#   the FULL PR lane: it reached web-qa for a reason no cover can express.
 # Changed PR-lane spec files select themselves.
 
 a1-shopping-list-flows.spec.ts   src/features/shopping

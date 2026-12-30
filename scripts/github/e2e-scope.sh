@@ -5,14 +5,20 @@
 #
 # The spec -> cover table is scripts/github/e2e-spec-map.txt (see its header
 # for the contract). For each changed path:
-#   - non-web/ paths, web/src unit tests (*.test.ts[x]) and the i18n locale
-#     JSON files are skipped (units + the e2e copy() helper cover them);
+#   - web/src unit tests (*.test.ts[x]) and the i18n locale JSON files are
+#     skipped (units + the e2e copy() helper cover them);
 #   - a changed PR-lane spec file selects itself;
 #   - a changed web/e2e/ spec file that is not a PR-lane row is skipped
 #     (nightly-only);
 #   - otherwise every spec whose cover equals or prefixes the path is
 #     selected; a changed web path matching NO cover selects the FULL PR lane
-#     (fail safe — an unknown path must widen the run, never narrow it).
+#     (fail safe — an unknown path must widen the run, never narrow it);
+#   - a path outside web/ asks the web-qa gate's own table
+#     (scripts/github/skippable-paths.txt, target unit/web — the rows
+#     unit-test-scope.sh uses to run this job at all): one that cannot reach
+#     the gate is skipped; one that can (the server CSP/SSR paths imported by
+#     web/e2e/ssr-csp-server.ts, scripts/, root manifests, unknown paths)
+#     selects the FULL PR lane, because no cover can describe what it touches.
 # No change set at all also selects the full PR lane.
 #
 # Output protocol (extends lib/scope-verdict.sh's run|skip word):
@@ -27,6 +33,10 @@ ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 MAP="$ROOT_DIR/scripts/github/e2e-spec-map.txt"
 CHANGED_PATHS="$ROOT_DIR/scripts/github/changed-paths.sh"
 
+# scope_gate_cannot_reach <target> <path> (and the SCOPE_TABLE it reads) is
+# the one skippable-path table every other scope gate consults.
+. "$ROOT_DIR/scripts/github/lib/scope-verdict.sh"
+
 if [ "${1:-}" = "--from-stdin" ] && [ $# -eq 1 ]; then
   changed="$(cat)"
 elif [ $# -eq 0 ]; then
@@ -38,6 +48,10 @@ fi
 
 if [ ! -r "$MAP" ]; then
   echo "e2e-scope: spec map is missing or unreadable: $MAP" >&2
+  exit 3
+fi
+if [ ! -r "$SCOPE_TABLE" ]; then
+  echo "e2e-scope: skippable-path table is missing or unreadable: $SCOPE_TABLE" >&2
   exit 3
 fi
 
@@ -82,7 +96,17 @@ else
     [ -z "$path" ] && continue
     case "$path" in
       web/*) ;;
-      *) continue ;;
+      *)
+        # Outside web/ only the web gate's table can say whether this job was
+        # even meant to run for the path. Whatever reaches the job and has no
+        # cover widens to the full lane (fail safe).
+        if scope_gate_cannot_reach "unit/web" "$path"; then
+          continue
+        fi
+        full=true
+        why_full="changed path $path reaches web-qa outside web/"
+        break
+        ;;
     esac
     case "$path" in
       web/src/*.test.ts | web/src/*.test.tsx) continue ;;
