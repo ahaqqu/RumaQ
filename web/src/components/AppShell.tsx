@@ -106,6 +106,14 @@ function AccountPreferenceSync() {
     if (!settings) {
       return
     }
+    // GET /account/settings returns { locale: 'id', retailerRegionId: null,
+    // version: 0, updatedAt: null } when the account has no saved row yet.
+    // That placeholder must not overwrite guest preferences: only sync a row
+    // that was actually saved.
+    if (settings.version <= 0 || settings.updatedAt === null) {
+      syncAccountPreferences(null)
+      return
+    }
     const locale = settings.locale === 'en' || settings.locale === 'id' ? settings.locale : null
     if (locale === null) {
       return

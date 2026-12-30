@@ -470,9 +470,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     </div>
   )
   // The per-card discount basis moved to the brochure header (one note, not one per tile),
-  // derived from the offers that actually show a computable discount on the active page.
+  // derived from the offers the active tab renders (Semua → all pages; others → active page).
+  const basisOffers = activeTab === 'all' ? allOffers : activePageOffers
   const hasDiscountedBasis = (basis: 'printed_original' | 'dated_prior_approved') =>
-    activePageOffers.some((offer) => discountedOfferBasis(offer) === basis)
+    basisOffers.some((offer) => discountedOfferBasis(offer) === basis)
   const hasPrintedReference = hasDiscountedBasis('printed_original')
   const hasPriorReference = hasDiscountedBasis('dated_prior_approved')
 

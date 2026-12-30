@@ -90,7 +90,7 @@ export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): Sh
       }) || null,
     storeName: offer.storeName,
     quantity: 1,
-    unitLabel: null,
+    unitLabel: 'pcs',
     checked: false,
     note: null,
     status: 'current',

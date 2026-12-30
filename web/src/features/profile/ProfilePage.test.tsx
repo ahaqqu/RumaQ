@@ -1020,6 +1020,57 @@ describe('ProfilePage', () => {
     expectDevicePreferencesPreserved()
   })
 
+  it('keeps shell locale and region on a signed-in profile when settings are unsaved (version 0)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: FIXTURE_REGION_SBY_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const meta = getCatalogFixture('two-region').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-unsaved-profile',
+          email: 'unsaved@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse({ locale: 'id', retailerRegionId: null, version: 0, updatedAt: null })
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('unsaved@rumaq.test')).toBeInTheDocument()
+    })
+
+    expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+    expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-region', FIXTURE_REGION_SBY_ID)
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Bahasa Indonesia' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    expect(screen.getByLabelText(/Preferred region|Wilayah pilihan/i)).toHaveValue(
+      FIXTURE_REGION_SBY_ID
+    )
+  })
+
   it('returns the sign-in card after sign-out without a continue-without-login detour', async () => {
     setSignedInHint()
     let loggedOut = false

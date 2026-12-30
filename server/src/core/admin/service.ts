@@ -5442,9 +5442,19 @@ async function acceptPendingAttachedOffersForRevision(
   if (maxCandidates === 0) return 0
   const candidates = await listPendingAttachedOfferVersionsForRevision(sql, input.revisionId)
   let acceptedCount = 0
-  for (const candidate of candidates.slice(0, maxCandidates)) {
+  // `maxCandidates` bounds accepted offers, not examined rows: a skipped
+  // candidate must not starve valid ones later in the list (#1205). Stop as
+  // soon as the acceptance budget is spent.
+  for (const candidate of candidates) {
+    if (acceptedCount >= maxCandidates) break
     const detail = await findOfferVersionDetail(sql, candidate.offerVersionId)
     if (detail === null || detail.state !== 'pending_review' || detail.productId === null) {
+      continue
+    }
+    // The publication commit rejects a multi-buy bundle above the quantity
+    // limit (#1282); accepting it here would complete the revision and then
+    // fail the commit with 409. Leave it pending for manual review.
+    if (multiBuyExceedsQuantityLimit(detail.multiBuyQuantity, detail.quantityLimit)) {
       continue
     }
     const tile = await findSourceTileById(sql, candidate.sourceTileId)

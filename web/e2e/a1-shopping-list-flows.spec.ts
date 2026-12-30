@@ -270,7 +270,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     const switcher = page.getByRole('region', { name: copy('id', 'shopping.listSwitcherLabel') })
     const toggle = switcher.locator('button[aria-controls]')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await switcher.getByRole('tab', { name: /Mingguan/ }).click()
+    await switcher.getByRole('button', { name: /Mingguan/ }).click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Kopi Bubuk')).toBeVisible()
 

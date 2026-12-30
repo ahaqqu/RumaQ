@@ -15,7 +15,8 @@ export interface OfferListAssignment {
  * Moves an offer to a signed-in account shopping list. When the offer is not
  * in any list yet this adds it; when it is in other lists the old occurrences
  * are removed after the target has it, so choosing a custom list from the
- * add-toast picker moves the item instead of duplicating it.
+ * add-toast picker moves the item instead of duplicating it. Picking a list
+ * that already has the offer is a no-op — copies in other lists are untouched.
  */
 export async function moveAccountOfferToList(opts: {
   queryClient: QueryClient
@@ -39,48 +40,33 @@ export async function moveAccountOfferToList(opts: {
       .map((item) => ({ listId: list.id, item }))
   )
   const targetHasOffer = sources.some((source) => source.listId === target.id)
-  const sourceOutsideTarget = sources.find((source) => source.listId !== target.id)
-
-  if (!targetHasOffer) {
-    const template = sources[0]?.item
-    await apiRequest({
-      method: 'post',
-      path: '/account/lists/{listId}/items',
-      pathParams: { listId: target.id },
-      body: {
-        kind: 'offer',
-        offerId: offer.offerId,
-        productId: offer.product.id,
-        quantity: template?.quantity ?? 1,
-        ...(template?.unitLabel ? { unitLabel: template.unitLabel } : {}),
-      },
-    })
+  if (targetHasOffer) {
+    return { listId: target.id, listName: target.name, action: 'unchanged' }
   }
 
-  let mutated = !targetHasOffer
+  const template = sources[0]?.item
+  await apiRequest({
+    method: 'post',
+    path: '/account/lists/{listId}/items',
+    pathParams: { listId: target.id },
+    body: {
+      kind: 'offer',
+      offerId: offer.offerId,
+      productId: offer.product.id,
+      quantity: template?.quantity ?? 1,
+      ...(template?.unitLabel ? { unitLabel: template.unitLabel } : {}),
+    },
+  })
+
   for (const source of sources) {
-    if (source.listId === target.id) {
-      continue
-    }
     await apiRequest({
       method: 'delete',
       path: '/account/lists/{listId}/items/{itemId}',
       pathParams: { listId: source.listId, itemId: source.item.id },
     })
-    mutated = true
   }
+  await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
 
-  if (mutated) {
-    await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
-  }
-
-  const action: OfferListAssignmentAction = !targetHasOffer
-    ? sources.length === 0
-      ? 'added'
-      : 'moved'
-    : sourceOutsideTarget
-      ? 'moved'
-      : 'unchanged'
-
+  const action: OfferListAssignmentAction = sources.length === 0 ? 'added' : 'moved'
   return { listId: target.id, listName: target.name, action }
 }

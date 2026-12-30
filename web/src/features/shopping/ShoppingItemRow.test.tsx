@@ -7,6 +7,7 @@ import { createI18nInstance, type AppLocale } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { computeShoppingSummary } from '../../lib/shopping-summary'
 import { createAppRouter } from '../../router'
+import { assertNoSub12pxText } from '../../test-assertions'
 import { ShoppingItemRow, type ShoppingItemRowProps } from './ShoppingItemRow'
 import { toSummaryInput, type ShoppingItemView } from './shopping-view'
 
@@ -132,7 +133,8 @@ describe('ShoppingItemRow (#1137)', () => {
 
   it('shows the saved unit next to the quantity on custom item rows', async () => {
     const item = customItem()
-    const { props } = await renderRow(item)
+    const { props, container } = await renderRow(item)
+    assertNoSub12pxText(container)
 
     const quantityGroup = screen.getByRole('group', { name: 'Jumlah 2 tabung' })
     const quantityText = within(quantityGroup).getByText('2 tabung')

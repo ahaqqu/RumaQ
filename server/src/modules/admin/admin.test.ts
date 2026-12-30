@@ -3820,6 +3820,289 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect((replayAudits[0] as { cnt: number }).cnt).toBe(1)
   })
 
+  test('autoPublishRevision skips a pending attached offer whose multi-buy exceeds its quantity limit (#1205)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-multibuy-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(-6)
+
+    const existingProdId = newId()
+    await insertProduct(db.app, {
+      id: existingProdId,
+      name: `Zxqv Multibuy Oat Milk ${tag} 900ml`,
+      brand: 'Zxqv',
+      normalizedName: `zxqv multibuy oat milk ${tag.toLowerCase()}`,
+      normalizedBrand: 'zxqv',
+      sizeLabel: '900 ml',
+      sizeValue: 900,
+      sizeUnit: 'ml',
+      packCount: 1,
+      packLabel: 'bag',
+      categorySlug: 'mi-instan-pasta',
+      approvedBy: admin.userId,
+      approvedAt: new Date(),
+    })
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-multibuy-${tag}`,
+      revisionManifest: { source: 'autopub-multibuy', pages: 1, tiles: 1 },
+      discoveredPages: 1,
+      discoveredTiles: 1,
+      title: `Katalog AutoPub MultiBuy ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9922),
+      mimeType: 'image/webp',
+      sourceUrl: `https://example.test/autopub-multibuy-${tag}.webp`,
+      attribution: 'Flyer',
+    })
+
+    const payload = {
+      printedPageValidity: {
+        rawText: '1 - 19 Des 2026',
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          {
+            name: `ZXQV MULTIBUY OAT MILK ${tag.toUpperCase()} PCH 900ML`,
+            brand: 'ZXQV',
+            size: { raw: '900ML', value: 900, unit: 'ml' },
+            pack: 'pck',
+            form: null,
+            variant: null,
+            priceRoles: [
+              { basis: 'shelf', amountIdr: 3100, literalPriceText: '3.100', perUnitBasis: null },
+            ],
+            memberPrice: null,
+            originalPrice: null,
+            promoConditions: {
+              promoLabels: [],
+              multiBuy: null,
+              paymentOrChannelCondition: null,
+              regionalNote: null,
+            },
+            quantityLimit: null,
+            validDates: null,
+            expectedDisposition: 'accepted',
+            expectedReasonCode: null,
+            notes: null,
+          },
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(payload),
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.1,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    const item = ingested.items[0]!
+    expect(item.disposition).toBe('accepted')
+    expect(item.identityDisposition).toBe('attach_existing_approved')
+
+    // Simulate a legacy pending_review version from before the multi-buy gate:
+    // the bundle asks for 5 units while the limit is 4.
+    await db.app`
+      update app.offer_versions
+      set multi_buy_quantity = 5, quantity_limit = 4
+      where id = ${item.offerVersionId}::uuid`
+
+    const result = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}` },
+      maxTasks: 100,
+    })
+    expect(result).toMatchObject({
+      publishedCount: 0,
+      remainingCount: 0,
+      revisionCompleted: true,
+      batchId: null,
+    })
+
+    const [pendingRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${item.offerVersionId}::uuid`
+    expect((pendingRow as { state: string }).state).toBe('pending_review')
+    const auditRows = await db.app`
+      select count(*)::int as cnt
+      from private.audit_events
+      where action = 'review.auto_publish_accept_pending_attached'
+        and subject_id = ${item.offerVersionId}::uuid`
+    expect((auditRows[0] as { cnt: number }).cnt).toBe(0)
+
+    const live = await listCurrentOffers(db.readonly, { asOf: '2026-12-05' })
+    expect(live.rows.some((r) => r.offerId === item.offerId)).toBe(false)
+  })
+
+  test('autoPublishRevision does not let a skipped pending candidate starve valid ones under maxTasks (#1205)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-budget-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(-6)
+
+    for (const productLabel of ['Budget Oat Milk', 'Budget Almond Milk']) {
+      await insertProduct(db.app, {
+        id: newId(),
+        name: `Zxqv ${productLabel} ${tag} 900ml`,
+        brand: 'Zxqv',
+        normalizedName: `zxqv ${productLabel.toLowerCase()} ${tag.toLowerCase()}`,
+        normalizedBrand: 'zxqv',
+        sizeLabel: '900 ml',
+        sizeValue: 900,
+        sizeUnit: 'ml',
+        packCount: 1,
+        packLabel: 'bag',
+        categorySlug: 'mi-instan-pasta',
+        approvedBy: admin.userId,
+        approvedAt: new Date(),
+      })
+    }
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-budget-${tag}`,
+      revisionManifest: { source: 'autopub-budget', pages: 1, tiles: 2 },
+      discoveredPages: 1,
+      discoveredTiles: 2,
+      title: `Katalog AutoPub Budget ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9923),
+      mimeType: 'image/webp',
+      sourceUrl: `https://example.test/autopub-budget-${tag}.webp`,
+      attribution: 'Flyer',
+    })
+
+    const tilePayload = (productLabel: string, literalPriceText: string) => ({
+      name: `ZXQV ${productLabel.toUpperCase()} ${tag.toUpperCase()} PCH 900ML`,
+      brand: 'ZXQV',
+      size: { raw: '900ML', value: 900, unit: 'ml' },
+      pack: 'pck',
+      form: null,
+      variant: null,
+      priceRoles: [{ basis: 'shelf', amountIdr: 3100, literalPriceText, perUnitBasis: null }],
+      memberPrice: null,
+      originalPrice: null,
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: null,
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: null,
+    })
+
+    const payload = {
+      printedPageValidity: {
+        rawText: '1 - 19 Des 2026',
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: [
+          tilePayload('Budget Oat Milk', '3.100'),
+          tilePayload('Budget Almond Milk', '4.100'),
+        ],
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(payload),
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.1,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    expect(ingested.items).toHaveLength(2)
+    for (const item of ingested.items) {
+      expect(item.disposition).toBe('accepted')
+      expect(item.identityDisposition).toBe('attach_existing_approved')
+    }
+    // The accept helper walks candidates ordered by source_tile_id asc; block
+    // the first candidate so only the second one is acceptable.
+    const [blockedItem, validItem] = [...ingested.items].sort((a, b) =>
+      a.sourceTileId < b.sourceTileId ? -1 : a.sourceTileId > b.sourceTileId ? 1 : 0
+    )
+    await db.app`
+      update app.offer_versions
+      set multi_buy_quantity = 5, quantity_limit = 4
+      where id = ${blockedItem!.offerVersionId}::uuid`
+
+    const result = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}` },
+      maxTasks: 1,
+    })
+    expect(result).toMatchObject({
+      publishedCount: 1,
+      remainingCount: 0,
+      revisionCompleted: true,
+    })
+    expect(result.batchId).toBeTruthy()
+
+    const [blockedRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${blockedItem!.offerVersionId}::uuid`
+    expect((blockedRow as { state: string }).state).toBe('pending_review')
+    const [validRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${validItem!.offerVersionId}::uuid`
+    expect((validRow as { state: string }).state).toBe('accepted')
+
+    const live = await listCurrentOffers(db.readonly, { asOf: '2026-12-05' })
+    expect(live.rows.some((r) => r.offerId === validItem!.offerId)).toBe(true)
+    expect(live.rows.some((r) => r.offerId === blockedItem!.offerId)).toBe(false)
+
+    const auditRows = await db.app`
+      select count(*)::int as cnt
+      from private.audit_events
+      where action = 'review.auto_publish_accept_pending_attached'
+        and subject_id = ${validItem!.offerVersionId}::uuid`
+    expect((auditRows[0] as { cnt: number }).cnt).toBe(1)
+  })
+
   test('held-tiles list, brochure pages/tiles map, rescue-publish, and rescue-split-publish work on complete revisions without violating W5 freeze', async () => {
     const db = pgDb()
     const admin = await signInUser(db, `admin-rescue-${newId()}`, { admin: true })

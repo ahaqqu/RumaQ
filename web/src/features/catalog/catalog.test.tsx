@@ -1248,6 +1248,58 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
   })
 
+  it('derives the proof tile, crop fallback and zoom dialog from the page-scoped evidence row (#1192)', async () => {
+    const base = getCatalogFixture('one')
+    const firstBbox: [number, number, number, number] = [0.1, 0.2, 0.3, 0.4]
+    const pageBbox: [number, number, number, number] = [0.2, 0.3, 0.4, 0.5]
+    const multiOffer = {
+      ...OFFER_SANIA,
+      evidence: [
+        {
+          ...OFFER_SANIA.evidence[0],
+          url: 'data:image/svg+xml;utf8,<svg data-row="first"></svg>',
+          bbox: firstBbox,
+          tileUrl: 'data:image/svg+xml;utf8,<svg data-tile="first"></svg>',
+          pageNo: null,
+        },
+        {
+          ...OFFER_SANIA.evidence[0],
+          sha256Hex: 'd7'.padStart(64, '0'),
+          url: 'data:image/svg+xml;utf8,<svg data-row="page"></svg>',
+          bbox: pageBbox,
+          tileUrl: 'data:image/svg+xml;utf8,<svg data-tile="page"></svg>',
+          pageNo: 6,
+        },
+      ],
+    }
+    const detail = { ...base.productDetail, currentOffers: [multiOffer] }
+    await renderCatalogRoute(`/products/${multiOffer.product.id}`, {
+      seedQueryClient: (qc) => {
+        qc.setQueryData(publicMetaQueryKey(), base.meta)
+        qc.setQueryData(publicProductQueryKey(multiOffer.product.id), detail)
+      },
+    })
+
+    const link = await screen.findByRole('link', { name: /Lihat brosur \(Halaman 6\)/i })
+    const parsed = new URL(link.getAttribute('href') ?? '', 'http://localhost')
+    expect(parsed.searchParams.get('page')).toBe('6')
+    expect(parsed.searchParams.get('bbox')).toBe('0.2,0.3,0.4,0.5')
+
+    const proofButton = screen.getByRole('button', { name: 'Bukti brosur' })
+    const proofTile = within(proofButton).getByRole('img')
+    expect(proofTile).toHaveAttribute('src', multiOffer.evidence[1].tileUrl)
+
+    // A failing proof tile falls back to the page-scoped row's URL + bbox.
+    fireEvent.error(proofTile)
+    const crop = await screen.findByTestId(`offer-crop-preview-${multiOffer.offerId}`)
+    expect(within(crop).getByRole('img')).toHaveAttribute('src', multiOffer.evidence[1].url)
+
+    // The zoom dialog shows the same page-scoped crop.
+    fireEvent.click(screen.getByRole('button', { name: 'Bukti brosur' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('img')).toHaveAttribute('src', multiOffer.evidence[1].url)
+  })
+
   it('adds a secondary Choose list control on Product Detail when the account has multiple lists', async () => {
     const base = getCatalogFixture('one')
     const defaultListId = 'pd-list-default'

@@ -184,6 +184,37 @@ describe('moveAccountOfferToList', () => {
     expect(calls).toEqual(['GET /account/lists'])
   })
 
+  it('is a no-op when the target already has the offer even if another list also has it', async () => {
+    const defaultId = 'list-default-both'
+    const weeklyId = 'list-weekly-both'
+    const lists = [
+      makeList(defaultId, 'Belanja', true, [makeOfferItem(defaultId, 'item-default-both')]),
+      makeList(weeklyId, 'Mingguan', false, [makeOfferItem(weeklyId, 'item-weekly-both')]),
+    ]
+    const calls: string[] = []
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      calls.push(`${method} ${url}`)
+      if (url === '/account/lists' && method === 'GET') {
+        return jsonResponse({ lists })
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const queryClient = createWebQueryClient()
+    const result = await moveAccountOfferToList({
+      queryClient,
+      regionId: null,
+      offer: OFFER_SANIA,
+      targetListId: weeklyId,
+    })
+
+    expect(result).toEqual({ listId: weeklyId, listName: 'Mingguan', action: 'unchanged' })
+    expect(calls).toEqual(['GET /account/lists'])
+  })
+
   it('rejects without posting when the target list no longer exists', async () => {
     const lists = [makeList('list-default-missing', 'Belanja', true)]
     const calls: string[] = []

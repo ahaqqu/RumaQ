@@ -571,6 +571,8 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(byOfferId.get(withdrawnOffer.offerId)?.offer).not.toBeNull()
     expect(byOfferId.get(withdrawnOffer.offerId)?.currentPrices).toEqual([])
     expect(byOfferId.get(hiddenOffer.offerId)?.offerStatus).toBe('hidden')
+    // Hidden offers expose no offer object (not even a stale display snapshot).
+    expect(byOfferId.get(hiddenOffer.offerId)?.offer).toBeNull()
     expect(byOfferId.get(hiddenOffer.offerId)?.currentPrices).toEqual([])
 
     // User B cannot access or mutate User A's list

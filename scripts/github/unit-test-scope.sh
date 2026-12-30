@@ -7,8 +7,9 @@
 #   - Each runs on its own workspace, the shared test plumbing under scripts/,
 #     root manifests and anything unknown.
 #   - `web` also runs on server/openapi/web-api.json and the server CSP/SSR
-#     paths imported by web/e2e/ssr-csp-server.ts (platform/http,
-#     platform/crypto, platform/log, core/publication and modules/public/web.ts).
+#     runtime closure imported by web/e2e/ssr-csp-server.ts (platform
+#     HTTP/crypto/log/db + storage port, contract/domain types, core feature
+#     barrels such as publication, and modules/public/*).
 #   - Docs, skills, Markdown and unrelated sources skip them.
 #
 # --from-stdin takes the path list from stdin, which the offline guard test

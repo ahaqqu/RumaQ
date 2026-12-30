@@ -2730,9 +2730,13 @@ export async function resolvePublicOffersByIds(
 
     const currentIds: string[] = []
     const snapshotIds: string[] = []
+    const statusById = new Map<string, HydratedOfferStatus>()
     for (const id of uniqueIds) {
       const p = pointerMap.get(id)
-      if (!p) continue
+      if (!p) {
+        statusById.set(id, 'hidden')
+        continue
+      }
       if (
         p.withdrawnAt === null &&
         p.ovState === 'accepted' &&
@@ -2742,15 +2746,34 @@ export async function resolvePublicOffersByIds(
         p.matchesRegion
       ) {
         currentIds.push(id)
-      } else {
-        snapshotIds.push(id)
+        statusById.set(id, 'current')
+        continue
       }
+      if (
+        p.publicVisibility === 'public' &&
+        p.coverageState === 'complete' &&
+        p.ovState === 'accepted' &&
+        p.matchesRegion
+      ) {
+        if (p.withdrawnAt !== null) {
+          statusById.set(id, 'withdrawn')
+          snapshotIds.push(id)
+          continue
+        }
+        if (p.isExpired) {
+          statusById.set(id, 'expired')
+          snapshotIds.push(id)
+          continue
+        }
+      }
+      statusById.set(id, 'hidden')
     }
 
-    // Non-current offers still hydrate their last accepted version as a
-    // display snapshot: saved shopping rows must keep showing the product
-    // name, size and store after a promo ends or is withdrawn. Truth stays
-    // intact because currentPrices remains empty for them.
+    // Expired and withdrawn offers still hydrate their last accepted version
+    // as a display snapshot: saved shopping rows must keep showing the product
+    // name, size and store after a promo ends or is withdrawn. Hidden rows (and
+    // current rows whose offer could not hydrate) expose no offer object, and
+    // currentPrices stays empty unless the offer is current.
     const hydrated = await hydrateOffersByIds(
       tx,
       [...currentIds, ...snapshotIds],
@@ -2770,25 +2793,11 @@ export async function resolvePublicOffersByIds(
         })
         continue
       }
-      const p = pointerMap.get(id)
-      let offerStatus: HydratedOfferStatus = 'hidden'
-      if (
-        p &&
-        p.publicVisibility === 'public' &&
-        p.coverageState === 'complete' &&
-        p.ovState === 'accepted' &&
-        p.matchesRegion
-      ) {
-        if (p.withdrawnAt !== null) {
-          offerStatus = 'withdrawn'
-        } else if (p.isExpired) {
-          offerStatus = 'expired'
-        }
-      }
+      const offerStatus = statusById.get(id) ?? 'hidden'
       result.set(id, {
         offerId: id,
         offerStatus,
-        offer: offer ?? null,
+        offer: offerStatus === 'withdrawn' || offerStatus === 'expired' ? (offer ?? null) : null,
         currentPrices: [],
       })
     }

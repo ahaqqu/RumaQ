@@ -29,16 +29,22 @@ unit/server skip    ^android/
 
 # unit-test-scope — the v2 web suite runs `vp test` from web/ (and web-qa e2e);
 # server/openapi/web-api.json feeds web/ typegen, so changes to it run web tests.
-# web/e2e/ssr-csp-server.ts imports the production server CSP/SSR code, so the
-# server paths it reaches (HTTP/CSP, crypto, log, publication types/date checks,
-# and the public SSR route module) also run the web suite and web-qa e2e; the
-# rest of server/ skips. scripts/, root manifests and unknown paths run it.
+# web/e2e/ssr-csp-server.ts imports the production server CSP/SSR code, so its
+# runtime transitive closure also runs the web suite and web-qa e2e: platform
+# HTTP/crypto/log/db + storage port, contract/domain types, the core feature
+# barrels they load (notably core/publication, re-exported through its index
+# per R11), the public SSR/static modules, and the SSR tests. The rest of
+# server/ skips. scripts/, root manifests and unknown paths run it.
 unit/web run   ^server/openapi/web-api\.json$
 unit/web run   ^server/src/platform/http/
 unit/web run   ^server/src/platform/crypto/
 unit/web run   ^server/src/platform/log/
-unit/web run   ^server/src/core/publication/
-unit/web run   ^server/src/modules/public/web\.ts$
+unit/web run   ^server/src/platform/db/
+unit/web run   ^server/src/platform/storage/port\.ts$
+unit/web run   ^server/src/contract/
+unit/web run   ^server/src/domain/
+unit/web run   ^server/src/modules/public/
+unit/web run   ^server/src/core/(audit|campaigns|evidence|ingest|market-benchmarks|non-promo-flags|publication|runs|sources)/
 unit/web skip  ^docs/
 unit/web skip  ^\.agents/
 unit/web skip  ^automation/

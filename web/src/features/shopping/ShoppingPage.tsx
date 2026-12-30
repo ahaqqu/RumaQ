@@ -478,6 +478,7 @@ export function ShoppingPage() {
     const res = addGuestOfferShoppingItem({
       offerId: offer.offerId,
       productId: offer.product.id,
+      unitLabel: 'pcs',
       displaySnapshot: {
         brand: offer.product.brand,
         name: offer.product.name,

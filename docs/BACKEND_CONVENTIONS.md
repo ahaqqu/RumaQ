@@ -74,7 +74,7 @@ Enforced boundaries (`server/src/architecture.test.ts`):
 - Write tests with `bun:test` colocated alongside the code (`*.test.ts`).
 - Database tests run against a real PostgreSQL 17 + `pgvector` + `pg_trgm` database via `./scripts/test.sh unit server` (started from `server/compose.yaml` when `RUMAQ_TEST_PG_ADMIN_URL` is unset).
 - Tests fail rather than silently skip when PostgreSQL is unreachable.
-- Remember that `server/src/platform/{http,crypto,log}/`, `server/src/core/publication/`, `server/src/modules/public/web.ts`, and `server/openapi/web-api.json` also trigger the `web` unit and `web-qa` E2E suites because `web/e2e/ssr-csp-server.ts` imports them directly.
+- Remember that the server code `web/e2e/ssr-csp-server.ts` reaches at runtime — `server/src/platform/{http,crypto,log}/`, `server/src/platform/db/`, `server/src/platform/storage/port.ts`, `server/src/contract/`, `server/src/domain/`, `server/src/core/{audit,campaigns,evidence,ingest,market-benchmarks,non-promo-flags,publication,runs,sources}/`, `server/src/modules/public/`, and `server/openapi/web-api.json` — also triggers the `web` unit and `web-qa` E2E suites; the rest of `server/` skips them.
 
 ## Quick-start checklist for new server changes
 

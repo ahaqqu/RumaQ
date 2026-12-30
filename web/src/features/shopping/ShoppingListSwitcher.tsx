@@ -17,11 +17,11 @@ const MAX_COLLAPSED_LISTS = 3
 
 /**
  * Compact list selector for signed-in shoppers: the collapsed row shows up to
- * three list tabs (always including the active list) in a single line so the
- * frequent switch happens in one tap; long names truncate. The disclosure
- * expands to every list plus a three-button action row for the active list
- * ordered create → rename → delete (owner refinement 2026-12-28).
- * Switching lists keeps the disclosure open; actions collapse it.
+ * three list buttons in a labelled button group (always including the active
+ * list) in a single line so the frequent switch happens in one tap; long names
+ * truncate. The disclosure expands to every list plus a three-button action row
+ * for the active list ordered create → rename → delete (owner refinement
+ * 2026-12-28). Switching lists keeps the disclosure open; actions collapse it.
  */
 export function ShoppingListSwitcher({
   lists,
@@ -54,7 +54,8 @@ export function ShoppingListSwitcher({
     >
       <div className={cn('flex gap-1.5', open ? 'items-start' : 'items-center')}>
         <div
-          role="tablist"
+          role="group"
+          aria-label={t('shopping.listSwitcherListsLabel')}
           className={cn(
             'flex min-w-0 flex-1 items-center',
             open ? 'flex-wrap gap-1.5' : 'flex-nowrap gap-1 overflow-hidden'
@@ -66,8 +67,7 @@ export function ShoppingListSwitcher({
               <button
                 key={list.id}
                 type="button"
-                role="tab"
-                aria-selected={selected}
+                aria-pressed={selected}
                 onClick={() => onSelectList(list.id)}
                 className={cn(
                   'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold',

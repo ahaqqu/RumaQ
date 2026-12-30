@@ -131,12 +131,20 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     },
   })
 
-  const effectiveLocale: AppLocale =
-    isSignedIn && settingsQuery.data ? settingsQuery.data.locale : locale
-  const effectiveRegionId: string =
-    isSignedIn && settingsQuery.data
-      ? (settingsQuery.data.retailerRegionId ?? '')
-      : (regionId ?? '')
+  // GET /account/settings returns default placeholders with version 0 and no
+  // updatedAt when the account has no saved row; fall back to the shell's
+  // current locale/region instead of letting those defaults hide guest choices.
+  const savedSettings =
+    isSignedIn &&
+    settingsQuery.data &&
+    settingsQuery.data.version > 0 &&
+    settingsQuery.data.updatedAt !== null
+      ? settingsQuery.data
+      : null
+  const effectiveLocale: AppLocale = savedSettings ? savedSettings.locale : locale
+  const effectiveRegionId: string = savedSettings
+    ? (savedSettings.retailerRegionId ?? '')
+    : (regionId ?? '')
 
   const handleLanguageChange = async (nextLocale: AppLocale) => {
     setStatusMessage(null)
