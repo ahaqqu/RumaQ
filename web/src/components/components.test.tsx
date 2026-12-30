@@ -2204,8 +2204,8 @@ describe('shared UI primitives', () => {
     await waitFor(() => {
       expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
       expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+      expect(document.documentElement.lang).toBe('en')
     })
-    expect(document.documentElement.lang).toBe('en')
     expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/account/settings')).toBe(true)
     expect(readGuestStoreSafe()).toMatchObject({
       locale: 'id',
@@ -2221,8 +2221,8 @@ describe('shared UI primitives', () => {
     await waitFor(() => {
       expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
       expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+      expect(document.documentElement.lang).toBe('en')
     })
-    expect(document.documentElement.lang).toBe('en')
     expect(readGuestStoreSafe()).toMatchObject({
       locale: 'id',
       retailerRegionId: FIXTURE_REGION_JKT_ID,
