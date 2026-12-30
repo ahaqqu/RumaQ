@@ -27,6 +27,19 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      - id: playwright-version
+        name: Resolve Playwright version
+        run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The key tracks the Playwright version (the browser revision follows it);
+      # on a cache hit the Chromium + headless-shell download is skipped and
+      # `playwright install --with-deps` only installs the apt dependencies.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
       - env:
           VITE_ENABLE_FIXTURES: "true"
         run: bun run --cwd web build

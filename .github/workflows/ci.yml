@@ -125,6 +125,21 @@ jobs:
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         run: bun install --frozen-lockfile
 
+      - id: playwright-version
+        name: Resolve Playwright version
+        if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
+        run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The key tracks the Playwright version (the browser revision follows it);
+      # on a cache hit the Chromium + headless-shell download is skipped and
+      # `playwright install --with-deps` only installs the apt dependencies.
+      - name: Cache Playwright browsers
+        if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           VITE_ENABLE_FIXTURES: "true"
