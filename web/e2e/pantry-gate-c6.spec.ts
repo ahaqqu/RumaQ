@@ -59,7 +59,7 @@ function makeSummary(items: MockPantryItem[]) {
 }
 
 test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
-  test('disabled guard makes zero pantry API requests and passes axe on /profile#household-modules', async ({
+  test('disabled Pantry redirects /household/pantry to /shopping with zero pantry requests and passes axe on /profile#household-modules', async ({
     page,
   }) => {
     let pantryRequests = 0
@@ -123,27 +123,31 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
 
     await seedSignedInHint(page)
     await gotoWithLocale(page, '/household/pantry', 'id')
-    // Stok is the third Belanja segment (owner refinement 2026-12-27): the
-    // pantry guard names Stok Dapur, the segment stays above it with Stok
-    // current, and the Belanja tab stays highlighted in the bottom nav.
+    // Hidden, not gated (#1319): a disabled Pantry route redirects to
+    // /shopping, the Stok segment is absent (Belanja | Favorit), and the
+    // Belanja tab stays highlighted in the bottom nav.
+    await expect(page).toHaveURL(/\/shopping(?:\?.*)?$/)
     await expect(
-      page.getByRole('heading', { level: 1, name: copy('id', 'pantry.disabledTitle') })
+      page.getByRole('heading', { level: 1, name: copy('id', 'shopping.title') })
     ).toBeVisible()
-    await expect(page.getByText(copy('id', 'household.disabledGuardTitle'))).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', { level: 1, name: copy('id', 'pantry.title') })
+    ).toHaveCount(0)
     const segment = page.getByRole('group', { name: copy('id', 'shopping.segmentGroupLabel') })
-    await expect(segment.getByRole('link')).toHaveCount(3)
+    await expect(segment.getByRole('link')).toHaveCount(2)
     await expect(
       segment.getByRole('link', { name: copy('id', 'shopping.segmentShopping') })
     ).toHaveAttribute('href', '/shopping')
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentShopping') })
+    ).toHaveAttribute('aria-current', 'page')
     await expect(
       segment.getByRole('link', { name: copy('id', 'shopping.segmentFavorites') })
     ).toHaveAttribute('href', '/watchlist')
     await expect(
       segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
-    ).toHaveAttribute('href', '/household/pantry')
-    await expect(
-      segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
-    ).toHaveAttribute('aria-current', 'page')
+    ).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Buka Pengaturan Modul/i })).toHaveCount(0)
     await expect(
       page
         .getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })

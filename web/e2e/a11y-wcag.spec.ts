@@ -33,7 +33,7 @@ const ROUTE_CASES: Array<{ name: string; path: string }> = [
   { name: 'shopping', path: '/shopping?fixture=partial-total' },
   { name: 'shopping-empty', path: '/shopping?fixture=empty' },
   { name: 'profile', path: '/profile?fixture=partial-total' },
-  { name: 'household-auth', path: '/household' },
+  { name: 'household-guest-redirect', path: '/household' },
   { name: 'not-found', path: '/no-such-route' },
   { name: 'admin-review', path: '/admin/review?fixture=missing-cost' },
   { name: 'privacy', path: '/privacy' },

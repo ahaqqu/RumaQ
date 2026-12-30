@@ -126,21 +126,20 @@ describe('WatchlistPage', () => {
     })
   })
 
-  it('opens with the Favorit segment selected and marks Belanja and Stok as the other segments (#997)', async () => {
+  it('opens with the Favorit segment selected and keeps Belanja as the other guest segment (#997, #1319)', async () => {
     await renderWatchlist('/watchlist')
 
     const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
     expect(segment).toBeInTheDocument()
     const favorit = screen.getByRole('link', { name: 'Favorit' })
     const belanja = screen.getByRole('link', { name: 'Belanja' })
-    const stok = screen.getByRole('link', { name: 'Stok' })
     expect(favorit).toHaveAttribute('aria-current', 'page')
     expect(belanja).not.toHaveAttribute('aria-current')
-    expect(stok).not.toHaveAttribute('aria-current')
     expect(favorit.getAttribute('href')).toBe('/watchlist')
     expect(belanja.getAttribute('href')).toBe('/shopping')
-    expect(stok.getAttribute('href')).toBe('/household/pantry')
-    expect(within(segment).getAllByRole('link')).toHaveLength(3)
+    expect(screen.queryByRole('link', { name: 'Stok' })).not.toBeInTheDocument()
+    expect(within(segment).getAllByRole('link')).toHaveLength(2)
+    expect(segment).toHaveClass('grid', 'grid-cols-2')
     // The segment is a group of links, not a tablist.
     expect(screen.queryAllByRole('tablist')).toEqual([])
   })
@@ -570,6 +569,12 @@ describe('WatchlistPage', () => {
           user_id: '01930000-0000-7000-8000-000000000099',
           email: null,
           roles: [],
+        })
+      }
+      if (url === '/account/household') {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
         })
       }
       if (url.includes('/account/watchlists')) {
@@ -1588,6 +1593,12 @@ describe('WatchlistPage', () => {
           user_id: '01930000-0000-7000-8000-000000000099',
           email: null,
           roles: [],
+        })
+      }
+      if (url === '/account/household') {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
         })
       }
       if (url.includes('/account/watchlists')) {

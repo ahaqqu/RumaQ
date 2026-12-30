@@ -1,13 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { Outlet, createFileRoute, useRouterState } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../components/SearchPreservingLink'
 import { ArrowRight, Home, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { PersonalSegment } from '../components/PersonalSegment'
 import { StatePanel, classifyApiError } from '../components/StatePanel'
-import { SignInEntryCard } from '../features/auth'
-import { accountMeQueryOptions } from '../lib/account-queries'
-import { householdQueryOptions } from '../lib/household-queries'
+import { useHouseholdOverview } from '../lib/household-queries'
+import { useRedirectWhen, type RedirectOptions } from '../lib/use-redirect'
 
 const MODULE_LABELS: Readonly<Partial<Record<string, { titleKey: string; href: string }>>> = {
   pantry: {
@@ -29,55 +26,44 @@ export function HouseholdLayout() {
   // /household/pantry is the Stok segment of the Belanja tab, not the Profil module index.
   const isPantry = pathname === '/household/pantry' || pathname.startsWith('/household/pantry/')
 
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    retry: false,
-  })
+  const { account, householdQuery, enabledModules, isModuleEnabled } = useHouseholdOverview()
+  const isAuthPending = account.isPending
+  const isAuthError = account.isError
+  const isSignedIn = account.isSignedIn
+  const isHouseholdPending = isSignedIn && householdQuery.isPending
+  const isHouseholdError = isSignedIn && householdQuery.isError
 
-  const isSignedIn = Boolean(meQuery.data)
-  const householdQuery = useQuery({
-    ...householdQueryOptions(),
-    enabled: isSignedIn,
-    retry: false,
-  })
+  // Hidden, not gated (#1319): guests and members without the relevant module
+  // are redirected away instead of seeing a guest/disabled guard screen. Only
+  // the two household paths drive a redirect: while a replace navigation is
+  // pending the router reports the target pathname (e.g. /shopping) to the
+  // still-mounted layout, which must not be mistaken for the /household index.
+  const isResolved = !isAuthPending && !isAuthError && !isHouseholdPending && !isHouseholdError
+  const redirectTarget: RedirectOptions | null = !isResolved
+    ? null
+    : isPantry
+      ? isSignedIn && isModuleEnabled('pantry')
+        ? null
+        : { to: '/shopping' }
+      : isIndex
+        ? !isSignedIn
+          ? { to: '/profile' }
+          : enabledModules.length === 0
+            ? { to: '/profile', hash: 'household-modules' }
+            : null
+        : null
 
-  if (meQuery.isPending) {
+  useRedirectWhen(redirectTarget !== null, redirectTarget ?? { to: '/shopping' })
+
+  if (isAuthPending || isHouseholdPending) {
     return <StatePanel state="loading" />
   }
 
-  if (meQuery.isError) {
-    return (
-      <StatePanel state={classifyApiError(meQuery.error)} onRetry={() => void meQuery.refetch()} />
-    )
+  if (isAuthError) {
+    return <StatePanel state={classifyApiError(account.error)} onRetry={account.refetch} />
   }
 
-  if (!meQuery.data) {
-    return (
-      <div className="space-y-4">
-        {/* Stok is a Belanja segment (owner refinement 2026-12-27): keep the
-            segment above the guard so the user can return to Belanja/Favorit. */}
-        {isPantry ? <PersonalSegment /> : null}
-        <section className="a1-panel space-y-2 rounded-2xl p-5 text-ink">
-          <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-            <h1 className="font-display text-2xl font-bold text-ink">
-              {t(isPantry ? 'pantry.title' : 'household.title')}
-            </h1>
-          </div>
-          <p className="text-sm text-ink-2">
-            {t(isPantry ? 'pantry.guestGuardBody' : 'household.guestGuardBody')}
-          </p>
-        </section>
-        <SignInEntryCard tone="a1" />
-      </div>
-    )
-  }
-
-  if (householdQuery.isPending) {
-    return <StatePanel state="loading" />
-  }
-
-  if (householdQuery.isError) {
+  if (isHouseholdError) {
     return (
       <StatePanel
         state={classifyApiError(householdQuery.error)}
@@ -86,37 +72,12 @@ export function HouseholdLayout() {
     )
   }
 
-  const enabledModules = householdQuery.data.modules.filter((mod) => mod.enabled)
-
-  if (enabledModules.length === 0) {
-    return (
-      <div className="space-y-4">
-        {isPantry ? <PersonalSegment /> : null}
-        <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
-          <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-            <h1 className="font-display text-2xl font-bold text-ink">
-              {t(isPantry ? 'pantry.disabledTitle' : 'household.disabledGuardTitle')}
-            </h1>
-          </div>
-          <p className="text-sm text-ink-2">
-            {t(isPantry ? 'pantry.disabledBody' : 'household.disabledGuardBody')}
-          </p>
-          <Link
-            to="/profile"
-            hash="household-modules"
-            className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            <span>{t(isPantry ? 'pantry.disabledCta' : 'household.disabledGuardCta')}</span>
-          </Link>
-        </section>
-      </div>
-    )
+  if (redirectTarget !== null) {
+    return null
   }
 
   if (!isIndex) {
-    return <Outlet />
+    return isPantry && isModuleEnabled('pantry') ? <Outlet /> : null
   }
 
   return (
@@ -151,7 +112,7 @@ export function HouseholdLayout() {
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
-          <span>{t('household.disabledGuardCta')}</span>
+          <span>{t('household.moduleSettingsCta')}</span>
         </Link>
       </div>
     </section>

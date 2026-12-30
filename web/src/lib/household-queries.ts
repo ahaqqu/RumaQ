@@ -1,5 +1,6 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest, type JsonRequestBody, type JsonSuccessResponse } from './api-client'
+import { useSignedInAccount } from './use-signed-in-account'
 
 export type HouseholdOverviewDto = JsonSuccessResponse<'/account/household', 'get'>
 export type HouseholdDto = HouseholdOverviewDto['household']
@@ -52,6 +53,34 @@ export function householdQueryOptions() {
     queryFn: async ({ signal }) =>
       apiRequest({ method: 'get', path: '/account/household', signal }),
   })
+}
+
+/**
+ * Shared household-module gate (#1319). Only queries `/account/household`
+ * once the shopper is actually signed in (`enabled: isSignedIn`, `retry:
+ * false`), so guests and signed-out sessions keep zero `/account/*` traffic.
+ * `isModuleEnabled` stays false while auth or the household overview is pending
+ * or errored, letting entry points hide instead of flashing a gated state.
+ */
+export function useHouseholdOverview() {
+  const account = useSignedInAccount()
+  const householdQuery = useQuery({
+    ...householdQueryOptions(),
+    enabled: account.isSignedIn,
+    retry: false,
+  })
+  const isSettled =
+    account.isSignedIn &&
+    !account.isPending &&
+    !account.isError &&
+    !householdQuery.isPending &&
+    !householdQuery.isError
+  const modules = householdQuery.data?.modules ?? []
+  const enabledModules = modules.filter((mod) => mod.enabled)
+  const isModuleEnabled = (moduleKey: HouseholdModuleKey): boolean =>
+    isSettled && modules.some((mod) => mod.moduleKey === moduleKey && mod.enabled)
+
+  return { account, householdQuery, modules, enabledModules, isModuleEnabled }
 }
 
 export function useToggleHouseholdModule() {

@@ -41,8 +41,10 @@ describe('human page titles (#1134)', () => {
     ['/privacy', 'en', 'Privacy & Data Transparency — RumaQ'],
     ['/credits', 'id', 'Kredit & Atribusi — RumaQ'],
     ['/credits', 'en', 'Credits & Attribution — RumaQ'],
-    ['/household?fixture=one', 'id', 'Modul Rumah Tangga — RumaQ'],
-    ['/household/pantry?fixture=one', 'id', 'Stok Dapur — RumaQ'],
+    // Hidden, not gated (#1319): guests loaded on optional household routes
+    // redirect to Profile/Shopping and land on the target page's title.
+    ['/household?fixture=one', 'id', 'Profil — RumaQ'],
+    ['/household/pantry?fixture=one', 'id', 'Daftar Belanja — RumaQ'],
     ['/zzzz', 'id', 'Halaman Tidak Ditemukan — RumaQ'],
     ['/zzzz', 'en', 'Page Not Found — RumaQ'],
   ] as const)(
