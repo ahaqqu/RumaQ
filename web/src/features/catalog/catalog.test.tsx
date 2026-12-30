@@ -3780,6 +3780,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     window.history.replaceState(null, '', '/')
     document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('queries Home with search.date as asOf, normalises /?to=, and carries the date into the section Lihat semua link', async () => {
@@ -3950,8 +3951,15 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
 
   it('picker disables days outside the promo window, marks today, and has no range presets', () => {
     const i18n = createI18nInstance('id')
-    // Mirror todayJakarta() so the window always contains today and the
-    // grid renders the today cell.
+    // The modal reads the wall clock (todayJakarta()); pin it to a fixed
+    // mid-month instant so today, the today±2 window and the rendered grid
+    // month stay on one calendar page on every run (#1328 — from the real
+    // clock, the +1d probe crossed into the next month on a month's last
+    // day, and the grid renders the cursor month only, so the cell was
+    // missing and the lookup threw).
+    vi.useFakeTimers({ now: new Date('2027-01-15T10:00:00+07:00'), toFake: ['Date'] })
+    // Under the pinned clock todayJakarta() is 2027-01-15; the probes below
+    // derive from it exactly like the component does.
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
       year: 'numeric',
