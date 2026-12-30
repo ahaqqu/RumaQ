@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
@@ -12,32 +13,33 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/campaigns?fixture=partial-total', 'id')
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    await expect(nav.getByRole('link', { name: 'Katalog' })).toHaveAttribute('aria-current', 'page')
-
-    const segment = page.getByRole('group', { name: 'Bagian Katalog' })
-    await expect(segment.getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
       'aria-current',
       'page'
     )
+
+    const segment = page.getByRole('group', { name: copy('id', 'catalog.segmentGroupLabel') })
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'catalog.segmentBrochures') })
+    ).toHaveAttribute('aria-current', 'page')
 
     // Switch to Pasar segment
-    await segment.getByRole('link', { name: 'Pasar' }).click()
+    await segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') }).click()
     await expect(page).toHaveURL(/\/pasar\?fixture=partial-total/)
     await expect(page.getByTestId('pasar-hero-heading')).toBeVisible()
-    await expect(segment.getByRole('link', { name: 'Pasar' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') })
+    ).toHaveAttribute('aria-current', 'page')
 
     // Navigate away to Promo and tap Katalog tab again -> restores /pasar
-    await nav.getByRole('link', { name: 'Promo' }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveURL(/\/promos/)
-    await expect(nav.getByRole('link', { name: 'Katalog' })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
       'href',
       /\/pasar\?fixture=partial-total/
     )
-    await nav.getByRole('link', { name: 'Katalog' }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') }).click()
     await expect(page).toHaveURL(/\/pasar/)
   })
 
@@ -48,7 +50,9 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
       await page.setViewportSize({ width, height: width === 320 ? 568 : 844 })
       await gotoWithLocale(page, '/pasar?fixture=partial-total', 'id')
 
-      await expect(page.getByTestId('pasar-hero-heading')).toContainText(/bahan lagi turun/)
+      await expect(page.getByTestId('pasar-hero-heading')).toContainText(
+        copy('id', 'pasar.heroDownUnit')
+      )
 
       const overflow = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
@@ -66,13 +70,17 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     const chiliCard = page.getByTestId('pasar-card-cabai-merah-keriting')
     await expect(chiliCard).toContainText('Rp 58.400')
     await expect(chiliCard).toContainText('Pasar induk Rp 47.500 / kg')
-    await expect(chiliCard).toContainText('Masih mahal · turun')
+    await expect(chiliCard).toContainText(copy('id', 'pasar.status.pricey_easing'))
 
-    const toggle = chiliCard.getByRole('button', { name: 'Detail Cabai Merah Keriting' })
+    const toggle = chiliCard.getByRole('button', {
+      name: copy('id', 'pasar.cardDetailAria', { name: 'Cabai Merah Keriting' }),
+    })
     await toggle.click()
     await expect(chiliCard).toContainText('Beli eceran: ¼ kg Rp 14.600 · ½ kg Rp 29.200')
     await expect(chiliCard).toContainText('Patokan normal: Rp 37.000–55.000/kg')
-    await expect(chiliCard.getByRole('link', { name: /Lihat grafik harga/ })).toBeVisible()
+    await expect(
+      chiliCard.getByRole('link', { name: copy('id', 'pasar.viewPriceChart') })
+    ).toBeVisible()
 
     // No technical jargon on cards
     const cardText = (await chiliCard.textContent()) ?? ''
@@ -81,9 +89,9 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     // Switch area to Kota Depok -> Acuan DKI notice & chip + persisted after reload
     await page.getByTestId('pasar-area-select').selectOption('kota-depok')
     await expect(page.getByTestId('pasar-fallback-notice')).toContainText(
-      'Sebagian bahan memakai Acuan DKI Jakarta'
+      copy('id', 'pasar.fallbackNotice')
     )
-    await expect(page.getByText('Acuan DKI').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'pasar.fallbackChip')).first()).toBeVisible()
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('pasar-area-select')).toHaveValue('kota-depok')
@@ -116,16 +124,18 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     await expect(chart.locator('svg polyline')).toHaveCount(2)
     await expect(page.getByTestId('pasar-chart-readout')).toContainText('29 Des')
 
-    await page.getByRole('button', { name: '7 hari' }).click()
-    await expect(page.getByRole('button', { name: '7 hari' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    await page.getByRole('button', { name: '90 hari' }).click()
-    await expect(page.getByRole('button', { name: '90 hari' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    await page
+      .getByRole('button', { name: copy('id', 'pasar.detail.rangeDays', { days: 7 }) })
+      .click()
+    await expect(
+      page.getByRole('button', { name: copy('id', 'pasar.detail.rangeDays', { days: 7 }) })
+    ).toHaveAttribute('aria-pressed', 'true')
+    await page
+      .getByRole('button', { name: copy('id', 'pasar.detail.rangeDays', { days: 90 }) })
+      .click()
+    await expect(
+      page.getByRole('button', { name: copy('id', 'pasar.detail.rangeDays', { days: 90 }) })
+    ).toHaveAttribute('aria-pressed', 'true')
 
     const axeDetail = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
     expect(
@@ -133,9 +143,9 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     ).toEqual([])
 
     // Navigate to /pasar/info and test interactive 5-part card + structured sources
-    await page.getByRole('link', { name: /Tentang data pasar/ }).click()
+    await page.getByRole('link', { name: copy('id', 'pasar.detail.footerInfoLink') }).click()
     await expect(page).toHaveURL(/\/pasar\/info/)
-    await expect(page.locator('main h1')).toHaveText('Cara Baca & Sumber Harga Pasar')
+    await expect(page.locator('main h1')).toHaveText(copy('id', 'pasar.info.title'))
 
     const callout = page.getByTestId('pasar-info-callout')
     await expect(callout).toContainText('Harga pasar')
@@ -165,19 +175,21 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
 
     const panel = page.getByTestId('product-market-benchmark-panel')
     await expect(panel).toBeVisible()
-    await expect(panel).toContainText('Banding Harga Pasar')
+    await expect(panel).toContainText(copy('id', 'pasar.productPanel.heading'))
     await expect(panel).toContainText('Rp 38.400')
     await expect(panel).toContainText('Minyak Goreng Kemasan (2 L) · Data pasar 29 Des')
-    await panel.getByRole('link', { name: /Lihat pasar/ }).click()
+    await panel.getByRole('link', { name: copy('id', 'pasar.productPanel.viewPasar') }).click()
     await expect(page).toHaveURL(/\/pasar\/minyak-kemasan/)
 
     // Offline & error fixtures on /pasar
     await gotoWithLocale(page, '/pasar?fixture=offline', 'id')
-    await expect(page.getByRole('heading', { name: 'Kamu sedang offline' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: copy('id', 'states.offline.title') })
+    ).toBeVisible()
 
     await gotoWithLocale(page, '/pasar?fixture=error', 'id')
     await expect(
-      page.getByRole('heading', { name: 'Server sedang mengalami gangguan' })
+      page.getByRole('heading', { name: copy('id', 'states.error5xx.title') })
     ).toBeVisible()
   })
 })
