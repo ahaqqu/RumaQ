@@ -706,9 +706,9 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     expect(copied).toContain('*Belanja*')
     expect(copied).toContain('*Superindo*')
     expect(copied).toContain(
-      '- [ ] Indomie Mi Instan Paket Lima (5) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga belum tersedia)'
+      '- [ ] Indomie Mi Instan Paket Lima (5) — (5 barang — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
     )
-    expect(copied).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(copied).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(copied).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     expect(copied).not.toContain('melebihi batas promo')
     expect(copied).not.toContain('di luar paket')
