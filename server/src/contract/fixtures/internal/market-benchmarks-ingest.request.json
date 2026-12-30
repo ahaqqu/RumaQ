@@ -1,0 +1,41 @@
+{
+  "sourceRunRef": "groceries-market-benchmarks-2026-12-30T04:00:00Z",
+  "observations": [
+    {
+      "sourceCode": "info_pangan_jakarta",
+      "commoditySlug": "bawang-merah",
+      "areaCode": "dki-jakarta",
+      "marketTier": "market_retail",
+      "observedDate": "2026-12-29",
+      "priceIdr": 42500,
+      "prevPriceIdr": 41800,
+      "sourceRawMinIdr": 35000,
+      "sourceRawMaxIdr": 450000,
+      "sourceUrl": "https://infopangan.jakarta.go.id/api2/v1/public/master-data/commodities"
+    },
+    {
+      "sourceCode": "pihps_bi",
+      "commoditySlug": "bawang-merah",
+      "areaCode": "kota-depok",
+      "marketTier": "market_retail",
+      "observedDate": "2026-12-29",
+      "priceIdr": 43000,
+      "prevPriceIdr": null,
+      "sourceRawMinIdr": null,
+      "sourceRawMaxIdr": null,
+      "sourceUrl": "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah"
+    },
+    {
+      "sourceCode": "pihps_bi",
+      "commoditySlug": "bawang-merah",
+      "areaCode": "kota-depok",
+      "marketTier": "market_wholesale",
+      "observedDate": "2026-12-29",
+      "priceIdr": 36500,
+      "prevPriceIdr": 36000,
+      "sourceRawMinIdr": null,
+      "sourceRawMaxIdr": null,
+      "sourceUrl": "https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah"
+    }
+  ]
+}

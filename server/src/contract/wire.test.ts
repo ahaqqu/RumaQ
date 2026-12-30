@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as v from 'valibot'
 import {
+  ingestMarketBenchmarksRequestSchema,
+  ingestMarketBenchmarksResponseSchema,
+} from './market-benchmarks'
+import {
   advanceRunRequestSchema,
   advanceRunResponseSchema,
   appendRunEventRequestSchema,
@@ -127,6 +131,8 @@ const FIXTURE_SCHEMAS = {
   'auto-publish-revision-response.json': autoPublishRevisionResponseSchema,
   'scheduled-status-request.json': recordScheduledStatusRequestSchema,
   'scheduled-status-response.json': recordScheduledStatusResponseSchema,
+  'market-benchmarks-ingest.request.json': ingestMarketBenchmarksRequestSchema,
+  'market-benchmarks-ingest.response.json': ingestMarketBenchmarksResponseSchema,
   'error-body.json': errorBodySchema,
 } as const
 

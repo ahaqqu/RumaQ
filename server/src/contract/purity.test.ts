@@ -115,6 +115,7 @@ describe('the kernel imports valibot only', () => {
       'sources.ts',
       'prices.ts',
       'dispositions.ts',
+      'market-benchmarks.ts',
       'wire.ts',
       'index.ts',
     ]

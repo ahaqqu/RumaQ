@@ -1,0 +1,10 @@
+{
+  "receivedCount": 3,
+  "acceptedCount": 3,
+  "quarantinedCount": 0,
+  "rejectedFutureCount": 0,
+  "rejectedStaleCount": 0,
+  "unknownCommodityCount": 0,
+  "linkedProductsCount": 12,
+  "quarantined": []
+}
