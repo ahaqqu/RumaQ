@@ -105,7 +105,7 @@ describe('shared UI primitives', () => {
     expect(screen.getByText('Rp 34.900')).toBeInTheDocument()
 
     rerender(<PriceDisplay amount={null} locale="id" />)
-    expect(screen.getByText('Harga belum tersedia')).toBeInTheDocument()
+    expect(screen.getByText('Harga tidak tersedia')).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0/)).not.toBeInTheDocument()
   })
 
@@ -2998,7 +2998,7 @@ describe('shared UI primitives', () => {
     assertNoSub12pxText(container)
   })
 
-  it('OfferTile shows bundle per-unit text right after Beli N with quiet 12px suffix and spoken form', async () => {
+  it('OfferTile never renders per-unit pricing on the card', async () => {
     const Wrapper = await createRouterWrapper()
     const { container } = render(
       <Wrapper>
@@ -3007,20 +3007,14 @@ describe('shared UI primitives', () => {
     )
     const tile = screen.getByTestId('offer-tile')
     const bundle = within(tile).getByText('Beli 2')
-    const perUnit = within(tile).getByTestId('offer-per-unit')
     const expiry = within(tile).getByTestId('expiry-badge')
-    expect(perUnit).toHaveTextContent('Rp 15.000')
-    expect(perUnit).toHaveClass('text-xs', 'font-semibold', 'text-ink-2', 'flex-wrap')
-    expect(within(perUnit).getByText('Rp 15.000')).toHaveClass('sr-only')
-    expect(within(perUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
-    expect(within(perUnit).getByText('per pcs')).toHaveClass('sr-only')
-    expect(bundle.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(perUnit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(perUnit.querySelector('.text-berry-deep')).toBeNull()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    expect(bundle).not.toHaveTextContent('Rp')
+    expect(bundle.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     assertNoSub12pxText(container)
   })
 
-  it('OfferTile shows Khusus member additively with Beli N and per-unit for non-members', async () => {
+  it('OfferTile keeps the Member → Beli N → Maks chip order on every surface', async () => {
     const Wrapper = await createRouterWrapper()
     const factChipClasses = FACT_CHIP_CLASS.split(' ')
     const offer = makeOffer({
@@ -3041,17 +3035,17 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     const tile = screen.getByTestId('offer-tile')
-    const bundle = within(tile).getByText('Beli 2')
-    const perUnit = within(tile).getByTestId('offer-per-unit')
     const memberOnly = within(tile).getByText('Khusus member')
-    expect(perUnit).toHaveTextContent('Rp 18.495')
-    expect(bundle.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(
-      perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
+    const bundle = within(tile).getByText('Beli 2')
+    const limit = within(tile).getByText('Maks 4')
     expect(memberOnly).toHaveClass(...factChipClasses)
-    // Home/Promos cards never show Maks. N by default (Q2).
-    expect(within(tile).queryByText(/Maks\./)).not.toBeInTheDocument()
+    expect(
+      memberOnly.compareDocumentPosition(bundle) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(bundle.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // One shared card contract: the limit chip has no surface opt-out (owner
+    // decision 2026-12-30), and the short copy carries no dot and no unit.
+    expect(limit).not.toHaveTextContent('pcs')
     assertNoSub12pxText(container)
   })
 
@@ -3096,7 +3090,7 @@ describe('shared UI primitives', () => {
     assertNoSub12pxText(second.container)
   })
 
-  it('OfferTile suppresses per-unit for an unreachable bundle and never shows Maks. N on cards', async () => {
+  it('OfferTile shows Maks N next to Beli N even for an unreachable bundle', async () => {
     const Wrapper = await createRouterWrapper()
     const unreachable = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001064',
@@ -3113,13 +3107,14 @@ describe('shared UI primitives', () => {
         <OfferTile offer={unreachable} asOf="2026-12-01" />
       </Wrapper>
     )
-    expect(screen.getByText('Beli 5')).toBeInTheDocument()
+    const bundle = screen.getByText('Beli 5')
+    const limit = screen.getByText('Maks 4')
     expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
+    expect(bundle.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     assertNoSub12pxText(container)
   })
 
-  it('OfferTile derives the per-unit from the displayed member price for members and shelf price for non-members', async () => {
+  it('OfferTile keeps the bundle chip across member and shelf headline prices', async () => {
     const Wrapper = await createRouterWrapper()
     const dualBundle = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001065',
@@ -3139,7 +3134,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.getByText('Member')).toBeInTheDocument()
-    expect(screen.getByTestId('offer-per-unit')).toHaveTextContent('Rp 15.000')
+    expect(screen.getByText('Beli 2')).toBeInTheDocument()
     assertNoSub12pxText(memberRender.container)
     memberRender.unmount()
 
@@ -3150,7 +3145,7 @@ describe('shared UI primitives', () => {
       </Wrapper>
     )
     expect(screen.queryByText('Member')).not.toBeInTheDocument()
-    expect(screen.getByTestId('offer-per-unit')).toHaveTextContent('Rp 20.000')
+    expect(screen.getByText('Beli 2')).toBeInTheDocument()
     assertNoSub12pxText(guestRender.container)
   })
 })

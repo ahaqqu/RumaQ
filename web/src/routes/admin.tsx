@@ -27,12 +27,20 @@ function AdminLayout() {
         <p className="text-sm text-ink-2">
           {isFixtureMode ? t('admin.previewBanner') : t('admin.liveSubtitle')}
         </p>
-        <Link
-          to="/admin/review"
-          className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
-        >
-          {t('profile.adminEntryCta')}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/admin/review"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-berry px-4 text-sm font-bold text-white hover:bg-berry-deep"
+          >
+            {t('profile.adminEntryCta')}
+          </Link>
+          <Link
+            to="/admin/ui-design"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+          >
+            UI Design
+          </Link>
+        </div>
       </section>
     </AdminRoleGate>
   )

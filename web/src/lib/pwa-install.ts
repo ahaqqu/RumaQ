@@ -5,20 +5,22 @@ import { useSyncExternalStore } from 'react'
  *
  * `rumaq:pwa:visits` is an integer visit counter incremented once per document
  * load; `rumaq:pwa:install-dismissed` stores `{ count, at }` where `at` is the
- * epoch-milliseconds timestamp of the latest dismissal. The first dismissal
- * starts a 30-day cool-off; the second is permanent. Both keys are registered
- * in `LOCAL_DEVICE_STORAGE_KEYS` so Clear local device data removes them.
+ * epoch-milliseconds timestamp of the latest dismissal. Closing the hint is
+ * permanent on the first dismissal (owner refinement 2026-12-30: a shopper who
+ * declines should never be re-asked); the count shape stays for storage
+ * compatibility. Both keys are registered in `LOCAL_DEVICE_STORAGE_KEYS` so
+ * Clear local device data removes them.
  */
 export const PWA_VISITS_STORAGE_KEY = 'rumaq:pwa:visits'
 export const PWA_INSTALL_DISMISSED_STORAGE_KEY = 'rumaq:pwa:install-dismissed'
 export const PWA_INSTALL_MIN_VISITS = 2
 export const PWA_INSTALL_COOLOFF_DAYS = 30
 export const PWA_INSTALL_COOLOFF_MS = PWA_INSTALL_COOLOFF_DAYS * 24 * 60 * 60 * 1000
-export const PWA_INSTALL_PERMANENT_DISMISS_COUNT = 2
+export const PWA_INSTALL_PERMANENT_DISMISS_COUNT = 1
 const MAX_PWA_VISITS = 1_000_000
 
 export interface PwaInstallDismissal {
-  /** Dismissals recorded so far (1 = cool-off, 2 = permanent). */
+  /** Dismissals recorded so far; 1 already hides the hint permanently. */
   count: number
   /** Epoch milliseconds of the latest dismissal. */
   at: number
@@ -384,8 +386,9 @@ export function recordPwaVisit(): number {
 }
 
 /**
- * Record a dismissal: the first writes `{count: 1, at}` (30-day cool-off), the
- * second writes `{count: 2, at}` which hides the hint permanently.
+ * Record a dismissal: writes `{count: 1, at}` which hides the hint
+ * permanently (owner refinement 2026-12-30; the count shape stays for storage
+ * compatibility).
  */
 export function recordPwaInstallDismissal(now: number = Date.now()): PwaInstallDismissal {
   const current = getPwaInstallStorageSnapshot().dismissal

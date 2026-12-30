@@ -53,6 +53,16 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function metaPayload(enabledPublicStoreCount = 2) {
+  return {
+    asOf: '2026-12-01',
+    nextTransitionAt: '2026-12-01T17:00:00.000Z',
+    totalVerifiedInScope: 0,
+    lastCheckedAt: '2026-12-01T02:15:00.000Z',
+    enabledPublicStoreCount,
+  }
+}
+
 function accountWatchlistPayload(productOffer: PublicOfferDto, keywordOffer: PublicOfferDto) {
   return {
     watchlists: [
@@ -138,6 +148,9 @@ describe('WatchlistPage', () => {
   it('keeps the title in the accessibility tree on phones and puts the guest device line after the sections (#1161)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -196,7 +209,11 @@ describe('WatchlistPage', () => {
 
   it('makes no GET /account/me request for a guest load (#1048)', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      throw new Error(`Unexpected fetch: ${String(input)}`)
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
+      throw new Error(`Unexpected fetch: ${url.pathname}`)
     })
 
     await renderWatchlist()
@@ -214,6 +231,9 @@ describe('WatchlistPage', () => {
   it('adds, deduplicates, deletes with undo in guest mode without push-alert toggles', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [OFFER_SANIA],
@@ -326,6 +346,9 @@ describe('WatchlistPage', () => {
   it('shows the guest device line on /watchlist when only a list item is saved (C4)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -381,6 +404,9 @@ describe('WatchlistPage', () => {
   it('empty state renders honest copy and staple chips that add a keyword once without duplicates', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -442,6 +468,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -491,6 +520,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [],
@@ -530,6 +562,9 @@ describe('WatchlistPage', () => {
     setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/account/me')) {
         return jsonResponse({
           user_id: '01930000-0000-7000-8000-000000000099',
@@ -632,6 +667,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [OFFER_SANIA],
@@ -685,6 +723,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('minyak goreng')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [halfPrice],
@@ -765,11 +806,13 @@ describe('WatchlistPage', () => {
       'items-end',
       'self-stretch'
     )
+    // Keyword preview rows receive the same enabledPublicStoreCount as the
+    // product watch row above, so the ≥2-store chip shows here too (parity,
+    // owner refinement 2026-12-30). Keyword titles use the same berry color as
+    // the "Kata kunci dipantau" heading, and the match count is a clickable
+    // link with the promos search query.
     const keywordStoreChip = within(keywordSection).getByText('Superindo').parentElement
-    expect(keywordStoreChip?.parentElement).toHaveClass('flex', 'flex-wrap')
-    expect(keywordStoreChip?.parentElement?.parentElement).toHaveClass('mt-auto')
-    // Keyword titles use the same berry color as the "Kata kunci dipantau" heading,
-    // and the match count is a clickable link with the promos search query.
+    expect(keywordStoreChip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
     const keywordTitle = within(keywordSection).getByRole('heading', { name: 'minyak goreng' })
     expect(keywordTitle).toHaveClass('text-berry-deep')
     const keywordMatchLink = within(keywordSection).getByRole('link', { name: '1 promo' })
@@ -796,6 +839,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('promo')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         const productId = url.searchParams.get('productId')
         const items =
@@ -861,6 +907,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         return jsonResponse({
           items: [OFFER_MEMBER_ONLY],
@@ -889,7 +938,7 @@ describe('WatchlistPage', () => {
     expect(within(productSection).getByText('29.900')).toBeInTheDocument()
   })
 
-  it('shows Beli N, per-unit, Khusus member and Maks. N chips in order on Favorit product and keyword preview rows (#1121)', async () => {
+  it('shows Khusus member, Beli N and Maks N chips in order on Favorit product and keyword preview rows (#1121)', async () => {
     window.localStorage.setItem('rumaq:is-member', 'false')
     addGuestProductWatch({
       productId: OFFER_BUNDLE_MEMBER_ONLY.product.id,
@@ -902,6 +951,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('promo')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         const limit = url.searchParams.get('productId') ? 5 : 3
         return jsonResponse({
@@ -933,27 +985,24 @@ describe('WatchlistPage', () => {
       await waitFor(() => {
         expect(within(section).getByText('Beli 2')).toBeInTheDocument()
       })
-      const beli = within(section).getByText('Beli 2')
-      const perUnit = within(section).getByTestId('offer-per-unit')
       const memberOnly = within(section).getByText('Khusus member')
-      const limit = within(section).getByText('Maks. 4 pcs')
+      const beli = within(section).getByText('Beli 2')
+      const limit = within(section).getByText('Maks 4')
       const expiry = within(section).getByTestId('expiry-badge')
 
-      // Bundle total Rp 36.990 / 2 = Rp 18.495 per pack; member price stays the headline.
+      // Member price stays the headline; per-unit pricing is product-page only.
       expect(within(section).getByText('36.990')).toBeInTheDocument()
-      expect(perUnit).toHaveTextContent('Rp 18.495')
-      expect(perUnit).toHaveTextContent('/pcs')
+      expect(within(section).queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+      expect(within(section).queryByText(/18\.495/)).not.toBeInTheDocument()
       expect(expiry).toHaveTextContent('Besok')
-      expect(within(section).getAllByText('Maks. 4 pcs')).toHaveLength(1)
+      expect(within(section).getAllByText('Maks 4')).toHaveLength(1)
+      expect(within(section).queryByText(/Maks\./)).not.toBeInTheDocument()
 
-      // Fixed additive order: Beli N → per-unit → Khusus member → Maks. N → expiry.
-      expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // Fixed additive order: Khusus member → Beli N → Maks N → expiry.
       expect(
-        perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
+        memberOnly.compareDocumentPosition(beli) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
-      expect(
-        memberOnly.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy()
+      expect(beli.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(limit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
@@ -980,6 +1029,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [bigOffer],
@@ -1034,6 +1086,9 @@ describe('WatchlistPage', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload(1))
+      }
       if (url.pathname === '/api/v1/offers') {
         const limit = url.searchParams.get('productId') ? 5 : 3
         const items =
@@ -1062,6 +1117,8 @@ describe('WatchlistPage', () => {
     })
     expect(screen.queryByText('Available at 1 store')).not.toBeInTheDocument()
     expect(screen.queryByText('Tersedia di 1 toko')).not.toBeInTheDocument()
+    // Single-store scope hides the store chip under the same ≥2 rule as cards.
+    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah dari/)).not.toBeInTheDocument()
     expect(screen.queryByText('1 products')).not.toBeInTheDocument()
     expect(screen.queryByText('1 keywords')).not.toBeInTheDocument()
@@ -1089,6 +1146,9 @@ describe('WatchlistPage', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/api/v1/offers')) {
         return jsonResponse({
           items: [OFFER_SANIA, otherStoreTwin],
@@ -1138,6 +1198,9 @@ describe('WatchlistPage', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         const q = url.searchParams.get('q')
         const limit = url.searchParams.get('productId') ? 5 : 3
@@ -1172,6 +1235,9 @@ describe('WatchlistPage', () => {
     const offerCalls: URL[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       offerCalls.push(url)
       if (url.pathname === '/api/v1/offers') {
         return jsonResponse({
@@ -1214,6 +1280,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('minyak goreng kemasan pouch 2 liter')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         return jsonResponse({
           items: [OFFER_SANIA],
@@ -1253,6 +1322,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('tidakada')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         const q = url.searchParams.get('q')
         const items = q === 'sania' ? [OFFER_SANIA] : []
@@ -1282,7 +1354,13 @@ describe('WatchlistPage', () => {
 
   it('hides the count while a guest keyword query is loading (#1125)', async () => {
     addGuestKeywordWatch('tisue')
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return Promise.resolve(jsonResponse(metaPayload()))
+      }
+      return new Promise<Response>(() => {})
+    })
 
     await renderWatchlist()
 
@@ -1295,6 +1373,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('tisue')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         return new Response(JSON.stringify({ error: 'internal_error' }), {
           status: 500,
@@ -1318,6 +1399,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('unknown-done')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         const incomplete = url.searchParams.get('q') === 'unknown-more'
         const items = incomplete
@@ -1384,6 +1468,9 @@ describe('WatchlistPage', () => {
     addGuestKeywordWatch('Sania')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.pathname === '/api/v1/offers') {
         return jsonResponse({
           items: [],
@@ -1432,6 +1519,9 @@ describe('WatchlistPage', () => {
     setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      if (new URL(url, 'http://localhost').pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
       if (url.includes('/account/me')) {
         return jsonResponse({
           user_id: '01930000-0000-7000-8000-000000000099',

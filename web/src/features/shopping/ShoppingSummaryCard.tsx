@@ -111,7 +111,7 @@ export function ShoppingSummaryCard({
             {warning.name}:{' '}
             {t('truth.quantityOverflowShort', {
               limit: warning.quantityLimit,
-              unit: warning.unitLabel ?? 'pcs',
+              unit: warning.unitLabel ?? 'barang',
             })}
           </span>
           <InfoHint
@@ -122,7 +122,7 @@ export function ShoppingSummaryCard({
                     quantity: warning.quantity,
                     limit: warning.quantityLimit,
                     over: warning.overflowQuantity,
-                    unit: warning.unitLabel ?? 'pcs',
+                    unit: warning.unitLabel ?? 'barang',
                   })
                 : warning.pricedQuantity > 0
                   ? t('truth.quantityOverflowPartial', {
@@ -130,13 +130,13 @@ export function ShoppingSummaryCard({
                       limit: warning.quantityLimit,
                       pricedQuantity: warning.pricedQuantity,
                       over: warning.overflowQuantity,
-                      unit: warning.unitLabel ?? 'pcs',
+                      unit: warning.unitLabel ?? 'barang',
                     })
                   : t('truth.quantityOverflowUnpriced', {
                       quantity: warning.quantity,
                       limit: warning.quantityLimit,
                       over: warning.overflowQuantity,
-                      unit: warning.unitLabel ?? 'pcs',
+                      unit: warning.unitLabel ?? 'barang',
                     })
             }
           />
@@ -152,7 +152,7 @@ export function ShoppingSummaryCard({
             {warning.name}:{' '}
             {t('truth.multiBuyShortfallShort', {
               over: warning.unpricedQuantity,
-              unit: warning.unitLabel ?? 'pcs',
+              unit: warning.unitLabel ?? 'barang',
               qty: warning.bundleQuantity,
             })}
           </span>
@@ -165,13 +165,13 @@ export function ShoppingSummaryCard({
                     qty: warning.bundleQuantity,
                     pricedQuantity: warning.pricedQuantity,
                     over: warning.unpricedQuantity,
-                    unit: warning.unitLabel ?? 'pcs',
+                    unit: warning.unitLabel ?? 'barang',
                   })
                 : t('truth.multiBuyShortfallDetailNone', {
                     quantity: warning.quantity,
                     qty: warning.bundleQuantity,
                     over: warning.unpricedQuantity,
-                    unit: warning.unitLabel ?? 'pcs',
+                    unit: warning.unitLabel ?? 'barang',
                   })
             }
           />
@@ -188,7 +188,7 @@ export function ShoppingSummaryCard({
             {t('truth.unreachableBundleShort', {
               qty: warning.bundleQuantity,
               limit: warning.quantityLimit,
-              unit: warning.unitLabel ?? 'pcs',
+              unit: warning.unitLabel ?? 'barang',
             })}
           </span>
           <InfoHint
@@ -197,7 +197,7 @@ export function ShoppingSummaryCard({
               qty: warning.bundleQuantity,
               limit: warning.quantityLimit,
               quantity: warning.quantity,
-              unit: warning.unitLabel ?? 'pcs',
+              unit: warning.unitLabel ?? 'barang',
             })}
           />
         </p>

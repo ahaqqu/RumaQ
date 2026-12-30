@@ -171,8 +171,8 @@ export interface CompactOfferFactsProps {
 
 /**
  * Shared compact fact row in one order for both Home and Favorit: store chip,
- * Member tag, additive condition chips (`Beli N` + quiet per-unit or
- * `Min. beli N`, `Khusus member`, optional `Maks. N`), expiry badge, then
+ * Member tag, condition chips (`Khusus member`, `Beli N`/`Min. beli N`,
+ * `Maks N` — the same contract on every surface), expiry badge, then
  * cheapest last.
  */
 export function CompactOfferFacts({
@@ -220,16 +220,13 @@ export interface CompactOfferContentProps {
   locale: AppLocale
   asOf?: string | null
   showStore?: boolean
-  /** Include `Maks. N pcs` on surfaces that plan quantities (Favorit, #1121). */
-  showQuantityLimit?: boolean
   cheapestLabel?: string | null
 }
 
 /**
  * Shared compact Home/Favorit row body: title + descriptor, fact chips and the
  * 88px price aside. One component so chip, pricing and spacing changes reach
- * both surfaces together. Per-unit text stays in the left fact row and never
- * enters the 88px aside.
+ * both surfaces together, with the same condition chips on every surface.
  */
 export function CompactOfferContent({
   offer,
@@ -238,15 +235,13 @@ export function CompactOfferContent({
   locale,
   asOf = null,
   showStore = true,
-  showQuantityLimit = false,
   cheapestLabel = null,
 }: CompactOfferContentProps) {
   const isMember = useIsMember()
   const pricing = resolveCompactOfferPricing(offer, isMember)
-  const conditionChips = deriveOfferConditionChips(
-    deriveOfferConditionFacts(offer, pricing.amount),
-    { isMember, includeQuantityLimit: showQuantityLimit }
-  )
+  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
+    isMember,
+  })
 
   return (
     <>

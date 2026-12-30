@@ -160,12 +160,16 @@ test.describe('Compact product card mode (#1105)', () => {
     }
   })
 
-  test('bundle cards show Beli N then per-unit in image and compact at 320/360/390/1440 in id and en', async ({
+  test('bundle cards show Beli N and Maks N without per-unit in image and compact at 320/360/390/1440 in id and en', async ({
     page,
   }) => {
     await gotoWithLocale(page, '/promos?fixture=multi-buy', 'id')
 
     for (const locale of LOCALES) {
+      const copy =
+        locale === 'en'
+          ? { beli2: 'Buy 2', beli3: 'Buy 3', beli5: 'Buy 5', maks4: 'Max 4' }
+          : { beli2: 'Beli 2', beli3: 'Beli 3', beli5: 'Beli 5', maks4: 'Maks 4' }
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
         for (const mode of ['image', 'compact'] as const) {
@@ -175,72 +179,63 @@ test.describe('Compact product card mode (#1105)', () => {
           })
           await gotoWithLocale(page, '/promos?fixture=multi-buy', locale)
           await expect(page.getByTestId('offer-tile')).toHaveCount(3)
+          // No card surface renders the removed per-unit chip any more.
+          await expect(page.getByTestId('offer-per-unit')).toHaveCount(0)
 
           const bundleTile = page
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Goreng Special' })
           await expect(bundleTile).toHaveCount(1)
-          const perUnit = bundleTile.getByTestId('offer-per-unit')
-          await expect(perUnit).toBeVisible()
-          await expect(
-            perUnit.getByText(locale === 'en' ? '/ea' : '/pcs', { exact: true })
-          ).toBeVisible()
-          const bundleOrdered = await bundleTile.evaluate((el) => {
-            const beli = Array.from(el.querySelectorAll('span')).find((node) =>
-              /^(Beli|Buy) 2$/.test((node.textContent ?? '').trim())
-            )
-            const unit = el.querySelector('[data-testid="offer-per-unit"]')
-            return Boolean(
-              beli &&
-              unit &&
-              (beli.compareDocumentPosition(unit) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-            )
-          })
+          await expect(bundleTile.getByText(copy.beli2, { exact: true })).toBeVisible()
+          await expect(bundleTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          const bundleText = ((await bundleTile.textContent()) ?? '').trim()
           expect(
-            bundleOrdered,
-            `Beli N before per-unit at ${viewport.width}px ${locale} ${mode}`
-          ).toBe(true)
+            bundleText,
+            `per-unit suffix on Beli 2 card at ${viewport.width}px ${locale} ${mode}`
+          ).not.toMatch(/\/pcs|\/ea/)
 
-          // Rp 2999997 / 3 = Rp 999.999/pcs: must stay inside the card at 320/360.
+          // Rp 2999997 / 3 no longer renders per-unit text on the card.
           const largeTile = page
             .getByTestId('offer-tile')
             .filter({ hasText: 'Beras Pandan Wangi Premium' })
-          const perUnitLarge = largeTile.getByTestId('offer-per-unit')
-          await expect(perUnitLarge).toBeVisible()
-          await expect(
-            perUnitLarge.getByText(locale === 'en' ? '/ea' : '/pcs', { exact: true })
-          ).toBeVisible()
-          const largeFits = await largeTile.evaluate((el) => {
-            const rect = el.getBoundingClientRect()
-            const unit = el.querySelector<HTMLElement>('[data-testid="offer-per-unit"]')
-            if (!unit) return false
-            const nodes = [unit, ...Array.from(unit.querySelectorAll<HTMLElement>('*'))].filter(
-              (node) => !node.classList.contains('sr-only')
-            )
-            return nodes.every((node) => {
-              const box = node.getBoundingClientRect()
-              return (
-                box.width > 0 &&
-                box.height > 0 &&
-                box.left >= rect.left - 0.5 &&
-                box.right <= rect.right + 0.5
-              )
-            })
-          })
+          await expect(largeTile).toHaveCount(1)
+          await expect(largeTile.getByText(copy.beli3, { exact: true })).toBeVisible()
+          await expect(largeTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          const largeText = ((await largeTile.textContent()) ?? '').trim()
           expect(
-            largeFits,
-            `Rp 999.999/pcs stays inside the card at ${viewport.width}px ${locale} ${mode}`
-          ).toBe(true)
+            largeText,
+            `per-unit suffix on Beli 3 card at ${viewport.width}px ${locale} ${mode}`
+          ).not.toMatch(/\/pcs|\/ea/)
 
-          // Beli 5 exceeds Maks. 4: no per-unit on cards and no Maks. chip here.
+          // Beli 5 exceeds Maks 4: both condition chips render, Beli N first,
+          // with no per-unit chip.
           const unreachableTile = page
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Kuah Spesial' })
-          await expect(
-            unreachableTile.getByText(locale === 'en' ? 'Buy 5' : 'Beli 5')
-          ).toBeVisible()
-          await expect(unreachableTile.getByTestId('offer-per-unit')).toHaveCount(0)
-          await expect(unreachableTile.getByText(/Maks\.|Max /)).toHaveCount(0)
+          await expect(unreachableTile.getByText(copy.beli5, { exact: true })).toBeVisible()
+          await expect(unreachableTile.getByText(copy.maks4, { exact: true })).toBeVisible()
+          const unreachableOrdered = await unreachableTile.evaluate(
+            (el, texts) => {
+              const spans = Array.from(el.querySelectorAll('span'))
+              const beli = spans.find((node) => node.textContent?.trim() === texts.beli)
+              const maks = spans.find((node) => node.textContent?.trim() === texts.maks)
+              return Boolean(
+                beli &&
+                maks &&
+                (beli.compareDocumentPosition(maks) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+              )
+            },
+            { beli: copy.beli5, maks: copy.maks4 }
+          )
+          expect(
+            unreachableOrdered,
+            `Beli 5 before Maks 4 at ${viewport.width}px ${locale} ${mode}`
+          ).toBe(true)
+          const unreachableText = ((await unreachableTile.textContent()) ?? '').trim()
+          expect(
+            unreachableText,
+            `per-unit suffix on Beli 5 card at ${viewport.width}px ${locale} ${mode}`
+          ).not.toMatch(/\/pcs|\/ea/)
 
           const overflow = await page.evaluate(() => ({
             scrollWidth: document.documentElement.scrollWidth,

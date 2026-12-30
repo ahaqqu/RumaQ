@@ -11,7 +11,6 @@ const VISITS_KEY = 'rumaq:pwa:visits'
 const DISMISSED_KEY = 'rumaq:pwa:install-dismissed'
 const IPHONE_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
-const COOLOFF_MS = 30 * 24 * 60 * 60 * 1000
 
 const VIEWPORTS = [
   { label: '360', width: 360, height: 740 },
@@ -334,7 +333,9 @@ test.describe('PWA install hint (#1142)', () => {
         expect(homePrompt.defaultPrevented).toBe(true)
         const homeCard = page.getByTestId('pwa-install-prompt-home')
         await expect(homeCard).toBeVisible()
-        await expect(page.getByRole('heading', { name: copy.title })).toBeVisible()
+        // Compact one-row form (owner refinement 2026-12-30): no header — the
+        // title copy lives on the region's aria-label.
+        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
         await expect(page.getByText(copy.body)).toBeVisible()
         await expect(page.getByRole('button', { name: copy.cta })).toBeVisible()
         await expect(page.getByRole('button', { name: copy.dismiss })).toBeVisible()
@@ -359,7 +360,8 @@ test.describe('PWA install hint (#1142)', () => {
         expect(homeGeometry.position, 'install card must not be fixed').not.toBe('fixed')
         expect(homeGeometry.insideMain).toBe(true)
         expect(homeGeometry.isLastInFeed, 'Home card should sit at the end of the feed').toBe(true)
-        expect(homeGeometry.height).toBeGreaterThan(100)
+        expect(homeGeometry.height, 'compact one-row card').toBeGreaterThan(56)
+        expect(homeGeometry.height).toBeLessThan(120)
         expect(homeGeometry.scrollWidth).toBeLessThanOrEqual(homeGeometry.innerWidth)
 
         await expectNoOverflow(page, `Home (${vp.label} ${locale})`)
@@ -377,7 +379,7 @@ test.describe('PWA install hint (#1142)', () => {
         await dispatchBeforeInstallPrompt(page)
         const profileCard = page.getByTestId('pwa-install-prompt-profile')
         await expect(profileCard).toBeVisible()
-        await expect(page.getByRole('heading', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
         const profileGeometry = await profileCard.evaluate((card) => {
           const rect = card.getBoundingClientRect()
           return {
@@ -437,7 +439,9 @@ test.describe('PWA install hint (#1142)', () => {
     expect(await readDismissal(page)).toBeNull()
   })
 
-  test('a dismissed native prompt records the cool-off and announces it', async ({ page }) => {
+  test('a dismissed native prompt records the permanent dismissal and announces it', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await seedSecondVisit(page)
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
@@ -453,7 +457,7 @@ test.describe('PWA install hint (#1142)', () => {
     expect(stored?.at).toEqual(expect.any(Number))
   })
 
-  test('× dismisses with the 30-day cool-off and stays hidden after reload', async ({ page }) => {
+  test('× dismisses permanently and stays hidden after reload', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await seedSecondVisit(page)
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
@@ -477,22 +481,16 @@ test.describe('PWA install hint (#1142)', () => {
     await expect(page.getByTestId('pwa-install-prompt-profile')).toHaveCount(0)
   })
 
-  test('after the 30-day cool-off expires, a second dismissal is permanent', async ({ page }) => {
+  test('a dismissal stays permanent even long after it was recorded', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedSecondVisit(page, { count: 1, at: Date.now() - COOLOFF_MS - 60_000 })
+    // Owner refinement 2026-12-30: the first dismissal is permanent — no
+    // cool-off revival, even a year later.
+    await seedSecondVisit(page, { count: 1, at: Date.now() - 365 * 24 * 60 * 60 * 1000 })
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
     await dispatchBeforeInstallPrompt(page)
-
-    const card = page.getByTestId('pwa-install-prompt-profile')
-    await expect(card).toBeVisible()
-    await page.getByRole('button', { name: 'Nanti saja' }).click()
-    await expect(card).toHaveCount(0)
-    expect((await readDismissal(page))?.count).toBe(2)
-
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main#main-content')).toBeVisible()
-    await dispatchBeforeInstallPrompt(page)
     await expect(page.getByTestId('pwa-install-prompt-profile')).toHaveCount(0)
+    const stored = await readDismissal(page)
+    expect(stored?.count).toBe(1)
   })
 
   test('hides in standalone display-mode even when the prompt event fires', async ({ page }) => {
@@ -527,7 +525,7 @@ test.describe('iOS Safari install hint (#1142)', () => {
 
         const card = page.getByTestId('pwa-install-prompt-profile')
         await expect(card).toBeVisible()
-        await expect(page.getByRole('heading', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
         await expectNoCriticalOrSerious(page, `iOS card (${vp.label} ${locale})`)
         await expectNoUndersizedTargets(page, `iOS card (${vp.label} ${locale})`)
 

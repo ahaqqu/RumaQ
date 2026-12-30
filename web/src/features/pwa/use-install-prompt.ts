@@ -217,7 +217,8 @@ function subscribeBrowserState(listener: () => void): () => void {
 /**
  * Calls the stored `beforeinstallprompt` event exactly once and resolves with
  * its `userChoice` outcome. Accepted hides via the installed flag; dismissed
- * records a device-local dismissal (30-day cool-off, permanent after two).
+ * records a device-local dismissal that is permanent on the first close
+ * (owner refinement 2026-12-30).
  *
  * A synchronous `prompt()` throw keeps the stored event so the user can retry;
  * an accepted prompt call consumes it once settled, including when Chromium

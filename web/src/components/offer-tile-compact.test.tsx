@@ -381,7 +381,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('orders bundle per-unit after Beli N in the left fact row, never in the 88px aside', async () => {
+  it('keeps condition chips in the left fact row, never in the 88px aside', async () => {
     const Wrapper = await createWrapper()
     const { container } = render(
       <Wrapper>
@@ -396,31 +396,26 @@ describe('OfferTile compact card mode (#1105)', () => {
     )
     const storeChip = screen.getByText('Superindo').parentElement as HTMLElement
     const beli = screen.getByText('Beli 2')
-    const perUnit = screen.getByTestId('offer-per-unit')
     const expiry = screen.getByTestId('expiry-badge')
     const termurah = screen.getByText('Termurah')
     const row = termurah.parentElement as HTMLElement
     expect(row).toHaveClass('flex', 'flex-wrap')
-    expect(row.contains(perUnit)).toBe(true)
+    expect(row.contains(beli)).toBe(true)
 
     const priceRoot = screen.getByText('Rp 30.000').parentElement as HTMLElement
     expect(priceRoot).toHaveClass('text-lg', 'text-berry-deep')
     const aside = priceRoot.parentElement?.parentElement as HTMLElement
     expect(aside).toHaveClass('w-[88px]')
-    expect(aside.contains(perUnit)).toBe(false)
+    expect(aside.contains(beli)).toBe(false)
 
-    expect(perUnit).toHaveTextContent('Rp 15.000')
-    expect(perUnit).toHaveClass('text-xs', 'font-semibold', 'text-ink-2')
-    expect(within(perUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
-    expect(within(perUnit).getByText('per pcs')).toHaveClass('sr-only')
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     expect(storeChip.compareDocumentPosition(beli) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(perUnit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(beli.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(expiry.compareDocumentPosition(termurah) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     assertNoSub12pxText(container)
   })
 
-  it('shows Beli N, per-unit and Khusus member together for non-members in compact mode', async () => {
+  it('shows Khusus member → Beli N → Maks N together for non-members in compact mode', async () => {
     const Wrapper = await createWrapper()
     const offer = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001066',
@@ -439,24 +434,21 @@ describe('OfferTile compact card mode (#1105)', () => {
         <OfferTile offer={offer} asOf="2026-12-01" cardMode="compact" />
       </Wrapper>
     )
-    const beli = screen.getByText('Beli 2')
-    const perUnit = screen.getByTestId('offer-per-unit')
     const memberOnly = screen.getByText('Khusus member')
+    const beli = screen.getByText('Beli 2')
+    const limit = screen.getByText('Maks 4')
     const expiry = screen.getByTestId('expiry-badge')
-    expect(perUnit).toHaveTextContent('Rp 18.495')
-    expect(beli.compareDocumentPosition(perUnit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(
-      perUnit.compareDocumentPosition(memberOnly) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    expect(
-      memberOnly.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    // Home/Promos compact rows never show Maks. N by default (Q2).
-    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    expect(memberOnly.compareDocumentPosition(beli) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(beli.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(limit.compareDocumentPosition(expiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The limit chip is the one shared card contract — no surface opt-out
+    // (owner decision 2026-12-30), short copy without dot or unit.
+    expect(limit).not.toHaveTextContent('pcs')
     assertNoSub12pxText(container)
   })
 
-  it('enables Maks. N only through showQuantityLimit and suppresses per-unit for unreachable bundles', async () => {
+  it('shows Maks N on compact rows without any opt-in, even for unreachable bundles', async () => {
     const Wrapper = await createWrapper()
     const unreachable = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001067',
@@ -468,7 +460,7 @@ describe('OfferTile compact card mode (#1105)', () => {
       referenceBasis: null,
       referenceAmount: null,
     })
-    const { container, rerender } = render(
+    const { container } = render(
       <Wrapper>
         <CompactOfferContent
           offer={unreachable}
@@ -476,27 +468,11 @@ describe('OfferTile compact card mode (#1105)', () => {
           locale="id"
           asOf="2026-12-01"
           showStore={false}
-        />
-      </Wrapper>
-    )
-    expect(screen.getByText('Beli 5')).toBeInTheDocument()
-    expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Maks\./)).not.toBeInTheDocument()
-
-    rerender(
-      <Wrapper>
-        <CompactOfferContent
-          offer={unreachable}
-          title={<span>Indomie Mi Instan Kuah Spesial</span>}
-          locale="id"
-          asOf="2026-12-01"
-          showStore={false}
-          showQuantityLimit
         />
       </Wrapper>
     )
     const beli = screen.getByText('Beli 5')
-    const limit = screen.getByText('Maks. 4 pcs')
+    const limit = screen.getByText('Maks 4')
     const expiry = screen.getByTestId('expiry-badge')
     expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     expect(beli.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -504,7 +480,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
   })
 
-  it('renders Min. beli N without per-unit for per-unit promos in compact rows', async () => {
+  it('renders Min. beli N for per-unit promos in compact rows', async () => {
     const Wrapper = await createWrapper()
     const minBuy = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001068',

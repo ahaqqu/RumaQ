@@ -194,9 +194,15 @@ describe('HouseholdModulesCard', () => {
     })
     expect(screen.getByTestId('module-experimental-badge')).toHaveTextContent('Eksperimental')
 
-    // Short heading and no household-name chip (owner review 2026-12-27).
+    // Short heading, no subtitle, no household-name chip, and no status chip
+    // (owner refinement 2026-12-30).
     expect(screen.getByRole('heading', { level: 2, name: 'Modul' })).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Aktifkan hanya fitur tambahan yang keluargamu butuhkan/i)
+    ).not.toBeInTheDocument()
     expect(screen.queryByText('Rumahku')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nonaktif')).not.toBeInTheDocument()
+    expect(screen.queryByText('Aktif')).not.toBeInTheDocument()
 
     // Switch meets 44x44 minimum target and starts unchecked
     const toggleSwitch = screen.getByRole('switch', { name: /Stok Dapur/i })
@@ -205,24 +211,31 @@ describe('HouseholdModulesCard', () => {
     expect(toggleSwitch.className).toContain('min-w-[44px]')
     const track = toggleSwitch.firstElementChild as HTMLElement
     expect(track).toHaveClass('border-line-control', 'bg-surface-2')
-    expect(screen.getByText('Nonaktif')).toBeInTheDocument()
+    // Description sits at full width below the title/toggle row.
+    const description = screen.getByText(
+      'Catat stok bahan di rumah, tanggal kedaluwarsa, dan pindahkan ke daftar belanja saat hampir habis.'
+    )
+    expect(description).toHaveClass('text-sm', 'text-ink-2')
+    expect(description.previousElementSibling).toContainElement(toggleSwitch)
     expect(screen.queryByRole('link', { name: /Buka Stok Dapur/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Ekspor JSON/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ekspor data/i })).not.toBeInTheDocument()
 
     // 1. Enable module
     fireEvent.click(toggleSwitch)
     await waitFor(() => {
       expect(patchCalls).toEqual([{ enabled: true, expectedVersion: 1 }])
       expect(toggleSwitch).toHaveAttribute('aria-checked', 'true')
-      // In theme (owner review 2026-12-27): the ON track is the brand gold
-      // ramp instead of the v1 emerald, and so is the Aktif chip.
-      expect(track).toHaveClass('bg-gold', 'bg-[image:var(--a1-gold-button)]')
+      // Selected/active state: berry track (owner refinement 2026-12-30), not
+      // the gold action ramp or the old emerald, and no duplicate status chip.
+      expect(track).toHaveClass('border-berry', 'bg-berry')
+      expect(track).not.toHaveClass('bg-gold')
+      expect(track).not.toHaveClass('bg-[image:var(--a1-gold-button)]')
       expect(track).not.toHaveClass('bg-emerald-ink')
-      expect(screen.getByText('Aktif')).toHaveClass('bg-gold-soft', 'text-gold-ink')
-      expect(screen.getByRole('link', { name: /Buka Stok Dapur/i })).toHaveAttribute(
-        'href',
-        '/household/pantry'
-      )
+      expect(screen.queryByText('Aktif')).not.toBeInTheDocument()
+      const pantryLink = screen.getByRole('link', { name: /Buka Stok Dapur/i })
+      expect(pantryLink).toHaveAttribute('href', '/household/pantry')
+      expect(pantryLink).toHaveClass('a1-secondary-cta', 'text-a1-cream')
+      expect(pantryLink).not.toHaveClass('a1-gold-cta')
       expect(screen.getByText('3 barang tersimpan')).toBeInTheDocument()
     })
 
@@ -237,7 +250,11 @@ describe('HouseholdModulesCard', () => {
         'Data tetap disimpan, tidak dihapus. Menu dan penulisan baru akan dimatikan.'
       )
     ).toBeInTheDocument()
-    fireEvent.click(within(disableDialog).getByRole('button', { name: /Nonaktifkan modul/i }))
+    const disableConfirm = within(disableDialog).getByRole('button', {
+      name: /Nonaktifkan modul/i,
+    })
+    expect(disableConfirm).toHaveClass('a1-gold-cta')
+    fireEvent.click(disableConfirm)
 
     await waitFor(() => {
       expect(patchCalls).toEqual([
@@ -247,14 +264,16 @@ describe('HouseholdModulesCard', () => {
       expect(removeQueriesSpy).toHaveBeenCalledWith({ queryKey: ['account', 'pantry'] })
       expect(queryClient.getQueryData(['account', 'pantry', 'items'])).toBeUndefined()
       expect(toggleSwitch).toHaveAttribute('aria-checked', 'false')
-      expect(screen.getByText('Nonaktif')).toBeInTheDocument()
+      const offTrack = toggleSwitch.firstElementChild as HTMLElement
+      expect(offTrack).toHaveClass('border-line-control', 'bg-surface-2')
+      expect(screen.queryByText('Nonaktif')).not.toBeInTheDocument()
     })
 
     // Retained count & data controls remain visible while disabled
     expect(screen.getByText('3 barang tersimpan')).toBeInTheDocument()
 
-    // 3. Export JSON works while disabled with dated filename
-    fireEvent.click(screen.getByRole('button', { name: /Ekspor JSON/i }))
+    // 3. Export data works while disabled with dated filename
+    fireEvent.click(screen.getByRole('button', { name: /Ekspor data/i }))
     await waitFor(() => {
       expect(exportCalls).toBe(1)
       expect(createObjectURL).toHaveBeenCalledTimes(1)
@@ -404,7 +423,7 @@ describe('HouseholdModulesCard', () => {
     expect(screen.getByTestId('module-experimental-badge')).toHaveTextContent('Experimental')
     expect(screen.getByRole('switch', { name: /Pantry/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Permanently Delete Data/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Export JSON/i })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /Export data/i })).not.toBeDisabled()
   })
 
   it('handles 409 version conflict by showing alert and refetching household state', async () => {

@@ -2726,10 +2726,11 @@ export async function resolvePublicOffersByIds(
     }
 
     const currentIds: string[] = []
+    const snapshotIds: string[] = []
     for (const id of uniqueIds) {
       const p = pointerMap.get(id)
+      if (!p) continue
       if (
-        p &&
         p.withdrawnAt === null &&
         p.ovState === 'accepted' &&
         p.coverageState === 'complete' &&
@@ -2738,15 +2739,26 @@ export async function resolvePublicOffersByIds(
         p.matchesRegion
       ) {
         currentIds.push(id)
+      } else {
+        snapshotIds.push(id)
       }
     }
 
-    const hydrated = await hydrateOffersByIds(tx, currentIds, input.publicEvidenceBaseUrl)
+    // Non-current offers still hydrate their last accepted version as a
+    // display snapshot: saved shopping rows must keep showing the product
+    // name, size and store after a promo ends or is withdrawn. Truth stays
+    // intact because currentPrices remains empty for them.
+    const hydrated = await hydrateOffersByIds(
+      tx,
+      [...currentIds, ...snapshotIds],
+      input.publicEvidenceBaseUrl
+    )
     const offerById = new Map(hydrated.map((o) => [o.offerId, o]))
+    const currentSet = new Set(currentIds)
 
     for (const id of uniqueIds) {
       const offer = offerById.get(id)
-      if (offer) {
+      if (offer && currentSet.has(id)) {
         result.set(id, {
           offerId: id,
           offerStatus: 'current',
@@ -2773,7 +2785,7 @@ export async function resolvePublicOffersByIds(
       result.set(id, {
         offerId: id,
         offerStatus,
-        offer: null,
+        offer: offer ?? null,
         currentPrices: [],
       })
     }

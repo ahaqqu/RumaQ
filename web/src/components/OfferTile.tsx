@@ -190,9 +190,9 @@ function ConditionBadges({
  * Under the price, one badge row carries the secondary facts in priority
  * order: discount pill first (closest chip after the price), then the
  * Termurah pill (when the offer is cheapest across multiple enabled stores),
- * then the member tag, additive condition chips (`Beli N` followed by quiet
- * per-unit text for bundle totals, `Min. beli N` for per-unit promos, and
- * `Khusus member` for non-members) and short expiry badge, all in the brochure
+ * then the member tag, condition chips (`Beli N`, `Min. beli N` for per-unit
+ * promos, `Khusus member` for non-members, `Maks. N` — the same contract on
+ * every surface) and short expiry badge, all in the brochure
  * card's quiet style so berry stays reserved for the price (owner refinement
  * 2026-12-27). Combined Brand +
  * Product title (clamped to two lines, size/format on its own line) and
@@ -253,13 +253,12 @@ export function OfferTile({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
   })
-  // Conditions are additive (bundle/min-buy + per-unit, Khusus member, and
-  // Maks. N only where the surface opts in). Quantity-limit and PWP detail
-  // stay on the product page (ConditionBadges); Favorit rows enable the limit
-  // chip through CompactOfferContent's showQuantityLimit option (#1121).
-  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer, amount), {
+  // Conditions are the one shared card contract (bundle/min-buy, Khusus
+  // member, Maks. N). Per-unit and PWP detail stay on the product page
+  // (ConditionBadges); owner decision 2026-12-30 removed the per-unit text
+  // and made the limit chip unconditional (#1121, #1132).
+  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,
-    includeQuantityLimit: false,
   })
   const mediaTone = mediaToneFor(offer.offerId)
   const showStore = showStoreFooter && enabledPublicStoreCount >= 2

@@ -62,9 +62,8 @@ function CatalogOfferOption({
     packLabel: offer.product.packLabel,
   })
   const { amount, discount, showMemberTag } = resolveCompactOfferPricing(offer, isMember)
-  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer, amount), {
+  const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,
-    includeQuantityLimit: false,
   })
   const disabled = existing || pending
 

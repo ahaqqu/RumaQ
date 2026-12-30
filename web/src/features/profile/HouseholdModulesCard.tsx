@@ -267,14 +267,12 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
       className={cn('a1-panel space-y-4 rounded-2xl p-5 text-ink', className)}
     >
       {/* Plain title like every other Profile section (no icon — owner review
-          2026-12-27) and no household-name chip; the full "Modul Rumah
-          Tangga (Opsional)" title stays on /household. */}
-      <div className="space-y-1">
-        <h2 id="household-modules-heading" className="font-display text-lg font-bold text-ink">
-          {t('household.cardTitle')}
-        </h2>
-        <p className="text-sm text-ink-2">{t('household.subtitle')}</p>
-      </div>
+          2026-12-27, no description — owner refinement 2026-12-30) and no
+          household-name chip; the full "Modul Rumah Tangga (Opsional)" title
+          stays on /household. */}
+      <h2 id="household-modules-heading" className="font-display text-lg font-bold text-ink">
+        {t('household.cardTitle')}
+      </h2>
 
       <div aria-live="polite" aria-atomic="true" className="empty:hidden">
         {statusMessage ? (
@@ -329,37 +327,27 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                     key={mod.moduleKey}
                     className="space-y-3 rounded-xl border border-a1-gold-line-mid bg-bg p-4"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-display text-base font-bold text-ink">
-                            {moduleTitle}
-                          </h3>
-                          {presentation.badgeKey ? (
-                            <span
-                              data-testid="module-experimental-badge"
-                              className="inline-flex items-center rounded-full border border-warn-ink/20 bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink"
-                            >
-                              {t(presentation.badgeKey)}
-                            </span>
-                          ) : null}
+                    {/* Title row carries only the title + badges and the berry
+                        toggle (owner refinement 2026-12-30: the Aktif/Nonaktif
+                        chip duplicated the switch state); the description sits
+                        below at full width so it never wraps into a narrow
+                        column. */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h3 className="font-display text-base font-bold text-ink">{moduleTitle}</h3>
+                        {presentation.badgeKey ? (
                           <span
-                            className={cn(
-                              'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold',
-                              mod.enabled ? 'bg-gold-soft text-gold-ink' : 'bg-surface-2 text-ink-2'
-                            )}
+                            data-testid="module-experimental-badge"
+                            className="inline-flex items-center rounded-full border border-warn-ink/20 bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink"
                           >
-                            {mod.enabled
-                              ? t('household.statusActive')
-                              : t('household.statusInactive')}
+                            {t(presentation.badgeKey)}
                           </span>
-                          {mod.retainedItemCount > 0 ? (
-                            <span className="inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink-2">
-                              {t('household.retainedCount', { count: mod.retainedItemCount })}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-sm text-ink-2">{t(presentation.descriptionKey)}</p>
+                        ) : null}
+                        {mod.retainedItemCount > 0 ? (
+                          <span className="inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink-2">
+                            {t('household.retainedCount', { count: mod.retainedItemCount })}
+                          </span>
+                        ) : null}
                       </div>
 
                       <button
@@ -378,16 +366,16 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                         }}
                         className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {/* In theme (owner review 2026-12-27): the v1 emerald
-                            track was off-palette; ON is the brand gold ramp
-                            every gold button uses, OFF stays the neutral
+                        {/* Owner refinement 2026-12-30: ON is berry — the
+                            selected/active state color of the gold=action,
+                            berry=selected contract; OFF stays the neutral
                             control. */}
                         <span
                           aria-hidden="true"
                           className={cn(
                             'relative inline-flex h-7 w-12 items-center rounded-full border transition-colors',
                             mod.enabled
-                              ? 'border-gold-ink/20 bg-gold bg-[image:var(--a1-gold-button)]'
+                              ? 'border-berry bg-berry'
                               : 'border-line-control bg-surface-2'
                           )}
                         >
@@ -401,11 +389,16 @@ export function HouseholdModulesCard({ className }: HouseholdModulesCardProps) {
                       </button>
                     </div>
 
+                    <p className="text-sm text-ink-2">{t(presentation.descriptionKey)}</p>
+
                     {mod.enabled ? (
                       <div>
+                        {/* Owner refinement 2026-12-30: module open CTA wears
+                            the dark secondary control (same as Buka Tinjauan
+                            Admin), not the gold action CTA. */}
                         <Link
                           to={presentation.href}
-                          className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
+                          className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
                         >
                           <span>{t(presentation.openCtaKey)}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />

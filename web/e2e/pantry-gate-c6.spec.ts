@@ -542,7 +542,13 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     // Sign out from /profile and verify SW Cache Storage AFTER sign-out
     await gotoWithLocale(page, '/profile', 'id')
     await page.getByRole('button', { name: 'Logout' }).click()
-    await expect(page.getByText('Mode Tamu (Lokal)')).toBeVisible()
+    // Guest card after sign-out (owner refinement 2026-12-30): the former
+    // "Mode Tamu (Lokal)" summary section was removed; the compact sign-in
+    // card now leads with its h2 heading.
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+    ).toBeVisible()
+    await expect(page.getByText('Mode Tamu (Lokal)')).toHaveCount(0)
     expect(await auditCaches()).toEqual([])
   })
 })
