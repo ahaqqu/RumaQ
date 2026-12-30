@@ -4103,6 +4103,174 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect((auditRows[0] as { cnt: number }).cnt).toBe(1)
   })
 
+  test('autoPublishRevision bounds pending candidate examinations separately from the acceptance budget (#1316 B2)', async () => {
+    const db = pgDb()
+    const admin = await signInUser(db, `admin-autopub-exam-${newId()}`, { admin: true })
+    const source = await makeSource(db, {
+      runMode: 'manual_only',
+      publicVisibility: 'public',
+    })
+    const rel = await seedReleaseRun(db, newId().slice(0, 8))
+    const tag = newId().slice(-6)
+    const productLabels = [
+      'Exam Oat Milk',
+      'Exam Almond Milk',
+      'Exam Soy Milk',
+      'Exam Rice Milk',
+      'Exam Cashew Milk',
+      'Exam Coconut Milk',
+    ]
+    for (const productLabel of productLabels) {
+      await insertProduct(db.app, {
+        id: newId(),
+        name: `Zxqv ${productLabel} ${tag} 900ml`,
+        brand: 'Zxqv',
+        normalizedName: `zxqv ${productLabel.toLowerCase()} ${tag.toLowerCase()}`,
+        normalizedBrand: 'zxqv',
+        sizeLabel: '900 ml',
+        sizeValue: 900,
+        sizeUnit: 'ml',
+        packCount: 1,
+        packLabel: 'bag',
+        categorySlug: 'mi-instan-pasta',
+        approvedBy: admin.userId,
+        approvedAt: new Date(),
+      })
+    }
+
+    const campaign = await registerCampaign(db.app, {
+      storeSourceId: source.storeSourceId,
+      sourceCampaignRef: `autopub-exam-${tag}`,
+      revisionManifest: { source: 'autopub-exam', pages: 1, tiles: productLabels.length },
+      discoveredPages: 1,
+      discoveredTiles: productLabels.length,
+      title: `Katalog AutoPub Exam ${tag}`,
+      validDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+    })
+    const page = await capturePage(db.app, storage, {
+      revisionId: campaign.revisionId,
+      pageNo: 1,
+      bytes: syntheticEvidenceBytes(9924),
+      mimeType: 'image/webp',
+      sourceUrl: `https://example.test/autopub-exam-${tag}.webp`,
+      attribution: 'Flyer',
+    })
+
+    const tilePayload = (productLabel: string) => ({
+      name: `ZXQV ${productLabel.toUpperCase()} ${tag.toUpperCase()} PCH 900ML`,
+      brand: 'ZXQV',
+      size: { raw: '900ML', value: 900, unit: 'ml' },
+      pack: 'pck',
+      form: null,
+      variant: null,
+      priceRoles: [
+        { basis: 'shelf', amountIdr: 3100, literalPriceText: '3.100', perUnitBasis: null },
+      ],
+      memberPrice: null,
+      originalPrice: null,
+      promoConditions: {
+        promoLabels: [],
+        multiBuy: null,
+        paymentOrChannelCondition: null,
+        regionalNote: null,
+      },
+      quantityLimit: null,
+      validDates: null,
+      expectedDisposition: 'accepted',
+      expectedReasonCode: null,
+      notes: null,
+    })
+
+    const payload = {
+      printedPageValidity: {
+        rawText: '1 - 19 Des 2026',
+        validFrom: '2026-12-01',
+        validUntilInclusive: '2026-12-19',
+      },
+      pageType: 'product_grid',
+      regions: {
+        pricedTiles: productLabels.map((label) => tilePayload(label)),
+        noPriceRegions: [],
+        deliberateOmissions: [],
+      },
+    }
+
+    const ingested = await ingestPageExtraction(db.app, storage, {
+      runId: rel.runId,
+      revisionId: campaign.revisionId,
+      campaignPageId: page.pageId,
+      promptVersionId: rel.promptVersion.id,
+      modelReleaseId: rel.modelRelease.id,
+      pipelineReleaseId: rel.pipelineRelease.id,
+      rawResponseBytes: JSON.stringify(payload),
+      providerCall: {
+        status: 'succeeded',
+        estimatedCostUsd: 0.1,
+        pricingVersion: '2026-12-v1',
+      },
+    })
+
+    expect(ingested.items).toHaveLength(productLabels.length)
+    for (const item of ingested.items) {
+      expect(item.disposition).toBe('accepted')
+      expect(item.identityDisposition).toBe('attach_existing_approved')
+    }
+    // Candidates are ordered by source_tile_id; mark the first five as hard
+    // blockers (still accepted-disposition tiles, so the SQL filter keeps
+    // them) so reaching the last valid candidate requires examining six rows.
+    const orderedItems = [...ingested.items].sort((a, b) =>
+      a.sourceTileId < b.sourceTileId ? -1 : a.sourceTileId > b.sourceTileId ? 1 : 0
+    )
+    const blockedItems = orderedItems.slice(0, 5)
+    const validItem = orderedItems[5]!
+    for (const blocked of blockedItems) {
+      await db.app`
+        update app.source_tiles
+        set reason_code = 'harga_mulai_unresolved_variant'
+        where id = ${blocked.sourceTileId}::uuid`
+    }
+
+    // maxTasks: 1 => acceptance budget 1 and derived examination limit 5: the
+    // blocked prefix consumes the examination allowance before the valid
+    // sixth candidate is reached.
+    const boundedResult = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}` },
+      maxTasks: 1,
+    })
+    expect(boundedResult).toMatchObject({
+      publishedCount: 0,
+      remainingCount: 0,
+      revisionCompleted: true,
+      batchId: null,
+    })
+    const [boundedValidRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${validItem.offerVersionId}::uuid`
+    expect((boundedValidRow as { state: string }).state).toBe('pending_review')
+
+    // A larger acceptance budget raises the derived examination limit and
+    // reaches the valid candidate behind the blocked prefix.
+    const expandedResult = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}-expanded` },
+      maxTasks: 2,
+    })
+    expect(expandedResult).toMatchObject({
+      publishedCount: 1,
+      remainingCount: 0,
+      revisionCompleted: true,
+    })
+    expect(expandedResult.batchId).toBeTruthy()
+    const [acceptedValidRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${validItem.offerVersionId}::uuid`
+    expect((acceptedValidRow as { state: string }).state).toBe('accepted')
+    for (const blocked of blockedItems) {
+      const [blockedRow] = await db.readonly`
+        select state::text as state from app.offer_versions where id = ${blocked.offerVersionId}::uuid`
+      expect((blockedRow as { state: string }).state).toBe('pending_review')
+    }
+  })
+
   test('held-tiles list, brochure pages/tiles map, rescue-publish, and rescue-split-publish work on complete revisions without violating W5 freeze', async () => {
     const db = pgDb()
     const admin = await signInUser(db, `admin-rescue-${newId()}`, { admin: true })

@@ -534,7 +534,7 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
     expect(patchBody.item.quantity).toBe(3)
     expect(patchBody.item.version).toBe(2)
 
-    // Hydrated GET /account/lists verifies non-current offers never expose currentPrices
+    // Hydrated GET /account/lists verifies expired/withdrawn/hidden offers never expose currentPrices
     const hydratedRes = await app.request(`${ORIGIN}/account/lists?asOf=2026-12-05`, {
       headers: authedHeaders(userA.token),
     })
@@ -562,9 +562,9 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       { basis: 'shelf', amount: '18500' },
     ])
     expect(byOfferId.get(expiredOffer.offerId)?.offerStatus).toBe('expired')
-    // Non-current offers keep the last accepted version as a display snapshot
-    // so saved rows keep their product name, size and store; currentPrices
-    // stays empty so no stale price can leak.
+    // Expired and withdrawn offers keep the last accepted version as a display
+    // snapshot so saved rows keep their product name, size and store;
+    // currentPrices stays empty so no stale price can leak.
     expect(byOfferId.get(expiredOffer.offerId)?.offer).not.toBeNull()
     expect(byOfferId.get(expiredOffer.offerId)?.currentPrices).toEqual([])
     expect(byOfferId.get(withdrawnOffer.offerId)?.offerStatus).toBe('withdrawn')

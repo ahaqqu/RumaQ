@@ -845,7 +845,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
           productId: OFFER_SANIA.product.id,
           customLabel: null,
           quantity: 1,
-          unitLabel: null,
+          unitLabel: (body.unitLabel as string | null | undefined) ?? null,
           checked: false,
           note: null,
           version: 1,
@@ -914,6 +914,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       offerId: OFFER_SANIA.offerId,
       productId: OFFER_SANIA.product.id,
       quantity: 1,
+      unitLabel: 'pcs',
     })
     expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
     const addedOption = await within(dialog).findByRole('option', {
@@ -922,6 +923,15 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(addedOption).toHaveAttribute('aria-disabled', 'true')
     expect(within(addedOption).getByText('Sudah ada')).toBeInTheDocument()
     expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
+
+    fireEvent.click(within(dialog).getByTestId('shopping-add-item-close'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    // The signed-in row keeps the canonical 'pcs' unit like guest rows.
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: 'Jumlah 1 pcs' })).toBeInTheDocument()
+    })
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {

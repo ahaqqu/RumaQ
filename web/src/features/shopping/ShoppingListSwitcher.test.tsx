@@ -70,12 +70,17 @@ describe('ShoppingListSwitcher compact selector (#1171)', () => {
     const toggle = screen.getByRole('button', { name: 'Tampilkan semua daftar' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+    // Collapsed: the disclosure panel is absent, so aria-controls must not point at a missing id.
+    expect(toggle).not.toHaveAttribute('aria-controls')
     fireEvent.click(weeklyButton)
     expect(handlers.onSelectList).toHaveBeenCalledWith(weeklyList.id)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const panelId = toggle.getAttribute('aria-controls')
+    expect(panelId).toBeTruthy()
+    expect(document.getElementById(panelId!)).toBeInTheDocument()
     expect(listButtons()).toHaveLength(2)
     const actions = screen.getByRole('group', { name: 'Opsi daftar' })
     expect(
@@ -91,6 +96,7 @@ describe('ShoppingListSwitcher compact selector (#1171)', () => {
     fireEvent.click(create)
     expect(handlers.onCreateList).toHaveBeenCalledTimes(1)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).not.toHaveAttribute('aria-controls')
   })
 
   it('limits the collapsed row to three lists and keeps an active list outside the top three visible', () => {

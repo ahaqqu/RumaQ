@@ -91,7 +91,7 @@ export function ShoppingListSwitcher({
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={panelId}
+          aria-controls={open ? panelId : undefined}
           aria-label={t('shopping.showAllLists')}
           title={t('shopping.showAllLists')}
           onClick={() => setOpen((value) => !value)}

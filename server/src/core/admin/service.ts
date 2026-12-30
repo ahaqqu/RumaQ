@@ -5429,6 +5429,12 @@ async function detectHardBlockerForLoadedTile(
   })
 }
 
+// Pending attached offers are examined up to a multiple of the acceptance
+// budget so skipped rows in one auto-publish call stay bounded while valid
+// candidates behind a few skipped ones are still reached (#1205, #1316 B2).
+const CANDIDATE_EXAMINATION_FACTOR = 5
+const MAX_CANDIDATE_EXAMINATIONS = 1000
+
 async function acceptPendingAttachedOffersForRevision(
   sql: AdminSql,
   input: {
@@ -5440,11 +5446,19 @@ async function acceptPendingAttachedOffersForRevision(
 ): Promise<number> {
   const maxCandidates = Math.max(0, Math.min(200, input.maxCandidates))
   if (maxCandidates === 0) return 0
-  const candidates = await listPendingAttachedOfferVersionsForRevision(sql, input.revisionId)
-  let acceptedCount = 0
   // `maxCandidates` bounds accepted offers, not examined rows: a skipped
-  // candidate must not starve valid ones later in the list (#1205). Stop as
-  // soon as the acceptance budget is spent.
+  // candidate must not starve valid ones later in the list (#1205). The
+  // candidate query pre-filters stable blockers and takes a separate derived
+  // examination limit so one call with `maxTasks: 1` cannot walk the whole
+  // pending list (#1316 B2). Stop as soon as the acceptance budget is spent.
+  const examinationLimit = Math.min(
+    MAX_CANDIDATE_EXAMINATIONS,
+    maxCandidates * CANDIDATE_EXAMINATION_FACTOR
+  )
+  const candidates = await listPendingAttachedOfferVersionsForRevision(sql, input.revisionId, {
+    limit: examinationLimit,
+  })
+  let acceptedCount = 0
   for (const candidate of candidates) {
     if (acceptedCount >= maxCandidates) break
     const detail = await findOfferVersionDetail(sql, candidate.offerVersionId)

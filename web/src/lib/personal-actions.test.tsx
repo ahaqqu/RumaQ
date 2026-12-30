@@ -150,6 +150,7 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     const watchlistId = '01930000-0000-7000-8000-00000000bb01'
     let listItems: Array<Record<string, unknown>> = []
     let watchItems: Array<Record<string, unknown>> = []
+    let postedListItemBody: unknown = null
 
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString()
@@ -176,6 +177,7 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
       }
 
       if (url === `/account/lists/${listId}/items` && method === 'POST') {
+        postedListItemBody = JSON.parse(String(init?.body ?? '{}'))
         listItems = [
           {
             id: 'item-1',
@@ -268,6 +270,14 @@ describe('usePersonalActions (A1 reactive account & guest isolation)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Toggle shopping' }))
     await waitFor(() => {
       expect(screen.getByTestId('in-shopping')).toHaveTextContent('yes')
+    })
+    // Signed-in offer adds carry the same canonical 'pcs' unit as guest rows.
+    expect(postedListItemBody).toEqual({
+      kind: 'offer',
+      offerId: OFFER_SANIA.offerId,
+      productId: OFFER_SANIA.product.id,
+      quantity: 1,
+      unitLabel: 'pcs',
     })
     await waitFor(() => {
       expect(getShoppingAddedToastToken()).not.toBeNull()

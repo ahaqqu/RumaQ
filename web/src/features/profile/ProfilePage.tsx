@@ -21,6 +21,7 @@ import {
   accountMeQueryOptions,
   accountSettingsQueryKey,
   accountSettingsQueryOptions,
+  isSavedAccountSettings,
   type AccountSettingsDto,
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
@@ -135,10 +136,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   // updatedAt when the account has no saved row; fall back to the shell's
   // current locale/region instead of letting those defaults hide guest choices.
   const savedSettings =
-    isSignedIn &&
-    settingsQuery.data &&
-    settingsQuery.data.version > 0 &&
-    settingsQuery.data.updatedAt !== null
+    isSignedIn && settingsQuery.data && isSavedAccountSettings(settingsQuery.data)
       ? settingsQuery.data
       : null
   const effectiveLocale: AppLocale = savedSettings ? savedSettings.locale : locale
@@ -152,6 +150,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       try {
         await patchSettingsMutation.mutateAsync({
           locale: nextLocale,
+          // Always send the full effective pair: on the first save after the
+          // version-0 placeholder the server inserts defaults for omitted
+          // fields (locale 'id', retailerRegionId null) and would otherwise
+          // reset the untouched guest preference.
+          retailerRegionId: effectiveRegionId || null,
           expectedVersion: settingsQuery.data?.version,
         })
         setLocale(nextLocale, { persistGuest: false })
@@ -179,6 +182,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       try {
         await patchSettingsMutation.mutateAsync({
           retailerRegionId: nextRegion,
+          locale: effectiveLocale,
           expectedVersion: settingsQuery.data?.version,
         })
         setRegionId(nextRegion, { persistGuest: false })

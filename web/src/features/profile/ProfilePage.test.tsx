@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider, useAppShell } from '../../components/AppShellContext'
@@ -10,6 +10,7 @@ import {
   getCatalogFixture,
 } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
+import { accountSettingsQueryKey } from '../../lib/account-queries'
 import { CARD_MODE_STORAGE_KEY } from '../../lib/card-mode'
 import {
   GUEST_IMPORT_TRIGGER_EVENT,
@@ -1033,6 +1034,11 @@ describe('ProfilePage', () => {
     )
     setSignedInHint()
     const meta = getCatalogFixture('two-region').meta
+    let settingsRequested = false
+    let releaseSettings!: () => void
+    const settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/account/me')) {
@@ -1043,6 +1049,8 @@ describe('ProfilePage', () => {
         })
       }
       if (url.includes('/account/settings')) {
+        settingsRequested = true
+        await settingsGate
         return jsonResponse({ locale: 'id', retailerRegionId: null, version: 0, updatedAt: null })
       }
       if (url.includes('/account/household')) {
@@ -1054,11 +1062,23 @@ describe('ProfilePage', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    await renderProfile('/profile', 'en')
+    const { queryClient } = await renderProfile('/profile', 'en')
     await waitFor(() => {
       expect(screen.getByText('unsaved@rumaq.test')).toBeInTheDocument()
     })
+    await waitFor(() => {
+      expect(settingsRequested).toBe(true)
+    })
+    releaseSettings()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('success')
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
 
+    // Assertions run after /account/settings resolved, so a missing version-0
+    // guard would show the placeholder's locale 'id' and region ''.
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
     expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-region', FIXTURE_REGION_SBY_ID)
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
@@ -1068,6 +1088,178 @@ describe('ProfilePage', () => {
     )
     expect(screen.getByLabelText(/Preferred region|Wilayah pilihan/i)).toHaveValue(
       FIXTURE_REGION_SBY_ID
+    )
+  })
+
+  it('preserves the guest region on the first signed-in language save after a version-0 placeholder (A1)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: FIXTURE_REGION_SBY_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const meta = getCatalogFixture('two-region').meta
+    let saved = {
+      locale: 'id',
+      retailerRegionId: null as string | null,
+      version: 0,
+      updatedAt: null as string | null,
+    }
+    const patches: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-first-lang',
+          email: 'first-lang@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        patches.push(body)
+        // Mirror the server insert defaults (locale ?? 'id', retailerRegionId ?? null).
+        saved = {
+          locale: body.locale ?? 'id',
+          retailerRegionId: body.retailerRegionId ?? null,
+          version: saved.version + 1,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        }
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { queryClient } = await renderProfile('/profile', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('first-lang@rumaq.test')).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('success')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
+    await waitFor(() => {
+      expect(patches).toHaveLength(1)
+    })
+    expect(patches[0]).toEqual({
+      locale: 'id',
+      retailerRegionId: FIXTURE_REGION_SBY_ID,
+      expectedVersion: 0,
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'id')
+    })
+    // The untouched guest region survives the server insert defaults.
+    expect(screen.getByLabelText(/Preferred region|Wilayah pilihan/i)).toHaveValue(
+      FIXTURE_REGION_SBY_ID
+    )
+  })
+
+  it('preserves the guest locale on the first signed-in region save after a version-0 placeholder (A1)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: FIXTURE_REGION_SBY_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const meta = getCatalogFixture('two-region').meta
+    let saved = {
+      locale: 'id',
+      retailerRegionId: null as string | null,
+      version: 0,
+      updatedAt: null as string | null,
+    }
+    const patches: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-first-region',
+          email: 'first-region@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        patches.push(body)
+        // Mirror the server insert defaults (locale ?? 'id', retailerRegionId ?? null).
+        saved = {
+          locale: body.locale ?? 'id',
+          retailerRegionId: body.retailerRegionId ?? null,
+          version: saved.version + 1,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        }
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/settings')) {
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { queryClient } = await renderProfile('/profile', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('first-region@rumaq.test')).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('success')
+    })
+
+    fireEvent.change(screen.getByLabelText(/Preferred region|Wilayah pilihan/i), {
+      target: { value: FIXTURE_REGION_JKT_ID },
+    })
+    await waitFor(() => {
+      expect(patches).toHaveLength(1)
+    })
+    expect(patches[0]).toEqual({
+      locale: 'en',
+      retailerRegionId: FIXTURE_REGION_JKT_ID,
+      expectedVersion: 0,
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute(
+        'data-region',
+        FIXTURE_REGION_JKT_ID
+      )
+    })
+    // The untouched guest locale survives the server insert defaults.
+    expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'en')
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Bahasa Indonesia' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
     )
   })
 

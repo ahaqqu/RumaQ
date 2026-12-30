@@ -299,6 +299,7 @@ export function ShoppingPage() {
             offerId: input.offer.offerId,
             productId: input.offer.product.id,
             quantity: input.quantity ?? 1,
+            unitLabel: 'pcs',
           }
         : {
             kind: 'custom',

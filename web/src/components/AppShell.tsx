@@ -9,6 +9,7 @@ import {
   accountListsQueryOptions,
   accountMeQueryOptions,
   accountSettingsQueryOptions,
+  isSavedAccountSettings,
 } from '../lib/account-queries'
 import { cn } from '../lib/cn'
 import { rememberCatalogTabRoute, useLastCatalogTabRoute } from '../lib/last-catalog-tab'
@@ -110,7 +111,7 @@ function AccountPreferenceSync() {
     // version: 0, updatedAt: null } when the account has no saved row yet.
     // That placeholder must not overwrite guest preferences: only sync a row
     // that was actually saved.
-    if (settings.version <= 0 || settings.updatedAt === null) {
+    if (!isSavedAccountSettings(settings)) {
       syncAccountPreferences(null)
       return
     }

@@ -1,5 +1,5 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
-import { resolvePwpMinSpendIdr } from '../../domain'
+import { MAX_EXTRACTED_IDR, MIN_EXTRACTED_IDR, resolvePwpMinSpendIdr } from '../../domain'
 
 // The offers' only SQL home (architecture rule R3). `OffersSql` is a
 // re-exported `Sql` type so the service needs no `postgres` import (only
@@ -515,24 +515,51 @@ export async function supersedeOfferVersionTx(
 
 export async function listPendingAttachedOfferVersionsForRevision(
   sql: OffersSqlOrTx,
-  revisionId: string
+  revisionId: string,
+  options: { limit?: number } = {}
 ): Promise<Array<{ offerVersionId: string; offerId: string; sourceTileId: string }>> {
+  const limit = options.limit === undefined ? null : Math.max(0, Math.floor(options.limit))
+  if (limit === 0) return []
+  // Stable blockers (rejected/quarantined/held tiles, multi-buy over the
+  // quantity limit, out-of-range prices) are filtered here so a retried
+  // auto-publish never re-examines rows that can never be accepted; the
+  // caller bounds the remaining examinations (#1316 B2).
   const rows = await sql`
     select ov.id as offer_version_id, ov.offer_id, o.source_tile_id
     from app.offer_versions ov
     join app.offers o on o.id = ov.offer_id
+    join app.source_tiles st on st.id = o.source_tile_id
     join app.products p on p.id = ov.product_id
     where ov.campaign_revision_id = ${revisionId}::uuid
       and ov.state = 'pending_review'
       and ov.product_id is not null
       and p.approved_at is not null
       and p.merged_into_product_id is null
+      and st.disposition = 'accepted'
       and ov.valid_during is not null
       and not isempty(ov.valid_during)
       and not lower_inf(ov.valid_during)
       and not upper_inf(ov.valid_during)
+      and (
+        ov.multi_buy_quantity is null
+        or ov.quantity_limit is null
+        or ov.multi_buy_quantity <= ov.quantity_limit
+      )
       and exists (
-        select 1 from app.offer_version_prices p2 where p2.offer_version_id = ov.id
+        select 1
+        from app.offer_version_prices p2
+        where p2.offer_version_id = ov.id
+          and p2.amount >= ${MIN_EXTRACTED_IDR}::bigint
+          and p2.amount <= ${MAX_EXTRACTED_IDR}::bigint
+      )
+      and not exists (
+        select 1
+        from app.offer_version_prices p3
+        where p3.offer_version_id = ov.id
+          and (
+            p3.amount < ${MIN_EXTRACTED_IDR}::bigint
+            or p3.amount > ${MAX_EXTRACTED_IDR}::bigint
+          )
       )
       and exists (
         select 1 from app.offer_version_regions r where r.offer_version_id = ov.id
@@ -546,7 +573,8 @@ export async function listPendingAttachedOfferVersionsForRevision(
         where accepted.offer_id = ov.offer_id
           and accepted.state = 'accepted'
       )
-    order by o.source_tile_id asc, o.source_line asc, ov.offer_seq asc, ov.id asc`
+    order by o.source_tile_id asc, o.source_line asc, ov.offer_seq asc, ov.id asc
+    ${limit === null ? sql`` : sql`limit ${limit}::int`}`
   return rows.map((raw) => {
     const r = raw as { offer_version_id: string; offer_id: string; source_tile_id: string }
     return {
