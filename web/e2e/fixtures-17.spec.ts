@@ -7,19 +7,24 @@ import {
   REGION_SBY_ID,
   gotoWithLocale,
 } from './helpers'
+import { copy } from './i18n'
 
 test.describe('Deterministic fixtures truth & edge-state verification (19-key registry)', () => {
   test('1. empty: shows zero-offer empty state and zero demo offers', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=empty', 'id')
-    await expect(page.getByText('Belum ada promo terverifikasi saat ini')).toBeVisible()
-    await expect(page.getByText('Belum ada pemeriksaan selesai').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' })).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'states.empty.title'))).toBeVisible()
+    await expect(page.getByText(copy('id', 'truth.neverChecked')).first()).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: copy('id', 'pantry.card.addToShopping') })
+    ).toHaveCount(0)
   })
 
   test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=one', 'id')
     // The hero h1 is the full phrase (#996), not the bare number.
-    await expect(page.getByTestId('home-hero-count')).toHaveText('1 promo')
+    await expect(page.getByTestId('home-hero-count')).toHaveText(
+      copy('id', 'promos.suggestions.count_other', { count: 1 })
+    )
     await expect(page.getByText('Superindo').first()).toBeVisible()
     await expect(page.getByText(/Termurah dari/i)).toHaveCount(0)
   })
@@ -69,9 +74,11 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
   test('7. member: renders the member price for the active price preference', async ({ page }) => {
     await gotoWithLocale(page, '/promos?fixture=member', 'id')
     await expect(page.getByText('Ultra Milk').first()).toBeVisible()
-    await expect(page.getByText('Member', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('Harga umum')).toHaveCount(0)
-    await expect(page.getByText('Khusus member')).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'home.memberTag'), { exact: true }).first()
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'promos.conditionShelf'))).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'promos.conditionMember'))).toHaveCount(0)
   })
 
   test('8. multi-buy: displays bundle quantity and derived unit pricing', async ({ page }) => {
@@ -84,15 +91,21 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=quantity-cap', 'id')
-    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.quantityOverflowShort'), { exact: true })
+    ).toBeVisible()
     await expect(
       page.getByRole('button', {
         name: /melebihi promo maksimal/,
       })
     ).toBeVisible()
     // The proactive Maksimal info chip never renders alongside overflow.
-    await expect(page.getByText('Maksimal 2 barang')).toHaveCount(0)
-    await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 2' }))
+    ).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.quantityLimit', { limit: 2, unit: 'pcs' }))
+    ).toHaveCount(0)
   })
 
   test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({
@@ -157,8 +170,10 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     await expect(page.getByText(/Promo ini berakhir pada/i)).toBeVisible()
 
     await gotoWithLocale(page, '/shopping?fixture=expired', 'id')
-    await expect(page.getByText('Promo berakhir', { exact: true })).toBeVisible()
-    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'states.expired.shoppingBadge'), { exact: true })
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'common.priceUnavailable')).first()).toBeVisible()
   })
 
   test('12. stale: warns that data is stale and needs recheck', async ({ page }) => {
@@ -187,15 +202,15 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
 
   test('15. offline: shows honest offline notice', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=offline', 'id')
-    await expect(page.getByText('Kamu sedang offline').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.offline.title')).first()).toBeVisible()
   })
 
   test('16. error: distinguishes 5xx server error and 429 rate-limit error', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=error', 'id')
-    await expect(page.getByText('Server sedang mengalami gangguan').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.error5xx.title')).first()).toBeVisible()
 
     await gotoWithLocale(page, '/?fixture=error-429', 'id')
-    await expect(page.getByText('Terlalu banyak permintaan').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.error429.title')).first()).toBeVisible()
     await expect(page.getByText(/30 detik/i)).toBeVisible()
   })
 
@@ -203,9 +218,13 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     page,
   }) => {
     await gotoWithLocale(page, '/admin/review?fixture=missing-cost', 'id')
-    await page.getByRole('tab', { name: 'Publikasi' }).click()
-    await expect(page.getByTestId('admin-provider-cost')).toHaveText('Biaya belum tercatat')
-    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText('—')
+    await page.getByRole('tab', { name: copy('id', 'admin.tabPublication') }).click()
+    await expect(page.getByTestId('admin-provider-cost')).toHaveText(
+      copy('id', 'admin.costUnknown')
+    )
+    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText(
+      copy('id', 'admin.costPerOfferUnavailable')
+    )
     const panelText = await page
       .locator('section[aria-labelledby="admin-publication-summary-heading"]')
       .innerText()
@@ -221,7 +240,11 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=1&bbox=${bbox}`,
       'id'
     )
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/2' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -231,7 +254,11 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=2&bbox=${bbox}`,
       'id'
     )
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 2/2' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 2, pages: 2 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
     await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
   })

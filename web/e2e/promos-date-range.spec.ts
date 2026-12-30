@@ -6,6 +6,7 @@ import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { formatWibDate, formatWibDateRange } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
+import { copy as copyText } from './i18n'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w3-1140-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -500,7 +501,7 @@ test.describe('Promos date-range mode (#1140)', () => {
     await expect(
       page.getByText(`Menampilkan 1 dari 1 promo untuk “minyak” pada ${fullRange}`)
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Hapus pencarian' }).click()
+    await page.getByRole('button', { name: copyText('id', 'nav.clearSearch') }).click()
     await expect(page).not.toHaveURL(/[?&]q=/)
     search = new URL(page.url()).searchParams
     expect(search.get('date')).toBe(RANGE_FROM)

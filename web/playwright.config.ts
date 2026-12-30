@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, devices } from '@playwright/test'
 
 const liveBaseUrl = process.env.RUMAQ_E2E_BASE_URL
@@ -5,16 +6,27 @@ const previewUrl = 'http://127.0.0.1:4173'
 
 /**
  * Two suite lanes (owner decision 2026-12-30, replacing per-PR full e2e):
- * - `E2E_SUITE=pr` (per-PR web-qa): flow-logic specs only, id locale via
- *   E2E_LOCALES — copy/geometry/a11y coverage moved to the nightly lane
- *   because it churns on wording and layout tweaks that units already pin.
+ * - `E2E_SUITE=pr` (per-PR web-qa): flow-logic specs listed in
+ *   scripts/github/e2e-spec-map.txt, id locale via E2E_LOCALES. CI narrows
+ *   the run further to the specs the changed paths cover
+ *   (scripts/github/e2e-scope.sh); the nightly lane still runs everything.
  * - default (nightly cron + manual dispatch): every spec, both locales.
  */
 const prSuite = process.env.E2E_SUITE === 'pr'
 
-/** Specs whose value is browser-only interplay (history, offline, install, SW, admin queues). */
-const PER_PR_TEST_MATCH =
-  /(?:^|\/)(?:a1-shopping-list-flows|admin-review-live|card-mode-compact|campaign-page-url|fixtures-17|pantry-gate-c6|page-titles|pwa-install-hint|pwa-offline-snapshot|pwa-privacy-offline|product-back-nav|product-proof-link|product-share|product-sticky-bar|promos-date-range|promos-zero-result|route-state|ssr-csp|ssr-hydration)\.spec\.ts$/
+const PR_LANE_SPECS = readFileSync(
+  new URL('../scripts/github/e2e-spec-map.txt', import.meta.url),
+  'utf8'
+)
+  .split('\n')
+  .map((line) => line.trim())
+  .filter((line) => line.length > 0 && !line.startsWith('#'))
+  .map((line) => (line.split(/\s+/)[0] ?? '').replace(/\.spec\.ts$/, ''))
+
+/** The PR-lane testMatch mirrors the spec map, so the two cannot drift. */
+const PER_PR_TEST_MATCH = new RegExp(
+  `(?:^|/)(${PR_LANE_SPECS.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\.spec\\.ts$`
+)
 
 // The CI web-qa job pre-builds the fixture bundle; skipping the identical
 // webServer rebuild removes a second full vite build from every run.

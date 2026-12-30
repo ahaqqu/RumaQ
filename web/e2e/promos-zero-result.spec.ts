@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { FIXTURE_STORE_JKT_ID } from '../src/fixtures/catalog-fixtures'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
+import { copy } from './i18n'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w3-1136-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -194,10 +195,10 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
           locale
         )
         const keywordGroup = page.getByRole('group', {
-          name: locale === 'id' ? 'Saran pencarian' : 'Search suggestions',
+          name: copy(locale, 'promos.suggestionsGroupLabel'),
         })
         const categoryGroup = page.getByRole('group', {
-          name: locale === 'id' ? 'Saran kategori' : 'Category suggestions',
+          name: copy(locale, 'promos.categorySuggestionsGroupLabel'),
         })
         await expect(keywordGroup).toBeVisible()
         await expect(categoryGroup).toBeVisible()
@@ -205,7 +206,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
         await expect(categoryGroup.getByRole('button')).toHaveCount(3)
         await expect(
           keywordGroup.getByRole('button', {
-            name: locale === 'id' ? 'Tisu, 7 promo' : 'Tisu, 7 promos',
+            name: copy(locale, 'promos.suggestions.count_other', { count: 'Tisu, 7' }),
           })
         ).toBeVisible()
         await expect(
@@ -245,9 +246,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
         await expect(keywordGroup).toBeVisible()
         await expect(keywordGroup.getByRole('button')).toHaveCount(4)
         await expect(categoryGroup).toHaveCount(0)
-        await expect(
-          page.getByText(locale === 'id' ? 'Atau jelajah kategori:' : 'Or browse a category:')
-        ).toHaveCount(0)
+        await expect(page.getByText(copy(locale, 'promos.categorySuggestionsLabel'))).toHaveCount(0)
         await expectZeroCriticalOrSerious(page, `keyword-only [${locale} ${viewport.label}]`)
         await capture(page, viewport.label, locale, 'suggestions-keywords')
 
@@ -292,8 +291,14 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     const basePath = `/promos?q=zzzzqqq&date=2026-12-01&category=sembako&store=${FIXTURE_STORE_JKT_ID}&sort=price_asc`
 
     await gotoWithLocale(page, basePath, 'id')
-    const keywordGroup = page.getByRole('group', { name: 'Saran pencarian' })
-    await keywordGroup.getByRole('button', { name: 'Tisu, 7 promo' }).click()
+    const keywordGroup = page.getByRole('group', {
+      name: copy('id', 'promos.suggestionsGroupLabel'),
+    })
+    await keywordGroup
+      .getByRole('button', {
+        name: copy('id', 'promos.suggestions.count_other', { count: 'Tisu, 7' }),
+      })
+      .click()
     await expect(page).toHaveURL(/[?&]q=tisue(&|$)/)
     let url = new URL(page.url())
     expect(url.searchParams.get('q')).toBe('tisue')
@@ -304,8 +309,14 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     expect(page.url()).not.toContain('%22')
 
     await gotoWithLocale(page, basePath, 'id')
-    const categoryGroup = page.getByRole('group', { name: 'Saran kategori' })
-    await categoryGroup.getByRole('button', { name: 'Camilan, 9 promo' }).click()
+    const categoryGroup = page.getByRole('group', {
+      name: copy('id', 'promos.categorySuggestionsGroupLabel'),
+    })
+    await categoryGroup
+      .getByRole('button', {
+        name: copy('id', 'promos.suggestions.count_other', { count: 'Camilan, 9' }),
+      })
+      .click()
     await expect(page).toHaveURL(/[?&]category=camilan(&|$)/)
     url = new URL(page.url())
     expect(url.searchParams.get('q')).toBeNull()
@@ -330,9 +341,11 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     await expect(page).toHaveURL(/[?&]q=123(&|$)/)
     expect(page.url()).not.toContain('%22')
     await expect(
-      page.getByText('Tidak ada promo untuk “123”. Cek ejaannya atau coba kata kunci lain.')
+      page.getByText(copy('id', 'states.noFilterResult.bodyQueryOnly', { query: 123 }))
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Hapus filter 123' }).click()
+    await page
+      .getByRole('button', { name: copy('id', 'pantry.card.deleteAria', { name: 'filter 123' }) })
+      .click()
     await expect(page).not.toHaveURL(/[?&]q=/)
     expect(page.url()).not.toContain('%22')
 
@@ -340,20 +353,20 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
     const input = page.locator('#global-search-input')
     await input.fill('555')
-    await page.getByRole('button', { name: 'Cari', exact: true }).click()
+    await page.getByRole('button', { name: copy('id', 'nav.searchSubmit'), exact: true }).click()
     await expect(page).toHaveURL(/[?&]q=555(&|$)/)
     expect(page.url()).not.toContain('%22')
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    await nav.getByRole('link', { name: 'Beranda' }).click()
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.home') }).click()
     await expect(page).toHaveURL(/\/\?fixture=partial-total$/)
-    await nav.getByRole('link', { name: 'Promo' }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.promos') }).click()
     await expect(page).toHaveURL(/[?&]q=555(&|$)/)
     expect(page.url()).not.toContain('%22')
 
     // Home remains unaffected by the Promos zero-result changes.
-    await nav.getByRole('link', { name: 'Beranda' }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.home') }).click()
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
-    await expect(page.getByText('Tidak ada promo yang cocok')).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'states.noFilterResult.title'))).toHaveCount(0)
     await expect(page.locator('h1')).toHaveCount(1)
     expect(page.url()).not.toContain('%22')
   })

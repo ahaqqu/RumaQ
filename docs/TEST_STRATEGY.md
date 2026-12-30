@@ -24,10 +24,14 @@ Run all unit suites together with:
 
 Playwright + `@axe-core/playwright` specs live under `web/e2e/` against the built `web` app and production SSR/CSP code. Two lanes (owner decision 2026-12-30):
 
-- **Per-PR** (`web-qa` in `.github/workflows/ci.yml`, `E2E_SUITE=pr E2E_LOCALES=id`): the flow-logic specs only — history/URL state, offline snapshots, install state machine, shopping flows, admin queues, SSR/CSP/hydration, fixture wiring — id locale, copy pins softened to discriminating regexes (exact copy is unit-pinned). Catches browser-only regressions in ~2 minutes.
+- **Per-PR** (`web-qa` in `.github/workflows/ci.yml`, `E2E_SUITE=pr E2E_LOCALES=id`): the flow-logic specs only — history/URL state, offline snapshots, install state machine, shopping flows, admin queues, SSR/CSP/hydration, fixture wiring — id locale. CI narrows the run further to the specs the PR's changed web paths cover (`scripts/github/e2e-scope.sh` against `scripts/github/e2e-spec-map.txt`; an unmapped web path runs the full PR lane, non-web changes skip e2e). Catches browser-only regressions in ~30–90s typical.
 - **Nightly** (`.github/workflows/e2e-nightly.yml`, cron 02:00 WIB + manual dispatch): the full 28-spec, id+en matrix including geometry/a11y (`a11y-wcag`, `responsive-matrix`, `keyboard-focus`), A1 layout suites and the screenshot lane. Informational: triage failures next day, no release gate.
 
-Locale coverage: specs loop over `E2E_LOCALES` (`web/e2e/helpers.ts`) — `E2E_LOCALES=id` runs the id lane only; i18n key parity stays unit-tested (`web/src/i18n/parity.test.ts`). Run a lane locally with the same env vars after building `web/`. Coverage includes:
+Locale coverage: specs loop over `E2E_LOCALES` (`web/e2e/helpers.ts`) — `E2E_LOCALES=id` runs the id lane only; i18n key parity stays unit-tested (`web/src/i18n/parity.test.ts`).
+
+Copy de-pinning: PR-lane specs resolve expected UI copy from the app's own locale catalogs via `copy(locale, 'key')` (`web/e2e/i18n.ts`), so wording edits in `web/src/i18n/locales/*.json` move the DOM and the expectation together and never break e2e. Exact copy stays unit-pinned (`i18n/parity.test.ts`, `WhatsAppExport.test.ts`, `truth-formatters*.test.ts`, `share-payload.test.ts`, `page-titles.test.ts`). For the same reason, locale JSON changes are outside the per-PR e2e scope.
+
+Run a lane locally with the same env vars after building `web/`. Coverage includes:
 
 - **SSR, CSP & hydration** (`ssr-csp.spec.ts`, `ssr-hydration.spec.ts`) — per-response nonces, no `'unsafe-inline'`, clean React 19 hydration.
 - **Human page titles** (`page-titles.spec.ts`, plus title assertions in `ssr-csp.spec.ts` and `pwa-privacy-offline.spec.ts`) — localized static/detail/offline titles on direct load and client navigation, no raw UUIDs.
@@ -46,14 +50,15 @@ bun run --cwd web e2e
 
 ## Offline CI guards (`scripts/test.sh`)
 
-| Command                             | Verifies                                                                                    |
-| ----------------------------------- | ------------------------------------------------------------------------------------------- |
-| `./scripts/test.sh deploy-vps`      | VPS deploy script argument handling, dry-run plan, dispatch-only workflow gate              |
-| `./scripts/test.sh migrations`      | `server/migrations/` is strictly append-only (no edits, deletes, or renames)                |
-| `./scripts/test.sh changed-paths`   | Three-dot PR change-set resolver (fails safe on unavailable base)                           |
-| `./scripts/test.sh reaches`         | Generated-artifact reach rules (`api-server`, `api-web`, `deps`, `deps-server`, `deps-web`) |
-| `./scripts/test.sh unit-test-scope` | Scope rules for `unit/server` and `unit/web` (including `web` cross-imports from `server/`) |
-| `./scripts/test.sh ci-scope`        | Docs/non-code fast path skips code gates while still running `vp check`                     |
+| Command                             | Verifies                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `./scripts/test.sh deploy-vps`      | VPS deploy script argument handling, dry-run plan, dispatch-only workflow gate                        |
+| `./scripts/test.sh migrations`      | `server/migrations/` is strictly append-only (no edits, deletes, or renames)                          |
+| `./scripts/test.sh changed-paths`   | Three-dot PR change-set resolver (fails safe on unavailable base)                                     |
+| `./scripts/test.sh reaches`         | Generated-artifact reach rules (`api-server`, `api-web`, `deps`, `deps-server`, `deps-web`)           |
+| `./scripts/test.sh unit-test-scope` | Scope rules for `unit/server` and `unit/web` (including `web` cross-imports from `server/`)           |
+| `./scripts/test.sh e2e-scope`       | PR-lane e2e spec selection: changed-path → spec map, fail-safe full lane, skip classes, map integrity |
+| `./scripts/test.sh ci-scope`        | Docs/non-code fast path skips code gates while still running `vp check`                               |
 
 Run the full offline guard + unit battery with `./scripts/test.sh all`.
 
@@ -62,6 +67,7 @@ Run the full offline guard + unit battery with `./scripts/test.sh all`.
 - `scripts/github/changed-paths.sh` resolves the PR diff (three-dot against base tip).
 - `scripts/github/ci-scope.sh` lets pure docs, `.agents/**`, Markdown, `LICENSE`, and `.gitignore` PRs skip code gates and run only `./scripts/style.sh --check`.
 - `scripts/github/unit-test-scope.sh` runs `server` tests on `server/`, `scripts/`, root manifests, and unknown paths; `web` (and `web-qa`) also runs when `server/openapi/web-api.json` or the SSR/CSP server paths imported by `web/e2e/ssr-csp-server.ts` change (`platform/http/`, `platform/crypto/`, `platform/log/`, `core/publication/`, `modules/public/web.ts`).
+- `scripts/github/e2e-scope.sh` maps changed `web/` paths to the PR-lane e2e specs whose cover they match (`scripts/github/e2e-spec-map.txt`, first column = spec, remaining columns = `web/src/...` prefixes). A changed web path reaching no cover selects the full PR lane (fail safe); non-web paths, `web/src/*.test.ts(x)`, locale JSON, and nightly-only specs select nothing. `web/playwright.config.ts` reads the same map for its `E2E_SUITE=pr` testMatch, so lane and selection cannot drift.
 - `scripts/check.sh` checks drift on `server/openapi/{web-api,internal}.json` and `web/src/lib/api-types.gen.ts` (`--all` forces both).
 
 ## Live smoke & disaster-recovery drills

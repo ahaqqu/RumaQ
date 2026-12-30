@@ -89,35 +89,64 @@ jobs:
               ;;
           esac
 
-      - if: steps.web-scope.outputs.run == 'true'
+      - id: e2e-scope
+        name: Select affected e2e specs
+        if: steps.web-scope.outputs.run == 'true'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          out="$(bash ./scripts/github/e2e-scope.sh)" || {
+            echo "e2e-scope gate errored"
+            exit 1
+          }
+          echo "e2e-scope: $out"
+          verdict_word="${out%%[[:space:]]*}"
+          case "$verdict_word" in
+            run)
+              specs="$(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "specs=$specs" >> "$GITHUB_OUTPUT"
+              ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "e2e: skipped for this change set"
+              ;;
+            *)
+              echo "unknown e2e-scope verdict: $out"
+              exit 1
+              ;;
+          esac
+
+      - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
-      - if: steps.web-scope.outputs.run == 'true'
+      - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         run: bun install --frozen-lockfile
 
-      - if: steps.web-scope.outputs.run == 'true'
+      - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           VITE_ENABLE_FIXTURES: "true"
         run: bun run --cwd web build
 
-      - if: steps.web-scope.outputs.run == 'true'
+      - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         run: bunx playwright install chromium --with-deps
 
-      # Per-PR lane (owner decision 2026-12-30): flow-logic specs only, id
-      # locale; the full matrix (both locales, copy/geometry/a11y) runs in the
-      # nightly E2E workflow. The step above already built the fixture bundle,
-      # so the webServer rebuild is skipped.
-      - if: steps.web-scope.outputs.run == 'true'
+      # Per-PR lane (owner decision 2026-12-30): only the flow-logic specs the
+      # changed paths select (scripts/github/e2e-spec-map.txt via e2e-scope.sh;
+      # unknown paths run the full PR lane), id locale; the full matrix (both
+      # locales, geometry/a11y) runs in the nightly E2E workflow. The build
+      # step above already produced the fixture bundle (E2E_SKIP_BUILD).
+      - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           E2E_SUITE: pr
           E2E_LOCALES: id
           E2E_SKIP_BUILD: "1"
-        run: bun run --cwd web e2e
+        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }}
 
       - name: Upload C1 screenshots
-        if: always() && steps.web-scope.outputs.run == 'true'
+        if: always() && steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: c1-screenshots

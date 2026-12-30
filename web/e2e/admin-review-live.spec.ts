@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { gotoWithLocale, seedSignedInHint } from './helpers'
+import { copy } from './i18n'
 
 const REV_ID = '01930000-0000-7000-8000-000000008001'
 const TASK_EXT_ID = '01930000-0000-7000-8000-000000008101'
@@ -422,7 +423,9 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     // Desktop-first admin shell: > 1000px main content, omitted consumer bottom nav, home link visible
     const mainBox1280 = await page.locator('main#main-content').boundingBox()
     expect(mainBox1280?.width ?? 0).toBeGreaterThan(1000)
-    await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toHaveCount(0)
+    await expect(
+      page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    ).toHaveCount(0)
     await expect(page.getByRole('link', { name: /Kembali ke Beranda/i })).toBeVisible()
 
     // Axe WCAG 2.2 AA check on live /admin/review (Extraction)
@@ -496,7 +499,9 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await page.setViewportSize({ width: 1440, height: 900 })
     const mainBox1440 = await page.locator('main#main-content').boundingBox()
     expect(mainBox1440?.width ?? 0).toBeGreaterThan(1000)
-    await expect(page.getByRole('navigation', { name: 'Navigasi bawah' })).toHaveCount(0)
+    await expect(
+      page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    ).toHaveCount(0)
     const cand1Box1440 = await cand1Img.boundingBox()
     expect(cand1Box1440?.width ?? 0).toBeGreaterThanOrEqual(180)
     expect(cand1Box1440?.height ?? 0).toBeGreaterThanOrEqual(135)
@@ -1007,12 +1012,12 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
 
     await page.getByTestId('compact-select-all').click()
     await expect(page.getByTestId('compact-batch-action-bar')).toContainText(
-      'Terpilih: 2 dari 2 produk bersih'
+      copy('id', 'admin.compactSelectedCount', { selected: 2, total: 2 })
     )
     await page.getByTestId('compact-batch-approve-submit').click()
 
     await expect(page.getByTestId('batch-approve-summary')).toContainText(
-      '1 disetujui (1 produk baru, 0 tertaut)'
+      copy('id', 'admin.compactBatchResultSummary', { count: 1, created: 1, attached: 0 })
     )
     await expect(page.getByTestId('batch-approve-partial-failures')).toContainText('alias_conflict')
     expect(capturedBatchPayload).toEqual({
@@ -1040,7 +1045,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     )
     await expect(page.getByTestId('needs-attention-reasons')).toBeVisible()
     await expect(page.getByTestId('suggested-sku-split-card')).toContainText(
-      'Saran Pemisahan SKU (2 SKU konkret)'
+      copy('id', 'admin.suggestedSplitTitle', { count: 2 })
     )
     await expect(page.getByTestId('identity-category-multimodal-badge')).toBeVisible()
     await expect(page.getByLabel(/Nama produk kanonik/i)).toHaveValue('Pants Boy & Girl')
@@ -1076,8 +1081,12 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
 
     // Fixture concept workbench remains intact without an inner gate.
     await gotoWithLocale(page, '/admin/review?fixture=missing-cost', 'id')
-    await expect(page.getByTestId('admin-provider-cost')).toHaveText('Biaya belum tercatat')
-    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText('—')
+    await expect(page.getByTestId('admin-provider-cost')).toHaveText(
+      copy('id', 'admin.costUnknown')
+    )
+    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText(
+      copy('id', 'admin.costPerOfferUnavailable')
+    )
   })
 
   test('renders 403 for non-admin accounts and keeps the route gate (#1248)', async ({ page }) => {

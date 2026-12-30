@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import { copy } from './i18n'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -100,7 +101,7 @@ test.describe('Compact product card mode (#1105)', () => {
     await seedCardMode(page, 'compact')
 
     for (const locale of LOCALES) {
-      const profileLabel = locale === 'en' ? 'Card view' : 'Tampilan kartu'
+      const profileLabel = copy(locale, 'profile.cardModeLabel')
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
         await gotoWithLocale(page, '/promos?fixture=partial-total', locale)
@@ -411,7 +412,7 @@ test.describe('Compact product card mode (#1105)', () => {
     expect(layout.descriptorInTitleRow).toBe(true)
 
     const tray = tile.locator('[data-swipe-actions]')
-    const addButton = tile.getByRole('button', { name: 'Tambah ke Belanja' })
+    const addButton = tile.getByRole('button', { name: copy('id', 'pantry.card.addToShopping') })
     const tileBox = await tile.boundingBox()
     expect(tileBox).not.toBeNull()
     if (!tileBox) {
@@ -431,13 +432,12 @@ test.describe('Compact product card mode (#1105)', () => {
         return box ? Math.round(tileBox.x + tileBox.width - box.x) : 0
       })
       .toBeGreaterThanOrEqual(88)
-    await expect(addButton).toHaveText('Belanja')
+    await expect(addButton).toHaveText(copy('id', 'nav.shopping'))
 
     await addButton.click()
-    await expect(tile.getByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    await expect(
+      tile.getByRole('button', { name: copy('id', 'truth.inShopping') })
+    ).toHaveAttribute('aria-pressed', 'true')
     await expect
       .poll(async () =>
         page.evaluate((key) => {
@@ -478,17 +478,17 @@ test.describe('Compact product card mode (#1105)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
 
-    const group = page.getByRole('group', { name: 'Tampilan kartu' })
-    const imageButton = group.getByRole('button', { name: 'Dengan gambar' })
-    const compactButton = group.getByRole('button', { name: 'Ringkas' })
+    const group = page.getByRole('group', { name: copy('id', 'profile.cardModeLabel') })
+    const imageButton = group.getByRole('button', { name: copy('id', 'profile.cardModeImage') })
+    const compactButton = group.getByRole('button', { name: copy('id', 'profile.cardModeCompact') })
     await expect(imageButton).toHaveAttribute('aria-pressed', 'true')
     await expect(compactButton).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByText('Berlaku di perangkat ini.')).toHaveCount(0)
-    const cardModeHelp = page.getByRole('button', { name: 'Informasi tampilan kartu' })
+    await expect(page.getByText(copy('id', 'profile.cardModeHint'))).toHaveCount(0)
+    const cardModeHelp = page.getByRole('button', { name: copy('id', 'profile.cardModeHelpAria') })
     await cardModeHelp.click()
-    const helpDialog = page.getByRole('dialog', { name: 'Tampilan kartu' })
+    const helpDialog = page.getByRole('dialog', { name: copy('id', 'profile.cardModeLabel') })
     await expect(helpDialog).toBeVisible()
-    await expect(helpDialog.getByText('Berlaku di perangkat ini.')).toBeVisible()
+    await expect(helpDialog.getByText(copy('id', 'profile.cardModeHint'))).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(helpDialog).toHaveCount(0)
 
@@ -510,8 +510,8 @@ test.describe('Compact product card mode (#1105)', () => {
 
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
     await page
-      .getByRole('group', { name: 'Tampilan kartu' })
-      .getByRole('button', { name: 'Dengan gambar' })
+      .getByRole('group', { name: copy('id', 'profile.cardModeLabel') })
+      .getByRole('button', { name: copy('id', 'profile.cardModeImage') })
       .click()
     expect(await page.evaluate((key) => window.localStorage.getItem(key), CARD_MODE_KEY)).toBe(
       'image'

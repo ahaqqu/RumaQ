@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { E2E_LOCALES, gotoWithLocale, seedSignedInHint, type E2ELocale } from './helpers'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 const VISITS_KEY = 'rumaq:pwa:visits'
@@ -17,22 +18,15 @@ const VIEWPORTS = [{ label: '390', width: 390, height: 844 }] as const
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w4-1142-preview')
 
 const copyFor = (locale: E2ELocale) => ({
-  title: locale === 'en' ? 'Add RumaQ to your Home Screen' : 'Pasang RumaQ di Layar Utama',
-  body:
-    locale === 'en'
-      ? 'Open faster and keep viewing saved promos when the signal drops.'
-      : 'Buka lebih cepat dan tetap bisa lihat promo tersimpan saat sinyal hilang.',
-  cta: locale === 'en' ? 'Install' : 'Pasang',
-  dismiss: locale === 'en' ? 'Not now' : 'Nanti saja',
-  hiddenStatus: locale === 'en' ? 'Install suggestion hidden.' : 'Saran pemasangan disembunyikan.',
-  iosTitle: locale === 'en' ? 'How to add on iPhone' : 'Cara memasang di iPhone',
-  iosStep1:
-    locale === 'en' ? 'In Safari, tap the Share button.' : 'Di Safari, ketuk tombol Bagikan.',
-  iosStep2:
-    locale === 'en'
-      ? 'Choose “Add to Home Screen”, then tap “Add”.'
-      : 'Pilih “Tambahkan ke Layar Utama”, lalu ketuk “Tambah”.',
-  iosDone: locale === 'en' ? 'Got it' : 'Mengerti',
+  title: copy(locale, 'pwa.install.title'),
+  body: copy(locale, 'pwa.install.body'),
+  cta: copy(locale, 'pwa.install.cta'),
+  dismiss: copy(locale, 'pwa.install.dismiss'),
+  hiddenStatus: copy(locale, 'pwa.install.hiddenStatus'),
+  iosTitle: copy(locale, 'pwa.install.ios.title'),
+  iosStep1: copy(locale, 'pwa.install.ios.step1'),
+  iosStep2: copy(locale, 'pwa.install.ios.step2'),
+  iosDone: copy(locale, 'pwa.install.ios.done'),
 })
 
 async function seedSecondVisit(page: Page, dismissal?: { count: number; at: number }) {
@@ -429,7 +423,7 @@ test.describe('PWA install hint (#1142)', () => {
 
     const card = page.getByTestId('pwa-install-prompt-profile')
     await expect(card).toBeVisible()
-    await page.getByRole('button', { name: 'Pasang' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.cta') }).click()
     await expect(card).toHaveCount(0)
     expect(await readPromptCalls(page)).toBe(1)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveCount(0)
@@ -444,10 +438,10 @@ test.describe('PWA install hint (#1142)', () => {
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
     await dispatchBeforeInstallPrompt(page, 'dismissed')
 
-    await page.getByRole('button', { name: 'Pasang' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.cta') }).click()
     await expect(page.getByTestId('pwa-install-prompt-profile')).toHaveCount(0)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveText(
-      'Saran pemasangan disembunyikan.'
+      copy('id', 'pwa.install.hiddenStatus')
     )
     const stored = await readDismissal(page)
     expect(stored?.count).toBe(1)
@@ -462,10 +456,10 @@ test.describe('PWA install hint (#1142)', () => {
 
     const card = page.getByTestId('pwa-install-prompt-profile')
     await expect(card).toBeVisible()
-    await page.getByRole('button', { name: 'Nanti saja' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.dismiss') }).click()
     await expect(card).toHaveCount(0)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveText(
-      'Saran pemasangan disembunyikan.'
+      copy('id', 'pwa.install.hiddenStatus')
     )
 
     const stored = await readDismissal(page)

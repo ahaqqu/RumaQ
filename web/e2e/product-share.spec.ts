@@ -16,6 +16,7 @@ import {
   buildWhatsAppShareUrl,
   type SharePayload,
 } from '../src/features/share/share-payload'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
@@ -66,10 +67,10 @@ function expectedCampaignShare(origin: string, locale: E2ELocale): SharePayload 
 }
 
 const copyFor = (locale: E2ELocale) => ({
-  sheetTitle: locale === 'en' ? 'Share' : 'Bagikan',
-  urlLabel: locale === 'en' ? 'Page link' : 'Tautan halaman',
-  productButton: locale === 'en' ? 'Share product' : 'Bagikan produk',
-  campaignButton: locale === 'en' ? 'Share campaign' : 'Bagikan kampanye',
+  sheetTitle: copy(locale, 'share.sheetTitle'),
+  urlLabel: copy(locale, 'share.urlLabel'),
+  productButton: copy(locale, 'share.buttonProduct'),
+  campaignButton: copy(locale, 'share.buttonCampaign'),
 })
 
 async function expectNoCriticalOrSerious(page: Page, label: string): Promise<void> {
@@ -249,7 +250,10 @@ test.describe('Share via native Web Share API (#1139)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, 'id')
 
-    const button = page.getByRole('button', { name: 'Bagikan produk', exact: true })
+    const button = page.getByRole('button', {
+      name: copy('id', 'share.buttonProduct'),
+      exact: true,
+    })
     await expect(button).toBeVisible()
     await button.click()
 

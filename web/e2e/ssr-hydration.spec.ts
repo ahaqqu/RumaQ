@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_LOCALES } from './helpers'
+import { copy } from './i18n'
 
 type SsrLocale = 'id' | 'en'
 
@@ -151,14 +152,10 @@ test.describe('SSR hydration (#1034)', () => {
       })
       await page.waitForTimeout(250)
 
-      await expect(page.locator('main h1')).toHaveText(
-        locale === 'id' ? 'Cari & Filter Promo' : 'Search & Filter Promos'
-      )
+      await expect(page.locator('main h1')).toHaveText(copy(locale, 'promos.title'))
       await expect(page.locator('.a1-page-outer .a1-canvas')).toHaveCount(1)
       await expect(
-        page
-          .getByText(locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos')
-          .first()
+        page.getByText(copy(locale, 'states.noFilterResult.title')).first()
       ).toBeVisible()
       const removeChipCount = await page
         .locator('.a1-slab button[aria-label]')
@@ -171,7 +168,7 @@ test.describe('SSR hydration (#1034)', () => {
       // Category is shown by the dropdown, so only the q filter owns a
       // removable chip (owner refinement 2026-12-27).
       expect(removeChipCount).toBe(1)
-      const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+      const categoryLabel = copy(locale, 'admin.compactColCategory')
       const categoryTrigger = page.getByRole('button', { name: categoryLabel })
       await expect(categoryTrigger).toContainText(locale === 'id' ? 'Lainnya' : 'Others')
       await expect(
@@ -204,8 +201,8 @@ test.describe('SSR hydration (#1034)', () => {
     locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos'
   const removeFilterName = (locale: SsrLocale, label: string) =>
     locale === 'id' ? `Hapus filter ${label}` : `Remove filter ${label}`
-  const sortLabel = (locale: SsrLocale) => (locale === 'id' ? 'Urutkan' : 'Sort by')
-  const categoryLabel = (locale: SsrLocale) => (locale === 'id' ? 'Kategori' : 'Category')
+  const sortLabel = (locale: SsrLocale) => copy(locale, 'promos.sortLabel')
+  const categoryLabel = (locale: SsrLocale) => copy(locale, 'admin.compactColCategory')
 
   const DATE_CASES = [
     {
@@ -253,7 +250,7 @@ test.describe('SSR hydration (#1034)', () => {
           page.getByRole('button', { name: removeFilterName(locale, 'beras'), exact: true })
         ).toBeVisible()
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Paling relevan' : 'Most relevant'
+          copy(locale, 'promos.sortRelevance')
         )
       },
     },
@@ -292,7 +289,7 @@ test.describe('SSR hydration (#1034)', () => {
       verify: async (page, locale) => {
         await expect(page.getByTestId('offer-tile')).toHaveCount(4)
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Harga termurah dulu' : 'Lowest price first'
+          copy(locale, 'promos.sortPriceAsc')
         )
         await expect(page.getByTestId('offer-tile').first()).toContainText('Susu UHT Full Cream')
         await expect(page.getByTestId('offer-tile').last()).toContainText(
@@ -306,7 +303,7 @@ test.describe('SSR hydration (#1034)', () => {
       verify: async (page, locale) => {
         await expect(page.getByTestId('offer-tile')).toHaveCount(3)
         await expect(page.getByRole('button', { name: categoryLabel(locale) })).toContainText(
-          locale === 'id' ? 'Sembako' : 'Pantry Staples'
+          copy(locale, 'promos.categories.sembako')
         )
         await expect(
           page.getByTestId('offer-tile').filter({ hasText: 'Susu UHT Full Cream' })
@@ -323,10 +320,10 @@ test.describe('SSR hydration (#1034)', () => {
           page.getByTestId('promos-filter-row').getByRole('button').first()
         ).toContainText(locale === 'id' ? '1 Des' : '1 Dec')
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Harga termurah dulu' : 'Lowest price first'
+          copy(locale, 'promos.sortPriceAsc')
         )
         await expect(page.getByRole('button', { name: categoryLabel(locale) })).toContainText(
-          locale === 'id' ? 'Sembako' : 'Pantry Staples'
+          copy(locale, 'promos.categories.sembako')
         )
         await expect(
           page.getByRole('button', { name: removeFilterName(locale, 'beras'), exact: true })
@@ -341,7 +338,7 @@ test.describe('SSR hydration (#1034)', () => {
           })
         ).toBeVisible()
         await expect(
-          page.getByRole('button', { name: locale === 'id' ? 'Hapus semua' : 'Clear all' })
+          page.getByRole('button', { name: copy(locale, 'promos.chips.clearAll') })
         ).toBeVisible()
       },
     },
@@ -362,9 +359,7 @@ test.describe('SSR hydration (#1034)', () => {
         expect(response?.status()).toBe(200)
         await waitForReactHydration(page)
 
-        await expect(page.locator('main h1')).toHaveText(
-          locale === 'id' ? 'Cari & Filter Promo' : 'Search & Filter Promos'
-        )
+        await expect(page.locator('main h1')).toHaveText(copy(locale, 'promos.title'))
         await testCase.verify(page, locale)
         expectCleanHydration(monitor, url)
       })
