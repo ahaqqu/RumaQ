@@ -288,10 +288,11 @@ const GENERIC_PIECE_UNITS = new Set(['pcs', 'pc', 'piece', 'pieces'])
  * Display-layer unit label localisation: stored generic piece labels (`pcs`)
  * stay canonical in the data/API/fixtures contract, while Indonesian UI renders
  * `barang` and English keeps the stored label. Returns null for blank input.
+ * `locale` is required so display callers cannot silently fall back to Indonesian.
  */
 export function formatUnitLabel(
   unitLabel: string | null | undefined,
-  locale: AppLocale = 'id'
+  locale: AppLocale
 ): string | null {
   const trimmed = unitLabel?.trim() ?? ''
   if (trimmed.length === 0) {
@@ -306,7 +307,7 @@ export function formatUnitLabel(
 /** Display unit for counted warnings, falling back to `barang` / `items`. */
 export function formatUnitLabelOrFallback(
   unitLabel: string | null | undefined,
-  locale: AppLocale = 'id'
+  locale: AppLocale
 ): string {
   return formatUnitLabel(unitLabel, locale) ?? (locale === 'en' ? 'items' : 'barang')
 }
@@ -323,7 +324,7 @@ function canonicalSizeUnit(unitLower: string, locale: AppLocale): string | undef
 }
 
 /** Normalises unit spacing/casing inside one label ("115gr" → "115 g", "500GR" → "500 g"). */
-function normalizeUnitSpacing(label: string, locale: AppLocale = 'id'): string {
+function normalizeUnitSpacing(label: string, locale: AppLocale): string {
   return label
     .replace(/(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)/g, (full, amount: string, unit: string) => {
       const canonical = canonicalSizeUnit(unit.toLowerCase(), locale)
@@ -337,12 +338,10 @@ function normalizeUnitSpacing(label: string, locale: AppLocale = 'id'): string {
  * Render-time size label hygiene (#1039): unit spacing and casing ("115gr" →
  * "115 g", "500GR" → "500 g", "2l" → "2 L") plus dropping repeated unit segments
  * ("1 kg · kg" → "1 kg", "100 g · 100g" → "100 g"). Indonesian renders generic
- * piece units as `barang`; English keeps `pcs`.
+ * piece units as `barang`; English keeps `pcs`. Display-only: never bind this
+ * to an editable input value; keep canonical draft state in forms.
  */
-export function formatSizeLabel(
-  sizeLabel: string | null | undefined,
-  locale: AppLocale = 'id'
-): string {
+export function formatSizeLabel(sizeLabel: string | null | undefined, locale: AppLocale): string {
   const raw = sizeLabel?.trim() ?? ''
   if (raw.length === 0) {
     return ''
@@ -386,7 +385,7 @@ export function sanitizePackLabel(packLabel: string | null | undefined): string 
 export function formatPackLabel(
   sizeLabel: string | null | undefined,
   packLabel: string | null | undefined,
-  locale: AppLocale = 'id'
+  locale: AppLocale
 ): string | null {
   const pack = sanitizePackLabel(packLabel)
   if (!pack) {
@@ -407,7 +406,7 @@ export interface ProductDescriptorFields {
  */
 export function formatProductDescriptor(
   product: ProductDescriptorFields,
-  locale: AppLocale = 'id'
+  locale: AppLocale
 ): string {
   const size = formatSizeLabel(product.sizeLabel, locale)
   const pack = formatPackLabel(product.sizeLabel, product.packLabel, locale)
@@ -668,13 +667,14 @@ export function computeOfferDiscountPercent(
 }
 
 /**
- * Computes unambiguous per-unit and bundle total prices for multi-buy offers.
+ * Computes the rounded multi-buy bundle total price; `multiBuyTotal` selects
+ * whether `amount` is already the bundle total or a per-unit price.
  */
 export function computeMultiBuyPricing(
   amount: string,
   multiBuyQuantity: number | null,
   multiBuyTotal: boolean | null
-): { bundleTotalIdr: string; perUnitIdr: string } | null {
+): { bundleTotalIdr: string } | null {
   const parsed = parseNumericAmount(amount)
   if (
     parsed === null ||
@@ -684,21 +684,7 @@ export function computeMultiBuyPricing(
   ) {
     return null
   }
-  if (multiBuyTotal) {
-    const perUnit = parsed / multiBuyQuantity
-    if (!Number.isInteger(perUnit)) {
-      return {
-        bundleTotalIdr: String(Math.round(parsed)),
-        perUnitIdr: String(Math.round(perUnit)),
-      }
-    }
-    return {
-      bundleTotalIdr: String(Math.round(parsed)),
-      perUnitIdr: String(perUnit),
-    }
-  }
   return {
-    bundleTotalIdr: String(Math.round(parsed * multiBuyQuantity)),
-    perUnitIdr: String(Math.round(parsed)),
+    bundleTotalIdr: String(Math.round(multiBuyTotal ? parsed : parsed * multiBuyQuantity)),
   }
 }

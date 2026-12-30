@@ -362,8 +362,8 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
       pwpMinSpendIdr: 120000,
     })
 
-    expect(shoppingItemViewFromOffer(offer, 'row-pwp').pwpMinSpendIdr).toBe(120000)
-    expect(shoppingItemViewFromOffer(offer, 'row-pwp').unitLabel).toBe('pcs')
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp', 'id').pwpMinSpendIdr).toBe(120000)
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp', 'id').unitLabel).toBe('pcs')
     expect(
       mapAccountItemToView(
         accountItem({

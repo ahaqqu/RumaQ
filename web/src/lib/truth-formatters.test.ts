@@ -154,38 +154,38 @@ describe('truth-formatters', () => {
   })
 
   it('normalises size units and drops repeated unit segments (issue #1039)', () => {
-    expect(formatSizeLabel('115gr')).toBe('115 g')
-    expect(formatSizeLabel('500GR')).toBe('500 g')
-    expect(formatSizeLabel('100g')).toBe('100 g')
-    expect(formatSizeLabel('1KG')).toBe('1 kg')
-    expect(formatSizeLabel('520ML')).toBe('520 ml')
-    expect(formatSizeLabel('2l')).toBe('2 L')
-    expect(formatSizeLabel('1 liter')).toBe('1 L')
-    expect(formatSizeLabel('1.65 L')).toBe('1.65 L')
-    expect(formatSizeLabel('5 × 85 g')).toBe('5 × 85 g')
-    expect(formatSizeLabel('52 pcs')).toBe('52 barang')
+    expect(formatSizeLabel('115gr', 'id')).toBe('115 g')
+    expect(formatSizeLabel('500GR', 'id')).toBe('500 g')
+    expect(formatSizeLabel('100g', 'id')).toBe('100 g')
+    expect(formatSizeLabel('1KG', 'id')).toBe('1 kg')
+    expect(formatSizeLabel('520ML', 'id')).toBe('520 ml')
+    expect(formatSizeLabel('2l', 'id')).toBe('2 L')
+    expect(formatSizeLabel('1 liter', 'id')).toBe('1 L')
+    expect(formatSizeLabel('1.65 L', 'id')).toBe('1.65 L')
+    expect(formatSizeLabel('5 × 85 g', 'id')).toBe('5 × 85 g')
+    expect(formatSizeLabel('52 pcs', 'id')).toBe('52 barang')
     expect(formatSizeLabel('52 pcs', 'en')).toBe('52 pcs')
-    expect(formatSizeLabel('200 sheets')).toBe('200 sheets')
+    expect(formatSizeLabel('200 sheets', 'id')).toBe('200 sheets')
     // Stored generic piece units stay canonical in English but read `barang` in Indonesian.
-    expect(formatUnitLabel('pcs')).toBe('barang')
-    expect(formatUnitLabel('PCS')).toBe('barang')
+    expect(formatUnitLabel('pcs', 'id')).toBe('barang')
+    expect(formatUnitLabel('PCS', 'id')).toBe('barang')
     expect(formatUnitLabel('pcs', 'en')).toBe('pcs')
-    expect(formatUnitLabel('tabung')).toBe('tabung')
-    expect(formatUnitLabel(null)).toBeNull()
-    expect(formatUnitLabel('  ')).toBeNull()
-    expect(formatUnitLabelOrFallback(null)).toBe('barang')
+    expect(formatUnitLabel('tabung', 'id')).toBe('tabung')
+    expect(formatUnitLabel(null, 'id')).toBeNull()
+    expect(formatUnitLabel('  ', 'id')).toBeNull()
+    expect(formatUnitLabelOrFallback(null, 'id')).toBe('barang')
     expect(formatUnitLabelOrFallback(null, 'en')).toBe('items')
     expect(
-      formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Pack', variant: 'Original' })
+      formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Pack', variant: 'Original' }, 'id')
     ).toBe('52 barang · Pack · Original')
     expect(
       formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Pack', variant: 'Original' }, 'en')
     ).toBe('52 pcs · Pack · Original')
     // Duplicate unit segments inside one size label collapse to one.
-    expect(formatSizeLabel('1 kg · kg')).toBe('1 kg')
-    expect(formatSizeLabel('100 g · 100g')).toBe('100 g')
-    expect(formatSizeLabel(null)).toBe('')
-    expect(formatSizeLabel('')).toBe('')
+    expect(formatSizeLabel('1 kg · kg', 'id')).toBe('1 kg')
+    expect(formatSizeLabel('100 g · 100g', 'id')).toBe('100 g')
+    expect(formatSizeLabel(null, 'id')).toBe('')
+    expect(formatSizeLabel('', 'id')).toBe('')
   })
 
   it('keeps only canonical pack labels and drops cryptic codes and unit repeats (issue #1039)', () => {
@@ -204,34 +204,37 @@ describe('truth-formatters', () => {
     expect(sanitizePackLabel('')).toBeNull()
 
     // Known labels survive unless they repeat the size label/unit.
-    expect(formatPackLabel('2 L', 'Pouch')).toBe('Pouch')
-    expect(formatPackLabel('100 g', 'Pouch')).toBe('Pouch')
-    expect(formatPackLabel('1 pouch', 'Pouch')).toBeNull()
-    expect(formatPackLabel('1 kg', 'kg')).toBeNull()
-    expect(formatPackLabel('100 g', '100g')).toBeNull()
-    expect(formatPackLabel('2 L', 'ikt')).toBeNull()
-    expect(formatPackLabel('500GR', 'Pack')).toBe('Pack')
+    expect(formatPackLabel('2 L', 'Pouch', 'id')).toBe('Pouch')
+    expect(formatPackLabel('100 g', 'Pouch', 'id')).toBe('Pouch')
+    expect(formatPackLabel('1 pouch', 'Pouch', 'id')).toBeNull()
+    expect(formatPackLabel('1 kg', 'kg', 'id')).toBeNull()
+    expect(formatPackLabel('100 g', '100g', 'id')).toBeNull()
+    expect(formatPackLabel('2 L', 'ikt', 'id')).toBeNull()
+    expect(formatPackLabel('500GR', 'Pack', 'id')).toBe('Pack')
   })
 
   it('assembles card descriptors without repeated units, packs or variants (issue #1039)', () => {
-    expect(formatProductDescriptor({ sizeLabel: '1 kg', packLabel: 'kg', variant: 'Super' })).toBe(
-      '1 kg · Super'
-    )
-    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100g' })).toBe('100 g')
-    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100 g' })).toBe('100 g')
-    expect(formatProductDescriptor({ sizeLabel: '115gr', packLabel: 'Pouch' })).toBe(
+    expect(
+      formatProductDescriptor({ sizeLabel: '1 kg', packLabel: 'kg', variant: 'Super' }, 'id')
+    ).toBe('1 kg · Super')
+    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100g' }, 'id')).toBe('100 g')
+    expect(formatProductDescriptor({ sizeLabel: '100 g', packLabel: '100 g' }, 'id')).toBe('100 g')
+    expect(formatProductDescriptor({ sizeLabel: '115gr', packLabel: 'Pouch' }, 'id')).toBe(
       '115 g · Pouch'
     )
     expect(
-      formatProductDescriptor({ sizeLabel: '500GR', packLabel: 'ikt', variant: 'Original' })
+      formatProductDescriptor({ sizeLabel: '500GR', packLabel: 'ikt', variant: 'Original' }, 'id')
     ).toBe('500 g · Original')
     expect(
-      formatProductDescriptor({ sizeLabel: '200 sheets', packLabel: 'Pack', variant: '2 Ply' })
+      formatProductDescriptor(
+        { sizeLabel: '200 sheets', packLabel: 'Pack', variant: '2 Ply' },
+        'id'
+      )
     ).toBe('200 sheets · Pack · 2 Ply')
-    expect(formatProductDescriptor({ sizeLabel: '1 kg', packLabel: null, variant: '1 kg' })).toBe(
-      '1 kg'
-    )
-    expect(formatProductDescriptor({})).toBe('')
+    expect(
+      formatProductDescriptor({ sizeLabel: '1 kg', packLabel: null, variant: '1 kg' }, 'id')
+    ).toBe('1 kg')
+    expect(formatProductDescriptor({}, 'id')).toBe('')
   })
 
   it('builds branded public titles without repeating the brand (issue #1039)', () => {
@@ -427,15 +430,22 @@ describe('truth-formatters', () => {
   })
 
   it('keeps canonical pack labels in descriptors while names drop raw pack codes (issue #1081)', () => {
-    expect(formatProductDescriptor({ sizeLabel: '150GR', packLabel: 'pck' })).toBe('150 g')
-    expect(formatProductDescriptor({ sizeLabel: '65ML', packLabel: 'pck' })).toBe('65 ml')
-    expect(formatProductDescriptor({ sizeLabel: '900GR', packLabel: 'pck' })).toBe('900 g')
-    expect(formatProductDescriptor({ sizeLabel: '200GR', packLabel: 'pck' })).toBe('200 g')
-    expect(formatProductDescriptor({ sizeLabel: '150 g', packLabel: 'Pouch' })).toBe(
+    expect(formatProductDescriptor({ sizeLabel: '150GR', packLabel: 'pck' }, 'id')).toBe('150 g')
+    expect(formatProductDescriptor({ sizeLabel: '65ML', packLabel: 'pck' }, 'id')).toBe('65 ml')
+    expect(formatProductDescriptor({ sizeLabel: '900GR', packLabel: 'pck' }, 'id')).toBe('900 g')
+    expect(formatProductDescriptor({ sizeLabel: '200GR', packLabel: 'pck' }, 'id')).toBe('200 g')
+    expect(formatProductDescriptor({ sizeLabel: '150 g', packLabel: 'Pouch' }, 'id')).toBe(
       '150 g · Pouch'
     )
-    expect(formatProductDescriptor({ sizeLabel: '65 ml', packLabel: 'Botol' })).toBe(
+    expect(formatProductDescriptor({ sizeLabel: '65 ml', packLabel: 'Botol' }, 'id')).toBe(
       '65 ml · Botol'
+    )
+    // English display keeps canonical `pcs` while Indonesian renders `barang`.
+    expect(formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Bag' }, 'en')).toBe(
+      '52 pcs · Bag'
+    )
+    expect(formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Bag' }, 'id')).toBe(
+      '52 barang · Bag'
     )
   })
 
@@ -450,15 +460,9 @@ describe('truth-formatters', () => {
     expect(computeOfferDiscountPercent('197', '200')).toBe(2)
   })
 
-  it('computes multi-buy bundle math for both total-price and per-unit-price bundles', () => {
-    expect(computeMultiBuyPricing('30000', 2, true)).toEqual({
-      bundleTotalIdr: '30000',
-      perUnitIdr: '15000',
-    })
-    expect(computeMultiBuyPricing('15000', 2, false)).toEqual({
-      bundleTotalIdr: '30000',
-      perUnitIdr: '15000',
-    })
+  it('computes the multi-buy bundle total for total-price and per-unit-price offers', () => {
+    expect(computeMultiBuyPricing('30000', 2, true)).toEqual({ bundleTotalIdr: '30000' })
+    expect(computeMultiBuyPricing('15000', 2, false)).toEqual({ bundleTotalIdr: '30000' })
     expect(computeMultiBuyPricing('30000', 2, null)).toBeNull()
   })
 })

@@ -209,7 +209,7 @@ function PantryItemForm({
             type="text"
             maxLength={MAX_PANTRY_UNIT_LENGTH}
             disabled={isSubmitting}
-            value={formatUnitLabel(unitLabel, locale) ?? ''}
+            value={unitLabel}
             onChange={(event) => setUnitLabel(event.target.value)}
             placeholder={t('pantry.modal.unitPlaceholder')}
             className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink placeholder:text-ink-3 disabled:opacity-60 sm:text-sm"

@@ -3,7 +3,6 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrochureCropPreview } from '../../components/BrochureCropPreview'
 import { ModalDialog } from '../../components/ModalDialog'
-import type { AppLocale } from '../../i18n'
 import {
   useRescuePublishTileMutation,
   useRescueSplitPublishTileMutation,
@@ -11,8 +10,7 @@ import {
   type AdminRescuePublishBody,
   type AdminRescueSplitPublishBody,
 } from '../../lib/admin-queries'
-import { formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
-import { formatCanonicalSizeDisplay } from './SuggestedSkuSplitCard'
+import { formatCanonicalSizeLabel } from './SuggestedSkuSplitCard'
 
 export function humanizeReasonCode(code: string): string {
   return code.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
@@ -150,8 +148,7 @@ export interface RescueEditModalProps {
  * Accessible modal for fixing and directly publishing a held source tile on a complete revision.
  */
 export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalProps) {
-  const { i18n, t } = useTranslation()
-  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
+  const { t } = useTranslation()
   const getReasonCopy = useHeldReasonCopy()
   const mutation = useRescuePublishTileMutation()
 
@@ -231,7 +228,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
     const sizeUnit = parseSizeUnit(draft.sizeUnit)
     const packCount = packVal ?? 1
     const derivedSizeLabel =
-      draft.sizeLabel.trim() || formatCanonicalSizeDisplay(sizeVal, sizeUnit, packCount) || null
+      draft.sizeLabel.trim() || formatCanonicalSizeLabel(sizeVal, sizeUnit, packCount) || null
 
     const body: AdminRescuePublishBody = {
       product: {
@@ -467,7 +464,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                 <span className="font-bold text-ink-2">{t('admin.identitySizeLabel')}</span>
                 <input
                   type="text"
-                  value={formatSizeLabel(draft.sizeLabel, locale)}
+                  value={draft.sizeLabel}
                   onChange={(e) => setDraft({ ...draft, sizeLabel: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                 />
@@ -488,7 +485,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                 <span className="font-bold text-ink-2">{t('admin.identityPackLabel')}</span>
                 <input
                   type="text"
-                  value={formatUnitLabel(draft.packLabel, locale) ?? ''}
+                  value={draft.packLabel}
                   onChange={(e) => setDraft({ ...draft, packLabel: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                 />
@@ -736,7 +733,7 @@ function buildInitialSplitDrafts(tile: AdminHeldTileDto): RescueSplitLineDraft[]
       variant: sku.variant ?? '',
       sizeValue: sku.sizeValue !== null ? String(sku.sizeValue) : '',
       sizeUnit: sku.sizeUnit ?? '',
-      sizeLabel: formatCanonicalSizeDisplay(sku.sizeValue, sku.sizeUnit, sku.packCount) ?? '',
+      sizeLabel: formatCanonicalSizeLabel(sku.sizeValue, sku.sizeUnit, sku.packCount) ?? '',
       packCount: String(sku.packCount >= 1 ? sku.packCount : 1),
       packLabel: sku.packLabel ?? '',
       form: sku.form ?? '',
@@ -762,8 +759,7 @@ export interface RescueSplitModalProps {
  * Accessible modal for splitting a held multi-variant tile into 2..20 child offers and publishing them atomically.
  */
 export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalProps) {
-  const { i18n, t } = useTranslation()
-  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
+  const { t } = useTranslation()
   const getReasonCopy = useHeldReasonCopy()
   const mutation = useRescueSplitPublishTileMutation()
 
@@ -844,7 +840,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
         sizeValue: sizeVal,
         sizeUnit,
         sizeLabel:
-          row.sizeLabel.trim() || formatCanonicalSizeDisplay(sizeVal, sizeUnit, packCount) || null,
+          row.sizeLabel.trim() || formatCanonicalSizeLabel(sizeVal, sizeUnit, packCount) || null,
         packCount,
         packLabel: row.packLabel.trim() || null,
         form: row.form.trim() || null,
@@ -1073,7 +1069,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
                       <input
                         type="text"
                         aria-label={`${t('admin.identityPackLabel')} #${idx + 1}`}
-                        value={formatUnitLabel(row.packLabel, locale) ?? ''}
+                        value={row.packLabel}
                         onChange={(e) => updateLine(idx, { packLabel: e.target.value })}
                         className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                       />

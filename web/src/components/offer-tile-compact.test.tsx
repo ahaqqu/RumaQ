@@ -569,10 +569,27 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.queryByText('Superindo Surabaya')).not.toBeInTheDocument()
     second.unmount()
 
-    // Missing retailerName falls back to a location-stripped storeName.
+    // Missing retailerName falls back to a retailer-only label: slug prefix or
+    // location-stripped storeName, never a branch/region label.
     expect(storeChipLabel({ storeName: 'Superindo (Jabodetabek-Palembang)' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo Surabaya' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo - Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)' })).toBe(
+      'Hijrah Meatshop'
+    )
+    expect(storeChipLabel({ storeName: 'Indomaret' })).toBe('Indomaret')
+    // Slug present: match the storeName prefix (including multi-word slug) or humanize.
     expect(storeChipLabel({ storeName: 'Superindo Surabaya', retailerSlug: 'superindo' })).toBe(
       'Superindo'
+    )
+    expect(storeChipLabel({ storeName: 'Super Indo Surabaya', retailerSlug: 'super-indo' })).toBe(
+      'Super Indo'
+    )
+    expect(storeChipLabel({ storeName: 'Super Indo Surabaya', retailerSlug: 'superindo' })).toBe(
+      'Super Indo'
+    )
+    expect(storeChipLabel({ storeName: 'Any Branch', retailerSlug: 'super-indo' })).toBe(
+      'Super Indo'
     )
     expect(
       storeChipLabel({

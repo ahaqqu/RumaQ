@@ -6,7 +6,7 @@ import type {
   AdminSuggestedSplitSkuDto,
   AdminTaskDetailDto,
 } from '../../lib/admin-queries'
-import { formatIdr, formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
+import { formatIdr, formatUnitLabel } from '../../lib/truth-formatters'
 
 export interface SplitLineDraft {
   name: string
@@ -31,16 +31,11 @@ function trimTrailingZeros(num: number): string {
   return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(3)))
 }
 
-/**
- * Deterministically formats (sizeValue, sizeUnit, packCount) per CANONICAL_SKU_STANDARD.md rule C2.
- * Canonical payload text keeps `pcs`; display surfaces pass `locale` so Indonesian
- * renders `barang` while the stored/API `sizeUnit` stays `pcs`.
- */
-export function formatCanonicalSizeDisplay(
+function formatCanonicalSizeWithPieceUnit(
   sizeValue: number | null,
   sizeUnit: 'g' | 'ml' | 'pcs' | null,
   packCount: number,
-  locale?: AppLocale
+  pieceUnit: 'pcs' | 'barang'
 ): string | null {
   if (sizeValue === null || sizeUnit === null || !Number.isFinite(sizeValue) || sizeValue <= 0) {
     return null
@@ -57,12 +52,43 @@ export function formatCanonicalSizeDisplay(
         ? `${trimTrailingZeros(sizeValue / 1000)} L`
         : `${trimTrailingZeros(sizeValue)} ml`
   } else {
-    baseDisplay = `${trimTrailingZeros(sizeValue)} ${locale === 'id' ? 'barang' : 'pcs'}`
+    baseDisplay = `${trimTrailingZeros(sizeValue)} ${pieceUnit}`
   }
   if (packCount > 1) {
     return `${packCount} × ${baseDisplay}`
   }
   return baseDisplay
+}
+
+/**
+ * Deterministically formats (sizeValue, sizeUnit, packCount) per CANONICAL_SKU_STANDARD.md
+ * rule C2 as canonical payload text. Always keeps the stored `pcs` unit; never use for
+ * display (use `formatCanonicalSizeDisplay` with an explicit locale).
+ */
+export function formatCanonicalSizeLabel(
+  sizeValue: number | null,
+  sizeUnit: 'g' | 'ml' | 'pcs' | null,
+  packCount: number
+): string | null {
+  return formatCanonicalSizeWithPieceUnit(sizeValue, sizeUnit, packCount, 'pcs')
+}
+
+/**
+ * Display form of the canonical size text. `locale` is required so Indonesian renders
+ * `barang` while English keeps `pcs`; canonical payloads use `formatCanonicalSizeLabel`.
+ */
+export function formatCanonicalSizeDisplay(
+  sizeValue: number | null,
+  sizeUnit: 'g' | 'ml' | 'pcs' | null,
+  packCount: number,
+  locale: AppLocale
+): string | null {
+  return formatCanonicalSizeWithPieceUnit(
+    sizeValue,
+    sizeUnit,
+    packCount,
+    locale === 'id' ? 'barang' : 'pcs'
+  )
 }
 
 export function makeDefaultSplitLine(detail: AdminTaskDetailDto): SplitLineDraft {
@@ -93,7 +119,7 @@ export function suggestedSkusToSplitLineDrafts(
   skus: ReadonlyArray<AdminSuggestedSplitSkuDto>
 ): SplitLineDraft[] {
   return skus.map((sku) => {
-    const derivedSizeLabel = formatCanonicalSizeDisplay(sku.sizeValue, sku.sizeUnit, sku.packCount)
+    const derivedSizeLabel = formatCanonicalSizeLabel(sku.sizeValue, sku.sizeUnit, sku.packCount)
     return {
       name: sku.name,
       brand: sku.brand ?? '',
@@ -124,7 +150,7 @@ export function buildSplitLinesFromSuggestedSkus(
     return {
       name: sku.name.trim(),
       brand: sku.brand?.trim() || null,
-      sizeRaw: formatCanonicalSizeDisplay(sku.sizeValue, sku.sizeUnit, sku.packCount),
+      sizeRaw: formatCanonicalSizeLabel(sku.sizeValue, sku.sizeUnit, sku.packCount),
       sizeValue: sku.sizeValue,
       sizeUnit: sku.sizeUnit,
       packCount: sku.packCount >= 1 ? sku.packCount : 1,
@@ -178,7 +204,7 @@ export function buildSplitLinesPayload(
     }
 
     const derivedSizeRaw =
-      line.sizeRaw.trim() || formatCanonicalSizeDisplay(sizeValue, line.sizeUnit || null, packCount)
+      line.sizeRaw.trim() || formatCanonicalSizeLabel(sizeValue, line.sizeUnit || null, packCount)
 
     lines.push({
       name: line.name.trim(),
@@ -348,8 +374,7 @@ export function SplitLinesEditor({
   onCancel,
   isPending,
 }: SplitLinesEditorProps) {
-  const { i18n, t } = useTranslation()
-  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
+  const { t } = useTranslation()
 
   const updateLine = (idx: number, patch: Partial<SplitLineDraft>) => {
     onChange((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)))
@@ -481,7 +506,7 @@ export function SplitLinesEditor({
                   type="text"
                   aria-label={`${t('admin.identityPackLabel')} #${idx + 1}`}
                   placeholder={t('admin.identityPackLabel')}
-                  value={formatUnitLabel(line.packLabel, locale) ?? ''}
+                  value={line.packLabel}
                   onChange={(e) => updateLine(idx, { packLabel: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
                 />
@@ -531,7 +556,7 @@ export function SplitLinesEditor({
                   type="text"
                   aria-label={`${t('admin.identitySizeLabel')} #${idx + 1}`}
                   placeholder={t('admin.identitySizeLabel')}
-                  value={formatSizeLabel(line.sizeRaw, locale)}
+                  value={line.sizeRaw}
                   onChange={(e) => updateLine(idx, { sizeRaw: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold"
                 />

@@ -22,7 +22,7 @@ import {
   SplitLinesEditor,
   SuggestedSkuSplitCard,
   buildSplitLinesPayload,
-  formatCanonicalSizeDisplay,
+  formatCanonicalSizeLabel,
   makeDefaultSplitLine,
   type SplitLineDraft,
 } from './SuggestedSkuSplitCard'
@@ -45,7 +45,7 @@ function buildProductDraft(detail: AdminTaskDetailDto) {
     return {
       name: split.name,
       brand: split.brand ?? '',
-      sizeLabel: sizeRaw ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, split.packCount) ?? '',
+      sizeLabel: sizeRaw ?? formatCanonicalSizeLabel(sizeValue, sizeUnit, split.packCount) ?? '',
       sizeValue: sizeValue !== null ? String(sizeValue) : '',
       sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
       packCount: String(split.packCount ?? 1),
@@ -62,7 +62,7 @@ function buildProductDraft(detail: AdminTaskDetailDto) {
       name: canon.name,
       brand: canon.brand ?? '',
       sizeLabel:
-        canon.sizeLabel ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, canon.packCount) ?? '',
+        canon.sizeLabel ?? formatCanonicalSizeLabel(sizeValue, sizeUnit, canon.packCount) ?? '',
       sizeValue: sizeValue !== null ? String(sizeValue) : '',
       sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
       packCount: String(canon.packCount ?? 1),
@@ -411,7 +411,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
             <span className="font-bold text-ink-2">{t('admin.identitySizeLabel')}</span>
             <input
               type="text"
-              value={formatSizeLabel(draft.sizeLabel, locale)}
+              value={draft.sizeLabel}
               onChange={(e) => setDraft((d) => ({ ...d, sizeLabel: e.target.value }))}
               className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
             />
@@ -455,7 +455,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
             <span className="font-bold text-ink-2">{t('admin.identityPackLabel')}</span>
             <input
               type="text"
-              value={formatUnitLabel(draft.packLabel, locale) ?? ''}
+              value={draft.packLabel}
               onChange={(e) => setDraft((d) => ({ ...d, packLabel: e.target.value }))}
               className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
             />

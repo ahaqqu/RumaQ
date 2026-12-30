@@ -77,7 +77,7 @@ export function splitPrices(prices: ReadonlyArray<{ basis: 'shelf' | 'member'; a
 export function shoppingItemViewFromOffer(
   offer: PublicOfferDto,
   id: string,
-  locale: AppLocale = 'id'
+  locale: AppLocale
 ): ShoppingItemView {
   const { shelfAmount, memberAmount } = splitPrices(offer.prices)
   return {

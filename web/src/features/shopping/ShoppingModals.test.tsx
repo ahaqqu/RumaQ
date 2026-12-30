@@ -21,6 +21,16 @@ const customList: AccountList = {
   items: [],
 }
 
+function typeInto(input: HTMLElement, text: string) {
+  fireEvent.change(input, { target: { value: '' } })
+  let typed = ''
+  for (const char of text) {
+    typed += char
+    fireEvent.change(input, { target: { value: typed } })
+    expect(input).toHaveValue(typed)
+  }
+}
+
 function renderModals(overrides: Partial<ShoppingModalsProps> = {}, locale: 'id' | 'en' = 'id') {
   const onCreateList = vi.fn()
   const onRenameList = vi.fn()
@@ -103,7 +113,7 @@ describe('ShoppingModals shopping-list name limits', () => {
     expect(onRenameList).toHaveBeenCalledWith('Belanja Bulanan')
   })
 
-  it('shows stored pcs as barang and localises the unit placeholder in Indonesian, keeping stored pcs on save', () => {
+  it('keeps raw canonical unit text in the edit input, localises only the placeholder, and submits edited units verbatim', () => {
     const editingItem: ShoppingItemView = {
       id: 'item-1',
       kind: 'custom',
@@ -130,16 +140,29 @@ describe('ShoppingModals shopping-list name limits', () => {
     const onSaveCustomEdit = vi.fn()
     const { unmount } = renderModals({ editingItem, onSaveCustomEdit }, 'id')
     const unitInput = screen.getByLabelText('Satuan (opsional)')
-    expect(unitInput).toHaveValue('barang')
+    expect(unitInput).toHaveValue('pcs')
     expect(unitInput).toHaveAttribute('placeholder', 'barang / kg')
+    typeInto(unitInput, 'pcs')
     fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
-    expect(onSaveCustomEdit).toHaveBeenCalledWith(expect.objectContaining({ unitLabel: 'pcs' }))
+    expect(onSaveCustomEdit).toHaveBeenLastCalledWith(expect.objectContaining({ unitLabel: 'pcs' }))
     unmount()
+
+    const idBarang = renderModals({ editingItem, onSaveCustomEdit }, 'id')
+    const barangInput = screen.getByLabelText('Satuan (opsional)')
+    typeInto(barangInput, 'barang')
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
+    expect(onSaveCustomEdit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ unitLabel: 'barang' })
+    )
+    idBarang.unmount()
 
     const en = renderModals({ editingItem, onSaveCustomEdit }, 'en')
     const enUnitInput = screen.getByLabelText('Unit (optional)')
     expect(enUnitInput).toHaveValue('pcs')
     expect(enUnitInput).toHaveAttribute('placeholder', 'pcs / kg')
+    typeInto(enUnitInput, 'pcs')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSaveCustomEdit).toHaveBeenLastCalledWith(expect.objectContaining({ unitLabel: 'pcs' }))
     en.unmount()
   })
 })

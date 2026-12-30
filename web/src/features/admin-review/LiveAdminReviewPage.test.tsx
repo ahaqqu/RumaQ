@@ -32,6 +32,16 @@ const PAGE_SVG =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 280"></svg>')
 
+function typeInto(input: HTMLElement, text: string) {
+  fireEvent.change(input, { target: { value: '' } })
+  let typed = ''
+  for (const char of text) {
+    typed += char
+    fireEvent.change(input, { target: { value: typed } })
+    expect(input).toHaveValue(typed)
+  }
+}
+
 function makeBaseQueues(): AdminReviewQueuesDto {
   return {
     counts: {
@@ -2643,10 +2653,10 @@ describe('LiveAdminReviewPage (P5-5)', () => {
               brand: 'Sania',
               name: 'Minyak Goreng Premium',
               variant: 'Refill',
-              sizeValue: 2000,
-              sizeUnit: 'ml',
+              sizeValue: 52,
+              sizeUnit: 'pcs',
               packCount: 1,
-              sizeLabel: '2 L',
+              sizeLabel: '52 pcs',
               packLabel: 'Pouch',
               form: 'Cair',
               isMultiSizeBundle: false,
@@ -2682,6 +2692,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     // 1. Extraction tab: 1-click SKU split applies cleanly
     const splitCard = await screen.findByTestId('suggested-sku-split-card')
     expect(splitCard).toHaveTextContent('Saran Pemisahan SKU (2 SKU konkret)')
+    expect(splitCard).toHaveTextContent('52 barang')
     fireEvent.click(screen.getByTestId('apply-suggested-split-btn'))
 
     await waitFor(() => expect(splitPosts).toHaveLength(1))
@@ -2726,14 +2737,60 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     await waitFor(() => expect(splitPosts).toHaveLength(2))
     expect(splitPosts[1].url).toContain(`/api/admin/review/tasks/${TASK_ID_ID}/identity-decision`)
 
+    // Identity create form keeps canonical raw draft values while editing and
+    // submits the typed pcs/barang text verbatim (no locale rewriting keystrokes).
+    const createButton = screen.getByRole('button', { name: 'Buat/setujui produk' })
+    await waitFor(() => expect(createButton).toBeEnabled())
+    const identitySizeInput = screen.getByLabelText('Label ukuran')
+    const identityPackInput = screen.getByLabelText('Kemasan (Pouch/Box/Sak)')
+    expect(identitySizeInput).toHaveValue('52 pcs')
+    expect(identityPackInput).toHaveValue('Pouch')
+    typeInto(identitySizeInput, '10 pcs')
+    typeInto(identitySizeInput, '10 barang')
+    typeInto(identitySizeInput, '10 pcs')
+    typeInto(identityPackInput, 'barang')
+    typeInto(identityPackInput, 'pcs')
+    fireEvent.click(createButton)
+    await waitFor(() => expect(splitPosts).toHaveLength(3))
+    expect(splitPosts[2].url).toContain(`/api/admin/review/tasks/${TASK_ID_ID}/identity-decision`)
+    expect(splitPosts[2].body).toMatchObject({
+      decision: 'create_and_approve_product',
+      product: expect.objectContaining({ sizeLabel: '10 pcs', packLabel: 'pcs' }),
+    })
+
     // "Ubah dulu di form pemisahan" opens pre-filled SplitLinesEditor
-    fireEvent.click(screen.getByTestId('edit-suggested-split-btn'))
+    const editSplitButton = screen.getByTestId('edit-suggested-split-btn')
+    await waitFor(() => expect(editSplitButton).toBeEnabled())
+    fireEvent.click(editSplitButton)
     await screen.findByTestId('split-lines-editor')
     const splitRow0 = screen.getByTestId('split-line-row-0')
     const splitRow1 = screen.getByTestId('split-line-row-1')
     expect(within(splitRow0).getByDisplayValue('MamyPoko')).toBeInTheDocument()
     expect(within(splitRow1).getByDisplayValue('XL')).toBeInTheDocument()
     expect(within(splitRow0).getByDisplayValue('Celana')).toBeInTheDocument()
+    // Split editor inputs keep canonical raw text (`52 pcs`) while the card list
+    // above renders the localized display (`52 barang`).
+    expect(screen.getByTestId('suggested-sku-split-card')).toHaveTextContent('52 barang')
+    expect(within(splitRow0).getByLabelText('Label ukuran #1')).toHaveValue('52 pcs')
+    expect(within(splitRow1).getByLabelText('Label ukuran #2')).toHaveValue('46 pcs')
+    expect(within(splitRow0).getByLabelText('Kemasan (Pouch/Box/Sak) #1')).toHaveValue('Bag')
+    const splitSizeInput = within(splitRow0).getByLabelText('Label ukuran #1')
+    const splitPackInput = within(splitRow0).getByLabelText('Kemasan (Pouch/Box/Sak) #1')
+    typeInto(splitSizeInput, '10 pcs')
+    typeInto(splitSizeInput, '10 barang')
+    typeInto(splitSizeInput, '10 pcs')
+    typeInto(splitPackInput, 'barang')
+    typeInto(splitPackInput, 'pcs')
+    fireEvent.click(screen.getByTestId('submit-split-tile'))
+    await waitFor(() => expect(splitPosts).toHaveLength(4))
+    expect(splitPosts[3].url).toContain(`/api/admin/review/tasks/${TASK_ID_ID}/identity-decision`)
+    expect(splitPosts[3].body).toMatchObject({
+      decision: 'split_tile',
+      lines: [
+        expect.objectContaining({ sizeRaw: '10 pcs', packLabel: 'pcs', sizeUnit: 'pcs' }),
+        expect.objectContaining({ sizeRaw: '46 pcs', packLabel: 'Bag', sizeUnit: 'pcs' }),
+      ],
+    })
 
     // 3. Category tab: multimodal crop badge
     fireEvent.click(screen.getByRole('tab', { name: /Kategori/i }))
@@ -3723,11 +3780,11 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       rawName: 'INDOMIE GORENG SPECIAL',
       canonicalName: 'Mi Goreng Special',
       canonicalBrand: 'Indomie',
-      canonicalSizeLabel: '85 g',
+      canonicalSizeLabel: '52 pcs',
       canonicalPackLabel: 'Pack',
       canonicalVariant: 'Original',
-      sizeValue: 85,
-      sizeUnit: 'g',
+      sizeValue: 52,
+      sizeUnit: 'pcs',
       packCount: 1,
       form: null,
       shelfPriceIdr: 3500,
@@ -3774,6 +3831,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
       canonicalName: 'Pants Boy & Girl',
       canonicalBrand: 'MamyPoko',
       canonicalSizeLabel: null,
+      canonicalPackLabel: 'pcs',
       shelfPriceIdr: 129900,
       memberPriceIdr: null,
       pwpMinSpendIdr: null,
@@ -4014,8 +4072,15 @@ describe('LiveAdminReviewPage (P5-5)', () => {
 
     // Switch to Ditahan tab
     fireEvent.click(screen.getByTestId('admin-mode-tab-held'))
-    expect(await screen.findByTestId(`held-tile-row-${HELD_TILE_1}`)).toBeInTheDocument()
-    expect(screen.getByTestId(`held-tile-row-${HELD_TILE_2}`)).toBeInTheDocument()
+    const heldRow1 = await screen.findByTestId(`held-tile-row-${HELD_TILE_1}`)
+    const heldRow2 = screen.getByTestId(`held-tile-row-${HELD_TILE_2}`)
+    expect(heldRow1).toBeInTheDocument()
+    expect(heldRow2).toBeInTheDocument()
+    // Canonical pcs size/pack labels render as Indonesian barang in the row descriptor.
+    expect(within(heldRow1).getByText('Indomie · 52 barang · Pack · Original')).toBeInTheDocument()
+    expect(heldRow1).not.toHaveTextContent('52 pcs')
+    expect(within(heldRow2).getByText('MamyPoko · barang · Original')).toBeInTheDocument()
+    expect(heldRow2).not.toHaveTextContent('pcs')
 
     // Filter by reason chip
     fireEvent.click(screen.getByTestId('held-reason-chip-harga_mulai_unresolved_variant'))
@@ -4032,11 +4097,20 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     expect(screen.getByTestId('rescue-edit-valid-from')).toHaveValue('2026-12-10')
     expect(screen.getByTestId('rescue-edit-valid-until')).toHaveValue('2026-12-16')
     expect(screen.getByTestId('rescue-edit-use-image')).toBeChecked()
+    expect(screen.getByLabelText('Label ukuran')).toHaveValue('52 pcs')
+    expect(screen.getByLabelText('Kemasan (Pouch/Box/Sak)')).toHaveValue('Pack')
 
     fireEvent.click(screen.getByTestId('rescue-edit-submit'))
     expect(await screen.findByTestId('rescue-edit-error')).toHaveTextContent('409')
 
     rescueReturns409 = false
+    const rescueSizeInput = screen.getByLabelText('Label ukuran')
+    const rescuePackInput = screen.getByLabelText('Kemasan (Pouch/Box/Sak)')
+    typeInto(rescueSizeInput, '10 pcs')
+    typeInto(rescueSizeInput, '10 barang')
+    typeInto(rescueSizeInput, '10 pcs')
+    typeInto(rescuePackInput, 'barang')
+    typeInto(rescuePackInput, 'pcs')
     fireEvent.change(screen.getByTestId('rescue-edit-shelf-price'), { target: { value: '3600' } })
     fireEvent.change(screen.getByTestId('rescue-edit-shelf-per-unit'), {
       target: { value: '/100g' },
@@ -4051,6 +4125,8 @@ describe('LiveAdminReviewPage (P5-5)', () => {
           name: 'Mi Goreng Special',
           brand: 'Indomie',
           categorySlug: 'mi-instan',
+          sizeLabel: '10 pcs',
+          packLabel: 'pcs',
         }),
         selectedImageCandidateId: IMG_CAND_HELD,
         prices: [
@@ -4066,8 +4142,14 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     // Pisah & Terbitkan modal pre-populated from suggestedSplitSkus
     fireEvent.click(screen.getByTestId(`held-split-btn-${HELD_TILE_2}`))
     expect(await screen.findByTestId('rescue-split-form')).toBeInTheDocument()
-    expect(screen.getByTestId('rescue-split-line-0')).toBeInTheDocument()
-    expect(screen.getByTestId('rescue-split-line-1')).toBeInTheDocument()
+    const splitLine0 = screen.getByTestId('rescue-split-line-0')
+    const splitLine1 = screen.getByTestId('rescue-split-line-1')
+    expect(splitLine0).toBeInTheDocument()
+    expect(splitLine1).toBeInTheDocument()
+    const rescueSplitPackInput = within(splitLine0).getByLabelText('Kemasan (Pouch/Box/Sak) #1')
+    expect(rescueSplitPackInput).toHaveValue('Bag')
+    typeInto(rescueSplitPackInput, 'barang')
+    typeInto(rescueSplitPackInput, 'pcs')
     fireEvent.click(screen.getByTestId('rescue-split-submit'))
     expect(await screen.findByTestId('held-tiles-notice')).toHaveTextContent('2 varian')
     expect(captured).toContainEqual({
@@ -4080,6 +4162,8 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             variant: 'L',
             sizeValue: 52,
             sizeUnit: 'pcs',
+            sizeLabel: '52 pcs',
+            packLabel: 'pcs',
             prices: [{ basis: 'shelf', amountIdr: 129900 }],
           }),
           expect.objectContaining({
@@ -4087,6 +4171,8 @@ describe('LiveAdminReviewPage (P5-5)', () => {
             variant: 'XL',
             sizeValue: 46,
             sizeUnit: 'pcs',
+            sizeLabel: '46 pcs',
+            packLabel: 'Bag',
             prices: [{ basis: 'shelf', amountIdr: 134900 }],
           }),
         ],

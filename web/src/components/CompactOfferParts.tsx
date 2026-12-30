@@ -46,11 +46,46 @@ export function CompactOfferTitleRow({ title, descriptor }: CompactOfferTitleRow
   )
 }
 
+function humanizeRetailerSlug(slug: string | null | undefined): string {
+  const words = slug
+    ?.trim()
+    .toLowerCase()
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+  if (!words || words.length === 0) {
+    return ''
+  }
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
+
+/** Matches `retailerSlug` against the leading words of `storeName`, preserving casing. */
+function matchSlugPrefix(storeName: string, slug: string): string | null {
+  const slugCompact = slug.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  if (slugCompact.length === 0) {
+    return null
+  }
+  const words = storeName.split(/\s+/)
+  let accumulated = ''
+  for (let index = 0; index < words.length; index += 1) {
+    const wordCompact = words[index].toLowerCase().replace(/[^a-z0-9]+/g, '')
+    accumulated += wordCompact
+    if (accumulated === slugCompact) {
+      return words.slice(0, index + 1).join(' ')
+    }
+    if (accumulated.length >= slugCompact.length || !slugCompact.startsWith(accumulated)) {
+      return null
+    }
+  }
+  return null
+}
+
 /**
  * Store chip label: the retailer only (`retailerName`), never a branch/region
  * `storeName` such as `Superindo (Jabodetabek-Palembang)` or `Superindo Surabaya`,
  * and never character-truncated with an ellipsis (owner refinement 2026-12-30).
- * Falls back to a location-stripped `storeName` only when `retailerName` is missing.
+ * When `retailerName` is missing it derives the retailer from `retailerSlug`
+ * (preserving the matching `storeName` prefix, or humanizing the slug), else
+ * strips trailing parenthetical/separator/branch suffixes from `storeName`.
  */
 export function storeChipLabel(input: {
   retailerSlug?: string | null
@@ -62,18 +97,33 @@ export function storeChipLabel(input: {
     return retailerName
   }
   const rawStore = input.storeName?.trim() ?? ''
+  const slug = input.retailerSlug?.trim() ?? ''
+  if (slug.length > 0) {
+    const matchedPrefix = rawStore.length > 0 ? matchSlugPrefix(rawStore, slug) : null
+    if (matchedPrefix) {
+      return matchedPrefix
+    }
+    const humanized = humanizeRetailerSlug(slug)
+    if (humanized.length > 0) {
+      return humanized
+    }
+  }
   if (rawStore.length === 0) {
     return ''
   }
-  const withoutLocation = rawStore
-    .replace(/\s*\([^)]*\)\s*$/g, '')
-    .replace(/\s+[-–—·]\s+.*$/g, '')
-    .trim()
-  const slugWords = input.retailerSlug?.trim().toLowerCase().replace(/[-_]+/g, ' ') ?? ''
-  if (slugWords.length > 0 && withoutLocation.toLowerCase().startsWith(`${slugWords} `)) {
-    return withoutLocation.slice(0, slugWords.length)
+  const withoutParenthetical = rawStore.replace(/\s*\([^)]*\)\s*$/g, '').trim()
+  if (withoutParenthetical !== rawStore && withoutParenthetical.length > 0) {
+    return withoutParenthetical
   }
-  return withoutLocation
+  const withoutSeparator = rawStore.replace(/\s+[-–—·,]\s+.*$/g, '').trim()
+  if (withoutSeparator !== rawStore && withoutSeparator.length > 0) {
+    return withoutSeparator
+  }
+  const words = rawStore.split(/\s+/)
+  if (words.length > 1) {
+    return words.slice(0, -1).join(' ')
+  }
+  return rawStore
 }
 
 export interface CompactStoreBadgeProps {
