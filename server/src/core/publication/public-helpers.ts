@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { resolvePwpMinSpendIdr } from '../../domain'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
 import {
   InvalidCursorError,
@@ -222,7 +223,11 @@ export function mapHydratedOffer(
     quantityLimit: raw.quantity_limit,
     referenceBasis: raw.reference_basis,
     referenceAmount: raw.reference_amount,
-    pwpMinSpendIdr: raw.pwp_min_spend_idr === null ? null : Number(raw.pwp_min_spend_idr),
+    pwpMinSpendIdr: resolvePwpMinSpendIdr({
+      pwpMinSpendIdr: raw.pwp_min_spend_idr === null ? null : Number(raw.pwp_min_spend_idr),
+      promoLabels: raw.promo_labels,
+      paymentOrChannelCondition: raw.payment_or_channel_condition,
+    }),
     prices: raw.prices,
     regionIds: raw.region_ids,
     evidence: raw.evidence.map((ev) => {

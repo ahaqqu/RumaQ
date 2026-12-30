@@ -1,5 +1,7 @@
 // Pure extraction validation & Gate C2 edge-case guards (zero DB/env/platform imports).
 
+import { hasPwpCue } from './pwp'
+
 export type ExtractionDisposition = 'accepted' | 'rejected' | 'blocker' | 'quarantined'
 export type ExtractionPriceBasis = 'shelf' | 'member'
 export type ExtractionPageType = 'cover' | 'product_grid' | 'flyer' | 'promo_koran' | 'banner_only'
@@ -172,7 +174,6 @@ export const MAX_EXTRACTED_IDR = 50_000_000
 
 const HARGA_MULAI_RE = /harga\s+mulai/i
 const MEMBER_CUE_RE = /member|my\s*super\s*indo|aplikasi|app|poin/i
-const PWP_CUE_RE = /\b(pwp|tebus\s+murah|purchase\s+with\s+purchase)\b/i
 const PWP_MIN_SPEND_RE = /min(?:imal)?\.?\s*belanja\s*rp\.?\s*([\d.]+)/i
 const UNSAFE_SPLIT_NOTE_RE = /\b(missing_counts_verify_brochure|harga_mulai_unresolved_variant)\b/i
 const DISCRETE_CONTAINER_RE = /\b(PCS|PCK|BOX|BTL|PCH|KLG|BAG|TPK|TUB|PACK|SACHET)\b/i
@@ -590,9 +591,9 @@ function extractPwpInfo(tile: ExtractedPricedTile): {
   minSpendIdr: number | null
 } {
   const pwpObj = tile.promoConditions.pwp ?? null
-  const labelHit = tile.promoConditions.promoLabels.some((l) => PWP_CUE_RE.test(l))
+  const labelHit = tile.promoConditions.promoLabels.some((l) => hasPwpCue(l))
   const channelText = tile.promoConditions.paymentOrChannelCondition
-  const channelHit = channelText !== null && PWP_CUE_RE.test(channelText)
+  const channelHit = channelText !== null && hasPwpCue(channelText)
   const isPwp = pwpObj !== null || labelHit || channelHit
 
   if (!isPwp) {
@@ -856,6 +857,6 @@ export function validateExtractedTile(
     shelfPriceIdr,
     memberPriceIdr,
     originalPriceIdr,
-    pwpMinSpendIdr: pwpInfo.minSpendIdr,
+    pwpMinSpendIdr: pwpInfo.isPwp ? (pwpInfo.minSpendIdr ?? 0) : null,
   }
 }

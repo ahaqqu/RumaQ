@@ -480,6 +480,24 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
   })
 
+  it('shows PWP instead of Maks N on compact PWP rows', async () => {
+    const Wrapper = await createWrapper()
+    const pwpOffer = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001069',
+      productId: '01930000-0000-7000-8000-000000002069',
+      quantityLimit: 14,
+      pwpMinSpendIdr: 120000,
+    })
+    const { container } = render(
+      <Wrapper>
+        <OfferTile offer={pwpOffer} asOf="2026-12-01" cardMode="compact" />
+      </Wrapper>
+    )
+    expect(screen.getByText('PWP')).toBeInTheDocument()
+    expect(screen.queryByText('Maks 14')).not.toBeInTheDocument()
+    assertNoSub12pxText(container)
+  })
+
   it('renders Min. beli N for per-unit promos in compact rows', async () => {
     const Wrapper = await createWrapper()
     const minBuy = makeOffer({

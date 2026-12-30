@@ -118,6 +118,28 @@ async function acceptAsActor(
 }
 
 describePg('the offers and their reviewed versions', () => {
+  test('insertOfferVersion normalizes a PWP label without a minimum to the zero sentinel', async () => {
+    const db = pgDb()
+    const { storeSourceId } = await makeSource(db)
+    const campaignFixture = await makeCompleteCampaign(db, storage, { storeSourceId })
+    const offerId = newId()
+    await insertOffer(db.app, { id: offerId, sourceTileId: campaignFixture.tileIds[0] })
+    const productId = (await makeProduct(db)).productId
+    const offerVersionId = newId()
+    await insertOfferVersion(db.app, {
+      id: offerVersionId,
+      offerId,
+      offerSeq: 1,
+      campaignRevisionId: campaignFixture.revisionId,
+      productId,
+      validDuring: { lower: '2026-11-29', upper: '2026-12-31' },
+      promoLabels: ['PWP'],
+    })
+    const [row] = await db.readonly`
+      select pwp_min_spend_idr from app.offer_versions where id = ${offerVersionId}::uuid`
+    expect((row as { pwp_min_spend_idr: string }).pwp_min_spend_idr).toBe('0')
+  })
+
   test('a version cannot reach accepted without an approved product_id (23514)', async () => {
     const db = pgDb()
     const { storeSourceId, regionId } = await makeSource(db)

@@ -172,8 +172,8 @@ export interface CompactOfferFactsProps {
 /**
  * Shared compact fact row in one order for both Home and Favorit: store chip,
  * Member tag, condition chips (`Khusus member`, `Beli N`/`Min. beli N`,
- * `Maks N` — the same contract on every surface), expiry badge, then
- * cheapest last.
+ * then `PWP` or `Maks N` — the same contract on every surface), expiry badge,
+ * then cheapest last.
  */
 export function CompactOfferFacts({
   offer,

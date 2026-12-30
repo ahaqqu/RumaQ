@@ -190,9 +190,8 @@ function ConditionBadges({
  * Under the price, one badge row carries the secondary facts in priority
  * order: discount pill first (closest chip after the price), then the
  * Termurah pill (when the offer is cheapest across multiple enabled stores),
- * then the member tag, condition chips (`Beli N`, `Min. beli N` for per-unit
- * promos, `Khusus member` for non-members, `Maks. N` — the same contract on
- * every surface) and short expiry badge, all in the brochure
+ * then the member tag, condition chips (`Khusus member`, `Beli N`/`Min. beli N`,
+ * then `PWP` or `Maks N` — the same contract on every surface) and short expiry badge, all in the brochure
  * card's quiet style so berry stays reserved for the price (owner refinement
  * 2026-12-27). Combined Brand +
  * Product title (clamped to two lines, size/format on its own line) and
@@ -253,10 +252,9 @@ export function OfferTile({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
   })
-  // Conditions are the one shared card contract (bundle/min-buy, Khusus
-  // member, Maks. N). Per-unit and PWP detail stay on the product page
-  // (ConditionBadges); owner decision 2026-12-30 removed the per-unit text
-  // and made the limit chip unconditional (#1121, #1132).
+  // Conditions follow the shared card contract: member-only, bundle/min-buy,
+  // then PWP or Maks N. PWP offers show the compact PWP chip instead of the
+  // numeric maximum; per-unit and PWP detail stay on the product page.
   const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,
   })

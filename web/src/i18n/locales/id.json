@@ -162,6 +162,7 @@
     "unreachableBundleShort": "Promo tidak bisa didapat",
     "unreachableBundleDetail": "Promo Beli {{qty}} tidak bisa didapat karena batas maksimal {{limit}} {{unit}} per transaksi. Harga {{quantity}} {{unit}} ini belum tersedia dan tidak termasuk dalam total.",
     "pwpBadge": "Tebus Murah (PWP)",
+    "pwpBadgeShort": "PWP",
     "pwpMinSpend": "Min. belanja {{amount}}",
     "addToShopping": "Tambah ke Belanja",
     "addToShoppingShort": "Belanja",

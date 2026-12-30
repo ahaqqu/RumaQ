@@ -162,6 +162,7 @@
     "unreachableBundleShort": "Promo unavailable",
     "unreachableBundleDetail": "The Buy {{qty}} promo can't be reached because the limit is {{limit}} {{unit}} per transaction. The price of these {{quantity}} {{unit}} is unknown and not included in the total.",
     "pwpBadge": "Purchase w/ Purchase (PWP)",
+    "pwpBadgeShort": "PWP",
     "pwpMinSpend": "Min. spend {{amount}}",
     "addToShopping": "Add to Shopping",
     "addToShoppingShort": "Shopping",

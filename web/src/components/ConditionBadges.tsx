@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
+import { hasQuantityLimit, isPwpOffer } from '../lib/offer-conditions'
 import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
@@ -30,8 +31,10 @@ export interface ConditionBadgesProps {
 }
 
 /**
- * Renders separate shelf and member price rows alongside explicit multi-buy, quantity-limit,
- * and verified discount badges without collapsing distinct pricing conditions.
+ * Renders separate shelf and member price rows alongside explicit multi-buy,
+ * quantity-limit, PWP and verified discount badges without collapsing distinct
+ * pricing conditions. A PWP offer combines PWP, minimum spend and maximum
+ * quantity in one badge and suppresses the standalone limit chip.
  */
 export function ConditionBadges({
   prices,
@@ -63,6 +66,9 @@ export function ConditionBadges({
     primaryAmount !== null
       ? computeMultiBuyPricing(primaryAmount, multiBuyQuantity, multiBuyTotal)
       : null
+
+  const pwpMinSpend = isPwpOffer(pwpMinSpendIdr) ? pwpMinSpendIdr : null
+  const limit = hasQuantityLimit(quantityLimit) ? quantityLimit : null
 
   return (
     <div className={cn('space-y-1.5', className)}>
@@ -158,23 +164,28 @@ export function ConditionBadges({
           )
         ) : null}
 
-        {quantityLimit !== null && quantityLimit >= 1 ? (
+        {pwpMinSpend === null && limit !== null ? (
           <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
-            {t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}
+            {t('truth.quantityLimit', { limit, unit: 'pcs' })}
           </span>
         ) : null}
 
-        {pwpMinSpendIdr !== null ? (
+        {pwpMinSpend !== null ? (
           <span
             data-testid="pwp-badge"
             className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bg-berry-soft px-2.5 py-0.5 text-xs font-bold text-berry-deep"
           >
             <span>{t('truth.pwpBadge')}</span>
-            {pwpMinSpendIdr > 0 ? (
+            {pwpMinSpend > 0 ? (
               <span className="font-semibold">
                 {` · ${t('truth.pwpMinSpend', {
-                  amount: `Rp ${formatIdr(pwpMinSpendIdr, resolvedLocale)}`,
+                  amount: `Rp ${formatIdr(pwpMinSpend, resolvedLocale)}`,
                 })}`}
+              </span>
+            ) : null}
+            {limit !== null ? (
+              <span className="font-semibold">
+                {` · ${t('truth.quantityLimit', { limit, unit: 'pcs' })}`}
               </span>
             ) : null}
           </span>
