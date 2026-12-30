@@ -36,7 +36,7 @@ describe('offer-conditions', () => {
     ])
   })
 
-  it('uses Min. beli N for a per-unit-basis promo', () => {
+  it('uses Min beli N for a per-unit-basis promo', () => {
     const facts = deriveOfferConditionFacts({ ...bundleTotalOffer, multiBuyTotal: false })
     expect(facts.bundle).toEqual({ quantity: 2, basis: 'per-unit' })
     expect(deriveOfferConditionChips(facts, { isMember: true })).toEqual([
@@ -44,7 +44,7 @@ describe('offer-conditions', () => {
     ])
   })
 
-  it('keeps the fixed order Khusus member, Min. beli N, Maks N when all apply', () => {
+  it('keeps the fixed order Khusus member, Min beli N, Maks N when all apply', () => {
     const facts = deriveOfferConditionFacts({
       multiBuyQuantity: 2,
       multiBuyTotal: false,

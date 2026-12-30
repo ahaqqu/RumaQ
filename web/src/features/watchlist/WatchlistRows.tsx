@@ -270,10 +270,13 @@ function WatchOfferRow({
   enabledPublicStoreCount: number
 }) {
   const title = formatProductTitle(offer.product)
-  const descriptor = formatProductDescriptor({
-    sizeLabel: offer.product.sizeLabel,
-    packLabel: offer.product.packLabel,
-  })
+  const descriptor = formatProductDescriptor(
+    {
+      sizeLabel: offer.product.sizeLabel,
+      packLabel: offer.product.packLabel,
+    },
+    locale
+  )
 
   return (
     <Link

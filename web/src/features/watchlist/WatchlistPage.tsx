@@ -508,7 +508,7 @@ export function WatchlistPage() {
                     ? accountProductItems.map((item) => {
                         const prod = item.productState?.product
                         const offers = item.productState?.currentOffers ?? []
-                        const descriptor = prod ? formatProductDescriptor(prod) : ''
+                        const descriptor = prod ? formatProductDescriptor(prod, locale) : ''
                         const fullTitle = prod ? formatProductTitle(prod) : (item.productId ?? '')
                         const title = fullTitle || item.productId || ''
                         const subtitle = descriptor
@@ -541,8 +541,10 @@ export function WatchlistPage() {
                         const rawName = snap?.name ?? firstOfferProd?.name ?? item.productId ?? ''
                         const fullTitle = formatProductTitle({ brand, name: rawName })
                         const sizeLabel =
-                          formatSizeLabel(snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null) ||
-                          null
+                          formatSizeLabel(
+                            snap?.sizeLabel ?? firstOfferProd?.sizeLabel ?? null,
+                            locale
+                          ) || null
                         const title = fullTitle
                         const subtitle = sizeLabel
                         const state = resolveWatchContentState({

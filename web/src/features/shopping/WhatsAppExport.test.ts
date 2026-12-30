@@ -57,7 +57,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
   it('separates partially priced from fully unpriced footer notes in id and en', () => {
     const partialId = formatItems([bundleItem({ quantity: 3 })], 'id')
     expect(partialId).toContain(
-      '- [ ] 365 Facial Tissue (3 pcs) — Rp 36.990 · + 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
+      '- [ ] 365 Facial Tissue (3 barang) — Rp 36.990 · + 1 barang di luar paket Beli 2 — harga satuan tidak diketahui'
     )
     expect(partialId).toContain('+ 1 barang dihitung sebagian (harga sisanya belum termasuk)')
     expect(partialId).not.toContain('barang tanpa harga terverifikasi')
@@ -71,7 +71,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
 
     const fullyUnpricedId = formatItems([bundleItem({ quantity: 1 })], 'id')
     expect(fullyUnpricedId).toContain(
-      '- [ ] 365 Facial Tissue (1 pcs) — (1 pcs di luar paket Beli 2 — harga satuan tidak diketahui)'
+      '- [ ] 365 Facial Tissue (1 barang) — (1 barang di luar paket Beli 2 — harga satuan tidak diketahui)'
     )
     expect(fullyUnpricedId).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     expect(fullyUnpricedId).not.toContain('dihitung sebagian')
@@ -119,7 +119,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     expect(fullyPriced).not.toContain('dihitung sebagian')
   })
 
-  it('emits one unreachable-bundle reason for Beli 5 / Maks. 4 instead of overflow or shortfall', () => {
+  it('emits one unreachable-bundle reason for Beli 5 / Maks 4 instead of overflow or shortfall', () => {
     const unreachable = bundleItem({
       id: 'unreachable',
       name: 'Indomie Mi Instan Goreng Special 5×85 g',
@@ -131,7 +131,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
 
     const id = formatItems([unreachable], 'id')
     expect(id).toContain(
-      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (5 barang) — (5 barang — paket Beli 5 melebihi Maks 4, harga tidak tersedia)'
     )
     expect(id).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(id).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
@@ -162,7 +162,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     })
     const reachableId = formatItems([reachable], 'id')
     expect(reachableId).toContain(
-      '- [ ] 365 Facial Tissue (5 pcs) — Rp 73.980 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui'
+      '- [ ] 365 Facial Tissue (5 barang) — Rp 73.980 · + 1 barang melebihi batas promo — harga di luar promo tidak diketahui'
     )
     expect(reachableId).toContain('+ 1 barang dihitung sebagian (harga sisanya belum termasuk)')
     expect(reachableId).not.toContain('melebihi Maks')
@@ -179,7 +179,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     })
     const bothId = formatItems([both], 'id')
     expect(bothId).toContain(
-      '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
+      '- [ ] Kopi Bundle (5 barang) — Rp 30.000 · + 1 barang melebihi batas promo — harga di luar promo tidak diketahui · + 1 barang di luar paket Beli 3 — harga satuan tidak diketahui'
     )
     expect(bothId).not.toContain('melebihi Maks')
     expect(bothId).not.toMatch(/Rp\s*0\b/)
@@ -209,7 +209,7 @@ describe('formatShoppingListForWhatsApp PWP minimum spend', () => {
   it('names the PWP minimum-spend exclusion in id and en when the store total is short', () => {
     const id = formatItems([pwpItem], 'id')
     expect(id).toContain(
-      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 pcs) — Rp 94.900 · Min. belanja PWP Rp 120.000 belum tercapai (belum termasuk)'
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 barang) — Rp 94.900 · Min belanja PWP Rp 120.000 belum tercapai (belum termasuk)'
     )
     expect(id).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(id).toContain('PWP: 1 barang belum termasuk — minimal belanja belum tercapai')
@@ -218,7 +218,7 @@ describe('formatShoppingListForWhatsApp PWP minimum spend', () => {
 
     const en = formatItems([pwpItem], 'en')
     expect(en).toContain(
-      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 pcs) — Rp 94,900 · PWP min. spend Rp 120,000 not reached (not included)'
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 pcs) — Rp 94,900 · PWP min spend Rp 120,000 not reached (not included)'
     )
     expect(en).toContain('Verified estimated subtotal: Price unavailable')
     expect(en).toContain('PWP: 1 item not included — minimum spend not reached')
@@ -229,10 +229,10 @@ describe('formatShoppingListForWhatsApp PWP minimum spend', () => {
   it('includes the PWP price when the quantity reaches the minimum spend', () => {
     const id = formatItems([{ ...pwpItem, quantity: 2 }], 'id')
     expect(id).toContain(
-      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (2 pcs) — Rp 189.800'
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (2 barang) — Rp 189.800'
     )
     expect(id).toContain('Perkiraan total terverifikasi: Rp 189.800')
-    expect(id).not.toContain('Min. belanja PWP')
+    expect(id).not.toContain('Min belanja PWP')
     expect(id).not.toContain('PWP: 1 barang')
   })
 })

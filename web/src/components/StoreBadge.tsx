@@ -49,7 +49,7 @@ export function StoreBadge({
         className="h-2 w-2 shrink-0 rounded-full"
         style={{ backgroundColor: accent }}
       />
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 break-words">{label}</span>
     </span>
   )
 }

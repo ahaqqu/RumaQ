@@ -46,16 +46,34 @@ export function CompactOfferTitleRow({ title, descriptor }: CompactOfferTitleRow
   )
 }
 
-// Keep the supermarket chip short: long branch/store labels stop at 10 chars
-// plus an ellipsis (owner refinement 2026-12-28).
-const STORE_CHIP_MAX_CHARS = 10
-
-export function truncateStoreChipLabel(name: string): string {
-  const trimmed = name.trim()
-  if (trimmed.length <= STORE_CHIP_MAX_CHARS) {
-    return trimmed
+/**
+ * Store chip label: the retailer only (`retailerName`), never a branch/region
+ * `storeName` such as `Superindo (Jabodetabek-Palembang)` or `Superindo Surabaya`,
+ * and never character-truncated with an ellipsis (owner refinement 2026-12-30).
+ * Falls back to a location-stripped `storeName` only when `retailerName` is missing.
+ */
+export function storeChipLabel(input: {
+  retailerSlug?: string | null
+  retailerName?: string | null
+  storeName?: string | null
+}): string {
+  const retailerName = input.retailerName?.trim() ?? ''
+  if (retailerName.length > 0) {
+    return retailerName
   }
-  return `${trimmed.slice(0, STORE_CHIP_MAX_CHARS).trimEnd()}…`
+  const rawStore = input.storeName?.trim() ?? ''
+  if (rawStore.length === 0) {
+    return ''
+  }
+  const withoutLocation = rawStore
+    .replace(/\s*\([^)]*\)\s*$/g, '')
+    .replace(/\s+[-–—·]\s+.*$/g, '')
+    .trim()
+  const slugWords = input.retailerSlug?.trim().toLowerCase().replace(/[-_]+/g, ' ') ?? ''
+  if (slugWords.length > 0 && withoutLocation.toLowerCase().startsWith(`${slugWords} `)) {
+    return withoutLocation.slice(0, slugWords.length)
+  }
+  return withoutLocation
 }
 
 export interface CompactStoreBadgeProps {
@@ -65,14 +83,14 @@ export interface CompactStoreBadgeProps {
   className?: string
 }
 
-/** Shared A1 supermarket chip: truncated store/branch label with retailer dot. */
+/** Shared A1 supermarket chip: simple retailer label with retailer dot, never truncated. */
 export function CompactStoreBadge({
   retailerSlug,
   retailerName,
   storeName,
   className,
 }: CompactStoreBadgeProps) {
-  const label = truncateStoreChipLabel(storeName ?? retailerName ?? '')
+  const label = storeChipLabel({ retailerSlug, retailerName, storeName })
   return (
     <StoreBadge
       tone="a1"
@@ -171,7 +189,7 @@ export interface CompactOfferFactsProps {
 
 /**
  * Shared compact fact row in one order for both Home and Favorit: store chip,
- * Member tag, condition chips (`Khusus member`, `Beli N`/`Min. beli N`,
+ * Member tag, condition chips (`Khusus member`, `Beli N`/`Min beli N`,
  * then `PWP` or `Maks N` — the same contract on every surface), expiry badge,
  * then cheapest last.
  */

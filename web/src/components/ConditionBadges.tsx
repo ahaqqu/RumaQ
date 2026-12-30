@@ -8,6 +8,7 @@ import {
   formatIdr,
   formatWibDate,
 } from '../lib/truth-formatters'
+import { FACT_CHIP_CLASS } from './fact-chip'
 import { PriceDisplay } from './PriceDisplay'
 
 export interface ConditionPriceRow {
@@ -33,8 +34,11 @@ export interface ConditionBadgesProps {
 /**
  * Renders separate shelf and member price rows alongside explicit multi-buy,
  * quantity-limit, PWP and verified discount badges without collapsing distinct
- * pricing conditions. A PWP offer combines PWP, minimum spend and maximum
- * quantity in one badge and suppresses the standalone limit chip.
+ * pricing conditions. All condition chips use Belanja's quiet gold fact chip
+ * (`FACT_CHIP_CLASS`) in the shared order `Khusus member` → `Beli N · total`
+ * → `PWP` or `Maks N barang`. A PWP offer keeps the long
+ * `Tebus Murah (PWP) · Min belanja … · Maks N barang` badge and
+ * suppresses the standalone limit chip.
  */
 export function ConditionBadges({
   prices,
@@ -130,50 +134,29 @@ export function ConditionBadges({
       ) : null}
 
       <div className="flex flex-wrap gap-1.5">
-        {memberRequired ? (
-          <span className="inline-flex items-center rounded-full bg-berry-soft px-2.5 py-0.5 text-xs font-bold text-berry-deep">
-            {t('truth.memberOnly')}
-          </span>
-        ) : null}
+        {memberRequired ? <span className={FACT_CHIP_CLASS}>{t('truth.memberOnly')}</span> : null}
 
         {multiBuyQuantity !== null && multiBuyQuantity >= 2 ? (
-          multiBuyPricing ? (
-            <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
-              <span>
-                {t('truth.multiBuy', {
-                  qty: multiBuyQuantity,
-                  total: `Rp ${formatIdr(multiBuyPricing.bundleTotalIdr, resolvedLocale)}`,
-                })}
-              </span>
-              <span className="font-semibold">
-                {t('truth.multiBuyUnit', {
-                  unit: `Rp ${formatIdr(multiBuyPricing.perUnitIdr, resolvedLocale)}`,
-                })}
-              </span>
-            </span>
-          ) : (
-            <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-gold-soft px-2.5 py-0.5 text-xs font-bold text-gold-ink">
-              {t('truth.multiBuy', {
-                qty: multiBuyQuantity,
-                total:
-                  primaryAmount !== null
-                    ? `Rp ${formatIdr(primaryAmount, resolvedLocale)}`
-                    : t('common.priceUnavailable'),
-              })}
-            </span>
-          )
+          <span className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap')}>
+            {t('truth.multiBuy', {
+              qty: multiBuyQuantity,
+              total: multiBuyPricing
+                ? `Rp ${formatIdr(multiBuyPricing.bundleTotalIdr, resolvedLocale)}`
+                : primaryAmount !== null
+                  ? `Rp ${formatIdr(primaryAmount, resolvedLocale)}`
+                  : t('common.priceUnavailable'),
+            })}
+          </span>
         ) : null}
 
         {pwpMinSpend === null && limit !== null ? (
-          <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
-            {t('truth.quantityLimit', { limit, unit: 'pcs' })}
-          </span>
+          <span className={FACT_CHIP_CLASS}>{t('truth.maxBuyChip', { limit })}</span>
         ) : null}
 
         {pwpMinSpend !== null ? (
           <span
             data-testid="pwp-badge"
-            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bg-berry-soft px-2.5 py-0.5 text-xs font-bold text-berry-deep"
+            className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap gap-1')}
           >
             <span>{t('truth.pwpBadge')}</span>
             {pwpMinSpend > 0 ? (
@@ -184,9 +167,7 @@ export function ConditionBadges({
               </span>
             ) : null}
             {limit !== null ? (
-              <span className="font-semibold">
-                {` · ${t('truth.quantityLimit', { limit, unit: 'pcs' })}`}
-              </span>
+              <span className="font-semibold">{` · ${t('truth.maxBuyChip', { limit })}`}</span>
             ) : null}
           </span>
         ) : null}

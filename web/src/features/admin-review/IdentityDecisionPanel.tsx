@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, ScanEye, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
+import type { AppLocale } from '../../i18n'
 import type {
   AdminIdentityCandidateDto,
   AdminIdentityDecisionBody,
@@ -9,6 +10,7 @@ import type {
   AdminTaskDetailDto,
 } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
+import { formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { ManualProductImageCard } from './ManualProductImageCard'
 import {
@@ -99,7 +101,8 @@ function isSafeHttpUrl(url: string | null | undefined): url is string {
  * - Reject identity with coded reasonCode
  */
 export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityDecisionPanelProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const taskKey = `${detail.task.id}:${detail.task.version}`
   const [mirroredKey, setMirroredKey] = useState(taskKey)
 
@@ -297,10 +300,15 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
                     <p className="font-bold text-ink">
                       #{cand.rank} · {cand.brand ? `${cand.brand} · ` : ''}
                       {cand.name}
-                      {cand.sizeLabel ? ` (${cand.sizeLabel})` : ''}
+                      {cand.sizeLabel ? ` (${formatSizeLabel(cand.sizeLabel, locale)})` : ''}
                     </p>
                     <p className="text-xs text-ink-2">
-                      {[cand.packLabel, cand.form, cand.variant, cand.categorySlug]
+                      {[
+                        formatUnitLabel(cand.packLabel, locale),
+                        cand.form,
+                        cand.variant,
+                        cand.categorySlug,
+                      ]
                         .filter(Boolean)
                         .join(' · ') || '—'}
                     </p>
@@ -403,7 +411,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
             <span className="font-bold text-ink-2">{t('admin.identitySizeLabel')}</span>
             <input
               type="text"
-              value={draft.sizeLabel}
+              value={formatSizeLabel(draft.sizeLabel, locale)}
               onChange={(e) => setDraft((d) => ({ ...d, sizeLabel: e.target.value }))}
               className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
             />
@@ -430,7 +438,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
               <option value="">—</option>
               <option value="g">g</option>
               <option value="ml">ml</option>
-              <option value="pcs">pcs</option>
+              <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
             </select>
           </label>
           <label className="block space-y-1 text-xs">
@@ -447,7 +455,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
             <span className="font-bold text-ink-2">{t('admin.identityPackLabel')}</span>
             <input
               type="text"
-              value={draft.packLabel}
+              value={formatUnitLabel(draft.packLabel, locale) ?? ''}
               onChange={(e) => setDraft((d) => ({ ...d, packLabel: e.target.value }))}
               className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm font-semibold text-ink"
             />

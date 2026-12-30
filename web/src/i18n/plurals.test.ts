@@ -53,6 +53,16 @@ describe('counted copy plurals', () => {
     expect(i18n.t('promos.resultCount.base', { count: 5, shown: 2, total: 5 })).toBe(
       'Showing 2 of 5 promos'
     )
+
+    expect(i18n.t('profile.clearLocalWatches', { count: 0 })).toBe('0 watched items')
+    expect(i18n.t('profile.clearLocalWatches', { count: 1 })).toBe('1 watched item')
+    expect(i18n.t('profile.clearLocalWatches', { count: 2 })).toBe('2 watched items')
+    expect(i18n.t('profile.clearLocalItems', { count: 0 })).toBe('0 shopping items')
+    expect(i18n.t('profile.clearLocalItems', { count: 1 })).toBe('1 shopping item')
+    expect(i18n.t('profile.clearLocalItems', { count: 2 })).toBe('2 shopping items')
+    expect(
+      i18n.t('profile.clearLocalBody', { watches: '1 watched item', items: '1 shopping item' })
+    ).toBe("This will delete 1 watched item, 1 shopping item, and this device's saved preferences.")
   })
 
   it('keeps Indonesian counted copy unchanged for 0, 1, and 2', () => {
@@ -75,6 +85,16 @@ describe('counted copy plurals', () => {
       expect(i18n.t('promos.suggestions.count', { count })).toBe(`${count} promo`)
       expect(i18n.t('promos.resultCount.base', { count, shown: 1, total: count })).toBe(
         `Menampilkan 1 dari ${count} promo`
+      )
+      expect(i18n.t('profile.clearLocalWatches', { count })).toBe(`${count} pantauan`)
+      expect(i18n.t('profile.clearLocalItems', { count })).toBe(`${count} barang daftar belanja`)
+      expect(
+        i18n.t('profile.clearLocalBody', {
+          watches: `${count} pantauan`,
+          items: `${count} barang daftar belanja`,
+        })
+      ).toBe(
+        `Tindakan ini akan menghapus ${count} pantauan, ${count} barang daftar belanja, serta preferensi tersimpan di perangkat ini.`
       )
     }
     expect(i18n.t('watchlist.zeroKeywordMatches')).toBe('0 promo')

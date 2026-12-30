@@ -608,6 +608,62 @@ describe('PantryPage (M8.2 Web)', () => {
     expect(removeSpy).toHaveBeenCalledWith({ queryKey: ['account', 'pantry'] })
   })
 
+  it('displays stored generic pcs as barang in Indonesian pantry UI while preserving the stored unit', async () => {
+    setSignedInHint()
+    const item = makePantryItem({
+      id: 'p-unit',
+      name: 'Telur Ayam',
+      quantity: 1,
+      unitLabel: 'pcs',
+      storageLocation: 'fridge',
+      expiryStatus: 'safe',
+      daysUntilExpiry: 10,
+    })
+    const patchedBodies: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/household/pantry/items/p-unit') && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        patchedBodies.push(body)
+        return jsonResponse({ item: { ...item, ...body, version: 2 } })
+      }
+      if (url.includes('/account/household/pantry/items') && method === 'GET') {
+        return jsonResponse(makePantryListResponse([item]))
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse(makeHouseholdOverview(true))
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse(DEFAULT_LISTS_RESPONSE)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderPantry('id')
+    const card = await screen.findByTestId('pantry-item-p-unit')
+    expect(within(card).getByText('barang')).toBeInTheDocument()
+    expect(screen.queryByText(/\bpcs\b/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Telur Ayam' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText(/Satuan/i)).toHaveValue('barang')
+    expect(within(dialog).getByRole('button', { name: 'barang' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan Perubahan' }))
+
+    await waitFor(() => {
+      expect(patchedBodies).toHaveLength(1)
+    })
+    expect(patchedBodies[0]).toMatchObject({ unitLabel: 'pcs' })
+  })
+
   it('edits consumed items without sending quantity > 0 without status active ([A1])', async () => {
     setSignedInHint()
     const consumedItem = makePantryItem({

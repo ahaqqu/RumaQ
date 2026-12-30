@@ -111,7 +111,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     }
   })
 
-  test('long supermarket chip and Besok expiry stay on one line at 320', async ({ page }) => {
+  test('retailer-only supermarket chip and Besok expiry stay on one line at 320', async ({
+    page,
+  }) => {
     await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
     // Favorit rows show the store chip only when the region has ≥2 enabled
     // stores (same rule as OfferTile), read from the public meta query.
@@ -193,14 +195,16 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await gotoWithLocale(page, '/watchlist', 'id')
-      await expect(page.getByText('Superindo…')).toBeVisible()
+      await expect(page.getByText('Superindo', { exact: true })).toBeVisible()
+      await expect(page.getByText('Superindo…')).toHaveCount(0)
+      await expect(page.getByText('Superindo (Jabodetabek-Palembang)')).toHaveCount(0)
       await expect(page.getByTestId('expiry-badge')).toHaveText('Besok')
       await expect(page.getByText('Termurah dari 2 toko')).toBeVisible()
 
       const geometry = await page.evaluate(() => {
         const article = document.querySelector('main#main-content article')
-        const storeLabel = Array.from(article?.querySelectorAll('span.truncate') ?? []).find(
-          (el) => el.textContent?.trim() === 'Superindo…'
+        const storeLabel = Array.from(article?.querySelectorAll('span') ?? []).find(
+          (el) => el.textContent?.trim() === 'Superindo' && el.classList.contains('break-words')
         )
         const storeChip = storeLabel?.parentElement
         const expiry = article?.querySelector('[data-testid="expiry-badge"]')
@@ -1195,7 +1199,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await expect(keywordRow).toBeVisible()
         await expect(page.getByText('Beli 2').first()).toBeVisible()
         await expect(page.getByTestId('offer-per-unit')).toHaveCount(0)
-        await expect(page.getByText('Maks. 4 pcs')).toHaveCount(0)
+        await expect(page.getByText('Maks 4 pcs')).toHaveCount(0)
         await expect(page.getByText('Maks 4').first()).toBeVisible()
 
         for (const [label, row] of [
@@ -1207,6 +1211,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           expect(metrics.ordered, `${label} chip order at ${width}px`).toBe(true)
           expect(metrics.perUnit, `${label} per-unit chip at ${width}px`).toBe(false)
           const rowText = ((await row.textContent()) ?? '').trim()
+          expect(rowText, `${label} pcs unit at ${width}px`).not.toMatch(/\bpcs\b/)
           expect(rowText, `${label} per-unit suffix at ${width}px`).not.toContain('/pcs')
           expect(rowText, `${label} per-unit text at ${width}px`).not.toContain('Rp 18.495')
           expect(metrics.expiryText, `${label} expiry at ${width}px`).toContain('Besok')

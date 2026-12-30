@@ -18,7 +18,7 @@ import {
   type AdminCompactReviewRowDto,
 } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
-import { formatIdr } from '../../lib/truth-formatters'
+import { formatIdr, formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { AppCardPhotoSlot, formatBrandMatchLabel } from './ProductPhotoPreview'
 
@@ -340,8 +340,8 @@ export function CompactBulkApproveTable({
                   const rowFailure = failedByTaskId[row.taskId]
                   const canonicalTitle = `${row.canonical.brand ? `${row.canonical.brand} ` : ''}${row.canonical.name}`
                   const descriptor = [
-                    row.canonical.sizeLabel,
-                    row.canonical.packLabel,
+                    formatSizeLabel(row.canonical.sizeLabel, locale),
+                    formatUnitLabel(row.canonical.packLabel, locale),
                     row.canonical.variant,
                     row.canonical.form,
                   ]

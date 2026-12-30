@@ -57,10 +57,13 @@ function CatalogOfferOption({
   const image = resolveCardImage(offer)
   const showImage = !imageFailed && image.url !== null
   const title = formatProductTitle(offer.product)
-  const sizeLabel = formatProductDescriptor({
-    sizeLabel: offer.product.sizeLabel,
-    packLabel: offer.product.packLabel,
-  })
+  const sizeLabel = formatProductDescriptor(
+    {
+      sizeLabel: offer.product.sizeLabel,
+      packLabel: offer.product.packLabel,
+    },
+    locale
+  )
   const { amount, discount, showMemberTag } = resolveCompactOfferPricing(offer, isMember)
   const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,

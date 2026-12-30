@@ -18,6 +18,7 @@ import {
   addGuestCustomShoppingItem,
   addGuestKeywordWatch,
   readGuestStore,
+  setGuestPreferences,
 } from '../../lib/guest-store'
 import { LAST_PROMO_SEARCH_STORAGE_KEY } from '../../lib/last-promo-search'
 import { LAST_PERSONAL_TAB_STORAGE_KEY } from '../../lib/last-personal-tab'
@@ -294,6 +295,29 @@ describe('ProfilePage', () => {
     })
     expectDevicePreferencesCleared()
     expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+  })
+
+  it('uses English singular counted copy in the clear-local modal (#1314)', async () => {
+    addGuestKeywordWatch('Sania')
+    addGuestCustomShoppingItem({ customLabel: 'Garam' })
+    setGuestPreferences({ locale: 'en' })
+
+    const meta = getCatalogFixture('one').meta
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderProfile('/profile', 'en')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear local device data' }))
+    expect(
+      screen.getByText(
+        "This will delete 1 watched item, 1 shopping item, and this device's saved preferences."
+      )
+    ).toBeInTheDocument()
   })
 
   it('makes no GET /account/me request for a guest profile load (#1048)', async () => {

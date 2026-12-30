@@ -3483,7 +3483,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     fireEvent.click(await screen.findByTestId('admin-mode-tab-live'))
     expect(await screen.findByTestId(`live-offer-row-${OFFER_1}`)).toBeInTheDocument()
     expect(screen.getByTestId(`live-offer-pwp-${OFFER_1}`)).toHaveTextContent(
-      'Tebus Murah (PWP) · Min. belanja Rp 120.000'
+      'Tebus Murah (PWP) · Min belanja Rp 120.000'
     )
     expect(screen.getByTestId(`admin-report-row-${REPORT_1}`)).toHaveTextContent('Harga salah')
 

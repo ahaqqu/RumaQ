@@ -14,7 +14,7 @@ export interface OfferConditionFacts {
 export type OfferConditionChip =
   | { kind: 'member-only' } // Khusus member     → truth.memberOnly         (existing)
   | { kind: 'bundle'; quantity: number } // Beli N            → home.multiBuyChip        (existing)
-  | { kind: 'min-buy'; quantity: number } // Min. beli N       → home.multiBuyMinChip     (existing)
+  | { kind: 'min-buy'; quantity: number } // Min beli N        → home.multiBuyMinChip     (existing)
   | { kind: 'pwp' } // PWP               → truth.pwpBadgeShort
   | { kind: 'limit'; limit: number } // Maks 5            → truth.quantityLimitShort (existing)
 
@@ -32,10 +32,9 @@ export function hasQuantityLimit(
 
 /**
  * Derives the condition facts for an offer: bundle basis, member gating, the
- * per-transaction quantity limit and PWP presence. Per-unit pricing and PWP
- * minimum/maximum detail stay on the product page (`ConditionBadges`); cards
- * show a compact PWP chip instead of the PWP maximum (owner refinement
- * 2026-12-30).
+ * per-transaction quantity limit and PWP presence. PWP minimum/maximum detail
+ * stays on the product page (`ConditionBadges`); cards show a compact PWP chip
+ * instead of the PWP maximum (owner refinement 2026-12-30).
  */
 export function deriveOfferConditionFacts(
   offer: Pick<
@@ -68,7 +67,7 @@ export function deriveOfferConditionFacts(
 /**
  * Fixed-order condition chips, identical on every card surface: member first
  * (`Khusus member` for non-members — the inline `Member` tag renders before
- * these chips), then `Beli N` / `Min. beli N`, then either `PWP` or `Maks N`
+ * these chips), then `Beli N` / `Min beli N`, then either `PWP` or `Maks N`
  * (no dot, no unit — owner refinement 2026-12-30). PWP offers replace `Maks N`
  * with the `PWP` chip because the numeric maximum belongs in product details;
  * all other card surfaces keep the `Maks N` chip. Home, Promo, brochure cards,

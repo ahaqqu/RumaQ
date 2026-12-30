@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
+import { formatUnitLabel } from '../../lib/truth-formatters'
 import { ShoppingAddItemModal } from './ShoppingAddItemModal'
 import {
   normalizeShoppingListName,
@@ -200,10 +201,10 @@ export function ShoppingModals({
               <input
                 id="edit-custom-unit"
                 type="text"
-                value={editUnit}
+                value={formatUnitLabel(editUnit, locale) ?? ''}
                 maxLength={40}
                 onChange={(e) => setEditUnit(e.target.value)}
-                placeholder="pcs / kg"
+                placeholder={t('shopping.editUnitPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
               />
             </div>

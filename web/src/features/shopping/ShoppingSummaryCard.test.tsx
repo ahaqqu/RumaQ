@@ -67,7 +67,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
+        name: 'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
     expect(
@@ -143,17 +143,17 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.queryByText(/Sania Cap: Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang memenuhi aturan promo. Harga 1 pcs yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 pcs untuk promo beli 3 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
   })
@@ -175,7 +175,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.',
+        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 barang per transaksi. Harga 5 barang ini belum tersedia dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -449,7 +449,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.getByText('Harga tidak tersedia')).toBeInTheDocument()
     expect(
       screen.getByText(
-        /Head & Shoulders Shampoo Anti Dandruff Pump 680 ml: Min. belanja Rp 120.000 belum tercapai/
+        /Head & Shoulders Shampoo Anti Dandruff Pump 680 ml: Min belanja Rp 120.000 belum tercapai/
       )
     ).toBeInTheDocument()
     expect(

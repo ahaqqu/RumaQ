@@ -205,10 +205,10 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
     expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Jumlah melebihi maksimal').length).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', {
-        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       }).length
     ).toBeGreaterThanOrEqual(1)
     unmount()
@@ -228,8 +228,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping?fixture=pwp')
 
     expect(screen.getByText('PWP')).toBeInTheDocument()
-    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
-    expect(screen.getByText('Min. belanja Rp 120.000 belum tercapai')).toBeInTheDocument()
+    expect(screen.queryByText('Maks 14 barang')).not.toBeInTheDocument()
+    expect(screen.getByText('Min belanja Rp 120.000 belum tercapai')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Total belanja di toko ini Rp 94.900, kurang Rp 25.100 dari minimal Rp 120.000. Harga PWP belum termasuk dalam perkiraan total.',
@@ -243,10 +243,10 @@ describe('ShoppingPage & WhatsAppExport', () => {
       })
     )
     await waitFor(() => {
-      expect(screen.queryByText('Min. belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
+      expect(screen.queryByText('Min belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
     })
     expect(screen.getByText('PWP')).toBeInTheDocument()
-    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 14 barang')).not.toBeInTheDocument()
     expect(screen.getAllByText('Rp 189.800').length).toBeGreaterThanOrEqual(1)
   })
 
@@ -295,7 +295,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     const exported = String(writeText.mock.calls[0]?.[0] ?? '')
     expect(exported).toContain(
-      '- [ ] Kraft Keju Cheddar Olahan 165 g (2 pcs) — Rp 59.800 · Khusus member (belum termasuk)'
+      '- [ ] Kraft Keju Cheddar Olahan 165 g (2 barang) — Rp 59.800 · Khusus member (belum termasuk)'
     )
     expect(exported).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(exported).toContain('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
@@ -699,7 +699,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     await waitFor(() => {
-      expect(screen.getByRole('group', { name: 'Jumlah 1 pcs' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Jumlah 1 barang' })).toBeInTheDocument()
     })
   })
 
@@ -928,9 +928,10 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-    // The signed-in row keeps the canonical 'pcs' unit like guest rows.
+    // Signed-in rows keep the canonical 'pcs' unit in stored data (A2), while
+    // the Indonesian UI maps it to the generic `barang` label (#1315).
     await waitFor(() => {
-      expect(screen.getByRole('group', { name: 'Jumlah 1 pcs' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Jumlah 1 barang' })).toBeInTheDocument()
     })
   })
 
@@ -981,7 +982,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     expect(text).toContain('*Superindo*')
     expect(text).toContain('Rp 34.900')
-    expect(text).toContain('- [x] Garam Halus (1 pcs) — (Harga tidak tersedia)')
+    expect(text).toContain('- [x] Garam Halus (1 barang) — (Harga tidak tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
   })
@@ -1043,19 +1044,19 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     const id = format('id')
     expect(id).toContain(
-      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 pcs) — (1 pcs di luar paket Beli 2 — harga satuan tidak diketahui)'
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (1 barang) — (1 barang di luar paket Beli 2 — harga satuan tidak diketahui)'
     )
     expect(id).toContain(
-      '- [ ] Indomie Remainder (3 pcs) — Rp 30.000 · + 1 pcs di luar paket Beli 2 — harga satuan tidak diketahui'
+      '- [ ] Indomie Remainder (3 barang) — Rp 30.000 · + 1 barang di luar paket Beli 2 — harga satuan tidak diketahui'
     )
     expect(id).toContain(
-      '- [ ] Sania Cap (4 pcs) — Rp 69.800 · + 2 pcs melebihi batas promo — harga di luar promo tidak diketahui'
+      '- [ ] Sania Cap (4 barang) — Rp 69.800 · + 2 barang melebihi batas promo — harga di luar promo tidak diketahui'
     )
     expect(id).toContain(
-      '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
+      '- [ ] Kopi Bundle (5 barang) — Rp 30.000 · + 1 barang melebihi batas promo — harga di luar promo tidak diketahui · + 1 barang di luar paket Beli 3 — harga satuan tidak diketahui'
     )
     expect(id).toContain(
-      '- [ ] Indomie Unreachable (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
+      '- [ ] Indomie Unreachable (5 barang) — (5 barang — paket Beli 5 melebihi Maks 4, harga tidak tersedia)'
     )
     expect(id).toContain('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     expect(id).toContain('+ 3 barang dihitung sebagian (harga sisanya belum termasuk)')
@@ -1204,8 +1205,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect(writeText).toHaveBeenCalledTimes(1)
     })
     const exportedText = String(writeText.mock.calls[0]?.[0] ?? '')
-    expect(exportedText).toContain('- [ ] Ikan Shisamo (1 pcs)')
-    expect(exportedText).toContain('- [ ] Mama Koko Santan (2 pcs)')
+    expect(exportedText).toContain('- [ ] Ikan Shisamo (1 barang)')
+    expect(exportedText).toContain('- [ ] Mama Koko Santan (2 barang)')
     expect(exportedText).toContain('- [ ] Garam Dapur (1)')
     expect(exportedText).not.toMatch(/pck/i)
   })
@@ -1326,7 +1327,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect(writeText).toHaveBeenCalledTimes(1)
     })
     const exportedText = String(writeText.mock.calls[0]?.[0] ?? '')
-    expect(exportedText).toContain('- [ ] Just Fry French Fries (1 pcs)')
+    expect(exportedText).toContain('- [ ] Just Fry French Fries (1 barang)')
     expect(exportedText).toContain('- [ ] Garam Dapur (1)')
     expect(exportedText).not.toMatch(/pck/i)
   })

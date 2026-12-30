@@ -338,7 +338,7 @@ export function BrochureViewer({
 
         <ul className="space-y-2.5">
           {selectedGroup.offers.map((offer) => {
-            const descriptor = formatProductDescriptor(offer.product)
+            const descriptor = formatProductDescriptor(offer.product, locale)
             const productTitle = formatProductTitle(offer.product)
             const inShopping = personal?.isOfferInShopping(offer.offerId) ?? false
             const isWatched = personal?.isProductWatched(offer.product.id) ?? false

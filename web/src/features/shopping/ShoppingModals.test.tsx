@@ -4,7 +4,11 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createI18nInstance } from '../../i18n'
 import { ShoppingModals, type ShoppingModalsProps } from './ShoppingModals'
-import { SHOPPING_LIST_NAME_MAX_LENGTH, type AccountList } from './shopping-view'
+import {
+  SHOPPING_LIST_NAME_MAX_LENGTH,
+  type AccountList,
+  type ShoppingItemView,
+} from './shopping-view'
 
 const customList: AccountList = {
   id: 'list-custom-1',
@@ -17,11 +21,11 @@ const customList: AccountList = {
   items: [],
 }
 
-function renderModals(overrides: Partial<ShoppingModalsProps> = {}) {
+function renderModals(overrides: Partial<ShoppingModalsProps> = {}, locale: 'id' | 'en' = 'id') {
   const onCreateList = vi.fn()
   const onRenameList = vi.fn()
   const props: ShoppingModalsProps = {
-    locale: 'id',
+    locale,
     clearAllOpen: false,
     onCloseClearAll: vi.fn(),
     onConfirmClearAll: vi.fn(),
@@ -49,14 +53,14 @@ function renderModals(overrides: Partial<ShoppingModalsProps> = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
-      <I18nextProvider i18n={createI18nInstance('id')}>
+      <I18nextProvider i18n={createI18nInstance(locale)}>
         <ShoppingModals {...props} />
       </I18nextProvider>
     </QueryClientProvider>
   )
-  return { onCreateList, onRenameList }
+  return { onCreateList, onRenameList, unmount: rendered.unmount }
 }
 
 describe('ShoppingModals shopping-list name limits', () => {
@@ -70,7 +74,7 @@ describe('ShoppingModals shopping-list name limits', () => {
     const input = screen.getByRole('textbox', { name: 'Buat daftar baru' })
 
     expect(input).toHaveAttribute('maxLength', String(SHOPPING_LIST_NAME_MAX_LENGTH))
-    expect(screen.getByText(`Maks. ${SHOPPING_LIST_NAME_MAX_LENGTH} karakter`)).toHaveAttribute(
+    expect(screen.getByText(`Maks ${SHOPPING_LIST_NAME_MAX_LENGTH} karakter`)).toHaveAttribute(
       'id',
       'create-list-name-hint'
     )
@@ -89,7 +93,7 @@ describe('ShoppingModals shopping-list name limits', () => {
     const input = screen.getByRole('textbox', { name: 'Ubah nama daftar' })
 
     expect(input).toHaveAttribute('maxLength', String(SHOPPING_LIST_NAME_MAX_LENGTH))
-    expect(screen.getByText(`Maks. ${SHOPPING_LIST_NAME_MAX_LENGTH} karakter`)).toHaveAttribute(
+    expect(screen.getByText(`Maks ${SHOPPING_LIST_NAME_MAX_LENGTH} karakter`)).toHaveAttribute(
       'id',
       'rename-list-name-hint'
     )
@@ -97,5 +101,45 @@ describe('ShoppingModals shopping-list name limits', () => {
     fireEvent.change(input, { target: { value: '  Belanja   Bulanan  ' } })
     fireEvent.submit(input.closest('form')!)
     expect(onRenameList).toHaveBeenCalledWith('Belanja Bulanan')
+  })
+
+  it('shows stored pcs as barang and localises the unit placeholder in Indonesian, keeping stored pcs on save', () => {
+    const editingItem: ShoppingItemView = {
+      id: 'item-1',
+      kind: 'custom',
+      offerId: null,
+      productId: null,
+      name: 'Telur Ayam',
+      brand: null,
+      sizeLabel: null,
+      storeName: null,
+      quantity: 2,
+      unitLabel: 'pcs',
+      checked: false,
+      note: null,
+      status: 'current',
+      shelfAmount: null,
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+      pwpMinSpendIdr: null,
+      lastSeenPrice: null,
+    }
+    const onSaveCustomEdit = vi.fn()
+    const { unmount } = renderModals({ editingItem, onSaveCustomEdit }, 'id')
+    const unitInput = screen.getByLabelText('Satuan (opsional)')
+    expect(unitInput).toHaveValue('barang')
+    expect(unitInput).toHaveAttribute('placeholder', 'barang / kg')
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
+    expect(onSaveCustomEdit).toHaveBeenCalledWith(expect.objectContaining({ unitLabel: 'pcs' }))
+    unmount()
+
+    const en = renderModals({ editingItem, onSaveCustomEdit }, 'en')
+    const enUnitInput = screen.getByLabelText('Unit (optional)')
+    expect(enUnitInput).toHaveValue('pcs')
+    expect(enUnitInput).toHaveAttribute('placeholder', 'pcs / kg')
+    en.unmount()
   })
 })

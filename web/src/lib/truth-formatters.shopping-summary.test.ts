@@ -447,7 +447,7 @@ describe('computeShoppingSummary', () => {
       quantityLimit: 4,
     }
 
-    // Beli 5 / Maks. 4 at qty 5: no unit can get the promo price, so one R2
+    // Beli 5 / Maks 4 at qty 5: no unit can get the promo price, so one R2
     // warning replaces both the overflow and shortfall warnings.
     const unreachable = computeShoppingSummary([{ ...unreachableBase, quantity: 5 }])
     expect(unreachable.verifiedSubtotalIdr).toBeNull()
@@ -508,7 +508,7 @@ describe('computeShoppingSummary', () => {
       unreachableBundle: true,
     })
 
-    // Reachable bundle (Beli 2 / Maks. 4) at qty 5 keeps the overflow warning
+    // Reachable bundle (Beli 2 / Maks 4) at qty 5 keeps the overflow warning
     // only, prices the 4 eligible units, and never emits R2.
     const reachable = computeShoppingSummary([
       { ...unreachableBase, id: 'reachable', multiBuyQuantity: 2, quantity: 5 },
@@ -538,7 +538,7 @@ describe('computeShoppingSummary', () => {
       unreachableBundle: false,
     })
 
-    // Reachable both-rules case (Beli 3 / Maks. 4 at qty 5) still shows both.
+    // Reachable both-rules case (Beli 3 / Maks 4 at qty 5) still shows both.
     const both = computeShoppingSummary([
       { ...unreachableBase, id: 'both-reachable', multiBuyQuantity: 3, quantity: 5 },
     ])

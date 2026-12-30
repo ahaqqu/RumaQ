@@ -108,15 +108,14 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
           quantity: 4,
           limit: 2,
           over: 2,
-          unit: 'pcs',
+          unit: 'barang',
         }),
       })
     ).toBeVisible()
-    // The proactive Maksimal info chip never renders alongside overflow.
+    // The proactive Maks info chip never renders alongside overflow.
     await expect(page.getByText(copy('id', 'truth.maxBuyChip', { limit: 2 }))).toHaveCount(0)
-    await expect(
-      page.getByText(copy('id', 'truth.quantityLimit', { limit: 2, unit: 'pcs' }))
-    ).toHaveCount(0)
+    await expect(page.getByText(/Maks\. 2 pcs\/transaksi/)).toHaveCount(0)
+    await expect(page.getByText(/\bpcs\b/)).toHaveCount(0)
   })
 
   test('9b. pwp: shows the PWP chip and minimum-spend warning, then unlocks at the minimum', async ({
@@ -124,14 +123,14 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=pwp', 'id')
     await expect(page.getByText('PWP', { exact: true })).toBeVisible()
-    await expect(page.getByText('Maksimal 14 barang')).toHaveCount(0)
-    await expect(page.getByText('Min. belanja Rp 120.000 belum tercapai')).toBeVisible()
+    await expect(page.getByText('Maks 14 barang')).toHaveCount(0)
+    await expect(page.getByText('Min belanja Rp 120.000 belum tercapai')).toBeVisible()
     await page
       .getByRole('button', {
         name: 'Tambah jumlah Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
       })
       .click()
-    await expect(page.getByText('Min. belanja Rp 120.000 belum tercapai')).toHaveCount(0)
+    await expect(page.getByText('Min belanja Rp 120.000 belum tercapai')).toHaveCount(0)
     await expect(page.getByText('PWP', { exact: true })).toBeVisible()
     await expect(page.getByText(/Rp 189\.800/).first()).toBeVisible()
   })
@@ -154,25 +153,26 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       const bundleLabel = copy(locale, 'truth.multiBuyShortfallShort', { qty: 2 })
       const summaryLine = (label: string) =>
         page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: .*${escapeRegex(label)}`))
+      const unit = locale === 'id' ? 'barang' : 'pcs'
       const bundleDetailShortfall = copy(locale, 'truth.multiBuyShortfallDetailNone', {
         quantity: 1,
         qty: 2,
         over: 1,
-        unit: 'pcs',
+        unit,
       })
       const bundleDetailRemainder = copy(locale, 'truth.multiBuyShortfallDetailPartial', {
         quantity: 3,
         qty: 2,
         pricedQuantity: 2,
         over: 1,
-        unit: 'pcs',
+        unit,
       })
       const limitLabel = copy(locale, 'truth.quantityOverflowShort')
       const limitDetail = copy(locale, 'truth.quantityOverflow', {
         quantity: 4,
         limit: 2,
         over: 2,
-        unit: 'pcs',
+        unit,
       })
 
       // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.

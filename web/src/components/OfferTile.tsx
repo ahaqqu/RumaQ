@@ -190,7 +190,7 @@ function ConditionBadges({
  * Under the price, one badge row carries the secondary facts in priority
  * order: discount pill first (closest chip after the price), then the
  * Termurah pill (when the offer is cheapest across multiple enabled stores),
- * then the member tag, condition chips (`Khusus member`, `Beli N`/`Min. beli N`,
+ * then the member tag, condition chips (`Khusus member`, `Beli N`/`Min beli N`,
  * then `PWP` or `Maks N` — the same contract on every surface) and short expiry badge, all in the brochure
  * card's quiet style so berry stays reserved for the price (owner refinement
  * 2026-12-27). Combined Brand +
@@ -248,13 +248,16 @@ export function OfferTile({
   )
   const daysLeft = daysLeftUntil(offer.validUntilInclusive, asOf)
   const productTitle = formatProductTitle(offer.product)
-  const descriptor = formatProductDescriptor({
-    sizeLabel: offer.product.sizeLabel,
-    packLabel: offer.product.packLabel,
-  })
+  const descriptor = formatProductDescriptor(
+    {
+      sizeLabel: offer.product.sizeLabel,
+      packLabel: offer.product.packLabel,
+    },
+    locale
+  )
   // Conditions follow the shared card contract: member-only, bundle/min-buy,
   // then PWP or Maks N. PWP offers show the compact PWP chip instead of the
-  // numeric maximum; per-unit and PWP detail stay on the product page.
+  // numeric maximum; PWP detail stays on the product page.
   const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,
   })

@@ -1,6 +1,6 @@
 import type { AppLocale } from '../../i18n'
 import type { ShoppingItemStatus, ShoppingSummaryResult } from '../../lib/shopping-summary'
-import { formatIdr } from '../../lib/truth-formatters'
+import { formatIdr, formatUnitLabel, formatUnitLabelOrFallback } from '../../lib/truth-formatters'
 
 export interface WhatsAppShoppingItem {
   id: string
@@ -53,20 +53,21 @@ export function formatShoppingListForWhatsApp(input: {
 
     for (const item of group.items) {
       const box = item.checked ? '[x]' : '[ ]'
-      const qtyText = item.unitLabel ? `${item.quantity} ${item.unitLabel}` : `${item.quantity}`
+      const displayUnit = formatUnitLabel(item.unitLabel, locale)
+      const qtyText = displayUnit ? `${item.quantity} ${displayUnit}` : `${item.quantity}`
       const summaryLine = lineById.get(item.id)
 
       // Reason-aware unpriced quantities (#1167, #1126): quantity-limit
       // overflow, multi-buy shortfall/remainder, and unreachable bundles use
       // distinct, honest copy, never a price.
-      const unit = item.unitLabel ?? 'barang'
+      const unit = formatUnitLabelOrFallback(item.unitLabel, locale)
       const ruleReasons: string[] = []
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine) {
         if (summaryLine.unreachableBundle && item.multiBuyQuantity && item.quantityLimit) {
           ruleReasons.push(
             locale === 'en'
               ? `${item.quantity} ${unit} — Buy ${item.multiBuyQuantity} bundle exceeds max ${item.quantityLimit}, price unavailable`
-              : `${item.quantity} ${unit} — paket Beli ${item.multiBuyQuantity} melebihi Maks. ${item.quantityLimit}, harga tidak tersedia`
+              : `${item.quantity} ${unit} — paket Beli ${item.multiBuyQuantity} melebihi Maks ${item.quantityLimit}, harga tidak tersedia`
           )
         } else {
           if (summaryLine.limitOverflowQuantity > 0) {
@@ -96,8 +97,8 @@ export function formatShoppingListForWhatsApp(input: {
             pwpMinSpendIdr !== undefined ? formatIdr(String(pwpMinSpendIdr), locale) : null
           parts.push(
             locale === 'en'
-              ? `PWP min. spend${min ? ` Rp ${min}` : ''} not reached (not included)`
-              : `Min. belanja PWP${min ? ` Rp ${min}` : ''} belum tercapai (belum termasuk)`
+              ? `PWP min spend${min ? ` Rp ${min}` : ''} not reached (not included)`
+              : `Min belanja PWP${min ? ` Rp ${min}` : ''} belum tercapai (belum termasuk)`
           )
         } else if (summaryLine.pricedStatus === 'excluded-member-only') {
           parts.push(

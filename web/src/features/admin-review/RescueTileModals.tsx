@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrochureCropPreview } from '../../components/BrochureCropPreview'
 import { ModalDialog } from '../../components/ModalDialog'
+import type { AppLocale } from '../../i18n'
 import {
   useRescuePublishTileMutation,
   useRescueSplitPublishTileMutation,
@@ -10,6 +11,7 @@ import {
   type AdminRescuePublishBody,
   type AdminRescueSplitPublishBody,
 } from '../../lib/admin-queries'
+import { formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
 import { formatCanonicalSizeDisplay } from './SuggestedSkuSplitCard'
 
 export function humanizeReasonCode(code: string): string {
@@ -148,7 +150,8 @@ export interface RescueEditModalProps {
  * Accessible modal for fixing and directly publishing a held source tile on a complete revision.
  */
 export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const getReasonCopy = useHeldReasonCopy()
   const mutation = useRescuePublishTileMutation()
 
@@ -456,7 +459,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                   <option value="">—</option>
                   <option value="g">g</option>
                   <option value="ml">ml</option>
-                  <option value="pcs">pcs</option>
+                  <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
                 </select>
               </label>
 
@@ -464,7 +467,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                 <span className="font-bold text-ink-2">{t('admin.identitySizeLabel')}</span>
                 <input
                   type="text"
-                  value={draft.sizeLabel}
+                  value={formatSizeLabel(draft.sizeLabel, locale)}
                   onChange={(e) => setDraft({ ...draft, sizeLabel: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                 />
@@ -485,7 +488,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                 <span className="font-bold text-ink-2">{t('admin.identityPackLabel')}</span>
                 <input
                   type="text"
-                  value={draft.packLabel}
+                  value={formatUnitLabel(draft.packLabel, locale) ?? ''}
                   onChange={(e) => setDraft({ ...draft, packLabel: e.target.value })}
                   className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                 />
@@ -759,7 +762,8 @@ export interface RescueSplitModalProps {
  * Accessible modal for splitting a held multi-variant tile into 2..20 child offers and publishing them atomically.
  */
 export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const getReasonCopy = useHeldReasonCopy()
   const mutation = useRescueSplitPublishTileMutation()
 
@@ -1038,7 +1042,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
                         <option value="">—</option>
                         <option value="g">g</option>
                         <option value="ml">ml</option>
-                        <option value="pcs">pcs</option>
+                        <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
                       </select>
                     </label>
 
@@ -1069,7 +1073,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
                       <input
                         type="text"
                         aria-label={`${t('admin.identityPackLabel')} #${idx + 1}`}
-                        value={row.packLabel}
+                        value={formatUnitLabel(row.packLabel, locale) ?? ''}
                         onChange={(e) => updateLine(idx, { packLabel: e.target.value })}
                         className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-sm text-ink"
                       />

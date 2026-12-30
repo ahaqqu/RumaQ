@@ -74,7 +74,11 @@ export function splitPrices(prices: ReadonlyArray<{ basis: 'shelf' | 'member'; a
 }
 
 /** Builds the list row for a catalog offer added directly from the shopping add-item modal. */
-export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): ShoppingItemView {
+export function shoppingItemViewFromOffer(
+  offer: PublicOfferDto,
+  id: string,
+  locale: AppLocale = 'id'
+): ShoppingItemView {
   const { shelfAmount, memberAmount } = splitPrices(offer.prices)
   return {
     id,
@@ -84,10 +88,13 @@ export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): Sh
     name: formatProductTitle(offer.product),
     brand: offer.product.brand,
     sizeLabel:
-      formatProductDescriptor({
-        sizeLabel: offer.product.sizeLabel,
-        packLabel: offer.product.packLabel,
-      }) || null,
+      formatProductDescriptor(
+        {
+          sizeLabel: offer.product.sizeLabel,
+          packLabel: offer.product.packLabel,
+        },
+        locale
+      ) || null,
     storeName: offer.storeName,
     quantity: 1,
     unitLabel: 'pcs',
@@ -163,10 +170,13 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
   const prod = offer?.product ?? item.productState?.product ?? null
   const displayName = prod ? formatProductTitle(prod) : (item.productId ?? item.offerId ?? '')
   const sizeLabel = prod
-    ? formatProductDescriptor({
-        sizeLabel: prod.sizeLabel,
-        packLabel: prod.packLabel,
-      }) || null
+    ? formatProductDescriptor(
+        {
+          sizeLabel: prod.sizeLabel,
+          packLabel: prod.packLabel,
+        },
+        locale
+      ) || null
     : null
 
   const activePrices = item.currentPrices.length > 0 ? item.currentPrices : (offer?.prices ?? [])
@@ -260,11 +270,14 @@ export function buildGuestShoppingViews(opts: {
     const baseName = prod?.name ?? snap?.name ?? item.productId ?? item.offerId ?? ''
     const displayName = formatProductTitle({ brand, name: baseName })
     const sizeLabel = prod
-      ? formatProductDescriptor({
-          sizeLabel: prod.sizeLabel,
-          packLabel: prod.packLabel,
-        }) || null
-      : formatSizeLabel(snap?.sizeLabel) || null
+      ? formatProductDescriptor(
+          {
+            sizeLabel: prod.sizeLabel,
+            packLabel: prod.packLabel,
+          },
+          locale
+        ) || null
+      : formatSizeLabel(snap?.sizeLabel, locale) || null
 
     if (matchedOffer && !isOffline) {
       const { shelfAmount, memberAmount } = splitPrices(matchedOffer.prices)

@@ -29,8 +29,6 @@ const STATUS_ENDED_CLASS = 'bg-surface-2 text-ink-2'
 const TITLE_CLASS = 'text-ink group-hover:text-gold-ink'
 const META_CLASS = 'font-semibold text-gold-ink'
 const META_ICON_CLASS = 'text-gold-ink'
-const PAGE_COUNT_CLASS =
-  'rounded-md border border-a1-gold-line-mid bg-a1-gold-wash-13 px-1.5 py-0.5 text-xs font-bold text-gold-ink tabular-nums'
 
 /**
  * Shared full-width brochure card used by Home "Brosur Aktif" and /campaigns.
@@ -150,7 +148,7 @@ export function CampaignCard({ campaign, asOf }: CampaignCardProps) {
             <span className={cn('tabular-nums', FACT_CHIP_CLASS)}>
               {t('campaigns.itemCount', { count: campaign.verifiedOfferCount })}
             </span>
-            <span className={cn('text-xs font-semibold', PAGE_COUNT_CLASS)}>
+            <span className={cn('tabular-nums', FACT_CHIP_CLASS)}>
               {t('campaigns.pageCount', { count: campaign.pageCount })}
             </span>
             {daysLeft !== null ? (

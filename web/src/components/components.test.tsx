@@ -153,7 +153,7 @@ describe('shared UI primitives', () => {
       />
     )
     expect(screen.getByText('Beli 2 · Rp 30.000')).toBeInTheDocument()
-    expect(screen.getByText('(Rp 15.000/pcs)')).toBeInTheDocument()
+    expect(screen.queryByText(/\/barang/)).not.toBeInTheDocument()
 
     rerender(
       <ConditionBadges
@@ -169,6 +169,84 @@ describe('shared UI primitives', () => {
     )
     expect(container.querySelector('s')).toBeNull()
     expect(screen.queryByText(/-\d+%/)).not.toBeInTheDocument()
+  })
+
+  it('ConditionBadges uses Belanja fact chips in member → Beli N → PWP/Maks order (id/en)', () => {
+    const factChipClasses = FACT_CHIP_CLASS.split(' ')
+    const { rerender, unmount: unmountId } = render(
+      <ConditionBadges
+        prices={[{ basis: 'shelf', amount: '30000' }]}
+        memberRequired
+        multiBuyQuantity={2}
+        multiBuyTotal
+        quantityLimit={4}
+        pwpMinSpendIdr={null}
+        locale="id"
+      />
+    )
+    const member = screen.getByText('Khusus member')
+    const multiBuy = screen.getByText('Beli 2 · Rp 30.000')
+    const multiBuyChip = multiBuy
+    const limit = screen.getByText('Maks 4 barang')
+    expect(member).toHaveClass(...factChipClasses)
+    expect(multiBuyChip).toHaveClass(...factChipClasses)
+    expect(limit).toHaveClass(...factChipClasses)
+    expect(screen.queryByText(/\/barang/)).not.toBeInTheDocument()
+    expect(
+      member.compareDocumentPosition(multiBuyChip) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      multiBuyChip.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(screen.queryByText(/pcs/i)).not.toBeInTheDocument()
+
+    rerender(
+      <ConditionBadges
+        prices={[{ basis: 'shelf', amount: '30000' }]}
+        memberRequired
+        multiBuyQuantity={2}
+        multiBuyTotal
+        quantityLimit={2}
+        pwpMinSpendIdr={75000}
+        locale="id"
+      />
+    )
+    const memberPwp = screen.getByText('Khusus member')
+    const multiBuyPwp = screen.getByText('Beli 2 · Rp 30.000')
+    const pwpBadge = screen.getByTestId('pwp-badge')
+    expect(pwpBadge).toHaveClass(...factChipClasses)
+    expect(pwpBadge).toHaveTextContent('Tebus Murah (PWP) · Min belanja Rp 75.000 · Maks 2 barang')
+    expect(
+      memberPwp.compareDocumentPosition(multiBuyPwp) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      multiBuyPwp.compareDocumentPosition(pwpBadge) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
+    unmountId()
+
+    const enI18n = createI18nInstance('en')
+    const { unmount } = render(
+      <I18nextProvider i18n={enI18n}>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '30000' }]}
+          memberRequired={false}
+          multiBuyQuantity={2}
+          multiBuyTotal
+          quantityLimit={2}
+          pwpMinSpendIdr={75000}
+          locale="en"
+        />
+      </I18nextProvider>
+    )
+    const enPwpBadge = screen.getByTestId('pwp-badge')
+    expect(enPwpBadge).toHaveClass(...factChipClasses)
+    expect(enPwpBadge).toHaveTextContent(
+      'Purchase w/ Purchase (PWP) · Min spend Rp 75,000 · Max 2 items'
+    )
+    expect(screen.queryByText(/\/ea/)).not.toBeInTheDocument()
+    expect(enPwpBadge).not.toHaveTextContent('pcs')
+    unmount()
   })
 
   it('OfferTile enforces truth claims, missing-image fallback, null-category omission, and action triggers', async () => {
@@ -190,7 +268,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
-    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
 
     // The add-to-Belanja control is a quiet icon-only porcelain secondary
     // button: espresso ShoppingBasket on `.a1-card-add` (owner refinement
@@ -293,7 +371,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByTestId('pwp-badge')).not.toBeInTheDocument()
     expect(screen.getByText('PWP')).toBeInTheDocument()
     expect(screen.queryByText('Maks 14')).not.toBeInTheDocument()
-    expect(screen.queryByText('Maks. 14 pcs/transaksi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 14 barang')).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -316,9 +394,9 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
-      'Tebus Murah (PWP) · Min. belanja Rp 75.000 · Maks. 2 pcs/transaksi'
+      'Tebus Murah (PWP) · Min belanja Rp 75.000 · Maks 2 barang'
     )
 
     rerender(
@@ -334,10 +412,8 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
-      'Tebus Murah (PWP) · Maks. 2 pcs/transaksi'
-    )
-    expect(screen.queryByText(/Min\. belanja/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('pwp-badge')).toHaveTextContent('Tebus Murah (PWP) · Maks 2 barang')
+    expect(screen.queryByText(/Min belanja/)).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>
@@ -352,7 +428,7 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect(screen.getByText('Maks 2 barang')).toBeInTheDocument()
     expect(screen.queryByTestId('pwp-badge')).not.toBeInTheDocument()
   })
 
@@ -2564,7 +2640,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     // Quantity-limit detail left the tile; the product page owns it.
-    expect(screen.queryByText('Maks. 3 pcs/transaksi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 3 barang')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
 
     // Badge-bearing card (QA-F1 of QA run #1031): with an asOf inside the offer window
@@ -3152,7 +3228,7 @@ describe('shared UI primitives', () => {
     assertNoSub12pxText(container)
   })
 
-  it('OfferTile renders Min. beli N for per-unit promos and Beli N only for unknown basis', async () => {
+  it('OfferTile renders Min beli N for per-unit promos and Beli N only for unknown basis', async () => {
     const Wrapper = await createRouterWrapper()
     const minBuy = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001062',
@@ -3168,7 +3244,7 @@ describe('shared UI primitives', () => {
         <OfferTile offer={minBuy} asOf="2026-12-01" />
       </Wrapper>
     )
-    expect(screen.getByText('Min. beli 2')).toBeInTheDocument()
+    expect(screen.getByText('Min beli 2')).toBeInTheDocument()
     expect(screen.queryByText('Beli 2')).not.toBeInTheDocument()
     expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     assertNoSub12pxText(first.container)

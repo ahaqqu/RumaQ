@@ -13,6 +13,8 @@ import {
   formatProductDescriptor,
   formatProductTitle,
   formatSizeLabel,
+  formatUnitLabel,
+  formatUnitLabelOrFallback,
   formatWibDate,
   formatWibDateRange,
   formatWibDayMonth,
@@ -161,8 +163,24 @@ describe('truth-formatters', () => {
     expect(formatSizeLabel('1 liter')).toBe('1 L')
     expect(formatSizeLabel('1.65 L')).toBe('1.65 L')
     expect(formatSizeLabel('5 × 85 g')).toBe('5 × 85 g')
-    expect(formatSizeLabel('52 pcs')).toBe('52 pcs')
+    expect(formatSizeLabel('52 pcs')).toBe('52 barang')
+    expect(formatSizeLabel('52 pcs', 'en')).toBe('52 pcs')
     expect(formatSizeLabel('200 sheets')).toBe('200 sheets')
+    // Stored generic piece units stay canonical in English but read `barang` in Indonesian.
+    expect(formatUnitLabel('pcs')).toBe('barang')
+    expect(formatUnitLabel('PCS')).toBe('barang')
+    expect(formatUnitLabel('pcs', 'en')).toBe('pcs')
+    expect(formatUnitLabel('tabung')).toBe('tabung')
+    expect(formatUnitLabel(null)).toBeNull()
+    expect(formatUnitLabel('  ')).toBeNull()
+    expect(formatUnitLabelOrFallback(null)).toBe('barang')
+    expect(formatUnitLabelOrFallback(null, 'en')).toBe('items')
+    expect(
+      formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Pack', variant: 'Original' })
+    ).toBe('52 barang · Pack · Original')
+    expect(
+      formatProductDescriptor({ sizeLabel: '52 pcs', packLabel: 'Pack', variant: 'Original' }, 'en')
+    ).toBe('52 pcs · Pack · Original')
     // Duplicate unit segments inside one size label collapse to one.
     expect(formatSizeLabel('1 kg · kg')).toBe('1 kg')
     expect(formatSizeLabel('100 g · 100g')).toBe('100 g')
