@@ -1,4 +1,4 @@
-import type { ShoppingSummaryInput } from '../lib/truth-formatters'
+import type { ShoppingSummaryInput } from '../lib/shopping-summary'
 import {
   AS_OF,
   CAMPAIGN_CURRENT,
@@ -366,6 +366,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
             multiBuyQuantity: null,
             multiBuyTotal: null,
             quantityLimit: 14,
+            storeName: 'Superindo',
             pwpMinSpendIdr: 120000,
           },
         ],

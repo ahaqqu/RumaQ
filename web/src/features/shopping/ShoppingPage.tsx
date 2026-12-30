@@ -29,7 +29,7 @@ import {
 } from '../../lib/guest-store'
 import { useIsMember } from '../../lib/member-preference'
 import { publicOffersQueryOptions } from '../../lib/public-queries'
-import { computeShoppingSummary } from '../../lib/truth-formatters'
+import { computeShoppingSummary, SHOPPING_OTHER_STORE_KEY } from '../../lib/shopping-summary'
 import { ShoppingItemRow } from './ShoppingItemRow'
 import { ShoppingListSwitcher } from './ShoppingListSwitcher'
 import { ShoppingModals } from './ShoppingModals'
@@ -682,7 +682,6 @@ export function ShoppingPage() {
           memberRequired: item.memberRequired,
           multiBuyQuantity: item.multiBuyQuantity,
           quantityLimit: item.quantityLimit,
-          pwpMinSpendIdr: item.pwpMinSpendIdr,
           note: item.note,
         })),
       })),
@@ -822,7 +821,7 @@ export function ShoppingPage() {
                     <h2
                       className={cn(
                         'min-w-0 flex-1 font-sans text-xs font-bold uppercase leading-4 tracking-[0.08em]',
-                        group.key === '__other__' ? 'text-ink-3' : 'text-berry-deep'
+                        group.key === SHOPPING_OTHER_STORE_KEY ? 'text-ink-3' : 'text-berry-deep'
                       )}
                     >
                       <span className="wrap-break-word">{group.storeLabel}</span>

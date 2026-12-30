@@ -4,6 +4,7 @@ import type { GuestShoppingItem } from '../../lib/guest-store'
 import {
   buildGuestShoppingViews,
   mapAccountItemToView,
+  mapFixtureShoppingItems,
   shoppingItemViewFromOffer,
   type AccountListItem,
   type ProductOffersLookupState,
@@ -368,5 +369,29 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
       fallbackOffersState: null,
     })
     expect(guestView.pwpMinSpendIdr).toBe(120000)
+  })
+
+  it('uses the fixture storeName with a Superindo fallback for non-custom rows', () => {
+    const base = {
+      id: 'fixture-1',
+      name: 'Sania 2L',
+      kind: 'offer' as const,
+      quantity: 1,
+      status: 'current' as const,
+      shelfAmount: '34900',
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+    }
+    const [explicit, fallback, custom] = mapFixtureShoppingItems([
+      { ...base, storeName: 'Indomaret' },
+      base,
+      { ...base, id: 'custom-1', kind: 'custom' },
+    ])
+    expect(explicit?.storeName).toBe('Indomaret')
+    expect(fallback?.storeName).toBe('Superindo')
+    expect(custom?.storeName).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { computeShoppingSummary } from './truth-formatters'
+import { computeShoppingSummary } from './shopping-summary'
 
 describe('computeShoppingSummary', () => {
   it('computes shopping summary respecting quantity limits, multi-buy, member prices, and partial totals', () => {

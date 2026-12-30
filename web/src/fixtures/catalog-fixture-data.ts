@@ -1,5 +1,6 @@
 import type { JsonSuccessResponse } from '../lib/api-client'
-import { computeOfferDiscountPercent, type ShoppingSummaryInput } from '../lib/truth-formatters'
+import type { ShoppingSummaryInput } from '../lib/shopping-summary'
+import { computeOfferDiscountPercent } from '../lib/truth-formatters'
 
 export type PublicMetaDto = JsonSuccessResponse<'/api/v1/meta', 'get'>
 export type PublicHomeDto = JsonSuccessResponse<'/api/v1/home', 'get'>
@@ -114,7 +115,6 @@ export const OFFER_SANIA = makeOffer({
   quantityLimit: 2,
 })
 
-/** Preview twin: the same Sania pouch at a second supermarket with a lower shelf price. */
 /** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks. 14). */
 export const OFFER_PWP = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001020',
@@ -136,6 +136,7 @@ export const OFFER_PWP = makeOffer({
   evidence: [makeEvidence('a3')],
 })
 
+/** Preview twin: the same Sania pouch at a second supermarket with a lower shelf price. */
 export const OFFER_SANIA_INDOMARET = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001010',
   productId: '01930000-0000-7000-8000-000000002001',

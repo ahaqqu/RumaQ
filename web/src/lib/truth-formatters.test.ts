@@ -3,7 +3,6 @@ import { FIXTURE_KEYS, getCatalogFixture } from '../fixtures'
 import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
-  computeShoppingSummary,
   daysLeftUntil,
   dedupePackLabel,
   expiryCopy,
@@ -23,6 +22,7 @@ import {
   stripPackCodeTokens,
   titleCaseBrand,
 } from './truth-formatters'
+import { computeShoppingSummary } from './shopping-summary'
 
 describe('truth-formatters', () => {
   afterEach(() => {

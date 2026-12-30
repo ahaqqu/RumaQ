@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { InfoHint } from '../../components/InfoHint'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
-import { formatIdr, type ShoppingSummaryResult } from '../../lib/truth-formatters'
+import type { ShoppingSummaryResult } from '../../lib/shopping-summary'
+import { formatIdr } from '../../lib/truth-formatters'
 
 export interface ShoppingSummaryCardProps {
   totalItems: number

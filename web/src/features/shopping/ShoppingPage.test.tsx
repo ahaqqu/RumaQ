@@ -6,7 +6,7 @@ import type { AppLocale } from '../../i18n'
 import { GUEST_STORE_KEY, writeGuestStore } from '../../lib/guest-store'
 import { setMemberPreference } from '../../lib/member-preference'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
-import { computeShoppingSummary } from '../../lib/truth-formatters'
+import { computeShoppingSummary } from '../../lib/shopping-summary'
 import { formatShoppingListForWhatsApp } from './WhatsAppExport'
 import { jsonResponse, renderShopping } from './shopping-test-helpers'
 

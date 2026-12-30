@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
-import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/truth-formatters'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/shopping-summary'
 import { ShoppingSummaryCard } from './ShoppingSummaryCard'
 
 function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSummaryInput {

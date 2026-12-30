@@ -9,11 +9,8 @@ import { SwipeDeleteAction } from '../../components/SwipeDeleteAction'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { isPwpOffer } from '../../lib/offer-conditions'
-import {
-  computeMultiBuyPricing,
-  formatIdr,
-  type ShoppingSummaryLineResult,
-} from '../../lib/truth-formatters'
+import type { ShoppingSummaryLineResult } from '../../lib/shopping-summary'
+import { computeMultiBuyPricing, formatIdr } from '../../lib/truth-formatters'
 import { useSwipeReveal } from '../../lib/use-swipe-reveal'
 import type { ShoppingItemView } from './shopping-view'
 

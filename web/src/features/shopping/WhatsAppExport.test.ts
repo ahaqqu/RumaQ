@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { AppLocale } from '../../i18n'
-import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/truth-formatters'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/shopping-summary'
 import {
   formatShoppingListForWhatsApp,
   type WhatsAppShoppingItem,
@@ -37,7 +37,6 @@ function toExportItem(input: ShoppingSummaryInput): WhatsAppShoppingItem {
     memberRequired: input.memberRequired,
     multiBuyQuantity: input.multiBuyQuantity,
     quantityLimit: input.quantityLimit,
-    pwpMinSpendIdr: input.pwpMinSpendIdr ?? null,
     note: null,
   }
 }
